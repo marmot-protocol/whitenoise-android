@@ -1,20 +1,20 @@
 package dev.ipf.whitenoise.android.state
 
-import android.content.SharedPreferences
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import java.util.Collections
 
 /**
- * The picture, nickname and notes records last committed to [preferences], read without [ContactPictureStore.lock],
- * which writers hold across `SharedPreferences.commit()`. Every store over the same preferences shares them.
+ * The picture, nickname and notes records last committed to [store], read without [ContactPictureStore.lock],
+ * which writers hold across durable commits. Every store over the same backing store shares them.
  */
 internal class CommittedContactDetails(
-    private val preferences: SharedPreferences,
+    private val store: ContactDetailsSecureStore,
 ) {
     /** The committed value of one picture, nickname or notes record. */
-    operator fun get(key: String): String? = snapshot.read(preferences)[key]
+    operator fun get(key: String): String? = readSnapshot()[key]
 
     /** Whether a committed record exists for [key], including a cleared picture choice. */
-    operator fun contains(key: String): Boolean = key in snapshot.read(preferences)
+    operator fun contains(key: String): Boolean = key in readSnapshot()
 
     /** The committed private nickname [account] gave [contact]. */
     fun nickname(
@@ -34,22 +34,28 @@ internal class CommittedContactDetails(
         return key?.let(::get)?.let(ContactNotesPreferences::normalizedNotes)
     }
 
-    /** Writers call this under [ContactPictureStore.lock] before they commit; see [CommittedPreferenceSnapshot]. */
-    fun loadLocked() {
-        snapshot.loadLocked(preferences)
+    /** Writers call this under [ContactPictureStore.lock] before they commit so readers never block on I/O. */
+    fun loadLocked(): Map<String, String> {
+        val current = slot?.takeIf { it.first == store.snapshotKey }
+        return current?.second ?: publishLocked()
     }
 
-    /** Publishes what the preferences' memory now holds; callers hold [ContactPictureStore.lock]. */
-    fun publishLocked() {
-        snapshot.publishLocked(preferences)
+    /** Publishes what the encrypted store now holds; callers hold [ContactPictureStore.lock]. */
+    fun publishLocked(): Map<String, String> {
+        val filtered =
+            Collections.unmodifiableMap(
+                store.readAllLocked().filterKeys(ContactDetailsSecureStore::isPrivateContactRecordKey),
+            )
+        slot = store.snapshotKey to filtered
+        return filtered
     }
+
+    private fun readSnapshot(): Map<String, String> =
+        slot?.takeIf { it.first == store.snapshotKey }?.second
+            ?: synchronized(ContactPictureStore.lock) { loadLocked() }
 
     private companion object {
-        /** The records one editor Save commits together, and the only ones readers copy out of the preferences. */
-        val PRIVATE_RECORD_PREFIXES =
-            listOf(CONTACT_PICTURE_PREFIX, ContactNicknamePreferences.KeyPrefix, ContactNotesPreferences.KeyPrefix)
-
-        val snapshot =
-            CommittedPreferenceSnapshot(ContactPictureStore.lock) { PRIVATE_RECORD_PREFIXES.any(it::startsWith) }
+        @Volatile
+        private var slot: Pair<Any, Map<String, String>>? = null
     }
 }

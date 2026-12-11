@@ -170,7 +170,7 @@ private data class StartupUnreadRefresh(
 class WhiteNoiseAppState private constructor(
     context: Context,
     val draftStore: DraftStore,
-    startPlatformServices: Boolean,
+    internal val startPlatformServices: Boolean,
     private val accountIdHexResolver: (suspend (String) -> String?)?,
     internal val profileReader: (suspend (String) -> UserProfileMetadataFfi?)?,
     internal val profileDisplayNameReader: (suspend (String) -> String?)?,
@@ -351,13 +351,12 @@ class WhiteNoiseAppState private constructor(
         preferencesOverride ?: appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
     internal val firstRunChats = FirstRunChats(preferences, appContext.takeIf { startPlatformServices })
     internal val contactPictureStore =
-        ContactPictureStore(preferences, appContext.noBackupFilesDir.resolve("contact-pictures"))
-            .also {
-                dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-                    .attach(it) { activeAccountRef }
-                dev.ipf.whitenoise.android.core.AvatarImageLoader
-                    .attachActiveAccount { activeAccountRef }
-            }
+        createContactPictureStore().also {
+            dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+                .attach(it) { activeAccountRef }
+            dev.ipf.whitenoise.android.core.AvatarImageLoader
+                .attachActiveAccount { activeAccountRef }
+        }
     internal val notificationContactRowPictures = NotificationContactRowPictures()
     internal val localGroupDeleteCleanupJournal =
         LocalGroupDeleteCleanupJournal(appContext.noBackupFilesDir.resolve("local-group-delete-cleanup"))
@@ -754,7 +753,7 @@ class WhiteNoiseAppState private constructor(
         )
     internal val chatMutePreferences = ChatMutePreferences(appContext)
     internal val chatMuteOwner = ChatMuteOwner()
-    internal val chatFolderPreferences = ChatFolderPreferences(appContext)
+    internal val chatFolderPreferences = ChatFolderPreferences(appContext, asyncOnMain = startPlatformServices)
     internal val readAloud: AppReadAloud =
         AppReadAloud(
             appContext,
@@ -1213,7 +1212,6 @@ class WhiteNoiseAppState private constructor(
     internal val contactDetails: AppContactDetails =
         AppContactDetails(
             appContext = appContext,
-            preferences = preferences,
             contactPictureStore = contactPictureStore,
             notificationContactRowPictures = notificationContactRowPictures,
             host =
@@ -3470,7 +3468,8 @@ class WhiteNoiseAppState private constructor(
         synchronized(contactClearGuard) { contactRefsBeingCleared.add(normalized) }
         val nicknamesCleared =
             withContext(Dispatchers.IO) {
-                val cleared = clearContactPrivateDetails(preferences, normalized, contactPictureStore)
+                val cleared =
+                    clearContactPrivateDetails(contactPictureStore.detailsStore, normalized, contactPictureStore)
                 AvatarImageLoader.clearStoredAvatars()
                 // Folder state is account-private UI organization; it must not
                 // survive the account it belongs to.
@@ -3866,7 +3865,7 @@ class WhiteNoiseAppState private constructor(
         knownGroupIds: Set<String>,
     ): AccountWipeCompletion? {
         val inView = activeAccountRef
-        val wipedAccountId = accounts.firstOrNull { it.label == wipedRef }?.accountIdHex
+        val wipedAccountId = accounts.firstOrNull { it.label == wipedRef }?.accountIdHex ?: wipedShareAccount
         val retireSession = inView == wipedRef || (inView == null && accounts.none { it.label != wipedRef })
         if (!prepareAccountWipeCleanup(wipedRef, wipedShareAccount, retireSession)) return null
         receivedVoiceTranscripts.forgetAccount(wipedRef)
@@ -3885,7 +3884,7 @@ class WhiteNoiseAppState private constructor(
                                 accountListLifetime.advance { accounts = accounts.filterNot { it.label == wipedRef } }
                                 runtimeMirrors.groupSync.forgetAccount(wipedRef)
                                 signInAlerts.wipe(wipedRef, wipedAccountId)
-                                forgetDeviceLinkState(wipedRef)
+                                forgetDeviceLinkState(wipedRef, wipedAccountId)
                                 runCatching { pushTokenStore.clearPendingDisable(wipedRef) }
                                 runCatching { pushTokenStore.clearPendingRestore(wipedRef) }
                                 // Native wipe invalidates registration while the push-sync mutex is held.
@@ -5105,7 +5104,8 @@ class WhiteNoiseAppState private constructor(
                 diskMediaCache.prepare()
                 displayThumbnails.prepare()
             }
-            mutationsScope.launch(Dispatchers.IO) { contactPictureStore.cleanOrphans() }
+            val initialAccounts = accounts.map(AccountSummaryFfi::label)
+            mutationsScope.launch(Dispatchers.IO) { warmEncryptedLocalStores(initialAccounts) }
             // Load the persisted per-chat channel scopes before the settings UI
             // can request them, without blocking the main-thread constructor.
             mutationsScope.launch(Dispatchers.IO) { conversationNotificationRouting }

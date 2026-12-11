@@ -63,4 +63,10 @@ class ColdCameraForegroundRestoreTest {
 class ColdCameraRestoreTestApplication : WhiteNoiseApplication() {
     internal var fixtureState: WhiteNoiseAppState? = null
     override val appState: WhiteNoiseAppState get() = checkNotNull(fixtureState)
+
+    override fun onCreate() {
+        dev.ipf.whitenoise.android.media.sandbox
+            .installLocalStoreTestKeys()
+        super.onCreate()
+    }
 }

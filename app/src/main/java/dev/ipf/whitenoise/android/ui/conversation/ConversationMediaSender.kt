@@ -6,6 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.VoiceDraftStore
+import dev.ipf.whitenoise.android.audio.VoiceRecorder
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
 import dev.ipf.whitenoise.android.state.ATTACHMENT_CHUNK_MAX_ITEMS
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -130,16 +132,13 @@ internal class ConversationMediaSender(
             try {
                 if (!canSend()) return@launchMutation
                 val bytes =
-                    withContext(Dispatchers.IO) {
-                        runCatching { file.readBytes() }.getOrNull()
-                    }
+                    withContext(Dispatchers.IO) { runCatching { VoiceDraftStore.readAudioBytes(file) }.getOrNull() }
                 if (!canSend() || bytes == null || bytes.isEmpty()) return@launchMutation
                 val attachment =
                     PendingAttachment(
                         plaintextBytes = bytes,
-                        mediaType = dev.ipf.whitenoise.android.audio.VoiceRecorder.MIME_TYPE,
-                        fileName =
-                            "voice-${durationMs}ms.${dev.ipf.whitenoise.android.audio.VoiceRecorder.FILE_EXTENSION}",
+                        mediaType = VoiceRecorder.MIME_TYPE,
+                        fileName = "voice-${durationMs}ms.${VoiceRecorder.FILE_EXTENSION}",
                     )
                 val seeded =
                     controller.queueAttachments(

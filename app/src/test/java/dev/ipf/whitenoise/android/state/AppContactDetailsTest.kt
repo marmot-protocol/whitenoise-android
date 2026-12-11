@@ -41,7 +41,6 @@ class AppContactDetailsTest {
         details =
             AppContactDetails(
                 context,
-                preferences,
                 ContactPictureStore(preferences, pictureRoot),
                 NotificationContactRowPictures(),
                 host,

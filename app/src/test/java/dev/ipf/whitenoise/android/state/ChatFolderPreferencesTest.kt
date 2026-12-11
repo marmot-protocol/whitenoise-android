@@ -28,19 +28,23 @@ class ChatFolderPreferencesTest {
             .edit()
             .clear()
             .commit()
+        context
+            .getSharedPreferences(ChatFolderSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
         store = ChatFolderPreferences(context)
     }
 
     /** Upgrade preserves all old definitions and seeds Chats once, including after deliberate deletion. */
     @Test fun chatsMigrationPreservesEditedRulesMembershipAndRelativeOrder() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val preferences = context.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
         val custom = store.createFolder("acct-a", "Edited")!!
         store.setFolderRule("acct-a", custom.id, ChatFolderRule(keyword = "work"))
         store.setChatInFolder("acct-a", custom.id, "g1", true)
         store.deleteFolder("acct-a", ChatFolderPreferences.SYSTEM_FOLDER_CHATS_ID)
         val oldOrder = store.foldersFor("acct-a").map { it.id }
-        preferences.edit().putInt("cf:acct-a:v", 2).commit()
+        store.secureStore.writeAllLocked(mapOf("cf:acct-a:v" to "2"))
         val migrated = ChatFolderPreferences(context)
         val folders = migrated.foldersFor("acct-a")
         assertEquals(ChatFolderPreferences.SYSTEM_FOLDER_CHATS_ID, folders.first().id)
@@ -85,9 +89,9 @@ class ChatFolderPreferencesTest {
         val reloaded = ChatFolderPreferences(context)
         assertEquals(ChatFolderSort.NAME, reloaded.foldersFor("acct-a").first { it.id == folder.id }.sort)
         assertTrue(reloaded.foldersFor("acct-b").all { it.sort == ChatFolderSort.RECENT })
-        val preferences = context.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
-        val key = preferences.all.keys.single { it.startsWith("cf:acct-a:") && it.endsWith("folders") }
-        preferences.edit().putString(key, preferences.getString(key, "")!!.replace("NAME", "FUTURE")).commit()
+        val stored = reloaded.secureStore.readAllLocked()
+        val key = stored.keys.single { it.startsWith("cf:acct-a:") && it.endsWith("folders") }
+        reloaded.secureStore.writeAllLocked(mapOf(key to stored.getValue(key).replace("NAME", "FUTURE")))
         val loadedFolder = ChatFolderPreferences(context).foldersFor("acct-a").first { it.id == folder.id }
         assertEquals(ChatFolderSort.RECENT, loadedFolder.sort)
     }
@@ -145,7 +149,9 @@ class ChatFolderPreferencesTest {
         store.setFolderRule("acct-a", folder.id, ChatFolderRule(setOf("aa"), unreadOnly = false, includeMuted = true))
         assertTrue(store.deleteFolder("acct-a", folder.id))
         val raw = context.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
-        assertTrue(raw.all.keys.none { it.contains(folder.id) })
+        assertTrue(raw.all.isEmpty())
+        val storedKeys = store.secureStore.readAllLocked().keys
+        assertTrue(storedKeys.none { it.contains(folder.id) })
     }
 
     @Test
@@ -265,11 +271,7 @@ class ChatFolderPreferencesTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val folder = store.createFolder("acct-a", "VIPs")!!
         // A rule persisted with only the member list — newer fields absent.
-        context
-            .getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
-            .edit()
-            .putString("cf:acct-a:r:${folder.id}", """{"includeMemberPubkeys":["aa"]}""")
-            .commit()
+        store.secureStore.writeAllLocked(mapOf("cf:acct-a:r:${folder.id}" to """{"includeMemberPubkeys":["aa"]}"""))
         val reloaded = ChatFolderPreferences(context)
         assertEquals(
             ChatFolderRule(includeMemberPubkeys = setOf("aa"), unreadOnly = false, includeMuted = false),

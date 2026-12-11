@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 internal object PrivateContactAvatarLoader {
     private const val PREFIX = "private-contact-avatar:"
     private val HASH = Regex("[a-f0-9]{64}")
-    private val FILE = Regex("[a-f0-9-]{36}\\.png")
+    private val FILE = Regex("[a-f0-9-]{36}\\.(?:enc|png)")
 
     @Volatile private var store: ContactPictureStore? = null
 

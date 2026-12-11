@@ -12,6 +12,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatListWindowSubscription
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.prepareEmojiLabels
 import dev.ipf.whitenoise.android.state.FfiChatListWindowHandle
@@ -40,8 +41,21 @@ internal object ConversationWidgets {
     private val pendingInteractiveRefresh = AtomicBoolean(false)
     private val observerErrorHandler =
         CoroutineExceptionHandler { _, error ->
-            android.util.Log.e("ConversationWidgets", "widget_observer_failed", error)
+            logWidgetObserverError(error)
         }
+
+    /** Logs raw throwables only in debug builds; release builds emit only the exception class name. */
+    internal fun logWidgetObserverError(
+        error: Throwable,
+        isDebug: Boolean = BuildConfig.DEBUG,
+    ) {
+        if (isDebug) {
+            android.util.Log.e("ConversationWidgets", "widget_observer_failed", error)
+        } else {
+            android.util.Log.e("ConversationWidgets", "widget_observer_failed: ${error.javaClass.simpleName}")
+        }
+    }
+
     private val observerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + observerErrorHandler)
     private val observerLock = Any()
     private var observedApp: WhiteNoiseApplication? = null

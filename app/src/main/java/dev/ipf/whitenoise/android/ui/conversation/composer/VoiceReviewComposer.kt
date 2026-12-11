@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -38,6 +39,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.AudioWaveformExtractor
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceWaveform
 import dev.ipf.whitenoise.android.ui.conversation.media.formatVoiceTime
@@ -63,8 +65,14 @@ internal fun VoiceReviewComposer(
         }
     val initialPlayback = remember(clip.key) { VoicePlaybackController.state.value.takeIf { it.key == clip.key } }
     val playback by playbackFlow.collectAsStateWithLifecycle(initialValue = initialPlayback)
+    val context = LocalContext.current
     val waveform by produceState<FloatArray?>(null, clip.key) {
-        value = AudioWaveformExtractor.decode(clip.file, review.waveformDomain)
+        value =
+            AudioWaveformExtractor.decode(
+                clip.file,
+                review.waveformDomain,
+                java.io.File(context.cacheDir, MediaCacheDirs.VOICE),
+            )
     }
     val ownsPlayback = playback != null
     var confirmDiscard by remember(clip.key) { mutableStateOf(false) }

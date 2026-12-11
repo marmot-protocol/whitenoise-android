@@ -27,7 +27,12 @@ sealed interface AgentRequest {
         val answers: List<AgentQuestionAnswer>,
         override val words: String,
         val secret: Boolean = false,
-    ) : AgentRequest
+    ) : AgentRequest {
+        override fun toString(): String {
+            val safeAnswers = if (secret) "<redacted>" else answers
+            return "Questions(answers=$safeAnswers, words=<redacted>, secret=$secret)"
+        }
+    }
 
     /** Stops the agent's running turn in this chat. */
     data class Interrupt(
