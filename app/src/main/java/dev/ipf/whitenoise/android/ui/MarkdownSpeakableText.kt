@@ -11,6 +11,7 @@ import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.audio.tts.speech.DiagramSpeech
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
+import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun
 import java.security.MessageDigest
 
 internal const val MARKDOWN_SPEAKABLE_MAX_LENGTH = 32_000
@@ -31,14 +32,14 @@ internal data class SpeakableTextProjection(
     val spans: List<SpeakableTextProjectionSpan>,
     val projectionId: String = speakableProjectionId(text, spans),
     val visibleLeaves: Map<String, String> = emptyMap(),
-    val speechRoles: Map<String, dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun> = emptyMap(),
+    val speechRoles: Map<String, SpeechSourceRun> = emptyMap(),
 )
 
 private fun speakableProjectionId(
     text: String,
     spans: List<SpeakableTextProjectionSpan>,
     leaves: Map<String, String> = emptyMap(),
-    roles: Map<String, dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun> = emptyMap(),
+    roles: Map<String, SpeechSourceRun> = emptyMap(),
 ): String {
     val digest = MessageDigest.getInstance("SHA-256")
     digest.updateString("whitenoise-speakable-projection-v1")
@@ -166,10 +167,8 @@ private fun collectSpeakableBlock(
         }
         is MarkdownBlockFfi.Table ->
             collectSpeakableTable(block, collector, mentionDisplayName, path)
-        is MarkdownBlockFfi.MathBlock -> {
-            collector.recordCode(block.content, "$path/math", SpeechRole.Math)
-            collector.addLeafSegment(block.content, "$path/math")
-        }
+        is MarkdownBlockFfi.MathBlock ->
+            collector.addVerbatimLeafSegment(block.content, "$path/math", SpeechRole.Math)
     }
 }
 
@@ -293,10 +292,8 @@ private fun MappedTextBuilder.appendSpeakableInlines(
             is MarkdownInlineFfi.Text ->
                 append(collector.visibleLeaf(inline.content, inlinePath, maxChars - length))
             MarkdownInlineFfi.SoftBreak, MarkdownInlineFfi.HardBreak -> appendSynthetic("\n")
-            is MarkdownInlineFfi.Code -> {
-                collector.recordCode(inline.content, inlinePath, SpeechRole.InlineCode)
-                append(collector.visibleLeaf(inline.content, inlinePath, maxChars - length))
-            }
+            is MarkdownInlineFfi.Code ->
+                append(collector.visibleCodeLeaf(inline.content, inlinePath, maxChars - length, SpeechRole.InlineCode))
             is MarkdownInlineFfi.Emph ->
                 appendSpeakableInlines(
                     inline.children,
@@ -446,16 +443,20 @@ private class SpeakableCollector {
         return MappedText.visibleLeaf(text, leafId, maxChars)
     }
 
-    private val speechRoles = linkedMapOf<String, dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun>()
+    private val speechRoles = linkedMapOf<String, SpeechSourceRun>()
 
-    fun recordCode(
+    fun visibleCodeLeaf(
         content: String,
         leafId: String,
-        role: dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole,
-    ) {
-        speechRoles[leafId] =
-            dev.ipf.whitenoise.android.audio.tts.speech
-                .SpeechSourceRun(leafId, content.take(MARKDOWN_SPEAKABLE_MAX_LENGTH), role)
+        maxChars: Int,
+        role: SpeechRole,
+    ): MappedText {
+        val visible = markdownSafeDisplayText(content, maxChars)
+        if (visible.isNotEmpty()) {
+            recordVisible(visible, leafId)
+            speechRoles[leafId] = SpeechSourceRun(leafId, visible, role)
+        }
+        return MappedText.visibleLeaf(content, leafId, maxChars)
     }
 
     fun addCodeSegment(
@@ -464,15 +465,7 @@ private class SpeakableCollector {
         languageTag: String?,
     ) {
         val language = languageTag?.trim()?.substringBefore(' ')?.takeIf { it.isNotBlank() }
-        val diagram = language == null && DiagramSpeech.recognizes(content)
-        speechRoles[leafId] =
-            dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun(
-                leafId,
-                content.take(MARKDOWN_SPEAKABLE_MAX_LENGTH),
-                if (diagram) SpeechRole.Diagram else SpeechRole.CodeBlock,
-                languageTag = language,
-            )
-        addLeafSegment(content, leafId)
+        addVerbatimLeafSegment(content, leafId, SpeechRole.CodeBlock, language)
     }
 
     val exhausted: Boolean
@@ -487,11 +480,34 @@ private class SpeakableCollector {
         return true
     }
 
-    fun addLeafSegment(
+    /**
+     * Projects code/math leaves against their exact rendered characters (preserving delimiters and
+     * URLs, and marking collapsed newlines/indent runs as synthetic spaces) so direct rendered-leaf
+     * span mapping succeeds for highlighting, seeking, and follow-along on multi-line code blocks.
+     */
+    fun addVerbatimLeafSegment(
         content: String,
         leafId: String,
+        role: SpeechRole,
+        languageTag: String? = null,
     ) {
-        addSegment(visibleLeaf(content, leafId, remainingChars))
+        val separatorBudget = if (output.length > 0) 1 else 0
+        val contentBudget = remainingChars - separatorBudget
+        if (contentBudget <= 0) return
+        val visible = markdownSafeDisplayText(content, contentBudget).trimEnd('\n')
+        if (visible.isEmpty()) return
+        val normalized = MappedText.direct(visible, leafId).asVerbatimSpeakableSentence()
+        if (normalized.text.isEmpty()) return
+        val resolvedRole =
+            if (role == SpeechRole.CodeBlock && languageTag == null && DiagramSpeech.recognizes(visible)) {
+                SpeechRole.Diagram
+            } else {
+                role
+            }
+        recordVisible(visible, leafId)
+        speechRoles[leafId] = SpeechSourceRun(leafId, visible, resolvedRole, languageTag = languageTag)
+        if (output.length > 0) output.appendSynthetic(" ")
+        output.append(normalized.safePrefix(remainingChars))
     }
 
     fun addSegment(segment: MappedText) {
@@ -513,214 +529,4 @@ private class SpeakableCollector {
                     visibleLeaves = visibleLeaves.toMap(),
                 )
             }
-}
-
-private data class VisibleSource(
-    val leafId: String,
-    val offset: Int,
-)
-
-private data class MappedText(
-    val text: String,
-    val sources: List<VisibleSource?>,
-) {
-    init {
-        require(text.length == sources.size)
-    }
-
-    fun safePrefix(maxChars: Int): MappedText {
-        val end =
-            when {
-                text.length <= maxChars -> text.length
-                maxChars <= 0 -> 0
-                text[maxChars - 1].isHighSurrogate() && text[maxChars].isLowSurrogate() -> maxChars - 1
-                else -> maxChars
-            }
-        return when (end) {
-            0 -> EMPTY
-            text.length -> this
-            else -> slice(0, end)
-        }
-    }
-
-    fun slice(
-        start: Int,
-        end: Int,
-    ): MappedText = MappedText(text.substring(start, end), sources.subList(start, end))
-
-    fun lines(): List<MappedText> {
-        val lines = ArrayList<MappedText>()
-        var start = 0
-        var index = 0
-        while (index < text.length) {
-            if (text[index] == '\n' || text[index] == '\r') {
-                lines += slice(start, index)
-                if (text[index] == '\r' && index + 1 < text.length && text[index + 1] == '\n') index++
-                start = index + 1
-            }
-            index++
-        }
-        lines += slice(start, text.length)
-        return lines
-    }
-
-    fun toProjection(): SpeakableTextProjection {
-        val spans = ArrayList<SpeakableTextProjectionSpan>()
-        var spokenStart = 0
-        while (spokenStart < sources.size) {
-            val source = sources[spokenStart]
-            if (source == null) {
-                spokenStart++
-                continue
-            }
-            var spokenEnd = spokenStart + 1
-            var visibleEnd = source.offset + 1
-            while (
-                spokenEnd < sources.size &&
-                sources[spokenEnd]?.leafId == source.leafId &&
-                sources[spokenEnd]?.offset == visibleEnd
-            ) {
-                spokenEnd++
-                visibleEnd++
-            }
-            spans +=
-                SpeakableTextProjectionSpan(
-                    spokenStart = spokenStart,
-                    spokenEnd = spokenEnd,
-                    leafId = source.leafId,
-                    visibleStart = source.offset,
-                    visibleEnd = visibleEnd,
-                )
-            spokenStart = spokenEnd
-        }
-        return SpeakableTextProjection(text, spans)
-    }
-
-    companion object {
-        val EMPTY = MappedText("", emptyList())
-
-        fun direct(
-            visible: String,
-            leafId: String,
-        ): MappedText =
-            MappedText(
-                text = visible,
-                sources = visible.indices.map { offset -> VisibleSource(leafId, offset) },
-            )
-
-        fun synthetic(value: String): MappedText = MappedText(value, List(value.length) { null })
-
-        /** Maps sanitized speech back to the same sanitized text the renderer shows. */
-        fun visibleLeaf(
-            content: String,
-            leafId: String,
-            maxChars: Int,
-        ): MappedText {
-            if (maxChars <= 0) return EMPTY
-            val visible = markdownSafeDisplayText(content, maxChars)
-            return direct(visible, leafId).withoutSpeakableUrls().safePrefix(maxChars)
-        }
-    }
-}
-
-/** True when a speakable segment already ends with authored punctuation or an emoji. */
-@Suppress("MaxLineLength")
-internal fun String.endsWithSpeakableSentenceTerminal(): Boolean = hasAuthoredSpeakableTerminalPunctuation() || endsWithSpeakableEmojiSequence()
-
-private fun String.hasAuthoredSpeakableTerminalPunctuation(): Boolean = isEmpty() || last() in ".!?;:,"
-
-private fun MappedText.asSpeakableSentence(): MappedText {
-    var normalized = trimWhitespace()
-    normalized = normalized.replaceMatches(emptySpeakableDelimiters) { MappedText.synthetic(" ") }
-    normalized = normalized.replaceMatches(speakableWhitespace, MappedText::normalizedSpace)
-    normalized =
-        normalized.replaceMatches(spaceBeforeSpeakablePunctuation) { match ->
-            match.slice(match.text.lastIndex, match.text.length)
-        }
-    normalized = normalized.trimWhitespace()
-    if (normalized.text.isEmpty() || normalized.text.endsWithSpeakableSentenceTerminal()) return normalized
-    return MappedTextBuilder()
-        .apply {
-            append(normalized)
-            appendSynthetic(".")
-        }.build()
-}
-
-private fun MappedText.normalizedSpace(): MappedText =
-    MappedText(
-        text = " ",
-        sources = listOf(sources.firstOrNull { it != null }),
-    )
-
-private fun MappedText.withoutSpeakableUrls(): MappedText {
-    val omissions = speakableUrlOmissions(text)
-    if (omissions.isEmpty()) return this
-    val builder = MappedTextBuilder()
-    var sourceStart = 0
-    omissions.forEach { omission ->
-        builder.append(slice(sourceStart, omission.start))
-        builder.appendSynthetic(" ")
-        builder.append(slice(omission.preservedSuffixStart, omission.end))
-        sourceStart = omission.end
-    }
-    builder.append(slice(sourceStart, text.length))
-    return builder.build().trimWhitespace(endOnly = true).trimEnd(':', ';', ',')
-}
-
-private fun MappedText.replaceMatches(
-    regex: Regex,
-    replacement: (MappedText) -> MappedText,
-): MappedText {
-    val matches = regex.findAll(text).toList()
-    if (matches.isEmpty()) return this
-    val builder = MappedTextBuilder()
-    var sourceStart = 0
-    matches.forEach { match ->
-        val matchEnd = match.range.last + 1
-        builder.append(slice(sourceStart, match.range.first))
-        builder.append(replacement(slice(match.range.first, matchEnd)))
-        sourceStart = matchEnd
-    }
-    builder.append(slice(sourceStart, text.length))
-    return builder.build()
-}
-
-private fun MappedText.trimWhitespace(endOnly: Boolean = false): MappedText {
-    var start = 0
-    if (!endOnly) {
-        while (start < text.length && text[start].isWhitespace()) start++
-    }
-    var end = text.length
-    while (end > start && text[end - 1].isWhitespace()) end--
-    return when {
-        start == 0 && end == text.length -> this
-        start >= end -> MappedText.EMPTY
-        else -> slice(start, end)
-    }
-}
-
-private fun MappedText.trimEnd(vararg characters: Char): MappedText {
-    var end = text.length
-    while (end > 0 && text[end - 1] in characters) end--
-    return if (end == text.length) this else slice(0, end)
-}
-
-private class MappedTextBuilder {
-    private val text = StringBuilder()
-    private val sources = ArrayList<VisibleSource?>()
-
-    val length: Int
-        get() = text.length
-
-    fun append(mapped: MappedText) {
-        text.append(mapped.text)
-        sources.addAll(mapped.sources)
-    }
-
-    fun appendSynthetic(value: String) {
-        text.append(value)
-        repeat(value.length) { sources += null }
-    }
-
-    fun build(): MappedText = MappedText(text.toString(), sources.toList())
 }

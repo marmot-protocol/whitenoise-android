@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import dev.ipf.marmotkit.MarkdownBlockFfi
+import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownListItemFfi
 import dev.ipf.marmotkit.MarkdownListKindFfi
@@ -169,6 +170,67 @@ class TtsPassageHighlightMappingTest {
         val projection = legacyTextToSpeakableProjection("Done. Done.")
         val passage = ttsPassage(projection, 1)
         assertEquals(6 until 11, passage.renderedHighlight(projection, "plain", "Done. Done."))
+    }
+
+    @Test
+    fun multilineCodeBlockSupportsHighlightFollowLayoutAndSeek() {
+        val source = "fun greet(name: String) {\n    val out = name.trim()\n    return out\n}"
+        val document =
+            markdownDocumentOf(
+                MarkdownBlockFfi.CodeBlock(
+                    kind = MarkdownCodeBlockKindFfi.FENCED,
+                    info = "kotlin",
+                    content = "$source\n",
+                ),
+            )
+        val projection = markdownDocumentToSpeakableProjection(document)
+        assertEquals(source, projection.speechRoles["b0/code"]?.text)
+        assertEquals(source, projection.visibleLeaves["b0/code"])
+        val prepared = preparedHighlightSpeech(projection)
+        val resolver = TtsHighlightProjectionResolver(projection, prepared)
+
+        val line1Layout = resolver.sentenceLayoutFor(1, "b0/code", source)
+        assertEquals(
+            listOf(source.indexOf("val") until source.indexOf("trim()") + 6),
+            line1Layout?.renderedRanges,
+        )
+
+        val line2Passage = ttsPassage(projection, 2)
+        val line2Highlight = resolver.resolverFor(line2Passage, "m1")("b0/code", source)
+        val returnStart = source.indexOf("return")
+        assertEquals(
+            listOf(returnStart until source.indexOf("out", returnStart) + 3),
+            line2Highlight?.sentenceRanges,
+        )
+
+        assertEquals(
+            2,
+            resolver.sentenceIndexAtRenderedOffset(RenderedTextHit("b0/code", source, returnStart)),
+        )
+    }
+
+    @Test
+    fun codeBlockWithStrippedUnsafeCharsKeepsSpeechRolesAndVisibleLeavesAligned() {
+        val raw = "\uFEFFval x = 1\n\u200Bval y = 2\n"
+        val rendered = "val x = 1\nval y = 2"
+        val document =
+            markdownDocumentOf(
+                MarkdownBlockFfi.CodeBlock(
+                    kind = MarkdownCodeBlockKindFfi.FENCED,
+                    info = "kotlin",
+                    content = raw,
+                ),
+            )
+        val projection = markdownDocumentToSpeakableProjection(document)
+        assertEquals(rendered, projection.visibleLeaves["b0/code"])
+        assertEquals(rendered, projection.speechRoles["b0/code"]?.text)
+        val prepared = preparedHighlightSpeech(projection)
+        val resolver = TtsHighlightProjectionResolver(projection, prepared)
+        val line1Start = rendered.indexOf("val y")
+        assertEquals(
+            1,
+            resolver.sentenceIndexAtRenderedOffset(RenderedTextHit("b0/code", rendered, line1Start)),
+        )
     }
 
     private fun paragraph(vararg lines: String): MarkdownBlockFfi.Paragraph {
