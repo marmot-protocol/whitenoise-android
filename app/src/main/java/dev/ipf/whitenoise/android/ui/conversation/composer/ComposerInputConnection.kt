@@ -58,7 +58,10 @@ internal class ComposerInputConnection(
     }
 
     /** Forwards the IME range while preserving its origin for the composer field callback. */
-    override fun setSelection(start: Int, end: Int): Boolean {
+    override fun setSelection(
+        start: Int,
+        end: Int,
+    ): Boolean {
         if (!active) return false
         val selection = if (start >= 0 && end >= 0) TextRange(start, end) else null
         return if (batchDepth == 0) {

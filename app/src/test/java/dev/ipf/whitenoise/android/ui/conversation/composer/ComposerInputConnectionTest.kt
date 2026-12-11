@@ -34,7 +34,10 @@ class ComposerInputConnectionTest {
         val anchor = secondMention + mention.length + 1
         accepted = TextFieldValue(text, TextRange(anchor))
 
-        fun accept(start: Int, expectedStart: Int) {
+        fun accept(
+            start: Int,
+            expectedStart: Int,
+        ) {
             val proposal = TextFieldValue(text, TextRange(start, anchor))
             assertEquals(proposal, origin.project(proposal, highlightMentionChips = true))
             origin.dispatch(proposal.selection) {
