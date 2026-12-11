@@ -4,15 +4,10 @@ import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import dev.ipf.whitenoise.android.audio.NoisyAudioRouteRegistrar
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
-import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSeekResolver
-import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSeekTarget
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
 import java.util.Locale
 
 internal interface TtsAudioFocus {
@@ -98,6 +93,7 @@ class TtsController internal constructor(
     private val rangeProbe = TtsRangeCapabilityProbe()
     private val pace = TtsPaceTracker(timingStore, { engineKey }, clock)
     private val utteranceRates = mutableMapOf<String, Float>()
+    private var batchSpeechRate: Float? = null
     private var activeTiming: ActiveUtteranceTiming? = null
 
     private var activeFocusMode = TtsAudioFocusMode.Full
@@ -134,7 +130,7 @@ class TtsController internal constructor(
             },
             enqueue = { chunk, utteranceId ->
                 engine?.let {
-                    val appliedRate = speechRate()
+                    val appliedRate = batchSpeechRate ?: speechRate()
                     it.setSpeechRate(appliedRate)
                     utteranceRates[utteranceId] = appliedRate
                     val result =
@@ -155,6 +151,14 @@ class TtsController internal constructor(
             },
             onTerminal = ::releaseTerminalAudioFocus,
             onInterrupted = audioFocus::release,
+            onEnqueueBatch = { submit ->
+                batchSpeechRate = speechRate()
+                try {
+                    submit()
+                } finally {
+                    batchSpeechRate = null
+                }
+            },
         )
 
     /** Approximate seconds until the active message finishes at the current voice pace and rate. */
@@ -411,32 +415,19 @@ class TtsController internal constructor(
         startRenderedHit: PreparedRenderedHit?,
         isCurrent: () -> Boolean,
     ): Boolean {
-        val preparedStart =
-            withContext(preparationDispatcher) {
-                val job = currentCoroutineContext()
-                val messages =
-                    with(preparation) {
-                        entries.toQueuedMessages(ticket.locale) {
-                            !job.isActive ||
-                                !preparationRequests.isCurrent(ticket.generation)
-                        }
-                    }
-                val resolvedStart =
-                    startRenderedHit
-                        ?.let { hit ->
-                            messages.firstOrNull()?.prepared?.let { prepared ->
-                                PreparedSeekResolver.resolve(prepared, hit)
-                            }
-                        }.let { target ->
-                            if (startRenderedHit == null) {
-                                startSentenceIndex
-                            } else {
-                                (target as? PreparedSeekTarget.Sentence)?.ordinal
-                            }
-                        }
-                messages to resolvedStart
-            }
-        val (messages, resolvedStart) = preparedStart
+        val (messages, resolvedStart) =
+            prepareStartEntriesOffLock(
+                preparation = preparation,
+                dispatcher = preparationDispatcher,
+                request =
+                    TtsStartPreparationRequest(
+                        entries = entries,
+                        locale = ticket.locale,
+                        startSentenceIndex = startSentenceIndex,
+                        startRenderedHit = startRenderedHit,
+                        isCancelled = { !preparationRequests.isCurrent(ticket.generation) },
+                    ),
+            )
         if (resolvedStart == null) return false
         return synchronized(this) {
             val currentOwner = isCurrent() && preparationRequests.isCurrent(ticket.generation)
@@ -488,14 +479,34 @@ class TtsController internal constructor(
             }
         }
 
+    /** Prepares one entry off-lock under [locale] so callers avoid text chunking on Main or under this monitor. */
+    internal fun prepareQueuedMessage(
+        entry: TtsSpeakableEntry,
+        locale: Locale,
+        isCancelled: () -> Boolean = { false },
+    ): TtsQueuedMessage? = with(preparation) { entry.toQueuedMessage(locale, isCancelled) }
+
     /** Appends more messages to an active read-aloud session (auto-read). */
     @Synchronized
     fun appendSpeech(
         entry: TtsSpeakableEntry,
         // Retained for callers; appends must use the active session's resolved locale.
         @Suppress("UnusedParameter") locale: Locale,
+    ): Boolean = appendPreparedSpeech(entry, prepared = null, preparedLocale = null)
+
+    /** Appends a pre-prepared entry when [preparedLocale] still matches the active session, re-preparing on drift. */
+    @Synchronized
+    internal fun appendPreparedSpeech(
+        entry: TtsSpeakableEntry,
+        prepared: TtsQueuedMessage?,
+        preparedLocale: Locale?,
     ): Boolean {
-        val message = with(preparation) { entry.toQueuedMessage(queueLocale) }
+        val message =
+            if (preparedLocale == queueLocale) {
+                prepared
+            } else {
+                with(preparation) { entry.toQueuedMessage(queueLocale) }
+            }
         return message != null && queue.append(listOf(message))
     }
 
@@ -712,39 +723,19 @@ class TtsController internal constructor(
                 engine?.takeIf { state.value.sessionId == sessionId && canNavigate() }?.let { it to queueLocale }
             }
         return ticket?.let { (ownerEngine, locale) ->
-            prepareRenderedSeekTarget(request, locale, isCurrent)?.let { target ->
-                synchronized(this) {
-                    val sameOwner =
-                        state.value.sessionId == sessionId && engine === ownerEngine && queueLocale == locale
-                    val eligible = sameOwner && canNavigate() && isCurrent()
-                    val ordinal = if (eligible) renderedSeekOrdinal(request, target) else null
-                    ordinal != null && installPreparedSeekTarget(request.entry, ordinal, target)
+            preparation
+                .prepareRenderedSeekTargetOffLock(preparationDispatcher, request, locale, isCurrent)
+                ?.let { target ->
+                    synchronized(this) {
+                        val sameOwner =
+                            state.value.sessionId == sessionId && engine === ownerEngine && queueLocale == locale
+                        val eligible = sameOwner && canNavigate() && isCurrent()
+                        val ordinal = if (eligible) renderedSeekOrdinal(request, target) else null
+                        ordinal != null && installPreparedSeekTarget(request.entry, ordinal, target)
+                    }
                 }
-            }
         } ?: false
     }
-
-    private suspend fun prepareRenderedSeekTarget(
-        request: TtsRenderedSeekRequest,
-        locale: Locale,
-        isCurrent: () -> Boolean,
-    ): TtsQueuedMessage? =
-        withContext(preparationDispatcher) {
-            val job = currentCoroutineContext()
-            with(preparation) {
-                request.entry.toQueuedMessage(locale) { !job.isActive || !isCurrent() }
-            }
-        }
-
-    private fun renderedSeekOrdinal(
-        request: TtsRenderedSeekRequest,
-        target: TtsQueuedMessage,
-    ): Int? =
-        request.takeIf { it.canCommit() }?.let {
-            target.prepared?.let(request.sentenceIndex)?.takeIf { ordinal ->
-                target.chunks.any { it.sentenceIndex == ordinal }
-            }
-        }
 
     /** Commit a freshly revalidated seek target without replacing the playback session. */
     @Synchronized
@@ -753,9 +744,16 @@ class TtsController internal constructor(
         sentenceOrdinal: Int,
         sessionId: Long,
         projectionId: String,
+        prepared: PreparedTtsMessage? = null,
     ): Boolean {
         if (state.value.sessionId != sessionId || !canNavigate() || entry.projectionId != projectionId) return false
-        return with(preparation) { entry.toQueuedMessage(queueLocale) }
+        val queued =
+            if (prepared != null && prepared.locale == queueLocale) {
+                prepared.message
+            } else {
+                with(preparation) { entry.toQueuedMessage(queueLocale) }
+            }
+        return queued
             ?.takeIf { target -> target.chunks.any { it.sentenceIndex == sentenceOrdinal } }
             ?.let { target -> installPreparedSeekTarget(entry, sentenceOrdinal, target) } ?: false
     }
@@ -814,14 +812,13 @@ class TtsController internal constructor(
         entries: List<TtsSpeakableEntry>,
         targetMessageIdHex: String,
         targetSentence: TtsWindowSentenceTarget,
+        prepared: PreparedTtsWindowExtension? = null,
     ): Boolean {
         val incoming =
-            if (canNavigate()) {
-                with(
-                    preparation,
-                ) { entries.mapNotNull { it.toQueuedMessage(queueLocale) } }
-            } else {
-                emptyList()
+            when {
+                !canNavigate() -> emptyList()
+                prepared != null && prepared.locale == queueLocale -> prepared.messages
+                else -> with(preparation) { entries.mapNotNull { it.toQueuedMessage(queueLocale) } }
             }
         // An empty extension has nothing to land on, so repositioning onto the
         // existing target would jump playback without adding any history.
@@ -915,7 +912,7 @@ class TtsController internal constructor(
             if (timing != null) activeTiming = null
             utteranceId?.let(utteranceRates::remove)
             pace.onDone(chunk, timing, state.value.chunkCount)
-            if (rangeProbe.onUtteranceDone(chunk.answerableLength())) {
+            if (rangeProbe.needsUtteranceEvidence && rangeProbe.onUtteranceDone(chunk.answerableLength())) {
                 timingStore?.setRangeVerdict(rangeVerdictKey, false)
             }
         }

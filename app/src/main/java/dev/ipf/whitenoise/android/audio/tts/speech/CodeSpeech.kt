@@ -71,7 +71,7 @@ object CodeSpeech {
         Regex(
             "0[xX][0-9A-Fa-f]+|0[bB][01]+|[0-9]+(?:\\.[0-9]+)?|[\\p{L}_][\\p{L}\\p{N}_]*|" +
                 symbols.keys.sortedByDescending(String::length).joinToString("|", transform = Regex::escape) +
-                "|(?U)\\S",
+                "|[^\\s\\p{Z}]",
         )
 
     private val anyChar = Regex("[^\\r\\n]")
@@ -80,7 +80,7 @@ object CodeSpeech {
     private val letterDigit = Regex("([\\p{L}])([0-9])")
     private val digitLetter = Regex("([0-9])([\\p{L}])")
     private val underscoreOrSpace = Regex("[_\\s]+")
-    private val commentWord = Regex("(?U)\\S+")
+    private val commentWord = Regex("[^\\s\\p{Z}]+")
 
     private class LineState(
         val builder: NarrationBuilder,

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.SnippetHighlight
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
@@ -76,11 +77,21 @@ internal fun GlobalSearchResultRow(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    appState: WhiteNoiseAppState? = null,
+    accountRef: String? = appState?.activeAccountRef,
 ) {
     val result = presentation.result
     val highlight = MaterialTheme.colorScheme.primary
+    val resolvedSnippet =
+        if (appState != null) {
+            rememberSearchSnippetMentionHighlight(result.snippet, appState, accountRef, result.mentionBech32s)
+        } else {
+            result.snippet
+        }
     val snippet =
-        remember(result.snippet, highlight) { EmojiShortcodes.annotate(highlightedSnippet(result.snippet, highlight)) }
+        remember(resolvedSnippet, highlight) {
+            EmojiShortcodes.annotate(highlightedSnippet(resolvedSnippet, highlight))
+        }
     Row(
         modifier =
             modifier

@@ -27,8 +27,11 @@ internal sealed interface DirectoryLookupOutcome<out T> {
 }
 
 /**
- * Bounded LRU + TTL cache with single-flight in-flight deduplication for Android-owned directory
- * lookups such as NIP-05 and LUD-16 verification.
+ * Bounded in-memory LRU + TTL cache with single-flight in-flight deduplication for Android's
+ * current HTTPS `.well-known` directory lookups (NIP-05 and LUD-16).
+ *
+ * Interim host-side RAM cache only (no disk persistence, cleared on sign-out/wipe); intended to
+ * be retired once shared NIP-05 lookup moves into MarmotKit (`marmot-protocol/mdk#2146`).
  *
  * [DirectoryLookupOutcome.Found] stays fresh for [positiveTtlMillis],
  * [DirectoryLookupOutcome.DefinitiveMissing] for [negativeTtlMillis], and
