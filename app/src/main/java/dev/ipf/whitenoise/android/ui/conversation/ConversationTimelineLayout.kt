@@ -19,8 +19,8 @@ internal val CONVERSATION_TIMELINE_TAIL_GAP = 8.dp
  */
 internal val CONVERSATION_TIMELINE_ROW_SPACING = 2.dp
 
-/** Adds to the ordinary row interval for a direct transition between bubble authors. */
-internal val CONVERSATION_SENDER_CHANGE_EXTRA_SPACING = Dimens.spaceSm - CONVERSATION_TIMELINE_ROW_SPACING
+/** Adds 12 dp to the ordinary 2 dp row interval at a message group boundary. */
+internal val CONVERSATION_MESSAGE_GROUP_EXTRA_SPACING = Dimens.spaceMd
 
 internal val CONVERSATION_TIMELINE_VERTICAL_ARRANGEMENT =
     Arrangement.spacedBy(CONVERSATION_TIMELINE_ROW_SPACING, Alignment.Bottom)
