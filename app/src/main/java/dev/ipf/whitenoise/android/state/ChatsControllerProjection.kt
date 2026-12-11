@@ -295,14 +295,22 @@ internal fun ChatsController.retainedGroupIds(): Set<String> = chatRowsByGroup.k
 /**
  * Warms the pictures a row's next notification may show, in this controller's own account's workers: a
  * replaced controller recomputing after an account switch never decodes its rows in the new account's worker.
- * Pending invites are skipped so unaccepted groups never trigger speculative remote avatar fetches.
+ * Pending/unresolved invites, blocked DM peers, unavailable block state, and blocked latest senders are skipped
+ * both immediately and on deferred profile-URL arrival.
  */
 internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
-    if (item.group.pendingConfirmation) return
+    val blocks = appState.runtimeMirrors.blocks
+    val eligibility = blocks.chatListAvatarFetchEligibility(item, accountRef)
+    if (eligibility.pendingInvite) return
     val profiles =
         dev.ipf.whitenoise.android.media.MediaTrustDomain
             .publicProfiles(accountRef)
-    if (item.selectedAvatarAsset == null) {
+    val groupIdHex = item.group.groupIdHex
+    val allowConversationPreWarm: () -> Boolean = {
+        val current = currentChatListItemForPreWarm(groupIdHex) ?: item
+        blocks.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
+    }
+    if (eligibility.allowConversationRemoteFetch && item.selectedAvatarAsset == null) {
         val conversationAvatar =
             ProfileSanitizer.protocolImageUrl(item.group.avatarUrl)
                 ?: ProfileSanitizer.protocolImageUrl(item.projection?.avatarUrl)
@@ -314,11 +322,18 @@ internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
             } else {
                 profiles
             }
-        AvatarImageLoader.preWarm(conversationAvatar, domain)
+        AvatarImageLoader.preWarm(conversationAvatar, domain, allowConversationPreWarm)
         item.avatarAccount
-            ?.let { appState.preWarmProfileAvatar(it, profiles) }
+            ?.takeUnless { blocks.isBlockedOrUnresolved(accountRef, it) }
+            ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }
     }
-    item.latest?.sender?.let { appState.preWarmProfileAvatar(it, profiles) }
+    if (!eligibility.peerBlocked) {
+        item.latest
+            ?.sender
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && !blocks.isBlockedOrUnresolved(accountRef, it) }
+            ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }
+    }
 }
 
 internal fun ChatsController.firstFrameAvatarSeed(item: ChatListItem): ChatListAvatarSeed? {

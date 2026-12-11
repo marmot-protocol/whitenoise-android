@@ -34,7 +34,11 @@ import dev.ipf.whitenoise.android.media.publicJpegDigest
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
+import dev.ipf.whitenoise.android.ui.MarkdownRenderGroup
 import dev.ipf.whitenoise.android.ui.conversation.media.automaticAttachmentDownloadsPaused
+import dev.ipf.whitenoise.android.ui.groupMarkdownDetailsBlocks
+import dev.ipf.whitenoise.android.ui.markdownDetailsSection
+import dev.ipf.whitenoise.android.ui.markdownVisibleSiblings
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
@@ -74,7 +78,10 @@ private fun cachedPublicJpegPreviews(
     return urls.mapNotNull { url -> appState.publicJpegPreviewLoader.cached("$generation:$accountId", url, allowed) }
 }
 
-/** Only top-level prose destinations; quotes/code/spoiler blocks never initiate automatic requests. */
+/**
+ * Only visible top-level prose destinations; quotes, code, collapsed disclosures, and siblings beyond the
+ * renderer's visible window never initiate automatic requests.
+ */
 @Suppress("CyclomaticComplexMethod") // Bounded typed-inline traversal; quotes/code/spoilers are never visited.
 internal fun publicJpegPreviewUrls(document: MarkdownDocumentFfi?): List<String> {
     val urls = linkedSetOf<String>()
@@ -89,7 +96,7 @@ internal fun publicJpegPreviewUrls(document: MarkdownDocumentFfi?): List<String>
         depth: Int,
     ) {
         if (depth > MAX_PREVIEW_DEPTH) return
-        for (inline in nodes) {
+        for (inline in markdownVisibleSiblings(nodes)) {
             if (urls.size == 2 || inspected++ >= MAX_PREVIEW_INLINES) return
             when (inline) {
                 // MDK must label a destination `Web` before a sender-chosen URL is fetched.
@@ -104,10 +111,13 @@ internal fun publicJpegPreviewUrls(document: MarkdownDocumentFfi?): List<String>
             }
         }
     }
-    document
-        ?.blocks
-        .orEmpty()
+    val visibleBlocks = markdownVisibleSiblings(document?.blocks.orEmpty())
+    groupMarkdownDetailsBlocks(visibleBlocks)
+        .asSequence()
+        .filterIsInstance<MarkdownRenderGroup.Plain>()
+        .map { it.block }
         .filterIsInstance<MarkdownBlockFfi.Paragraph>()
+        .filter { markdownDetailsSection(it.inlines) == null }
         .forEach { walk(it.inlines, 0) }
     return urls.toList()
 }

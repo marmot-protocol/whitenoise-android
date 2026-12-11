@@ -998,42 +998,7 @@ class WhiteNoiseAppState private constructor(
             profileDisplayNameReader = profileDisplayNameReader,
             npubPresentationReader = npubPresentationReader,
             profileRefreshRequest = profileRefreshRequest,
-            host =
-                object : AppProfilePresentationHost {
-                    override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
-                    override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
-                    override val profileScope: CoroutineScope get() = this@WhiteNoiseAppState.profileScope
-                    override val profileCacheLifetime: StalenessGuard
-                        get() = this@WhiteNoiseAppState.profileCacheLifetime
-
-                    override fun marmot(): MarmotInterface = this@WhiteNoiseAppState.marmot()
-
-                    @Suppress("MaxLineLength")
-                    override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
-
-                    override suspend fun <T> marmotIo(
-                        traceSection: String,
-                        block: suspend MarmotInterface.() -> T,
-                    ): T = this@WhiteNoiseAppState.marmotIo(traceSection, block)
-
-                    override fun beginHostPerformance(operation: HostPerformanceOperationFfi): HostPerformanceAttempt =
-                        this@WhiteNoiseAppState.beginHostPerformance(operation)
-
-                    override fun onProfilePresentationChanged(
-                        accountIdHex: String,
-                        presentation: ProfilePresentation,
-                    ) {
-                        scheduleInviteNotificationIdentityRefresh(accountIdHex, presentation)
-                        refreshProfileNotificationChannelLabels(accountIdHex, presentation.displayName)
-                        val viewers =
-                            accounts.filter { !it.signedOut && contactPictureStore.hasChoice(it.label, accountIdHex) }
-                        viewers.forEach { account ->
-                            mutationsScope.launch {
-                                contactDetails.refreshPrivateContactPresentation(account.label, accountIdHex)
-                            }
-                        }
-                    }
-                },
+            host = newAppProfilePresentationHost(),
         )
 
     internal val profileRevision: Int get() = profiles.profileRevision
@@ -4643,7 +4608,8 @@ class WhiteNoiseAppState private constructor(
     internal fun preWarmProfileAvatar(
         accountIdHex: String,
         domain: dev.ipf.whitenoise.android.media.MediaTrustDomain = AvatarImageLoader.publicProfiles(),
-    ) = profiles.preWarmProfileAvatar(accountIdHex, domain)
+        isEligible: () -> Boolean = { true },
+    ) = profiles.preWarmProfileAvatar(accountIdHex, domain, isEligible)
 
     fun requestProfile(accountIdHex: String) = profiles.requestProfile(accountIdHex)
 

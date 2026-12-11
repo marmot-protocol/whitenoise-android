@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.chatListAvatarFetchEligibility
 import dev.ipf.whitenoise.android.state.isPeerSourced
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
@@ -23,12 +24,9 @@ internal fun ChatListItemAvatar(
     followedAccount: String? = null,
 ) {
     val avatarAccount = chatListItemAvatarAccount(item)
-    val pendingInvite = item.group.pendingConfirmation || item.inviteConfirmationUnresolved
-    val peerBlocked =
-        item.isDm() &&
-            avatarAccount != null &&
-            appState.runtimeMirrors.blocks.isBlockedOrUnresolved(accountRef, avatarAccount)
-    val blockRemoteFetch = pendingInvite || peerBlocked
+    val eligibility = appState.runtimeMirrors.blocks.chatListAvatarFetchEligibility(item, accountRef)
+    val pendingInvite = eligibility.pendingInvite
+    val blockRemoteFetch = !eligibility.allowConversationRemoteFetch
     val fallbackPictureUrl =
         avatarAccount?.let {
             val privateSource = appState.privateContactAvatarSource(it, accountRef)

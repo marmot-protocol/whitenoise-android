@@ -60,13 +60,13 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageSearch
 import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.createPoll
 import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
@@ -115,7 +115,9 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
 import dev.ipf.whitenoise.android.ui.conversation.messages.dismissTextSelectionOnOutsideTap
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsAttachmentLabels
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsRecipients
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsSenderAvatarUrl
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberKeptMessagesController
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsQuickTransportViewportLock
 import dev.ipf.whitenoise.android.ui.conversation.nostr.rememberConversationEventCardResolver
@@ -2654,12 +2656,7 @@ internal fun ConversationScreen(
         batchInfoSelection?.let { infoSelection ->
             val infoRecord = infoSelection.record
             val infoMine = controller.isMessageMine(infoRecord)
-            val infoAttachmentLabels =
-                remember(infoRecord) {
-                    MediaReferenceSupport
-                        .parseAllImetaTags(infoRecord.tags, infoRecord.sourceEpoch ?: 0uL)
-                        .map { it.fileName.ifBlank { it.mediaType } }
-                }
+            val infoAttachmentLabels = remember(infoRecord) { messageDetailsAttachmentLabels(infoRecord) }
             MessageDetailsScreen(
                 origin = batchInfoOrigin,
                 record = infoRecord,
@@ -2667,7 +2664,8 @@ internal fun ConversationScreen(
                 mine = infoMine,
                 senderDisplayName = appState.displayName(infoRecord.sender),
                 senderNpub = appState.npubForDisplay(infoRecord.sender),
-                senderAvatarUrl = appState.contactAvatarSource(infoRecord.sender),
+                senderAvatarUrl = messageDetailsSenderAvatarUrl(controller, appState, infoRecord.sender),
+                allowSenderRemoteAvatarFetch = !controller.automaticMediaBlockedFor(infoRecord.sender),
                 reactions = controller.reactions[infoRecord.messageIdHex].orEmpty(),
                 recipients = messageDetailsRecipients(controller, appState, infoMine),
                 attachmentLabels = infoAttachmentLabels,
