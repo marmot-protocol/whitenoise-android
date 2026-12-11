@@ -31,42 +31,52 @@ internal object ProfileRefreshPolicy {
 }
 
 /**
- * Short-lived cache for the active account's NIP-65 relay list during profile refresh bursts,
- * avoiding repeated native/SQLite reads for every member in a group roster.
+ * Short-lived, generation-fenced cache for the active account's NIP-65 relay list during profile
+ * refresh bursts, avoiding repeated native/SQLite reads for every member in a group roster.
+ *
+ * Returning `null` from [read] signals a transient read failure: it is NOT cached and falls back
+ * to an empty list for the current call only. A genuinely empty list IS cached.
  */
 internal class ActiveAccountRelayCache(
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
     private val nowMillis: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val lock = Any()
+    private var generation = 0L
     private var cachedAccountRef: String? = null
     private var cachedRelays: List<String> = emptyList()
     private var expiresAtMillis: Long = 0L
 
     suspend fun getOrRead(
         accountRef: String?,
-        read: suspend (String) -> List<String>,
+        read: suspend (String) -> List<String>?,
     ): List<String> =
         if (accountRef == null) {
             emptyList()
         } else {
             val now = nowMillis()
+            var capturedGeneration = 0L
             val hit =
                 synchronized(lock) {
+                    capturedGeneration = generation
                     if (cachedAccountRef == accountRef && now < expiresAtMillis) cachedRelays else null
                 }
-            hit ?: read(accountRef).also { fresh ->
-                val storedAt = nowMillis()
-                synchronized(lock) {
-                    cachedAccountRef = accountRef
-                    cachedRelays = fresh
-                    expiresAtMillis = storedAt + ttlMillis
-                }
-            }
+            hit ?: read(accountRef)
+                ?.also { fresh ->
+                    val storedAt = nowMillis()
+                    synchronized(lock) {
+                        if (generation == capturedGeneration) {
+                            cachedAccountRef = accountRef
+                            cachedRelays = fresh
+                            expiresAtMillis = storedAt + ttlMillis
+                        }
+                    }
+                }.orEmpty()
         }
 
     fun clear() {
         synchronized(lock) {
+            generation++
             cachedAccountRef = null
             cachedRelays = emptyList()
             expiresAtMillis = 0L

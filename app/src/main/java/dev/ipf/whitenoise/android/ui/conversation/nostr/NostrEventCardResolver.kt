@@ -117,6 +117,7 @@ internal class NostrEventCardResolver(
     private val maxEntries: Int = MAX_RESOLVED_ENTRIES,
 ) : AutoCloseable {
     internal var refreshThrottle: PublicEventCardRefreshThrottle? = null
+    internal var refreshThrottleScope: String = ""
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val lock = Any()
     private val states = LinkedHashMap<String, MutableStateFlow<NostrEventCardState>>(16, 0.75f, true)
@@ -191,11 +192,17 @@ internal class NostrEventCardResolver(
         val currentJob = coroutineContext[Job]
         if (readCache && !publishCached(reference, authoredReference, state, currentJob)) return
         val throttle = refreshThrottle
-        if (!isRetry && throttle != null && !throttle.tryAcquire(reference, state.value)) {
+        val throttleScope =
+            if (reference is NostrEventReference.Address) {
+                "$refreshThrottleScope:${System.identityHashCode(snapshots)}"
+            } else {
+                refreshThrottleScope
+            }
+        if (!isRetry && throttle != null && !throttle.tryAcquire(throttleScope, reference, state.value)) {
             publishSettled(reference, state, currentJob, state.value)
             return
         }
-        val outcome = refresh.runWithThrottle(reference, authoredReference, throttle, isRetry)
+        val outcome = refresh.runWithThrottle(throttleScope, reference, authoredReference, throttle, isRetry)
         coroutineContext.ensureActive()
         publishSettled(reference, state, currentJob, settleRefresh(state.value, outcome))
     }
@@ -336,21 +343,22 @@ private suspend fun NostrEventRefresh.outcomeFor(authoredReference: String): Ref
         RefreshOutcome.Failed
     }
 
-/** Executes a refresh while coordinating [throttle] ownership so failures release their slot. */
+/** Executes a refresh while coordinating [throttle] ownership so failures never record freshness. */
 private suspend fun NostrEventRefresh.runWithThrottle(
+    scopeKey: String,
     reference: NostrEventReference,
     authoredReference: String,
     throttle: PublicEventCardRefreshThrottle?,
     isRetry: Boolean,
 ): RefreshOutcome {
-    var keepSlot = false
+    var succeeded = false
     return try {
         val outcome = outcomeFor(authoredReference)
-        keepSlot = outcome is RefreshOutcome.Completed && outcome.state != NostrEventCardState.Failed
-        if (keepSlot && isRetry) throttle?.recordSuccess(reference)
+        succeeded = outcome is RefreshOutcome.Completed && outcome.state != NostrEventCardState.Failed
+        if (succeeded && isRetry) throttle?.recordSuccess(scopeKey, reference)
         outcome
     } finally {
-        if (!keepSlot && !isRetry) throttle?.release(reference)
+        if (!isRetry) throttle?.finish(scopeKey, reference, succeeded)
     }
 }
 

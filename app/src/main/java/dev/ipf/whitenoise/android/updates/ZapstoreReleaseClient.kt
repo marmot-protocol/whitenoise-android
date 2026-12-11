@@ -99,7 +99,8 @@ class ZapstoreReleaseClient internal constructor(
             .put("limit", RELEASE_QUERY_LIMIT)
             .apply {
                 if (sinceCreatedAtSec != null && sinceCreatedAtSec > 0L) {
-                    put("since", sinceCreatedAtSec + 1L)
+                    // Inclusive boundary ensures another release with the same 1-second timestamp is never skipped.
+                    put("since", sinceCreatedAtSec)
                 }
             }
 

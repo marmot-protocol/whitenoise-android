@@ -311,7 +311,7 @@ internal class AppProfilePresentations(
                                 activeAccountRelayCache.getOrRead(activeAccountRef) { accountRef ->
                                     runCatchingCancellable {
                                         marmotIo { accountNip65Relays(accountRef) }
-                                    }.getOrDefault(emptyList())
+                                    }.getOrNull()
                                 }
                             marmotIo {
                                 val relays =

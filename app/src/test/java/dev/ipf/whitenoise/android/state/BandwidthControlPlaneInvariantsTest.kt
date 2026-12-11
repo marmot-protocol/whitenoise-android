@@ -118,6 +118,37 @@ class BandwidthControlPlaneInvariantsTest {
                 listOf("wss://relay-b.example")
             }
             assertEquals(3, reads.get())
+
+            // Transient read failure (null) falls back to emptyList without poisoning the cache.
+            assertEquals(emptyList<String>(), cache.getOrRead("acct-c") { null })
+            assertEquals(
+                listOf("wss://relay-c.example"),
+                cache.getOrRead("acct-c") {
+                    reads.incrementAndGet()
+                    listOf("wss://relay-c.example")
+                },
+            )
+            assertEquals(4, reads.get())
+
+            // A read in flight across clear() must not repopulate the cache.
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val inFlight =
+                async {
+                    cache.getOrRead("acct-d") {
+                        started.complete(Unit)
+                        release.await()
+                        listOf("wss://stale.example")
+                    }
+                }
+            started.await()
+            cache.clear()
+            release.complete(Unit)
+            assertEquals(listOf("wss://stale.example"), inFlight.await())
+            assertEquals(
+                listOf("wss://fresh.example"),
+                cache.getOrRead("acct-d") { listOf("wss://fresh.example") },
+            )
         }
 
     @Test
@@ -136,6 +167,9 @@ class BandwidthControlPlaneInvariantsTest {
             val addrLoaded = NostrEventCardState.Loaded(sampleEvent("c".repeat(64)).toCardModel())
             val refreshes = AtomicInteger()
 
+            val sharedSnapshots =
+                dev.ipf.whitenoise.android.ui.conversation.nostr
+                    .NostrEventCardSnapshots()
             repeat(12) {
                 val resolver =
                     NostrEventCardResolver(
@@ -147,13 +181,37 @@ class BandwidthControlPlaneInvariantsTest {
                             refreshes.incrementAndGet()
                             if (raw == noteRef.stableId) noteLoaded else addrLoaded
                         },
-                    ).apply { refreshThrottle = throttle }
+                        snapshots = sharedSnapshots,
+                    ).apply {
+                        refreshThrottle = throttle
+                        refreshThrottleScope = "acct-1:1"
+                    }
                 resolver.state(noteRef)
                 resolver.state(addrRef)
                 runCurrent()
                 resolver.close()
             }
             assertEquals(2, refreshes.get())
+
+            // A different conversation (distinct snapshots store) still refreshes addressable cards,
+            // while a different account refreshes both immutable and addressable cards.
+            val otherConversation =
+                NostrEventCardResolver(
+                    parentScope = this,
+                    readCached = { refs -> refs.map { if (it == noteRef.stableId) noteLoaded else addrLoaded } },
+                    refresh = { raw ->
+                        refreshes.incrementAndGet()
+                        if (raw == noteRef.stableId) noteLoaded else addrLoaded
+                    },
+                ).apply {
+                    refreshThrottle = throttle
+                    refreshThrottleScope = "acct-1:1"
+                }
+            otherConversation.state(noteRef)
+            otherConversation.state(addrRef)
+            runCurrent()
+            assertEquals(3, refreshes.get())
+            otherConversation.close()
 
             // Advancing 20 minutes refreshes the addressable naddr card, while immutable note stays throttled.
             nowNanos += 20L * 60L * 1_000_000_000L
@@ -165,16 +223,20 @@ class BandwidthControlPlaneInvariantsTest {
                         refreshes.incrementAndGet()
                         if (raw == noteRef.stableId) noteLoaded else addrLoaded
                     },
-                ).apply { refreshThrottle = throttle }
+                    snapshots = sharedSnapshots,
+                ).apply {
+                    refreshThrottle = throttle
+                    refreshThrottleScope = "acct-1:1"
+                }
             val noteState = reopened.state(noteRef)
             reopened.state(addrRef)
             runCurrent()
-            assertEquals(3, refreshes.get())
+            assertEquals(4, refreshes.get())
 
             // Explicit retry always bypasses the throttle.
             reopened.retry(noteRef, noteState)
             runCurrent()
-            assertEquals(4, refreshes.get())
+            assertEquals(5, refreshes.get())
             reopened.close()
         }
 
@@ -264,6 +326,7 @@ class BandwidthControlPlaneInvariantsTest {
 
         now += 8_000L
         assertTrue(cooldown.shouldSkip(key, pendingPushWakeGeneration = 0L))
+        assertFalse(cooldown.shouldSkip(key, pendingPushWakeGeneration = null))
         assertFalse(cooldown.shouldSkip(key, pendingPushWakeGeneration = 2L))
         assertFalse(cooldown.shouldSkip(key.copy(networkGeneration = 2L), pendingPushWakeGeneration = 0L))
         assertFalse(cooldown.shouldSkip(key.copy(accountRef = "acct-2"), pendingPushWakeGeneration = 0L))
@@ -326,10 +389,11 @@ class BandwidthControlPlaneInvariantsTest {
         runTest {
             val receivedFilters = mutableListOf<JSONObject>()
             val eventsSent = AtomicInteger()
+            val releases = mutableListOf(1_700_000_100L to "2026.5.1", 1_700_000_200L to "2026.5.2")
             val factory =
                 IncrementalZapstoreRelayFactory(
                     scope = this,
-                    releaseTimestamps = listOf(1_700_000_100L to "2026.5.1", 1_700_000_200L to "2026.5.2"),
+                    releaseTimestamps = releases,
                     receivedFilters = receivedFilters,
                     eventsSent = eventsSent,
                 )
@@ -364,19 +428,26 @@ class BandwidthControlPlaneInvariantsTest {
             assertFalse(receivedFilters.last().has("since"))
             assertEquals(2, eventsSent.get())
 
-            // Day 2 automatic check sends since = 1_700_000_201 and receives 0 old events.
+            // Day 2 automatic check sends inclusive since = 1_700_000_200 and discovers a same-second release.
+            releases += 1_700_000_200L to "2026.5.3"
             nowMs += AppUpdateRepository.CHECK_INTERVAL_MS
             val day2 = requireNotNull(repository.refreshAutomatically("2026.5.0"))
-            assertEquals("2026.5.2", day2.latestVersion)
-            assertEquals(2, day2.releasesBehind)
-            assertEquals(1_700_000_201L, receivedFilters.last().getLong("since"))
-            assertEquals(2, eventsSent.get())
+            assertEquals("2026.5.3", day2.latestVersion)
+            assertEquals(3, day2.releasesBehind)
+            assertEquals(1_700_000_200L, receivedFilters.last().getLong("since"))
+            assertEquals(4, eventsSent.get())
 
             // Manual Check now bypasses watermark and performs a full authoritative check.
             val manual = repository.refresh("2026.5.0")
-            assertEquals("2026.5.2", manual.latestVersion)
+            assertEquals("2026.5.3", manual.latestVersion)
             assertFalse(receivedFilters.last().has("since"))
-            assertEquals(4, eventsSent.get())
+            assertEquals(7, eventsSent.get())
+
+            // After the 7-day full reconciliation interval, automatic check performs a full check again.
+            nowMs += AppUpdateRepository.FULL_RECONCILE_INTERVAL_MS
+            val day9 = requireNotNull(repository.refreshAutomatically("2026.5.0"))
+            assertEquals("2026.5.3", day9.latestVersion)
+            assertFalse(receivedFilters.last().has("since"))
         }
 
     private fun sampleEvent(id: String): NostrEvent =

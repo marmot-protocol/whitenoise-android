@@ -6,9 +6,13 @@ import kotlinx.coroutines.CoroutineScope
 
 /**
  * Limits passive network refreshes of already-resolved public event cards across conversation
- * reopens. Immutable `note`/`nevent` references only re-check infrequently (to observe NIP-09
- * deletions), addressable `naddr` references re-check more frequently for newer revisions, and
- * uncached or failed cards always refresh immediately. Explicit user retries bypass this throttle.
+ * reopens. Immutable `note`/`nevent` references re-check infrequently (to observe NIP-09
+ * deletions), addressable `naddr` references re-check more frequently per conversation snapshot
+ * store, and uncached or failed cards always refresh immediately. Explicit user retries bypass
+ * this throttle.
+ *
+ * Completion timestamps are recorded only after a refresh succeeds; in-flight slots are tracked
+ * separately so a failed or cancelled refresh never suppresses a subsequent retry.
  */
 internal class PublicEventCardRefreshThrottle(
     private val immutableLoadedIntervalNanos: Long = DEFAULT_IMMUTABLE_LOADED_INTERVAL_NANOS,
@@ -17,49 +21,72 @@ internal class PublicEventCardRefreshThrottle(
     private val capacity: Int = DEFAULT_CAPACITY,
     private val nanoTime: () -> Long = System::nanoTime,
 ) {
-    private val lastRefreshNanos = LinkedHashMap<String, Long>(INITIAL_CAPACITY, LOAD_FACTOR, true)
+    private data class ThrottleKey(
+        val scopeKey: String,
+        val referenceId: String,
+    )
+
+    private val lock = Any()
+    private val completedAtNanos = LinkedHashMap<ThrottleKey, Long>(INITIAL_CAPACITY, LOAD_FACTOR, true)
+    private val inFlight = mutableSetOf<ThrottleKey>()
 
     /**
-     * Reserves a refresh slot when [currentState] is stale or not yet resolved. Returns false when
-     * a passive refresh should be skipped because this reference was already refreshed within its TTL.
+     * Reserves an in-flight refresh slot when [currentState] is stale or not yet resolved. Returns
+     * false when this scoped reference was already refreshed within its TTL or is already in flight.
      */
     fun tryAcquire(
+        scopeKey: String,
         reference: NostrEventReference,
         currentState: NostrEventCardState,
     ): Boolean {
         val intervalNanos = intervalFor(reference, currentState)
-        val key = reference.stableId
+        val key = ThrottleKey(scopeKey, reference.stableId)
         val now = nanoTime()
-        return synchronized(lastRefreshNanos) {
-            val previous = lastRefreshNanos[key]
-            if (intervalNanos > 0L && previous != null && now - previous < intervalNanos) {
+        return synchronized(lock) {
+            val previous = completedAtNanos[key]
+            val fresh = intervalNanos > 0L && previous != null && now - previous < intervalNanos
+            if (fresh || key in inFlight) {
                 false
             } else {
-                recordLocked(key, now)
+                inFlight.add(key)
                 true
             }
         }
     }
 
+    /** Completes an acquired slot; records the freshness timestamp only when [succeeded] is true. */
+    fun finish(
+        scopeKey: String,
+        reference: NostrEventReference,
+        succeeded: Boolean,
+    ) {
+        val key = ThrottleKey(scopeKey, reference.stableId)
+        val now = if (succeeded) nanoTime() else 0L
+        synchronized(lock) {
+            inFlight.remove(key)
+            if (succeeded) {
+                recordLocked(key, now)
+            }
+        }
+    }
+
     /** Records a completed refresh (for example after an explicit user retry). */
-    fun recordSuccess(reference: NostrEventReference) {
+    fun recordSuccess(
+        scopeKey: String,
+        reference: NostrEventReference,
+    ) {
+        val key = ThrottleKey(scopeKey, reference.stableId)
         val now = nanoTime()
-        synchronized(lastRefreshNanos) {
-            recordLocked(reference.stableId, now)
+        synchronized(lock) {
+            recordLocked(key, now)
         }
     }
 
-    /** Releases a slot after failure or cancellation so the next open retries immediately. */
-    fun release(reference: NostrEventReference) {
-        synchronized(lastRefreshNanos) {
-            lastRefreshNanos.remove(reference.stableId)
-        }
-    }
-
-    /** Clears all remembered refresh timestamps (used in tests and account wipe). */
+    /** Clears all remembered refresh timestamps and in-flight entries (used in tests and account wipe). */
     fun clear() {
-        synchronized(lastRefreshNanos) {
-            lastRefreshNanos.clear()
+        synchronized(lock) {
+            completedAtNanos.clear()
+            inFlight.clear()
         }
     }
 
@@ -78,12 +105,12 @@ internal class PublicEventCardRefreshThrottle(
         }
 
     private fun recordLocked(
-        key: String,
+        key: ThrottleKey,
         nowNanos: Long,
     ) {
-        lastRefreshNanos[key] = nowNanos
-        val iterator = lastRefreshNanos.entries.iterator()
-        while (lastRefreshNanos.size > capacity && iterator.hasNext()) {
+        completedAtNanos[key] = nowNanos
+        val iterator = completedAtNanos.entries.iterator()
+        while (completedAtNanos.size > capacity && iterator.hasNext()) {
             iterator.next()
             iterator.remove()
         }
@@ -118,4 +145,5 @@ internal fun WhiteNoiseAppState.createPublicEventCardResolver(
         snapshots = snapshots,
     ).apply {
         refreshThrottle = PublicEventCardRefreshThrottle.shared
+        refreshThrottleScope = "${accountRef.orEmpty()}:$runtimeGeneration"
     }

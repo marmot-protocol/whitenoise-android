@@ -34,7 +34,7 @@ internal class ForegroundCatchUpCooldown(
 
     fun shouldSkip(
         currentKey: AccountCatchUpKey,
-        pendingPushWakeGeneration: Long,
+        pendingPushWakeGeneration: Long?,
     ): Boolean {
         if (pendingPushWakeGeneration != 0L) return false
         val now = elapsedRealtimeMs()

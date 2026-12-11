@@ -72,6 +72,7 @@ internal class NostrRelayQueryClient(
         filter: JSONObject,
         timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
         maxEvents: Int = DEFAULT_MAX_EVENTS,
+        acceptEvent: (NostrEvent) -> Boolean = { true },
     ): NostrRelayQueryResult =
         coroutineScope {
             val endpoints =
@@ -86,9 +87,13 @@ internal class NostrRelayQueryClient(
             val exactIds = extractExactRequestedIds(filter)
             if (exactIds.isNotEmpty() && endpoints.size > 1) {
                 return@coroutineScope queryExactIdsWithHedging(
-                    endpoints = endpoints,
-                    requestedIds = exactIds,
-                    eventLimit = eventLimit,
+                    config =
+                        ExactIdQueryConfig(
+                            endpoints = endpoints,
+                            requestedIds = exactIds,
+                            eventLimit = eventLimit,
+                            acceptEvent = acceptEvent,
+                        ),
                 ) { relayUrl -> queryOneRelay(relayUrl, filterJson, timeoutMillis, eventLimit) }
             }
             val outcomes =

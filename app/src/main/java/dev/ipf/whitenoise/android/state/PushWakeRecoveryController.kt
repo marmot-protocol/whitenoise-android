@@ -323,17 +323,20 @@ internal class PushWakeRecoveryController(
             return
         }
         admitPushWakeEpisodeFromLifecycle()
-        val pendingGeneration =
+        val observedPendingGeneration =
             withContext(pushWakeStorageDispatcher) {
                 observePushState { pushTokenStore.pendingPushWakeCatchUpGeneration() }
-            } ?: 0L // Unknown storage must not acknowledge a saved generation.
+            }
         val currentKey =
             AccountCatchUpKey(
                 accountRef = host.activeAccountRef,
                 runtimeGeneration = host.runtimeGeneration,
                 networkGeneration = host.captureNetworkGeneration(),
             )
-        if (foregroundCatchUpCooldown.shouldSkip(currentKey, pendingGeneration)) return
+        // Skip only when storage affirmatively reports zero pending wakes; unknown (null) never skips.
+        if (foregroundCatchUpCooldown.shouldSkip(currentKey, observedPendingGeneration)) return
+        // Unknown storage must not acknowledge a saved generation.
+        val pendingGeneration = observedPendingGeneration ?: 0L
         isForegroundCatchUpRunning = true
         try {
             catchUpAfterObservedPushWake(

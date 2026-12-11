@@ -26,40 +26,45 @@ internal fun extractExactRequestedIds(filter: JSONObject): Set<String> =
             }
         }.orEmpty()
 
+/** Configuration for a hedged exact-ID relay query. */
+internal data class ExactIdQueryConfig(
+    val endpoints: List<String>,
+    val requestedIds: Set<String>,
+    val eventLimit: Int,
+    val hedgeDelayMillis: Long = DEFAULT_EXACT_ID_HEDGE_DELAY_MILLIS,
+    val acceptEvent: (NostrEvent) -> Boolean = { true },
+)
+
 /**
  * Runs an exact-ID relay query with hedging and early cancellation:
  *  1. Starts with the primary relay only so a fast hit avoids opening sockets to the remaining relays.
- *  2. If the primary finishes without satisfying all [requestedIds] (or exceeds [hedgeDelayMillis]),
- *     fans out to the remaining relays.
- *  3. As soon as every requested ID (or [eventLimit] distinct matching events) has arrived, cancels
- *     all remaining in-flight or queued relays immediately.
+ *  2. If the primary finishes without satisfying all [ExactIdQueryConfig.requestedIds] (or exceeds
+ *     [ExactIdQueryConfig.hedgeDelayMillis]), fans out to the remaining relays.
+ *  3. As soon as every requested ID (or [ExactIdQueryConfig.eventLimit] distinct accepted events)
+ *     has arrived, cancels all remaining in-flight or queued relays immediately.
  */
 internal suspend fun queryExactIdsWithHedging(
-    endpoints: List<String>,
-    requestedIds: Set<String>,
-    eventLimit: Int,
-    hedgeDelayMillis: Long = DEFAULT_EXACT_ID_HEDGE_DELAY_MILLIS,
+    config: ExactIdQueryConfig,
     queryOne: suspend (String) -> Result<List<NostrEvent>>,
 ): NostrRelayQueryResult =
     coroutineScope {
         ExactIdQuerySession(
             scope = this,
-            endpoints = endpoints,
-            requestedIds = requestedIds,
-            eventLimit = eventLimit,
-            hedgeDelayMillis = hedgeDelayMillis,
+            config = config,
             queryOne = queryOne,
         ).run()
     }
 
 private class ExactIdQuerySession(
     private val scope: CoroutineScope,
-    private val endpoints: List<String>,
-    private val requestedIds: Set<String>,
-    private val eventLimit: Int,
-    private val hedgeDelayMillis: Long,
+    private val config: ExactIdQueryConfig,
     private val queryOne: suspend (String) -> Result<List<NostrEvent>>,
 ) {
+    private val endpoints = config.endpoints
+    private val requestedIds = config.requestedIds
+    private val eventLimit = config.eventLimit
+    private val hedgeDelayMillis = config.hedgeDelayMillis
+    private val acceptEvent = config.acceptEvent
     private val targetCount = minOf(requestedIds.size, eventLimit)
     private val completedEvents = LinkedHashMap<String, NostrEvent>()
     private val results = Channel<Result<List<NostrEvent>>>(Channel.UNLIMITED)
@@ -123,7 +128,7 @@ private class ExactIdQuerySession(
             onSuccess = { events ->
                 completedCount++
                 events.forEach { event ->
-                    if (event.id in requestedIds && completedEvents.size < eventLimit) {
+                    if (event.id in requestedIds && acceptEvent(event) && completedEvents.size < eventLimit) {
                         completedEvents.putIfAbsent(event.id, event)
                     }
                 }
