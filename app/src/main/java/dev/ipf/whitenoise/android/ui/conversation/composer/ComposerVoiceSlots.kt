@@ -215,14 +215,26 @@ private fun Modifier.swallowPointers(key: Any): Modifier =
         }
     }
 
-/** Adds the Plus menu's Voice note row while voice is unpinned and idle, a tap starts a locked take. */
+/**
+ * Adds the Plus menu's Voice note row while voice is unpinned, the mic is offered and no take is running.
+ * A tap starts a locked take. The menu runs it after its exit animation, so it rechecks that [draft] is
+ * still blank, and text typed meanwhile is never hidden behind a recording.
+ */
 internal fun Map<ComposerShortcut, () -> Unit>.withUnpinnedVoiceNote(
     recorder: VoiceRecordingController?,
-    idle: Boolean,
+    micShown: Boolean,
     settings: ComposerToolbarSettings,
+    draft: ComposerTextState,
 ): Map<ComposerShortcut, () -> Unit> {
+    val idle = micShown && recorder?.isRecording == false
     if (recorder == null || !idle || settings.voiceEnabled) return this
-    return this + (ComposerShortcut.VoiceNote to { if (recorder.start()) recorder.lock() })
+    val start = {
+        val draftBlank =
+            draft.valueState.value.text
+                .isBlank()
+        if (draftBlank && recorder.start()) recorder.lock()
+    }
+    return this + (ComposerShortcut.VoiceNote to start)
 }
 
 /** The gap kept for the actions at the strip's end; a locked or stacked strip sits closer to them. */

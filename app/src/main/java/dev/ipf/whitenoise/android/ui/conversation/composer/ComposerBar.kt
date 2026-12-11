@@ -1276,7 +1276,7 @@ internal fun ComposerBar(
                         onShareContact,
                         onCreatePoll,
                         onOpenStickers,
-                    ).withUnpinnedVoiceNote(voiceRecordingController, showMicButton && !isRecordingVoice, settings)
+                    ).withUnpinnedVoiceNote(voiceRecordingController, showMicButton, settings, textState)
                 val transactionActive =
                     voicePhase != VoiceComposerPhase.Idle ||
                         (dictationOwnedByComposer && dictationController?.completionControlsRequired == true)

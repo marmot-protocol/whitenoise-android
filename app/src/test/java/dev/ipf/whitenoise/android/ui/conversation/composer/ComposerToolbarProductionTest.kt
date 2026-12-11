@@ -68,6 +68,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -618,6 +619,31 @@ class ComposerToolbarProductionTest {
             composeRule.runOnIdle {
                 assertTrue(voice.isRecording)
                 assertTrue(voice.locked)
+            }
+        } finally {
+            voice.release()
+        }
+    }
+
+    /** Text typed while the Plus menu closes keeps the draft, so the delayed Voice note tap starts no take. */
+    @Test
+    fun voiceNoteRowStartsNoTakeOnceTheClosingMenuMeetsADraft() {
+        val voice = fakeVoiceController()
+        try {
+            render(
+                ComposerToolbarSettings(listOf(ComposerShortcut.More), voiceEnabled = false),
+                voiceController = voice,
+            )
+            composeRule.onNodeWithTag("composer.shortcut.more").performTouchInput { click() }
+            composeRule.waitForIdle()
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNode(voiceMenuRow()).performClick()
+            composeRule.runOnUiThread { text.updateValue(TextFieldValue("typed while the menu closes")) }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                assertFalse(voice.isRecording)
+                assertEquals("typed while the menu closes", text.valueState.value.text)
             }
         } finally {
             voice.release()

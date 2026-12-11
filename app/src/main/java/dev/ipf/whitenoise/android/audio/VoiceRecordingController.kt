@@ -234,6 +234,7 @@ class VoiceRecordingController internal constructor(
             if (isRecording) {
                 abandonRecordingFocus()
                 isRecording = false
+                resetRecordingUiState()
             }
             releaseMicrophoneLease()
             if (reportError) onError(t)
