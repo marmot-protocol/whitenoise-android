@@ -48,18 +48,6 @@ object MentionComposer {
     )
 
     /**
-     * A composer mention chip: `@` immediately followed by an npub run. A real
-     * npub is `npub1` + 58 body chars (length 63), but matching the full run
-     * greedily lets us treat a partially-typed or future-length entity as one
-     * token too.
-     */
-    private const val CANONICAL_NPUB_LENGTH = 63
-    private const val NPUB_BODY_CHAR_CLASS = "[ac-hj-np-z02-9]"
-
-    private val MENTION_CHIP = Regex("@npub1$NPUB_BODY_CHAR_CLASS+")
-    private val RAW_NPUB_DISPLAY_NAME = Regex("npub1$NPUB_BODY_CHAR_CLASS{58}", RegexOption.IGNORE_CASE)
-
-    /**
      * The active `@`-query at [caret] in [text], or null when the caret is not
      * inside a fresh mention query.
      *
@@ -90,16 +78,11 @@ object MentionComposer {
         if (i < 0 || text[i] != '@') return null
         // The `@` must begin a word: start-of-text or preceded by whitespace.
         if (i > 0 && !text[i - 1].isWhitespace()) return null
-        val query = text.substring(i + 1, caret)
         // Don't reopen the picker when the caret is inside or at the right edge
-        // of an already-inserted `@npub1…` chip. The trigger `@` we just found
-        // may be the start of a completed chip; if a chip begins at `i` and the
-        // caret sits within or just past it, the user is editing around an
-        // atomic token, not composing a fresh query — suppress the picker.
-        MENTION_CHIP.matchAt(text, i)?.let { chip ->
-            if (caret <= chip.range.last + 1) return null
-        }
-        return ActiveQuery(start = i, query = query)
+        // of an already-inserted `@npub1…` chip.
+        val chipEnd = mentionChipEndAt(text, i)
+        if (chipEnd > 0 && caret <= chipEnd) return null
+        return ActiveQuery(start = i, query = text.substring(i + 1, caret))
     }
 
     /**
@@ -222,32 +205,23 @@ object MentionComposer {
     ): Insertion? {
         // Only handle a collapsed-caret single-char deletion (classic Backspace):
         // exactly one character removed, caret moved back by one.
-        if (newText.length != oldText.length - 1) return null
-        if (oldCaret != newCaret + 1) return null
+        if (newText.length != oldText.length - 1 || oldCaret != newCaret + 1) return null
         if (newCaret < 0 || newCaret > newText.length) return null
-        // The deletion must be the prefix/suffix split at newCaret: everything
-        // before newCaret is unchanged, everything after is shifted by one.
-        if (oldText.substring(0, newCaret) != newText.substring(0, newCaret)) return null
-        if (oldText.substring(oldCaret) != newText.substring(newCaret)) return null
-        // Case 1: a chip ends exactly at the caret — widen to the whole chip.
-        chipEndingAt(oldText, oldCaret)?.let { chip ->
-            val before = oldText.substring(0, chip.first)
-            val after = oldText.substring(chip.last + 1)
-            return Insertion(text = before + after, selection = before.length)
-        }
-        // Case 2: the caret is just past a chip's single trailing space (the
-        // post-insert caret position). The deleted char is that space; instead
-        // remove the chip and the space as one unit so the first Backspace
-        // after insertion still deletes the chip atomically.
-        if (oldCaret >= 1 && oldText[oldCaret - 1] == ' ') {
-            chipEndingAt(oldText, oldCaret - 1)?.let { chip ->
-                val before = oldText.substring(0, chip.first)
-                // Drop the chip plus the one trailing space (oldCaret - 1).
-                val after = oldText.substring(oldCaret)
-                return Insertion(text = before + after, selection = before.length)
+        // Check chip boundaries first in O(chip length) so plain-text backspaces skip full-string checks.
+        val directChip = mentionChipEndingAt(oldText, oldCaret)
+        val spaceChip =
+            if (directChip == null && oldCaret >= 1 && oldText[oldCaret - 1] == ' ') {
+                mentionChipEndingAt(oldText, oldCaret - 1)
+            } else {
+                null
             }
-        }
-        return null
+        val chip = directChip ?: spaceChip ?: return null
+        if (!oldText.regionMatches(0, newText, 0, newCaret)) return null
+        if (!oldText.regionMatches(oldCaret, newText, newCaret, oldText.length - oldCaret)) return null
+        val removeEnd = if (directChip != null) chip.last + 1 else oldCaret
+        val before = oldText.substring(0, chip.first)
+        val after = oldText.substring(removeEnd)
+        return Insertion(text = before + after, selection = before.length)
     }
 
     /**
@@ -290,54 +264,39 @@ object MentionComposer {
         newText: String,
         includeAdjacentOwnedSeparator: Boolean = false,
     ): Insertion? {
-        // Must be a net deletion: the new text is strictly shorter.
         if (newText.length >= oldText.length) return null
+        val chips = mentionChipRanges(oldText)
+        if (chips.isEmpty()) return null
         // Identify the contiguous deleted range in oldText by matching the
-        // common prefix and suffix of old/new. This handles single-char
-        // backspace, multi-char swipe-delete, and selection-replaced-by-delete
-        // uniformly.
+        // common prefix and suffix of old/new.
         var prefix = 0
-        val maxPrefix = minOf(oldText.length, newText.length)
+        val maxPrefix = newText.length
         while (prefix < maxPrefix && oldText[prefix] == newText[prefix]) prefix++
         var suffix = 0
-        val maxSuffix = minOf(oldText.length, newText.length) - prefix
+        val maxSuffix = newText.length - prefix
         while (suffix < maxSuffix &&
             oldText[oldText.length - 1 - suffix] == newText[newText.length - 1 - suffix]
         ) {
             suffix++
         }
+        // Pure contiguous deletion: prefix + suffix accounts for every remaining char in newText.
+        if (prefix + suffix != newText.length) return null
         val delStart = prefix
         val delEnd = oldText.length - suffix
-        // A pure contiguous deletion: removing oldText[delStart, delEnd) and
-        // keeping both ends must reproduce newText exactly. If it doesn't, the
-        // edit also inserted characters (e.g. autocorrect) — not our concern.
-        if (oldText.substring(0, delStart) + oldText.substring(delEnd) != newText) return null
         if (delStart >= delEnd) return null
 
-        // Find chips in the ORIGINAL text that the deletion only partially
-        // covers. "Partial" = the deleted range overlaps the chip's interior
-        // but the chip is not entirely contained in the deleted range.
-        val chips = chipRanges(oldText)
         var widenedStart = delStart
         var widenedEnd = delEnd
         var touchedPartial = false
         for (chip in chips) {
             val chipStart = chip.first
             val chipEnd = chip.last + 1 // exclusive
-            // No overlap with the deleted range at all → untouched chip.
             if (delEnd <= chipStart || delStart >= chipEnd) continue
-            // Whole chip already inside the deleted range → cleanly removed.
             if (delStart <= chipStart && delEnd >= chipEnd) continue
-            // Otherwise the deletion cuts into the chip: widen to swallow it.
             touchedPartial = true
             if (chipStart < widenedStart) widenedStart = chipStart
             if (chipEnd > widenedEnd) widenedEnd = chipEnd
         }
-        // Some IMEs begin a word-granularity swipe by deleting the single
-        // separator inserted with the chip plus following text. That exposes
-        // the chip's right edge to the next burst commit without technically
-        // overlapping it yet. Treat that owned separator + text as a hit on
-        // the adjacent chip so no intermediate partial token can escape.
         if (includeAdjacentOwnedSeparator) {
             for (chip in chips) {
                 val chipEnd = chip.last + 1
@@ -345,7 +304,7 @@ object MentionComposer {
                     delStart == chipEnd &&
                         delEnd > delStart + 1 &&
                         oldText.getOrNull(delStart) == ' ' &&
-                        oldText.substring(delStart + 1, delEnd).any { !it.isWhitespace() }
+                        hasNonWhitespaceInRange(oldText, delStart + 1, delEnd)
                 if (removesOwnedSeparatorAndText) {
                     touchedPartial = true
                     if (chip.first < widenedStart) widenedStart = chip.first
@@ -357,6 +316,17 @@ object MentionComposer {
         val before = oldText.substring(0, widenedStart)
         val after = oldText.substring(widenedEnd)
         return Insertion(text = before + after, selection = before.length)
+    }
+
+    private fun hasNonWhitespaceInRange(
+        text: String,
+        start: Int,
+        endExclusive: Int,
+    ): Boolean {
+        for (i in start until endExclusive) {
+            if (!text[i].isWhitespace()) return true
+        }
+        return false
     }
 
     /**
@@ -382,7 +352,8 @@ object MentionComposer {
         start: Int,
         end: Int,
     ): Selection {
-        val ranges = chipRanges(text)
+        val ranges = mentionChipRanges(text)
+        if (ranges.isEmpty()) return Selection(start, end)
         return Selection(
             start = clampOffsetOutOfChips(start, ranges),
             end = clampOffsetOutOfChips(end, ranges),
@@ -412,34 +383,11 @@ object MentionComposer {
     }
 
     /**
-     * If a mention chip ends exactly at index [end] in [text], return its
-     * [start, end-1] inclusive char range; else null. A chip is `@npub1…`
-     * beginning at start-of-text or after whitespace.
-     */
-    private fun chipEndingAt(
-        text: String,
-        end: Int,
-    ): IntRange? {
-        for (match in MENTION_CHIP.findAll(text)) {
-            val r = match.range
-            if (r.last + 1 != end) continue
-            val at = r.first
-            if (at == 0 || text[at - 1].isWhitespace()) return r
-        }
-        return null
-    }
-
-    /**
      * Ranges of every mention chip (`@npub1…` at a word boundary) in [text].
      * The UI uses this to paint the chip background tint in the composer so a
      * mention reads as a single styled token while editing.
      */
-    fun chipRanges(text: String): List<IntRange> =
-        MENTION_CHIP
-            .findAll(text)
-            .map { it.range }
-            .filter { it.first == 0 || text[it.first - 1].isWhitespace() }
-            .toList()
+    fun chipRanges(text: String): List<IntRange> = mentionChipRanges(text)
 
     data class ChipVisualRange(
         val original: IntRange,
@@ -524,17 +472,15 @@ object MentionComposer {
         text: String,
         candidatesByNpub: Map<String, Candidate>,
     ): ChipVisualText {
-        val terminalChip = chipRanges(text).lastOrNull()?.takeIf { it.last + 1 == text.length }
-        if (terminalChip != null) {
-            val safePrefix = text.substring(0, terminalChip.first)
-            val prefixVisual = visualText(safePrefix, candidatesByNpub)
-            return ChipVisualText(
-                text = prefixVisual.text + text.substring(terminalChip.first),
-                ranges = prefixVisual.ranges,
-                originalLength = text.length,
-            )
-        }
-        return visualText(text, candidatesByNpub)
+        val ranges = mentionChipRanges(text)
+        if (ranges.isEmpty()) return ChipVisualText(text = text, ranges = emptyList(), originalLength = text.length)
+        val transformRanges =
+            if (ranges.last().last + 1 == text.length) {
+                ranges.subList(0, ranges.size - 1)
+            } else {
+                ranges
+            }
+        return buildMentionVisualText(text, transformRanges, candidatesByNpub)
     }
 
     fun candidatesByNpub(candidates: List<Candidate>): Map<String, Candidate> = candidates.associateBy { it.npub.lowercase(Locale.ROOT) }
@@ -542,54 +488,14 @@ object MentionComposer {
     fun visualText(
         text: String,
         candidatesByNpub: Map<String, Candidate>,
-    ): ChipVisualText {
-        val ranges = chipRanges(text)
-        if (ranges.isEmpty()) return ChipVisualText(text = text, ranges = emptyList(), originalLength = text.length)
-
-        val transformed = StringBuilder()
-        val transformedRanges = mutableListOf<ChipVisualRange>()
-        var sourceOffset = 0
-        for (range in ranges) {
-            transformed.append(text.substring(sourceOffset, range.first))
-            val transformedStart = transformed.length
-            val npub = text.substring(range.first + 1, range.last + 1)
-            transformed.append(chipDisplayLabel(npub, candidatesByNpub[npub.lowercase(Locale.ROOT)]?.displayName))
-            val transformedEnd = transformed.length
-            transformedRanges +=
-                ChipVisualRange(
-                    original = range,
-                    transformed = transformedStart until transformedEnd,
-                )
-            sourceOffset = range.last + 1
-        }
-        transformed.append(text.substring(sourceOffset))
-        return ChipVisualText(
-            text = transformed.toString(),
-            ranges = transformedRanges,
-            originalLength = text.length,
-        )
-    }
+    ): ChipVisualText = buildMentionVisualText(text, mentionChipRanges(text), candidatesByNpub)
 
     /** Presents a resolved name or a shortened public key with the mention prefix. */
     internal fun chipDisplayLabel(
         npub: String,
         displayName: String?,
-    ): String {
-        val resolvedName = displayName?.trim()?.removePrefix("@")
-        val useFallback =
-            resolvedName.isNullOrBlank() ||
-                resolvedName.equals(npub, ignoreCase = true) ||
-                looksLikeFullNpub(resolvedName)
-        return if (useFallback) {
-            "@${IdentityFormatter.short(npub, prefix = 8, suffix = 0)}"
-        } else {
-            "@$resolvedName"
-        }
-    }
+    ): String = formatMentionChipDisplayLabel(npub, displayName)
 
     /** Checks the length and alphabet before a caller attempts to decode a full public key. */
-    internal fun looksLikeFullNpub(value: String): Boolean {
-        if (value.length != CANONICAL_NPUB_LENGTH) return false
-        return RAW_NPUB_DISPLAY_NAME.matches(value)
-    }
+    internal fun looksLikeFullNpub(value: String): Boolean = matchesFullNpubShape(value)
 }
