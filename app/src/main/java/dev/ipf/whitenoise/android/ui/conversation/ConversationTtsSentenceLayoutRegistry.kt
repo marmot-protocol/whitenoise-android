@@ -86,11 +86,11 @@ internal class ConversationTtsSentenceLayoutRegistry : ConversationTtsSentenceLa
         if (activeRows[messageId] !== report.rowInstance) return
         val recent = recentTargetsByMessage.getOrPut(messageId) { ArrayDeque() }
         val newestSession = recent.lastOrNull()?.sessionId
-        if (newestSession != null && report.target.sessionId < newestSession) return
         val key = ReportKey(report.target, report.rowInstance, report.renderedLeafId)
+        val staleSession = newestSession != null && report.target.sessionId < newestSession
         // Reading exposure observes the registry. Identical placement callbacks must not
         // invalidate that observer and schedule another composition/layout indefinitely.
-        if (reports[key] == report) return
+        if (staleSession || reports[key] == report) return
         if (recent.lastOrNull() != report.target) {
             recent.remove(report.target)
             recent.addLast(report.target)

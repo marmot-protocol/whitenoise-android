@@ -69,19 +69,24 @@ internal object TtsFollowViewport {
     }
 }
 
+/**
+ * Computes a safe provisional remount offset that never overshoots past a compact row when
+ * [estimatedItemHeightPx] is stale; exact sentence placement happens after layout measurement.
+ */
 internal fun provisionalFollowOffset(
     viewportSize: Int,
     estimatedItemHeightPx: Int?,
     target: ConversationTtsFollowTarget,
     reverseLayout: Boolean,
 ): Int =
-    TtsFollowViewport.targetItemScrollOffset(
-        viewportSize = viewportSize,
-        itemSize = estimatedItemHeightPx ?: 0,
-        sentenceIndex = target.sentenceIndex,
-        sentenceCount = target.sentenceCount,
-        reverseLayout = reverseLayout,
-    )
+    TtsFollowViewport
+        .targetItemScrollOffset(
+            viewportSize = viewportSize,
+            itemSize = estimatedItemHeightPx ?: 0,
+            sentenceIndex = target.sentenceIndex,
+            sentenceCount = target.sentenceCount,
+            reverseLayout = reverseLayout,
+        ).coerceAtMost(0)
 
 internal data class TtsLiveFollowContext(
     val target: ConversationTtsFollowTarget,
