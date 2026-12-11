@@ -61,6 +61,7 @@ data class AgentRequestEvent(
     val content: String,
     val tags: List<List<String>>,
 ) {
+    /** Redacts event content and tags so encoded secret answers never leak through diagnostic formatting. */
     override fun toString(): String {
         val count = tags.size
         return "AgentRequestEvent(kind=$kind, content=<redacted>, tags=<redacted count=$count>)"

@@ -144,12 +144,22 @@ internal class QuestionSelectionState {
         }
     }
 
-    /** Records [options] for [questionId]. */
+    /**
+     * Toggles [optionId] for [asked] against the latest stored selection, replacing it for single-choice questions
+     * and toggling it for multiple-choice ones so rapid taps before recomposition never overwrite each other.
+     */
     fun update(
-        questionId: String,
-        options: Set<String>,
+        asked: AgentQuestion,
+        optionId: String,
     ) {
-        val next = current + (questionId to options)
+        val chosen = current[asked.id].orEmpty()
+        val updated =
+            when {
+                !asked.multiple -> setOf(optionId)
+                optionId in chosen -> chosen - optionId
+                else -> chosen + optionId
+            }
+        val next = if (updated.isEmpty()) current - asked.id else current + (asked.id to updated)
         current = next
         selected = next
     }

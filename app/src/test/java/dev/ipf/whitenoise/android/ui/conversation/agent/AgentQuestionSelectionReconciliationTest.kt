@@ -4,11 +4,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
@@ -172,6 +174,50 @@ class AgentQuestionSelectionReconciliationTest {
             sendAnswers(singleBody, validGiven, { _, _ -> "Private Prod Key" }, actions, emptyMap()),
         )
         assertEquals(1, sent.size)
+    }
+
+    /** Two rapid clicks on options in a multiple-choice question before recomposition retain both selections. */
+    @Test
+    fun rapidMultipleChoiceTapsBeforeRecompositionRetainBothOptions() {
+        val multiItem = questionItem(secret = false, multiple = true, allowText = false)
+        val asked = (multiItem.body as AgentItemBody.Question).questions.single()
+        val state = QuestionSelectionState().apply { reconcile(listOf(asked)) }
+        state.update(asked, "o1")
+        state.update(asked, "o2")
+        assertEquals(setOf("o1", "o2"), state.selected[asked.id])
+        state.update(asked, "o1")
+        assertEquals(setOf("o2"), state.selected[asked.id])
+        state.update(asked, "o2")
+        assertFalse(asked.id in state.selected)
+
+        val sent = mutableListOf<AgentRequest.Questions>()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                AgentQuestionCard(
+                    item = multiItem,
+                    actions =
+                        AgentItemActions(
+                            agentName = "Agent",
+                            enabled = true,
+                            onSend = { sent += it as AgentRequest.Questions },
+                        ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            // Invoke both option callbacks back-to-back without advancing composition frames in between.
+            composeRule.onNodeWithText("Private Prod Key").performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.onNodeWithText("Staging Key").performSemanticsAction(SemanticsActions.OnClick)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+        val sendLabel = composeRule.activity.getString(R.string.agent_question_send)
+        composeRule.onNodeWithText(sendLabel).assertIsEnabled().performClick()
+        val submitted = sent.single()
+        assertEquals(listOf("o1", "o2"), submitted.answers.single().optionIds)
     }
 
     private fun questionItem(

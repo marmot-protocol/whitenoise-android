@@ -91,14 +91,14 @@ internal fun readLocalPreviewSource(
         CancellationSignal,
         (AssetFileDescriptor) -> LocalPreviewSource?,
     ) -> LocalPreviewSource? = ::useProviderAsset,
-): LocalPreviewSource {
+): LocalPreviewSource =
     if (uri.scheme == "file") {
-        val path = uri.path ?: return LocalPreviewSource.Refused
-        return readFilePreviewSource(File(path), job, maxBytes)
+        uri.path?.let { readFilePreviewSource(File(it), job, maxBytes) } ?: LocalPreviewSource.Refused
+    } else {
+        readProviderPreviewSource(context, uri, job, maxBytes, withAsset)
     }
-    return readProviderPreviewSource(context, uri, job, maxBytes, withAsset)
-}
 
+/** Classifies a local `file://` preview source directly without occupying content-provider admission. */
 @Suppress("TooGenericExceptionCaught") // Local file failure maps to refused just like provider failure.
 private fun readFilePreviewSource(
     file: File,
@@ -116,6 +116,7 @@ private fun readFilePreviewSource(
         LocalPreviewSource.Refused
     }
 
+/** Opens [uri] with [signal] and hands its descriptor to [block], closing the descriptor on every exit. */
 private fun useProviderAsset(
     resolver: ContentResolver,
     uri: Uri,
@@ -123,6 +124,10 @@ private fun useProviderAsset(
     block: (AssetFileDescriptor) -> LocalPreviewSource?,
 ): LocalPreviewSource? = resolver.openAssetFileDescriptor(uri, "r", signal)?.use(block)
 
+/**
+ * Classifies a provider-backed [uri] under [MediaSourceAccess] admission, wiring coroutine cancellation
+ * to immediate signal/descriptor retirement and clearing only interrupts delivered by this cancellation hook.
+ */
 @Suppress("TooGenericExceptionCaught") // A content provider can fail with any runtime exception, all meaning refused.
 private fun readProviderPreviewSource(
     context: Context,
@@ -141,10 +146,18 @@ private fun readProviderPreviewSource(
     MediaSourceAccess(context).use { sources ->
         val threadLock = Any()
         var runningThread: Thread? = Thread.currentThread()
+        var interruptedByCancellation = false
+        // Child job completes as soon as the caller enters Cancelling, even while the blocking IO call is in flight.
+        val cancellationWatcher = job?.let { Job(parent = it) }
         val cancelHook =
-            job?.invokeOnCompletion {
+            cancellationWatcher?.invokeOnCompletion { cause ->
+                if (cause == null) return@invokeOnCompletion
                 sources.close()
-                synchronized(threadLock) { runningThread?.interrupt() }
+                synchronized(threadLock) {
+                    val thread = runningThread ?: return@synchronized
+                    interruptedByCancellation = true
+                    thread.interrupt()
+                }
             }
         return try {
             val classified =
@@ -159,9 +172,6 @@ private fun readProviderPreviewSource(
         } catch (_: InterruptedException) {
             job?.ensureActive()
             LocalPreviewSource.Refused
-        } catch (_: OperationCanceledException) {
-            job?.ensureActive()
-            LocalPreviewSource.Refused
         } catch (_: IOException) {
             job?.ensureActive()
             LocalPreviewSource.Refused
@@ -169,14 +179,20 @@ private fun readProviderPreviewSource(
             job?.ensureActive()
             LocalPreviewSource.Refused
         } finally {
-            synchronized(threadLock) { runningThread = null }
+            val shouldClearInterrupt =
+                synchronized(threadLock) {
+                    runningThread = null
+                    interruptedByCancellation
+                }
             cancelHook?.dispose()
-            // Clear any interrupt delivered just before exiting so the IO pool thread stays clean.
-            Thread.interrupted()
+            cancellationWatcher?.complete()
+            // Clear only an interrupt we delivered for coroutine cancellation so caller interrupts stay intact.
+            if (shouldClearInterrupt) Thread.interrupted()
         }
     }
 }
 
+/** Opens the provider descriptor under [signal], tracks it in [opened], and classifies its stream. */
 @Suppress("LongParameterList") // Internal provider-classification helper forwarding open, signal, and job hooks.
 private fun openAndClassifyProviderAsset(
     resolver: ContentResolver,

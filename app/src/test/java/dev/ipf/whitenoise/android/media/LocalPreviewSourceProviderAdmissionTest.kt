@@ -17,6 +17,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -49,9 +50,7 @@ class LocalPreviewSourceProviderAdmissionTest {
             val uri = Uri.parse("content://controlled.preview.provider/item-1")
             val firstEntered = CountDownLatch(1)
             val releaseFirst = CountDownLatch(1)
-            val inFlight = AtomicInteger(0)
-            val maxConcurrent = AtomicInteger(0)
-            val openCount = AtomicInteger(0)
+            val tracker = ConcurrencyTracker()
             val publishedQueued = AtomicBoolean(false)
             val admissionFreeDuringDecode = AtomicBoolean(false)
 
@@ -59,14 +58,10 @@ class LocalPreviewSourceProviderAdmissionTest {
                 async(Dispatchers.IO) {
                     val source =
                         readLocalPreviewSource(context, uri, currentCoroutineContext()[Job]) { _, _, _, block ->
-                            openCount.incrementAndGet()
-                            maxConcurrent.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
-                            firstEntered.countDown()
-                            try {
+                            tracker.track {
+                                firstEntered.countDown()
                                 check(releaseFirst.await(2, TimeUnit.SECONDS))
                                 openGifDescriptor(gifFile).use(block)
-                            } finally {
-                                inFlight.decrementAndGet()
                             }
                         }
                     decodeLocalPreviewAnimation(source) { bytes ->
@@ -79,34 +74,34 @@ class LocalPreviewSourceProviderAdmissionTest {
 
             assertTrue(firstEntered.await(2, TimeUnit.SECONDS))
             val fullPreviewJob =
-                launch(Dispatchers.IO) {
-                    val source =
-                        readLocalPreviewSource(context, uri, currentCoroutineContext()[Job]) { _, _, _, block ->
-                            openCount.incrementAndGet()
-                            maxConcurrent.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
-                            try {
-                                openGifDescriptor(gifFile).use(block)
-                            } finally {
-                                inFlight.decrementAndGet()
+                launch {
+                    withContext(Dispatchers.IO) {
+                        val source =
+                            readLocalPreviewSource(context, uri, currentCoroutineContext()[Job]) { _, _, _, block ->
+                                tracker.track { openGifDescriptor(gifFile).use(block) }
                             }
-                        }
-                    decodeLocalPreviewStill(source) { publishedQueued.set(true) }
+                        decodeLocalPreviewStill(source) { publishedQueued.set(true) }
+                    }
                 }
 
             delay(50)
-            assertEquals(1, openCount.get())
-            assertEquals(1, maxConcurrent.get())
+            assertEquals(1, tracker.openCount.get())
+            assertEquals(1, tracker.maxConcurrent.get())
             fullPreviewJob.cancelAndJoin()
             releaseFirst.countDown()
 
             assertTrue(checkNotNull(shelfJob.await()) > 0)
-            assertEquals(1, openCount.get())
-            assertEquals(1, maxConcurrent.get())
+            assertEquals(1, tracker.openCount.get())
+            assertEquals(1, tracker.maxConcurrent.get())
             assertTrue(admissionFreeDuringDecode.get())
             assertFalse(publishedQueued.get())
         }
 
-    /** Cancelling an active preview read cancels the provider signal and frees admission for later reads. */
+    /**
+     * Cancelling a blocking provider read inside withContext signals the provider immediately while the
+     * call is still in flight, retains provider admission until the read unwinds, suppresses late
+     * publication, and frees admission for subsequent reads.
+     */
     @Test
     fun activePreviewCancellationSignalsProviderSuppressesLatePublicationAndFreesAdmission() =
         runBlocking {
@@ -115,29 +110,43 @@ class LocalPreviewSourceProviderAdmissionTest {
             val uri = Uri.parse("content://controlled.preview.provider/item-2")
             val entered = CountDownLatch(1)
             val signalCanceled = CountDownLatch(1)
+            val allowUnwind = CountDownLatch(1)
             val latePublished = AtomicBoolean(false)
             val cancelledOutcome = AtomicBoolean(false)
 
             val activeJob =
-                launch(Dispatchers.IO) {
+                launch {
                     try {
-                        val job = currentCoroutineContext()[Job]
-                        val source =
-                            readLocalPreviewSource(context, uri, job) { _, _, signal, block ->
-                                signal.setOnCancelListener { signalCanceled.countDown() }
-                                entered.countDown()
-                                check(signalCanceled.await(2, TimeUnit.SECONDS))
-                                openGifDescriptor(gifFile).use(block)
-                            }
-                        decodeLocalPreviewAnimation(source) { latePublished.set(true) }
+                        withContext(Dispatchers.IO) {
+                            val job = currentCoroutineContext()[Job]
+                            val source =
+                                readLocalPreviewSource(context, uri, job) { _, _, signal, block ->
+                                    signal.setOnCancelListener { signalCanceled.countDown() }
+                                    entered.countDown()
+                                    awaitUninterruptibly(allowUnwind)
+                                    openGifDescriptor(gifFile).use(block)
+                                }
+                            decodeLocalPreviewAnimation(source) { latePublished.set(true) }
+                        }
                     } catch (_: CancellationException) {
                         cancelledOutcome.set(true)
                     }
                 }
 
             assertTrue(entered.await(2, TimeUnit.SECONDS))
-            activeJob.cancelAndJoin()
-            assertTrue(signalCanceled.await(2, TimeUnit.SECONDS))
+            activeJob.cancel()
+            assertTrue(signalCanceled.await(1, TimeUnit.SECONDS))
+            assertFalse(activeJob.isActive)
+            assertFalse(activeJob.isCompleted)
+
+            val probeEntered = CountDownLatch(1)
+            val probeThread = startProviderProbe(context, probeEntered)
+            assertFalse(probeEntered.await(100, TimeUnit.MILLISECONDS))
+
+            allowUnwind.countDown()
+            activeJob.join()
+            probeThread.join(2_000)
+            assertTrue(probeEntered.count == 0L)
             assertTrue(cancelledOutcome.get())
             assertFalse(latePublished.get())
 
@@ -213,6 +222,46 @@ class LocalPreviewSourceProviderAdmissionTest {
             writeBytes(gif())
             deleteOnExit()
         }
+
+    private fun startProviderProbe(
+        context: Context,
+        entered: CountDownLatch,
+    ): Thread =
+        Thread {
+            MediaSourceAccess(context).use { probe ->
+                probe.withProviderDeadline { _, _ ->
+                    entered.countDown()
+                    true
+                }
+            }
+        }.apply { start() }
+
+    private fun awaitUninterruptibly(latch: CountDownLatch) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+        while (latch.count > 0L && System.nanoTime() < deadline) {
+            try {
+                latch.await(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
+            } catch (_: InterruptedException) {
+                // Simulate a provider call that ignores thread interruption until its own unwind completes.
+            }
+        }
+    }
+
+    private class ConcurrencyTracker {
+        private val inFlight = AtomicInteger(0)
+        val maxConcurrent = AtomicInteger(0)
+        val openCount = AtomicInteger(0)
+
+        fun <T> track(block: () -> T): T {
+            openCount.incrementAndGet()
+            maxConcurrent.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
+            return try {
+                block()
+            } finally {
+                inFlight.decrementAndGet()
+            }
+        }
+    }
 
     private fun openGifDescriptor(file: File): AssetFileDescriptor =
         AssetFileDescriptor(
