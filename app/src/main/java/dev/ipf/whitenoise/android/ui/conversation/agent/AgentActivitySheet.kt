@@ -59,6 +59,7 @@ internal fun rememberConversationAgentActivity(controller: ConversationControlle
     val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
     val selectedAgent = remember(controller) { mutableStateOf<String?>(null) }
+    val displayedAgent = remember(controller) { mutableStateOf<String?>(null) }
     val progress = rememberAgentRequestProgress(controller)
     val target = remember(controller) { AgentMessageTarget() }
     val projected = remember(timeline) { timeline.mapNotNull { it.projected } }
@@ -73,6 +74,7 @@ internal fun rememberConversationAgentActivity(controller: ConversationControlle
             logOpen = logOpen,
             threadPath = threadPath,
             selectedAgent = selectedAgent,
+            displayedAgent = displayedAgent,
             requestProgress = progress,
             messageTarget = target,
         )
@@ -89,6 +91,7 @@ internal class ConversationAgentActivity(
     private val logOpen: MutableState<Boolean>,
     private val threadPath: MutableState<List<String>>,
     private val selectedAgent: MutableState<String?> = mutableStateOf(null),
+    private val displayedAgent: MutableState<String?> = mutableStateOf(null),
     val requestProgress: AgentRequestProgress,
     /** The agent the viewer's messages go to, picked in the composer's agent menu. */
     val messageTarget: AgentMessageTarget = AgentMessageTarget(),
@@ -104,6 +107,7 @@ internal class ConversationAgentActivity(
      */
     fun show(agentPubkeyHex: String? = null) {
         selectedAgent.value = agentPubkeyHex
+        displayedAgent.value = null
         threadPath.value = emptyList()
         logOpen.value = false
         open.value = true
@@ -162,13 +166,17 @@ internal class ConversationAgentActivity(
             val load = rememberAgentOverviews(appState, controller, agents.value)
             val overviews = load.overviews
             val showLog = taskId != null || logOpen.value || overviews?.isEmpty() == true
+            val selection =
+                overviews?.let { resolveAgentOverviewSelection(it, selectedAgent.value, displayedAgent.value) }
+            val unavailableAgentHex = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
             val close = {
                 open.value = false
                 logOpen.value = false
+                displayedAgent.value = null
                 threadPath.value = emptyList()
             }
             AgentActivitySheet(
-                title = sheetTitle(taskId, showLog, overviews, controller),
+                title = sheetTitle(taskId, showLog, overviews, unavailableAgentHex, controller),
                 onClose = close,
                 onBack =
                     when {
@@ -188,6 +196,8 @@ internal class ConversationAgentActivity(
                         taskId = taskId,
                         selectedAgentHex = selectedAgent.value,
                         onSelectAgent = { selectedAgent.value = it },
+                        displayedAgentHex = displayedAgent.value,
+                        onDisplayedAgent = { displayedAgent.value = it },
                         appState = appState,
                         controller = controller,
                         readOnly = sheetReadOnly,
@@ -203,12 +213,21 @@ internal class ConversationAgentActivity(
         taskId: String?,
         showLog: Boolean,
         overviews: List<AgentOverview>?,
+        unavailableAgentHex: String?,
         controller: ConversationController,
     ): String =
         when {
             taskId != null -> stringResource(R.string.agent_thread_title)
             showLog -> stringResource(R.string.agent_activity)
-            else -> agentEntryLabel(overviews?.map { it.agentPubkeyHex } ?: agents.value, controller)
+            else -> {
+                val titleAgents =
+                    overviews
+                        ?.let { loaded ->
+                            (loaded.map { it.agentPubkeyHex } + listOfNotNull(unavailableAgentHex))
+                                .distinctBy { it.lowercase() }
+                        } ?: agents.value
+                agentEntryLabel(titleAgents, controller)
+            }
         }
 }
 
@@ -221,6 +240,8 @@ private fun AgentSheetBody(
     taskId: String?,
     selectedAgentHex: String?,
     onSelectAgent: (String) -> Unit,
+    displayedAgentHex: String?,
+    onDisplayedAgent: (String?) -> Unit,
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     readOnly: Boolean,
@@ -231,7 +252,18 @@ private fun AgentSheetBody(
         showLog -> AgentActivityHistory(appState, controller, readOnly, taskId)
         overviews == null ->
             AgentActivityHistoryState(load.disconnected, !load.disconnected, empty = false, load.onRetry)
-        else -> AgentOverviews(overviews, appState, controller, readOnly, onOpenLog, selectedAgentHex, onSelectAgent)
+        else ->
+            AgentOverviews(
+                overviews = overviews,
+                appState = appState,
+                controller = controller,
+                readOnly = readOnly,
+                onOpenActivity = onOpenLog,
+                selectedAgentHex = selectedAgentHex,
+                onSelectAgent = onSelectAgent,
+                displayedAgentHex = displayedAgentHex,
+                onDisplayedAgent = onDisplayedAgent,
+            )
     }
 }
 

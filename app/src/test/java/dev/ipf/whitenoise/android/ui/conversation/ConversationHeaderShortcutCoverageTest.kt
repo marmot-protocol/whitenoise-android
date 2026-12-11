@@ -92,6 +92,13 @@ class ConversationHeaderShortcutCoverageTest {
         assertContains(toggle, "if (!$ownerCheck) return")
     }
 
+    /** Agent stays an opt-in header shortcut rather than an always-on top-bar button. */
+    @Test
+    fun agentShortcutLivesInHeaderShortcutsNotStandaloneTopBarButton() {
+        assertContains(topBarSlot, "agentShortcut = input.agentActivity.headerShortcut")
+        assertNotContains(topBarSlot, ".ActivityButton(")
+    }
+
     /** Fails with the missing fragment so a moved owner is easy to find. */
     private fun assertContains(
         source: String,

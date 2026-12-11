@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -10,9 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,7 +17,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -91,118 +86,105 @@ internal fun AgentOverviews(
     onOpenActivity: () -> Unit,
     selectedAgentHex: String? = null,
     onSelectAgent: (String) -> Unit = {},
+    displayedAgentHex: String? = null,
+    onDisplayedAgent: (String?) -> Unit = {},
 ) {
     val account = controller.conversationAccountRef
     val canRename = !controller.isDm && controller.canEditGroupSettings
-    val shown = visibleAgentOverviews(overviews, selectedAgentHex)
-    val displayedHex = shown.firstOrNull()?.agentPubkeyHex
-    if (displayedHex != null && !displayedHex.equals(selectedAgentHex, ignoreCase = true)) {
-        SideEffect { onSelectAgent(displayedHex) }
+    val selection = resolveAgentOverviewSelection(overviews, selectedAgentHex, displayedAgentHex)
+    val unavailableHex = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
+    if (selection is AgentOverviewSelection.Overview) {
+        val displayedHex = selection.agentPubkeyHex
+        if (!displayedHex.equals(selectedAgentHex, ignoreCase = true)) SideEffect { onSelectAgent(displayedHex) }
+        if (!displayedHex.equals(displayedAgentHex, ignoreCase = true)) SideEffect { onDisplayedAgent(displayedHex) }
+    } else if (displayedAgentHex != null) {
+        SideEffect { onDisplayedAgent(null) }
     }
     AgentOverviewLayout(onOpenActivity) {
-        if (overviews.size > 1) {
-            AgentOverviewSwitcher(
-                overviews = overviews,
-                selectedHex = displayedHex,
-                nameOf = { appState.displayNameForAccount(account, it) },
-                pictureOf = { appState.contactAvatarSource(it, accountRef = account) },
-                onSelect = onSelectAgent,
-            )
+        val nameOf: (String) -> String = { appState.displayNameForAccount(account, it) }
+        val pictureOf: (String) -> String? = { appState.contactAvatarSource(it, accountRef = account) }
+        if (overviews.size > 1 || (unavailableHex != null && overviews.isNotEmpty())) {
+            val hex = selection?.agentPubkeyHex
+            AgentOverviewSwitcher(overviews, hex, nameOf, pictureOf, onSelectAgent, unavailableHex)
         }
-        shown.forEach { overview ->
-            key(overview.agentPubkeyHex) {
-                val hex = overview.agentPubkeyHex
-                val agentName = appState.displayNameForAccount(account, hex)
-                val requests = rememberAgentRequestSender(overview.session, controller, appState)
-                AgentOverviewSection(
-                    overview = overview,
-                    people =
-                        AgentOverviewPeople(
-                            viewerPubkeyHex = controller.conversationAccountIdHex,
-                            agentName = agentName,
-                            agentPictureUrl = appState.contactAvatarSource(hex, accountRef = account),
-                            nameOf = { appState.displayNameForAccount(account, it) },
-                        ),
-                    actions =
-                        AgentItemActions(
-                            agentName = agentName,
-                            enabled = !readOnly && overview.sessionCanSend,
-                            status = requests.status,
-                            onSend = requests::send,
-                        ),
-                    rename =
-                        sessionTitleGroupName(overview.body.title, controller.group.name)
-                            ?.takeIf { canRename }
-                            ?.let { name ->
-                                AgentGroupRename(name, enabled = !readOnly && !controller.mutationInFlight) {
-                                    appState.launchMutation {
-                                        controller.updateGroupProfile(name, controller.group.description)
-                                    }
-                                }
-                            },
-                )
+        when (selection) {
+            is AgentOverviewSelection.Overview -> {
+                val overview = selection.overview
+                key(overview.agentPubkeyHex) {
+                    val hex = overview.agentPubkeyHex
+                    val agentName = nameOf(hex)
+                    val requests = rememberAgentRequestSender(overview.session, controller, appState)
+                    val viewer = controller.conversationAccountIdHex
+                    val people = AgentOverviewPeople(viewer, agentName, pictureOf(hex), nameOf)
+                    val canSend = !readOnly && overview.sessionCanSend
+                    val actions = AgentItemActions(agentName, canSend, requests.status, requests::send)
+                    val rename = groupRenameFor(overview, controller, appState, canRename, readOnly)
+                    AgentOverviewSection(overview, people, actions, rename)
+                }
             }
+            is AgentOverviewSelection.Unavailable -> {
+                val hex = selection.agentPubkeyHex
+                AgentOverviewUnavailableSection(hex, nameOf(hex), pictureOf(hex))
+            }
+            null -> Unit
         }
     }
 }
 
-internal fun visibleAgentOverviews(
-    overviews: List<AgentOverview>,
-    selectedHex: String?,
-): List<AgentOverview> =
-    if (overviews.size > 1) {
-        listOfNotNull(
-            overviews.firstOrNull { it.agentPubkeyHex.equals(selectedHex, ignoreCase = true) }
-                ?: overviews.firstOrNull(),
-        )
-    } else {
-        overviews
-    }
-
-/** Compact horizontal chip switcher shown in Agent details when several agents share the chat. */
-@Composable
-internal fun AgentOverviewSwitcher(
-    overviews: List<AgentOverview>,
-    selectedHex: String?,
-    nameOf: (String) -> String,
-    pictureOf: (String) -> String?,
-    onSelect: (String) -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset)
-                .testTag(AGENT_OVERVIEW_SWITCHER_TAG),
-        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-    ) {
-        overviews.forEach { overview ->
-            val hex = overview.agentPubkeyHex
-            val name = nameOf(hex)
-            val chipLabel =
-                overview.body.label
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { "$name · $it" }
-                    ?: name
-            val entry =
-                AgentSelectorEntry(
-                    pubkeyHex = hex,
-                    name = name,
-                    pictureUrl = pictureOf(hex),
-                    status = overview.status,
-                    lab = agentLabFor(overview.session.harness, overview.body.settings),
-                    settings = emptyList(),
-                )
-            FilterChip(
-                selected = hex.equals(selectedHex, ignoreCase = true),
-                onClick = { onSelect(hex) },
-                label = { EmojiLabel(chipLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1) },
-                leadingIcon = {
-                    AgentLabAvatar(entry, AgentSwitcherAvatarSize, Modifier.size(AgentSwitcherAvatarSize))
-                },
-            )
+private fun groupRenameFor(
+    overview: AgentOverview,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    canRename: Boolean,
+    readOnly: Boolean,
+): AgentGroupRename? =
+    sessionTitleGroupName(overview.body.title, controller.group.name)
+        ?.takeIf { canRename }
+        ?.let { name ->
+            AgentGroupRename(name, enabled = !readOnly && !controller.mutationInFlight) {
+                appState.launchMutation {
+                    controller.updateGroupProfile(name, controller.group.description)
+                }
+            }
         }
+
+/** Shown when Agent details was opened explicitly for an agent that has no active session item yet. */
+@Composable
+internal fun AgentOverviewUnavailableSection(
+    agentPubkeyHex: String,
+    agentName: String,
+    agentPictureUrl: String?,
+) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset),
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
+        ) {
+            Avatar(
+                title = agentName,
+                seed = agentPubkeyHex,
+                size = AgentOverviewAvatarSize,
+                pictureUrl = agentPictureUrl,
+                pictureDomain = AvatarImageLoader.publicProfiles(),
+            )
+            Column(Modifier.weight(1f)) {
+                EmojiLabel(text = agentName, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.agent_overview_no_session_status),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = muted,
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.agent_overview_no_session_message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = muted,
+        )
     }
 }
 
@@ -419,9 +401,7 @@ private val AgentStatus.label: Int
             AgentStatus.Idle -> R.string.agent_status_idle
         }
 
-internal const val AGENT_OVERVIEW_SWITCHER_TAG = "agent.overview.switcher"
 private val AgentOverviewAvatarSize = 48.dp
-private val AgentSwitcherAvatarSize = 18.dp
 
 private const val LEFT_TO_RIGHT_ISOLATE = "\u2066"
 private const val POP_DIRECTIONAL_ISOLATE = "\u2069"

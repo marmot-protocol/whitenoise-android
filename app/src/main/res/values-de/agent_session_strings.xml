@@ -92,4 +92,6 @@
     <string name="agent_needs_you_review">Ansehen</string>
     <string name="agent_needs_you_review_description">Anfrage von %1$s ansehen</string>
     <string name="agent_selector_description_several">%1$d Agenten in diesem Chat. Agent-Optionen</string>
+    <string name="agent_overview_no_session_status">Keine aktive Sitzung</string>
+    <string name="agent_overview_no_session_message">Für diesen Agenten sind noch keine Sitzungssteuerungen verfügbar. Öffne unten „Aktivität“, um den Chatverlauf anzuzeigen.</string>
 </resources>

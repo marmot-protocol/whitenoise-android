@@ -290,7 +290,12 @@ internal fun AgentSelectorMenuContent(
             }
         }
         val groupCount = if (entries.isNotEmpty()) 2 else 1
-        AgentSelectorDetailsGroup(groupCount - 1, groupCount, onDetails)
+        AgentSelectorDetailsGroup(
+            groupIndex = groupCount - 1,
+            groupCount = groupCount,
+            onDetails = onDetails,
+            leadingSlotSize = if (entries.isNotEmpty()) AgentHeaderAvatarSize else AgentRowIconSize,
+        )
     }
 }
 

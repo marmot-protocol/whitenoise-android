@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
@@ -176,13 +178,22 @@ internal fun AgentSelectorRow(
     position: Pair<Int, Int>,
     enabled: Boolean,
     onClick: (() -> Unit)?,
+    leadingSlotSize: Dp = AgentRowIconSize,
 ) {
     val colors = MenuDefaults.selectableItemColors()
     val valueOnly = enabled && onClick == null
     DropdownMenuItem(
         text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         onClick = { onClick?.invoke() },
-        leadingIcon = { Icon(painterResource(icon), null, Modifier.size(24.dp)) },
+        leadingIcon = {
+            if (leadingSlotSize > AgentRowIconSize) {
+                Box(Modifier.size(leadingSlotSize), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(icon), null, Modifier.size(AgentRowIconSize))
+                }
+            } else {
+                Icon(painterResource(icon), null, Modifier.size(AgentRowIconSize))
+            }
+        },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 value?.let {
@@ -284,6 +295,7 @@ internal fun AgentSelectorDetailsGroup(
     groupIndex: Int,
     groupCount: Int,
     onDetails: () -> Unit,
+    leadingSlotSize: Dp = AgentRowIconSize,
 ) {
     DropdownMenuGroup(
         shapes = MenuDefaults.groupShape(groupIndex, groupCount),
@@ -297,6 +309,7 @@ internal fun AgentSelectorDetailsGroup(
             position = 0 to 1,
             enabled = true,
             onClick = onDetails,
+            leadingSlotSize = leadingSlotSize,
         )
     }
 }
@@ -321,5 +334,6 @@ internal val AgentSessionSetting.icon: Int
     get() = if (id == AGENT_MODEL_SETTING_ID) R.drawable.ic_memory else R.drawable.ic_tune
 
 internal const val AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX = "composer.agent.menu.agent"
-private val AgentHeaderAvatarSize = 32.dp
+internal val AgentHeaderAvatarSize = 32.dp
+internal val AgentRowIconSize = 24.dp
 private val AgentValueMaxWidth = 140.dp

@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -149,6 +150,7 @@ class ConversationTopBarSemanticsTest {
                 readAloudOn = false,
                 onMembers = {},
                 onAddMembers = {},
+                agentShortcut = AGENT_SHORTCUT_LABEL to {},
             )
         })
         val layouts = mutableListOf<TextLayoutResult>()
@@ -316,14 +318,54 @@ class ConversationTopBarSemanticsTest {
                 readAloudOn = true,
                 onMembers = {},
                 onAddMembers = {},
+                agentShortcut = AGENT_SHORTCUT_LABEL to {},
             )
         })
         // At 360 dp, only the first two full-size targets fit without crowding the title.
+        composeRule
+            .onNodeWithTag(CONVERSATION_HEADER_AGENT_TAG)
+            .assertExists()
+            .assertContentDescriptionEquals(AGENT_SHORTCUT_LABEL)
         composeRule.onNodeWithTag(CONVERSATION_HEADER_ADD_MEMBERS_TAG).assertExists()
-        composeRule.onNodeWithTag(CONVERSATION_HEADER_MEMBERS_TAG).assertExists()
+        composeRule.onNodeWithTag(CONVERSATION_HEADER_MEMBERS_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(CONVERSATION_HEADER_READ_ALOUD_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(CONVERSATION_HEADER_MUTE_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(CONVERSATION_HEADER_SEARCH_TAG).assertDoesNotExist()
+    }
+
+    /** Agent header shortcut uses its entry label, runs its handler, and stays hidden unless enabled and available. */
+    @Test
+    fun agentShortcutUsesEntryLabelRunsHandlerAndHidesWhenAbsent() {
+        val appState = appState()
+        val controller = ConversationController(appState, group())
+        val shortcuts = mutableStateOf(listOf(HeaderShortcut.Agent))
+        val available = mutableStateOf(true)
+        var opens = 0
+        render(appState, controller, actions = {
+            ConversationHeaderShortcuts(
+                capacity = it,
+                shortcuts = shortcuts.value,
+                muteControl = null,
+                onSearch = {},
+                agentShortcut = if (available.value) AGENT_SHORTCUT_LABEL to { opens += 1 } else null,
+            )
+        })
+        composeRule
+            .onNodeWithTag(CONVERSATION_HEADER_AGENT_TAG)
+            .assertWidthIsEqualTo(48.dp)
+            .assertTouchHeightIsEqualTo(48.dp)
+            .assertContentDescriptionEquals(AGENT_SHORTCUT_LABEL)
+            .performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, opens)
+            available.value = false
+        }
+        composeRule.onNodeWithTag(CONVERSATION_HEADER_AGENT_TAG).assertDoesNotExist()
+        composeRule.runOnIdle {
+            available.value = true
+            shortcuts.value = emptyList()
+        }
+        composeRule.onNodeWithTag(CONVERSATION_HEADER_AGENT_TAG).assertDoesNotExist()
     }
 
     /** Capacity keeps the chat name at least as wide as the buttons and readable at large font sizes. */
@@ -567,6 +609,7 @@ class ConversationTopBarSemanticsTest {
                 readAloudOn = true,
                 onMembers = {},
                 onAddMembers = {},
+                agentShortcut = AGENT_SHORTCUT_LABEL to {},
             )
         })
         composeRule
@@ -593,6 +636,7 @@ class ConversationTopBarSemanticsTest {
                 readAloudOn = false,
                 onMembers = {},
                 onAddMembers = {},
+                agentShortcut = AGENT_SHORTCUT_LABEL to {},
             )
         })
         composeRule.onNodeWithTag("conversation.header.timer", useUnmergedTree = true).assertExists()
@@ -626,6 +670,7 @@ class ConversationTopBarSemanticsTest {
     private companion object {
         const val ACCOUNT_REF = "personal"
         const val OPEN_DETAILS_DESCRIPTION = "Open group details"
+        const val AGENT_SHORTCUT_LABEL = "Codex agent"
         val ACCOUNT_ID = "01" + "00".repeat(31)
         val GROUP_ID = "04" + "00".repeat(31)
         val BOTH_SHORTCUTS = listOf(HeaderShortcut.MuteUnmute, HeaderShortcut.Search)

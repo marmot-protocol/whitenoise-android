@@ -92,4 +92,6 @@
     <string name="agent_needs_you_review">İncele</string>
     <string name="agent_needs_you_review_description">%1$s ajanının isteğini incele</string>
     <string name="agent_selector_description_several">Bu sohbette %1$d ajan var. Ajan seçenekleri</string>
+    <string name="agent_overview_no_session_status">Etkin oturum yok</string>
+    <string name="agent_overview_no_session_message">Bu ajan için oturum kontrolleri henüz kullanılamıyor. Sohbet etkinliğini görmek için aşağıdan Etkinlik bölümünü açın.</string>
 </resources>

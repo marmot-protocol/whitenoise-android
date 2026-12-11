@@ -18,14 +18,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -46,6 +53,8 @@ import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -166,42 +175,251 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
         assertEquals(CLAUDE_HEX, selected)
     }
 
-    /** Selected agent persists across reordering, new sessions, and latches fallback when removed. */
+    /**
+     * Narrow RTL at 200% font scale with the last long-named chip selected: the selected chip is brought into view on
+     * first display, bounded to the usable width with an ellipsis, and keeps its full name accessible in semantics.
+     */
+    @Test
+    @Config(qualifiers = "w320dp-h1400dp-mdpi")
+    fun overviewMultiAgentNarrowRtlLargeFont() {
+        val base = overview(AgentStatus.Working, rights = PROMPT_ONLY)
+        val first = base.copy(body = base.body.copy(title = "Fix the greeting", label = "workstation"))
+        val second =
+            claudeOverviewFor(base).let { claude ->
+                claude.copy(body = claude.body.copy(title = "Review pull request", label = "eu-west"))
+            }
+        val third = geminiOverviewFor(base)
+        val names =
+            mapOf(
+                first.agentPubkeyHex to "Codex Infrastructure Automation Agent",
+                second.agentPubkeyHex to "Claude Code Security Reviewer",
+                third.agentPubkeyHex to "Gemini Release Verification Assistant",
+            )
+        val lastFullLabel = "Gemini Release Verification Assistant · production-cluster"
+        setContent(dark = false, rtl = true, fontScale = DOUBLE_FONT, width = 320.dp) {
+            WhiteNoiseSheetHeader("Agents in this chat", onClose = {})
+            AgentOverviewLayout(onOpenActivity = {}) {
+                AgentOverviewSwitcher(listOf(first, second, third), GEMINI_HEX, names::getValue, { null }, {})
+                AgentOverviewSection(
+                    overview = third,
+                    people =
+                        AgentOverviewPeople(VIEWER_ID, names.getValue(GEMINI_HEX), null) {
+                            if (it == ALICE) "Alice" else it
+                        },
+                    actions = AgentItemActions(names.getValue(GEMINI_HEX), enabled = true, onSend = {}),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val switcherBounds = composeRule.onNodeWithTag(AGENT_OVERVIEW_SWITCHER_TAG).fetchSemanticsNode().boundsInRoot
+        val lastChip = composeRule.onNodeWithTag("$AGENT_OVERVIEW_CHIP_TAG_PREFIX.$GEMINI_HEX")
+        lastChip.assertIsSelected().assertContentDescriptionEquals(lastFullLabel)
+        val chipBounds = lastChip.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Selected last chip must be visible inside switcher bounds ($chipBounds vs $switcherBounds)",
+            chipBounds.left >= switcherBounds.left && chipBounds.right <= switcherBounds.right,
+        )
+        val insetPx = with(composeRule.density) { (WhiteNoiseSpacing.SettingsSectionInset * 2).toPx() }
+        val usableWidthPx = switcherBounds.width - insetPx
+        assertTrue(
+            "Chip width (${chipBounds.width}) must stay bounded to usable width ($usableWidthPx)",
+            chipBounds.width <= usableWidthPx + 1f,
+        )
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNode(
+                hasText(lastFullLabel) and hasAnyAncestor(hasTestTag("$AGENT_OVERVIEW_CHIP_TAG_PREFIX.$GEMINI_HEX")),
+                useUnmergedTree = true,
+            ).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue("Long chip label at 200% scale must ellipsize", layouts.single().isLineEllipsized(0))
+        composeRule.onNodeWithText("Verify release checklist").assertExists()
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/agent_overview_multi_narrow_rtl_large.png")
+    }
+
+    /** Changing the selected agent scrolls an offscreen chip into view in both directions. */
+    @Test
+    @Config(qualifiers = "w320dp-h1400dp-mdpi")
+    fun switcherScrollsSelectedChipIntoViewWhenSelectionChanges() {
+        val base = overview(AgentStatus.Working, rights = PROMPT_ONLY)
+        val second = claudeOverviewFor(base)
+        val third =
+            second.copy(
+                session = second.session.copy(rowId = "session-3", agentPubkeyHex = GEMINI_HEX),
+                body = second.body.copy(label = "staging"),
+            )
+        val fourth =
+            second.copy(
+                session = second.session.copy(rowId = "session-4", agentPubkeyHex = FOURTH_HEX),
+                body = second.body.copy(label = "production"),
+            )
+        val all = listOf(base, second, third, fourth)
+        val names =
+            mapOf(
+                base.agentPubkeyHex to "Codex Build Orchestrator",
+                second.agentPubkeyHex to "Claude Code Reviewer",
+                third.agentPubkeyHex to "Gemini Release Verifier",
+                fourth.agentPubkeyHex to "Workshop Deployment Monitor",
+            )
+        var selectedHex by mutableStateOf(base.agentPubkeyHex)
+        setContent(dark = false, rtl = false, fontScale = DOUBLE_FONT, width = 320.dp) {
+            AgentOverviewSwitcher(
+                overviews = all,
+                selectedHex = selectedHex,
+                nameOf = { names.getValue(it) },
+                pictureOf = { null },
+                onSelect = { selectedHex = it },
+            )
+        }
+        composeRule.waitForIdle()
+        val switcherBounds = composeRule.onNodeWithTag(AGENT_OVERVIEW_SWITCHER_TAG).fetchSemanticsNode().boundsInRoot
+
+        fun assertChipVisible(hex: String) {
+            val chip = composeRule.onNodeWithTag("$AGENT_OVERVIEW_CHIP_TAG_PREFIX.$hex")
+            chip.assertIsSelected()
+            val bounds = chip.fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Selected chip $hex must be inside switcher bounds ($bounds vs $switcherBounds)",
+                bounds.left >= switcherBounds.left && bounds.right <= switcherBounds.right,
+            )
+        }
+
+        assertChipVisible(base.agentPubkeyHex)
+        selectedHex = FOURTH_HEX
+        composeRule.waitForIdle()
+        assertChipVisible(FOURTH_HEX)
+        selectedHex = base.agentPubkeyHex
+        composeRule.waitForIdle()
+        assertChipVisible(base.agentPubkeyHex)
+    }
+
+    /**
+     * Opening Agent details explicitly for agent B when A has a session and B has activity but no session must keep
+     * B selected in an unavailable state and never offer A's controls or New session action.
+     */
+    @Test fun openingExplicitlyRequestedAgentWithoutSessionNeverShowsOtherAgentsControls() {
+        val codex = overview(AgentStatus.Working, rights = PROMPT_ONLY)
+        val claude = claudeOverviewFor(codex)
+        var overviews by mutableStateOf(listOf(codex))
+        var selectedHex by mutableStateOf<String?>(CLAUDE_HEX)
+        var displayedHex by mutableStateOf<String?>(null)
+        val requests = mutableListOf<AgentRequest>()
+        setContent(dark = false) {
+            val selection = resolveAgentOverviewSelection(overviews, selectedHex, displayedHex)
+            val unavailableHex = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
+            if (selection is AgentOverviewSelection.Overview) {
+                val hex = selection.agentPubkeyHex
+                if (!hex.equals(selectedHex, ignoreCase = true)) SideEffect { selectedHex = hex }
+                if (!hex.equals(displayedHex, ignoreCase = true)) SideEffect { displayedHex = hex }
+            } else if (displayedHex != null) {
+                SideEffect { displayedHex = null }
+            }
+            val nameOf: (String) -> String = { if (it == CLAUDE_HEX) "Claude Code" else "Codex" }
+            AgentOverviewLayout(onOpenActivity = {}) {
+                if (overviews.size > 1 || (unavailableHex != null && overviews.isNotEmpty())) {
+                    val hex = selection?.agentPubkeyHex
+                    AgentOverviewSwitcher(overviews, hex, nameOf, { null }, { selectedHex = it }, unavailableHex)
+                }
+                when (selection) {
+                    is AgentOverviewSelection.Overview -> {
+                        val people =
+                            AgentOverviewPeople(VIEWER_ID, nameOf(selection.agentPubkeyHex), null) {
+                                if (it == ALICE) "Alice" else it
+                            }
+                        val actions = AgentItemActions("Agent", enabled = true, onSend = { requests += it })
+                        AgentOverviewSection(selection.overview, people, actions)
+                    }
+                    is AgentOverviewSelection.Unavailable ->
+                        AgentOverviewUnavailableSection(selection.agentPubkeyHex, "Claude Code", null)
+                    null -> Unit
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(CLAUDE_HEX, selectedHex)
+        assertNull(displayedHex)
+        composeRule.onNodeWithTag("$AGENT_OVERVIEW_CHIP_TAG_PREFIX.$CLAUDE_HEX").assertIsSelected()
+        composeRule.onNodeWithText("No active session").assertExists()
+        composeRule.onNodeWithText("Fix the greeting").assertDoesNotExist()
+        composeRule.onNodeWithText("New session").assertDoesNotExist()
+        composeRule.onNodeWithText("Activity").assertIsEnabled()
+
+        overviews = listOf(codex, claude)
+        composeRule.waitForIdle()
+        assertEquals(CLAUDE_HEX, selectedHex)
+        assertEquals(CLAUDE_HEX, displayedHex)
+        composeRule.onNodeWithText("Review pull request").assertExists()
+        composeRule.onNodeWithText("New session").assertIsEnabled()
+        assertTrue(requests.isEmpty())
+    }
+
+    /**
+     * Selected agent persists across reordering and new sessions, and falls back only after a displayed agent
+     * disappears.
+     */
     @Test fun selectedAgentPersistsAcrossNewAgentAndFallsBackWhenRemoved() {
         val codex = overview(AgentStatus.Working, rights = PROMPT_ONLY)
         val claude = claudeOverviewFor(codex)
         val third =
             claude.copy(
-                session = claude.session.copy(rowId = "session-3", agentPubkeyHex = "dd".repeat(32)),
+                session = claude.session.copy(rowId = "session-3", agentPubkeyHex = GEMINI_HEX),
                 body = claude.body.copy(title = "Triage bugs", label = "server"),
             )
         var overviews by mutableStateOf(listOf(codex, claude))
         var selectedHex by mutableStateOf<String?>(null)
+        var displayedHex by mutableStateOf<String?>(null)
         composeRule.setContent {
-            val shown = visibleAgentOverviews(overviews, selectedHex)
-            val displayed = shown.firstOrNull()?.agentPubkeyHex
-            if (displayed != null && !displayed.equals(selectedHex, ignoreCase = true)) {
-                SideEffect { selectedHex = displayed }
+            val selection = resolveAgentOverviewSelection(overviews, selectedHex, displayedHex)
+            if (selection is AgentOverviewSelection.Overview) {
+                val displayed = selection.agentPubkeyHex
+                if (!displayed.equals(selectedHex, ignoreCase = true)) {
+                    SideEffect { selectedHex = displayed }
+                }
+                if (!displayed.equals(displayedHex, ignoreCase = true)) {
+                    SideEffect { displayedHex = displayed }
+                }
             }
         }
         composeRule.waitForIdle()
         // Initial display without preselection latches Codex, so reordering Claude first keeps Codex selected.
         assertEquals(codex.agentPubkeyHex, selectedHex)
+        assertEquals(codex.agentPubkeyHex, displayedHex)
         overviews = listOf(claude, codex)
         composeRule.waitForIdle()
-        assertEquals(listOf(codex), visibleAgentOverviews(overviews, selectedHex))
-        // Explicit switch to Claude survives a third agent joining, and removing Claude latches fallback (Codex).
+        assertEquals(
+            AgentOverviewSelection.Overview(codex),
+            resolveAgentOverviewSelection(overviews, selectedHex, displayedHex),
+        )
+        // Explicit switch to Claude survives a new agent; removing displayed Claude latches fallback (Codex).
         selectedHex = CLAUDE_HEX
         overviews = listOf(codex, claude, third)
         composeRule.waitForIdle()
-        assertEquals(listOf(claude), visibleAgentOverviews(overviews, selectedHex))
+        assertEquals(CLAUDE_HEX, displayedHex)
+        assertEquals(
+            AgentOverviewSelection.Overview(claude),
+            resolveAgentOverviewSelection(overviews, selectedHex, displayedHex),
+        )
         overviews = listOf(codex, third)
         composeRule.waitForIdle()
         assertEquals(codex.agentPubkeyHex, selectedHex)
+        assertEquals(codex.agentPubkeyHex, displayedHex)
         overviews = listOf(third, codex)
         composeRule.waitForIdle()
-        assertEquals(listOf(codex), visibleAgentOverviews(overviews, selectedHex))
+        assertEquals(
+            AgentOverviewSelection.Overview(codex),
+            resolveAgentOverviewSelection(overviews, selectedHex, displayedHex),
+        )
     }
+
+    private fun geminiOverviewFor(base: AgentOverview): AgentOverview =
+        claudeOverviewFor(base).let { claude ->
+            claude.copy(
+                session = base.session.copy(rowId = "session-gemini", agentPubkeyHex = GEMINI_HEX, harness = "gemini"),
+                body = claude.body.copy(title = "Verify release checklist", label = "production-cluster"),
+                status = AgentStatus.WaitingForYou,
+            )
+        }
 
     private fun claudeOverviewFor(codex: AgentOverview): AgentOverview =
         AgentOverview(
@@ -288,18 +506,21 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
     private fun setContent(
         dark: Boolean,
         rtlLarge: Boolean = false,
+        rtl: Boolean = rtlLarge,
+        fontScale: Float = if (rtlLarge) LARGE_FONT else 1f,
+        width: Dp = 360.dp,
         content: @Composable () -> Unit,
     ) {
         composeRule.setContent {
-            val direction = if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr
+            val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             ShotsTheme(
                 darkTheme = dark,
                 amoled = rtlLarge,
-                fontScale = if (rtlLarge) LARGE_FONT else 1f,
+                fontScale = fontScale,
                 rtl = direction == LayoutDirection.Rtl,
             ) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.width(360.dp).padding(vertical = WhiteNoiseSpacing.Related).testTag(TAG)) {
+                    Column(Modifier.width(width).padding(vertical = WhiteNoiseSpacing.Related).testTag(TAG)) {
                         content()
                     }
                 }
@@ -342,8 +563,11 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
     private companion object {
         const val TAG = "agent-overview"
         const val LARGE_FONT = 1.3f
+        const val DOUBLE_FONT = 2f
         val ALICE = "33".repeat(32)
         val CLAUDE_HEX = "cc".repeat(32)
+        val GEMINI_HEX = "dd".repeat(32)
+        val FOURTH_HEX = "ee".repeat(32)
         val PROMPT_ONLY =
             AgentSessionRights(
                 prompt = AgentRightHolders.Members(listOf(ALICE, VIEWER_ID)),

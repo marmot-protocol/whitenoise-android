@@ -94,4 +94,6 @@
     <string name="agent_needs_you_review">Esamina</string>
     <string name="agent_needs_you_review_description">Esamina la richiesta di %1$s</string>
     <string name="agent_selector_description_several">%1$d agenti in questa chat. Opzioni dell’agente</string>
+    <string name="agent_overview_no_session_status">Nessuna sessione attiva</string>
+    <string name="agent_overview_no_session_message">I controlli di sessione non sono ancora disponibili per questo agente. Apri Attività qui sotto per vedere l’attività della chat.</string>
 </resources>
