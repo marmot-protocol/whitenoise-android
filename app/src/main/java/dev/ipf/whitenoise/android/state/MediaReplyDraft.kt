@@ -108,10 +108,12 @@ internal class QueuedMediaSource(
 )
 
 /**
- * Stages [target]'s reply into the composer draft when the send is a reply, then commits the send's source. Returns
- * null when the send may not be queued, having told the user when the draft held something else.
+ * Stages [target]'s reply into the composer draft when [stageReplyInDraft] is true and the send is a reply, then
+ * commits the send's source. Voice notes and contact cards pass `stageReplyInDraft = false` so they never contend with
+ * the composer draft (#4902). Returns null when the send may not be queued, having told the user when the draft held
+ * something else.
  */
-@Suppress("LongParameterList") // The reply's target, caption and picks and the caller's two owner checks.
+@Suppress("LongParameterList") // The reply's target, caption, picks, draft mode, and the caller's two owner checks.
 internal suspend fun ConversationController.admitQueuedMediaSource(
     account: String,
     target: String?,
@@ -119,9 +121,15 @@ internal suspend fun ConversationController.admitQueuedMediaSource(
     attachments: List<PendingAttachment>,
     canQueue: () -> Boolean,
     beforeQueue: () -> Boolean,
+    stageReplyInDraft: Boolean,
 ): QueuedMediaSource? {
-    val reply = target?.let { prepareQueuedMediaReply(account, it, caption, attachments) }
-    val replyStagingFailed = target != null && reply == null
+    val reply =
+        if (stageReplyInDraft) {
+            target?.let { prepareQueuedMediaReply(account, it, caption, attachments) }
+        } else {
+            null
+        }
+    val replyStagingFailed = stageReplyInDraft && target != null && reply == null
     if (replyStagingFailed) appState.present(R.string.media_reply_draft_conflict)
     val committed = !replyStagingFailed && commitQueuedMediaSource(account, reply, canQueue, beforeQueue)
     return QueuedMediaSource(reply).takeIf { committed }

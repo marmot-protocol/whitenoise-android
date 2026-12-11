@@ -1714,6 +1714,7 @@ class ConversationController(
         replyTarget: String? = replyingTo?.messageIdHex,
         replyVersion: Long = replySelectionVersion,
         beforeQueue: () -> Boolean = { true },
+        stageReplyInDraft: Boolean = true,
     ): QueuedAttachmentSend? {
         if (!canQueue()) return null
         val account =
@@ -1767,7 +1768,7 @@ class ConversationController(
             return null
         }
         val source =
-            admitQueuedMediaSource(account, target, trimmedCaption, attachments, canQueue, beforeQueue)
+            admitQueuedMediaSource(account, target, trimmedCaption, attachments, canQueue, beforeQueue, stageReplyInDraft)
                 ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()

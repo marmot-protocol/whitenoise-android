@@ -1,13 +1,21 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.MediaUploadAttachmentResultFfi
+import dev.ipf.marmotkit.MediaUploadRequestFfi
+import dev.ipf.marmotkit.MediaUploadResultFfi
+import dev.ipf.marmotkit.MediaUploadSubmissionFfi
+import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.core.TimelineProjector
-import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.mediaAdmissionBoundary
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.mediaReference
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.projectedMediaMessage
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.voiceRetryController
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.voiceRetryReview
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
+import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,34 +32,26 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 
-/** Exercises the voice reply hand-off through the shipping media sender and reviewed recording owner together. */
+/** Exercises voice and contact reply hand-off through the shipping media sender without touching composer drafts. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@OptIn(ExperimentalCoroutinesApi::class)
 class ConversationVoiceReplyRetryTest {
     /**
-     * A voice reply leaves the review the moment its row is seeded. After a failed upload the failed bubble is the
-     * only owner of the take, so the user cannot send it twice, and Retry uploads again and publishes once.
+     * A voice reply leaves review at seed without touching the composer draft. After a failed upload, Retry uploads
+     * again and admits directly to the original reply target under the same token even if composer reply state moves.
      */
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun voiceReplyHandsOffAtSeedAndTheFailedBubbleOwnsRetry() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             val state = mediaSendReconciliationAppState()
-            val calls = mutableListOf<String>()
             val target = "e1".repeat(32)
             val reference = mediaReference().copy(fileName = "voice-1000ms.m4a", mediaType = "audio/mp4")
-            var uploads = 0
-            val engine =
-                mediaAdmissionBoundary(target, reference, calls) {
-                    uploads++
-                    if (uploads == 1) error("controlled upload failure")
-                }
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("marmotRuntime")
-                .apply { isAccessible = true }
-                .set(state, AppMarmotRuntime("test", engine))
+            val harness = DraftlessReplyBoundary(target, reference, failFirstUpload = true)
+            installRuntime(state, harness.engine)
             val controller = voiceRetryController(state)
             val sender = ConversationMediaSender(state, controller, ApplicationProvider.getApplicationContext()) {}
             val handedOff = CompletableDeferred<Boolean>()
@@ -63,10 +63,7 @@ class ConversationVoiceReplyRetryTest {
             try {
                 controller.retryMembers()
                 assertTrue("The fixture must admit media before testing upload Retry", controller.canSendMessages)
-                controller.replyingTo =
-                    TimelineProjector
-                        .toAppMessageRecord(projectedMediaMessage(1uL, reference))
-                        .copy(messageIdHex = target)
+                controller.replyingTo = replyRecord(target, reference)
                 review.offer(recording, 1_000L)
                 val clip = checkNotNull(review.clip)
                 assertTrue(review.send(clip))
@@ -74,23 +71,138 @@ class ConversationVoiceReplyRetryTest {
                 assertNull(review.clip)
                 assertFalse(recording.exists())
                 assertFalse(review.send(clip))
-                state.mutationsScope.coroutineContext.job.children
-                    .toList()
-                    .forEach { it.join() }
-                assertEquals("Expected one failed upload, native calls: $calls", 1, uploads)
+                joinMutations(state)
+                assertEquals("Expected one failed upload, native calls: ${harness.calls}", 1, harness.uploads)
                 assertTrue(
-                    "The reply must be staged before upload failure",
-                    calls.contains("saveMessageDraftIfRevision"),
+                    "Voice reply must never read or write a draft: ${harness.calls}",
+                    harness.draftCalls().isEmpty(),
                 )
+                // Simulate the composer moving on to another reply target before Retry.
+                controller.replyingTo = replyRecord("e2".repeat(32), reference)
                 val failed = controller.timeline.single()
                 assertEquals(MessageStatus.Failed, failed.status)
                 controller.retryFailedSend(failed)
-                assertEquals(2, uploads)
-                assertEquals(1, calls.count { it == "sendMessageDraftWithClientToken" })
+                assertEquals(2, harness.uploads)
+                assertEquals(1, harness.calls.count { it == "sendPreparedMediaReplyWithClientToken" })
+                assertEquals(target, harness.admittedReplyTarget)
+                assertNull(harness.admittedCaption)
+                assertTrue("Retry must never touch a draft: ${harness.calls}", harness.draftCalls().isEmpty())
             } finally {
                 review.release()
                 finishMediaFixture(controller, state)
                 Dispatchers.resetMain()
             }
         }
+
+    /**
+     * A shared contact reply never touches the composer draft, preserves its vCard caption and original reply target
+     * across upload failure and Retry, and admits via sendPreparedMediaReplyWithClientToken (#4902).
+     */
+    @Test
+    fun contactReplyAdmitsAndRetriesWithoutTouchingComposerDraft() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val state = mediaSendReconciliationAppState()
+            val target = "c1".repeat(32)
+            val reference = mediaReference().copy(fileName = "ada-lovelace.vcf", mediaType = "text/vcard")
+            val harness = DraftlessReplyBoundary(target, reference, failFirstUpload = true)
+            installRuntime(state, harness.engine)
+            val controller = voiceRetryController(state)
+            val sender = ConversationMediaSender(state, controller, ApplicationProvider.getApplicationContext()) {}
+            try {
+                controller.retryMembers()
+                assertTrue(controller.canSendMessages)
+                controller.replyingTo = replyRecord(target, reference)
+                sender.sendSharedContact(SharedContact(name = "Ada Lovelace", phone = "+15550100", email = null))
+                joinMutations(state)
+                assertEquals(1, harness.uploads)
+                assertTrue("Contact reply must never touch a draft: ${harness.calls}", harness.draftCalls().isEmpty())
+                controller.replyingTo = null
+                val failed = controller.timeline.single()
+                assertEquals(MessageStatus.Failed, failed.status)
+                controller.retryFailedSend(failed)
+                assertEquals(2, harness.uploads)
+                assertEquals(1, harness.calls.count { it == "sendPreparedMediaReplyWithClientToken" })
+                assertEquals(target, harness.admittedReplyTarget)
+                assertTrue(harness.admittedCaption.orEmpty().contains("Ada Lovelace"))
+                assertTrue("Retry must never touch a draft: ${harness.calls}", harness.draftCalls().isEmpty())
+            } finally {
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Installs a fake [MarmotInterface] on [state] for this test run. */
+    private fun installRuntime(
+        state: WhiteNoiseAppState,
+        engine: MarmotInterface,
+    ) {
+        WhiteNoiseAppState::class.java
+            .getDeclaredField("marmotRuntime")
+            .apply { isAccessible = true }
+            .set(state, AppMarmotRuntime("test", engine))
+    }
+
+    /** Joins every queued mutation job spawned by the media sender. */
+    private suspend fun joinMutations(state: WhiteNoiseAppState) {
+        state.mutationsScope.coroutineContext.job.children
+            .toList()
+            .forEach { it.join() }
+    }
+
+    /** Builds a projected message record usable as a reply target. */
+    private fun replyRecord(
+        target: String,
+        reference: MediaAttachmentReferenceFfi,
+    ) = TimelineProjector.toAppMessageRecord(projectedMediaMessage(1uL, reference)).copy(messageIdHex = target)
+
+    /**
+     * Native boundary that rejects any composer-draft read or write and records draftless prepared-reply admission.
+     */
+    private class DraftlessReplyBoundary(
+        private val expectedTarget: String,
+        private val reference: MediaAttachmentReferenceFfi,
+        private val failFirstUpload: Boolean,
+    ) {
+        val calls = mutableListOf<String>()
+        var uploads = 0
+        var admittedReplyTarget: String? = null
+        var admittedCaption: String? = null
+
+        /** Returns any composer-draft call made against this boundary. */
+        fun draftCalls(): List<String> = calls.filter { it.contains("Draft", ignoreCase = true) }
+
+        val engine: MarmotInterface =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { proxy, method, args ->
+                val name = method.name.substringBefore('-')
+                calls += name
+                when (name) {
+                    "toString" -> "draftless-reply-boundary"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === args?.firstOrNull()
+                    "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+                    "localSendStatus" -> null
+                    "uploadMediaWithClientToken" -> {
+                        val request = args!![2] as MediaUploadRequestFfi
+                        uploads++
+                        if (failFirstUpload && uploads == 1) error("controlled upload failure")
+                        MediaUploadSubmissionFfi(
+                            upload = MediaUploadResultFfi(listOf(MediaUploadAttachmentResultFfi(reference, 4uL)), null),
+                            acceptance = if (request.send) LocalSendAcceptanceFfi(args[3] as String, "sent") else null,
+                        )
+                    }
+                    "sendPreparedMediaReplyWithClientToken" -> {
+                        admittedReplyTarget = args!![2] as String
+                        admittedCaption = args[4] as String?
+                        assertEquals("draftless reply must consume no draft", null, args[6])
+                        assertEquals(expectedTarget, admittedReplyTarget)
+                        LocalSendAcceptanceFfi(args[5] as String, "confirmed-reply")
+                    }
+                    else -> error("Unexpected Marmot call on draftless reply path: $name")
+                }
+            } as MarmotInterface
+    }
 }
