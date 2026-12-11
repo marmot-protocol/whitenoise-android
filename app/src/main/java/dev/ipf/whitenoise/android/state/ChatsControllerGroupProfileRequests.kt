@@ -26,7 +26,7 @@ internal fun ChatsController.requestChatRowProfilesIfHostStarted(
     requestGroup()
     memberCacheByGroup[row.groupIdHex]?.let { members ->
         val activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
-        requestChatListRosterProfiles(row.groupIdHex, members, activeAccountIdHex)
+        requestChatListRosterProfiles(row.groupIdHex, members, activeAccountIdHex, incomingRow = row)
     }
 }
 
@@ -51,8 +51,9 @@ internal fun ChatsController.requestChatListRosterProfiles(
     groupIdHex: String,
     members: List<AppGroupMemberRecordFfi>,
     activeAccountIdHex: String?,
+    incomingRow: ChatListRowFfi? = null,
 ) {
-    val ids = chatListDisplayedMemberProfileIds(groupIdHex, members, activeAccountIdHex)
+    val ids = chatListDisplayedMemberProfileIds(groupIdHex, members, activeAccountIdHex, incomingRow)
     if (ids.isNotEmpty()) requestProfilesWhenHostStarted(ids)
 }
 
@@ -65,20 +66,20 @@ internal fun ChatsController.chatListDisplayedMemberProfileIds(
     groupIdHex: String,
     members: List<AppGroupMemberRecordFfi>,
     activeAccountIdHex: String?,
+    incomingRow: ChatListRowFfi? = null,
 ): List<String> {
     val other = GroupProjector.otherMemberAccount(members, activeAccountIdHex)?.takeIf(String::isNotBlank)
     val memberCount = GroupProjector.uniqueMemberCount(members)
     val group = groupRecordsById[groupIdHex]
-    val row = chatRowsByGroup[chatRowKey(groupIdHex)]
+    val row = incomingRow ?: chatRowsByGroup[chatRowKey(groupIdHex)]
+    val pendingConfirmation = row?.pendingConfirmation ?: group?.pendingConfirmation ?: false
+    val effectiveName = row?.groupName?.ifBlank { group?.name.orEmpty() } ?: group?.name.orEmpty()
     val displayedPeer =
         when {
-            group != null && group.pendingConfirmation ->
-                GroupProjector.inviteAccount(group, other, activeAccountIdHex)
-            group != null ->
-                other.takeIf { GroupProjector.isUnnamed(group.name) && memberCount == DIRECT_CHAT_PEER_MEMBER_COUNT }
-            row != null && row.pendingConfirmation -> other
-            row != null ->
-                other.takeIf { GroupProjector.isUnnamed(row.groupName) && memberCount == DIRECT_CHAT_PEER_MEMBER_COUNT }
+            pendingConfirmation && group != null -> GroupProjector.inviteAccount(group, other, activeAccountIdHex)
+            pendingConfirmation -> other
+            group != null || row != null ->
+                other.takeIf { GroupProjector.isUnnamed(effectiveName) && memberCount == DIRECT_CHAT_PEER_MEMBER_COUNT }
             else -> other.takeIf { memberCount == DIRECT_CHAT_PEER_MEMBER_COUNT }
         }
     return listOfNotNull(displayedPeer)

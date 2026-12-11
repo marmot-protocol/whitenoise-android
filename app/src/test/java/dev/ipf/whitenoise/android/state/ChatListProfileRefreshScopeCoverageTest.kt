@@ -161,6 +161,28 @@ class ChatListProfileRefreshScopeCoverageTest {
             assertEquals(setOf(DM_PEER_ID), requested.toSet())
         }
 
+    /** Incoming named row metadata takes precedence over a stale unnamed group record. */
+    @Test
+    fun incomingNamedTwoPersonRowDoesNotRefreshPeerFromStaleUnnamedGroupRecord() =
+        runBlocking {
+            val requested = CopyOnWriteArrayList<String>()
+            val controller = controllerRecordingRefreshes(requested)
+            controller.setChatListHostStarted(false)
+            controller.installGroupRecordSnapshot(
+                mapOf(DM_GROUP_ID to groupRecord(groupIdHex = DM_GROUP_ID, name = "")),
+            )
+            controller.applyInitialMemberIdProjections(
+                projections = listOf(AppGroupMemberIdsFfi(DM_GROUP_ID, listOf(SELF_ID, DM_PEER_ID), emptyList())),
+                activeAccountIdHex = SELF_ID,
+            )
+            controller.setChatListHostStarted(true)
+
+            val namedRow = chatRow(DM_GROUP_ID, groupName = "Renamed Two-Person Chat", sender = LAST_SENDER_ID)
+            controller.requestChatRowProfiles(namedRow)
+            awaitRequests(requested, setOf(LAST_SENDER_ID))
+            assertEquals(setOf(LAST_SENDER_ID), requested.toSet())
+        }
+
     /** Source coverage: every ChatsController roster/row profile refresh path routes through the bounded helpers. */
     @Test
     fun chatsControllerSourcesEnforceBoundedHostStartedProfileRefresh() {
