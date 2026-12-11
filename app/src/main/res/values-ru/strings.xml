@@ -2460,6 +2460,9 @@
     <string name="folder_move_down">Вниз</string>
     <string name="folder_restore_defaults">Восстановить папки по умолчанию</string>
     <string name="folder_included_chats">Включенные чаты</string>
+    <string name="folder_excluded_chats">Исключенные чаты</string>
+    <string name="folder_excluded_unavailable_chat">Недоступный чат</string>
+    <string name="folder_excluded_hint">Чаты, убранные из этой папки. Снимите отметку, чтобы вернуть чат.</string>
     <string name="chats">Чаты</string>
     <string name="manage_folders">Управление папками</string>
     <string name="new_message_name_or_npub">Имя или npub</string>

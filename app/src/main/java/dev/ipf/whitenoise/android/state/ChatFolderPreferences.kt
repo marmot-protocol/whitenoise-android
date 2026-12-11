@@ -174,7 +174,7 @@ class ChatFolderPreferences(
         folderId: String,
     ): Set<String> {
         val account = normalizedAccount(accountRef) ?: return emptySet()
-        return synchronized(mutationLock) { loadAccount(account).membership[folderId].orEmpty() }
+        return synchronized(mutationLock) { loadAccount(account).visibleMembers(folderId) }
     }
 
     fun createFolder(
@@ -282,20 +282,21 @@ class ChatFolderPreferences(
                     if (it.id == folder.id) folder else it
                 }
             }
-        val deliberatelyAdded = chats - current.membership[folder.id].orEmpty()
+        val deliberatelyAdded = chats - current.visibleMembers(folder.id)
         val remainingExclusions = current.exclusions[folder.id].orEmpty() - deliberatelyAdded
+        val kept = current.keptMembers(folder.id, chats, remainingExclusions)
         val updated =
             current.copy(
                 folders = folders.sortedBy { it.order },
                 exclusions = current.exclusions + (folder.id to remainingExclusions),
-                membership = current.membership + (folder.id to chats),
+                membership = current.membership + (folder.id to kept),
                 rules = if (rule == null) current.rules - folder.id else current.rules + (folder.id to rule),
             )
         writeChangesLocked(
             mapOf(
                 exclusionKey(account, folder.id) to secureStore.encodeStringSet(remainingExclusions),
                 foldersKey(account) to folderListJson(updated.folders),
-                membershipKey(account, folder.id) to secureStore.encodeStringSet(chats),
+                membershipKey(account, folder.id) to secureStore.encodeStringSet(kept),
                 ruleKey(account, folder.id) to rule?.let { ruleJson(it).toString() },
             ),
         )
@@ -424,7 +425,6 @@ class ChatFolderPreferences(
                 account,
                 current.copy(
                     exclusions = current.exclusions + (folderId to (excluded + chat)),
-                    membership = current.membership + (folderId to (current.membership[folderId].orEmpty() - chat)),
                 ),
             )
             true
@@ -513,7 +513,7 @@ class ChatFolderPreferences(
     }
 
     // Loads (and lazily migrates) one account's state into the flow snapshot.
-    private fun loadAccount(account: String): ChatFolderAccountState {
+    internal fun loadAccount(account: String): ChatFolderAccountState {
         val cached = _state.value[account]
         return when {
             cached != null -> cached
@@ -640,7 +640,7 @@ class ChatFolderPreferences(
 
     private fun ruleJson(rule: ChatFolderRule): JSONObject = encodeChatFolderRule(rule)
 
-    private fun persistFolders(
+    internal fun persistFolders(
         account: String,
         updated: ChatFolderAccountState,
     ) {

@@ -2458,6 +2458,9 @@
     <string name="folder_move_down">Siirrä alas</string>
     <string name="folder_restore_defaults">Palauta oletuskansiot</string>
     <string name="folder_included_chats">Mukana olevat keskustelut</string>
+    <string name="folder_excluded_chats">Pois jätetyt keskustelut</string>
+    <string name="folder_excluded_unavailable_chat">Keskustelu ei ole saatavilla</string>
+    <string name="folder_excluded_hint">Tästä kansiosta poistetut keskustelut. Poista valinta palauttaaksesi keskustelun.</string>
     <string name="chats">Keskustelut</string>
     <string name="manage_folders">Hallitse kansioita</string>
     <string name="new_message_name_or_npub">Nimi tai npub</string>

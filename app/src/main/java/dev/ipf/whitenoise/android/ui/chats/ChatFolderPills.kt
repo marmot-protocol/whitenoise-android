@@ -101,13 +101,7 @@ internal fun ChatFolderPills(
     ) {
         if (showRoot) {
             item(key = ALL_CHATS_ITEM_KEY) {
-                ChatFolderPill(
-                    stringResource(R.string.folder_all_chats),
-                    selectedFolderId == null,
-                    CHAT_LIST_FILTER_CHIP_ALL_TAG,
-                    { onSelect(null) },
-                    unreadMessageCount = chatsUnreadCount,
-                )
+                AllChatsPill(selectedFolderId == null, chatsUnreadCount, onSelect, chips, onEditFolder)
             }
         }
         items(chips, key = { it.folderId }) { chip ->
@@ -266,3 +260,24 @@ internal fun chatFolderChipAccessibleDescription(
     } else {
         label
     }
+
+/** The root pill; while exclusions split the row it also opens the separate Chats folder's editor. */
+@Composable
+@Suppress("FunctionNaming")
+private fun AllChatsPill(
+    selected: Boolean,
+    unreadCount: ULong?,
+    onSelect: (String?) -> Unit,
+    chips: List<ChatFolderChipModel>,
+    onEditFolder: (String) -> Unit,
+) {
+    val chats = chips.firstOrNull { it.systemKind == SystemFolderKind.CHATS }
+    ChatFolderPill(
+        stringResource(R.string.folder_all_chats),
+        selected,
+        CHAT_LIST_FILTER_CHIP_ALL_TAG,
+        { onSelect(null) },
+        onLongClick = chats?.let { folder -> { onEditFolder(folder.folderId) } },
+        unreadMessageCount = unreadCount,
+    )
+}

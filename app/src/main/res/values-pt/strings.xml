@@ -2364,6 +2364,9 @@
     <string name="folder_move_down">Mover para baixo</string>
     <string name="folder_restore_defaults">Restaurar pastas padrão</string>
     <string name="folder_included_chats">Conversas incluídas</string>
+    <string name="folder_excluded_chats">Conversas excluídas</string>
+    <string name="folder_excluded_unavailable_chat">Conversa indisponível</string>
+    <string name="folder_excluded_hint">Conversas removidas desta pasta. Desmarque uma para trazê-la de volta.</string>
     <string name="chats">Conversas</string>
     <string name="manage_folders">Gerir pastas</string>
     <string name="new_message_name_or_npub">Nome ou npub</string>

@@ -2356,6 +2356,9 @@
     <string name="folder_move_down">Aşağı taşı</string>
     <string name="folder_restore_defaults">Varsayılan klasörleri geri yükle</string>
     <string name="folder_included_chats">Dahil edilen sohbetler</string>
+    <string name="folder_excluded_chats">Hariç tutulan sohbetler</string>
+    <string name="folder_excluded_unavailable_chat">Kullanılamayan sohbet</string>
+    <string name="folder_excluded_hint">Bu klasörden çıkarılan sohbetler. Geri getirmek için işareti kaldırın.</string>
     <string name="chats">Sohbetler</string>
     <string name="manage_folders">Klasörleri yönet</string>
     <string name="new_message_name_or_npub">Ad veya npub</string>

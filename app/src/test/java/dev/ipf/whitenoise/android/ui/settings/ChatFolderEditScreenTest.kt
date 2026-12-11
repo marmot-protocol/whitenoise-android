@@ -179,6 +179,25 @@ class ChatFolderEditScreenTest {
         assertEquals("Catch up", unread.name)
     }
 
+    @Test fun restoringAnExcludedMemberThenEditingKeepsItInTheFolder() {
+        val appState = appState()
+        val store = appState.chatFolderPreferences
+        val folderId = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
+        store.foldersFor(ACCOUNT_REF)
+        store.setChatInFolder(ACCOUNT_REF, folderId, "g1", true)
+        store.excludeChat(ACCOUNT_REF, folderId, "g1")
+        renderEditor(appState, onClose = {})
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.excludedChats"))
+        composeRule.onNodeWithTag("folder.excludedChats").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.folder_excluded_unavailable_chat)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptySet<String>(), store.excludedChats(ACCOUNT_REF, folderId))
+        composeRule.onNodeWithText(app.getString(R.string.chat_list_filter_unread)).performTextReplacement("Catch up")
+        composeRule.waitForIdle()
+        assertEquals(setOf("g1"), store.membershipFor(ACCOUNT_REF, folderId))
+        assertEquals(emptySet<String>(), store.excludedChats(ACCOUNT_REF, folderId))
+    }
+
     @Test fun deleteFromEditorConfirmsExactFolder() {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
