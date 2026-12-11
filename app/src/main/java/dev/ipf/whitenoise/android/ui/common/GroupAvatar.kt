@@ -83,7 +83,7 @@ internal fun rememberGroupAvatarPresentation(
     if (privateSource != null && privateImage != null) return GroupAvatarPresentation(privateImage, privateSource)
     // Until the stored override is read, the row shows its monogram: the public picture it replaces never flashes.
     if (privateSource != null && !privateStoredMissing) return GroupAvatarPresentation(null, privateSource)
-    // When remote fetches are disallowed, a missing/corrupt local override renders the monogram without remote fallback.
+    // When remote fetches are off, a missing/corrupt local override renders the monogram without remote fallback.
     if (privateSource != null && !effectiveAllowRemoteFetch) return GroupAvatarPresentation(null, null)
     // A missing/corrupt local image may still use this account's native public-avatar selection.
     val ownedSeed =

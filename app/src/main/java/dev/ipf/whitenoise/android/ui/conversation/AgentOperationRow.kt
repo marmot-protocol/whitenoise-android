@@ -198,7 +198,6 @@ internal fun AgentOperationRow(
 ) {
     var expanded by rememberSaveable(messageId) { mutableStateOf(false) }
     val (senderModifier, senderClick) = rememberMeasuredControlClick { origin -> onSenderClick?.invoke(origin) }
-    val senderSpokenName = sender?.let { emojiPlainText(it.name) }
     Box(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart,
@@ -208,6 +207,7 @@ internal fun AgentOperationRow(
             verticalAlignment = Alignment.Bottom,
         ) {
             if (sender != null) {
+                val senderSpokenName = emojiPlainText(sender.name)
                 FollowedPersonAvatarFrame(sender.seed, WhiteNoiseSizes.AvatarSmall) {
                     Box(
                         modifier =
@@ -215,7 +215,7 @@ internal fun AgentOperationRow(
                                 Modifier
                                     .then(senderModifier)
                                     .clip(CircleShape)
-                                    .semantics { contentDescription = senderSpokenName ?: sender.name }
+                                    .semantics { contentDescription = senderSpokenName }
                                     .clickable(
                                         onClickLabel = stringResource(R.string.chat_list_search_open_profile),
                                         role = Role.Button,
@@ -245,13 +245,7 @@ internal fun AgentOperationRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                AgentOperationChip(
-                    operation = operation,
-                    expanded = expanded,
-                    onToggle = { expanded = !expanded },
-                    onRequestDelete = onRequestDelete,
-                    modifier = modifier,
-                )
+                AgentOperationChip(operation, expanded, { expanded = !expanded }, onRequestDelete, modifier)
             }
         }
     }

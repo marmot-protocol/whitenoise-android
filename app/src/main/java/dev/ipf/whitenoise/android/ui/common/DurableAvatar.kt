@@ -62,7 +62,7 @@ internal fun rememberDurableAvatar(
             acquireMissing,
         ) {
             val initial = prepared ?: cacheKey?.let { AvatarImageLoader.cachedImage(it) ?: seededImage }
-            val missing = ownedAsset?.takeIf { acquireMissing && initial != null && it.wantsAcquisition() }
+            val missing = ownedAsset.missingForAcquisition(acquireMissing, initial)
             if (missing != null && LocalAvatarLoadsAllowed.current) {
                 LaunchedEffect(missing.target, missing.acquisition) {
                     appState.requestAvatars(listOf(missing.target), accountRef)
@@ -97,6 +97,12 @@ internal fun rememberDurableAvatar(
     }
     return shown
 }
+
+/** Returns this asset when [acquireMissing] is true, cached pixels exist, and MDK still needs to acquire it. */
+private fun AvatarAssetFfi?.missingForAcquisition(
+    acquireMissing: Boolean,
+    initial: ImageBitmap?,
+): AvatarAssetFfi? = this?.takeIf { acquireMissing && initial != null && it.wantsAcquisition() }
 
 /**
  * The row-sized pixel edge of a chat-list row, provided only by the chat list, whose rows may then draw the

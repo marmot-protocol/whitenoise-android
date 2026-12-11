@@ -116,7 +116,7 @@ internal fun ConversationSharedUserCard(
 }
 
 @Composable
-@Suppress("LongParameterList")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun UserMessageBubble(
     user: SharedUser,
     onOpen: () -> Unit,

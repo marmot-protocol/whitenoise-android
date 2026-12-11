@@ -64,7 +64,7 @@ internal fun allowedAvatarSource(
     }
 
 @Composable
-@Suppress("LongParameterList") // Presentation, cache, animation, and remote-fetch consent inputs.
+@Suppress("FunctionNaming", "LongParameterList") // Presentation, cache, animation, and remote-fetch consent inputs.
 internal fun Avatar(
     title: String,
     seed: String,
