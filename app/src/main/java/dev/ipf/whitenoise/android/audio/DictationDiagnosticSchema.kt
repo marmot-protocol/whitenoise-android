@@ -327,7 +327,7 @@ internal object DictationDiagnosticSchema {
             "send",
             "10-30",
             "10-15",
-            "60-75",
+            "45-60",
         ) + ConversationDictationFailure.entries.map { it.name } +
             ConversationDictationMode.entries.map { it.name } +
             ConversationDictationDeliveryMode.entries.map { it.name } +

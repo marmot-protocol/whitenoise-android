@@ -1,10 +1,15 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
+import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
+import dev.ipf.whitenoise.android.translation.TranslationPreferences
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -338,6 +343,61 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             assertTrue(fixture.calls.replyTargets.isEmpty())
             assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
+
+    /** A newer draft written while a detached reply Send is in flight survives conditional draft clearing. */
+    @Test
+    fun newerDraftDuringDetachedConfirmedReplySendPreservesNewerText() =
+        runBlocking {
+            lateinit var appState: WhiteNoiseAppState
+            val fixture =
+                fixture(
+                    attachConversationController = false,
+                    sendResult = {
+                        appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed later"))
+                        successfulSendSummary()
+                    },
+                )
+            appState = fixture.appState
+            appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            val request =
+                dictationRequest(appState, "typed").copy(replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID)
+            assertTrue(appState.sendDictationTranscriptIfOriginUnchanged(request))
+            assertEquals(1, fixture.calls.send.get())
+            assertEquals(listOf(CONFIRMED_REPLY_MESSAGE_ID), fixture.calls.replyTargets)
+            assertEquals("typed later", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
+    /** Detached translation enforces privacy notice, unlocked state, runtime generation, and active account. */
+    @Test
+    fun detachedDictationTranslationEnforcesNoticeRuntimeAndAccountGates() {
+        val fixture = fixture(attachConversationController = false)
+        val appState = fixture.appState
+        val target =
+            ConversationDictationTarget(
+                accountRef = ACCOUNT_REF,
+                groupIdHex = GROUP_ID,
+                capturedDraft = TextFieldValue(""),
+                capturedDraftRevision = 0L,
+            )
+        val choice = ConversationDictationTranslationChoice("de")
+        // Unaccepted privacy notice fails closed.
+        assertNull(appState.dictation.detachedDictationTranslation(target, choice))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = TranslationPreferences(context)
+        prefs.acceptProviderNotice()
+        prefs.close()
+
+        val translation = appState.dictation.detachedDictationTranslation(target, choice)
+        assertTrue(translation != null && translation.currentEpoch() != null)
+
+        // Runtime generation change invalidates the epoch immediately.
+        appState.runtimeGeneration += 1
+        assertNull(translation?.currentEpoch())
+
+        // Signed-out or unknown account fails closed.
+        assertNull(appState.dictation.detachedDictationTranslation(target.copy(accountRef = "other-account"), choice))
+    }
 
     @Test
     fun replacementWithoutTheCapturedReplyRejectsDispatchWhileTheOldComposerIsStillMounted() =

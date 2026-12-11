@@ -1017,7 +1017,7 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
                     },
                     detachedTranslation = { _, choice ->
                         ConversationDictationTranslation(choice, { 1L }) { source ->
-                            "${choice.targetLanguage}: $source"
+                            "${choice.target}: $source"
                         }
                     },
                 )
@@ -1078,5 +1078,108 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
                 assertTrue(sent.isEmpty())
                 assertEquals("dictated", f.drafts.getValue(key()).text)
             }
+        }
+
+    /** Removing a reply while mounted latches the mismatch even if the user leaves the chat before Send settles. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun replyCancelledWhileMountedStillFailsClosedAfterDetaching() =
+        runTest {
+            var replyAvailable: Boolean? = true
+            val sent = mutableListOf<ConversationDictationSendRequest>()
+            val f =
+                fixture(
+                    draft = TextFieldValue(""),
+                    targetReplyAvailable = { replyAvailable },
+                    targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
+                    targetValidationScope = this,
+                    sendTranscriptIfOriginUnchanged = { request ->
+                        request.beginDispatch().also { if (it) sent += request }
+                    },
+                )
+            val replyId = "c3".repeat(32)
+            assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), replyToMessageIdHex = replyId))
+            f.controller.send()
+            // User cancelled the reply preview before leaving the chat.
+            f.controller.noteMountedOriginDetaching(ACCOUNT, GROUP, replyToMessageIdHex = null, editingMessageId = null)
+            replyAvailable = null
+
+            f.platform.listener.onResult("must not send as reply")
+            advanceUntilIdle()
+
+            assertTrue(sent.isEmpty())
+            assertEquals("must not send as reply", f.drafts.getValue(key()).text)
+        }
+
+    /** Remounting with a changed/disabled translation and leaving again keeps the invalidation latched. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun detachedOutgoingTranslationRemountInvalidateThenSecondUnmountFailsClosed() =
+        runTest {
+            val reply = CompletableDeferred<String>()
+            val sent = mutableListOf<String>()
+            val f =
+                fixture(
+                    draft = TextFieldValue(""),
+                    targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
+                    targetValidationScope = this,
+                    sendTranscriptIfOriginUnchanged = { request ->
+                        request.beginDispatch().also { if (it) sent += request.payload }
+                    },
+                    detachedTranslation = { _, choice ->
+                        ConversationDictationTranslation(choice, { 1L }) { reply.await() }
+                    },
+                )
+            val choice = ConversationDictationTranslationChoice("de")
+            f.startTranslatedDictation(ConversationDictationTranslation(choice, { 0L }) { "mounted: $it" })
+            f.controller.send()
+            f.controller.composerTranslationBinding = null
+            f.platform.listener.onResult("dictated")
+            runCurrent()
+
+            // User remounts the chat (translate disabled), then leaves a second time before translation returns.
+            f.controller.composerTranslationBinding =
+                ConversationDictationTranslationBinding(ConversationDictationKey.from(ACCOUNT, GROUP)) { null }
+            f.controller.composerTranslationBinding = null
+            reply.complete("de: dictated")
+            advanceUntilIdle()
+
+            assertTrue(sent.isEmpty())
+            assertEquals("dictated", f.drafts.getValue(key()).text)
+        }
+
+    /** Leaving the chat while a mounted translation is running still sends once detached validation succeeds. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun leavingDuringMountedOutgoingTranslationFallsBackToDetachedValidation() =
+        runTest {
+            val reply = CompletableDeferred<String>()
+            val sent = mutableListOf<String>()
+            val f =
+                fixture(
+                    draft = TextFieldValue(""),
+                    targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
+                    targetValidationScope = this,
+                    sendTranscriptIfOriginUnchanged = { request ->
+                        request.beginDispatch().also { if (it) sent += request.payload }
+                    },
+                    detachedTranslation = { _, choice ->
+                        ConversationDictationTranslation(choice, { 1L }) { error("already translated") }
+                    },
+                )
+            val choice = ConversationDictationTranslationChoice("de")
+            f.startTranslatedDictation(ConversationDictationTranslation(choice, { 0L }) { reply.await() })
+            f.controller.send()
+            f.platform.listener.onResult("dictated")
+            runCurrent()
+
+            // User leaves the chat cleanly while mounted translation is still in flight.
+            f.controller.composerTranslationBinding = null
+            reply.complete("de: dictated")
+            advanceUntilIdle()
+
+            assertEquals(listOf("de: dictated"), sent)
+            assertEquals("", f.drafts.getValue(key()).text)
+            assertTrue(f.controller.state is ConversationDictationState.Idle)
         }
 }

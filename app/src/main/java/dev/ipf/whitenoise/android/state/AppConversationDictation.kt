@@ -147,13 +147,13 @@ internal class AppConversationDictation(
         }
 
     /** Translates a detached Send only while its account, runtime and provider privacy notice remain valid. */
-    private fun detachedDictationTranslation(
+    internal fun detachedDictationTranslation(
         target: ConversationDictationTarget,
         choice: ConversationDictationTranslationChoice,
     ): ConversationDictationTranslation? {
-        val targetLanguage =
-            choice.targetLanguage?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget) ?: return null
+        val targetLanguage = choice.target?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget) ?: return null
         val runtime = host.runtimeGeneration
+
         fun originValid(): Boolean =
             host.runtimeGeneration == runtime &&
                 !host.appLockScreenVisible &&
@@ -170,7 +170,11 @@ internal class AppConversationDictation(
                 } else {
                     runCatchingCancellable {
                         val engine = withContext(Dispatchers.IO) { OfflineTranslatorClient(appContext) }
-                        translateWithPrivacyGate(engine, text, "", targetLanguage)
+                        if (!originValid()) {
+                            null
+                        } else {
+                            translateWithPrivacyGate(engine, text, "", targetLanguage)
+                        }
                     }.getOrNull()
                 }
             },

@@ -19,17 +19,27 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
         "anchor": "replyToMessageIdHex",
         "test_ids": [
-          "DIC-002"
+          "DIC-002",
+          "DIC-029"
         ]
       },
       {
-        "surface": "Completed non-reply dictation delivery after the conversation screen detaches",
+        "surface": "Completed reply and non-reply dictation delivery after the conversation screen detaches",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
         "anchor": "internal suspend fun sendDictationTranscriptIfOriginUnchanged(",
         "test_ids": [
           "DIC-002",
           "DIC-010",
-          "DIC-018"
+          "DIC-018",
+          "DIC-029"
+        ]
+      },
+      {
+        "surface": "Detached outgoing translation fallback when leaving a chat after tapping Send",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "internal fun detachedDictationTranslation(",
+        "test_ids": [
+          "DIC-029"
         ]
       },
       {

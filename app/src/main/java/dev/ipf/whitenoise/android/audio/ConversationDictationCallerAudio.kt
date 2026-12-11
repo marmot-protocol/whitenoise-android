@@ -171,7 +171,7 @@ internal class ConversationDictationCallerAudio internal constructor(
             releaseRecorder()
             return false
         }
-        val chunkSeconds = if (continuousStreaming) "60-75" else "10-15"
+        val chunkSeconds = if (continuousStreaming) "45-60" else "10-15"
         val requestSeconds =
             if (continuousStreaming) CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS else DEFAULT_REQUEST_SECONDS
         conversationDictationDiagnostic(

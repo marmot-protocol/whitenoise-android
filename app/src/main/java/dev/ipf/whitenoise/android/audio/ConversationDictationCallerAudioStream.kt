@@ -83,6 +83,7 @@ internal class ConversationDictationCallerAudioStream(
     private val request = AtomicReference<ConversationDictationAudioRequest?>(null)
     private val claimLock = Any()
     private var liveChunkId = NO_CHUNK_ID
+    private var liveFeedToken = NO_CHUNK_ID
 
     private data class FailureIdentity(
         val chunkId: Long,
@@ -228,11 +229,12 @@ internal class ConversationDictationCallerAudioStream(
                     false
                 } else {
                     liveChunkId = handle.chunkId
+                    liveFeedToken = handle.feedToken
                     true
                 }
             }
         if (!kept) {
-            buffer.releaseLiveFeed(handle.chunkId, requeue = true)
+            buffer.releaseLiveFeed(handle.chunkId, handle.feedToken, requeue = true)
             return null
         }
         return handle
@@ -246,6 +248,7 @@ internal class ConversationDictationCallerAudioStream(
                 request.set(sealed)
                 chunk.set(sealed.chunk)
                 liveChunkId = NO_CHUNK_ID
+                liveFeedToken = NO_CHUNK_ID
                 true
             }
         }
@@ -308,7 +311,7 @@ internal class ConversationDictationCallerAudioStream(
         while (feedOpen() && sealedRequest == null) {
             when (
                 val slice =
-                    buffer.readLiveSlice(handle.chunkId, offset, REQUEST_POLL_MILLIS) { feedOpen() }
+                    buffer.readLiveSlice(handle.chunkId, handle.feedToken, offset, REQUEST_POLL_MILLIS) { feedOpen() }
             ) {
                 null -> Unit
                 ConversationDictationLiveFeedSlice.Cancelled -> {
@@ -518,11 +521,14 @@ internal class ConversationDictationCallerAudioStream(
     ): Boolean {
         val owned: ConversationDictationAudioChunk?
         val liveId: Long
+        val feedToken: Long
         synchronized(claimLock) {
             if (!settled.compareAndSet(false, true)) return false
             owned = chunk.getAndSet(null)
             liveId = liveChunkId
+            feedToken = liveFeedToken
             liveChunkId = NO_CHUNK_ID
+            liveFeedToken = NO_CHUNK_ID
             request.set(null)
         }
         val changed =
@@ -530,7 +536,7 @@ internal class ConversationDictationCallerAudioStream(
                 owned != null && requeue && coalesceFollowingAudio -> buffer.retryWithFollowingAudio(owned.chunkId)
                 owned != null && requeue -> buffer.retry(owned.chunkId)
                 owned != null -> buffer.acknowledge(owned.chunkId)
-                liveId != NO_CHUNK_ID -> buffer.releaseLiveFeed(liveId, requeue)
+                liveId != NO_CHUNK_ID -> buffer.releaseLiveFeed(liveId, feedToken, requeue)
                 else -> false
             }
         capture.streamSettled(this)

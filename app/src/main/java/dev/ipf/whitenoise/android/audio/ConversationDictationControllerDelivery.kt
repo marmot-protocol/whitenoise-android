@@ -179,15 +179,17 @@ internal fun ConversationDictationController.launchGuardedDispatch(
 /**
  * Translate the complete source under the translator's own deadline, then admit the existing
  * origin-fenced dispatch. The handoff deadline starts with that dispatch, which rechecks the choice.
- * If the user left the conversation before delivery, falls back to [detachedTranslation] while still
- * failing closed if a remounted composer changes or disables the translation choice.
+ * If the user leaves the conversation before or during translation, falls back to [detachedTranslation]
+ * while failing closed on any explicit choice invalidation or remounted composer mismatch.
  */
-@Suppress("ReturnCount")
+@Suppress("ReturnCount", "CyclomaticComplexMethod")
 private suspend fun ConversationDictationController.prepareOutgoingTranslation(
     request: ConversationDictationSendRequest,
     target: ConversationDictationTarget,
 ): ConversationDictationSend? {
     val choice = target.outgoingTranslation ?: return sendTranscriptIfOriginUnchanged
+    val sessionId = state.sessionId
+    if (sessionId != null && originTranslationInvalidatedSessionId == sessionId) return null
     val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }
     if (mountedBinding != null) {
         val translation = mountedBinding.resolve()?.takeIf { it.choice == choice }
@@ -197,9 +199,17 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
             null
         } else {
             { admitted ->
-                composerTranslationBinding === mountedBinding &&
-                    translation?.currentEpoch() == epoch &&
-                    sendTranscriptIfOriginUnchanged(admitted.copy(payload = outgoing))
+                val stillValid = originTranslationInvalidatedSessionId != sessionId
+                val currentBinding = composerTranslationBinding
+                val allowed =
+                    when {
+                        !stillValid -> false
+                        currentBinding === mountedBinding -> translation?.currentEpoch() == epoch
+                        currentBinding?.matches(target) != true ->
+                            detachedTranslation(target, choice)?.currentEpoch() != null
+                        else -> currentBinding.resolve()?.choice == choice
+                    }
+                allowed && sendTranscriptIfOriginUnchanged(admitted.copy(payload = outgoing))
             }
         }
     }
@@ -210,9 +220,11 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
         null
     } else {
         { admitted ->
+            val stillValid = originTranslationInvalidatedSessionId != sessionId
             val remounted = composerTranslationBinding?.takeIf { it.matches(target) }
             val remountedMatches = remounted == null || remounted.resolve()?.choice == choice
-            remountedMatches &&
+            stillValid &&
+                remountedMatches &&
                 detached?.currentEpoch() == epoch &&
                 sendTranscriptIfOriginUnchanged(admitted.copy(payload = outgoing))
         }

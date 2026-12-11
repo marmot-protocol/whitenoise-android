@@ -263,6 +263,40 @@ class ConversationDictationContinuousStreamingTest {
         capture.discard()
     }
 
+    /** A stale cancelled feeder sharing the same chunkId cannot steal its replacement's sealed request. */
+    @Test
+    fun cancelledLiveFeederCannotStealReplacementSealedRequest() {
+        val buffer =
+            ConversationDictationAudioChunkBuffer(
+                sessionId = 4L,
+                chunkBytes = 16,
+                requestBytes = 16,
+                maxBufferedBytes = 32,
+                minimumTailBytes = 0,
+                retainAnchor = false,
+            )
+        val pcm = ByteArray(8) { 7 }
+        assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true))
+        val first = checkNotNull(buffer.claimLiveFeed())
+        assertTrue(buffer.releaseLiveFeed(first.chunkId, first.feedToken, requeue = true))
+
+        val replacement = checkNotNull(buffer.claimLiveFeed())
+        assertEquals(first.chunkId, replacement.chunkId)
+        assertTrue(first.feedToken != replacement.feedToken)
+        buffer.finish()
+
+        // Stale first feeder resuming after replacement sealed must see Cancelled and leave sealed request intact.
+        val staleSlice = buffer.readLiveSlice(first.chunkId, first.feedToken, 0, 10L) { true }
+        assertEquals(ConversationDictationLiveFeedSlice.Cancelled, staleSlice)
+        assertFalse(buffer.releaseLiveFeed(first.chunkId, first.feedToken, requeue = true))
+
+        val ownedSlice = buffer.readLiveSlice(replacement.chunkId, replacement.feedToken, 0, 10L) { true }
+        val sealed = ownedSlice as ConversationDictationLiveFeedSlice.Sealed
+        assertEquals(replacement.chunkId, sealed.request.chunk.chunkId)
+        assertArrayEquals(pcm, sealed.remainingPcm)
+        buffer.discard()
+    }
+
     @Test
     fun diagnosticSchemaAcceptsContinuousStreamingEvents() {
         val mode =
@@ -280,11 +314,11 @@ class ConversationDictationContinuousStreamingTest {
             checkNotNull(
                 DictationDiagnosticSchema.parse(
                     "event=caller_audio_started sample_rate=16000 channels=1 encoding=pcm16 " +
-                        "chunk_seconds=60-75 request_seconds=75 buffer_seconds=90",
+                        "chunk_seconds=45-60 request_seconds=60 buffer_seconds=90",
                 ),
             )
         assertEquals(0L, started.filteredFields)
-        assertEquals("60-75", started.fields["chunk_seconds"])
+        assertEquals("45-60", started.fields["chunk_seconds"])
     }
 
     private class IdleCaptureDevice : ConversationDictationAudioCaptureDevice {

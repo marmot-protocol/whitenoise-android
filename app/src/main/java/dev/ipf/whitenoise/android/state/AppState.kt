@@ -2233,6 +2233,12 @@ class WhiteNoiseAppState private constructor(
     }
 
     fun detachConversationController(controller: ConversationController) {
+        initializedConversationDictation()?.noteMountedOriginDetaching(
+            accountRef = controller.boundAccountRef,
+            groupIdHex = controller.group.groupIdHex,
+            replyToMessageIdHex = controller.replyingTo?.messageIdHex,
+            editingMessageId = controller.editingMessageId,
+        )
         conversationControllers.detach(controller)
     }
 

@@ -65,7 +65,7 @@ internal data class ComposerTranslationResult(
  * persisted except the chosen outgoing language. Every request detects the source language, waits for typing
  * to settle, replaces the previous request, and is dropped if the editor, language or owner changed meanwhile.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LongParameterList")
 internal class ComposerTranslationState(
     private val scope: CoroutineScope,
     private val engine: suspend () -> TranslationEngine,
@@ -76,6 +76,7 @@ internal class ComposerTranslationState(
     private val noticeAccepted: () -> Boolean = { true },
     private val onNoticeAccepted: () -> Unit = {},
     private val suggestedTarget: () -> String? = { null },
+    private val onChoiceInvalidated: () -> Unit = {},
 ) {
     /** True while the translation line is shown and Send delivers only its current translation. */
     var active by mutableStateOf(false)
@@ -141,10 +142,11 @@ internal class ComposerTranslationState(
     }
 
     /** Leaves translate mode, for example when editing takes over the composer. */
-    fun close() {
+    fun close(userInitiated: Boolean = true) {
         consenting = false
         if (!active) return
         active = false
+        if (userInitiated) onChoiceInvalidated()
         invalidate()
     }
 
@@ -155,6 +157,7 @@ internal class ComposerTranslationState(
         onTargetSaved(code)
         if (code == target) return
         target = code
+        if (active) onChoiceInvalidated()
         invalidate()
     }
 
@@ -283,10 +286,13 @@ internal fun rememberComposerTranslation(
                 noticeAccepted = preferences::providerNoticeAccepted,
                 onNoticeAccepted = preferences::acceptProviderNotice,
                 suggestedTarget = { session?.suggestedTarget(currentReplyId) },
+                onChoiceInvalidated = {
+                    appState.initializedConversationDictation()?.noteOriginTranslationChoiceInvalidated(account, group)
+                },
             )
         }
     LaunchedEffect(state, appState.appLock.screenVisible) { state.invalidate() }
-    TranslationOwnerResetEffect(state, onReset = state::invalidate, onDispose = state::close)
+    TranslationOwnerResetEffect(state, onReset = state::invalidate, onDispose = { state.close(userInitiated = false) })
     return state
 }
 

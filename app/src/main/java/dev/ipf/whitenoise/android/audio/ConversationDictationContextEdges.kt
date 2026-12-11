@@ -31,10 +31,10 @@ internal const val OFFLINE_SPEECH_TO_TEXT_CAPABILITY_MAX_SECONDS =
 internal const val CONTINUOUS_CALLER_AUDIO_MIN_PROVIDER_SECONDS = 120
 
 /** Pause-aligned rotation floor when live-streaming continuously to a long-audio provider. */
-internal const val CONTINUOUS_CALLER_AUDIO_PAUSE_SEAL_SECONDS = 60
+internal const val CONTINUOUS_CALLER_AUDIO_PAUSE_SEAL_SECONDS = 45
 
-/** Hard segment ceiling when live-streaming continuously, kept safely below the 90-second capture buffer. */
-internal const val CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS = 75
+/** Hard segment ceiling when live-streaming continuously, leaving 30 seconds of headroom in the 90-second buffer. */
+internal const val CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS = 60
 
 /** Recognized audio before a request: a few words of the sentence it may continue. */
 private const val LEADING_CONTEXT_MILLIS = 3_000

@@ -244,7 +244,23 @@ internal class ConversationDictationController internal constructor(
     internal var recoveryDeadlineElapsedMillis: Long? = null
     internal var recoveryProtectionExpired = false
     internal var pendingForegroundRecoverySessionId: Long? = null
+    internal var originReplyInvalidatedSessionId: Long? = null
+    internal var originTranslationInvalidatedSessionId: Long? = null
     internal var composerTranslationBinding: ConversationDictationTranslationBinding? = null
+        @Suppress("ComplexCondition")
+        set(value) {
+            field = value
+            val target = state.target
+            if (
+                value != null &&
+                inActiveRecognitionState &&
+                target?.outgoingTranslation != null &&
+                value.matches(target) &&
+                value.resolve()?.choice != target.outgoingTranslation
+            ) {
+                originTranslationInvalidatedSessionId = state.sessionId
+            }
+        }
     internal var microphoneSettingsRecovery: DictationMicrophoneRecovery? = null
     internal var microphoneHostReady: () -> Boolean = { true }
     internal var microphoneOriginValid: () -> Boolean = { true }
@@ -654,6 +670,46 @@ internal class ConversationDictationController internal constructor(
         return true
     }
 
+    /** Latches a mounted reply/edit mismatch before the composer unmounts so detached Send still fails closed. */
+    @Suppress("ComplexCondition")
+    internal fun noteMountedOriginDetaching(
+        accountRef: String?,
+        groupIdHex: String,
+        replyToMessageIdHex: String?,
+        editingMessageId: String?,
+    ) {
+        val target = state.target ?: return
+        val sessionId = state.sessionId ?: return
+        if (
+            accountRef == null ||
+            !inActiveRecognitionState ||
+            completion.dispatch.inProgress ||
+            !target.matchesConversation(accountRef, groupIdHex)
+        ) {
+            return
+        }
+        val mismatched =
+            editingMessageId != null ||
+                !target.replyToMessageIdHex.equals(replyToMessageIdHex, ignoreCase = true)
+        if (mismatched) originReplyInvalidatedSessionId = sessionId
+    }
+
+    /** Latches an explicit user translation toggle-off or target switch so a later detach cannot send stale output. */
+    internal fun noteOriginTranslationChoiceInvalidated(
+        accountRef: String,
+        groupIdHex: String,
+    ) {
+        val target = state.target ?: return
+        val sessionId = state.sessionId ?: return
+        if (
+            inActiveRecognitionState &&
+            target.outgoingTranslation != null &&
+            target.matchesConversation(accountRef, groupIdHex)
+        ) {
+            originTranslationInvalidatedSessionId = sessionId
+        }
+    }
+
     /**
      * Reply identity is part of the immutable origin, not mutable composer decoration. A mounted controller must
      * still match both null and non-null reply origins. With no mounted controller, capture/drain and direct
@@ -664,6 +720,7 @@ internal class ConversationDictationController internal constructor(
         target: ConversationDictationTarget,
         allowDetachedReply: Boolean = false,
     ): Boolean {
+        if (state.sessionId != null && originReplyInvalidatedSessionId == state.sessionId) return false
         if (!targetAvailable(target.accountRef, target.groupIdHex)) return false
         return when (
             targetReplyAvailable(target.accountRef, target.groupIdHex, target.replyToMessageIdHex)
