@@ -69,6 +69,7 @@ class ComposerAgentCommandsTest {
         state.onShortcut(typed("tidy up")) { applied = it }
         assertNull(applied)
         val list = checkNotNull(composerAgentCommandList(listOf(claude), typed("tidy up"), state.openedOver))
+        state.listOpen = true
         assertFalse(list.replaceTyped)
         assertEquals("/compact tidy up", list.pick("tidy up", claude, compact, emptyList()).text)
         // Any edit closes the list; a second tap over the same text closes it too.
@@ -86,11 +87,12 @@ class ComposerAgentCommandsTest {
 
         state.onShortcut(field) { error("Opening the list should preserve the draft") }
         val list = checkNotNull(composerAgentCommandList(commands, field, state.openedOver))
+        state.listOpen = true
         assertEquals(commands, list.matches)
         assertEquals(typed("/compact "), list.pick(field.text, claude, compact, emptyList()))
 
         state.onShortcut(field) { error("Closing the list should preserve the draft") }
-        assertNull(composerAgentCommandList(commands, field, state.openedOver))
+        assertNull(composerAgentCommandList(commands, field, state.openedOver, state.dismissedOver))
     }
 
     /** A group pick mentions the picked agent the same way the mention picker does. */
@@ -251,6 +253,94 @@ class ComposerAgentCommandsTest {
         val boundedMany = boundedAgentCommandSuggestionSets(manyAgents)
         assertEquals(MAX_VISIBLE_AGENT_COMMAND_ROWS, boundedMany.size)
         assertTrue(boundedMany.all { it.commands.size == 1 })
+    }
+
+    @Test
+    fun shortcutTogglesBareSlashManualModeAndActiveMentions() {
+        val commands = listOf(claude)
+        val state = ComposerAgentCommandState()
+        var draft = TextFieldValue("")
+
+        // Empty -> inserts `/`; when list is visible over bare `/`, tapping again removes `/` and closes.
+        assertTrue(state.onShortcut(draft) { draft = it })
+        assertEquals(typed("/"), draft)
+        state.listOpen = composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver) != null
+        assertTrue(state.listOpen)
+        assertFalse(state.onShortcut(draft) { draft = it })
+        assertEquals(TextFieldValue("", TextRange(0)), draft)
+        assertFalse(state.listOpen)
+
+        // Manual/FullScreen mode (listOpen = false): tapping `/` over `/mo` opens instead of closing.
+        draft = typed("/mo")
+        state.listOpen = false
+        assertTrue(state.onShortcut(draft) { draft = it })
+        assertEquals(typed("/mo"), draft)
+        assertNotNullList(composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver))
+        state.close()
+        assertFalse(state.listOpen)
+
+        // Reopening bare `/` (e.g. from Manual mode or after Back) and tapping `/` again clears `/` and closes.
+        draft = typed("/")
+        assertTrue(state.onShortcut(draft) { draft = it })
+        assertEquals(typed("/"), draft)
+        state.listOpen = composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver) != null
+        assertTrue(state.listOpen)
+        assertFalse(state.onShortcut(draft) { draft = it })
+        assertEquals(TextFieldValue("", TextRange(0)), draft)
+        assertFalse(state.listOpen)
+
+        // Opening over an active `@mention` query sets openedOver so commands take priority over mentions.
+        draft = typed("@ali")
+        state.syncDraft(draft.text)
+        assertTrue(state.onShortcut(draft) { draft = it })
+        assertEquals("@ali", state.openedOver)
+        assertNotNullList(composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver))
+        state.close()
+    }
+
+    @Test
+    fun shortcutDismissesTypedPrefixLeadingMentionAndSelectionCleanly() {
+        val commands = listOf(claude)
+        val state = ComposerAgentCommandState()
+
+        // Active typed `/mo` cycle: close -> reopen full list -> close again (must NOT reopen filtered `/mo`!).
+        var draft = typed("/mo")
+        state.listOpen = composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver) != null
+        assertFalse(state.onShortcut(draft) { draft = it })
+        assertNull(composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver))
+        assertTrue(state.onShortcut(draft) { draft = it })
+        val reopened = composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver)
+        state.listOpen = reopened != null
+        assertEquals(commands, reopened?.matches)
+        assertFalse(state.onShortcut(draft) { draft = it })
+        assertNull(composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver))
+
+        // Back dismissal on a shortcut-opened list over `/mo` also suppresses the underlying typed query.
+        assertTrue(state.onShortcut(draft) { draft = it })
+        state.listOpen = true
+        assertTrue(state.dismiss(draft))
+        assertNull(composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver))
+
+        // Leading `@npub1... /` with list open closes on a single tap.
+        draft = typed("@npub1codex /")
+        state.syncDraft(draft.text)
+        state.listOpen = composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver) != null
+        assertTrue(state.listOpen)
+        assertFalse(state.onShortcut(draft) { draft = it })
+        assertNull(composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver))
+
+        // Editing away and backspacing to the original text never resurrects stale anchors.
+        state.syncDraft("@npub1codex /m")
+        assertNull(state.openedOver)
+        assertNull(state.dismissedOver)
+
+        // Non-collapsed selection collapses so tapping `/` always shows the list immediately.
+        var selected = TextFieldValue("hello world", TextRange(0, 5))
+        state.syncDraft(selected.text)
+        state.listOpen = false
+        assertTrue(state.onShortcut(selected) { selected = it })
+        assertTrue(selected.selection.collapsed)
+        assertNotNullList(composerAgentCommandList(commands, selected, state.openedOver, state.dismissedOver))
     }
 
     /** Asserts that a command list is open. */

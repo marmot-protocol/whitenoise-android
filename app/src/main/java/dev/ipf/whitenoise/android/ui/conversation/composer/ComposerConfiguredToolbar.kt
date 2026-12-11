@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -25,108 +26,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ComposerShortcut
-import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.composerDraftJumpShortcuts
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
-import kotlin.math.ceil
-import kotlin.math.floor
-
-private const val COMPOSER_SHORTCUT_TARGET_DP = 48f
-private const val COMPOSER_TOOLBAR_GUTTER_DP = 8f
-internal val ComposerShortcutTarget = COMPOSER_SHORTCUT_TARGET_DP.dp
-internal val ComposerShortcutPitch = ComposerShortcutTarget
-internal val ComposerShortcutIconSize = 24.dp
-internal val ComposerToolbarGutter = COMPOSER_TOOLBAR_GUTTER_DP.dp
-internal val ComposerToolbarMaximumHeight = 144.dp
-internal val ComposerMinimumTextWidth = 96.dp
-
-/** Fixed target footprints make the compact decision independent of the layout it selects. */
-internal fun composerToolbarRequiresSeparateRow(
-    width: Float,
-    actionCount: Int,
-    protectedWidth: Float,
-    minimumTextWidth: Float,
-    layout: ComposerToolbarLayout,
-): Boolean =
-    layout == ComposerToolbarLayout.AlwaysExpanded ||
-        width <
-        actionCount * COMPOSER_SHORTCUT_TARGET_DP + protectedWidth + minimumTextWidth + COMPOSER_TOOLBAR_GUTTER_DP
-
-/** Short windows spend spare width on reachable actions without consuming the editor's minimum. */
-internal fun composerToolbarCompactWidth(
-    width: Float,
-    actionCount: Int,
-    protectedWidth: Float,
-    minimumTextWidth: Float,
-): Float {
-    val room = width - protectedWidth - minimumTextWidth - COMPOSER_TOOLBAR_GUTTER_DP
-    val visibleTargets =
-        floor(room / COMPOSER_SHORTCUT_TARGET_DP)
-            .coerceAtMost(actionCount.toFloat())
-            .toInt()
-            .coerceAtLeast(1)
-    return minOf(actionCount.coerceAtLeast(0), visibleTargets) * COMPOSER_SHORTCUT_TARGET_DP
-}
-
-/**
- * Whether [actionCount] actions all keep a visible full-pitch target in a compact row's [room] for actions.
- * Draft jumps are admitted to a compact row only then, so they never take a core tool's slot.
- */
-internal fun composerCompactRowFits(
-    room: Float,
-    actionCount: Int,
-): Boolean = room >= actionCount * COMPOSER_SHORTCUT_TARGET_DP + COMPOSER_TOOLBAR_GUTTER_DP
-
-/**
- * Splits the expanded toolbar row between the start and end groups. The end group sits beside Send, so it
- * receives whole target columns sized to its actions and never more; the start group absorbs the spare width.
- * Returns the end group's width; the start group's width is `room - result` when it has actions.
- */
-internal fun composerExpandedTrailingWidth(
-    room: Float,
-    leadingCount: Int,
-    trailingCount: Int,
-): Float {
-    if (trailingCount <= 0) return 0f
-    val share =
-        if (leadingCount <= 0) {
-            room
-        } else {
-            val leadingShare =
-                (room * leadingCount / (leadingCount + trailingCount))
-                    .coerceIn(
-                        COMPOSER_SHORTCUT_TARGET_DP,
-                        (room - COMPOSER_SHORTCUT_TARGET_DP).coerceAtLeast(COMPOSER_SHORTCUT_TARGET_DP),
-                    )
-            room - leadingShare
-        }
-    val columns = floor(share / COMPOSER_SHORTCUT_TARGET_DP).toInt().coerceIn(1, trailingCount)
-    return columns * COMPOSER_SHORTCUT_TARGET_DP
-}
-
-/** Counts complete target rows, retaining one row for an empty or extremely narrow toolbar. */
-internal fun composerToolbarRowCount(
-    actionCount: Int,
-    width: Float,
-): Int =
-    ceil(
-        actionCount.toFloat() / floor(width / COMPOSER_SHORTCUT_TARGET_DP).toInt().coerceAtLeast(1),
-    ).toInt().coerceAtLeast(1)
-
-/** Height of [rows] wrapped target rows with no overlap between their touch areas. */
-internal fun composerToolbarStackHeight(rows: Int): Dp {
-    val extraRows = (rows - 1).coerceAtLeast(0)
-    return ComposerShortcutTarget + ComposerShortcutPitch * extraRows
-}
-
-/** Complete wrapped rows that fit within [limit], so a scrolled toolbar still ends on a whole row. */
-internal fun composerToolbarFittingRows(limit: Dp): Int {
-    val extraRows = ((limit - ComposerShortcutTarget) / ComposerShortcutPitch).coerceAtLeast(0f)
-    return 1 + floor(extraRows).toInt()
-}
 
 /**
  * Live adapters are ephemeral. Only [settings] is a persisted preference. While [transactionActive], only
@@ -152,6 +56,8 @@ internal data class ComposerToolbarBindings(
     val translate: ComposerTranslateToggle? = null,
     /** The chat's agent selector, drawn in the [ComposerShortcut.Agent] slot. */
     val agent: ComposerAgentSlot? = null,
+    /** Read only by the Commands button so toggling the slash-command list never restarts the toolbar. */
+    val commandsActive: () -> Boolean = { false },
 )
 
 /**
@@ -166,7 +72,8 @@ internal typealias ComposerAgentSlot =
  * writes its transcript into the same draft, so they stay usable while it runs.
  */
 internal val composerDraftEditShortcuts =
-    setOf(ComposerShortcut.Emoji, ComposerShortcut.Paste, ComposerShortcut.More) + composerDraftJumpShortcuts
+    setOf(ComposerShortcut.Emoji, ComposerShortcut.Paste, ComposerShortcut.More, ComposerShortcut.Commands) +
+        composerDraftJumpShortcuts
 
 /**
  * The one rule for which toolbar controls work during a transaction, on either side and in the Plus menu: clipboard
@@ -190,8 +97,9 @@ internal data class ComposerTranslateToggle(
 
 /**
  * A single root contains every configured slot that is currently [shown]. Hidden slots leave no gap: the rest stay in
- * their saved order, packed against the group's edge. Adjacent actions have separate 48 dp touch areas. With
- * [motion], slots that join after the composer's first frame grow in and their neighbours glide aside.
+ * their saved order, packed against the group's edge and bottom row. Slots adapt horizontally to [slotPitch] while
+ * keeping full 48 dp vertical touch separation. With [motion], slots grow in and glide smoothly when actions change
+ * or spacing adapts.
  */
 @Composable
 @Suppress("LongParameterList") // The renderer keeps transient callbacks separate from its geometry inputs.
@@ -200,6 +108,8 @@ internal fun ComposerConfiguredToolbar(
     width: Dp,
     heightLimit: Dp,
     modifier: Modifier = Modifier,
+    slotPitch: Dp = ComposerShortcutPitch,
+    columns: Int = composerToolbarColumns(width.value, slotPitch.value),
     singleRowOverflow: Boolean = false,
     endAligned: Boolean = false,
     defaultFocus: FocusRequester? = null,
@@ -214,34 +124,37 @@ internal fun ComposerConfiguredToolbar(
     val motionEnabled = motion != null && rememberSystemAnimationsEnabled()
     // A dictation leaves draft edits usable, so a scrolled toolbar can still bring them into view.
     val scrollAllowed = bindings.scrollEnabled && (!bindings.transactionActive || bindings.draftEditsOpen)
-    val viewport = modifier.width(width.coerceAtLeast(ComposerShortcutPitch)).testTag("composer.shortcuts")
-    val columns = floor(width.value / COMPOSER_SHORTCUT_TARGET_DP).toInt().coerceAtLeast(1)
-    val heightCap = heightLimit.coerceAtLeast(ComposerShortcutTarget)
-    // The viewport keeps every reserved row, so a slot wrapping in or out never moves the group; the scrolled content
-    // spans only the shown rows, so a hidden slot never leaves the viewport scrolled to an empty row.
-    val reservedHeight = ComposerShortcutTarget * ((bindings.shortcuts.size + columns - 1) / columns)
+    val slotWidth = slotPitch.coerceIn(ComposerShortcutIconSize, ComposerShortcutTarget)
+    val safeColumns = columns.coerceAtLeast(1)
+    val boundedWidth = if (width > 0.dp) width else slotWidth
+    val horizontalClipped = !singleRowOverflow && boundedWidth < slotWidth * safeColumns
+    val horizontalScrollState = if (horizontalClipped) rememberScrollState() else null
+    val reservedHeight = ComposerShortcutTarget * ((bindings.shortcuts.size + safeColumns - 1) / safeColumns)
     ComposerToolbarSlotLayout(
-        columns = columns,
+        columns = safeColumns,
         endAligned = endAligned,
         motion = motionEnabled,
         modifier =
-            if (singleRowOverflow) {
-                viewport.horizontalScroll(scroll, enabled = scrollAllowed)
-            } else {
-                viewport
-                    .heightIn(min = minOf(reservedHeight, heightCap), max = heightCap)
-                    .fadingVerticalScroll(scroll, enabled = scrollAllowed)
-            },
+            modifier.composerToolbarViewport(
+                width = boundedWidth,
+                reservedHeight = reservedHeight,
+                heightLimit = heightLimit.coerceAtLeast(ComposerShortcutTarget),
+                singleRowOverflow = singleRowOverflow,
+                scroll = scroll,
+                horizontalClippedScroll = horizontalScrollState,
+                scrollAllowed = scrollAllowed,
+            ),
     ) {
         bindings.shortcuts.forEach { shortcut ->
             if (shown(shortcut)) {
                 key(shortcut) {
+                    val slotFocus = if (shortcut == focusTarget) defaultFocus else null
                     Box(
                         modifier =
                             Modifier
                                 .layoutId(shortcut)
                                 .composerSlotEntrance(animate = motionEnabled && motion?.armed == true)
-                                .width(ComposerShortcutPitch)
+                                .width(slotWidth)
                                 .height(ComposerShortcutTarget)
                                 .testTag("composer.shortcut.${shortcut.id}")
                                 .then(bindings.slotModifier(shortcut))
@@ -250,22 +163,42 @@ internal fun ComposerConfiguredToolbar(
                     ) {
                         val actionModifier =
                             Modifier
-                                .width(ComposerShortcutPitch)
+                                .width(slotWidth)
                                 .height(ComposerShortcutTarget)
-                                .then(
-                                    if (shortcut == focusTarget &&
-                                        defaultFocus != null
-                                    ) {
-                                        Modifier.focusRequester(defaultFocus)
-                                    } else {
-                                        Modifier
-                                    },
-                                ).explainComposerShortcut(shortcut, bindings)
+                                .then(if (slotFocus != null) Modifier.focusRequester(slotFocus) else Modifier)
+                                .explainComposerShortcut(shortcut, bindings)
                         content(shortcut, actionModifier)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+@Suppress("LongParameterList") // Viewport scrolling geometry for ComposerConfiguredToolbar.
+private fun Modifier.composerToolbarViewport(
+    width: Dp,
+    reservedHeight: Dp,
+    heightLimit: Dp,
+    singleRowOverflow: Boolean,
+    scroll: ScrollState,
+    horizontalClippedScroll: ScrollState?,
+    scrollAllowed: Boolean,
+): Modifier {
+    val viewport = width(width).testTag("composer.shortcuts")
+    return if (singleRowOverflow) {
+        viewport.horizontalScroll(scroll, enabled = scrollAllowed)
+    } else {
+        viewport
+            .heightIn(min = minOf(reservedHeight, heightLimit), max = heightLimit)
+            .then(
+                if (horizontalClippedScroll != null) {
+                    Modifier.horizontalScroll(horizontalClippedScroll, enabled = scrollAllowed)
+                } else {
+                    Modifier
+                },
+            ).fadingVerticalScroll(scroll, enabled = scrollAllowed, reverseScrolling = true)
     }
 }
 

@@ -55,15 +55,16 @@ internal object AgentCommandComposer {
         }
 
     /**
-     * The text typed after a leading `/` while the caret is still inside that first word, or null when the draft does
-     * not start a command there.
+     * The text typed after a leading `/` (or a leading `@npub1... /` mention prefix) while the caret is still inside
+     * that command word, or null when the draft does not start a command there.
      */
     fun activeQuery(
         text: String,
         caret: Int,
     ): String? {
-        if (!text.startsWith('/') || caret < 1 || caret > text.length) return null
-        return text.substring(1, caret).takeIf { query -> query.none(Char::isWhitespace) }
+        val slashIndex = leadingAgentSlashIndex(text)
+        if (slashIndex < 0 || caret < slashIndex + 1 || caret > text.length) return null
+        return text.substring(slashIndex + 1, caret).takeIf { query -> query.none(Char::isWhitespace) }
     }
 
     /**
@@ -90,10 +91,11 @@ internal object AgentCommandComposer {
     }
 
     /**
-     * Puts `/name ` at the start of [text], replacing the typed `/prefix` word when [replaceTyped] is set, and leaves
-     * the caret after the space for the command's arguments. A [mention] is inserted before the command the way the
-     * mention picker inserts one, unless the text already mentions that member; the agent removes its own mention
-     * before reading the command. Invalid command tokens leave [text] unchanged.
+     * Puts `/name ` at the start of [text] (or directly after a leading `@npub1... ` mention), replacing the typed
+     * `/prefix` word when [replaceTyped] is set, and leaves the caret after the space for the command's arguments.
+     * A [mention] is inserted before the command the way the mention picker inserts one, unless the text already
+     * mentions that member; the agent removes its own mention before reading the command. Invalid command tokens leave
+     * [text] unchanged.
      */
     fun insert(
         text: String,
@@ -102,26 +104,18 @@ internal object AgentCommandComposer {
         mention: MentionComposer.Candidate? = null,
     ): MentionComposer.Insertion {
         if (!isValidCommandName(command.name)) return MentionComposer.Insertion(text, text.length)
+        val leadingMention = leadingAgentMentionPrefix(text, mention)
+        val body = text.substring(leadingMention.length)
         val rest =
-            if (replaceTyped && text.startsWith('/')) {
-                text.substring(text.indexOfFirst(Char::isWhitespace).takeIf { it >= 0 } ?: text.length)
+            if (replaceTyped && body.startsWith('/')) {
+                body.substring(body.indexOfFirst(Char::isWhitespace).takeIf { it >= 0 } ?: body.length)
             } else {
-                text
+                body
             }
         val head = "/${command.name}"
         val withCommand = head + (if (rest.firstOrNull()?.isWhitespace() == true) "" else " ") + rest
         val caret = head.length + 1
-        return if (mention == null || "@${mention.npub}" in rest) {
-            MentionComposer.Insertion(withCommand, caret)
-        } else {
-            val mentioned =
-                MentionComposer.insertMention(
-                    "@$withCommand",
-                    MentionComposer.ActiveQuery(start = 0, query = ""),
-                    mention,
-                )
-            MentionComposer.Insertion(mentioned.text, mentioned.selection + caret)
-        }
+        return finishAgentCommandInsertion(leadingMention, rest, withCommand, caret, mention)
     }
 
     /** Strips unsafe controls, collapses whitespace into single spaces, and caps [raw] to [maxLength] chars. */

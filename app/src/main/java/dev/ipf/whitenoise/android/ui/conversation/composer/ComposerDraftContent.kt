@@ -66,15 +66,14 @@ internal fun ComposerSuggestions(
     onValuePick: (TextFieldValue) -> Unit,
     onDismissOtherInput: () -> Unit,
 ) {
-    // A replaced edit target has not applied its prefill yet. Its old caret cannot offer suggestions.
-    if (!matchesEditSession || expansionMode != ComposerExpansionMode.Automatic) return
     val field = textState.valueState.value
-    val mentionQuery =
-        if (mentionPickerEnabled && field.selection.collapsed) {
-            MentionComposer.activeMentionQuery(field.text, field.selection.start)
-        } else {
-            null
-        }
+    SideEffect { agentCommandState.syncDraft(field.text) }
+    // A replaced edit target has not applied its prefill yet. Its old caret cannot offer suggestions.
+    if (!matchesEditSession || expansionMode != ComposerExpansionMode.Automatic) {
+        SideEffect { if (agentCommandState.listOpen) agentCommandState.listOpen = false }
+        return
+    }
+    val mentionQuery = activeMentionQueryForField(mentionPickerEnabled, field)
     val mentionMatches =
         remember(mentionQuery?.query, mentionCandidates) {
             if (mentionQuery == null) emptyList() else MentionComposer.filter(mentionQuery.query, mentionCandidates)
@@ -82,11 +81,11 @@ internal fun ComposerSuggestions(
     val openQuery = mentionQuery?.takeIf { mentionMatches.isNotEmpty() }
     val sanitizedAgentCommands = remember(agentCommands) { AgentCommandComposer.sanitizeSets(agentCommands) }
     val commandList =
-        if (allowAgentCommands && openQuery == null) {
-            composerSanitizedAgentCommandList(sanitizedAgentCommands, field, agentCommandState.openedOver)
-        } else {
-            null
-        }
+        activeAgentCommandList(allowAgentCommands, openQuery != null, sanitizedAgentCommands, field, agentCommandState)
+    SideEffect {
+        val nextOpen = commandList != null
+        if (agentCommandState.listOpen != nextOpen) agentCommandState.listOpen = nextOpen
+    }
     val suggestionSlot = Modifier.layoutId(COMPOSER_SUGGESTIONS_SLOT)
     if (commandList != null) {
         AgentCommandSuggestions(
@@ -94,7 +93,7 @@ internal fun ComposerSuggestions(
             commandList.grouped,
             { set, command ->
                 val mentions = if (mentionPickerEnabled) mentionCandidates else emptyList()
-                agentCommandState.openedOver = null
+                agentCommandState.close()
                 onValuePick(commandList.pick(textState.valueState.value.text, set, command, mentions))
                 onDismissOtherInput()
             },
@@ -117,3 +116,31 @@ internal fun ComposerSuggestions(
         }
     }
 }
+
+private fun activeMentionQueryForField(
+    enabled: Boolean,
+    field: TextFieldValue,
+): MentionComposer.ActiveQuery? =
+    if (enabled && field.selection.collapsed) {
+        MentionComposer.activeMentionQuery(field.text, field.selection.start)
+    } else {
+        null
+    }
+
+private fun activeAgentCommandList(
+    allowAgentCommands: Boolean,
+    mentionOpen: Boolean,
+    sanitizedAgentCommands: List<AgentCommandSet>,
+    field: TextFieldValue,
+    agentCommandState: ComposerAgentCommandState,
+): ComposerAgentCommandList? =
+    if (allowAgentCommands && (!mentionOpen || agentCommandState.openedOver != null)) {
+        composerSanitizedAgentCommandList(
+            sanitizedAgentCommands,
+            field,
+            agentCommandState.openedOver,
+            agentCommandState.dismissedOver,
+        )
+    } else {
+        null
+    }

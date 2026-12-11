@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.layoutId
@@ -43,18 +44,99 @@ class ComposerToolbarSlotLayoutTest {
     private var jumpShown by mutableStateOf(false)
     private val clicks = mutableListOf<String>()
 
-    /** A jump wrapping into a reserved second row leaves the group's bounds and its first slot where they were. */
+    /** A jump wrapping into a reserved second row keeps the group's bounds and anchors its primary slot at bottom. */
     @Test
     fun wrappingSlotKeepsTheGroupInPlace() {
         renderToolbar(listOf(ComposerShortcut.Emoji, ComposerShortcut.JumpBottom), width = 48.dp, heightLimit = 96.dp)
         val group = bounds(TOOLBAR)
         val first = bounds(slotTag(ComposerShortcut.Emoji))
         assertEquals(2f * SLOT_DP, group.height, 0.5f)
+        assertEquals("primary slot stays anchored to the bottom row", group.bottom, first.bottom, 0.5f)
 
         jumpShown = true
         composeRule.waitForIdle()
         assertEquals(group, bounds(TOOLBAR))
         assertEquals(first, bounds(slotTag(ComposerShortcut.Emoji)))
+        val jump = bounds(slotTag(ComposerShortcut.JumpBottom))
+        assertEquals("overflow slot rises cleanly above the primary row", group.top, jump.top, 0.5f)
+    }
+
+    /** Changing adaptive slot pitch glides existing slots smoothly rather than snapping immediately. */
+    @Test
+    fun adaptivePitchChangeGlidesSlotsSmoothly() {
+        var slotPitch by mutableStateOf(48.dp)
+        composeRule.setContent {
+            ComposerToolbarSlotLayout(
+                columns = 2,
+                endAligned = false,
+                motion = true,
+                modifier = Modifier.width(slotPitch * 2),
+            ) {
+                Box(Modifier.layoutId(FIRST).size(slotPitch, 48.dp).testTag(FIRST))
+                Box(Modifier.layoutId(SECOND).size(slotPitch, 48.dp).testTag(SECOND))
+            }
+        }
+        composeRule.waitForIdle()
+        val startX = bounds(SECOND).left
+        assertEquals(48f, startX, 0.5f)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread {
+            slotPitch = 40.dp
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(80)
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(40f, bounds(SECOND).width, 0.5f)
+        val midX = bounds(SECOND).left
+        assertTrue("slot glides smoothly between 48dp and 40dp, was $midX", midX in 40.5f..47.5f)
+
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(40f, bounds(SECOND).left, 0.5f)
+    }
+
+    /** Wrapping from 1 row to 2 rows inside a bottom-aligned container never lifts primary bottom-row slots upward. */
+    @Test
+    fun wrappingToSecondRowKeepsBottomRowStationaryInWindowCoordinates() {
+        var count by mutableStateOf(2)
+        composeRule.setContent {
+            Box(Modifier.size(96.dp, 144.dp), contentAlignment = androidx.compose.ui.Alignment.BottomStart) {
+                ComposerToolbarSlotLayout(
+                    columns = 2,
+                    endAligned = false,
+                    motion = true,
+                    modifier = Modifier.width(96.dp),
+                ) {
+                    Box(Modifier.layoutId(FIRST).size(48.dp).testTag(FIRST))
+                    Box(Modifier.layoutId(SECOND).size(48.dp).testTag(SECOND))
+                    if (count >= 3) {
+                        Box(Modifier.layoutId("third").size(48.dp).testTag("third"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val initialFirst = bounds(FIRST)
+        assertEquals(144f, initialFirst.bottom, 0.5f)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread {
+            count = 3
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("frame 0 keeps primary slot pinned to bottom", initialFirst.top, bounds(FIRST).top, 0.5f)
+        assertEquals("overflow slot appears on upper row", initialFirst.top, bounds("third").bottom, 0.5f)
+        composeRule.mainClock.advanceTimeBy(64)
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("mid-animation keeps primary slot pinned to bottom", initialFirst.top, bounds(FIRST).top, 0.5f)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals("settled keeps primary slot pinned to bottom", initialFirst.top, bounds(FIRST).top, 0.5f)
+        assertEquals("overflow rises above bottom row", initialFirst.top, bounds("third").bottom, 0.5f)
     }
 
     /** Hiding a jump while the toolbar is scrolled to its last row never leaves that viewport empty. */
