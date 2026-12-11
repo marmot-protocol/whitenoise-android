@@ -153,13 +153,12 @@ class AppSelfUpdateDownloader(
             when {
                 !response.isSuccessful -> "HTTP ${response.code}"
                 !AppSelfUpdateUrlPolicy.isTrustedDownloadUrl(response.request.url) -> "Untrusted download URL"
-                response.body == null -> "Empty response body"
                 else -> null
             }
         if (failureReason != null) {
             throw IOException(failureReason)
         }
-        val body = checkNotNull(response.body)
+        val body = response.body
         val responseBytes = body.contentLength().takeIf { it >= 0L }
         requireApkLengthWithinLimit(responseBytes, "HTTP response")
         if (responseBytes != null && responseBytes > maximumDownloadBytes) {

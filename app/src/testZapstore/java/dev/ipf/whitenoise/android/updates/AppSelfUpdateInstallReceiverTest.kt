@@ -239,9 +239,7 @@ class AppSelfUpdateInstallReceiverTest {
         @JvmField
         val CREATOR: Parcelable.Creator<ThrowingParcelable> =
             object : Parcelable.Creator<ThrowingParcelable> {
-                override fun createFromParcel(source: Parcel): ThrowingParcelable {
-                    throw BadParcelableException("Unreadable parcelable extra")
-                }
+                override fun createFromParcel(source: Parcel): ThrowingParcelable = throw BadParcelableException("bad")
 
                 override fun newArray(size: Int): Array<ThrowingParcelable?> = arrayOfNulls(size)
             }
