@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -14,6 +15,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import dev.ipf.whitenoise.android.ui.conversation.CompactViableComposerHeight
 
 internal val ComposerViewportHorizontalPadding = 16.dp
@@ -55,12 +57,37 @@ internal fun rememberComposerTransitionHeight(
         0f
     }
 
-/** Applies a lazily read minimum height in the layout pass so animating height never recomposes callers. */
-internal fun Modifier.deferredMinHeight(minHeight: () -> Dp): Modifier =
+/** Animates the pill minimum height between its resting 48dp row and 96dp voice review target. */
+@Composable
+internal fun rememberComposerPillMinHeight(voiceReviewActive: Boolean): State<Dp> =
+    animateDpAsState(
+        targetValue = if (voiceReviewActive) VoiceReviewTwoRowMinHeight else ComposerRestingPillMinimumHeight,
+        animationSpec = voiceTween(open = voiceReviewActive),
+        label = "composer pill min height",
+    )
+
+/** Applies a lazily read minimum height in layout and optionally reports the bounded available ceiling. */
+internal fun Modifier.deferredMinHeight(
+    minHeight: () -> Dp,
+    onMaxHeight: ((Dp) -> Unit)? = null,
+): Modifier =
     layout { measurable, constraints ->
+        onMaxHeight?.invoke(if (constraints.hasBoundedHeight) constraints.maxHeight.toDp() else Dp.Unspecified)
         val minHeightPx = minHeight().roundToPx().coerceAtMost(constraints.maxHeight)
         val placeable = measurable.measure(constraints.copy(minHeight = maxOf(constraints.minHeight, minHeightPx)))
         layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+
+/** Resolves the settled height budget for voice review from the pill's measured ceiling or bar headroom. */
+internal fun resolveVoiceReviewSettledHeight(
+    measuredMaxHeight: Dp,
+    geometryAvailableHeight: Dp,
+): Dp =
+    when {
+        measuredMaxHeight.isSpecified -> measuredMaxHeight
+        geometryAvailableHeight.isSpecified ->
+            (geometryAvailableHeight - ComposerOuterVerticalPadding * 2).coerceAtLeast(0.dp)
+        else -> Dp.Unspecified
     }
 
 /** Clips the automatic composer editor height above the moving action row without recomposing per frame. */

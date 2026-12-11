@@ -774,7 +774,7 @@ internal fun ComposerBar(
         }
     }
 
-    val agentCommandState = remember(draftKey) { ComposerAgentCommandState() }
+    val agentCommandState = remember(draftKey, draftAccountRef, draftGroupIdHex) { ComposerAgentCommandState() }
 
     /** Updates the active text owner and publishes a draft only when this is not an edit. */
     fun applyComposerFieldValue(value: TextFieldValue) {
@@ -1162,14 +1162,17 @@ internal fun ComposerBar(
                     } else {
                         baseAccessoryContent
                     }
-                ComposerAgentCommandLifecycle(
-                    agentCommandState,
-                    textState,
-                    editingMessageId != null ||
-                        voicePhase != VoiceComposerPhase.Idle ||
-                        composerEmojiPickerOpen ||
-                        attachmentSheetState.isOpen,
-                )
+                val commandsSuppressed =
+                    composerCommandsSuppressed(
+                        editing = editingMessageId != null,
+                        voicePhase = voicePhase,
+                        emojiPickerOpen = composerEmojiPickerOpen,
+                        attachmentSheetOpen = attachmentSheetState.isOpen,
+                        dismissInProgress = composerDismissInProgress,
+                    )
+                ComposerAgentCommandLifecycle(agentCommandState, textState, commandsSuppressed, keyboardController) {
+                    commandsImePending = false
+                }
                 ComposerSuggestions(
                     textState,
                     agentCommandState,
@@ -1347,6 +1350,9 @@ internal fun ComposerBar(
                         focus = composerFocus,
                         emojiPickerOpen = { composerEmojiPickerOpen },
                         imePaneHeights = { targetImePaneHeight to currentImePaneHeight() },
+                        canOpen = {
+                            !commandsSuppressed && canActivateToolbar() && ComposerShortcut.Commands in liveShortcuts
+                        },
                         onDismissAttachments = attachmentSheetState::dismiss,
                         onRestoreKeyboardFromEmojiPane = ::restoreKeyboardFromEmojiPane,
                         onImePendingChange = { commandsImePending = it && textFieldValue.text.isEmpty() },
@@ -1542,17 +1548,15 @@ internal fun ComposerBar(
                             preImeBackEnabled =
                                 !openComposerOverlay && preImeHandlesBack(closeSendingIdentity, closeExplanation),
                             onPreImeBack = {
-                                val closePopup = closeExplanation ?: closeSendingIdentity
-                                if (closePopup != null) {
-                                    closePopup()
-                                } else if (agentCommandState.dismiss(textState.valueState.value)) {
-                                    Unit
-                                } else if (onComposerPreImeBack != null) {
-                                    onComposerPreImeBack()
-                                } else {
-                                    focusManager.clearFocus(force = true)
-                                    keyboardController?.hide()
-                                }
+                                handleComposerPreImeBack(
+                                    closePopup = closeExplanation ?: closeSendingIdentity,
+                                    agentCommandState = agentCommandState,
+                                    draft = textState.valueState.value,
+                                    clearCommandsImePending = { commandsImePending = false },
+                                    dismissComposer = {
+                                        dismissComposerPreIme(onComposerPreImeBack, focusManager, keyboardController)
+                                    },
+                                )
                             },
                             hasCameraCapture = onCaptureFromCamera != null,
                             hasLocationShare = onShareLocation != null,

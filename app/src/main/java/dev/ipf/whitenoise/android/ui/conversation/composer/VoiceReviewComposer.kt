@@ -29,7 +29,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -41,8 +43,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.AudioWaveformExtractor
@@ -59,6 +63,31 @@ import kotlinx.coroutines.flow.map
 /** Waveform and time alpha while Send prepares, matching Material's disabled content. */
 private const val VOICE_REVIEW_SENDING_ALPHA = 0.38f
 
+/** Settled height threshold for the two-row playback+waveform and review-action layout. */
+internal val VoiceReviewTwoRowMinHeight = 96.dp
+
+/** Whether voice review uses its single-row compact layout for [settledAvailableHeight] (or [liveHeight]). */
+internal fun voiceReviewUsesCompactLayout(
+    liveHeight: Dp,
+    settledAvailableHeight: Dp = Dp.Unspecified,
+): Boolean {
+    val layoutHeight = if (settledAvailableHeight.isSpecified) settledAvailableHeight else liveHeight
+    return layoutHeight < VoiceReviewTwoRowMinHeight
+}
+
+/** Measures the two-row review layout at >=96dp and clips it bottom-anchored while the pill expands. */
+private fun Modifier.voiceReviewTwoRowReveal(): Modifier =
+    clipToBounds().layout { measurable, constraints ->
+        val minTwoRowPx = VoiceReviewTwoRowMinHeight.roundToPx()
+        val targetHeight =
+            if (constraints.hasBoundedHeight) maxOf(constraints.maxHeight, minTwoRowPx) else minTwoRowPx
+        val placeable = measurable.measure(constraints.copy(minHeight = targetHeight, maxHeight = targetHeight))
+        val layoutHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else placeable.height
+        layout(placeable.width, layoutHeight) {
+            placeable.placeRelative(0, layoutHeight - placeable.height)
+        }
+    }
+
 /** Projects the current review onto the existing shared composer, using real native playback and decoded samples. */
 @Composable
 @Suppress("FunctionNaming")
@@ -66,6 +95,7 @@ internal fun VoiceReviewComposer(
     review: VoiceRecordingReview,
     clip: VoiceReviewClip,
     recorder: VoiceRecordingController?,
+    settledAvailableHeight: Dp = Dp.Unspecified,
 ) {
     val playbackFlow =
         remember(clip.key) {
@@ -102,6 +132,7 @@ internal fun VoiceReviewComposer(
             }
         },
         onSend = { review.send(clip) },
+        settledAvailableHeight = settledAvailableHeight,
         // Seeking needs the preview loaded, so the waveform becomes a scrubber once this take has played.
         onSeek = if (ownsPlayback) ({ fraction -> review.seek(clip, fraction) }) else null,
     )
@@ -118,7 +149,7 @@ internal fun VoiceReviewComposer(
 
 /** The prototype's 48dp playback row and 48dp review action row; all actions use the captured clip owner. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 internal fun VoiceReviewComposerContent(
     durationMs: Long,
     positionMs: Int,
@@ -130,6 +161,7 @@ internal fun VoiceReviewComposerContent(
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
     sending: Boolean = false,
+    settledAvailableHeight: Dp = Dp.Unspecified,
     onSeek: ((Float) -> Unit)? = null,
 ) {
     val reviewTitle = stringResource(R.string.voice_review_title)
@@ -141,18 +173,15 @@ internal fun VoiceReviewComposerContent(
     val discardAction: @Composable () -> Unit = { VoiceReviewDiscardAction(sending, onDiscard) }
     val recordAgainAction: @Composable () -> Unit = { VoiceReviewRecordAgainAction(sending, onRecordAgain) }
     val sendAction: @Composable () -> Unit = { VoiceReviewSendAction(sending, onSend) }
+    val stateLabel =
+        if (sending) sendingLabel else formatVoiceTime(durationMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
     BoxWithConstraints(
         modifier
             .fillMaxSize()
             .voiceEnterLayer { enter }
             .semantics {
                 paneTitle = reviewTitle
-                stateDescription =
-                    if (sending) {
-                        sendingLabel
-                    } else {
-                        formatVoiceTime(durationMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
-                    }
+                stateDescription = stateLabel
                 // While Send prepares there is nothing to discard: the custom action would be a dead end.
                 if (!sending) {
                     customActions =
@@ -165,38 +194,28 @@ internal fun VoiceReviewComposerContent(
                 }
             }.testTag("conversation.voice.review"),
     ) {
-        if (maxHeight < 96.dp) {
-            Row(
-                Modifier.align(Alignment.Center).fillMaxWidth().height(48.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+        if (voiceReviewUsesCompactLayout(maxHeight, settledAvailableHeight)) {
+            Row(Modifier.align(Alignment.Center).fillMaxWidth().height(48.dp), Arrangement.SpaceBetween) {
                 playAction()
                 discardAction()
                 recordAgainAction()
                 sendAction()
             }
         } else {
-            Row(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                playAction()
-                VoiceReviewTrack(
-                    waveform = waveform,
-                    progress = progress,
-                    sending = sending,
-                    grow = { enter },
-                    onSeek = onSeek,
-                )
-                VoiceReviewTime(remainingMs(durationMs, positionMs), sending)
-            }
-            Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                discardAction()
-                recordAgainAction()
-                sendAction()
+            Box(Modifier.fillMaxSize().voiceReviewTwoRowReveal()) {
+                Row(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    playAction()
+                    VoiceReviewTrack(waveform, progress, sending, grow = { enter }, onSeek = onSeek)
+                    VoiceReviewTime(remainingMs(durationMs, positionMs), sending)
+                }
+                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp), Arrangement.SpaceBetween) {
+                    discardAction()
+                    recordAgainAction()
+                    sendAction()
+                }
             }
         }
     }

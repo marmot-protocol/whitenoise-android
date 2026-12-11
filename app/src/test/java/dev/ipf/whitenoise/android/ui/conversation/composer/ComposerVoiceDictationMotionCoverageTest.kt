@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
@@ -10,8 +11,10 @@ import dev.ipf.whitenoise.android.ui.navigation.FloatingControlGap
 import dev.ipf.whitenoise.android.ui.navigation.floatingControlGapPx
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import kotlin.math.abs
 
 /**
@@ -315,6 +318,119 @@ class ComposerVoiceDictationMotionCoverageTest {
             "emoji pane handoff must snap to 0dp when keyboard already covers it",
             "currentImePaneHeight() >= heightAnim.value" in emojiPaneHeight,
         )
+    }
+
+    /** Deferred `/` open cancels cleanly on Back, dismiss(), close(), and draft edits so `/` is never inserted. */
+    @Test fun deferredCommandsOpenCancelsOnBackDismissCloseAndDraftChange() {
+        val empty = TextFieldValue("")
+        val state = ComposerAgentCommandState()
+
+        val dismissToken = state.beginPendingOpen(empty)
+        assertTrue(state.pendingOpen)
+        assertTrue("dismiss() must cancel a pending deferred open", state.dismiss(empty))
+        assertFalse(state.pendingOpen)
+        assertNull(state.consumePendingOpen(dismissToken, empty))
+
+        val closeToken = state.beginPendingOpen(empty)
+        state.close()
+        assertFalse(state.pendingOpen)
+        assertNull(state.consumePendingOpen(closeToken, empty))
+
+        val editToken = state.beginPendingOpen(empty)
+        state.syncDraft("a")
+        assertFalse(state.pendingOpen)
+        assertNull(state.consumePendingOpen(editToken, TextFieldValue("a", TextRange(1))))
+
+        val backToken = state.beginPendingOpen(empty)
+        var clearedImePending = false
+        var dismissedComposer = false
+        handleComposerPreImeBack(
+            closePopup = null,
+            agentCommandState = state,
+            draft = empty,
+            clearCommandsImePending = { clearedImePending = true },
+            dismissComposer = { dismissedComposer = true },
+        )
+        assertFalse(state.pendingOpen)
+        assertTrue(clearedImePending)
+        assertTrue(dismissedComposer)
+        assertNull(state.consumePendingOpen(backToken, empty))
+        assertTrue(
+            composerCommandsSuppressed(
+                editing = false,
+                voicePhase = VoiceComposerPhase.Idle,
+                emojiPickerOpen = false,
+                attachmentSheetOpen = false,
+                dismissInProgress = true,
+            ),
+        )
+    }
+
+    /** Discarding voice clip A then starting and cancelling clip B must never resurrect clip A. */
+    @Test fun discardedVoiceReviewNeverResurrectsAfterSubsequentRecordingCancel() {
+        val clipA = VoiceReviewClip(File("clip-a.m4a"), durationMs = 1_500L, key = "clip-a")
+        val memory = VoiceReviewDepartureMemory()
+
+        // Completed discard exit of A -> start B -> cancel B: A never reappears.
+        memory.commit(clip = clipA, sending = false, departure = null)
+        val departingA = checkNotNull(memory.nextDeparture(clip = null, recording = false, animationsEnabled = true))
+        assertEquals(clipA, departingA.clip)
+        memory.commit(clip = null, sending = false, departure = departingA)
+        memory.retire(departingA)
+        assertNull(memory.nextDeparture(clip = null, recording = true, animationsEnabled = true))
+        memory.commit(clip = null, sending = false, departure = null)
+        assertNull(
+            "cancelling recording B must not resurrect discarded clip A",
+            memory.nextDeparture(clip = null, recording = false, animationsEnabled = true),
+        )
+
+        // Mid-exit interruption: Discard A -> start B before A finishes exiting -> cancel B: A never reappears.
+        memory.commit(clip = clipA, sending = false, departure = null)
+        val midExitA = checkNotNull(memory.nextDeparture(clip = null, recording = false, animationsEnabled = true))
+        memory.commit(clip = null, sending = false, departure = midExitA)
+        assertNull(memory.nextDeparture(clip = null, recording = true, animationsEnabled = true))
+        memory.commit(clip = null, sending = false, departure = null)
+        assertTrue("starting recording B must retire mid-exit clip A", midExitA.retired)
+        assertNull(
+            "cancelling recording B after mid-exit interruption must not resurrect clip A",
+            memory.nextDeparture(clip = null, recording = false, animationsEnabled = true),
+        )
+
+        // Direct record-again from A -> cancel B: A never reappears.
+        memory.commit(clip = clipA, sending = false, departure = null)
+        assertNull(memory.nextDeparture(clip = null, recording = true, animationsEnabled = true))
+        memory.commit(clip = null, sending = false, departure = null)
+        assertNull(memory.nextDeparture(clip = null, recording = false, animationsEnabled = true))
+    }
+
+    /** Voice review picks 1-row vs 2-row layout from settled available height rather than flipping mid-expansion. */
+    @Test fun voiceReviewChoosesLayoutFromSettledHeightNotAnimatingPillHeight() {
+        assertEquals(240.dp, resolveVoiceReviewSettledHeight(240.dp, geometryAvailableHeight = 300.dp))
+        assertEquals(64.dp, resolveVoiceReviewSettledHeight(64.dp, geometryAvailableHeight = 300.dp))
+        assertEquals(
+            288.dp,
+            resolveVoiceReviewSettledHeight(measuredMaxHeight = Dp.Unspecified, geometryAvailableHeight = 300.dp),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            resolveVoiceReviewSettledHeight(Dp.Unspecified, geometryAvailableHeight = Dp.Unspecified),
+        )
+
+        // Portrait/regular viewport: animating 48dp -> 96dp keeps 2-row layout from Frame 0 without mid-expansion snap.
+        for (live in listOf(48.dp, 56.dp, 72.dp, 95.dp, 96.dp, 140.dp)) {
+            assertFalse(
+                "2-row layout must stay selected across expansion at live=$live when settled=240dp",
+                voiceReviewUsesCompactLayout(liveHeight = live, settledAvailableHeight = 240.dp),
+            )
+        }
+
+        // Genuinely short compact/landscape viewport (< 96dp settled): keeps 1-row compact layout.
+        assertTrue(voiceReviewUsesCompactLayout(liveHeight = 48.dp, settledAvailableHeight = 64.dp))
+        assertTrue(voiceReviewUsesCompactLayout(liveHeight = 64.dp, settledAvailableHeight = 64.dp))
+
+        // Direct callers without a settled override still follow their live container height.
+        assertTrue(voiceReviewUsesCompactLayout(liveHeight = 64.dp, settledAvailableHeight = Dp.Unspecified))
+        assertFalse(voiceReviewUsesCompactLayout(liveHeight = 96.dp, settledAvailableHeight = Dp.Unspecified))
     }
 
     /** Sanity check that cancelling a manual drag restores its exact clamped manual pixel height. */

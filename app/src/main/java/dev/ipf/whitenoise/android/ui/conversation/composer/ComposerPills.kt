@@ -258,7 +258,7 @@ internal fun ComposerPill(
     toolbarPreview: Boolean = false,
     // Sits in the bottom action row directly before the trailing Send slot.
     sendAccessoryContent: (@Composable () -> Unit)? = null,
-    voiceReviewContent: (@Composable () -> Unit)? = null,
+    voiceReviewContent: (@Composable (Dp) -> Unit)? = null,
     recordingContent: (@Composable BoxScope.() -> Unit)? = null,
     inputContentVisible: Boolean = true,
     inputFocusEnabled: Boolean = true,
@@ -1218,18 +1218,15 @@ internal fun ComposerPill(
                             accessoryContent()
                         }
                     }
-                    val animatedMinimumPillHeight =
-                        animateDpAsState(
-                            targetValue = if (voiceReviewContent == null) ComposerRestingPillMinimumHeight else 96.dp,
-                            animationSpec = voiceTween(open = voiceReviewContent != null),
-                            label = "composer pill min height",
-                        )
+                    val animatedMinimumPillHeight = rememberComposerPillMinHeight(voiceReviewContent != null)
+                    val settledPillMaxHeight = remember { mutableStateOf(Dp.Unspecified) }
                     Box(
                         modifier =
                             Modifier
                                 .weight(1f, fill = expansionMode != ComposerExpansionMode.Automatic)
-                                .deferredMinHeight { animatedMinimumPillHeight.value }
-                                .then(expandedHeightModifier),
+                                .deferredMinHeight({ animatedMinimumPillHeight.value }) {
+                                    settledPillMaxHeight.value = it
+                                }.then(expandedHeightModifier),
                     ) {
                         Box(
                             contentAlignment = Alignment.TopStart,
@@ -1831,7 +1828,9 @@ internal fun ComposerPill(
                             }
                         }
                         if (voiceReviewContent != null) {
-                            Box(Modifier.matchParentSize()) { voiceReviewContent() }
+                            val settledHeight =
+                                resolveVoiceReviewSettledHeight(settledPillMaxHeight.value, geometryAvailableHeight)
+                            Box(Modifier.matchParentSize()) { voiceReviewContent(settledHeight) }
                         }
                         if (topOnSeparateRow) {
                             Box(
