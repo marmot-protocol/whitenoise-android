@@ -640,8 +640,8 @@ class ComposerToolbarProductionTest {
         }
     }
 
-    private fun voiceMenuRow() =
-        hasText(context.getString(R.string.composer_voice_placement)) and hasAnyAncestor(isPopup())
+    private fun voiceMenuRow() = hasText(context.getString(R.string.composer_voice_placement)) and
+        hasAnyAncestor(isPopup())
 
     private fun fakeVoiceController() =
         VoiceRecordingController(
