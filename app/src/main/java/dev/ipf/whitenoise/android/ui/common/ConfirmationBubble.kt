@@ -30,13 +30,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.TransientNotice
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.CheckCircle
 import dev.ipf.whitenoise.android.ui.theme.Radii
@@ -44,6 +47,10 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 private const val BUBBLE_ENTER_MILLIS = 180
 private const val BUBBLE_EXIT_MILLIS = 140
+
+/** True when this notice renders inside [AnchoredConfirmationBubble] with zero measured height (#5094). */
+internal fun TransientNotice.rendersAsAnchoredOverlay(overlayInformation: Boolean): Boolean =
+    kind == TransientNoticeKind.Confirmation || (overlayInformation && kind == TransientNoticeKind.Information)
 
 /** Anchors a visual-only bubble below the slot without giving its height to the content below it. */
 @Composable
@@ -104,7 +111,6 @@ private fun BubbleNotice(
     val tag = if (notice.conversation == null) GLOBAL_TRANSIENT_NOTICE_TAG else CONVERSATION_TRANSIENT_NOTICE_TAG
     ConfirmationBubble(
         title = notice.title.resolve(context),
-        detail = notice.detail?.resolve(context),
         modifier =
             Modifier.padding(horizontal = 12.dp, vertical = 8.dp).then(
                 if (current) {
@@ -113,6 +119,8 @@ private fun BubbleNotice(
                     Modifier.clearAndSetSemantics {}
                 },
             ),
+        detail = notice.detail?.resolve(context),
+        isInformation = notice.kind == TransientNoticeKind.Information,
     )
 }
 
@@ -123,6 +131,7 @@ internal fun ConfirmationBubble(
     title: String,
     modifier: Modifier = Modifier,
     detail: String? = null,
+    isInformation: Boolean = false,
 ) {
     val shape = RoundedCornerShape(Radii.lg)
     val outline = amoledOutlineBorder()
@@ -139,9 +148,18 @@ internal fun ConfirmationBubble(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+            if (isInformation) {
+                Icon(painterResource(R.drawable.ic_info), contentDescription = null, modifier = Modifier.size(16.dp))
+            } else {
+                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
             Column {
-                Text(title, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 detail?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
