@@ -333,6 +333,59 @@ class ConversationMediaViewerSessionTest {
         assertNull("a finished clip replays from the start", positions.positionFor(clip))
     }
 
+    /** A replaced player released after its replacement is admitted, before that plays, cannot restore its entry. */
+    @Test
+    fun aReplacedPlayerReleasedBeforeItsReplacementPlaysCannotRestoreTheOldEntry() {
+        val positions = VideoResumePositions()
+        val original = videoKey("message-a", 0)
+        val oldPlayer = positions.handle(original).also { it.takeRestorePosition() }
+        val replaced = videoKey("message-a", 0, plaintextSha256 = "dd".repeat(32))
+        val neverPlayed = positions.handle(replaced)
+        assertFalse(oldPlayer.save(4_000L, 6_000L, ended = false))
+        assertFalse(neverPlayed.save(0L, 6_000L, ended = false))
+        assertNull(positions.positionFor(original))
+        assertNull(positions.positionFor(replaced))
+        assertEquals(0, positions.size)
+
+        val sameContentReplacementFile = positions.handle(replaced).also { it.takeRestorePosition() }
+        positions.handle(replaced)
+        assertTrue(
+            "a new file of the same content keeps the old player's position",
+            sameContentReplacementFile.save(2_000L, 6_000L, ended = false),
+        )
+        assertEquals(2_000L, positions.positionFor(replaced))
+    }
+
+    /** A seek by the person before the restore lands is recorded instead of the restore target. */
+    @Test
+    fun aSeekBeforeTheRestoreLandsReplacesTheRestoreTarget() {
+        val positions = VideoResumePositions()
+        val clip = videoKey("message-a", 0)
+        positions.handle(clip).run { takeRestorePosition(); save(3_600L, 6_000L, ended = false) }
+        val reopened = positions.handle(clip)
+        assertEquals(3_600L, reopened.takeRestorePosition())
+        reopened.beforeRestoreSeek()
+        reopened.onSeek()
+        assertFalse("the restore's own seek does not count", reopened.save(0L, 6_000L, ended = false))
+        reopened.onSeek()
+        assertNull("after the person's seek, the player keeps its position", reopened.takeRestorePosition())
+        assertTrue(reopened.save(1_000L, 6_000L, ended = false))
+        assertEquals(1_000L, positions.positionFor(clip))
+    }
+
+    /** A removal stays in force after the conversation acknowledges it, while a page may still be releasing. */
+    @Test
+    fun removalOutlivesItsAcknowledgement() {
+        val positions = VideoResumePositions()
+        val clip = videoKey("message-a", 0)
+        val open = positions.handle(clip).also { it.takeRestorePosition() }
+        positions.forgetMessages(setOf("message-a"))
+        positions.forgetMessages(emptySet())
+        positions.forgetMessages(setOf("message-z"))
+        assertFalse(open.save(2_000L, 6_000L, ended = false))
+        assertNull(positions.positionFor(clip))
+    }
+
     /** Positions are bounded, dropped with removed messages and never cross owner generations. */
     @Test
     fun positionsAreBoundedForgottenOnRemovalAndScopedToTheOwner() {

@@ -30,6 +30,9 @@ internal class VideoResumePositions(
     private var lastWriter = 0L
     private var removedMessageIds: Set<String> = emptySet()
 
+    /** Newest admitted content and writer per attachment, so a replaced player's late save cannot restore it. */
+    private val admitted = LinkedHashMap<Pair<String, Int>, Pair<VideoAttachmentContentKey, Long>>()
+
     /** Number of retained entries, finished ones included. */
     val size: Int
         get() = entries.size
@@ -40,7 +43,11 @@ internal class VideoResumePositions(
      */
     fun handle(key: VideoAttachmentContentKey): VideoResumeHandle {
         entries.keys.removeAll { other -> other != key && other.sameAttachment(key) }
-        return VideoResumeHandle(this, key, ++lastWriter)
+        val writer = ++lastWriter
+        admitted.remove(key.attachment)
+        admitted[key.attachment] = key to writer
+        while (admitted.size > capacity) admitted.remove(admitted.keys.first())
+        return VideoResumeHandle(this, key, writer)
     }
 
     /** The position to resume [key] from, or null to start at the beginning. */
@@ -59,27 +66,42 @@ internal class VideoResumePositions(
         durationMs: Long,
         ended: Boolean,
     ): Boolean {
-        if (key.messageIdHex in removedMessageIds) return false
-        if (entries.any { (other, entry) -> other.sameAttachment(key) && entry.writer > writer }) return false
-        val finished = ended || positionMs <= 0L || (durationMs != C.TIME_UNSET && positionMs >= durationMs)
-        entries.keys.removeAll { other -> other != key && other.sameAttachment(key) }
-        entries[key] = Entry(positionMs.takeUnless { finished }, writer)
-        while (entries.size > capacity) entries.remove(entries.keys.first())
-        return true
+        val accepted = key.messageIdHex !in removedMessageIds && !superseded(writer, key)
+        if (accepted) {
+            val finished = ended || positionMs <= 0L || (durationMs != C.TIME_UNSET && positionMs >= durationMs)
+            entries.keys.removeAll { other -> other != key && other.sameAttachment(key) }
+            entries[key] = Entry(positionMs.takeUnless { finished }, writer)
+            while (entries.size > capacity) entries.remove(entries.keys.first())
+        }
+        return accepted
+    }
+
+    /** Whether newer content was admitted for the attachment, or a newer player of it already recorded. */
+    private fun superseded(
+        writer: Long,
+        key: VideoAttachmentContentKey,
+    ): Boolean {
+        val newest = admitted[key.attachment]
+        return (newest != null && newest.first != key && newest.second > writer) ||
+            entries.any { (other, entry) -> other.sameAttachment(key) && entry.writer > writer }
     }
 
     /**
      * Drops the positions of attachments whose messages were deleted or removed from the conversation, and refuses
-     * later records for them from players that are still open.
+     * later records for them from players that are still open. Removed ids are kept even after the conversation
+     * acknowledges the removal, since a page of that message may still be releasing its player.
      */
     fun forgetMessages(messageIdsHex: Set<String>) {
-        removedMessageIds = messageIdsHex
         if (messageIdsHex.isEmpty()) return
+        removedMessageIds = removedMessageIds + messageIdsHex
         entries.keys.removeAll { it.messageIdHex in messageIdsHex }
     }
 
+    private val VideoAttachmentContentKey.attachment
+        get() = messageIdHex to attachmentIndex
+
     private fun VideoAttachmentContentKey.sameAttachment(other: VideoAttachmentContentKey) =
-        messageIdHex == other.messageIdHex && attachmentIndex == other.attachmentIndex
+        attachment == other.attachment
 
     private companion object {
         const val LOAD_FACTOR = 0.75f
@@ -100,6 +122,7 @@ internal class VideoResumeHandle(
 ) {
     private var restored = false
     private var pendingTarget: Long? = null
+    private var restoreSeeks = 0
 
     /** Position to seek to when the page becomes current, or null to keep the player's own position. */
     fun takeRestorePosition(): Long? {
@@ -107,6 +130,16 @@ internal class VideoResumeHandle(
         restored = true
         pendingTarget = positions.positionFor(key)
         return pendingTarget
+    }
+
+    /** Notes that the restore itself is about to seek, so [onSeek] does not mistake it for the person's seek. */
+    fun beforeRestoreSeek() {
+        restoreSeeks++
+    }
+
+    /** A seek by the person supersedes a restore that has not landed; the player's position is theirs again. */
+    fun onSeek() {
+        if (restoreSeeks > 0) restoreSeeks-- else pendingTarget = null
     }
 
     /** Confirms the restore once the player reports the restored position or later. */
@@ -121,16 +154,17 @@ internal class VideoResumeHandle(
         durationMs: Long,
         ended: Boolean,
     ): Boolean {
-        if (!restored) return false
-        observe(positionMs)
-        if (pendingTarget != null && !ended) return false
-        return positions.record(writer, key, positionMs, durationMs, ended)
+        if (restored) observe(positionMs)
+        val landed = restored && (pendingTarget == null || ended)
+        return landed && positions.record(writer, key, positionMs, durationMs, ended)
     }
 }
 
 /** Seeks a prepared current page to where its attachment was left, until that seek has landed. */
 internal fun VideoResumeHandle.restoreInto(player: Player) {
-    takeRestorePosition()?.let(player::seekTo)
+    val target = takeRestorePosition() ?: return
+    beforeRestoreSeek()
+    player.seekTo(target)
 }
 
 /** Confirms the restore from the player's reported state changes, such as a completed seek. */
@@ -141,6 +175,14 @@ internal fun VideoResumeHandle.confirmationListener(): Player.Listener =
             events: Player.Events,
         ) {
             observe(player.currentPosition)
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) onSeek()
         }
     }
 
