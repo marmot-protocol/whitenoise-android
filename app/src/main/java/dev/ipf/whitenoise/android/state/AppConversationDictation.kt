@@ -186,6 +186,9 @@ internal class AppConversationDictation(
      * Failed or unknown sends preserve their captured text instead of borrowing another editor's state.
      */
     internal suspend fun sendDictationTranscriptIfOriginUnchanged(request: ConversationDictationSendRequest): Boolean {
+        host.newestMatchingController(request.accountRef, request.groupIdHex)?.let { mounted ->
+            mounted.appState.warmAgentTargetNpub(mounted)
+        }
         val current = conversationDictationDraftSnapshot(request.accountRef, request.groupIdHex)
         val initialReply =
             host.replyTargetResolution(

@@ -48,13 +48,13 @@ internal suspend fun MarmotInterface.sendComposerText(
  * for relays. One token covers the logical send, so a retried admission probes MDK before sending.
  */
 internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean {
+    val pendingClear = captureDraftForSend(request.accountRef, request.groupIdHex)
     val addressed = addressDetachedDictationForAgent(request.accountRef, request.groupIdHex, request.payload)
     if (exceedsOutgoingMessageLimit(addressed.trim())) {
         present(R.string.toast_message_too_long)
         request.onDispatchRejectedBeforeTransport()
         return false
     }
-    val pendingClear = captureDraftForSend(request.accountRef, request.groupIdHex)
     val clientToken = UUID.randomUUID().toString()
     val summary =
         withConversationTextSendOrder(request.accountRef, request.groupIdHex) {

@@ -6,6 +6,14 @@ import dev.ipf.whitenoise.android.core.agent.addressedToAgent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Warms the targeted agent's npub before dictation dispatch so mounted admission never suspends on cache miss. */
+internal suspend fun WhiteNoiseAppState.warmAgentTargetNpub(controller: ConversationController) {
+    val targetHex = currentControllerTargetHex(controller) ?: return
+    if (profiles.cachedNpub(targetHex) == null) {
+        withContext(Dispatchers.IO) { npubForDisplay(targetHex) }
+    }
+}
+
 /**
  * Addresses outgoing group [text] to the chat's persisted targeted agent when the Agent shortcut is pinned and the
  * agent is still in the committed roster. Idempotent when [text] already mentions that agent, so both composer sends
