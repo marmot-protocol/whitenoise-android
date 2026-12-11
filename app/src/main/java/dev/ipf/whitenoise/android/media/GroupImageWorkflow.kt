@@ -162,11 +162,35 @@ internal object GroupImageDraftProcessor {
         return draft
     }
 
+    /** Fetches [rawUrl] and prepares it within the right-sized avatar ceiling. */
+    suspend fun fromAvatarRemoteUrl(rawUrl: String): ImageUploadDraft =
+        fromRemoteUrl(
+            rawUrl = rawUrl,
+            maxEdgePx = IdentityAvatarSizing.AVATAR_MAX_EDGE_PX,
+            jpegQuality = IdentityAvatarSizing.AVATAR_JPEG_QUALITY,
+        )
+
+    /** Reads [uri] and prepares it within the right-sized avatar ceiling. */
+    suspend fun fromAvatarContentUri(
+        contentResolver: ContentResolver,
+        uri: Uri,
+    ): ImageUploadDraft =
+        fromContentUri(
+            contentResolver = contentResolver,
+            uri = uri,
+            maxEdgePx = IdentityAvatarSizing.AVATAR_MAX_EDGE_PX,
+            jpegQuality = IdentityAvatarSizing.AVATAR_JPEG_QUALITY,
+        )
+
     /** Fetches [rawUrl] within the bounded, SSRF-hardened policy and prepares it as a JPEG draft. */
-    suspend fun fromRemoteUrl(rawUrl: String): ImageUploadDraft =
+    suspend fun fromRemoteUrl(
+        rawUrl: String,
+        maxEdgePx: Int = IdentityAvatarSizing.BANNER_MAX_EDGE_PX,
+        jpegQuality: Int = IdentityAvatarSizing.BANNER_JPEG_QUALITY,
+    ): ImageUploadDraft =
         withContext(Dispatchers.IO) {
             val (url, source) = fetchRemoteImage(rawUrl)
-            fromBytes(source, url)
+            fromBytes(source, url, maxEdgePx = maxEdgePx, jpegQuality = jpegQuality)
         }
 
     /**

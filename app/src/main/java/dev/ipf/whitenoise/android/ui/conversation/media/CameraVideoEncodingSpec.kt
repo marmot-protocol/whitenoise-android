@@ -8,6 +8,9 @@ import androidx.camera.video.Recorder
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.MediaQuality
 
+private const val HOST_PREFS_NAME = "whitenoise"
+private const val MEDIA_QUALITY_PREF_KEY = "media_quality"
+
 /** Target CameraX video quality and encoding bitrate derived from the user's [MediaQuality]. */
 internal data class CameraVideoEncodingSpec(
     val preferredQuality: Quality,
@@ -39,9 +42,19 @@ internal fun buildCameraVideoRecorder(quality: MediaQuality): Recorder {
         }.build()
 }
 
-/** Resolves the active [MediaQuality] from the initialized app state, defaulting to [MediaQuality.DEFAULT]. */
-internal fun resolveCameraMediaQuality(context: Context): MediaQuality =
-    (context.applicationContext as? WhiteNoiseApplication)
-        ?.initializedAppState()
-        ?.mediaQuality
-        ?: MediaQuality.DEFAULT
+/**
+ * Resolves the active [MediaQuality] from the initialized app state, falling back to the persisted
+ * host preference without initializing the app runtime, or [MediaQuality.DEFAULT] when absent.
+ */
+internal fun resolveCameraMediaQuality(context: Context): MediaQuality {
+    val appContext = context.applicationContext
+    val initialized = (appContext as? WhiteNoiseApplication)?.initializedAppState()?.mediaQuality
+    if (initialized != null) return initialized
+    val persisted =
+        runCatching {
+            appContext
+                .getSharedPreferences(HOST_PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(MEDIA_QUALITY_PREF_KEY, null)
+        }.getOrNull()
+    return MediaQuality.fromPreference(persisted)
+}

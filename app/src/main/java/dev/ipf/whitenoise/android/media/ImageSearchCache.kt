@@ -1,11 +1,12 @@
 package dev.ipf.whitenoise.android.media
 
 import android.os.SystemClock
+import kotlinx.coroutines.CompletableDeferred
 import java.util.Locale
 
 /**
- * Bounded LRU + TTL cache for web image search queries so revisiting a search term while picking a
- * group or profile image avoids repeating the two-step DuckDuckGo token + JSON handshake.
+ * Bounded LRU + TTL cache with in-flight deduplication for web image search queries so revisiting
+ * or double-submitting a search term avoids repeating the DuckDuckGo token + JSON handshake.
  */
 internal class ImageSearchCache(
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
@@ -19,14 +20,18 @@ internal class ImageSearchCache(
 
     private val lock = Any()
     private val entries = LinkedHashMap<String, Entry>(INITIAL_CAPACITY, LOAD_FACTOR, true)
+    private val inFlight = mutableMapOf<String, CompletableDeferred<List<ImageSearchResult>>>()
 
     fun get(query: String): List<ImageSearchResult>? {
-        val key = query.trim().lowercase(Locale.ROOT)
-        if (key.isEmpty()) return null
+        val key = normalizeKey(query)
         val now = nowMillis()
-        return synchronized(lock) {
-            pruneExpiredLocked(now)
-            entries[key]?.takeIf { now < it.expiresAtMillis }?.results
+        return if (key.isEmpty()) {
+            null
+        } else {
+            synchronized(lock) {
+                pruneExpiredLocked(now)
+                entries[key]?.takeIf { now < it.expiresAtMillis }?.results
+            }
         }
     }
 
@@ -34,22 +39,81 @@ internal class ImageSearchCache(
         query: String,
         results: List<ImageSearchResult>,
     ) {
-        val key = query.trim().lowercase(Locale.ROOT)
+        val key = normalizeKey(query)
         if (key.isEmpty()) return
         val now = nowMillis()
-        synchronized(lock) {
-            pruneExpiredLocked(now)
-            entries[key] = Entry(results, now + ttlMillis)
-            val iterator = entries.entries.iterator()
-            while (entries.size > maxEntries && iterator.hasNext()) {
-                iterator.next()
-                iterator.remove()
+        synchronized(lock) { putLocked(key, results, now) }
+    }
+
+    /** Returns cached results, joins an identical in-flight query, or runs [fetch] once. */
+    suspend fun getOrLoad(
+        query: String,
+        fetch: suspend () -> List<ImageSearchResult>,
+    ): List<ImageSearchResult> {
+        val key = normalizeKey(query)
+        if (key.isEmpty()) return fetch()
+        val now = nowMillis()
+        var cachedHit: List<ImageSearchResult>? = null
+        var owner = false
+        val deferred =
+            synchronized(lock) {
+                pruneExpiredLocked(now)
+                cachedHit = entries[key]?.takeIf { now < it.expiresAtMillis }?.results
+                if (cachedHit != null) {
+                    null
+                } else {
+                    inFlight[key] ?: CompletableDeferred<List<ImageSearchResult>>().also { created ->
+                        inFlight[key] = created
+                        owner = true
+                    }
+                }
             }
+        return cachedHit ?: if (!owner) {
+            requireNotNull(deferred).await()
+        } else {
+            executeOwnerFetch(key, requireNotNull(deferred), fetch)
         }
     }
 
+    @Suppress("TooGenericExceptionCaught") // Must complete waiting callers and release in-flight slot on any failure.
+    private suspend fun executeOwnerFetch(
+        key: String,
+        deferred: CompletableDeferred<List<ImageSearchResult>>,
+        fetch: suspend () -> List<ImageSearchResult>,
+    ): List<ImageSearchResult> =
+        try {
+            val loaded = fetch()
+            synchronized(lock) { putLocked(key, loaded, nowMillis()) }
+            deferred.complete(loaded)
+            loaded
+        } catch (error: Throwable) {
+            deferred.completeExceptionally(error)
+            throw error
+        } finally {
+            synchronized(lock) {
+                if (inFlight[key] === deferred) inFlight.remove(key)
+            }
+        }
+
     fun clear() {
-        synchronized(lock) { entries.clear() }
+        synchronized(lock) {
+            entries.clear()
+            inFlight.clear()
+        }
+    }
+
+    private fun putLocked(
+        key: String,
+        results: List<ImageSearchResult>,
+        now: Long,
+    ) {
+        pruneExpiredLocked(now)
+        entries[key] = Entry(results, now + ttlMillis)
+        val iterator = entries.entries.iterator()
+        while (entries.size > maxEntries && iterator.hasNext()) {
+            iterator.next()
+            iterator.remove()
+        }
     }
 
     private fun pruneExpiredLocked(nowMillis: Long) {
@@ -60,6 +124,8 @@ internal class ImageSearchCache(
             }
         }
     }
+
+    private fun normalizeKey(query: String): String = query.trim().lowercase(Locale.ROOT)
 
     companion object {
         val shared = ImageSearchCache()

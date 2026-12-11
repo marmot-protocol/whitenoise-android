@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -12,6 +13,10 @@ import dev.ipf.whitenoise.android.media.ImageSearchResult
 import dev.ipf.whitenoise.android.media.ProfilePictureDraftProcessor
 import dev.ipf.whitenoise.android.media.renderIdentityImageDraft
 import dev.ipf.whitenoise.android.ui.conversation.media.cameraVideoEncodingSpec
+import dev.ipf.whitenoise.android.ui.conversation.media.resolveCameraMediaQuality
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -20,9 +25,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Regression invariants for outgoing media bandwidth reductions: right-sized 640px identity
@@ -94,6 +101,58 @@ class BandwidthOutgoingMediaInvariantsTest {
         assertSame(hits, cache.get("mountains"))
         now += 60_000L
         assertNull(cache.get("mountains"))
+    }
+
+    @Test
+    fun imageSearchCacheDeduplicatesConcurrentLoadsAndReleasesFailedLoads() =
+        runBlocking {
+            val cache = ImageSearchCache(ttlMillis = 60_000L, maxEntries = 8, nowMillis = { 1_000L })
+            val fetches = AtomicInteger()
+            val gate = CompletableDeferred<Unit>()
+            val expected =
+                listOf(
+                    ImageSearchResult(
+                        imageUrl = "https://images.example/2.jpg",
+                        thumbnailUrl = "https://images.example/2-thumb.jpg",
+                        sourceHost = "images.example",
+                        dimensionsLabel = "640x640",
+                        title = "Forest",
+                    ),
+                )
+
+            val results =
+                (1..4).map {
+                    async {
+                        cache.getOrLoad("  Forest ") {
+                            fetches.incrementAndGet()
+                            gate.await()
+                            expected
+                        }
+                    }
+                }
+            gate.complete(Unit)
+            assertEquals(List(4) { expected }, results.awaitAll())
+            assertEquals(1, fetches.get())
+
+            // A failed load must not poison retries for the same query.
+            val retryResult =
+                runCatching {
+                    cache.getOrLoad("ocean") { error("transient") }
+                }
+            assertTrue(retryResult.isFailure)
+            assertEquals(expected, cache.getOrLoad("ocean") { expected })
+        }
+
+    @Test
+    fun resolveCameraMediaQualityReadsPersistedHostPreferenceWhenUninitialized() {
+        val context = RuntimeEnvironment.getApplication().applicationContext
+        val prefs = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+        prefs.edit().putString("media_quality", MediaQuality.Low.preferenceValue).commit()
+        try {
+            assertEquals(MediaQuality.Low, resolveCameraMediaQuality(context))
+        } finally {
+            prefs.edit().remove("media_quality").commit()
+        }
     }
 
     private fun decode(bytes: ByteArray): Bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
