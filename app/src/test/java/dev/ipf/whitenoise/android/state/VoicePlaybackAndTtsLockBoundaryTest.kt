@@ -6,8 +6,7 @@ import android.hardware.biometrics.BiometricManager
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.GroupSummaryFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.marmotkit.GroupRecordFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
@@ -19,7 +18,9 @@ import dev.ipf.whitenoise.android.notifications.NotificationGroupChild
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
+import dev.ipf.whitenoise.android.notifications.actionSignatureFor
 import dev.ipf.whitenoise.android.notifications.dismissNotificationGroupGenerations
+import dev.ipf.whitenoise.android.notifications.isValidAction
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceReviewClip
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceReviewPlayback
@@ -182,14 +183,14 @@ class VoicePlaybackAndTtsLockBoundaryTest {
                 .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
                 .setCanAuthenticate(true)
             val appState = newAppState()
-            val group = testGroupSummary()
+            val group = testGroupRecord()
             val controller =
                 ConversationController(
                     appState = appState,
                     initialGroup = group,
                     accountRefOverride = "account-a",
                 )
-            appState.registerConversationController(controller)
+            appState.attachConversationController(controller)
             try {
                 val pager = appState.ttsHistoryPagerFor("account-a", group.groupIdHex)
                 assertNotNull(pager)
@@ -212,7 +213,8 @@ class VoicePlaybackAndTtsLockBoundaryTest {
                 assertNull(appState.ttsHistoryPagerFor("account-a", group.groupIdHex))
                 assertTrue(appState.ttsController.state.value is TtsState.Idle)
             } finally {
-                appState.unregisterConversationController(controller)
+                appState.detachConversationController(controller)
+                controller.onCleared()
             }
         }
 
@@ -350,27 +352,14 @@ class VoicePlaybackAndTtsLockBoundaryTest {
         return harness
     }
 
-    private fun testGroupSummary(): GroupSummaryFfi =
-        GroupSummaryFfi(
+    private fun testGroupRecord(): GroupRecordFfi =
+        StateRecords.groupRecord(
             groupIdHex = "aa".repeat(32),
-            nostrGroupIdHex = "bb".repeat(32),
+            profilePresent = true,
             name = "Private",
-            description = "",
-            adminPubkeys = emptyList(),
-            memberCount = 2u,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            isDm = false,
-            isMuted = false,
-            unreadCount = 0u,
-            lastActivityAt = null,
-            lastMessagePreview = null,
-            imageHashHex = null,
-            imageKeyHex = null,
-            imageNonceHex = null,
-            imageUrl = null,
-            disappearingSeconds = null,
-            archived = false,
-            pinned = false,
+            admins = listOf("aa".repeat(32)),
+            relays = listOf("wss://relay.example"),
+            nostrGroupIdHex = "bb".repeat(32),
         )
 
     private fun newAppState(): WhiteNoiseAppState =

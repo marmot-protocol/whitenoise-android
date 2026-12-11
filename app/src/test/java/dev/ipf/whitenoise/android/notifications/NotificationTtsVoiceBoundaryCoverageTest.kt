@@ -60,8 +60,8 @@ class NotificationTtsVoiceBoundaryCoverageTest {
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/notifications/NotificationAction.kt")
         val parseBody = actionModel.functionBody("parse")
         assertTrue(
-            "parse must verify intent.data against expectedActionUri",
-            "intent.data != expectedActionUri(" in parseBody,
+            "parse must verify intent.data against expectedNotificationActionUri",
+            "intent.data != expectedNotificationActionUri(" in parseBody,
         )
         assertTrue("parse must check isTrustedActionSignature", "!isTrustedActionSignature(" in parseBody)
         val parseHeader = actionModel.substringAfter("fun parse(").substringBefore("): NotificationAction?")
@@ -179,9 +179,11 @@ class NotificationTtsVoiceBoundaryCoverageTest {
 
         val appState = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
         val ttsVoiceMedia = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateTtsVoiceMedia.kt")
+        val ttsHistoryPagerBody = appState.functionBody("ttsHistoryPagerFor")
         assertTrue(
             "ttsHistoryPagerFor must gate on canPageTtsHistory",
-            "if (!canPageTtsHistory()) return null" in appState.functionBody("ttsHistoryPagerFor"),
+            "if (!canPageTtsHistory())" in ttsHistoryPagerBody &&
+                "::createGatedTtsHistoryPager" in ttsHistoryPagerBody,
         )
         assertTrue(
             "canPageTtsHistory must re-check App Lock and device lock",

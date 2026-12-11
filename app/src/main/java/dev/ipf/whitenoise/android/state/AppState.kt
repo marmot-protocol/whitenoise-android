@@ -849,11 +849,12 @@ class WhiteNoiseAppState private constructor(
     internal fun ttsHistoryPagerFor(
         accountRef: String?,
         groupIdHex: String,
-    ): TtsHistoryPager? {
-        if (!canPageTtsHistory()) return null
-        val controller = conversationControllers.newestMatching(accountRef, groupIdHex) ?: return null
-        return createGatedTtsHistoryPager(controller)
-    }
+    ): TtsHistoryPager? =
+        if (!canPageTtsHistory()) {
+            null
+        } else {
+            conversationControllers.newestMatching(accountRef, groupIdHex)?.let(::createGatedTtsHistoryPager)
+        }
 
     internal val ttsAutoReadPreferences get() = readAloud.ttsAutoReadPreferences
 

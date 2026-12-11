@@ -56,23 +56,6 @@ object NotificationActions {
         notificationTag: String,
     ): Int = 31 * notificationTag.hashCode() + kind.name.hashCode()
 
-    fun expectedActionUri(
-        kind: NotificationActionKind,
-        actionTarget: NotificationActionTarget,
-        directReaction: String? = null,
-    ): Uri {
-        val base = Uri.parse(actionUriString(kind, actionTarget.notificationTag))
-        return if (directReaction != null) {
-            base
-                .buildUpon()
-                .appendPath(requireNotNull(actionTarget.target.messageIdHex))
-                .appendPath(directReaction)
-                .build()
-        } else {
-            base
-        }
-    }
-
     @Suppress("LongParameterList") // Mirrors the full signed action tuple applied to the broadcast intent.
     fun applyToIntent(
         intent: Intent,
@@ -84,7 +67,7 @@ object NotificationActions {
     ) {
         intent.action = actionName(kind)
         // The URI binds the PendingIntent to the original action, card tag, and direct reaction choice.
-        intent.data = expectedActionUri(kind, actionTarget, directReaction)
+        intent.data = expectedNotificationActionUri(kind, actionTarget, directReaction)
         NotificationNavigation.applyTargetExtras(intent, actionTarget.target)
         intent.putExtra(EXTRA_NOTIFICATION_TAG, actionTarget.notificationTag)
         intent.putExtra(EXTRA_NOTIFICATION_ID, actionTarget.notificationId)
@@ -135,7 +118,7 @@ object NotificationActions {
             )
         val acceptsInlineReactionChoices = intent.getBooleanExtra(EXTRA_INLINE_REACTION_CHOICES, false)
         val directReaction = intent.getStringExtra(LEGACY_EXTRA_REACTION)
-        if (intent.data != expectedActionUri(parsedKind, actionTarget, directReaction)) return null
+        if (intent.data != expectedNotificationActionUri(parsedKind, actionTarget, directReaction)) return null
         val signature = intent.getStringExtra(EXTRA_ACTION_SIGNATURE)
         if (
             !isTrustedActionSignature(
@@ -210,6 +193,23 @@ object NotificationActions {
             ACTION_MARK_READ -> NotificationActionKind.MARK_READ
             else -> null
         }
+}
+
+internal fun expectedNotificationActionUri(
+    kind: NotificationActionKind,
+    actionTarget: NotificationActionTarget,
+    directReaction: String? = null,
+): Uri {
+    val base = Uri.parse(NotificationActions.actionUriString(kind, actionTarget.notificationTag))
+    return if (directReaction != null) {
+        base
+            .buildUpon()
+            .appendPath(requireNotNull(actionTarget.target.messageIdHex))
+            .appendPath(directReaction)
+            .build()
+    } else {
+        base
+    }
 }
 
 internal fun ByteArray.toLowercaseHexString(): String =

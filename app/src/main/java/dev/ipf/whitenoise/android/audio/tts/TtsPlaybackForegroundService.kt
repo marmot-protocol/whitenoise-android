@@ -356,26 +356,7 @@ class TtsPlaybackForegroundService : Service() {
 
     /** Builds the privacy-safe system transport with sentence-level previous and next actions. */
     private fun buildNotification(model: TtsPlaybackSessionModel): Notification {
-        ensureChannel(this)
-        val style =
-            Notification.MediaStyle().apply {
-                if (model.isPreparing) setShowActionsInCompactView(0) else setShowActionsInCompactView(0, 1, 2)
-            }
-        mediaSession?.let { style.setMediaSession(it.sessionToken) }
-        val builder =
-            Notification
-                .Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_whitenoise)
-                .setContentTitle(getString(R.string.tts_playback_notification_title))
-                .setContentText(getString(R.string.tts_playback_notification_text))
-                .setContentIntent(openAppIntent())
-                .setDeleteIntent(actionIntent(ACTION_DISMISS))
-                .setStyle(style)
-                // The text is generic by design, so lock-screen transport controls
-                // can show without exposing anything private.
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setOngoing(model.isPlaying || model.isPreparing)
-                .setShowWhen(false)
+        val builder = baseNotificationBuilder(model)
         if (model.isPreparing) {
             return builder
                 .addAction(
@@ -419,6 +400,28 @@ class TtsPlaybackForegroundService : Service() {
                     ACTION_STOP,
                 ),
             ).build()
+    }
+
+    private fun baseNotificationBuilder(model: TtsPlaybackSessionModel): Notification.Builder {
+        ensureChannel(this)
+        val style =
+            Notification.MediaStyle().apply {
+                if (model.isPreparing) setShowActionsInCompactView(0) else setShowActionsInCompactView(0, 1, 2)
+            }
+        mediaSession?.let { style.setMediaSession(it.sessionToken) }
+        return Notification
+            .Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_whitenoise)
+            .setContentTitle(getString(R.string.tts_playback_notification_title))
+            .setContentText(getString(R.string.tts_playback_notification_text))
+            .setContentIntent(openAppIntent())
+            .setDeleteIntent(actionIntent(ACTION_DISMISS))
+            .setStyle(style)
+            // The text is generic by design, so lock-screen transport controls
+            // can show without exposing anything private.
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(model.isPlaying || model.isPreparing)
+            .setShowWhen(false)
     }
 
     private fun action(

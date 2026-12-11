@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.media.ImageSearchCache
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.cancelAccountNotificationActions
 import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
+import dev.ipf.whitenoise.android.notifications.removeAccount
 import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable

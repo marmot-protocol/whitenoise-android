@@ -21,8 +21,8 @@ class NotificationTapTokens internal constructor(
         nowMillis: () -> Long = System::currentTimeMillis,
     ) : this({ preferences }, randomBytes, nowMillis)
 
-    private val preferences by lazy(openPreferences)
-    private val boundTap by lazy { NotificationBoundTap(preferences) }
+    internal val preferences by lazy(openPreferences)
+    internal val boundTap by lazy { NotificationBoundTap(preferences) }
 
     /** A signing/storage failure disables mutable draft handoff without preventing the ordinary notification tap. */
     internal fun signatureFor(
@@ -41,47 +41,6 @@ class NotificationTapTokens internal constructor(
     ): Boolean {
         val token = preferences.getString(storageKey(notificationKey), null)?.takeIf(::isPlausibleToken) ?: return false
         return boundTap.matches(notificationKey, token, target, signature)
-    }
-
-    /** Signs a notification action tuple against a live revocable action token for its card tag. */
-    internal fun actionSignatureFor(
-        kind: NotificationActionKind,
-        actionTarget: NotificationActionTarget,
-        acceptsInlineReactionChoices: Boolean = false,
-        directReaction: String? = null,
-    ): String? =
-        runCatching {
-            val token = tokenFor(actionTokenKey(actionTarget.notificationTag), actionTarget.target.accountRef)
-            boundTap.signAction(kind, actionTarget, token, acceptsInlineReactionChoices, directReaction)
-        }.getOrNull()
-
-    /** Require a live action token owned by the target account and a valid HMAC over the full action tuple. */
-    internal fun isValidAction(
-        kind: NotificationActionKind,
-        actionTarget: NotificationActionTarget,
-        acceptsInlineReactionChoices: Boolean,
-        directReaction: String?,
-        signature: String?,
-    ): Boolean {
-        val key = storageKey(actionTokenKey(actionTarget.notificationTag))
-        val token = preferences.getString(key, null)?.takeIf(::isPlausibleToken)
-        val owner = preferences.getString(ownerKeyFor(key), null)
-        val ownerMatches =
-            owner != null &&
-                MessageDigest.isEqual(
-                    owner.toByteArray(Charsets.UTF_8),
-                    attachmentIdentityDigest(actionTarget.target.accountRef).toByteArray(Charsets.UTF_8),
-                )
-        return token != null &&
-            ownerMatches &&
-            boundTap.matchesAction(
-                kind,
-                actionTarget,
-                token,
-                acceptsInlineReactionChoices,
-                directReaction,
-                signature,
-            )
     }
 
     fun tokenFor(
@@ -111,36 +70,6 @@ class NotificationTapTokens internal constructor(
                     removeToken(storageKey(notificationKey))
                     removeToken(storageKey(actionTokenKey(notificationKey)))
                 }.apply()
-        }
-    }
-
-    /** Revokes only the action token for [notificationTag], leaving any long-lived shortcut tap token intact. */
-    internal fun removeAction(notificationTag: String) {
-        if (notificationTag.isBlank()) return
-        synchronized(tokenMutationLock) {
-            preferences.edit().apply { removeToken(storageKey(actionTokenKey(notificationTag))) }.apply()
-        }
-    }
-
-    /** Drops tokens explicitly owned by [accountRef] (used on plain sign-out without touching other accounts). */
-    internal fun removeAccount(accountRef: String) {
-        if (accountRef.isBlank()) return
-        val targetOwner = attachmentIdentityDigest(accountRef)
-        synchronized(tokenMutationLock) {
-            val stored = preferences.all
-            val gone =
-                stored.keys.filter(::isTokenStorageKey).filter { key ->
-                    val owner = stored[ownerKeyFor(key)] as? String
-                    owner != null &&
-                        MessageDigest.isEqual(
-                            owner.toByteArray(Charsets.UTF_8),
-                            targetOwner.toByteArray(Charsets.UTF_8),
-                        )
-                }
-            if (gone.isEmpty()) return
-            val editor = preferences.edit()
-            gone.forEach { editor.removeToken(it) }
-            check(editor.commit()) { "signed-out tap token cleanup not saved" }
         }
     }
 
@@ -208,7 +137,7 @@ class NotificationTapTokens internal constructor(
         editor.apply()
     }
 
-    private fun SharedPreferences.Editor.removeToken(key: String) {
+    internal fun SharedPreferences.Editor.removeToken(key: String) {
         remove(key)
         remove(timeStorageKeyForTokenStorageKey(key))
         remove(ownerKeyFor(key))
@@ -233,7 +162,7 @@ class NotificationTapTokens internal constructor(
         internal const val MAX_STORED_TOKENS = 512
 
         private val secureRandom = SecureRandom()
-        private val tokenMutationLock = Any()
+        internal val tokenMutationLock = Any()
 
         /** Opens token preferences only when an issued or received notification actually needs them. */
         fun create(context: Context): NotificationTapTokens {
@@ -257,9 +186,10 @@ class NotificationTapTokens internal constructor(
                         char == '_'
                 }
 
-        private fun isTokenStorageKey(key: String): Boolean = key.startsWith(TOKEN_KEY_PREFIX) && !key.startsWith(TOKEN_TIME_KEY_PREFIX)
+        internal fun isTokenStorageKey(key: String): Boolean =
+            key.startsWith(TOKEN_KEY_PREFIX) && !key.startsWith(TOKEN_TIME_KEY_PREFIX)
 
-        private fun ownerKeyFor(tokenKey: String): String = OWNER_KEY_PREFIX + tokenKey.removePrefix(TOKEN_KEY_PREFIX)
+        internal fun ownerKeyFor(tokenKey: String): String = OWNER_KEY_PREFIX + tokenKey.removePrefix(TOKEN_KEY_PREFIX)
 
         private fun timeStorageKeyForTokenStorageKey(key: String): String = TOKEN_TIME_KEY_PREFIX + key.removePrefix(TOKEN_KEY_PREFIX)
 
