@@ -1349,7 +1349,7 @@ internal fun ComposerPill(
                                             .fillMaxWidth()
                                             .then(expandedHeightModifier)
                                             .then(automaticTextHeight)
-                                            .testTag(COMPOSER_EDITOR_VIEWPORT_TAG).composerEditTextHandoff()
+                                            .composerEditTextHandoff(COMPOSER_EDITOR_VIEWPORT_TAG)
                                             // Drawn outside the scroll modifier so the thumb
                                             // paints in viewport coordinates over the clipped
                                             // editor, only while the draft overflows it.

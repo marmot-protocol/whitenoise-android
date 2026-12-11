@@ -34,8 +34,7 @@ private val FallbackBubbleVerticalInset = 8.dp
 
 /** Remembers one non-reactive capture holder for the open focused action menu. */
 @Composable
-internal fun rememberComposerEditPreviewCapture(): ComposerEditPreviewCapture =
-    remember { ComposerEditPreviewCapture() }
+internal fun rememberComposerEditPreviewCapture() = remember { ComposerEditPreviewCapture() }
 
 /** Supplies a non-reactive preview capture holder for the open focused action menu. */
 @Composable
@@ -157,11 +156,10 @@ internal fun rememberMessageEditHandoff(
         fallbackHorizontalPx,
         fallbackVerticalPx,
     ) {
-        { liftTarget ->
+        { _ ->
             val source =
                 buildComposerEditSource(
                     capture = capture,
-                    liftTarget = liftTarget,
                     messageIdHex = messageIdHex,
                     displayedBody = displayedBody,
                     fallbackHorizontalPx = fallbackHorizontalPx,
@@ -196,15 +194,14 @@ private const val HANDOFF_CHROME_FADE_SPAN = 0.5f
 @Suppress("LongParameterList")
 private fun buildComposerEditSource(
     capture: ComposerEditPreviewCapture,
-    liftTarget: Rect?,
     messageIdHex: String,
     displayedBody: String,
     fallbackHorizontalPx: Float,
     fallbackVerticalPx: Float,
 ): ComposerEditSource? {
     val layout = capture.textLayout
-    val frame = capture.frameBoundsOnScreen ?: liftTarget
-    if (layout == null || frame == null || displayedBody.isBlank()) return null
+    val frame = capture.frameBoundsOnScreen ?: return null
+    if (layout == null || displayedBody.isBlank()) return null
     val textBounds =
         capture.textBoundsOnScreen ?: Rect(
             left = frame.left + fallbackHorizontalPx,

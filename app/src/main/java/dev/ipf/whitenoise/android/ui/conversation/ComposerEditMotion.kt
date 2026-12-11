@@ -54,10 +54,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.math.ceil
+import androidx.compose.ui.graphics.lerp as lerpColor
 
 internal const val COMPOSER_EDIT_MOTION_MILLIS = 300
 internal const val COMPOSER_EDIT_OVERLAY_TAG = "composer-edit-motion-overlay"
-private const val EDIT_IME_RISE_WAIT_MILLIS = 320L
+private const val EDIT_IME_RISE_WAIT_MILLIS = 650L
 private const val EDIT_HANDOFF_SCRIM_ALPHA = 0.88f
 private const val EDIT_SHELL_FADE_START = 0.72f
 private const val EDIT_SHELL_FADE_INTERVAL = 0.28f
@@ -247,7 +248,7 @@ internal class ComposerEditMotion {
         val bounds = lerp(source.frameBoundsOnScreen, destSurface, progress)
         val topRadius = mixFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, progress)
         val bottomRadius = mixFloat(source.cornerRadiusPx, sendMotion.sourceBottomRadius, progress)
-        val fill = androidx.compose.ui.graphics.lerp(source.fill, sendMotion.sourceFill, progress)
+        val fill = lerpColor(source.fill, sendMotion.sourceFill, progress)
         val shellAlpha =
             1f - ((progress - EDIT_SHELL_FADE_START) / EDIT_SHELL_FADE_INTERVAL).coerceIn(0f, 1f)
         val geometry = ComposerEditFlightGeometry(progress, bounds, destEditor, fill, shellAlpha)
@@ -400,7 +401,7 @@ private fun DrawScope.drawEditBorder(
         }
     drawPath(
         path = borderPath,
-        color = androidx.compose.ui.graphics.lerp(source.borderColor, destinationBorder, progress),
+        color = lerpColor(source.borderColor, destinationBorder, progress),
         alpha = alpha,
         style = Stroke(strokeWidth),
     )
@@ -423,9 +424,13 @@ private fun DrawScope.drawEditText(
             mixFloat(source.textBoundsOnScreen.left, destEditor.left, progress)
         }
     val textY = mixFloat(source.textBoundsOnScreen.top, destEditor.top, progress)
-    val sourceColor = source.layout.layoutInput.style.color.takeOrElse { source.contentColor }
+    val sourceColor =
+        source.layout.layoutInput.style.color
+            .takeOrElse { source.contentColor }
     val targetLayout = destinationLayout ?: source.layout
-    val targetColor = targetLayout.layoutInput.style.color.takeOrElse { fallbackDestTextColor }
+    val targetColor =
+        targetLayout.layoutInput.style.color
+            .takeOrElse { fallbackDestTextColor }
     val foreground = composerMotionForeground(sourceColor, targetColor, fill)
     val sourceOrigin = Offset(anchorX - if (rightAnchored) source.layout.size.width else 0, textY)
     val sameWrapping =

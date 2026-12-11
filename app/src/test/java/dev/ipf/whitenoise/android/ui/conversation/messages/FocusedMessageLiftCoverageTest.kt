@@ -209,6 +209,32 @@ class FocusedMessageLiftCoverageTest {
         assertEquals(movedDuringClear, pictureBounds())
     }
 
+    /** Handing off to an overlay skips the return flight so the lifted copy never flies back to the transcript. */
+    @Test
+    fun overlayHandoffSkipsReturnFlightAndRestoresTranscriptImmediately() {
+        var dismissed = false
+        mountLift(onDismiss = { dismissed = true })
+        val original = pictureBounds()
+        openSettledPreview()
+        assertEquals(IntRect(160, 60, 220, 90), pictureBounds())
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle {
+            lift.handoffToOverlay()
+            surface.dismiss()
+            Snapshot.sendApplyNotifications()
+        }
+        repeat(18) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            assertEquals("overlay handoff must keep the row at its source with no return flight", original, pictureBounds())
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertTrue("overlay handoff restores transcript ownership immediately", source.drawnInTranscript)
+        assertTrue("overlay handoff completes dismissal without waiting on return landing", dismissed)
+    }
+
     /** Let the popup's first real draw hand off ownership before sampling a settled menu. */
     private fun openSettledPreview() {
         composeRule.runOnIdle { previewReady = true }

@@ -11,12 +11,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.dp
@@ -51,18 +54,23 @@ class ComposerEditMotionTest {
         composeRule.runOnIdle {
             editingId.value = source.messageIdHex
             assertTrue(editMotion.start(source))
+            Snapshot.sendApplyNotifications()
         }
         assertTrue("Editor text must stay hidden while bubble copy is in flight", editMotion.hidesEditorText)
 
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(150)
         composeRule.waitForIdle()
+        composeRule.onRoot().captureToImage()
         val mid = observed.lastOrNull()
         assertNotNull("Flight should draw intermediate frames", mid)
         assertTrue("Mid-flight bounds should descend toward composer", checkNotNull(mid).bounds.top > 150f)
         assertTrue("Mid-flight shell should still be visible", mid.shellAlpha > 0f)
 
-        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.mainClock.advanceTimeBy(120)
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureToImage()
+        composeRule.mainClock.advanceTimeBy(200)
         composeRule.waitForIdle()
         assertFalse("Editor text must be revealed once edit flight settles", editMotion.hidesEditorText)
         assertTrue("Final observed frames should fade shell before landing", observed.any { it.shellAlpha < 1f })
@@ -83,13 +91,20 @@ class ComposerEditMotionTest {
         composeRule.runOnIdle {
             motionEnabled.value = true
             editingId.value = source.messageIdHex
+            Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
-        composeRule.runOnIdle { assertTrue(editMotion.start(source)) }
+        composeRule.runOnIdle {
+            assertTrue(editMotion.start(source))
+            Snapshot.sendApplyNotifications()
+        }
         assertTrue(editMotion.hidesEditorText)
 
-        composeRule.runOnIdle { editingId.value = null }
+        composeRule.runOnIdle {
+            editingId.value = null
+            Snapshot.sendApplyNotifications()
+        }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         assertFalse("Cancelling edit mode must immediately clear active flight", editMotion.hidesEditorText)
@@ -105,11 +120,11 @@ class ComposerEditMotionTest {
         var layoutRef: TextLayoutResult? = null
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalSystemAnimationsEnabled provides motionEnabled.value,
-                LocalComposerEditGeometryObserver provides observed?.let { list -> { list += it } },
-            ) {
-                WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
+            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
+                CompositionLocalProvider(
+                    LocalSystemAnimationsEnabled provides motionEnabled.value,
+                    LocalComposerEditGeometryObserver provides observed?.let { list -> { list += it } },
+                ) {
                     ComposerMotionHost(sendMotion, editingId.value, motionEnabled.value) {
                         editMotionRef = LocalComposerEditMotion.current
                         Box(Modifier.fillMaxSize().background(Color.Black)) {

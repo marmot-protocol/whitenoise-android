@@ -7,13 +7,14 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.testTag
 import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 
 /**
- * Suppresses native editor text drawing purely in the draw phase while an edit-flight copy is
- * gliding from the message bubble into the composer, avoiding duplicate text and recompositions.
+ * Tags the editor viewport and suppresses native editor text drawing purely in the draw phase
+ * while an edit-flight copy glides from the message bubble into the composer.
  */
-internal fun Modifier.composerEditTextHandoff(): Modifier = this then ComposerEditTextHandoffElement
+internal fun Modifier.composerEditTextHandoff(tag: String): Modifier = testTag(tag).then(ComposerEditTextHandoffElement)
 
 private data object ComposerEditTextHandoffElement : ModifierNodeElement<ComposerEditTextHandoffNode>() {
     override fun create(): ComposerEditTextHandoffNode = ComposerEditTextHandoffNode()
