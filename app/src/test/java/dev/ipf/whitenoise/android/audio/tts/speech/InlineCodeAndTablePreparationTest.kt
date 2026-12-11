@@ -54,7 +54,11 @@ class InlineCodeAndTablePreparationTest {
         assertTrue(utterance.originRuns.none { it.kind != SpeechMappingKind.Synthetic && it.sources.isEmpty() })
         assertEquals(listOf(SpeechSourceSpan("b0/n7", 0, 6)), utterance.spansFor("config"))
         assertEquals(listOf(SpeechSourceSpan("b0/n1", 0, 4)), utterance.spansFor("host"))
+    }
 
+    /** Verifies a paragraph beginning with inline code does not shatter a following paragraph's inline code. */
+    @Test
+    fun inlineCodeAtParagraphStartKeepsFollowingParagraphIntact() {
         val twoParaText = "npm is a tool. Run npm install now."
         val twoParaEntry =
             TtsSpeakableEntry(

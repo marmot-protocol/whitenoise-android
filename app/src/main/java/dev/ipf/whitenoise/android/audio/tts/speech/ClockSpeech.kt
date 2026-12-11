@@ -97,17 +97,25 @@ internal object ClockSpeech {
         val special = if (minute == 0 && seconds == null) specialHour(hour, meridiem) else null
         val hourWords = EnglishNumbers.cardinal(hour.toLong())
         val meridiemWords = if (meridiem.isEmpty()) "" else " ${meridiem.uppercase(Locale.ROOT)} M"
-        val minutePart =
-            when {
-                minute == 0 && seconds == null && meridiem.isNotEmpty() -> ""
-                minute == 0 && seconds == null && hour <= HALF_DAY_HOURS -> " o'clock"
-                minute == 0 && seconds == null -> " hundred"
-                minute == 0 -> " zero zero"
-                minute < TWO_DIGIT_MINUTE -> " oh ${EnglishNumbers.cardinal(minute.toLong())}"
-                else -> " ${EnglishNumbers.cardinal(minute.toLong())}"
-            }
+        val minutePart = minuteWords(hour, minute, seconds, meridiem)
         return special ?: (hourWords + minutePart + secondsWords(seconds, fraction) + meridiemWords)
     }
+
+    /** Formats the minute segment of a spoken clock time, handling whole hours with and without AM/PM. */
+    private fun minuteWords(
+        hour: Int,
+        minute: Int,
+        seconds: Int?,
+        meridiem: String,
+    ): String =
+        when {
+            minute == 0 && seconds == null && meridiem.isNotEmpty() -> ""
+            minute == 0 && seconds == null && hour <= HALF_DAY_HOURS -> " o'clock"
+            minute == 0 && seconds == null -> " hundred"
+            minute == 0 -> " zero zero"
+            minute < TWO_DIGIT_MINUTE -> " oh ${EnglishNumbers.cardinal(minute.toLong())}"
+            else -> " ${EnglishNumbers.cardinal(minute.toLong())}"
+        }
 
     private fun specialHour(
         hour: Int,
