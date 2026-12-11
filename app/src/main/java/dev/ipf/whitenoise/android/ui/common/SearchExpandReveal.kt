@@ -86,8 +86,9 @@ internal class SearchCollapse {
 
     internal fun currentCloseProgress(): Float = (if (pendingClose) revealProgress else progress.value).coerceIn(0f, 1f)
 
-    internal fun currentCloseAlpha(): Float =
-        searchCollapseAlpha(currentCloseProgress(), closeStartProgress, closeStartAlpha)
+    internal fun currentCloseAlpha(): Float {
+        return searchCollapseAlpha(currentCloseProgress(), closeStartProgress, closeStartAlpha)
+    }
 
     internal fun armPendingClose() {
         closeStartProgress = revealProgress.coerceIn(0f, 1f)

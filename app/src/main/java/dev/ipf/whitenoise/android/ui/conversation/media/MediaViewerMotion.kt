@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +23,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -258,6 +260,7 @@ internal fun Modifier.mediaViewerThumbnail(
     }
     return this
         .onGloballyPositioned { coordinates[0] = it }
+        .graphicsLayer {}
         .drawWithContent {
             layer.record { this@drawWithContent.drawContent() }
             if (!thumbnail.ready) thumbnail.ready = true
@@ -356,12 +359,13 @@ internal fun MediaViewerMotion(
     }
     val motionDraw = remember(hasVideoSurface) { MediaViewerMotionDraw(hasVideoSurface) }
     val travelProgress = remember(enabled, closing, progress) { { if (enabled || closing) progress.value else 1f } }
-    val travelCandidateId = if (!enabled) null else if (closing) selected else opening
+    val travelCandidateId = (if (closing) selected else opening).takeIf { enabled }
+    val travelInFlight = remember(progress) { derivedStateOf { progress.value < 1f } }
     val isTravelActive =
-        remember(enabled, closing, progress, readThumbnail) {
+        remember(enabled, closing, travelInFlight, readThumbnail) {
             {
                 val active = enabled && (closing || entryAdmitted)
-                active && progress.value < 1f && readThumbnail() != null
+                active && travelInFlight.value && readThumbnail() != null
             }
         }
     DisposableEffect(registry, travelCandidateId, isTravelActive) {

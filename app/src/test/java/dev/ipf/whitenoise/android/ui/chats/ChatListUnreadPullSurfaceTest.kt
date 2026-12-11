@@ -331,7 +331,7 @@ class ChatListUnreadPullSurfaceTest {
                 moveBy(Offset(0f, 64f))
                 up()
             }
-            repeat(3) {
+            repeat(4) {
                 rule.mainClock.advanceTimeByFrame()
                 rule.runOnIdle { }
             }
@@ -341,8 +341,10 @@ class ChatListUnreadPullSurfaceTest {
                 midSpringTop > restTop + 24f,
             )
             rule.onNodeWithTag("chats.unread_surface").performTouchInput {
-                down(Offset(width / 2f, height * 0.3f))
-                moveBy(Offset(0f, 24f))
+                val start = Offset(width / 2f, height * 0.3f)
+                down(0, start)
+                updatePointerTo(0, start + Offset(0f, 24f))
+                move(delayMillis = 0L)
             }
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle { }
@@ -351,7 +353,7 @@ class ChatListUnreadPullSurfaceTest {
                 "re-grab must preserve live spring offset ($midSpringTop) instead of snapping to $regrabTop",
                 regrabTop >= midSpringTop - 1f,
             )
-            rule.onNodeWithTag("chats.unread_surface").performTouchInput { up() }
+            rule.onNodeWithTag("chats.unread_surface").performTouchInput { up(0) }
             assertEquals("short re-grab below threshold must not activate unread toggle", 0, toggles)
         } finally {
             rule.mainClock.autoAdvance = true

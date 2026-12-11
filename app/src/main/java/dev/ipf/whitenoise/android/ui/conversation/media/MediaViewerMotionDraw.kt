@@ -159,9 +159,11 @@ private fun DrawScope.drawMediaMotionThumbnail(
     }
 }
 
-private fun shouldBlendStillImage(frame: MediaMotionDrawGeometry): Boolean =
-    frame.progress >= MEDIA_CONTENT_BLEND_START &&
-        mediaViewerAspectRatioDiffers(frame.thumbnail.thumbnail.layer.size.toSize(), frame.aspectRatio)
+private fun shouldBlendStillImage(frame: MediaMotionDrawGeometry): Boolean {
+    val layer = frame.thumbnail.thumbnail.layer
+    return frame.progress >= MEDIA_CONTENT_BLEND_START &&
+        mediaViewerAspectRatioDiffers(layer.size.toSize(), frame.aspectRatio)
+}
 
 private fun MediaMotionDrawGeometry.toStillBodyBlend(canvasSize: Size): StillBodyBlend {
     val source = thumbnail.bounds.translate(-origin)
@@ -223,8 +225,9 @@ internal fun mediaViewerAspectRatioDiffers(
 }
 
 /** Alpha applied to the travelling thumbnail over the fitted viewer body during the landing blend. */
-internal fun mediaViewerThumbnailBlendAlpha(progress: Float): Float =
-    ((1f - progress) / MEDIA_CONTENT_BLEND_INTERVAL).coerceIn(0f, 1f)
+internal fun mediaViewerThumbnailBlendAlpha(progress: Float): Float {
+    return ((1f - progress) / MEDIA_CONTENT_BLEND_INTERVAL).coerceIn(0f, 1f)
+}
 
 private data class MediaMotionDrawGeometry(
     val origin: Offset,

@@ -42,8 +42,8 @@ class SpeechChoicePageTransitionTest {
         mountDialog(showingEditor, onPreset = { presetClicks++ }, onDismiss = { dismissals++ })
         rule.onNodeWithTag("speech.choice.0").assertIsDisplayed()
         val dialogBounds = rule.onNode(isDialog()).fetchSemanticsNode().boundsInRoot
-        val presetCenter = rule.onNodeWithTag("speech.choice.0").fetchSemanticsNode().boundsInRoot.center
-        val presetLocal = presetCenter - dialogBounds.topLeft
+        val presetNode = rule.onNodeWithTag("speech.choice.0").fetchSemanticsNode()
+        val presetLocal = presetNode.boundsInRoot.center - dialogBounds.topLeft
 
         rule.mainClock.autoAdvance = false
         try {

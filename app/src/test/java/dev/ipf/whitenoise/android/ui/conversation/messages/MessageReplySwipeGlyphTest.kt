@@ -116,8 +116,9 @@ class MessageReplySwipeGlyphTest {
                 midSpringDisplacement in 24f..55f,
             )
             composeRule.onNodeWithTag(SWIPE_TEST_HOST_TAG).performTouchInput {
-                down(centerLeft)
-                moveBy(Offset(20f, 0f))
+                down(0, centerLeft)
+                updatePointerTo(0, centerLeft + Offset(20f, 0f))
+                move(delayMillis = 0L)
             }
             composeRule.mainClock.advanceTimeByFrame()
             val afterRegrabDisplacement = bubbleText.fetchSemanticsNode().boundsInRoot.left - restingLeft
@@ -126,7 +127,11 @@ class MessageReplySwipeGlyphTest {
                     "$afterRegrabDisplacement",
                 afterRegrabDisplacement >= midSpringDisplacement - CENTRE_TOLERANCE_PX,
             )
-            composeRule.onNodeWithTag(SWIPE_TEST_HOST_TAG).performTouchInput { cancel() }
+            composeRule.onNodeWithTag(SWIPE_TEST_HOST_TAG).performTouchInput {
+                updatePointerTo(0, centerLeft + Offset(32f, 0f))
+                move(delayMillis = 0L)
+                cancel()
+            }
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
