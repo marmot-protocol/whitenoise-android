@@ -20,9 +20,11 @@ private const val JPEG_RST_LAST = 0xd7
 
 /**
  * Strict marker allowlist for passthrough JPEGs: accepts only SOI, thumbnail-free 14-byte JFIF
- * APP0, standard 12-byte Adobe APP14, quantization/Huffman/restart/SOF image tables, entropy-coded
- * SOS scan data, and terminal EOI with zero trailing bytes. Any APP0 thumbnail, JFXX extension,
- * ICC profile (which can carry device maker/model tags), or unknown marker fails closed to re-encode.
+ * APP0, standard 12-byte Adobe APP14, DQT/DHT/DRI, universally supported SOF0–SOF2 frames
+ * (baseline, extended sequential, progressive), entropy-coded SOS scan data, and terminal EOI with
+ * zero trailing bytes. Rejects APP0/JFXX thumbnails, ICC profiles (which can carry device
+ * maker/model tags), arithmetic/lossless SOF frames, and unknown markers. Note: passthrough keeps
+ * the source's own DQT/DHT tables and scan bytes (same trade-off as `MediaQuality.Original`).
  */
 @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements", "ReturnCount")
 internal fun hasOnlySafePassthroughJpegSegments(bytes: ByteArray): Boolean {
@@ -64,11 +66,7 @@ private fun isAllowedPassthroughMarker(
         else -> false
     }
 
-private fun isStandardSofMarker(marker: Int): Boolean {
-    val baselineOrExtended = marker in 0xc0..0xc3 || marker in 0xc5..0xc7
-    val arithmeticOrLossless = marker in 0xc9..0xcb || marker in 0xcd..0xcf
-    return baselineOrExtended || arithmeticOrLossless
-}
+private fun isStandardSofMarker(marker: Int): Boolean = marker in 0xc0..0xc2
 
 private fun isThumbnailFreeJfif(
     bytes: ByteArray,
