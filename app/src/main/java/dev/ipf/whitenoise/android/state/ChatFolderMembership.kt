@@ -364,9 +364,7 @@ internal fun ChatFolderPreferences.restoreExcludedChat(
 }
 
 /** Manual members that count: an excluded chat keeps its stored claim but is not shown or counted as included. */
-internal fun ChatFolderAccountState.visibleMembers(folderId: String): Set<String> {
-    return membership[folderId].orEmpty() - exclusions[folderId].orEmpty()
-}
+internal fun ChatFolderAccountState.visibleMembers(id: String) = membership[id].orEmpty() - exclusions[id].orEmpty()
 
 /** A saved draft's members plus the stored claims of chats that stay excluded, which the draft never listed. */
 internal fun ChatFolderAccountState.keptMembers(
