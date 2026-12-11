@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -13,12 +14,15 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ChatListDraftPreviewFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,16 +50,52 @@ class ChatRowPreviewLinesTest {
             )
         composeRule.setUiOtherContent { ChatRow(item, state, onClick = {}, onOpenProfile = {}) }
 
-        val fallback = "Draft: Hi @npub1yqs...!"
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodes(hasText(fallback)).fetchSemanticsNodes().isNotEmpty()
-        }
+        composeRule.waitUntil(5_000) { hasRenderedPreview("Draft: Hi @npub1yqs...!") }
         composeRule.runOnIdle {
             state.profiles.applyAccountSwitchProfileSeed(
                 AccountSwitchProfileSeed(ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX, null, "Morgan", null),
             )
         }
         composeRule.onNodeWithText("Draft: Hi @Morgan!").assertExists()
+    }
+
+    /** Account rebinding changes only the visible name, while opening the row returns the canonical draft. */
+    @Test fun draftPreviewUsesTheBoundAccountAndKeepsTheReopenedDraft() {
+        val otherAccount = UiOtherFixtures.account("other-row-owner", "b".repeat(64))
+        val state = ChatRowPortFixtures.draftMentionState(context, otherAccount)
+        val contact = ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX
+        val item = ChatRowPortFixtures.item()
+        val group = item.group.groupIdHex
+        val draft = "Hi @${ChatRowPortFixtures.DRAFT_MENTION_NPUB}!"
+        val fields = TextFieldValue(draft)
+        state.setDraft(ChatRowPortFixtures.ACCOUNT_REF, group, fields)
+        state.setDraft(otherAccount.label, group, fields)
+        state.setContactNickname(contact, "Mo")
+        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(contact, null, "Morgan", null))
+
+        val account = mutableStateOf(ChatRowPortFixtures.ACCOUNT_REF)
+        var reopened: TextFieldValue? = null
+        composeRule.setUiOtherContent {
+            ChatRow(
+                item = item,
+                appState = state,
+                accountRef = account.value,
+                onClick = { reopened = state.draftSnapshotFor(account.value, group)?.textFieldValue },
+                onOpenProfile = {},
+            )
+        }
+        composeRule.waitUntil(5_000) { hasRenderedPreview("Draft: Hi @Mo!") }
+        composeRule.onNodeWithText(ChatRowPortFixtures.TITLE).performClick()
+        assertEquals(fields, reopened)
+
+        composeRule.runOnIdle { account.value = otherAccount.label }
+        composeRule.waitUntil(5_000) { hasRenderedPreview("Draft: Hi @Morgan!") }
+        composeRule.onNodeWithText("Draft: Hi @Mo!").assertDoesNotExist()
+    }
+
+    private fun hasRenderedPreview(expected: String): Boolean {
+        val nodes = composeRule.onAllNodes(hasText(expected))
+        return nodes.fetchSemanticsNodes().isNotEmpty()
     }
 
     /** A preview far longer than the row is ellipsised on one line rather than wrapping onto a second. */

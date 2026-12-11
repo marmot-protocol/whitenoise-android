@@ -10,6 +10,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private const val PICKER_MENTION_PREFIX = "@npub1"
+
 internal data class ChatDraftMention(
     val range: IntRange,
     val npub: String,
@@ -52,19 +54,27 @@ internal fun rememberChatDraftMentionText(
     appState: WhiteNoiseAppState,
     accountRef: String?,
 ): String? {
-    if (text == null || "@npub1" !in text) return text
+    val firstMention = text?.indexOf(PICKER_MENTION_PREFIX) ?: -1
+    if (text == null || firstMention < 0) return text
 
+    val canHydrate = accountRef != null && accountRef == appState.activeAccountRef
     val mentions = remember(appState, accountRef, text) { mutableStateOf<List<ChatDraftMention>?>(null) }
-    LaunchedEffect(mentions) {
+    LaunchedEffect(mentions, canHydrate) {
         val parsed = withContext(Dispatchers.Default) { chatDraftMentions(text, appState::accountIdHexForMention) }
         mentions.value = parsed
-        appState.requestProfiles(parsed.mapNotNull { it.accountIdHex })
+        if (canHydrate && accountRef == appState.activeAccountRef) {
+            val unresolved =
+                parsed
+                    .mapNotNull { it.accountIdHex }
+                    .filter { appState.contactDisplayNameCachedOrNull(accountRef, it) == null }
+            appState.requestProfiles(unresolved)
+        }
     }
     return remember(mentions) {
         derivedStateOf {
             mentions.value?.let { parsed ->
                 chatDraftMentionText(text, parsed) { appState.contactDisplayNameCachedOrNull(accountRef, it) }
-            }.orEmpty()
+            } ?: (text.take(firstMention + PICKER_MENTION_PREFIX.length) + "…")
         }
     }.value
 }
