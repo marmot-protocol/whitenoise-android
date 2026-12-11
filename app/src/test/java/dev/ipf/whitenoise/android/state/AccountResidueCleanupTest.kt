@@ -408,7 +408,12 @@ class AccountResidueCleanupTest {
         present: Boolean,
         keptUnlinkedPresent: Boolean = present,
     ) {
-        val hasFolders = chatFolders().all.keys.any { chatFolderAccountFromKey(it) == account }
+        val hasFolders =
+            state.chatFolderPreferences.secureStore
+                .readAllLocked()
+                .keys
+                .any { chatFolderAccountFromKey(it) == account }
+        assertTrue("legacy plaintext chat folders must stay empty", chatFolders().all.isEmpty())
         assertEquals("chat folders on disk for $account", present, hasFolders)
         assertEquals("chat folders in memory for $account", present, account in state.chatFolderPreferences.state.value)
         assertEquals("kept unlinked entry for $account", keptUnlinkedPresent, account in keptUnlinkedAccounts(state))

@@ -19,6 +19,14 @@
         "test_ids": [
           "SET-066"
         ]
+      },
+      {
+        "surface": "Identity import clears matching nostr:-prefixed or URI-backed secret keys from the clipboard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddIdentitySheet.kt",
+        "anchor": "internal fun clearSubmittedIdentityClipboard(",
+        "test_ids": [
+          "SEC-017"
+        ]
       }
     ]
   },

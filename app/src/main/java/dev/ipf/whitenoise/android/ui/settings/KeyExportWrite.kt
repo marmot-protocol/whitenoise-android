@@ -13,7 +13,12 @@ internal data class PendingKeyExport(
     val encrypted: Boolean,
     val content: String,
     val createdAtMillis: Long,
-)
+) {
+    override fun toString(): String {
+        val summary = "encrypted=$encrypted, content=<redacted>, createdAtMillis=$createdAtMillis"
+        return "PendingKeyExport($summary)"
+    }
+}
 
 /** Whether a pending export has outlived the prototype's 30 s window. */
 internal fun PendingKeyExport.isExpired(): Boolean {

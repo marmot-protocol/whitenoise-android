@@ -55,7 +55,9 @@ internal val WhiteNoiseAppState.memberMutePreferences: MemberMutePreferences
     get() =
         synchronized(memberMuteLock) {
             memberMuteHolder?.takeIf { it.first === appContext }?.second
-                ?: MemberMutePreferences(appContext).also { memberMuteHolder = appContext to it }
+                ?: MemberMutePreferences(appContext, deferLoad = startPlatformServices).also {
+                    memberMuteHolder = appContext to it
+                }
         }
 
 /**

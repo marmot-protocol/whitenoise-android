@@ -15,10 +15,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.IdentityEntryInput
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.removeUnlinkedAccount
 import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.clearSensitiveClipboard
+import dev.ipf.whitenoise.android.ui.common.plainText
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.devices.UnlinkedProfileRemovalDialog
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingAction
@@ -213,16 +215,22 @@ internal fun AddIdentitySheet(
 }
 
 /** Clears only the submitted plaintext key; a late accepted import cannot erase a replacement clipboard. */
-private fun clearSubmittedIdentityClipboard(
+internal fun clearSubmittedIdentityClipboard(
     context: Context,
     submitted: String,
 ) {
     val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+    val clip =
+        try {
+            clipboard.primaryClip
+        } catch (_: SecurityException) {
+            null
+        } ?: return
     val current =
-        clipboard.primaryClip
-            ?.takeIf { it.itemCount == 1 }
-            ?.getItemAt(0)
-            ?.text
-            ?.toString()
-    if (current?.trim() == submitted.trim()) clearSensitiveClipboard(context)
+        clip
+            .takeIf { it.itemCount == 1 }
+            ?.plainText(context)
+            ?.let(IdentityEntryInput::pasteValue)
+    val normalizedSubmitted = IdentityEntryInput.pasteValue(submitted) ?: submitted.trim()
+    if (current == normalizedSubmitted) clearSensitiveClipboard(context)
 }

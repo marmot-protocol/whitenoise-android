@@ -57,6 +57,7 @@ object AudioWaveformExtractor {
     internal suspend fun decode(
         file: File,
         domain: AutomaticAvDomain? = null,
+        ephemeralDir: File? = null,
     ): FloatArray? {
         val result =
             withContext(Dispatchers.IO) {
@@ -65,8 +66,13 @@ object AudioWaveformExtractor {
                 try {
                     decodeGate
                         .withPermit {
-                            dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-                                .waveform(file, domain)
+                            val targetDir = ephemeralDir ?: file.parentFile ?: return@withPermit null
+                            VoiceDraftCipher.materializeEphemeral(file, targetDir)?.use { source ->
+                                @Suppress("NAME_SHADOWING")
+                                val file = source.file
+                                dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+                                    .waveform(file, domain)
+                            }
                         }.also { waveform -> waveform?.let { cache.put(cacheKey, it) } }
                 } catch (throwable: Throwable) {
                     if (throwable is CancellationException) throw throwable

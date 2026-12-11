@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
@@ -284,13 +286,51 @@ internal fun WhiteNoiseAppState.rememberedRemoteSignerAccounts(): Set<String> {
     return stored.orEmpty()
 }
 
-/** Records whether [accountIdHex] signs with a remote signer; signing in with Amber for it clears the record. */
+/** Records whether [accountIdHex] signs with a remote signer; Amber sign-in clears the record durably. */
 internal fun WhiteNoiseAppState.rememberRemoteSignerAccount(
     accountIdHex: String,
     remote: Boolean,
 ) = synchronized(remoteSigners) {
-    if (!remote) remoteSigners.forget(accountIdHex)
+    val normalized = accountIdHex.trim().lowercase(java.util.Locale.ROOT)
+    if (!remote) {
+        remoteSigners.forget(accountIdHex)
+        if (normalized != accountIdHex) remoteSigners.forget(normalized)
+    }
     val current = rememberedRemoteSignerAccounts()
-    val next = if (remote) current + accountIdHex else current - accountIdHex
-    if (next != current) preferences.edit().putStringSet(REMOTE_SIGNER_ACCOUNTS_KEY, next).apply()
+    val next =
+        if (remote) {
+            current + accountIdHex
+        } else {
+            current.filterNotTo(HashSet()) { it.trim().lowercase(java.util.Locale.ROOT) == normalized }
+        }
+    if (next != current) {
+        val editor = preferences.edit()
+        if (next.isEmpty()) {
+            editor.remove(REMOTE_SIGNER_ACCOUNTS_KEY)
+        } else {
+            editor.putStringSet(REMOTE_SIGNER_ACCOUNTS_KEY, HashSet(next))
+        }
+        editor.commit()
+    }
+}
+
+/**
+ * Account residue reconciliation hook: durably removes remembered remote-signer account ids matching [match],
+ * throwing on commit failure so reconciliation retries on the next accepted account list.
+ */
+internal fun WhiteNoiseAppState.removeRemoteSignerAccounts(match: AccountResidueMatch) {
+    synchronized(remoteSigners) {
+        val current = rememberedRemoteSignerAccounts()
+        val removed = current.filter(match::accountId)
+        if (removed.isEmpty()) return
+        removed.forEach(remoteSigners::forget)
+        val remaining = current - removed.toSet()
+        val editor = preferences.edit()
+        if (remaining.isEmpty()) {
+            editor.remove(REMOTE_SIGNER_ACCOUNTS_KEY)
+        } else {
+            editor.putStringSet(REMOTE_SIGNER_ACCOUNTS_KEY, HashSet(remaining))
+        }
+        check(editor.commit()) { "remote signer account cleanup not saved" }
+    }
 }

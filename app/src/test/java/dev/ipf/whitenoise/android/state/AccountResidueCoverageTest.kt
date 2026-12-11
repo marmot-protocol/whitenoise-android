@@ -74,23 +74,29 @@ class AccountResidueCoverageTest {
             "whitenoise.attachment_network_waits.keystore" to
                 Decision.Registry("AutomaticAttachmentNetworkWaits.get(appContext).forgetAccounts("),
             "whitenoise.chat_folders" to Decision.Registry("chatFolderPreferences.removeAccounts("),
+            "whitenoise.chat_folders.keystore" to Decision.Registry("chatFolderPreferences.removeAccounts("),
             "whitenoise.chat_mute" to Decision.Own("chatMutePreferences.removeAccount(wipedRef)"),
             "whitenoise.composer_dictation" to Decision.Device("dictation setting"),
+            "whitenoise.contact_details.keystore" to Decision.Own("clearContactPrivateDetails("),
             "whitenoise.conversation_alerts" to Decision.Own("conversationAlertPreferences.clearAccount("),
             "whitenoise.conversation_channel_owners" to Decision.Own("deleteAccountNotificationChannels("),
             "whitenoise.conversation_notification_routing" to
                 Decision.Registry("conversationNotificationRouting.forgetShortcuts("),
             "whitenoise.conversation_vibration" to
                 Decision.Registry("conversationVibrationPreferences.removeAccounts("),
-            "whitenoise.device_link_offers" to Decision.Own("offers.retainAccounts(accountIds)"),
+            "whitenoise.device_link_offers" to
+                Decision.Registry("DeviceLinkOffers.shared(appContext).removeAccounts("),
             "whitenoise.drafts.keystore" to Decision.Own("draftWriter.removeAccount(wipedRef)"),
+            "whitenoise.hidden_messages.keystore" to Decision.Registry("removeHiddenMessagesForAccounts("),
             "whitenoise.linked_device_notices" to
                 Decision.Own("LinkedDeviceNotices.shared(appContext).forgetAccount(account)"),
-            "whitenoise.member_mute" to Decision.Own("memberMutePreferences.clearAccount("),
+            "whitenoise.member_mute" to Decision.Registry("memberMutePreferences.removeAccounts("),
+            "whitenoise.member_mute.keystore" to Decision.Registry("memberMutePreferences.removeAccounts("),
             "whitenoise.notification_action_retries" to
                 Decision.Registry("NotificationActionRetryStore.create(appContext).removeAccounts("),
             "whitenoise.notification_profile_repeats" to Decision.Own("notificationProfileRepeats.retainAccounts("),
-            "whitenoise.notification_profiles" to Decision.Own("notificationProfiles.retainAccounts("),
+            "whitenoise.notification_profiles" to Decision.Registry("notificationProfiles.removeAccounts("),
+            "whitenoise.notification_profiles.keystore" to Decision.Registry("notificationProfiles.removeAccounts("),
             "whitenoise.notification_replies" to
                 Decision.Registry("NotificationReplyCompletionStore.create(appContext).removeAccounts("),
             "whitenoise.photo_editor_sessions" to Decision.Own("editorSessionStore.removeAccount(wipedRef)"),
@@ -152,7 +158,7 @@ class AccountResidueCoverageTest {
                 Decision.Own("defaultDisappearingMessagesPreferences.removeAccount(wipedRef)"),
             "failure_count_" to Decision.OwnFile("whitenoise.notification_action_retries"),
             "group." to Decision.OwnFile("pinned_conversation_tokens"),
-            "hidden_messages:" to Decision.Own("clearHiddenMessagesForAccount(wipedRef)"),
+            "hidden_messages:" to Decision.Registry("removeHiddenMessagesForAccounts("),
             "lock_started_at_" to Decision.OwnFile("whitenoise.notification_action_retries"),
             "marmot-avatar:" to Decision.Device("in-memory image cache key"),
             "media_auto_download_matrix:" to Decision.MainKey,
@@ -167,7 +173,7 @@ class AccountResidueCoverageTest {
             "recovery_scope_" to Decision.OwnFile("whitenoise.notification_replies"),
             "recovery_sequence_" to Decision.OwnFile("whitenoise.notification_replies"),
             "recovery_timeline_at_" to Decision.OwnFile("whitenoise.notification_replies"),
-            "repair.rotation." to Decision.Own("offers.retainAccounts(accountIds)"),
+            "repair.rotation." to Decision.Registry("DeviceLinkOffers.shared(appContext).removeAccounts("),
             "review-demo:" to Decision.Device("Developer Tools demo run token"),
             "stage." to Decision.OwnFile("whitenoise.device_link_offers"),
             "started_" to Decision.OwnFile("whitenoise.notification_replies"),

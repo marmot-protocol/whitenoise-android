@@ -29,9 +29,12 @@ internal fun foundOtherInstallation(notice: OnboardingSingleDeviceNoticeFfi?): B
  * only: it never starts, answers or cancels a link, and MDK's roster overrides it once the device is linked.
  */
 @Stable
+@Suppress("TooManyFunctions")
 internal class DeviceLinkOffers(
     private val preferences: SharedPreferences,
 ) {
+    private val mutationLock = Any()
+
     // Bumped on every write so composables that read a stage are redrawn.
     private var revision by mutableIntStateOf(0)
 
@@ -84,22 +87,56 @@ internal class DeviceLinkOffers(
     /** Not now: the offer becomes the chat list's reminder. */
     fun postpone(accountIdHex: String) = write(accountIdHex, DeviceLinkOfferStage.Reminder)
 
-    /** Forgets every stage of an account not in [accountIdsHex], so nothing outlives an account removed here. */
+    /** Forgets every stage and repair receipt of an account not in [accountIdsHex], committed synchronously. */
     fun retainAccounts(accountIdsHex: Collection<String>) {
-        val kept = accountIdsHex.mapTo(mutableSetOf()) { it.lowercase(Locale.ROOT) }
-        val stale =
-            preferences.all.keys.filter { entry ->
-                when {
-                    entry.startsWith(STAGE_PREFIX) -> entry.removePrefix(STAGE_PREFIX) !in kept
-                    entry.startsWith(REPAIR_PREFIX) -> entry.removePrefix(REPAIR_PREFIX) !in kept
-                    else -> false
-                }
+        val kept = accountIdsHex.mapTo(mutableSetOf()) { it.trim().lowercase(Locale.ROOT) }
+        removeMatchingAccounts(throwOnCommitFailure = false) { it !in kept }
+    }
+
+    /** Forgets stage and repair state for one departing [accountIdHex] with a synchronous commit. */
+    fun forgetAccount(accountIdHex: String) {
+        val target = accountIdHex.trim().lowercase(Locale.ROOT).takeIf(String::isNotEmpty) ?: return
+        removeMatchingAccounts(throwOnCommitFailure = false) { it == target }
+    }
+
+    /**
+     * Account residue reconciliation hook: durably removes offer stages and repair receipts for every account id
+     * [removeAccountId] accepts, throwing on commit failure so reconciliation retries on the next account list.
+     */
+    fun removeAccounts(removeAccountId: (String) -> Boolean) {
+        removeMatchingAccounts(throwOnCommitFailure = true, removeAccountId = removeAccountId)
+    }
+
+    private fun removeMatchingAccounts(
+        throwOnCommitFailure: Boolean,
+        removeAccountId: (String) -> Boolean,
+    ) {
+        synchronized(mutationLock) {
+            val activeLink = linkingFor
+            if (activeLink != null && removeAccountId(activeLink.trim().lowercase(Locale.ROOT))) {
+                linkingFor = null
+                startRequested = false
             }
-        if (stale.isEmpty()) return
-        val editor = preferences.edit()
-        stale.forEach(editor::remove)
-        editor.apply()
-        revision++
+            val stale =
+                preferences.all.keys.filter { entry ->
+                    when {
+                        entry.startsWith(STAGE_PREFIX) ->
+                            removeAccountId(entry.removePrefix(STAGE_PREFIX).trim().lowercase(Locale.ROOT))
+                        entry.startsWith(REPAIR_PREFIX) ->
+                            removeAccountId(entry.removePrefix(REPAIR_PREFIX).trim().lowercase(Locale.ROOT))
+                        else -> false
+                    }
+                }
+            if (stale.isEmpty()) return
+            val editor = preferences.edit()
+            stale.forEach(editor::remove)
+            val saved = editor.commit()
+            if (!saved) {
+                check(!throwOnCommitFailure) { "device link offer cleanup not saved" }
+                return
+            }
+            revision++
+        }
     }
 
     /** Ends the offer, because the user dismissed the reminder or the device is linked. */
@@ -123,14 +160,18 @@ internal class DeviceLinkOffers(
         internal const val REPAIR_PREFIX = "repair.rotation."
 
         @Volatile
-        private var shared: DeviceLinkOffers? = null
+        private var shared: Pair<Context, DeviceLinkOffers>? = null
 
         /** The one store for the process, so the sign-in flow, the offer and the reminder see the same stage. */
-        fun shared(context: Context): DeviceLinkOffers =
-            shared ?: synchronized(this) {
-                shared ?: DeviceLinkOffers(
-                    context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
-                ).also { shared = it }
+        fun shared(context: Context): DeviceLinkOffers {
+            val app = context.applicationContext
+            shared?.takeIf { it.first === app }?.second?.let { return it }
+            return synchronized(this) {
+                shared?.takeIf { it.first === app }?.second
+                    ?: DeviceLinkOffers(
+                        app.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+                    ).also { shared = app to it }
             }
+        }
     }
 }
