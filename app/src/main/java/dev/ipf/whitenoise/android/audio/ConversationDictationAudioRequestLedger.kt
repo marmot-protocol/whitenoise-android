@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.audio
 internal fun ConversationDictationAudioChunkBuffer.acknowledge(chunkId: Long): Boolean =
     synchronized(this) {
         val chunk = inFlight.remove(chunkId) ?: return@synchronized false
+        clearSealedLiveOwnership(chunkId)
         requests.cancelContext(chunkId)
         bufferedBytes -= chunk.pcm.size
         true
@@ -127,6 +128,7 @@ internal class ConversationDictationAudioRequestLedger(
                 return@synchronized null
             }
             buffer.inFlight.remove(chunk.chunkId)
+            buffer.clearSealedLiveOwnership(chunk.chunkId)
             val normalized = transcript.trim()
             val previous = anchor
             if (!buffer.retainAnchor) {

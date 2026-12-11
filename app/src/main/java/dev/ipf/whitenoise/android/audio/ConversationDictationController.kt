@@ -64,7 +64,7 @@ internal class ConversationDictationController internal constructor(
         value: TextFieldValue,
     ) -> Long?,
     internal val targetAvailable: (accountRef: String, groupIdHex: String) -> Boolean = { _, _ -> true },
-    private val targetReplyAvailable: (
+    internal val targetReplyAvailable: (
         accountRef: String,
         groupIdHex: String,
         replyToMessageIdHex: String?,
@@ -247,19 +247,9 @@ internal class ConversationDictationController internal constructor(
     internal var originReplyInvalidatedSessionId: Long? = null
     internal var originTranslationInvalidatedSessionId: Long? = null
     internal var composerTranslationBinding: ConversationDictationTranslationBinding? = null
-        @Suppress("ComplexCondition")
         set(value) {
             field = value
-            val target = state.target
-            if (
-                value != null &&
-                inActiveRecognitionState &&
-                target?.outgoingTranslation != null &&
-                value.matches(target) &&
-                value.resolve()?.choice != target.outgoingTranslation
-            ) {
-                originTranslationInvalidatedSessionId = state.sessionId
-            }
+            syncTranslationBinding(value)
         }
     internal var microphoneSettingsRecovery: DictationMicrophoneRecovery? = null
     internal var microphoneHostReady: () -> Boolean = { true }
@@ -668,67 +658,6 @@ internal class ConversationDictationController internal constructor(
         }
         startTarget(sessionId, target)
         return true
-    }
-
-    /** Latches a mounted reply/edit mismatch before the composer unmounts so detached Send still fails closed. */
-    @Suppress("ComplexCondition")
-    internal fun noteMountedOriginDetaching(
-        accountRef: String?,
-        groupIdHex: String,
-        replyToMessageIdHex: String?,
-        editingMessageId: String?,
-    ) {
-        val target = state.target ?: return
-        val sessionId = state.sessionId ?: return
-        if (
-            accountRef == null ||
-            !inActiveRecognitionState ||
-            completion.dispatch.inProgress ||
-            !target.matchesConversation(accountRef, groupIdHex)
-        ) {
-            return
-        }
-        val mismatched =
-            editingMessageId != null ||
-                !target.replyToMessageIdHex.equals(replyToMessageIdHex, ignoreCase = true)
-        if (mismatched) originReplyInvalidatedSessionId = sessionId
-    }
-
-    /** Latches an explicit user translation toggle-off or target switch so a later detach cannot send stale output. */
-    internal fun noteOriginTranslationChoiceInvalidated(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        val target = state.target ?: return
-        val sessionId = state.sessionId ?: return
-        if (
-            inActiveRecognitionState &&
-            target.outgoingTranslation != null &&
-            target.matchesConversation(accountRef, groupIdHex)
-        ) {
-            originTranslationInvalidatedSessionId = sessionId
-        }
-    }
-
-    /**
-     * Reply identity is part of the immutable origin, not mutable composer decoration. A mounted controller must
-     * still match both null and non-null reply origins. With no mounted controller, capture/drain and direct
-     * detached Send keep the immutable reply origin when [allowDetachedReply] is true, while composer-bound
-     * operations require a mounted reply context.
-     */
-    internal fun targetAvailable(
-        target: ConversationDictationTarget,
-        allowDetachedReply: Boolean = false,
-    ): Boolean {
-        if (state.sessionId != null && originReplyInvalidatedSessionId == state.sessionId) return false
-        if (!targetAvailable(target.accountRef, target.groupIdHex)) return false
-        return when (
-            targetReplyAvailable(target.accountRef, target.groupIdHex, target.replyToMessageIdHex)
-        ) {
-            true -> true
-            false -> false
-            null -> allowDetachedReply || target.replyToMessageIdHex == null
-        }
     }
 
     /** The choice applies on the next gesture, never as a side effect of selecting a row. */

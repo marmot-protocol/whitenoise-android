@@ -2228,17 +2228,10 @@ class WhiteNoiseAppState private constructor(
 
     internal fun boundChats(owner: String?): ChatsController? = attachedChatList.forAccount(owner)
 
-    fun attachConversationController(controller: ConversationController) {
-        conversationControllers.attach(controller)
-    }
+    fun attachConversationController(controller: ConversationController) = conversationControllers.attach(controller)
 
     fun detachConversationController(controller: ConversationController) {
-        initializedConversationDictation()?.noteMountedOriginDetaching(
-            accountRef = controller.boundAccountRef,
-            groupIdHex = controller.group.groupIdHex,
-            replyToMessageIdHex = controller.replyingTo?.messageIdHex,
-            editingMessageId = controller.editingMessageId,
-        )
+        dictation.noteConversationControllerDetaching(controller)
         conversationControllers.detach(controller)
     }
 

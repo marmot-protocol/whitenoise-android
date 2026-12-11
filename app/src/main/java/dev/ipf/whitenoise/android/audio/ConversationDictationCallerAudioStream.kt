@@ -240,18 +240,25 @@ internal class ConversationDictationCallerAudioStream(
         return handle
     }
 
-    private fun promoteSealedLive(sealed: ConversationDictationAudioRequest): Boolean =
-        synchronized(claimLock) {
-            if (settled.get()) {
-                false
-            } else {
-                request.set(sealed)
-                chunk.set(sealed.chunk)
-                liveChunkId = NO_CHUNK_ID
-                liveFeedToken = NO_CHUNK_ID
-                true
+    private fun promoteSealedLive(
+        sealed: ConversationDictationAudioRequest,
+        feedToken: Long,
+    ): Boolean {
+        val promoted =
+            synchronized(claimLock) {
+                if (settled.get()) {
+                    false
+                } else {
+                    request.set(sealed)
+                    chunk.set(sealed.chunk)
+                    liveChunkId = NO_CHUNK_ID
+                    liveFeedToken = NO_CHUNK_ID
+                    true
+                }
             }
-        }
+        if (promoted) buffer.adoptSealedLiveFeed(sealed.chunk.chunkId, feedToken)
+        return promoted
+    }
 
     /** Claims one chunk or live segment, feeds its PCM, and requeues ownership on interruption or disconnect. */
     @Suppress("ReturnCount")
@@ -324,7 +331,7 @@ internal class ConversationDictationCallerAudioStream(
                     offset = slice.nextOffset
                 }
                 is ConversationDictationLiveFeedSlice.Sealed -> {
-                    if (!promoteSealedLive(slice.request)) return
+                    if (!promoteSealedLive(slice.request, handle.feedToken)) return
                     if (slice.remainingPcm.isNotEmpty()) {
                         val written = writeBytesToPipe(sink, slice.remainingPcm, handle.chunkId, totalWritten) ?: return
                         totalWritten += written

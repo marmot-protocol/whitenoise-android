@@ -83,6 +83,7 @@ internal class ConversationDictationAudioChunkBuffer(
     private var liveFeedActive = false
     private var nextLiveFeedToken = 0L
     private var activeLiveFeedToken: Long? = null
+    private var sealedLiveChunkId: Long? = null
     private var sealedLiveFeedToken: Long? = null
     private var pendingLiveChunkId: Long? = null
     private var sealedLiveRequest: ConversationDictationAudioRequest? = null
@@ -182,7 +183,7 @@ internal class ConversationDictationAudioChunkBuffer(
             }
         if (sealed != null) {
             sealedLiveRequest = null
-            sealedLiveFeedToken = null
+            // Retain sealedLiveChunkId and sealedLiveFeedToken until the stream adopts ownership or settles.
             val remaining =
                 if (fromOffset < sealed.chunk.pcm.size) {
                     sealed.chunk.pcm.copyOfRange(fromOffset, sealed.chunk.pcm.size)
@@ -204,6 +205,29 @@ internal class ConversationDictationAudioChunkBuffer(
         return null
     }
 
+    /** Transfers sealed live-feed ownership to the stream after it adopts the chunk under its claim lock. */
+    @Synchronized
+    fun adoptSealedLiveFeed(
+        chunkId: Long,
+        feedToken: Long,
+    ) {
+        if (sealedLiveChunkId == chunkId && sealedLiveFeedToken == feedToken) {
+            sealedLiveChunkId = null
+            sealedLiveFeedToken = null
+            sealedLiveRequest = null
+        }
+    }
+
+    /** Clears live-feed ownership tracking once [chunkId] settles via retry or acknowledgement. */
+    @Synchronized
+    internal fun clearSealedLiveOwnership(chunkId: Long) {
+        if (sealedLiveChunkId == chunkId) {
+            sealedLiveChunkId = null
+            sealedLiveFeedToken = null
+            sealedLiveRequest = null
+        }
+    }
+
     /** Releases only the matching live-feed claim, preserving unsealed PCM or requeuing its sealed chunk. */
     @Synchronized
     fun releaseLiveFeed(
@@ -218,9 +242,8 @@ internal class ConversationDictationAudioChunkBuffer(
                     activeLiveFeedToken = null
                     true
                 }
-                sealedLiveFeedToken == feedToken && inFlight.containsKey(chunkId) -> {
-                    sealedLiveRequest = null
-                    sealedLiveFeedToken = null
+                sealedLiveChunkId == chunkId && sealedLiveFeedToken == feedToken && inFlight.containsKey(chunkId) -> {
+                    clearSealedLiveOwnership(chunkId)
                     if (requeue) retry(chunkId) else acknowledge(chunkId)
                 }
                 else -> false
@@ -297,10 +320,7 @@ internal class ConversationDictationAudioChunkBuffer(
     @Synchronized
     fun retry(chunkId: Long): Boolean {
         val chunk = inFlight.remove(chunkId) ?: return false
-        if (sealedLiveRequest?.chunk?.chunkId == chunkId) {
-            sealedLiveRequest = null
-            sealedLiveFeedToken = null
-        }
+        clearSealedLiveOwnership(chunkId)
         requests.cancelContext(chunkId, preserveReplay = true)
         queued.addFirst(chunk)
         notifyBuffer()
@@ -317,6 +337,7 @@ internal class ConversationDictationAudioChunkBuffer(
     @Synchronized
     fun retryWithFollowingAudio(chunkId: Long): Boolean {
         val original = inFlight.remove(chunkId) ?: return false
+        clearSealedLiveOwnership(chunkId)
         requests.cancelContext(chunkId)
         if (currentSize > 0 && !finished) sealCurrent()
         var merged = original
@@ -366,6 +387,7 @@ internal class ConversationDictationAudioChunkBuffer(
         discarded = true
         liveFeedActive = false
         activeLiveFeedToken = null
+        sealedLiveChunkId = null
         sealedLiveFeedToken = null
         pendingLiveChunkId = null
         sealedLiveRequest = null
@@ -421,6 +443,7 @@ internal class ConversationDictationAudioChunkBuffer(
             )
         if (liveFeedActive) {
             liveFeedActive = false
+            sealedLiveChunkId = chunk.chunkId
             sealedLiveFeedToken = activeLiveFeedToken
             activeLiveFeedToken = null
             inFlight[chunk.chunkId] = chunk

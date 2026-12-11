@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
+import dev.ipf.whitenoise.android.audio.noteMountedOriginDetaching
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
 import dev.ipf.whitenoise.android.translation.OfflineTranslatorClient
@@ -90,6 +91,16 @@ internal class AppConversationDictation(
 
     /** Lifecycle checks and the chat list observe dictation without creating a controller in an idle process. */
     internal fun initializedController(): ConversationDictationController? = initialized
+
+    /** Notifies an active dictation before a conversation screen detaches so reply/edit mismatches stay latched. */
+    internal fun noteConversationControllerDetaching(controller: ConversationController) {
+        initialized?.noteMountedOriginDetaching(
+            accountRef = controller.boundAccountRef,
+            groupIdHex = controller.group.groupIdHex,
+            replyToMessageIdHex = controller.replyingTo?.messageIdHex,
+            editingMessageId = controller.editingMessageId,
+        )
+    }
 
     private val owner =
         lazy {

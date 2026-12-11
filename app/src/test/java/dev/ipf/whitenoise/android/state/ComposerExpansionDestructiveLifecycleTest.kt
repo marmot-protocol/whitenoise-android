@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.hardware.biometrics.BiometricManager
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotKitException
@@ -19,6 +20,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
 
 /** Verifies detached dictation sends and retained composer geometry across their dispatch and commit boundaries. */
 @RunWith(RobolectricTestRunner::class)
@@ -391,11 +394,35 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
         val translation = appState.dictation.detachedDictationTranslation(target, choice)
         assertTrue(translation != null && translation.currentEpoch() != null)
 
+        // Locking the app fails closed immediately until unlocked again.
+        Shadow
+            .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
+            .setCanAuthenticate(true)
+        appState.appLock.updateRequired(true)
+        assertTrue(appState.appLock.screenVisible)
+        assertNull(translation?.currentEpoch())
+        assertNull(appState.dictation.detachedDictationTranslation(target, choice))
+        appState.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
+        assertFalse(appState.appLock.screenVisible)
+        assertTrue(translation?.currentEpoch() != null)
+
         // Runtime generation change invalidates the epoch immediately.
         appState.runtimeGeneration += 1
         assertNull(translation?.currentEpoch())
 
-        // Signed-out or unknown account fails closed.
+        // Signed-out account fails closed even when present in accounts.
+        val signedOutState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(LifecycleDraftPersistence),
+                accountIdHexResolver = { ACCOUNT_ID },
+                accounts = listOf(account().copy(signedOut = true)),
+                activeAccountRef = ACCOUNT_REF,
+                messageDraftRepository = draftRepository(failDraftDelete = false),
+            )
+        assertNull(signedOutState.dictation.detachedDictationTranslation(target, choice))
+
+        // Unknown account fails closed.
         assertNull(appState.dictation.detachedDictationTranslation(target.copy(accountRef = "other-account"), choice))
     }
 

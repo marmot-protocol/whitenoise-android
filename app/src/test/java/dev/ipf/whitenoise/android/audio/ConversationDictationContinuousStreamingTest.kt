@@ -294,7 +294,47 @@ class ConversationDictationContinuousStreamingTest {
         val sealed = ownedSlice as ConversationDictationLiveFeedSlice.Sealed
         assertEquals(replacement.chunkId, sealed.request.chunk.chunkId)
         assertArrayEquals(pcm, sealed.remainingPcm)
+        buffer.adoptSealedLiveFeed(sealed.request.chunk.chunkId, replacement.feedToken)
         buffer.discard()
+    }
+
+    /** Settlement after readLiveSlice returns Sealed but before stream adoption must requeue or acknowledge cleanly. */
+    @Test
+    fun sealedLiveFeedSettlementBeforeStreamAdoptionPreservesBothDispositions() {
+        for (requeue in listOf(true, false)) {
+            val buffer =
+                ConversationDictationAudioChunkBuffer(
+                    sessionId = 5L,
+                    chunkBytes = 16,
+                    requestBytes = 16,
+                    maxBufferedBytes = 32,
+                    minimumTailBytes = 0,
+                    retainAnchor = false,
+                )
+            val pcm = ByteArray(8) { 9 }
+            assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true))
+            val handle = checkNotNull(buffer.claimLiveFeed())
+            buffer.finish()
+
+            val slice = buffer.readLiveSlice(handle.chunkId, handle.feedToken, 0, 10L) { true }
+            val sealed = slice as ConversationDictationLiveFeedSlice.Sealed
+            assertEquals(handle.chunkId, sealed.request.chunk.chunkId)
+
+            // Stream settles BEFORE adoptSealedLiveFeed runs (simulating cancellation during ownership handoff).
+            assertTrue(buffer.releaseLiveFeed(handle.chunkId, handle.feedToken, requeue = requeue))
+            if (requeue) {
+                val polled = checkNotNull(buffer.poll())
+                assertEquals(handle.chunkId, polled.chunkId)
+                assertArrayEquals(pcm, polled.pcm)
+                assertEquals(pcm.size, buffer.bufferedBytes)
+            } else {
+                assertFalse(buffer.hasPending)
+                assertEquals(0, buffer.bufferedBytes)
+            }
+            // A duplicate release after settlement is rejected cleanly.
+            assertFalse(buffer.releaseLiveFeed(handle.chunkId, handle.feedToken, requeue = requeue))
+            buffer.discard()
+        }
     }
 
     @Test

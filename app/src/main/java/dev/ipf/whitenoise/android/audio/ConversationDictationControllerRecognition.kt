@@ -198,8 +198,7 @@ internal fun ConversationDictationController.startRecognition(
                     commitSegment(recognized)
                 }
                 finishTiming.result(elapsedRealtime(), request?.chunk?.lastSampleExclusive)
-                val targetStillAvailable =
-                    runCatching { targetAvailable(target, allowDetachedReply = true) }.getOrDefault(false)
+                val targetStillAvailable = targetAvailableForDrain(target)
                 if (!targetStillAvailable) {
                     fail(
                         sessionId,
