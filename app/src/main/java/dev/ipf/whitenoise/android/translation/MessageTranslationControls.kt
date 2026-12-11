@@ -24,7 +24,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -151,9 +150,9 @@ internal fun MessageSideDisc(
     val colors = MaterialTheme.colorScheme
     val contentColor = if (on) colors.onPrimary else colors.onSurfaceVariant
     val interactions = remember { MutableInteractionSource() }
-    val pressAlpha by rememberMessageSideDiscPressAlpha(interactions)
-    val focused by interactions.collectIsFocusedAsState()
-    val hovered by interactions.collectIsHoveredAsState()
+    val pressAlpha = rememberMessageSideDiscPressAlpha(interactions)
+    val focused = interactions.collectIsFocusedAsState()
+    val hovered = interactions.collectIsHoveredAsState()
     Box(
         modifier =
             modifier
@@ -188,11 +187,11 @@ internal fun MessageSideDisc(
                     .drawBehind {
                         val stateAlpha =
                             when {
-                                focused -> InteractionStateOpacity.PRESSED_OR_FOCUSED
-                                hovered -> InteractionStateOpacity.HOVERED
+                                focused.value -> InteractionStateOpacity.PRESSED_OR_FOCUSED
+                                hovered.value -> InteractionStateOpacity.HOVERED
                                 else -> 0f
                             }
-                        val alpha = maxOf(pressAlpha, stateAlpha)
+                        val alpha = maxOf(pressAlpha.value, stateAlpha)
                         if (alpha > 0f) drawCircle(contentColor.copy(alpha = alpha))
                     },
                 contentAlignment = Alignment.Center,
