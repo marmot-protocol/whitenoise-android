@@ -43,6 +43,30 @@
         "test_ids": [
           "SET-053"
         ]
+      },
+      {
+        "surface": "DataUsageLowDataModeGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "fun DataUsageLowDataModeGroup(",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "DataUsageQueueRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "fun DataUsageQueueRow(",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "DataUsageQualityRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "fun DataUsageQualityRow(",
+        "test_ids": [
+          "SET-010"
+        ]
       }
     ],
     "settings_controls": [
@@ -519,6 +543,46 @@
         "anchor": "R.string.explanation_organize_hub_history_backups",
         "test_ids": [
           "SET-074"
+        ]
+      },
+      {
+        "surface": "R.string.low_data_mode_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.low_data_mode_title",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "R.string.low_data_mode_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.low_data_mode_subtitle",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "R.string.low_data_mode_downloads_paused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.low_data_mode_downloads_paused",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "R.string.low_data_mode_quality_capped",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.low_data_mode_quality_capped",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_data_low_data_mode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.explanation_privacy_data_low_data_mode",
+        "test_ids": [
+          "SET-010"
         ]
       }
     ]

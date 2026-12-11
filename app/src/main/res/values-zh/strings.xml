@@ -2887,4 +2887,10 @@
     <string name="first_run_contact_field">联系方式链接或密钥</string>
     <string name="first_run_contact_invalid">这不是 White Noise 联系方式。请检查你复制的内容后重试。</string>
     <string name="first_run_search_by_name">按名字搜索</string>
+    <string name="low_data_mode_title">省流量模式</string>
+    <string name="low_data_mode_subtitle">暂停自动下载、发送更小体积的媒体并跳过后台预加载</string>
+    <string name="low_data_mode_downloads_paused">省流量模式开启时已暂停</string>
+    <string name="low_data_mode_quality_capped">省流量模式开启时限制为低画质</string>
+    <string name="explanation_privacy_data_low_data_mode">通过暂停自动下载媒体、将发送的照片、语音和拍摄视频质量限制为低、关闭后台头像预加载并延后自动应用更新检查来减少流量消耗。关闭后会恢复你保存的下载与画质设置。</string>
 </resources>
+

@@ -1089,7 +1089,7 @@ class WhiteNoiseAppState private constructor(
 
     val mediaAutoDownloadMatrix: MediaAutoDownloadMatrix get() = settings.mediaAutoDownloadMatrix
 
-    val mediaQuality: MediaQuality get() = settings.mediaQuality
+    val mediaQuality: MediaQuality get() = settings.effectiveMediaQuality
     val enterKeyBehavior: EnterKeyBehavior get() = settings.enterKeyBehavior
 
     /** App-wide preference owner, retained across account changes and reset by erased app preferences. */
@@ -2554,7 +2554,7 @@ class WhiteNoiseAppState private constructor(
 
     fun automaticAttachmentDownloadsPaused(): Boolean {
         attachmentDownloadPolicyRevision
-        return activeAccountRef?.let(attachmentDownloadIntents::isAutomaticPaused) == true
+        return settings.lowDataMode || activeAccountRef?.let(attachmentDownloadIntents::isAutomaticPaused) == true
     }
 
     fun stopAutomaticAttachmentDownloads() {

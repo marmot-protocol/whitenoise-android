@@ -3151,4 +3151,10 @@
     <string name="first_run_contact_field">Contact link or key</string>
     <string name="first_run_contact_invalid">That isn’t a White Noise contact. Check what you copied and try again.</string>
     <string name="first_run_search_by_name">Search by name</string>
+    <string name="low_data_mode_title">Low-data mode</string>
+    <string name="low_data_mode_subtitle">Pause auto-downloads, send smaller media, and skip background pre-loading</string>
+    <string name="low_data_mode_downloads_paused">Paused while Low-data mode is on</string>
+    <string name="low_data_mode_quality_capped">Capped to Low while Low-data mode is on</string>
+    <string name="explanation_privacy_data_low_data_mode">Reduces data usage by pausing automatic media downloads, capping sent photo, voice, and camera video quality to Low, disabling background avatar pre-loading, and deferring automatic app update checks. Your saved download and quality settings return when turned off.</string>
 </resources>
+

@@ -131,6 +131,14 @@ internal class AppHostSettings(
     )
         private set
 
+    /** Whether Low-data mode is active; overlays bandwidth caps without erasing saved settings. */
+    var lowDataMode by mutableStateOf(preferences.getBoolean(LOW_DATA_MODE_KEY, false))
+        private set
+
+    /** Effective outgoing media quality, capped to [MediaQuality.Low] while [lowDataMode] is on. */
+    val effectiveMediaQuality: MediaQuality
+        get() = if (lowDataMode) MediaQuality.Low else mediaQuality
+
     var enterKeyBehavior by mutableStateOf(
         EnterKeyBehavior.fromPreference(preferences.getString(ENTER_KEY_BEHAVIOR_KEY, null)),
     )
@@ -290,6 +298,12 @@ internal class AppHostSettings(
         host.persistHostSetting { putString(MEDIA_QUALITY_KEY, quality.preferenceValue) }
     }
 
+    /** Persists the host-wide Low-data mode toggle without altering saved media or download rules. */
+    fun updateLowDataMode(enabled: Boolean) {
+        lowDataMode = enabled
+        host.persistHostSetting { putBoolean(LOW_DATA_MODE_KEY, enabled) }
+    }
+
     /**
      * Refreshes [mediaAutoDownloadMatrix] for the current active account.
      * Called whenever [activeAccountRef] changes so per-account toggles follow
@@ -382,6 +396,7 @@ internal class AppHostSettings(
         // 3-state key, which this migrates from on first per-account load.
         const val MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX = "media_auto_download_matrix:"
         private const val MEDIA_QUALITY_KEY = "media_quality"
+        private const val LOW_DATA_MODE_KEY = BandwidthSaverPolicy.LOW_DATA_MODE_KEY
         private const val ENTER_KEY_BEHAVIOR_KEY = "enter_key_behavior"
     }
 }

@@ -14,9 +14,17 @@ internal object AvatarPreWarmPolicy {
         appContext = context.applicationContext
     }
 
-    /** Defers speculative avatar pre-warming under Battery Saver or metered Data Saver; visible loads still run. */
+    /**
+     * Defers speculative avatar pre-warming under Battery Saver, metered Data Saver, or host
+     * Low-data mode; visible loads still run.
+     */
     fun allowed(): Boolean {
         val context = appContext ?: return true
+        if (dev.ipf.whitenoise.android.state.BandwidthSaverPolicy
+                .isLowDataModeEnabled(context)
+        ) {
+            return false
+        }
         val powerSave = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val restricted =

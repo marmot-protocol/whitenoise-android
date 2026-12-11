@@ -48,6 +48,11 @@ internal fun buildCameraVideoRecorder(quality: MediaQuality): Recorder {
  */
 internal fun resolveCameraMediaQuality(context: Context): MediaQuality {
     val appContext = context.applicationContext
+    if (dev.ipf.whitenoise.android.state.BandwidthSaverPolicy
+            .isLowDataModeEnabled(appContext)
+    ) {
+        return MediaQuality.Low
+    }
     val initialized = (appContext as? WhiteNoiseApplication)?.initializedAppState()?.mediaQuality
     if (initialized != null) return initialized
     val persisted =

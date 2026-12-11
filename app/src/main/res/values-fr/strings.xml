@@ -2950,4 +2950,10 @@
     <string name="first_run_contact_field">Lien ou clé du contact</string>
     <string name="first_run_contact_invalid">Ce n’est pas un contact White Noise. Vérifiez ce que vous avez copié et réessayez.</string>
     <string name="first_run_search_by_name">Rechercher par nom</string>
+    <string name="low_data_mode_title">Mode faible consommation de données</string>
+    <string name="low_data_mode_subtitle">Mettre en pause les téléchargements auto, envoyer des médias plus légers et ignorer le préchargement</string>
+    <string name="low_data_mode_downloads_paused">En pause tant que le mode faible consommation est activé</string>
+    <string name="low_data_mode_quality_capped">Limité à Faible tant que le mode faible consommation est activé</string>
+    <string name="explanation_privacy_data_low_data_mode">Réduit la consommation de données en mettant en pause les téléchargements automatiques, en limitant la qualité des photos, messages vocaux et vidéos envoyés à Faible, en désactivant le préchargement des avatars en arrière-plan et en reportant les vérifications automatiques de mise à jour. Vos réglages enregistrés reviennent dès la désactivation.</string>
 </resources>
+
