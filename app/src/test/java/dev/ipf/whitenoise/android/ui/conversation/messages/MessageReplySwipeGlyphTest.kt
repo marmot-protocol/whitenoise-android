@@ -96,6 +96,42 @@ class MessageReplySwipeGlyphTest {
         composeRule.onNodeWithTag(SWIPE_TEST_HOST_TAG).performTouchInput { cancel() }
     }
 
+    /** Re-grabbing a bubble mid-return-spring seeds visual displacement from the live spring offset without jumping. */
+    @Test
+    fun regrabDuringReturnSpringPreservesLiveDisplacementWithoutJumping() {
+        renderBubble()
+        val bubbleText = composeRule.onNode(hasText(SWIPE_TEST_MESSAGE_BODY, substring = true), useUnmergedTree = true)
+        val restingLeft = bubbleText.fetchSemanticsNode().boundsInRoot.left
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag(SWIPE_TEST_HOST_TAG).performTouchInput {
+                down(centerLeft)
+                moveBy(Offset(56f, 0f))
+                up()
+            }
+            repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+            val midSpringDisplacement = bubbleText.fetchSemanticsNode().boundsInRoot.left - restingLeft
+            assertTrue(
+                "bubble should still be mid-return-spring before re-grab: $midSpringDisplacement",
+                midSpringDisplacement in 24f..55f,
+            )
+            composeRule.onNodeWithTag(SWIPE_TEST_HOST_TAG).performTouchInput {
+                down(centerLeft)
+                moveBy(Offset(20f, 0f))
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+            val afterRegrabDisplacement = bubbleText.fetchSemanticsNode().boundsInRoot.left - restingLeft
+            assertTrue(
+                "re-grab must preserve live displacement ($midSpringDisplacement) instead of snapping to " +
+                    "$afterRegrabDisplacement",
+                afterRegrabDisplacement >= midSpringDisplacement - CENTRE_TOLERANCE_PX,
+            )
+            composeRule.onNodeWithTag(SWIPE_TEST_HOST_TAG).performTouchInput { cancel() }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
     private fun glyphTag(): String = messageReplySwipeGlyphTestTag(SWIPE_TEST_MESSAGE_ID)
 
     private fun dragAndHold(distance: Float) {

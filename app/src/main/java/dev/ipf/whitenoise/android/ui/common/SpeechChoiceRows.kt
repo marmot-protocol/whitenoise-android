@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,12 +24,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
@@ -140,13 +144,22 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
     var retainedEditor by remember { mutableStateOf(editor) }
     if (editor != null) retainedEditor = editor
     val motion = rememberSystemAnimationsEnabled()
+    val showingEditorTarget = editor != null
+    val currentShowingEditor by rememberUpdatedState(showingEditorTarget)
+    val currentPopup by rememberUpdatedState(this)
+    val pageOrder = remember { IntArray(1) }
     AnimatedContent(
-        targetState = editor != null,
-        transitionSpec = { speechChoicePageTransition(motion, forward = targetState) },
+        targetState = showingEditorTarget,
+        transitionSpec = {
+            speechChoicePageTransition(motion, forward = targetState, targetZIndex = (++pageOrder[0]).toFloat())
+        },
         label = "speech-choice-body",
     ) { showingEditor ->
+        val isCurrentPage = showingEditor == showingEditorTarget
         if (showingEditor) {
-            (editor ?: retainedEditor)?.content?.invoke(this@SpeechChoiceDialogBody)
+            Box(Modifier.outgoingPageGuard(isCurrentPage)) {
+                (editor ?: retainedEditor)?.content?.invoke(this@SpeechChoiceDialogBody)
+            }
         } else {
             val selectedIndex = choices.indexOfFirst { it.selected }
             RevealSelectedRowOnce(rows, choices.size, selectedIndex, choicesScroll, budget, peek)
@@ -155,25 +168,23 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
                     .fillMaxWidth()
                     .heightIn(max = listHeight)
                     .fadingVerticalScroll(choicesScroll)
+                    .outgoingPageGuard(isCurrentPage)
                     .selectableGroup()
                     .testTag("speech.choice.list"),
             ) {
                 choices.forEachIndexed { index, choice ->
-                    // The box's parent is the list content, so its position is the row's place in the list.
-                    Box(
-                        Modifier.onPlaced { placed ->
-                            val top = placed.positionInParent().y.roundToInt()
-                            val bounds = top until top + placed.size.height
-                            if (rows.bounds[index] != bounds) rows.bounds[index] = bounds
-                        },
-                    ) {
+                    Box(Modifier.recordSpeechChoiceBounds(rows, index)) {
                         WhiteNoiseDialogChoiceRow(
                             title = choice.title,
                             selected = choice.selected,
-                            onClick = { if (choice.keepOpen) choice.onClick() else close(choice.onClick) },
+                            onClick = {
+                                if (currentPopup.acceptsInput && !currentShowingEditor) {
+                                    if (choice.keepOpen) choice.onClick() else currentPopup.close(choice.onClick)
+                                }
+                            },
                             modifier = Modifier.testTag("speech.choice.$index"),
                             subtitle = choice.subtitle,
-                            enabled = choice.enabled && acceptsInput,
+                            enabled = choice.enabled && acceptsInput && isCurrentPage,
                             accessibilityLabel = choice.accessibilityLabel,
                         )
                     }
@@ -183,13 +194,46 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
     }
 }
 
+/** Prevents an outgoing AnimatedContent page from handling pointers, keys, or accessibility actions. */
+internal fun Modifier.outgoingPageGuard(active: Boolean): Modifier =
+    if (active) {
+        this
+    } else {
+        this
+            .clearAndSetSemantics {}
+            .onPreviewKeyEvent { true }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                    }
+                }
+            }
+    }
+
+// The box's parent is the list content, so its position is the row's place in the list.
+private fun Modifier.recordSpeechChoiceBounds(
+    rows: SpeechChoiceRows,
+    index: Int,
+): Modifier =
+    onPlaced { placed ->
+        val top = placed.positionInParent().y.roundToInt()
+        val bounds = top until top + placed.size.height
+        if (rows.bounds[index] != bounds) rows.bounds[index] = bounds
+    }
+
 private fun AnimatedContentTransitionScope<*>.speechChoicePageTransition(
     motion: Boolean,
     forward: Boolean,
+    targetZIndex: Float,
 ): ContentTransform =
     if (!motion) {
-        (EnterTransition.None togetherWith ExitTransition.None)
-            .using(SizeTransform(clip = true) { _, _ -> snap() })
+        ContentTransform(
+            EnterTransition.None,
+            ExitTransition.None,
+            targetContentZIndex = targetZIndex,
+            sizeTransform = SizeTransform(clip = true) { _, _ -> snap() },
+        )
     } else {
         val sign = if (forward) 1 else -1
         val enter =
@@ -198,5 +242,10 @@ private fun AnimatedContentTransitionScope<*>.speechChoicePageTransition(
         val exit =
             slideOutHorizontally(SurfaceMotion.Close.spec()) { width -> -sign * width / SPEECH_PAGE_SLIDE_DIVISOR } +
                 fadeOut(SurfaceMotion.Close.spec())
-        (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
+        ContentTransform(
+            enter,
+            exit,
+            targetContentZIndex = targetZIndex,
+            sizeTransform = SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() },
+        )
     }

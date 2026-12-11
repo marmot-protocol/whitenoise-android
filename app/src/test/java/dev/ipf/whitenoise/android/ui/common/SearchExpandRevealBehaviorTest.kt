@@ -93,4 +93,60 @@ class SearchExpandRevealBehaviorTest {
         rule.waitForIdle()
         assertFalse("collapse clears once reopened and settled", collapse.closing)
     }
+
+    /** Interrupting an early search reveal with Back carries full rendered opacity instead of dropping sharply. */
+    @Test fun earlyBackDuringExpandPreservesLiveAlphaWithoutDroppingToProgressAlpha() {
+        assertEquals(1f, searchCollapseAlpha(0.12f, startProgress = 0.12f, startAlpha = 1f), 0.001f)
+        assertEquals(0.5f, searchCollapseAlpha(0.06f, startProgress = 0.12f, startAlpha = 1f), 0.001f)
+        assertEquals(0f, searchCollapseAlpha(0f, startProgress = 0.12f, startAlpha = 1f), 0.001f)
+        assertEquals(0.5f, searchCollapseAlpha(0.15f, startProgress = 1f, startAlpha = 1f), 0.001f)
+        assertEquals(0.5f, searchRevealAlpha(0.06f, resumedFrom = 0.06f, resumedFromAlpha = 0.5f), 0.001f)
+        assertEquals(1f, searchRevealAlpha(0.3f, resumedFrom = 0.06f, resumedFromAlpha = 0.5f), 0.001f)
+
+        val open = mutableStateOf(true)
+        lateinit var collapse: SearchCollapse
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            WhiteNoiseTheme {
+                collapse = rememberSearchCollapse(open.value, animationsEnabled = true)
+                Surface(Modifier.fillMaxWidth().searchCollapseHost(collapse)) {
+                    CompositionLocalProvider(LocalSearchCollapse provides collapse) {
+                        Box(Modifier.padding(16.dp)) {
+                            if (open.value) {
+                                OutlinedTextField(
+                                    value = "",
+                                    onValueChange = {},
+                                    modifier = Modifier.fillMaxWidth().searchExpandReveal(animationsEnabled = true),
+                                )
+                            } else {
+                                Spacer(Modifier.fillMaxWidth().height(56.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(24)
+        rule.onRoot().captureToImage()
+        val earlyProgress = collapse.revealProgress
+        assertTrue("reveal should still be early (< 0.3): $earlyProgress", earlyProgress in 0.02f..0.29f)
+        assertEquals("open reveal renders at full opacity", 1f, collapse.revealAlpha, 0.001f)
+
+        rule.runOnUiThread {
+            open.value = false
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue("collapse is armed on early Back", collapse.closing)
+        assertEquals(
+            "early Back must carry the live full opacity instead of jumping to progress / fade",
+            1f,
+            collapse.currentCloseAlpha(),
+            0.05f,
+        )
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertFalse(collapse.closing)
+    }
 }

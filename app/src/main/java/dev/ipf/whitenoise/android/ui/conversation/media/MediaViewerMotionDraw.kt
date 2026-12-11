@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -18,20 +19,24 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.toSize
+import kotlin.math.abs
 
 private const val MEDIA_CONTENT_BLEND_START = 0.85f
 private const val MEDIA_CONTENT_BLEND_INTERVAL = 0.15f
+private const val MEDIA_ASPECT_MISMATCH_TOLERANCE = 0.02f
 
 /** Keeps the still-image handoff within the same parent draw pass as the pager. */
 internal class MediaViewerMotionDraw(
     private val hasVideoSurface: Boolean,
 ) {
     private val outline = Path()
-    private val blendPaint = if (hasVideoSurface) Paint() else null
+    private val bodyOutline = Path()
+    private val blendPaint = Paint()
     private var root: LayoutCoordinates? = null
     private var body: LayoutCoordinates? = null
     private var lastFrame: MediaMotionDrawGeometry? = null
     private var traveling = false
+    private var stillBodyBlend: StillBodyBlend? = null
 
     fun body(
         modifier: Modifier,
@@ -42,7 +47,13 @@ internal class MediaViewerMotionDraw(
             // The platform video surface needs a graphics-layer alpha.
             measured.graphicsLayer { alpha = videoAlpha() }
         } else {
-            measured.drawWithContent { if (!traveling) drawContent() }
+            measured.drawWithContent {
+                val blend = stillBodyBlend
+                when {
+                    !traveling -> drawContent()
+                    blend != null -> drawStillBodyBlend(blend, bodyOutline) { drawContent() }
+                }
+            }
         }
     }
 
@@ -57,10 +68,16 @@ internal class MediaViewerMotionDraw(
             .onGloballyPositioned { root = it }
             .drawWithContent {
                 val frame = geometry(progress(), knownAspect, thumbnail, retainLastOnClose())
-                // Independently fading the still-image crops can show both or neither.
+                val blendStill = !hasVideoSurface && frame != null && shouldBlendStillImage(frame)
+                // Independently fading matching still-image crops can show both or neither; only cropped
+                // aspect mismatches reveal the fitted viewer body behind the fading thumbnail near landing.
                 traveling = !hasVideoSurface && frame != null
+                stillBodyBlend = if (blendStill) frame.toStillBodyBlend(size) else null
                 drawContent()
-                if (frame != null) drawMediaMotionThumbnail(frame, outline, blendPaint)
+                if (frame != null) {
+                    val activeBlend = if (hasVideoSurface || blendStill) blendPaint else null
+                    drawMediaMotionThumbnail(frame, outline, activeBlend)
+                }
             }
 
     /** Reads actual viewer coordinates only while its traveling copy can still paint. */
@@ -125,7 +142,7 @@ private fun DrawScope.drawMediaMotionThumbnail(
         ),
     )
     clipPath(outline) {
-        val alpha = (remaining / MEDIA_CONTENT_BLEND_INTERVAL).coerceIn(0f, 1f)
+        val alpha = mediaViewerThumbnailBlendAlpha(frame.progress)
         val blend = blendPaint?.takeIf { alpha < 1f }
         if (blend != null) drawContext.canvas.saveLayer(bounds, blend.apply { this.alpha = alpha })
         try {
@@ -141,6 +158,73 @@ private fun DrawScope.drawMediaMotionThumbnail(
         }
     }
 }
+
+private fun shouldBlendStillImage(frame: MediaMotionDrawGeometry): Boolean =
+    frame.progress >= MEDIA_CONTENT_BLEND_START &&
+        mediaViewerAspectRatioDiffers(frame.thumbnail.thumbnail.layer.size.toSize(), frame.aspectRatio)
+
+private fun MediaMotionDrawGeometry.toStillBodyBlend(canvasSize: Size): StillBodyBlend {
+    val source = thumbnail.bounds.translate(-origin)
+    val bounds = mediaViewerMotionBounds(source, canvasSize, progress, aspectRatio, viewport)
+    val destination = mediaViewerMotionBounds(source, canvasSize, 1f, aspectRatio, viewport)
+    return StillBodyBlend(
+        bounds = bounds.translate(-viewport.topLeft),
+        destination = destination.translate(-viewport.topLeft),
+        corners = thumbnail.corners,
+        remaining = (1f - progress).coerceIn(0f, 1f),
+    )
+}
+
+/** Projects the fitted viewer body into the live rounded travel rect so cropped tiles crossfade without snapping. */
+private fun DrawScope.drawStillBodyBlend(
+    blend: StillBodyBlend,
+    outline: Path,
+    drawBody: () -> Unit,
+) {
+    if (blend.destination.width <= 0f || blend.destination.height <= 0f) return
+    val factor = maxOf(blend.bounds.width / blend.destination.width, blend.bounds.height / blend.destination.height)
+    outline.reset()
+    outline.addRoundRect(
+        RoundRect(
+            blend.bounds,
+            CornerRadius(blend.corners.topLeft * blend.remaining),
+            CornerRadius(blend.corners.topRight * blend.remaining),
+            CornerRadius(blend.corners.bottomRight * blend.remaining),
+            CornerRadius(blend.corners.bottomLeft * blend.remaining),
+        ),
+    )
+    clipPath(outline) {
+        translate(
+            left = blend.bounds.center.x - blend.destination.center.x * factor,
+            top = blend.bounds.center.y - blend.destination.center.y * factor,
+        ) {
+            scale(factor, factor, pivot = Offset.Zero) { drawBody() }
+        }
+    }
+}
+
+private data class StillBodyBlend(
+    val bounds: Rect,
+    val destination: Rect,
+    val corners: MediaThumbnailCorners,
+    val remaining: Float,
+)
+
+/** True when a cropped thumbnail's aspect ratio differs materially from the fitted destination. */
+internal fun mediaViewerAspectRatioDiffers(
+    thumbnail: Size,
+    aspectRatio: Float,
+): Boolean {
+    val validThumbnail = thumbnail.width > 0f && thumbnail.height > 0f
+    val validAspect = aspectRatio.isFinite() && aspectRatio > 0f
+    if (!validThumbnail || !validAspect) return false
+    val thumbnailAspect = thumbnail.width / thumbnail.height
+    return abs(thumbnailAspect - aspectRatio) / maxOf(thumbnailAspect, aspectRatio) > MEDIA_ASPECT_MISMATCH_TOLERANCE
+}
+
+/** Alpha applied to the travelling thumbnail over the fitted viewer body during the landing blend. */
+internal fun mediaViewerThumbnailBlendAlpha(progress: Float): Float =
+    ((1f - progress) / MEDIA_CONTENT_BLEND_INTERVAL).coerceIn(0f, 1f)
 
 private data class MediaMotionDrawGeometry(
     val origin: Offset,

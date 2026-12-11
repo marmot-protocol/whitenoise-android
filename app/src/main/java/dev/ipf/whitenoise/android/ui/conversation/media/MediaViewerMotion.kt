@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,15 +79,38 @@ internal class MediaViewerThumbnailRegistry {
         androidx.compose.runtime.mutableStateMapOf<ConversationMediaViewerAttachmentId, List<Thumbnail>>()
 
     private var overflowed by mutableStateOf(false)
-    private var activeTravelOwner by mutableStateOf<(() -> ConversationMediaViewerAttachmentId?)?>(null)
+    private var activeTravelId: ConversationMediaViewerAttachmentId? = null
+    private var activeTravelPredicate: (() -> Boolean)? = null
+    private val travelSignals = HashMap<ConversationMediaViewerAttachmentId, MutableState<(() -> Boolean)?>>()
 
-    /** Publishes the currently travelling attachment id for draw-phase hiding without triggering recomposition. */
-    internal fun bindActiveTravel(owner: (() -> ConversationMediaViewerAttachmentId?)?) {
-        activeTravelOwner = owner
+    /** Publishes the active travel id and live predicate without invalidating unrelated thumbnails. */
+    internal fun bindActiveTravel(
+        id: ConversationMediaViewerAttachmentId?,
+        active: (() -> Boolean)?,
+    ) {
+        val previousId = activeTravelId
+        if (previousId != null && previousId != id) travelSignals[previousId]?.value = null
+        val predicate = if (id != null) active else null
+        activeTravelId = if (predicate != null) id else null
+        activeTravelPredicate = predicate
+        if (id != null) travelSignals[id]?.value = predicate
+    }
+
+    /** Clears the active travel binding only when [active] is still the live owner. */
+    internal fun clearActiveTravel(active: () -> Boolean) {
+        if (activeTravelPredicate !== active) return
+        val previousId = activeTravelId
+        activeTravelId = null
+        activeTravelPredicate = null
+        if (previousId != null) travelSignals[previousId]?.value = null
     }
 
     /** True during draw when the viewer owns [id]'s pixels so the underlying tile does not ghost behind the scrim. */
-    internal fun isTraveling(id: ConversationMediaViewerAttachmentId): Boolean = activeTravelOwner?.invoke() == id
+    internal fun isTraveling(id: ConversationMediaViewerAttachmentId): Boolean {
+        val predicate =
+            travelSignals[id]?.value ?: activeTravelPredicate.takeIf { activeTravelId == id }
+        return predicate?.invoke() == true
+    }
 
     /**
      * Adds a drawn thumbnail for [id], keeping duplicates so resolution can refuse ambiguous origins. Reaching the
@@ -102,8 +126,12 @@ internal class MediaViewerThumbnailRegistry {
             // mistaking an untracked duplicate for a unique source. A new owner creates a fresh registry.
             overflowed = true
             thumbnails.clear()
+            travelSignals.values.forEach { it.value = null }
+            travelSignals.clear()
             return
         }
+        val signal = travelSignals.getOrPut(id) { mutableStateOf(null) }
+        if (activeTravelId == id) signal.value = activeTravelPredicate
         thumbnails[id] = thumbnails[id].orEmpty() + thumbnail
     }
 
@@ -113,7 +141,12 @@ internal class MediaViewerThumbnailRegistry {
         thumbnail: Thumbnail,
     ) {
         val remaining = thumbnails[id].orEmpty().filterNot { it === thumbnail }
-        if (remaining.isEmpty()) thumbnails.remove(id) else thumbnails[id] = remaining
+        if (remaining.isEmpty()) {
+            thumbnails.remove(id)
+            travelSignals.remove(id)?.value = null
+        } else {
+            thumbnails[id] = remaining
+        }
     }
 
     /** Resolves current visibility once; no geometry is cached across frames or source mutations. */
@@ -323,20 +356,17 @@ internal fun MediaViewerMotion(
     }
     val motionDraw = remember(hasVideoSurface) { MediaViewerMotionDraw(hasVideoSurface) }
     val travelProgress = remember(enabled, closing, progress) { { if (enabled || closing) progress.value else 1f } }
-    val currentTravelId =
-        remember(enabled, closing, opening, selected, progress, readThumbnail) {
+    val travelCandidateId = if (!enabled) null else if (closing) selected else opening
+    val isTravelActive =
+        remember(enabled, closing, progress, readThumbnail) {
             {
                 val active = enabled && (closing || entryAdmitted)
-                if (active && progress.value < 1f && readThumbnail() != null) {
-                    if (closing) selected else opening
-                } else {
-                    null
-                }
+                active && progress.value < 1f && readThumbnail() != null
             }
         }
-    DisposableEffect(registry, currentTravelId) {
-        registry?.bindActiveTravel(currentTravelId)
-        onDispose { registry?.bindActiveTravel(null) }
+    DisposableEffect(registry, travelCandidateId, isTravelActive) {
+        registry?.bindActiveTravel(travelCandidateId, isTravelActive)
+        onDispose { registry?.clearActiveTravel(isTravelActive) }
     }
     val bodyModifier =
         remember(motionDraw, enabled, readThumbnail) {

@@ -83,6 +83,17 @@ class MessageReplySwipeMetricsTest {
         assertEquals(0f, ReplySwipeGesture(totalX = 40f, totalY = 90f).forwardReplySwipeDistance(), TOLERANCE)
     }
 
+    /** Inverse resistance round-trips linear and overdragged offsets so mid-spring re-grab never jumps. */
+    @Test
+    fun inverseResistedDistanceRoundTripsLinearAndOverdraggedOffsets() {
+        for (raw in listOf(0f, 18f, 42f, 64f, 96f, 128f, 256f)) {
+            val displayed = resistedReplySwipeDistance(raw, threshold, maximum)
+            val recovered = inverseResistedReplySwipeDistance(displayed, threshold, maximum)
+            assertEquals("raw=$raw displayed=$displayed", raw, recovered, 0.05f)
+            assertEquals(displayed, resistedReplySwipeDistance(recovered, threshold, maximum), TOLERANCE)
+        }
+    }
+
     private companion object {
         const val TOLERANCE = 0.001f
     }

@@ -84,12 +84,14 @@ internal fun focusedPreviewMaxWidth(
  * Computes the screen-space delta between the live lifting/compacting bubble's visible edge and its
  * resting [destination] edge so reaction rail and action panel travel as one unified unit with the bubble.
  */
+@Suppress("LongParameterList")
 internal fun focusedChromeEdgeOffset(
     lift: FocusedMessageLift,
     destination: Rect?,
     presence: Float,
     mine: Boolean,
     aboveBubble: Boolean,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
 ): Offset {
     if (destination == null || !lift.ready) return Offset.Zero
     val frame = lift.frame(destination, presence.coerceIn(0f, 1f))
@@ -97,7 +99,8 @@ internal fun focusedChromeEdgeOffset(
     val liveBottom = minOf(frame.bounds.bottom, frame.clip.bottom)
     val liveLeft = maxOf(frame.bounds.left, frame.clip.left)
     val liveRight = minOf(frame.bounds.right, frame.clip.right)
-    val dx = if (mine) liveRight - destination.right else liveLeft - destination.left
+    val alignRight = mine == (layoutDirection == LayoutDirection.Ltr)
+    val dx = if (alignRight) liveRight - destination.right else liveLeft - destination.left
     val dy = if (aboveBubble) liveTop - destination.top else liveBottom - destination.bottom
     return Offset(dx, dy)
 }
@@ -112,7 +115,7 @@ internal fun Modifier.focusedChromeMotion(
 ): Modifier =
     graphicsLayer {
         val p = presence.value.coerceIn(0f, 1f)
-        val delta = focusedChromeEdgeOffset(lift, lift.target, p, mine, aboveBubble)
+        val delta = focusedChromeEdgeOffset(lift, lift.target, p, mine, aboveBubble, layoutDirection)
         alpha = p
         val scale = FOCUSED_CHROME_INITIAL_SCALE + (1f - FOCUSED_CHROME_INITIAL_SCALE) * p
         scaleX = scale

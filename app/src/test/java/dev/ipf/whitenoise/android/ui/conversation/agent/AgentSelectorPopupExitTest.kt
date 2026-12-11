@@ -4,10 +4,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntRect
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
@@ -62,9 +65,51 @@ class AgentSelectorPopupExitTest {
         rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
+    /** Outgoing menu and options pages clear accessibility actions and ignore taps during page transitions. */
+    @Test fun outgoingPagesClearSemanticsAndIgnoreTapsDuringTransitions() {
+        val expanded = mutableStateOf(true)
+        val settingEnabled = mutableStateOf(true)
+        var detailsClicks = 0
+        var chosen: String? = null
+        renderPopup(expanded, settingEnabled, onDetails = { detailsClicks++ }) { value -> chosen = value }
+        val popupBounds = rule.onNode(isPopup()).fetchSemanticsNode().boundsInRoot
+        val detailsCenter = rule.onNodeWithText("Agent details").fetchSemanticsNode().boundsInRoot.center
+        val detailsLocal = detailsCenter - popupBounds.topLeft
+
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithText("Model").performClick()
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithText("Agent details").assertDoesNotExist()
+            rule.onNode(isPopup()).performTouchInput { click(detailsLocal) }
+            rule.mainClock.advanceTimeBy(320)
+            rule.waitForIdle()
+            assertEquals("departing details row must not fire during page transition", 0, detailsClicks)
+            assertEquals("departing details tap must not dismiss popup", true, expanded.value)
+            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertIsDisplayed()
+
+            val deepCenter = rule.onNodeWithText("deep").fetchSemanticsNode().boundsInRoot.center
+            val deepLocal = deepCenter - rule.onNode(isPopup()).fetchSemanticsNode().boundsInRoot.topLeft
+            rule.onNodeWithText("Atlas · Model").performClick()
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithText("deep").assertDoesNotExist()
+            rule.onNode(isPopup()).performTouchInput { click(deepLocal) }
+            rule.mainClock.advanceTimeBy(320)
+            rule.waitForIdle()
+            assertEquals("departing option row must not fire during back transition", null, chosen)
+            assertEquals("departing option tap must not dismiss popup", true, expanded.value)
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
     private fun renderPopup(
         expanded: MutableState<Boolean>,
         settingEnabled: MutableState<Boolean>,
+        onDetails: () -> Unit = {},
         onChoose: (String) -> Unit,
     ) {
         rule.setContent {
@@ -93,7 +138,7 @@ class AgentSelectorPopupExitTest {
                         anchor = { IntRect(20, 620, 120, 668) },
                         onDismiss = { expanded.value = false },
                         onSet = { _, _, value -> onChoose(value) },
-                        onDetails = {},
+                        onDetails = onDetails,
                     )
                 }
             }

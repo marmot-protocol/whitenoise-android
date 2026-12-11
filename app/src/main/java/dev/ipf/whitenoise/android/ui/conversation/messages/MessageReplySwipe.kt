@@ -61,6 +61,10 @@ internal class MessageReplySwipeState(
     private val maximumPx: Float,
 ) {
     private var rawDistance = 0f
+    private var dragging = false
+    private var lastDirection = 0
+    private var visualSeedRaw = 0f
+    private var gestureOrigin = 0f
     private var armed by mutableStateOf(false)
     private var settleJob: Job? = null
     private var pulseJob: Job? = null
@@ -103,14 +107,30 @@ internal class MessageReplySwipeState(
      * reply once, with a haptic tick and the arming pulse; falling back below it
      * disarms silently and eases the pulse back to rest.
      */
-    fun dragTo(distance: Float) {
+    fun dragTo(
+        distance: Float,
+        direction: Int = 1,
+    ) {
         val cancelledSettle = settleJob != null
         settleJob?.cancel()
         settleJob = null
         val next = distance.coerceAtLeast(0f)
         if (atRest && next > 0f) sampleBoundsAtRest()
+        if (!dragging) {
+            dragging = true
+            val canSeed = displayedDistance > 0f && (lastDirection == 0 || lastDirection == direction)
+            if (canSeed) {
+                visualSeedRaw = inverseResistedReplySwipeDistance(displayedDistance, thresholdPx, maximumPx)
+                gestureOrigin = next
+            } else {
+                visualSeedRaw = 0f
+                gestureOrigin = 0f
+            }
+            lastDirection = direction
+        }
         rawDistance = next
-        displayedDistance = resistedReplySwipeDistance(next, thresholdPx, maximumPx)
+        val visualRaw = (visualSeedRaw + (next - gestureOrigin)).coerceAtLeast(0f)
+        displayedDistance = resistedReplySwipeDistance(visualRaw, thresholdPx, maximumPx)
         val nowArmed = rawDistance >= thresholdPx
         if (nowArmed == armed) {
             if (cancelledSettle && !nowArmed && pulse.value != 1f) {
@@ -142,6 +162,9 @@ internal class MessageReplySwipeState(
     }
 
     private fun settle() {
+        dragging = false
+        visualSeedRaw = 0f
+        gestureOrigin = 0f
         pulseJob?.cancel()
         pulseJob = null
         settleJob?.cancel()
@@ -184,6 +207,7 @@ internal class MessageReplySwipeState(
         }
         displayedDistance = 0f
         rawDistance = 0f
+        lastDirection = 0
     }
 }
 

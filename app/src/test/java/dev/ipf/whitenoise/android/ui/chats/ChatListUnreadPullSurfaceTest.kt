@@ -310,6 +310,54 @@ class ChatListUnreadPullSurfaceTest {
         rule.onNodeWithTag("chats.unread_filter_header").assertDoesNotExist()
     }
 
+    /** Re-grabbing mid-return-spring seeds displacement from the live offset while keeping threshold independent. */
+    @Test fun regrabDuringReturnSpringPreservesLiveDisplacementWithoutJumping() {
+        listOf(0f, 0.25f, 0.8f, 1.5f, 3f).forEach { progress ->
+            val displacement = unreadPullDisplacement(progress, 72f)
+            val recovered = inverseUnreadPullDisplacement(displacement, 72f)
+            assertEquals("progress=$progress", progress, recovered, 0.01f)
+        }
+        var toggles = 0
+        rule.setUiOtherContent {
+            Box(Modifier.size(300.dp, 500.dp)) {
+                ChatListUnreadPullSurface(false, true, true, { true }, { toggles++ }) { PinnedRows(unreadOnly = false) }
+            }
+        }
+        val restTop = top("row.0")
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithTag("chats.unread_surface").performTouchInput {
+                down(Offset(width / 2f, height * 0.3f))
+                moveBy(Offset(0f, 64f))
+                up()
+            }
+            repeat(3) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.runOnIdle { }
+            }
+            val midSpringTop = top("row.0")
+            assertTrue(
+                "rows should still be mid-return-spring before re-grab: $midSpringTop vs $restTop",
+                midSpringTop > restTop + 24f,
+            )
+            rule.onNodeWithTag("chats.unread_surface").performTouchInput {
+                down(Offset(width / 2f, height * 0.3f))
+                moveBy(Offset(0f, 24f))
+            }
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnIdle { }
+            val regrabTop = top("row.0")
+            assertTrue(
+                "re-grab must preserve live spring offset ($midSpringTop) instead of snapping to $regrabTop",
+                regrabTop >= midSpringTop - 1f,
+            )
+            rule.onNodeWithTag("chats.unread_surface").performTouchInput { up() }
+            assertEquals("short re-grab below threshold must not activate unread toggle", 0, toggles)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
     private companion object {
         const val BOUNDARY_FRAMES = 30
     }

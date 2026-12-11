@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
@@ -338,6 +339,39 @@ class FocusedMessageLiftCoverageTest {
         val settledBelow = focusedChromeEdgeOffset(lift, destination, 1f, mine = false, aboveBubble = false)
         assertEquals(Offset.Zero, settledAbove)
         assertEquals(Offset.Zero, settledBelow)
+    }
+
+    /** RTL mirrors physical horizontal edge locking for compacting bubbles to match pivot and placement. */
+    @Test
+    fun rtlCompactingEdgeOffsetMirrorsToPhysicalBubbleEdge() {
+        val measuredLift = mountCompactingSourceLift()
+        // Source is 200px wide (x=20..220); destination compacts horizontally to 140px (x=16..156).
+        val destination =
+            androidx.compose.ui.geometry
+                .Rect(16f, 120f, 156f, 200f)
+        measuredLift.target = destination
+        measuredLift.present()
+
+        val p = 0.4f
+        val frame = measuredLift.frame(destination, p)
+        val liveLeft = maxOf(frame.bounds.left, frame.clip.left)
+        val liveRight = minOf(frame.bounds.right, frame.clip.right)
+        val leftDelta = liveLeft - destination.left
+        val rightDelta = liveRight - destination.right
+        assertTrue(
+            "width compaction must separate left ($leftDelta) and right ($rightDelta) edge deltas",
+            kotlin.math.abs(rightDelta - leftDelta) > 10f,
+        )
+
+        val ltrMine = focusedChromeEdgeOffset(measuredLift, destination, p, true, true, LayoutDirection.Ltr)
+        val ltrOther = focusedChromeEdgeOffset(measuredLift, destination, p, false, true, LayoutDirection.Ltr)
+        val rtlMine = focusedChromeEdgeOffset(measuredLift, destination, p, true, true, LayoutDirection.Rtl)
+        val rtlOther = focusedChromeEdgeOffset(measuredLift, destination, p, false, true, LayoutDirection.Rtl)
+
+        assertEquals("LTR outgoing bubble locks to physical right edge", rightDelta, ltrMine.x, 0.01f)
+        assertEquals("LTR incoming bubble locks to physical left edge", leftDelta, ltrOther.x, 0.01f)
+        assertEquals("RTL outgoing bubble mirrors to physical left edge", leftDelta, rtlMine.x, 0.01f)
+        assertEquals("RTL incoming bubble mirrors to physical right edge", rightDelta, rtlOther.x, 0.01f)
     }
 
     /** Mounts a tall text source fixture and captures its screen bounds for compaction assertions. */

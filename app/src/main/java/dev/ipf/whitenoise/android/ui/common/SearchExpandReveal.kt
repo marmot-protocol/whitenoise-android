@@ -63,7 +63,11 @@ internal class SearchCollapse {
     internal var hostInRoot: Offset = Offset.Zero
     internal var hostHeightPx: Int = 0
     internal var revealProgress: Float = 1f
+    internal var revealAlpha: Float = 1f
+    internal var closeStartProgress: Float = 1f
+    internal var closeStartAlpha: Float = 1f
     internal var resumeFrom: Float? = null
+    internal var resumeFromAlpha: Float? = null
     internal var contentKey: Any? = null
     internal var wasOpen: Boolean = false
     internal var pendingClose: Boolean = false
@@ -82,7 +86,24 @@ internal class SearchCollapse {
 
     internal fun currentCloseProgress(): Float = (if (pendingClose) revealProgress else progress.value).coerceIn(0f, 1f)
 
+    internal fun currentCloseAlpha(): Float =
+        searchCollapseAlpha(currentCloseProgress(), closeStartProgress, closeStartAlpha)
+
+    internal fun armPendingClose() {
+        closeStartProgress = revealProgress.coerceIn(0f, 1f)
+        closeStartAlpha = revealAlpha.coerceIn(0f, 1f)
+        pendingClose = true
+    }
+
+    internal fun armReopenFromClose() {
+        resumeFrom = currentCloseProgress()
+        resumeFromAlpha = currentCloseAlpha()
+        pendingClose = false
+    }
+
     internal fun consumeResumeFrom(): Float? = resumeFrom.also { resumeFrom = null }
+
+    internal fun consumeResumeFromAlpha(): Float? = resumeFromAlpha.also { resumeFromAlpha = null }
 
     internal fun beginCloseAnimation() {
         animatingClose = true
@@ -98,7 +119,11 @@ internal class SearchCollapse {
         stopCloseAnimation()
         picture = null
         revealProgress = 1f
+        revealAlpha = 1f
+        closeStartProgress = 1f
+        closeStartAlpha = 1f
         resumeFrom = null
+        resumeFromAlpha = null
     }
 }
 
@@ -119,15 +144,15 @@ internal fun rememberSearchCollapse(
     val reopenedMidCollapse = open && !collapse.wasOpen && collapse.closing
     if (justClosed) {
         // Arm pending close synchronously before the first post-close layout/draw to avoid a 1-frame flash.
-        collapse.pendingClose = true
+        collapse.armPendingClose()
     } else if (reopenedMidCollapse) {
-        collapse.resumeFrom = collapse.currentCloseProgress()
-        collapse.pendingClose = false
+        collapse.armReopenFromClose()
     }
     SideEffect {
         collapse.wasOpen = open
         if (!open && !justClosed && !collapse.closing) {
             collapse.resumeFrom = null
+            collapse.resumeFromAlpha = null
         }
     }
     LaunchedEffect(collapse, open, animationsEnabled) {
@@ -139,7 +164,11 @@ internal fun rememberSearchCollapse(
             collapse.clear()
             return@LaunchedEffect
         }
-        val start = collapse.revealProgress.coerceIn(0f, 1f)
+        if (!collapse.pendingClose) {
+            collapse.closeStartProgress = collapse.revealProgress.coerceIn(0f, 1f)
+            collapse.closeStartAlpha = collapse.revealAlpha.coerceIn(0f, 1f)
+        }
+        val start = collapse.closeStartProgress
         collapse.beginCloseAnimation()
         try {
             collapse.progress.snapTo(start)
@@ -170,7 +199,7 @@ internal fun Modifier.searchCollapseHost(collapse: SearchCollapse): Modifier =
         val origin = collapse.fieldInRoot - collapse.hostInRoot
         val bubble = searchExpandBubble(field.width, field.height, p, layoutDirection)
         val clip = Path().apply { addRoundRect(RoundRect(bubble, CornerRadius(field.height / 2f))) }
-        val alpha = (p / SEARCH_COLLAPSE_FADE).coerceIn(0f, 1f)
+        val alpha = collapse.currentCloseAlpha()
         translate(origin.x, origin.y) {
             clipPath(clip) {
                 drawIntoCanvas { canvas ->
@@ -205,6 +234,7 @@ internal fun Modifier.searchExpandReveal(
 ): Modifier {
     val collapse = LocalSearchCollapse.current
     val resumedFrom = remember { collapse?.consumeResumeFrom() }
+    val resumedFromAlpha = remember { collapse?.consumeResumeFromAlpha() }
     val startProgress =
         when {
             !animationsEnabled -> 1f
@@ -232,9 +262,11 @@ internal fun Modifier.searchExpandReveal(
         }
     return positioned.drawWithContent {
         val p = (fixedProgress ?: progress.value).coerceIn(0f, 1f)
+        val alpha = searchRevealAlpha(p, resumedFrom, resumedFromAlpha)
         if (collapse != null) {
             collapse.contentKey = contentKey
             collapse.revealProgress = p
+            collapse.revealAlpha = alpha
             recordSearchField(collapse)
         }
         if (p >= 1f) {
@@ -243,7 +275,6 @@ internal fun Modifier.searchExpandReveal(
         }
         val bubble = searchExpandBubble(size.width, size.height, p, layoutDirection)
         val path = Path().apply { addRoundRect(RoundRect(bubble, CornerRadius(size.height / 2f))) }
-        val alpha = if (resumedFrom != null) (p / SEARCH_COLLAPSE_FADE).coerceIn(0f, 1f) else 1f
         clipPath(path) { this@drawWithContent.drawRevealContent(alpha) }
     }
 }
@@ -284,4 +315,40 @@ internal fun searchExpandBubble(
         Offset(left, 0f),
         Size(bubbleWidth, height),
     )
+}
+
+/** Carries the rendered open alpha into an interrupted early close so Back never flashes dimmer. */
+internal fun searchCollapseAlpha(
+    progress: Float,
+    startProgress: Float,
+    startAlpha: Float,
+): Float {
+    val clampedStart = startProgress.coerceIn(0f, 1f)
+    val clampedAlpha = startAlpha.coerceIn(0f, 1f)
+    val fadeSpan = min(SEARCH_COLLAPSE_FADE, clampedStart)
+    val p = progress.coerceIn(0f, clampedStart)
+    return when {
+        fadeSpan <= 0f -> 0f
+        p >= fadeSpan -> clampedAlpha
+        else -> clampedAlpha * (p / fadeSpan)
+    }
+}
+
+/** Restores opacity smoothly from the live closing alpha when search reopens mid-collapse. */
+internal fun searchRevealAlpha(
+    progress: Float,
+    resumedFrom: Float?,
+    resumedFromAlpha: Float?,
+): Float {
+    val start = resumedFrom?.coerceIn(0f, 1f)
+    val startAlpha =
+        if (start == null) 1f else (resumedFromAlpha ?: (start / SEARCH_COLLAPSE_FADE)).coerceIn(0f, 1f)
+    val end = if (start != null && start < SEARCH_COLLAPSE_FADE) SEARCH_COLLAPSE_FADE else 1f
+    val span = if (start != null) end - start else 0f
+    return if (start == null || startAlpha >= 1f || span <= 0f) {
+        1f
+    } else {
+        val fraction = ((progress.coerceIn(0f, 1f) - start) / span).coerceIn(0f, 1f)
+        startAlpha + (1f - startAlpha) * fraction
+    }
 }

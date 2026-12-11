@@ -1135,7 +1135,7 @@ internal fun MessageBubble(
                             right = rightSwipe != SwipeAction.Off,
                             onDistance = { distance, direction ->
                                 swipeDirection = direction
-                                replySwipe.dragTo(distance)
+                                replySwipe.dragTo(distance, direction)
                             },
                             onRelease = { direction -> replySwipe.release { commitSwipe(direction) } },
                             onCancel = replySwipe::cancel,
