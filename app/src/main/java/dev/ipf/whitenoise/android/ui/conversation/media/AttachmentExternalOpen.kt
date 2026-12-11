@@ -13,7 +13,6 @@ import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
-import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
@@ -27,10 +26,20 @@ private val documentGrantNamespace = java.util.UUID.randomUUID()
 private const val MAX_DOCUMENT_EXTENSION_LENGTH = 12
 internal const val ANDROID_PACKAGE_MIME = "application/vnd.android.package-archive"
 internal const val GENERIC_BINARY_MIME = "application/octet-stream"
-private val ANDROID_PACKAGE_CONTAINER_MIMES =
+internal const val ANDROID_PACKAGE_EXTENSION = "apk"
+private const val INERT_BINARY_EXTENSION = "bin"
+internal val ANDROID_PACKAGE_MIMES =
     setOf(
-        "application/zip",
-        "application/x-zip-compressed",
+        ANDROID_PACKAGE_MIME,
+        "application/x-apk",
+        "application/apk",
+        "application/vnd.android.package",
+    )
+internal val SPLIT_ANDROID_PACKAGE_EXTENSIONS =
+    setOf(
+        "apks",
+        "xapk",
+        "apkm",
     )
 
 /**
@@ -182,18 +191,27 @@ private fun documentAttachmentExtension(
 
 /**
  * FileProvider reports a cached document's type from its extension, so the cached copy must agree with the
- * inert open type: an active extension or an active sender type is cached as text, whichever one is present.
+ * inert open type: split-APK bundles (and blocked APKs when self-update is disabled) are cached as opaque
+ * binary files, and an active extension or active sender type is cached as text.
  */
 @VisibleForTesting
 internal fun inertDocumentExtension(
     extension: String,
     mediaType: String,
-): String =
-    if (isActiveContentExtension(extension) || isActiveContentMime(normalizeDocumentMime(mediaType))) {
-        INERT_TEXT_EXTENSION
-    } else {
-        extension
+    selfUpdateEnabled: Boolean = BuildConfig.SELF_UPDATE_ENABLED,
+): String {
+    val normalizedExtension = extension.lowercase(java.util.Locale.ROOT)
+    val normalizedMime = normalizeDocumentMime(mediaType)
+    val isAndroidPackage =
+        normalizedExtension == ANDROID_PACKAGE_EXTENSION || isAndroidPackageMime(normalizedMime)
+    val isBlockedPackage =
+        normalizedExtension in SPLIT_ANDROID_PACKAGE_EXTENSIONS || (!selfUpdateEnabled && isAndroidPackage)
+    return when {
+        isBlockedPackage -> INERT_BINARY_EXTENSION
+        isActiveContentExtension(normalizedExtension) || isActiveContentMime(normalizedMime) -> INERT_TEXT_EXTENSION
+        else -> extension
     }
+}
 
 @VisibleForTesting
 internal fun isActiveContentMime(mime: String): Boolean = mime in ACTIVE_CONTENT_MIMES || mime.endsWith("+xml")
@@ -251,8 +269,11 @@ internal suspend fun openAttachmentExternally(
         runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
     },
     dispatchGuard: AttachmentDispatchGuard? = null,
-): OpenAttachmentResult =
-    withContext(Dispatchers.IO) { validatedAttachmentCacheFile(source) }
+): OpenAttachmentResult {
+    if (isSplitAndroidPackageFileName(fileName)) {
+        return OpenAttachmentResult.InstallUnsupported
+    }
+    return withContext(Dispatchers.IO) { validatedAttachmentCacheFile(source) }
         ?.let { completeSource ->
             val classification =
                 withContext(Dispatchers.IO) {
@@ -273,10 +294,12 @@ internal suspend fun openAttachmentExternally(
                         canRequestPackageInstalls = canRequestPackageInstalls,
                         dispatchGuard = dispatchGuard,
                     )
+                AttachmentOpenClassification.UnsupportedAndroidPackage -> OpenAttachmentResult.InstallUnsupported
                 AttachmentOpenClassification.InvalidAndroidPackage -> OpenAttachmentResult.InvalidPackage
             }
         }
         ?: OpenAttachmentResult.MissingArtifact
+}
 
 private suspend fun openReadyAttachment(
     context: Context,
@@ -369,12 +392,22 @@ internal sealed interface AttachmentOpenClassification {
         val mediaType: String,
     ) : AttachmentOpenClassification
 
+    data object UnsupportedAndroidPackage : AttachmentOpenClassification
+
     data object InvalidAndroidPackage : AttachmentOpenClassification
 }
 
+/** True when [fileName] carries a split-APK bundle extension after filename sanitization. */
+internal fun isSplitAndroidPackageFileName(fileName: String): Boolean {
+    val extension = sanitizedAttachmentExtension(fileName)
+    return extension in SPLIT_ANDROID_PACKAGE_EXTENSIONS
+}
+
 /**
- * Identifies received attachments that may become APKs after verification.
- * Conflicting specific MIME metadata stays on the ordinary viewer path.
+ * Identifies received attachments that must go through package classification
+ * and verification: any APK MIME alias, any `.apk` filename regardless of
+ * conflicting peer MIME, or any split-APK bundle extension (`.apks`, `.xapk`,
+ * `.apkm`).
  */
 internal fun isAndroidPackageOpenCandidate(
     mediaType: String,
@@ -385,25 +418,20 @@ internal fun isAndroidPackageOpenCandidate(
             .substringBefore(';')
             .trim()
             .lowercase(java.util.Locale.ROOT)
-    return normalizedMime == ANDROID_PACKAGE_MIME ||
-        (
-            (
-                normalizedMime.isEmpty() ||
-                    normalizedMime == GENERIC_BINARY_MIME ||
-                    normalizedMime in ANDROID_PACKAGE_CONTAINER_MIMES
-            ) &&
-                hasAndroidPackageExtension(fileName)
-        )
+    val extension = sanitizedAttachmentExtension(fileName)
+    return isAndroidPackageMime(normalizedMime) ||
+        extension == ANDROID_PACKAGE_EXTENSION ||
+        extension in SPLIT_ANDROID_PACKAGE_EXTENSIONS
 }
 
 /**
  * Resolve the MIME used for external dispatch only after the attachment has
- * been materialized and verified by the transfer pipeline. A remote filename
- * can refine blank/octet-stream metadata to APK only when its sanitized
- * basename ends in `.apk` and the artifact is an APK-shaped ZIP containing an
- * Android manifest. Known ZIP-container aliases are eligible because Android's
- * document picker reports APKs with those MIME values; other specific metadata
- * always wins.
+ * been materialized and verified by the transfer pipeline. Any APK MIME alias
+ * or sanitized `.apk` filename is classified as an Android package regardless
+ * of conflicting peer-supplied MIME metadata, and requires archive manifest
+ * validation. Split-APK bundle extensions (`.apks`, `.xapk`, `.apkm`) are
+ * classified as unsupported so they never reach an external installer and
+ * instead direct the user to Save.
  */
 internal fun classifyAttachmentOpen(
     mediaType: String,
@@ -416,19 +444,11 @@ internal fun classifyAttachmentOpen(
             .trim()
             .lowercase(java.util.Locale.ROOT)
     val openMime = normalizeDocumentMime(mediaType)
+    val extension = sanitizedAttachmentExtension(fileName)
     return when {
-        normalizedMime == ANDROID_PACKAGE_MIME ->
-            if (isValidAndroidPackage()) {
-                AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME)
-            } else {
-                AttachmentOpenClassification.InvalidAndroidPackage
-            }
-        (
-            normalizedMime.isEmpty() ||
-                normalizedMime == GENERIC_BINARY_MIME ||
-                normalizedMime in ANDROID_PACKAGE_CONTAINER_MIMES
-        ) &&
-            hasAndroidPackageExtension(fileName) ->
+        extension in SPLIT_ANDROID_PACKAGE_EXTENSIONS ->
+            AttachmentOpenClassification.UnsupportedAndroidPackage
+        isAndroidPackageMime(normalizedMime) || extension == ANDROID_PACKAGE_EXTENSION ->
             if (isValidAndroidPackage()) {
                 AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME)
             } else {
@@ -436,18 +456,21 @@ internal fun classifyAttachmentOpen(
             }
         // The cached copy is named from the sanitized name, so classify that name: an invisible character in the raw
         // name must not separate the checked extension from the one the opening app sees.
-        isActiveContentExtension(MediaPipeline.safeDisplayName(fileName).substringAfterLast('.', "")) ->
+        isActiveContentExtension(extension) ->
             AttachmentOpenClassification.Ready(INERT_TEXT_MIME)
         isActiveContentMime(openMime) -> AttachmentOpenClassification.Ready(INERT_TEXT_MIME)
         else -> AttachmentOpenClassification.Ready(openMime)
     }
 }
 
-private fun hasAndroidPackageExtension(fileName: String): Boolean =
-    MediaPipeline
-        .safeDisplayName(fileName)
+/** True when [normalizedMime] matches the canonical APK MIME type or one of its known aliases. */
+private fun isAndroidPackageMime(normalizedMime: String): Boolean = normalizedMime in ANDROID_PACKAGE_MIMES
+
+/** Extracts the lowercase extension from the sanitized display form of [fileName], or empty when absent. */
+private fun sanitizedAttachmentExtension(fileName: String): String =
+    safeDocumentDisplayName(fileName)
         .substringAfterLast('.', "")
-        .equals("apk", ignoreCase = true)
+        .lowercase(java.util.Locale.ROOT)
 
 internal fun isValidAndroidPackageArchive(source: java.io.File): Boolean =
     runCatching {

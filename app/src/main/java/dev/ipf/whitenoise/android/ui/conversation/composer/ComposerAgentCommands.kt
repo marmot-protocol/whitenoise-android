@@ -68,13 +68,24 @@ internal fun composerAgentCommandList(
     field: TextFieldValue,
     openedOver: String?,
 ): ComposerAgentCommandList? {
+    val sanitized = AgentCommandComposer.sanitizeSets(commands)
+    return composerSanitizedAgentCommandList(sanitized, field, openedOver)
+}
+
+/** Builds the composer command list from already-sanitized [commands] without re-sanitizing on every keystroke. */
+internal fun composerSanitizedAgentCommandList(
+    commands: List<AgentCommandSet>,
+    field: TextFieldValue,
+    openedOver: String?,
+): ComposerAgentCommandList? {
     if (commands.isEmpty() || !field.selection.collapsed) return null
     val query = AgentCommandComposer.activeQuery(field.text, field.selection.start)
     val grouped = commands.size > 1
     val list =
         when {
             openedOver == field.text -> ComposerAgentCommandList(commands, query != null, grouped)
-            query != null -> ComposerAgentCommandList(AgentCommandComposer.filter(query, commands), true, grouped)
+            query != null ->
+                ComposerAgentCommandList(AgentCommandComposer.filterSanitized(query, commands), true, grouped)
             else -> null
         }
     return list?.takeIf { it.matches.isNotEmpty() }
@@ -84,7 +95,12 @@ internal fun composerAgentCommandList(
 internal fun composerAgentCommandShortcuts(
     commands: List<AgentCommandSet>,
     editing: Boolean,
-): Set<ComposerShortcut> = if (commands.isNotEmpty() && !editing) setOf(ComposerShortcut.Commands) else emptySet()
+): Set<ComposerShortcut> =
+    if (!editing && commands.any { set -> set.commands.any { AgentCommandComposer.isValidCommandName(it.name) } }) {
+        setOf(ComposerShortcut.Commands)
+    } else {
+        emptySet()
+    }
 
 /**
  * The Commands toolbar action. It keeps one identity per draft, so the toolbar bindings stay equal across keystrokes,

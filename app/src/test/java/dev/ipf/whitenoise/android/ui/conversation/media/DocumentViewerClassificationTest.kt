@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -29,6 +30,10 @@ class DocumentViewerClassificationTest {
     @Test fun excludedFormatsAndPackagesRetainTheirOwners() {
         for (ext in listOf(
             "apk",
+            "apks",
+            "xapk",
+            "apkm",
+            "a\u200Bpk",
             "svg",
             "xml",
             "js",
@@ -43,11 +48,38 @@ class DocumentViewerClassificationTest {
             "application/xml",
             "application/rss+xml",
             "application/vnd.android.package-archive",
+            "application/x-apk",
+            "application/apk",
+            "application/vnd.android.package",
             "message/rfc822",
         )) {
             assertNull(documentAttachmentKind(mime, "file.html"))
         }
         assertNull(documentAttachmentKind("text/plain", "report.txt"))
+    }
+
+    /** Every shared APK MIME alias and split-APK bundle extension agrees across all package classifiers. */
+    @Test fun sharedApkMimeAliasesAndSplitExtensionsAgreeAcrossClassifiers() {
+        ANDROID_PACKAGE_MIMES.forEach { alias ->
+            assertNull(alias, documentAttachmentKind(alias, "report.html"))
+            assertNull(alias, documentAttachmentKind(alias, "report.pdf"))
+            assertTrue(alias, isAndroidPackageOpenCandidate(alias, "payload.bin"))
+            assertEquals(alias, "bin", inertDocumentExtension("pdf", alias, selfUpdateEnabled = false))
+        }
+        SPLIT_ANDROID_PACKAGE_EXTENSIONS.forEach { ext ->
+            val fileName = "bundle.$ext"
+            assertNull(ext, documentAttachmentKind("application/pdf", fileName))
+            assertNull(ext, documentAttachmentKind("text/html", fileName))
+            assertTrue(ext, isAndroidPackageOpenCandidate("application/zip", fileName))
+            assertTrue(ext, isSplitAndroidPackageFileName(fileName))
+            assertEquals(ext, "bin", inertDocumentExtension(ext, "application/zip", selfUpdateEnabled = false))
+            assertEquals(ext, "bin", inertDocumentExtension(ext, "application/zip", selfUpdateEnabled = true))
+            assertEquals(
+                ext,
+                AttachmentOpenClassification.UnsupportedAndroidPackage,
+                classifyAttachmentOpen("application/zip", fileName) { true },
+            )
+        }
     }
 
     @Test

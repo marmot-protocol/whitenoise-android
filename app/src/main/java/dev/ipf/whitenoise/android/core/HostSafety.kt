@@ -223,7 +223,7 @@ object HostSafety {
                 embedded?.let { expandIpv6WithEmbeddedIpv4(address, it) }
             } else {
                 expandIpv6(address)
-            } ?: return false
+            } ?: return true
         ipv4MappedFromGroups(groups)?.let { embedded ->
             return isPrivateIpv4(embedded)
         }

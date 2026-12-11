@@ -5,6 +5,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
+import dev.ipf.whitenoise.android.core.agent.MAX_AGENT_SESSION_COMMANDS
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import org.junit.Assert.assertEquals
@@ -140,6 +141,116 @@ class ComposerAgentCommandsTest {
                 """{"version":5,"shortcuts":["more","future","commands"],"rightShortcuts":["future"]}""",
             )
         assertEquals(chosen.shortcuts, withUnknown.shortcuts)
+    }
+
+    /** Unsafe programmatic commands are dropped from shortcut-opened lists and hide the shortcut when none remain. */
+    @Test
+    fun unsafeProgrammaticCommandsAreSanitizedAcrossShortcutAndListModes() {
+        val onlyUnsafe =
+            AgentCommandSet(
+                agentPubkeyHex = "aa",
+                agentName = "Claude",
+                commands =
+                    listOf(
+                        AgentSessionCommand("bad cmd", "", null),
+                        AgentSessionCommand("/leading", "", null),
+                        AgentSessionCommand("@npub1victim", "", null),
+                    ),
+            )
+        assertEquals(emptySet<ComposerShortcut>(), composerAgentCommandShortcuts(listOf(onlyUnsafe), editing = false))
+        assertNull(composerAgentCommandList(listOf(onlyUnsafe), typed("hello"), openedOver = "hello"))
+
+        val mixed = onlyUnsafe.copy(commands = onlyUnsafe.commands + compact)
+        val opened = checkNotNull(composerAgentCommandList(listOf(mixed), typed("hello"), openedOver = "hello"))
+        assertEquals(listOf(compact), opened.matches.single().commands)
+    }
+
+    /** UI suggestion rows stay bounded at 64 fairly across agents while filtering reaches all 256 commands. */
+    @Test
+    fun renderedSuggestionRowsAreCappedWhileFilteringSearchesBeyondSixtyFourCommands() {
+        val largeSet =
+            AgentCommandSet(
+                agentPubkeyHex = "aa",
+                agentName = "Claude",
+                commands = List(MAX_AGENT_SESSION_COMMANDS) { index -> AgentSessionCommand("skill$index", "", null) },
+            )
+
+        // Filtering finds commands up to the 256-command session cap.
+        val filtered = checkNotNull(composerAgentCommandList(listOf(largeSet), typed("/skill255"), openedOver = null))
+        assertEquals(
+            listOf("skill255"),
+            filtered.matches
+                .single()
+                .commands
+                .map { it.name },
+        )
+
+        // Unfiltered single-agent list renders at most MAX_VISIBLE_AGENT_COMMAND_ROWS rows.
+        val boundedSingle = boundedAgentCommandSuggestionSets(listOf(largeSet))
+        assertEquals(MAX_VISIBLE_AGENT_COMMAND_ROWS, boundedSingle.single().commands.size)
+        assertEquals(
+            "skill0",
+            boundedSingle
+                .single()
+                .commands
+                .first()
+                .name,
+        )
+        assertEquals(
+            "skill${MAX_VISIBLE_AGENT_COMMAND_ROWS - 1}",
+            boundedSingle
+                .single()
+                .commands
+                .last()
+                .name,
+        )
+
+        // Both agents remain visible under the 64-row cap even when the first agent has >= 64 commands.
+        val secondAgent =
+            AgentCommandSet("bb", "Codex", List(50) { index -> AgentSessionCommand("b$index", "", null) })
+        val boundedPair = boundedAgentCommandSuggestionSets(listOf(largeSet, secondAgent))
+        assertEquals(listOf("Claude", "Codex"), boundedPair.map { it.agentName })
+        assertEquals(listOf(32, 32), boundedPair.map { it.commands.size })
+        assertEquals(MAX_VISIBLE_AGENT_COMMAND_ROWS, boundedPair.sumOf { it.commands.size })
+        // Filtering across both agents still reaches the 256th command on agent 1 and tail commands on agent 2.
+        val filteredPair =
+            checkNotNull(composerAgentCommandList(listOf(largeSet, secondAgent), typed("/skill255"), openedOver = null))
+        assertEquals(listOf("Claude"), filteredPair.matches.map { it.agentName })
+        assertEquals(
+            listOf("skill255"),
+            filteredPair.matches
+                .single()
+                .commands
+                .map { it.name },
+        )
+    }
+
+    /** Multi-agent row budgeting redistributes unused rows fairly and caps total visible agents at 64. */
+    @Test
+    fun multiAgentSuggestionBudgetRedistributesUnusedRowsAndCapsAgentCount() {
+        val smallAgent =
+            AgentCommandSet("aa", "Alpha", List(5) { index -> AgentSessionCommand("a$index", "", null) })
+        val secondLarge =
+            AgentCommandSet("bb", "Beta", List(100) { index -> AgentSessionCommand("b$index", "", null) })
+        val thirdLarge =
+            AgentCommandSet("cc", "Gamma", List(100) { index -> AgentSessionCommand("c$index", "", null) })
+        val boundedTriple = boundedAgentCommandSuggestionSets(listOf(smallAgent, secondLarge, thirdLarge))
+        assertEquals(listOf("Alpha", "Beta", "Gamma"), boundedTriple.map { it.agentName })
+        assertEquals(listOf(5, 30, 29), boundedTriple.map { it.commands.size })
+        assertEquals(MAX_VISIBLE_AGENT_COMMAND_ROWS, boundedTriple.sumOf { it.commands.size })
+
+        // More agents than the row budget keeps the first 64 agents with one command each.
+        val manyAgents =
+            List(MAX_VISIBLE_AGENT_COMMAND_ROWS + 6) { index ->
+                AgentCommandSet(
+                    agentPubkeyHex = index.toString(16).padStart(2, '0'),
+                    agentName = "Agent$index",
+                    commands = listOf(AgentSessionCommand("cmd$index", "", null), compact),
+                )
+            }
+        val boundedMany = boundedAgentCommandSuggestionSets(manyAgents)
+        assertEquals(MAX_VISIBLE_AGENT_COMMAND_ROWS, boundedMany.size)
+        assertTrue(boundedMany.all { it.commands.size == 1 })
     }
 
     /** Asserts that a command list is open. */
