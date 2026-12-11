@@ -46,12 +46,14 @@ private data class VisibleRun(
     val shortcode: String?,
 )
 
+private val BuiltinComposerEmojiShortcodes: Set<String> by lazy { EmojiShortcodes.builtins.toSet() }
+
 /** Shortcodes the composer sends as emoji: bundled marmots plus the user's sendable, installed and chat sets. */
 internal fun composerEmojiShortcodes(library: CustomEmojiSet): Set<String> =
     if (library.composerShortcodes.isEmpty()) {
-        EmojiShortcodes.builtins
+        BuiltinComposerEmojiShortcodes
     } else {
-        EmojiShortcodes.builtins + library.composerShortcodes
+        BuiltinComposerEmojiShortcodes + library.composerShortcodes
     }
 
 /** Nonliteral occurrences of [shortcodes] in the stored draft, in text order. */
