@@ -684,7 +684,7 @@ class AndroidTtsSpeechEngineTest {
         assertEquals(listOf(1.5f, 2f), tts.spokenRates)
     }
 
-    /** Repeated sentences at the same speech rate avoid redundant framework setSpeechRate IPCs. */
+    /** Repeated sentences at the same speech rate avoid redundant framework setSpeechRate calls. */
     @Test
     fun unchangedSpeechRateIsAppliedOnceUntilChangedOrLanguageSwitches() {
         val offline = voice("Offline", Locale.US, 300)

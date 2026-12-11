@@ -93,6 +93,25 @@ class ChatRowPreviewLinesTest {
         composeRule.onNodeWithText("Draft: Hi @Mo!").assertDoesNotExist()
     }
 
+    /** A non-word-boundary `@npub1` string stays verbatim on the very first frame without placeholder flicker. */
+    @Test fun nonWordBoundaryAtNpubInDraftRendersVerbatim() {
+        val state = ChatRowPortFixtures.draftMentionState(context)
+        val draft = "email@npub1qqqq"
+        val item =
+            ChatRowPortFixtures.item().copy(
+                selectedPreview = SelectedChatPreviewFfi.Draft(ChatListDraftPreviewFfi(draft, false, 0uL, null)),
+            )
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setUiOtherContent { ChatRow(item, state, onClick = {}, onOpenProfile = {}) }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onNodeWithText("Draft: email@npub1qqqq").assertExists()
+            composeRule.onNodeWithText("Draft: email@npub1\u2026").assertDoesNotExist()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
     private fun hasRenderedPreview(expected: String): Boolean {
         val nodes = composeRule.onAllNodes(hasText(expected))
         return nodes.fetchSemanticsNodes().isNotEmpty()

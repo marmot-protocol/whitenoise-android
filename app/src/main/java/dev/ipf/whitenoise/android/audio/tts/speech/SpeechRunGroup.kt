@@ -100,6 +100,17 @@ internal class SpeechRunGroup(
         return builder.build(support)
     }
 
+    /** Returns the updated indent level after skipping a previously prepared sentence during continuation resume. */
+    fun indentAfterSkipped(
+        sentence: SpeechSentence,
+        previousIndent: Int,
+    ): Int {
+        if (!announceCodeIndent) return previousIndent
+        val lex = findLexLine(sentence.source.start)
+        if (CodeBlockLexer.isBlockCommentContinuation(lex.segments)) return previousIndent
+        return CodeSpeech.indentWidth(source, lex.lineStart, sentence.source.start)
+    }
+
     /** Narrates one segmented line of a code block using pre-lexed block state, framing, and optional indents. */
     private fun narrateCodeBlockSentence(
         sentence: SpeechSentence,

@@ -343,8 +343,7 @@ private class PreparationTraversal(
         for ((sentenceIndex, sentence) in segmented.withIndex()) {
             if (isCancelled()) return unavailable(SpeechUnavailableReason.Cancelled)
             if (sentenceIndex < resumeUnit) {
-                val lineStart = source.lastIndexOf('\n', sentence.source.start - 1) + 1
-                previousIndent = CodeSpeech.indentWidth(source, lineStart, sentence.source.start)
+                previousIndent = narration.indentAfterSkipped(sentence, previousIndent)
             } else {
                 unitIndex = sentenceIndex
                 val (narrated, indent) = narration.narrate(sentence, previousIndent)

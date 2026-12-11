@@ -674,6 +674,29 @@ class TtsControllerTest {
         )
     }
 
+    /** Lookahead batch submission reads speechRate once per batch instead of once per chunk. */
+    @Test
+    fun speechRateIsReadOncePerLookaheadBatchOnStart() {
+        val engine = FakeTtsSpeechEngine()
+        var rateReads = 0
+        val controller =
+            TtsController(
+                audioFocus = FakeTtsAudioFocus(),
+                maxChunkLength = 4_000,
+                speechRate = {
+                    rateReads += 1
+                    1.5f
+                },
+            )
+        controller.attachEngine(engine)
+
+        assertTrue(controller.speak("One. Two. Three. Four. Five.", Locale.US))
+
+        assertEquals(3, engine.spoken.size)
+        assertEquals(1, rateReads)
+        assertEquals(listOf(1.5f, 1.5f, 1.5f), engine.appliedRates)
+    }
+
     @Test
     fun remainingTimeEstimateAdoptsTheRequeuedRateAtTheSentenceBoundary() {
         var requestedRate = 1f

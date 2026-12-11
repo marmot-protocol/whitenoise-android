@@ -170,6 +170,7 @@ private enum class CodeLexerState {
     TripleDouble,
     TripleSingle,
     Template,
+    RawTripleDouble,
 }
 
 private class BlockScanner(
@@ -198,7 +199,8 @@ private class BlockScanner(
             state == CodeLexerState.BlockComment -> scanBlockComment(line, 0, segments)
             state == CodeLexerState.TripleDouble -> scanTripleQuote(line, 0, TRIPLE_DOUBLE, segments)
             state == CodeLexerState.TripleSingle -> scanTripleQuote(line, 0, TRIPLE_SINGLE, segments)
-            state == CodeLexerState.Template -> scanTemplate(line, 0, segments)
+            state == CodeLexerState.Template || state == CodeLexerState.RawTripleDouble ->
+                scanTemplate(line, 0, segments)
             CodeSyntaxRules.isShebangLine(line, lineIndex) -> {
                 segments += CodeSegment(CodeSegmentKind.Shebang, 0, SHEBANG_LENGTH, label = "shebang")
                 if (line.length > SHEBANG_LENGTH) {
@@ -253,42 +255,38 @@ private class BlockScanner(
         return appendOpenedBlockComment(line, index, close, segments)
     }
 
-    /** Handles Python `"""..."""` and `'''...'''` docstring openings, both single-line and multi-line. */
+    /** Handles Python docstrings and non-Python `"""..."""` raw strings, both single-line and multi-line. */
     private fun tryTripleQuoteOpen(
         line: String,
         index: Int,
         codeStart: Int,
         segments: MutableList<CodeSegment>,
     ): Int? {
+        val rawTripleEnd =
+            if (!isPython && line.startsWith(TRIPLE_DOUBLE, index)) {
+                val close = line.indexOf(TRIPLE_DOUBLE, index + TRIPLE_QUOTE_LEN)
+                if (close < 0) state = CodeLexerState.RawTripleDouble
+                val end = if (close >= 0) close + TRIPLE_QUOTE_LEN else line.length
+                segments += CodeSegment(CodeSegmentKind.Code, codeStart, end)
+                end
+            } else {
+                null
+            }
         val delim =
             when {
-                !isPython -> null
+                rawTripleEnd != null || !isPython -> null
                 line.startsWith(TRIPLE_DOUBLE, index) -> TRIPLE_DOUBLE
                 line.startsWith(TRIPLE_SINGLE, index) -> TRIPLE_SINGLE
                 else -> null
-            } ?: return null
-        if (codeStart < index) segments += CodeSegment(CodeSegmentKind.Code, codeStart, index)
-        val bodyStart = index + TRIPLE_QUOTE_LEN
-        val close = line.indexOf(delim, bodyStart)
-        return if (close >= 0) {
-            segments +=
-                CodeSegment(
-                    CodeSegmentKind.DocstringMarker,
-                    index,
-                    bodyStart,
-                    label = "docstring",
-                    closeStart = close,
-                    closeEnd = close + TRIPLE_QUOTE_LEN,
-                )
-            if (bodyStart < close) segments += CodeSegment(CodeSegmentKind.DocstringBody, bodyStart, close)
-            close + TRIPLE_QUOTE_LEN
-        } else {
-            state = if (delim == TRIPLE_DOUBLE) CodeLexerState.TripleDouble else CodeLexerState.TripleSingle
-            segments += CodeSegment(CodeSegmentKind.DocstringMarker, index, bodyStart, label = "docstring")
-            if (bodyStart < line.length) {
-                segments += CodeSegment(CodeSegmentKind.DocstringBody, bodyStart, line.length)
             }
-            line.length
+        return rawTripleEnd ?: delim?.let {
+            val close = appendOpenedDocstring(line, index, codeStart, it, segments)
+            if (close < 0) {
+                state = if (it == TRIPLE_DOUBLE) CodeLexerState.TripleDouble else CodeLexerState.TripleSingle
+                line.length
+            } else {
+                close + TRIPLE_QUOTE_LEN
+            }
         }
     }
 
@@ -404,17 +402,24 @@ private class BlockScanner(
         }
     }
 
-    /** Continues scanning a multi-line backtick template string so comments inside are ignored. */
+    /** Continues scanning a multi-line backtick template or non-Python raw triple-quoted string. */
     private fun scanTemplate(
         line: String,
         startIndex: Int,
         segments: MutableList<CodeSegment>,
     ) {
-        val close = CodeSyntaxRules.findClosingQuote(line, startIndex - 1, '`', rawBacktick)
-        if (close >= 0) {
-            segments += CodeSegment(CodeSegmentKind.Code, startIndex, close + 1)
+        val closeEnd =
+            if (state == CodeLexerState.RawTripleDouble) {
+                val close = line.indexOf(TRIPLE_DOUBLE, startIndex)
+                if (close >= 0) close + TRIPLE_QUOTE_LEN else -1
+            } else {
+                val close = CodeSyntaxRules.findClosingQuote(line, startIndex - 1, '`', rawBacktick)
+                if (close >= 0) close + 1 else -1
+            }
+        if (closeEnd >= 0) {
+            segments += CodeSegment(CodeSegmentKind.Code, startIndex, closeEnd)
             state = CodeLexerState.Normal
-            if (close + 1 < line.length) scanNormal(line, close + 1, segments)
+            if (closeEnd < line.length) scanNormal(line, closeEnd, segments)
         } else if (startIndex < line.length) {
             segments += CodeSegment(CodeSegmentKind.Code, startIndex, line.length)
         }
@@ -493,4 +498,35 @@ private fun appendBlockCommentSegment(
     } else if (close >= 0) {
         segments += CodeSegment(CodeSegmentKind.CommentMarker, close, close + BLOCK_CLOSE_LEN, "end comment")
     }
+}
+
+private const val DOCSTRING_QUOTE_LEN = 3
+
+/** Appends Python docstring opening segments and returns the same-line closing offset, or `-1` if multi-line. */
+private fun appendOpenedDocstring(
+    line: String,
+    index: Int,
+    codeStart: Int,
+    delim: String,
+    segments: MutableList<CodeSegment>,
+): Int {
+    if (codeStart < index) segments += CodeSegment(CodeSegmentKind.Code, codeStart, index)
+    val bodyStart = index + DOCSTRING_QUOTE_LEN
+    val close = line.indexOf(delim, bodyStart)
+    if (close >= 0) {
+        segments +=
+            CodeSegment(
+                CodeSegmentKind.DocstringMarker,
+                index,
+                bodyStart,
+                label = "docstring",
+                closeStart = close,
+                closeEnd = close + DOCSTRING_QUOTE_LEN,
+            )
+        if (bodyStart < close) segments += CodeSegment(CodeSegmentKind.DocstringBody, bodyStart, close)
+    } else {
+        segments += CodeSegment(CodeSegmentKind.DocstringMarker, index, bodyStart, label = "docstring")
+        if (bodyStart < line.length) segments += CodeSegment(CodeSegmentKind.DocstringBody, bodyStart, line.length)
+    }
+    return close
 }

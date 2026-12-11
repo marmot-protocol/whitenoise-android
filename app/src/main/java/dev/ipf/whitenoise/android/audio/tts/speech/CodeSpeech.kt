@@ -77,7 +77,7 @@ object CodeSpeech {
                 "|[0-9]+(?:_[0-9]+)*(?:\\.[0-9]+(?:_[0-9]+)*)?" +
                 "|[\\p{L}_][\\p{L}\\p{N}_]*|" +
                 symbols.keys.sortedByDescending(String::length).joinToString("|", transform = Regex::escape) +
-                "|(?U)\\S",
+                "|[^\\s\\p{Z}]",
         )
     internal val anyChar = Regex("[^\\r\\n]")
 

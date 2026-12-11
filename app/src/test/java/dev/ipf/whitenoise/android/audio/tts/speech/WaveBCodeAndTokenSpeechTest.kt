@@ -24,6 +24,10 @@ class WaveBCodeAndTokenSpeechTest {
         assertEquals("two point five million dollars", spoken("\$2.5M"))
         assertEquals("v two point zero", spoken("v2.0"))
         assertEquals("one nine two point one six eight point one point one", spoken("192.168.1.1"))
+        assertEquals("one seven two point one six point two five four point one", spoken("172.16.254.1"))
+        assertEquals("two five five point two five five point two five five point zero", spoken("255.255.255.0"))
+        assertEquals("one nine two point one six eight point one zero point one", spoken("192.168.10.1"))
+        assertEquals("one two zero point zero point six zero nine nine point one zero nine", spoken("120.0.6099.109"))
         assertEquals("one hundred microseconds", spoken("100µs"))
         assertEquals("two hundred fifty nanoseconds", spoken("250ns"))
         assertEquals("five hundred twelve kibibytes", spoken("512KiB"))
@@ -193,6 +197,10 @@ class WaveBCodeAndTokenSpeechTest {
         val hexSpoken = narrateCode("val h = $hexHash", "kotlin")
         assertTrue(hexSpoken.text.contains("hex d e a d to c d e f"))
 
+        val quotedHex = narrateCode("val hash = \"deadbeef1234567890abcdef\"", "kotlin")
+        assertTrue(quotedHex.text.contains("hex d e a d to c d e f"))
+        assertFalse(quotedHex.text.contains("deadbeef1234567890abcdef"))
+
         val jwtSpoken = SpokenForms.verbalize("Bearer $jwt", CORPUS_LEAF_ID, defaultCtx)
         assertTrue(jwtSpoken.text.contains("encoded token"))
 
@@ -243,14 +251,15 @@ class WaveBCodeAndTokenSpeechTest {
         assertTrue(subtract.text.contains("minus"))
     }
 
-    /** Verifies Kotlin raw triple-quoted strings do not trap following lines inside a Python docstring state. */
+    /** Verifies Kotlin raw triple-quoted strings do not trap following lines or open block comments inside them. */
     @Test
     fun kotlinTripleQuotedRawStringDoesNotMisclassifyFollowingCodeAsDocstring() {
-        val source = "val query = \"\"\"\nSELECT id\n\"\"\".trimIndent()\nval count = items.size"
+        val source = "val query = \"\"\"\nSELECT /* raw */\n\"\"\".trimIndent()\nval count = items.size /* end */"
         val narrated = narrateCode(source, "kotlin")
 
         assertFalse(narrated.text.contains("docstring"))
         assertTrue(narrated.text.contains("count equals items dot size"))
+        assertEquals(1, Regex("\\bcomment,").findAll(narrated.text).count())
     }
 
     /** Verifies trailing semicolons after prose strings absorb provenance and Python comments stay unfiltered. */

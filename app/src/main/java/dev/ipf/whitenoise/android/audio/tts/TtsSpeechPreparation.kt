@@ -71,15 +71,18 @@ private fun TtsSpeakableEntry.preparationRuns(): List<SpeechSourceRun> {
     val groups = preparationGroups()
     var cursor = 0
 
+    /** Emits prose between structured groups while preserving inline punctuation and inter-code spacing. */
     fun prose(
         start: Int,
         end: Int,
         afterInlineCode: Boolean,
+        nextIsInlineCode: Boolean,
     ) {
         val part = text.substring(start, end)
         val hasContent = part.any { !it.isWhitespace() && it !in ".!?" }
         val hasInlinePunct = afterInlineCode && part.any { !it.isWhitespace() }
-        if (hasContent || hasInlinePunct) {
+        val isInlineCodeSeparator = afterInlineCode && nextIsInlineCode && part.isNotEmpty()
+        if (hasContent || hasInlinePunct || isInlineCodeSeparator) {
             runs += SpeechSourceRun("projection:$start", part, SpeechRole.Prose)
         }
     }
@@ -87,19 +90,22 @@ private fun TtsSpeakableEntry.preparationRuns(): List<SpeechSourceRun> {
     for (spans in groups) {
         val start = spans.minOf { it.spoken.start }
         val end = spans.maxOf { it.spoken.end }
-        if (cursor < start) prose(cursor, start, prevWasInlineCode)
         val firstLeaf = spans.first().visible.leafId
-        if (tablePath.matches(firstLeaf)) {
+        val isTable = tablePath.matches(firstLeaf)
+        val nextRoleRun = if (isTable) null else speechRoles.getValue(firstLeaf)
+        val nextIsInlineCode = nextRoleRun?.role == SpeechRole.InlineCode
+        if (cursor < start) prose(cursor, start, prevWasInlineCode, nextIsInlineCode)
+        if (isTable) {
             runs += tableRuns(spans, start, end)
             prevWasInlineCode = false
         } else {
-            val roleRun = speechRoles.getValue(firstLeaf)
+            val roleRun = requireNotNull(nextRoleRun)
             runs += roleRun
-            prevWasInlineCode = roleRun.role == SpeechRole.InlineCode
+            prevWasInlineCode = nextIsInlineCode
         }
         cursor = end
     }
-    if (cursor < text.length) prose(cursor, text.length, prevWasInlineCode)
+    if (cursor < text.length) prose(cursor, text.length, prevWasInlineCode, nextIsInlineCode = false)
     return runs
 }
 

@@ -250,6 +250,56 @@ class InlineCodeAndTablePreparationTest {
         )
     }
 
+    /** Verifies adjacent inline-code spans separated only by a space stay distinct words when spoken. */
+    @Test
+    fun adjacentInlineCodeSpansKeepInterveningWhitespaceSeparator() {
+        val compareEntry =
+            TtsSpeakableEntry(
+                messageIdHex = "m1",
+                text = "Compare foo bar.",
+                spans =
+                    listOf(
+                        span(0, 8, "b0/n0", 0, 8),
+                        span(8, 11, "b0/n1", 0, 3),
+                        span(11, 12, "b0/n2", 0, 1),
+                        span(12, 15, "b0/n3", 0, 3),
+                        span(15, 16, "b0/n4", 0, 1),
+                    ),
+                speechRoles =
+                    mapOf(
+                        "b0/n1" to SpeechSourceRun("b0/n1", "foo", SpeechRole.InlineCode),
+                        "b0/n3" to SpeechSourceRun("b0/n3", "bar", SpeechRole.InlineCode),
+                    ),
+            )
+        val compareUtterance =
+            prepareEntrySentences(compareEntry, SpeechContext(Locale.US))!!.single().utterance.engineText
+        assertFalse("adjacent inline code must not merge into foobar", compareUtterance.contains("foobar"))
+        assertTrue(compareUtterance.contains("Compare foo bar."))
+
+        val gitEntry =
+            TtsSpeakableEntry(
+                messageIdHex = "m2",
+                text = "Run git status.",
+                spans =
+                    listOf(
+                        span(0, 4, "b0/n0", 0, 4),
+                        span(4, 7, "b0/n1", 0, 3),
+                        span(7, 8, "b0/n2", 0, 1),
+                        span(8, 14, "b0/n3", 0, 6),
+                        span(14, 15, "b0/n4", 0, 1),
+                    ),
+                speechRoles =
+                    mapOf(
+                        "b0/n1" to SpeechSourceRun("b0/n1", "git", SpeechRole.InlineCode),
+                        "b0/n3" to SpeechSourceRun("b0/n3", "status", SpeechRole.InlineCode),
+                    ),
+            )
+        val gitUtterance =
+            prepareEntrySentences(gitEntry, SpeechContext(Locale.US))!!.single().utterance.engineText
+        assertFalse("adjacent inline code must not merge into gitstatus", gitUtterance.contains("gitstatus"))
+        assertTrue(gitUtterance.contains("Run git status."))
+    }
+
     private fun span(
         spokenStart: Int,
         spokenEnd: Int,

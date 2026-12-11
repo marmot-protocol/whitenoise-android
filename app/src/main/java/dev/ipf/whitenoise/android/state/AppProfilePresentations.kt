@@ -494,7 +494,9 @@ internal class AppProfilePresentations(
         withContext(Dispatchers.Main.immediate) {
             if (profileCacheLifetime.isCurrent(epoch)) {
                 publishNpubPresentation(id, canonicalNpub)
-                seed?.let(::applyAccountSwitchProfileSeed)
+                if (seed != null && synchronized(lock) { !profilePresentations.containsKey(id) }) {
+                    applyAccountSwitchProfileSeed(seed)
+                }
             }
         }
     }

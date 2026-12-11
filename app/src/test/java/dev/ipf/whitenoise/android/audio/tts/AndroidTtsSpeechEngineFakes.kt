@@ -178,6 +178,7 @@ internal class FakeCatalogue(
     private val gate: CountDownLatch? = null,
 ) : TtsVoiceCatalogue {
     val reads = AtomicInteger()
+    val warmUps = AtomicInteger()
     val started = CountDownLatch(1)
 
     @Volatile
@@ -187,6 +188,11 @@ internal class FakeCatalogue(
     /** False when Android could have bound another engine for this catalogue, so it cannot vouch for a voice. */
     @Volatile
     var engineVerified = true
+
+    /** Counts pre-warm invocations without performing a voice catalogue read. */
+    override fun warmUp() {
+        warmUps.incrementAndGet()
+    }
 
     /** Counts the read, then holds it on [gate] before listing [voices], unless the engine is unverified. */
     override fun read(): TtsVoiceRead {

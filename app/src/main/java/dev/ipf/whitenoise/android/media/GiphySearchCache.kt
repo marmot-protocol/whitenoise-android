@@ -24,6 +24,10 @@ internal class GiphySearchCache(
 
     private val lock = Any()
     private val entries = LinkedHashMap<CacheKey, Entry>(INITIAL_CAPACITY, LOAD_FACTOR, true)
+    private var generation = 0L
+
+    /** Captures the current clear generation so in-flight searches cannot repopulate after [clear]. */
+    fun currentGeneration(): Long = synchronized(lock) { generation }
 
     /** Returns unexpired cached results for normalized ([query], [language]), or null on miss. */
     fun get(
@@ -38,28 +42,34 @@ internal class GiphySearchCache(
         }
     }
 
-    /** Stores [results] for normalized ([query], [language]) and evicts least-recently-used entries over cap. */
+    /** Stores [results] for normalized ([query], [language]) if [expectedGeneration] still matches, trimming LRU. */
     fun put(
         query: String,
         language: String,
         results: List<GiphySearchResult>,
+        expectedGeneration: Long? = null,
     ) {
         val key = keyOf(query, language) ?: return
         val now = nowMillis()
         synchronized(lock) {
-            pruneExpiredLocked(now)
-            entries[key] = Entry(results, now + ttlMillis)
-            val iterator = entries.entries.iterator()
-            while (entries.size > maxEntries && iterator.hasNext()) {
-                iterator.next()
-                iterator.remove()
+            if (expectedGeneration == null || expectedGeneration == generation) {
+                pruneExpiredLocked(now)
+                entries[key] = Entry(results, now + ttlMillis)
+                val iterator = entries.entries.iterator()
+                while (entries.size > maxEntries && iterator.hasNext()) {
+                    iterator.next()
+                    iterator.remove()
+                }
             }
         }
     }
 
-    /** Evicts all cached search responses. */
+    /** Evicts all cached search responses and advances the generation fence. */
     fun clear() {
-        synchronized(lock) { entries.clear() }
+        synchronized(lock) {
+            generation += 1L
+            entries.clear()
+        }
     }
 
     /** Normalizes [query] and [language] into a lookup key, or returns null for blank queries. */

@@ -192,6 +192,57 @@ class CodeSpeechTest {
     }
 
     @Test
+    fun unicodeTokensAndCommentsWorkWithoutJvmOnlyRegexFlags() {
+        val speechHolders =
+            listOf<Any>(
+                CodeSpeech,
+                CodeSegmentNarrator,
+                CodeBlockLexer,
+                CodeSyntaxRules,
+                SpokenForms,
+                TokenSpeechSummarizer,
+                ClockSpeech,
+            )
+        val regexPatterns =
+            speechHolders.flatMap { holder ->
+                holder::class.java.declaredFields
+                    .filter { Regex::class.java.isAssignableFrom(it.type) }
+                    .map { field ->
+                        field.isAccessible = true
+                        (field.get(holder) as Regex).pattern
+                    }
+            }
+        assertTrue(regexPatterns.isNotEmpty())
+        assertTrue(
+            "TTS speech regexes must avoid JVM-only (?U) flag unsupported by Android ICU",
+            regexPatterns.none { Regex("\\(\\?[a-zA-Z]*U").containsMatchIn(it) },
+        )
+
+        val source = "val café\u00A0=\u00A0λ\u00A0→\u00A0🔥 // naïve\u00A0café\u00A0λ"
+        val narration = narrate(source)
+
+        assertTrue(narration.text.contains("café equals λ → 🔥"))
+        assertTrue(narration.text.contains("comment, naïve café λ"))
+        assertFalse(narration.text.contains('\u00A0'))
+
+        val identityOffsets = narration.identitySourceOffsets(CORPUS_LEAF_ID)
+        val commentNaiveStart = source.indexOf("naïve")
+        val commentCafeStart = source.lastIndexOf("café")
+        val commentNbsp = commentNaiveStart + "naïve".length
+        assertTrue(identityOffsets.containsAll((commentNaiveStart until commentNbsp).toList()))
+        assertTrue(identityOffsets.containsAll((commentCafeStart until commentCafeStart + "café".length).toList()))
+        assertFalse(identityOffsets.contains(commentNbsp))
+
+        val replacementOffsets = narration.replacementOffsets()
+        val arrowIndex = source.indexOf('→')
+        val fireIndex = source.indexOf("🔥")
+        val codeNbsp = source.indexOf('\u00A0')
+        assertTrue(replacementOffsets.contains(arrowIndex))
+        assertTrue(replacementOffsets.containsAll((fireIndex until fireIndex + "🔥".length).toList()))
+        assertFalse(replacementOffsets.contains(codeNbsp))
+    }
+
+    @Test
     fun nonEnglishCodeBlockPreparationPreservesLiteralLocaleSupport() {
         val result =
             SpeechPreparation.prepare(

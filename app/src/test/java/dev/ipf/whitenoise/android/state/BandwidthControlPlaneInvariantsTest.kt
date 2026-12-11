@@ -192,6 +192,38 @@ class BandwidthControlPlaneInvariantsTest {
             assertEquals(2, calls.get())
         }
 
+    /** Verifies an in-flight directory lookup finishing after clear() does not refill the cache. */
+    @Test
+    fun directoryLookupClearPreventsInFlightRefill() =
+        runTest {
+            val cache = DirectoryLookupCache<String>(nowMillis = { 1_000L })
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val calls = AtomicInteger()
+
+            val inFlight =
+                async {
+                    cache.getOrResolve("bob@example.com") {
+                        calls.incrementAndGet()
+                        started.complete(Unit)
+                        release.await()
+                        DirectoryLookupOutcome.Found("stale-result")
+                    }
+                }
+            started.await()
+            cache.clear()
+            release.complete(Unit)
+            assertEquals(DirectoryLookupOutcome.Found("stale-result"), inFlight.await())
+
+            val fresh =
+                cache.getOrResolve("bob@example.com") {
+                    calls.incrementAndGet()
+                    DirectoryLookupOutcome.Found("fresh-result")
+                }
+            assertEquals(DirectoryLookupOutcome.Found("fresh-result"), fresh)
+            assertEquals(2, calls.get())
+        }
+
     /** Verifies automatic Zapstore checks send inclusive `since` and reconcile withdrawn releases weekly. */
     @Test
     fun zapstoreIncrementalQuerySendsSinceWatermarkAndRunsWeeklyFullReconciliation() =

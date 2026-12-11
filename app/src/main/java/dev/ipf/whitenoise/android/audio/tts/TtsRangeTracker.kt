@@ -89,6 +89,7 @@ private class TrackedChunk(
         callbackStart: Int,
         callbackEnd: Int,
     ): List<TtsVisibleTextSpan>? {
+        if (replacementSpans.isEmpty()) return null
         val replacements =
             replacementSpans.filter {
                 it.spoken.start < callbackEnd && it.spoken.end > callbackStart

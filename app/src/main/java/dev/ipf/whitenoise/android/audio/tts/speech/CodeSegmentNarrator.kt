@@ -4,7 +4,7 @@ import java.util.Locale
 
 /** Renders lexed code segments, comments, docstrings, diffs, and tokens into spoken phrases with provenance. */
 internal object CodeSegmentNarrator {
-    private val wordPattern = Regex("(?U)\\S+")
+    private val wordPattern = Regex("[^\\s\\p{Z}]+")
     private val hunkLinePattern = Regex("\\+(\\d+)")
 
     /** Spells every non-newline character on [line] for LiteralCode mode. */
@@ -160,16 +160,17 @@ internal object CodeSegmentNarrator {
         val words = wordPattern.findAll(line.substring(innerStart, innerEnd)).toList()
         for ((index, word) in words.withIndex()) {
             state.builder.add(if (index == 0) ", " else " ")
+            val summary = TokenSpeechSummarizer.summarize(word.value, state.context)
+            val span =
+                SpeechSourceSpan(
+                    state.leafId,
+                    offset + innerStart + word.range.first,
+                    offset + innerStart + word.range.last + 1,
+                )
             state.builder.add(
-                word.value,
-                listOf(
-                    SpeechSourceSpan(
-                        state.leafId,
-                        offset + innerStart + word.range.first,
-                        offset + innerStart + word.range.last + 1,
-                    ),
-                ),
-                SpeechMappingKind.Identity,
+                summary ?: word.value,
+                listOf(span),
+                if (summary != null) SpeechMappingKind.Replacement else SpeechMappingKind.Identity,
             )
         }
         return true
