@@ -1286,17 +1286,21 @@ class ZapstoreIntegrationTests(unittest.TestCase):
                 event='push',
             )
             bad_cases = [
-                ('missing', []),
-                ('failed', [{**base_run, 'conclusion': 'failure'}]),
-                ('wrong_commit', [{**base_run, 'head_sha': '0' * 40}]),
-                ('pull_request', [{**base_run, 'event': 'pull_request'}]),
-                ('merge_group', [{**base_run, 'event': 'merge_group'}]),
-                ('schedule', [{**base_run, 'event': 'schedule'}]),
+                ('missing', lambda _source: []),
+                ('failed', lambda sub_source: [{**base_run, 'head_sha': sub_source, 'conclusion': 'failure'}]),
+                ('wrong_commit', lambda _source: [{**base_run, 'head_sha': '0' * 40}]),
+                ('pull_request', lambda sub_source: [{**base_run, 'head_sha': sub_source, 'event': 'pull_request'}]),
+                ('merge_group', lambda sub_source: [{**base_run, 'head_sha': sub_source, 'event': 'merge_group'}]),
+                ('schedule', lambda sub_source: [{**base_run, 'head_sha': sub_source, 'event': 'schedule'}]),
             ]
-            for label, runs in bad_cases:
+            for label, build_runs in bad_cases:
                 with self.subTest(rejected=label), tempfile.TemporaryDirectory() as sub:
                     sub_path = Path(sub)
-                    result, calls = self.publication_fixture(sub_path)(REPRO_RUNS_JSON=json.dumps(runs))
+                    publish_sub = self.publication_fixture(sub_path)
+                    sub_source = json.loads(
+                        (sub_path / 'build/production-release/release-manifest.json').read_text()
+                    )['sourceCommit']
+                    result, calls = publish_sub(REPRO_RUNS_JSON=json.dumps(build_runs(sub_source)))
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn('Reproducible Release Verify', result.stderr)
                     self.assertFalse(any('--json publish' in call for call in calls))

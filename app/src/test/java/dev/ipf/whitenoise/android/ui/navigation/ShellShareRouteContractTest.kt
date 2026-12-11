@@ -80,8 +80,9 @@ class ShellShareRouteContractTest {
             val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
             val targetId = fixture.target.groupIdHex
             val controller = holder.chatsController(accountRef, fixture.appState.runtimeGeneration)
+            val targetGroup = controller.items.first { it.group.groupIdHex == targetId }.group
             composeRule.runOnIdle {
-                controller.applyChatListRow(fixture.target.copy(archived = true))
+                controller.applyLocalGroupUpdate(targetGroup.copy(archived = true))
             }
             shell.awaitCondition {
                 controller.archivedItems.any { it.group.groupIdHex == targetId } &&

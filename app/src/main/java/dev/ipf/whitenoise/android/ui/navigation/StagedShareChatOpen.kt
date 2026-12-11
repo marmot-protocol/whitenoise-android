@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.share.resolveShareDirectGroupId
 import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -10,6 +11,67 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.loadAccountWideForwardTargets
+
+/** Resolves a visible Direct Share only from the active account's eligible forward targets. */
+internal fun MainShellStateHolder.resolveVisibleShareDirectGroupId(
+    activeAccountRef: String?,
+    runtimeGeneration: Int,
+): String? {
+    val request = visibleShareRequest
+    return if (request == null || request.shortcutId.isNullOrBlank() || activeAccountRef == null) {
+        null
+    } else {
+        val eligibleGroupIds = eligibleShareTargetGroupIds(activeAccountRef, runtimeGeneration)
+        if (eligibleGroupIds.isEmpty()) {
+            null
+        } else {
+            resolveShareDirectGroupId(request, activeAccountRef, eligibleGroupIds)
+        }
+    }
+}
+
+/** Returns whether every group in [groupIds] is currently an eligible inbound share target. */
+internal fun MainShellStateHolder.areEligibleShareTargets(
+    activeAccountRef: String?,
+    runtimeGeneration: Int,
+    groupIds: List<String>,
+): Boolean =
+    groupIds.isNotEmpty() &&
+        eligibleShareTargetGroupIds(activeAccountRef, runtimeGeneration).let { eligible ->
+            groupIds.all { it in eligible }
+        }
+
+/** Returns whether [groupIdHex] is currently an eligible retained Direct Share target. */
+internal fun MainShellStateHolder.isEligibleShareTarget(
+    activeAccountRef: String?,
+    runtimeGeneration: Int,
+    groupIdHex: String,
+): Boolean = areEligibleShareTargets(activeAccountRef, runtimeGeneration, listOf(groupIdHex))
+
+private fun MainShellStateHolder.eligibleShareTargetGroupIds(
+    activeAccountRef: String?,
+    runtimeGeneration: Int,
+): Set<String> {
+    val entry = processState.retainedChatsEntry
+    val controller =
+        entry
+            ?.takeIf {
+                activeAccountRef != null &&
+                    it.accountRef == activeAccountRef &&
+                    it.runtimeGeneration == runtimeGeneration
+            }?.controller
+    // Observe revision so Compose recomposes when row eligibility changes in place.
+    controller?.forwardTargetsRevision
+    return if (
+        controller == null ||
+        controller.boundAccountRef != activeAccountRef ||
+        !controller.hasLoadedLocalSnapshot
+    ) {
+        emptySet()
+    } else {
+        controller.forwardTargets().mapTo(mutableSetOf()) { it.group.groupIdHex }
+    }
+}
 
 /** Opens a staged share immediately or leaves an account-switch handoff for the shell to consume. */
 @Composable

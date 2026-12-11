@@ -52,7 +52,7 @@
       {
         "surface": "Direct Share destination eligibility reuses forwardTargets()",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShellStateHolder.kt",
-        "anchor": "fun areEligibleShareTargets(",
+        "anchor": "fun visibleShareDirectGroupId(",
         "test_ids": [
           "SYS-011"
         ]
