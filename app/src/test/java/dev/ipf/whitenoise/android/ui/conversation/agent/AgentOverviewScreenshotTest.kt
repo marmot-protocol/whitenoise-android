@@ -165,6 +165,20 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
         assertEquals(CLAUDE_HEX, selected)
     }
 
+    /** Selected agent persists when another agent publishes its first session and falls back only when removed. */
+    @Test fun selectedAgentPersistsAcrossNewAgentAndFallsBackWhenRemoved() {
+        val codex = overview(AgentStatus.Working, rights = PROMPT_ONLY)
+        val claude = claudeOverviewFor(codex)
+        val third =
+            claude.copy(
+                session = claude.session.copy(rowId = "session-3", agentPubkeyHex = "cc".repeat(32)),
+                body = claude.body.copy(title = "Triage bugs", label = "server"),
+            )
+        assertEquals(listOf(claude), visibleAgentOverviews(listOf(codex, claude), CLAUDE_HEX))
+        assertEquals(listOf(claude), visibleAgentOverviews(listOf(codex, claude, third), CLAUDE_HEX))
+        assertEquals(listOf(codex), visibleAgentOverviews(listOf(codex, third), CLAUDE_HEX))
+    }
+
     private fun claudeOverviewFor(codex: AgentOverview): AgentOverview =
         AgentOverview(
             session =

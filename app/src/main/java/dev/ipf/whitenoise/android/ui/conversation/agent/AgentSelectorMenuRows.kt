@@ -249,12 +249,7 @@ internal fun AgentSelectorBackHeader(
     DropdownMenuItem(
         text = {
             Column {
-                Text(
-                    entry.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 agentSelectorSubtitle(entry, includeModel = showModelInSubtitle)?.let { line ->
                     Text(
                         line,
@@ -307,19 +302,19 @@ internal fun AgentSelectorDetailsGroup(
     }
 }
 
-/** Concise one-line subtitle combining status (or Loading), optional model name, and optional install label. */
+/** Concise one-line subtitle combining optional install label, status (or Loading), and optional model name. */
 @Composable
 internal fun agentSelectorSubtitle(
     entry: AgentSelectorEntry,
     includeModel: Boolean,
     includeLabel: Boolean = true,
 ): String? {
+    val labelText = entry.label?.takeIf { includeLabel && it.isNotBlank() }
     val statusText =
         (entry.status?.selectorLabel ?: R.string.agent_selector_loading.takeIf { entry.loading })
             ?.let { stringResource(it) }
     val modelText = entry.modelValue?.takeIf { includeModel && it.isNotBlank() }
-    val labelText = entry.label?.takeIf { includeLabel && it.isNotBlank() }
-    val parts = listOfNotNull(statusText, modelText ?: labelText)
+    val parts = listOfNotNull(labelText, statusText, modelText)
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
 

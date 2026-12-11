@@ -184,6 +184,23 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         assertEquals(1, sets.size)
     }
 
+    /** Same-name, same-model agents keep their installation labels visible in both the list and drill-in header. */
+    @Test fun multiAgentListAndBackHeaderShowInstallationLabels() {
+        val laptop = codex.copy(pubkeyHex = "b1".repeat(32), status = AgentStatus.Idle, label = "laptop")
+        val server = codex.copy(pubkeyHex = "b2".repeat(32), status = AgentStatus.Idle, label = "server")
+        setThemed(dark = false) {
+            Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
+                AgentComposerSelector(listOf(laptop, server), onSet = { _, _, _ -> }, onDetails = {})
+            }
+        }
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.onNodeWithText("laptop · Ready · gpt-5.1").assertExists()
+        composeRule.onNodeWithText("server · Ready · gpt-5.1").assertExists()
+        composeRule.onNodeWithText("laptop · Ready · gpt-5.1").performClick()
+        composeRule.onNodeWithText("laptop · Ready").assertExists()
+        composeRule.onNodeWithText("server · Ready · gpt-5.1").assertDoesNotExist()
+    }
+
     /** A placeholder names the agent without a status for TalkBack, and its menu says the session is loading. */
     @Test fun loadingAgentOpensItsMenu() {
         var details = 0

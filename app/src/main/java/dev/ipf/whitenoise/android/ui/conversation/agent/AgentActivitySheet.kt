@@ -58,7 +58,7 @@ internal fun rememberConversationAgentActivity(controller: ConversationControlle
     val open = remember(controller) { mutableStateOf(false) }
     val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
-    val initialAgent = remember(controller) { mutableStateOf<String?>(null) }
+    val selectedAgent = remember(controller) { mutableStateOf<String?>(null) }
     val progress = rememberAgentRequestProgress(controller)
     val target = remember(controller) { AgentMessageTarget() }
     val projected = remember(timeline) { timeline.mapNotNull { it.projected } }
@@ -72,7 +72,7 @@ internal fun rememberConversationAgentActivity(controller: ConversationControlle
             open = open,
             logOpen = logOpen,
             threadPath = threadPath,
-            initialAgent = initialAgent,
+            selectedAgent = selectedAgent,
             requestProgress = progress,
             messageTarget = target,
         )
@@ -88,7 +88,7 @@ internal class ConversationAgentActivity(
     private val open: MutableState<Boolean>,
     private val logOpen: MutableState<Boolean>,
     private val threadPath: MutableState<List<String>>,
-    private val initialAgent: MutableState<String?> = mutableStateOf(null),
+    private val selectedAgent: MutableState<String?> = mutableStateOf(null),
     val requestProgress: AgentRequestProgress,
     /** The agent the viewer's messages go to, picked in the composer's agent menu. */
     val messageTarget: AgentMessageTarget = AgentMessageTarget(),
@@ -103,7 +103,7 @@ internal class ConversationAgentActivity(
      * optionally pre-selecting [agentPubkeyHex] when several agents share the chat.
      */
     fun show(agentPubkeyHex: String? = null) {
-        initialAgent.value = agentPubkeyHex
+        selectedAgent.value = agentPubkeyHex
         threadPath.value = emptyList()
         logOpen.value = false
         open.value = true
@@ -186,7 +186,8 @@ internal class ConversationAgentActivity(
                         load = load,
                         showLog = showLog,
                         taskId = taskId,
-                        initialAgentPubkeyHex = initialAgent.value,
+                        selectedAgentHex = selectedAgent.value,
+                        onSelectAgent = { selectedAgent.value = it },
                         appState = appState,
                         controller = controller,
                         readOnly = sheetReadOnly,
@@ -218,7 +219,8 @@ private fun AgentSheetBody(
     load: AgentOverviewLoad,
     showLog: Boolean,
     taskId: String?,
-    initialAgentPubkeyHex: String?,
+    selectedAgentHex: String?,
+    onSelectAgent: (String) -> Unit,
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     readOnly: Boolean,
@@ -229,7 +231,7 @@ private fun AgentSheetBody(
         showLog -> AgentActivityHistory(appState, controller, readOnly, taskId)
         overviews == null ->
             AgentActivityHistoryState(load.disconnected, !load.disconnected, empty = false, load.onRetry)
-        else -> AgentOverviews(overviews, appState, controller, readOnly, onOpenLog, initialAgentPubkeyHex)
+        else -> AgentOverviews(overviews, appState, controller, readOnly, onOpenLog, selectedAgentHex, onSelectAgent)
     }
 }
 

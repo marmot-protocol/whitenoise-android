@@ -16,11 +16,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -92,18 +88,12 @@ internal fun AgentOverviews(
     controller: ConversationController,
     readOnly: Boolean,
     onOpenActivity: () -> Unit,
-    initialAgentPubkeyHex: String? = null,
+    selectedAgentHex: String? = null,
+    onSelectAgent: (String) -> Unit = {},
 ) {
     val account = controller.conversationAccountRef
     val canRename = !controller.isDm && controller.canEditGroupSettings
-    var selectedHex by remember(overviews.map { it.agentPubkeyHex }, initialAgentPubkeyHex) {
-        mutableStateOf(
-            overviews
-                .firstOrNull { initialAgentPubkeyHex != null && it.agentPubkeyHex.equals(initialAgentPubkeyHex, true) }
-                ?.agentPubkeyHex ?: overviews.firstOrNull()?.agentPubkeyHex,
-        )
-    }
-    val shown = visibleAgentOverviews(overviews, selectedHex)
+    val shown = visibleAgentOverviews(overviews, selectedAgentHex)
     AgentOverviewLayout(onOpenActivity) {
         if (overviews.size > 1) {
             AgentOverviewSwitcher(
@@ -111,7 +101,7 @@ internal fun AgentOverviews(
                 selectedHex = shown.firstOrNull()?.agentPubkeyHex,
                 nameOf = { appState.displayNameForAccount(account, it) },
                 pictureOf = { appState.contactAvatarSource(it, accountRef = account) },
-                onSelect = { selectedHex = it },
+                onSelect = onSelectAgent,
             )
         }
         shown.forEach { overview ->
@@ -151,7 +141,7 @@ internal fun AgentOverviews(
     }
 }
 
-private fun visibleAgentOverviews(
+internal fun visibleAgentOverviews(
     overviews: List<AgentOverview>,
     selectedHex: String?,
 ): List<AgentOverview> =
@@ -185,6 +175,7 @@ internal fun AgentOverviewSwitcher(
         overviews.forEach { overview ->
             val hex = overview.agentPubkeyHex
             val name = nameOf(hex)
+            val chipLabel = overview.body.label?.takeIf { it.isNotBlank() }?.let { "$name · $it" } ?: name
             val entry =
                 AgentSelectorEntry(
                     pubkeyHex = hex,
@@ -197,7 +188,7 @@ internal fun AgentOverviewSwitcher(
             FilterChip(
                 selected = hex.equals(selectedHex, ignoreCase = true),
                 onClick = { onSelect(hex) },
-                label = { EmojiLabel(name, style = MaterialTheme.typography.labelLarge, maxLines = 1) },
+                label = { EmojiLabel(chipLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1) },
                 leadingIcon = {
                     AgentLabAvatar(entry, AgentSwitcherAvatarSize, Modifier.size(AgentSwitcherAvatarSize))
                 },
