@@ -66,6 +66,224 @@ class ComposerInputConnectionTest {
         }
     }
 
+    /** Forward keyboard selection expands across mentions and releases them cleanly when reversed. */
+    @Test
+    fun forwardKeyboardSelectionExpandsAndReversesAcrossAdjacentMentions() {
+        val mention = "@npub1" + "q".repeat(58)
+        val text = "hi $mention $mention end"
+        val firstStart = 3
+        val firstEnd = firstStart + mention.length
+        val secondStart = firstEnd + 1
+        val secondEnd = secondStart + mention.length
+        accepted = TextFieldValue(text, TextRange(firstStart))
+
+        fun acceptForward(
+            proposedEnd: Int,
+            expectedEnd: Int,
+        ) {
+            val proposal = TextFieldValue(text, TextRange(firstStart, proposedEnd))
+            origin.dispatch(proposal.selection) {
+                val projected = origin.project(proposal, highlightMentionChips = true)
+                assertEquals(TextRange(firstStart, expectedEnd), projected.selection)
+                true
+            }
+            accepted = proposal.copy(selection = TextRange(firstStart, expectedEnd))
+        }
+
+        acceptForward(firstStart + 1, firstEnd)
+        acceptForward(secondStart + 2, secondEnd)
+        acceptForward(firstEnd + 1, firstEnd + 1)
+        acceptForward(firstStart + 5, firstEnd)
+        acceptForward(firstStart, firstStart)
+    }
+
+    /** Collapsed keyboard cursor steps (e.g. spacebar cursor drag) cross mentions without oscillating. */
+    @Test
+    fun collapsedKeyboardCaretStepsAcrossMentionsInBothDirections() {
+        val mention = "@npub1" + "q".repeat(58)
+        val text = "before $mention after"
+        val chipStart = "before ".length
+        val chipEnd = chipStart + mention.length
+
+        fun stepTo(
+            requestedOffset: Int,
+            expectedOffset: Int,
+        ) {
+            val proposal = TextFieldValue(text, TextRange(requestedOffset))
+            origin.dispatch(proposal.selection) {
+                val projected = origin.project(proposal, highlightMentionChips = true)
+                assertEquals(TextRange(expectedOffset), projected.selection)
+                accepted = projected
+                true
+            }
+        }
+
+        // Consecutive rightward absolute drag steps stay on the right edge, repeat stably, and reverse cleanly.
+        accepted = TextFieldValue(text, TextRange(chipStart))
+        stepTo(chipStart + 1, chipEnd)
+        stepTo(chipStart + 2, chipEnd)
+        stepTo(chipStart + 3, chipEnd)
+        stepTo(chipStart + 3, chipEnd)
+        stepTo(chipStart + 2, chipStart)
+        stepTo(chipStart + 1, chipStart)
+
+        // Consecutive leftward absolute drag steps stay on the left edge and reverse cleanly.
+        accepted = TextFieldValue(text, TextRange(chipEnd))
+        stepTo(chipEnd - 1, chipStart)
+        stepTo(chipEnd - 2, chipStart)
+        stepTo(chipEnd - 2, chipStart)
+        stepTo(chipEnd - 1, chipEnd)
+
+        // IMEs that resync to the reported caret can immediately reverse from the projected edge.
+        accepted = TextFieldValue(text, TextRange(chipStart))
+        stepTo(chipStart + 1, chipEnd)
+        stepTo(chipEnd - 1, chipStart)
+        stepTo(chipStart + 1, chipEnd)
+        stepTo(chipEnd - 1, chipStart)
+
+        // Non-keyboard (touch) moves are never altered by keyboard projection and clear drag history.
+        val touchProposal = TextFieldValue(text, TextRange(chipEnd - 1))
+        assertEquals(touchProposal, origin.project(touchProposal, highlightMentionChips = true))
+    }
+
+    /** Monotonic stale-absolute cursor drags stay latched across skipped offsets in both directions. */
+    @Test
+    fun collapsedKeyboardCaretSkippedOffsetsStayMonotonicInBothDirections() {
+        val mention = "@npub1" + "q".repeat(58)
+        val text = "before $mention after"
+        val chipStart = "before ".length
+        val chipEnd = chipStart + mention.length
+
+        fun stepTo(
+            requestedOffset: Int,
+            expectedOffset: Int,
+        ) {
+            val proposal = TextFieldValue(text, TextRange(requestedOffset))
+            origin.dispatch(proposal.selection) {
+                val projected = origin.project(proposal, highlightMentionChips = true)
+                assertEquals(TextRange(expectedOffset), projected.selection)
+                accepted = projected
+                true
+            }
+        }
+
+        // Rightward drag stepping up to chipEnd - 3 then skipping directly to chipEnd - 1 and chipEnd.
+        accepted = TextFieldValue(text, TextRange(chipStart))
+        for (offset in (chipStart + 1)..(chipEnd - 3)) {
+            stepTo(offset, chipEnd)
+        }
+        stepTo(chipEnd - 1, chipEnd)
+        stepTo(chipEnd, chipEnd)
+
+        // Mirrored leftward drag stepping down to chipStart + 3 then skipping directly to chipStart + 1 and chipStart.
+        accepted = TextFieldValue(text, TextRange(chipEnd))
+        for (offset in (chipEnd - 1) downTo (chipStart + 3)) {
+            stepTo(offset, chipStart)
+        }
+        stepTo(chipStart + 1, chipStart)
+        stepTo(chipStart, chipStart)
+
+        // Two-drag sequence: short rightward stale drag latches, user lifts, new leftward drag from chipEnd reverses.
+        accepted = TextFieldValue(text, TextRange(chipStart))
+        stepTo(chipStart + 1, chipEnd)
+        stepTo(chipStart + 2, chipEnd)
+        stepTo(chipStart + 3, chipEnd)
+        stepTo(chipEnd - 1, chipStart)
+    }
+
+    /** Stepping a range edge back one character from a mention's far edge releases the mention in both directions. */
+    @Test
+    fun keyboardSelectionRetreatingByOneStepReleasesMentionInBothDirections() {
+        val mention = "@npub1" + "q".repeat(58)
+        val text = "hi $mention end"
+        val chipStart = 3
+        val chipEnd = chipStart + mention.length
+
+        // Forward selection covers mention, then retreats one character left to release it.
+        accepted = TextFieldValue(text, TextRange(0, chipEnd))
+        val forwardRetreat = TextFieldValue(text, TextRange(0, chipEnd - 1))
+        origin.dispatch(forwardRetreat.selection) {
+            assertEquals(
+                TextRange(0, chipStart),
+                origin.project(forwardRetreat, highlightMentionChips = true).selection,
+            )
+            true
+        }
+
+        // Backward selection covers mention, then retreats one character right to release it.
+        accepted = TextFieldValue(text, TextRange(text.length, chipStart))
+        val backwardRetreat = TextFieldValue(text, TextRange(text.length, chipStart + 1))
+        origin.dispatch(backwardRetreat.selection) {
+            assertEquals(
+                TextRange(text.length, chipEnd),
+                origin.project(backwardRetreat, highlightMentionChips = true).selection,
+            )
+            true
+        }
+    }
+
+    /** Direct crossing of the moving selection edge across a stationary anchor still expands mentions. */
+    @Test
+    fun keyboardSelectionCrossingStationaryAnchorExpandsInBothDirections() {
+        val mention = "@npub1" + "q".repeat(58)
+        val text = "hi $mention $mention end"
+        val firstStart = 3
+        val firstEnd = firstStart + mention.length
+        val secondStart = firstEnd + 1
+        val secondEnd = secondStart + mention.length
+        accepted = TextFieldValue(text, TextRange(secondStart))
+
+        // Backward into first mention, then directly cross anchor (secondStart) forward into second mention.
+        val backward = TextFieldValue(text, TextRange(secondStart, firstEnd - 2))
+        origin.dispatch(backward.selection) {
+            accepted = origin.project(backward, highlightMentionChips = true)
+            assertEquals(TextRange(secondStart, firstStart), accepted.selection)
+            true
+        }
+        val crossedForward = TextFieldValue(text, TextRange(secondStart, secondStart + 1))
+        origin.dispatch(crossedForward.selection) {
+            accepted = origin.project(crossedForward, highlightMentionChips = true)
+            assertEquals(TextRange(secondStart, secondEnd), accepted.selection)
+            true
+        }
+        // Cross back from forward selection directly into the first mention without an intermediate collapse.
+        val crossedBackward = TextFieldValue(text, TextRange(firstEnd - 1, secondStart))
+        origin.dispatch(crossedBackward.selection) {
+            accepted = origin.project(crossedBackward, highlightMentionChips = true)
+            assertEquals(TextRange(firstStart, secondStart), accepted.selection)
+            true
+        }
+    }
+
+    /** Closing during a nested batch clears pending batch state so stray endBatchEdit calls stay safe. */
+    @Test
+    fun closeConnectionDuringNestedBatchClearsDepthAndPendingSelection() {
+        input.beginBatchEdit()
+        input.beginBatchEdit()
+        input.setSelection(1, 5)
+        input.closeConnection()
+        assertEquals(false, input.setSelection(1, 5))
+        input.endBatchEdit()
+        input.endBatchEdit()
+    }
+
+    /** Out-of-bounds keyboard selection endpoints clamped by Compose still expand mentions cleanly. */
+    @Test
+    fun boundedKeyboardSelectionRequestStillExpandsMention() {
+        val mention = "@npub1" + "q".repeat(58)
+        val text = "hi $mention "
+        val chipStart = 3
+        accepted = TextFieldValue(text, TextRange(text.length))
+        val proposal = TextFieldValue(text, TextRange(chipStart + 4, text.length))
+        origin.dispatch(TextRange(chipStart + 4, text.length + 10)) {
+            assertEquals(
+                TextRange(chipStart, text.length),
+                origin.project(proposal, highlightMentionChips = true).selection,
+            )
+            true
+        }
+    }
+
     @Test
     fun queriesObserveAcceptedHardwareDeletionWithoutAFrame() {
         accepted = TextFieldValue("First mispelle", TextRange(14))
