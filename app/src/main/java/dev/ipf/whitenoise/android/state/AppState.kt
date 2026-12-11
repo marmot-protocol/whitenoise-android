@@ -17,7 +17,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.work.NetworkType
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.AuditLogSettingsFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.EventsSubscription
@@ -44,13 +43,13 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticLifecycle
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
+import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.tts.TtsController
 import dev.ipf.whitenoise.android.audio.tts.TtsHistoryPager
 import dev.ipf.whitenoise.android.audio.tts.TtsHistorySession
 import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceResolution
-import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.DateFormatPreference
@@ -848,37 +847,15 @@ class WhiteNoiseAppState private constructor(
     /** History paging for the read-aloud transport. */
     val ttsHistorySession: TtsHistorySession get() = readAloud.ttsHistorySession
 
-    private fun ttsHistoryPagerFor(
+    internal fun ttsHistoryPagerFor(
         accountRef: String?,
         groupIdHex: String,
-    ): TtsHistoryPager? {
-        val controller = conversationControllers.newestMatching(accountRef, groupIdHex) ?: return null
-        return object : TtsHistoryPager {
-            override val hasMoreBefore: Boolean get() = controller.hasMoreBefore
-            override val hasMoreAfter: Boolean get() = controller.hasMoreAfterTimeline
-
-            override fun timelineRecords(): List<AppMessageRecordFfi> = canonicalTimelineRecords(controller.timeline)
-
-            override suspend fun loadOlder(): Boolean = controller.loadOlderTimelinePage()
-
-            override suspend fun loadNewer(): Boolean = controller.loadNewerTimelinePage()
-
-            override suspend fun ensureLoaded(
-                id: String,
-                timelineAt: ULong,
-            ): Boolean = controller.loadTimelineMessageAvailable(id, timelineAt)
-
-            override suspend fun projectSpeakable(record: AppMessageRecordFfi): TtsSpeakableEntry? =
-                projectTtsSpeakableEntry(
-                    message = record,
-                    editedText = controller.editsByTarget[record.messageIdHex]?.latestText,
-                    senderDisplayName = displayName(record.sender),
-                    conversationMemberCount = controller.memberCount.takeIf { controller.membersLoaded },
-                    parseMarkdown = { parseMarkdownOrEmpty(it) },
-                    mentionDisplayName = ::mentionSpeechName,
-                )
+    ): TtsHistoryPager? =
+        if (!canPageTtsHistory()) {
+            null
+        } else {
+            conversationControllers.newestMatching(accountRef, groupIdHex)?.let(::createGatedTtsHistoryPager)
         }
-    }
 
     internal val ttsAutoReadPreferences get() = readAloud.ttsAutoReadPreferences
 
@@ -1403,6 +1380,7 @@ class WhiteNoiseAppState private constructor(
             persistenceDispatcher = appLockPersistenceDispatcher,
             appInForeground = { appInForeground },
             stopSpeaking = ::stopSpeaking,
+            stopVoicePlayback = ::stopPrivateVoicePlayback,
             onScreenShown = receivedVoiceTranscripts::clear,
             presentNotice = { present(it) },
             resumeForegroundWork = { if (appInForeground) initializedConversationDictation()?.onAppForegrounded() },
@@ -3540,8 +3518,10 @@ class WhiteNoiseAppState private constructor(
         assertMainThread { "clearCrossAccountCaches" }
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
-        // Revoke decrypted speech before another identity can use platform Resume.
+        // Revoke decrypted speech and voice playback before another identity can use controls.
         stopSpeaking()
+        VoicePlaybackController.stop()
+        VoicePlaybackController.clearDurationCache()
         receivedVoiceTranscripts.clear()
         diagnostics.observations.invalidate()
         marmotRuntime?.marmot?.let { engine ->
@@ -3840,7 +3820,7 @@ class WhiteNoiseAppState private constructor(
         stickers.forget(account)
         ImageSearchCache.shared.clear()
         releaseCaptureOwners(account)
-        stopTtsForRemovedAccount(account)
+        stopRemovedAccountAudio(account)
     }
 
     /** Leaves groups, deletes relay KeyPackages and reports native and Android cleanup outcomes. */
@@ -3956,7 +3936,7 @@ class WhiteNoiseAppState private constructor(
                 AvatarImageLoader.clear()
                 clearCrossAccountCaches()
             }
-            stopTtsForRemovedAccount(wipedRef)
+            stopRemovedAccountAudio(wipedRef)
             clearContactPrivateDetailsForAccount(wipedRef)
             memberMutePreferences.clearAccount(wipedRef)
             withContext(NonCancellable + Dispatchers.IO) {
@@ -4359,8 +4339,10 @@ class WhiteNoiseAppState private constructor(
         conversationDictation.onTaskRemoved()
         voiceNotes.onAppBackgrounded()
         receivedVoiceTranscripts.clear()
-        // The app-state lifecycle also owns speech before its foreground service starts.
+        // The app-state lifecycle also owns speech and voice playback before task teardown completes.
         stopSpeaking()
+        VoicePlaybackController.stop()
+        VoicePlaybackController.clearDurationCache()
         mutationsScope.launch { draftWriter.flush() }
     }
 

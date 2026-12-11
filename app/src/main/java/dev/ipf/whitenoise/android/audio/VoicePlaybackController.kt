@@ -5,7 +5,6 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.SystemClock
 import android.util.Log
-import android.util.LruCache
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,20 +19,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
-
-internal class VoicePlaybackRequestSerializer {
-    private val mutex = Mutex()
-
-    /**
-     * Runs playback state transitions with the controller mutex so a stale session cannot adopt a new player.
-     */
-    suspend fun <T> withSerializedPlayback(block: suspend () -> T): T = mutex.withLock { block() }
-}
 
 /**
  * Process-wide voice playback singleton. One isolated PCM player is active at
@@ -55,13 +43,6 @@ object VoicePlaybackController {
     // player's own position is authoritative again, so a completion that was
     // missed or landed off target cannot steer later seeks for the rest of a clip.
     private const val PENDING_SEEK_WINDOW_MS = 1_000L
-
-    // Cap on cached per-clip durations. Each entry is a boxed Int keyed by an
-    // absolute file path; without a bound the map held one entry per distinct
-    // voice clip ever probed for the process lifetime (see #230). 256 is far
-    // more than the clips visible in any realistic scroll window, while
-    // keeping worst-case memory flat regardless of session length.
-    private const val DURATION_CACHE_MAX_ENTRIES = 256
 
     /**
      * Voice playback speeds available to the user. Tap the bubble's speed
@@ -110,10 +91,7 @@ object VoicePlaybackController {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    // Count-bounded LRU (android.util.LruCache is internally synchronized).
-    // Mirrors AvatarImageLoader's bounded-cache approach for the same class
-    // of process-lifetime leak.
-    private val durationCache = LruCache<String, Int>(DURATION_CACHE_MAX_ENTRIES)
+    private val durationCache = VoiceDurationCache()
 
     private var player: VoicePlaybackPlayer? = null
     private var applicationContext: Context? = null
@@ -224,6 +202,7 @@ object VoicePlaybackController {
     suspend fun probeDuration(file: File): Int {
         val path = file.absolutePath
         durationCache.get(path)?.let { return it }
+        val generation = durationCache.captureGeneration()
         val probed =
             withContext(Dispatchers.IO) {
                 dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
@@ -232,13 +211,32 @@ object VoicePlaybackController {
                     ?.coerceAtMost(Int.MAX_VALUE.toLong())
                     ?.toInt() ?: 0
             }
-        // Only cache a real duration. A transient probe (file still being
-        // written, momentary IO error) yields 0; caching that would pin the
-        // clip to "no duration" for the entry's lifetime, so leave it uncached
-        // and let the next display retry.
-        if (probed > 0) durationCache.put(path, probed)
+        durationCache.putIfCurrent(path, probed, generation)
         return probed
     }
+
+    private fun recordPlayerDuration(
+        file: File,
+        mp: VoicePlaybackPlayer,
+        generation: Long,
+    ): Int = mp.duration.also { durationCache.putIfCurrent(file.absolutePath, it, generation) }
+
+    /** Clears cached clip durations and invalidates any in-flight probes across account or wipe boundaries. */
+    fun clearDurationCache() = durationCache.clear()
+
+    /** Stops playback owned by [accountRef] (or unowned) and clears cached durations. */
+    fun stopForRemovedAccount(accountRef: String) {
+        val owner = _state.value.source?.accountRef
+        if (owner == null || owner == accountRef) stop()
+        clearDurationCache()
+    }
+
+    internal fun cachedDurationForTest(file: File): Int? = durationCache.cachedForTest(file)
+
+    internal fun seedDurationCacheForTest(
+        file: File,
+        durationMs: Int,
+    ) = durationCache.seedForTest(file, durationMs)
 
     /**
      * Start playback for [key] backed by [file]. If [key] is already the
@@ -295,6 +293,7 @@ object VoicePlaybackController {
             return PlaybackStartResult.Resumed
         }
         releasePlayerInternal()
+        val durationGeneration = durationCache.captureGeneration()
         // A disconnect while this clip prepares supersedes it through pause().
         noisyListener.arm()
         val sessionId = ++nextSessionId
@@ -376,12 +375,7 @@ object VoicePlaybackController {
         player = mp
         currentKey = key
         currentOwnerKey = ownerKey
-        // Mirror probeDuration's positivity guard (#275): some streams report
-        // a non-positive duration at start() time. Caching that value would
-        // pin the clip to "no duration" via the durationCache read short-circuit
-        // and silently re-introduce the bug #275 fixed in probeDuration.
-        val reportedDurationMs = mp.duration
-        if (reportedDurationMs > 0) durationCache.put(file.absolutePath, reportedDurationMs)
+        val reportedDurationMs = recordPlayerDuration(file, mp, durationGeneration)
         applySpeedToActive()
         _state.value =
             PlaybackState(

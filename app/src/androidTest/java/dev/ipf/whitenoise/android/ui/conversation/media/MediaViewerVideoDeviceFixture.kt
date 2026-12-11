@@ -439,7 +439,7 @@ internal class EdgeClipViewerFixture(
             draftStore = DraftStore(DiscardedEdgeClipDrafts),
             accountIdHexResolver = { null },
             accounts = accounts,
-            activeAccountRef = "",
+            activeAccountRef = accounts.firstOrNull()?.label.orEmpty(),
             preferences = preferences,
         )
 }

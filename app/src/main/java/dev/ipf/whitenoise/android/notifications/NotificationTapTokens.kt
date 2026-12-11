@@ -21,8 +21,8 @@ class NotificationTapTokens internal constructor(
         nowMillis: () -> Long = System::currentTimeMillis,
     ) : this({ preferences }, randomBytes, nowMillis)
 
-    private val preferences by lazy(openPreferences)
-    private val boundTap by lazy { NotificationBoundTap(preferences) }
+    internal val preferences by lazy(openPreferences)
+    internal val boundTap by lazy { NotificationBoundTap(preferences) }
 
     /** A signing/storage failure disables mutable draft handoff without preventing the ordinary notification tap. */
     internal fun signatureFor(
@@ -64,7 +64,12 @@ class NotificationTapTokens internal constructor(
 
     fun remove(notificationKey: String) {
         synchronized(tokenMutationLock) {
-            preferences.edit().apply { removeToken(storageKey(notificationKey)) }.apply()
+            preferences
+                .edit()
+                .apply {
+                    removeToken(storageKey(notificationKey))
+                    removeToken(storageKey(actionTokenKey(notificationKey)))
+                }.apply()
         }
     }
 
@@ -132,7 +137,7 @@ class NotificationTapTokens internal constructor(
         editor.apply()
     }
 
-    private fun SharedPreferences.Editor.removeToken(key: String) {
+    internal fun SharedPreferences.Editor.removeToken(key: String) {
         remove(key)
         remove(timeStorageKeyForTokenStorageKey(key))
         remove(ownerKeyFor(key))
@@ -151,18 +156,21 @@ class NotificationTapTokens internal constructor(
 
         // Not under `tap_`, which marks a token key.
         private const val OWNER_KEY_PREFIX = "owner_"
+        private const val ACTION_TOKEN_KEY_PREFIX = "action|"
         private const val TOKEN_BYTES = 24
         private const val TOKEN_ENCODED_LENGTH = 32
         internal const val MAX_STORED_TOKENS = 512
 
         private val secureRandom = SecureRandom()
-        private val tokenMutationLock = Any()
+        internal val tokenMutationLock = Any()
 
         /** Opens token preferences only when an issued or received notification actually needs them. */
         fun create(context: Context): NotificationTapTokens {
             val appContext = context.applicationContext
             return NotificationTapTokens({ appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE) })
         }
+
+        internal fun actionTokenKey(notificationTag: String): String = ACTION_TOKEN_KEY_PREFIX + notificationTag
 
         internal fun storageKey(notificationKey: String): String = TOKEN_KEY_PREFIX + sha256Hex(notificationKey)
 
@@ -178,9 +186,11 @@ class NotificationTapTokens internal constructor(
                         char == '_'
                 }
 
-        private fun isTokenStorageKey(key: String): Boolean = key.startsWith(TOKEN_KEY_PREFIX) && !key.startsWith(TOKEN_TIME_KEY_PREFIX)
+        internal fun isTokenStorageKey(key: String): Boolean =
+            key.startsWith(TOKEN_KEY_PREFIX) &&
+                !key.startsWith(TOKEN_TIME_KEY_PREFIX)
 
-        private fun ownerKeyFor(tokenKey: String): String = OWNER_KEY_PREFIX + tokenKey.removePrefix(TOKEN_KEY_PREFIX)
+        internal fun ownerKeyFor(tokenKey: String): String = OWNER_KEY_PREFIX + tokenKey.removePrefix(TOKEN_KEY_PREFIX)
 
         private fun timeStorageKeyForTokenStorageKey(key: String): String = TOKEN_TIME_KEY_PREFIX + key.removePrefix(TOKEN_KEY_PREFIX)
 

@@ -78,6 +78,8 @@ internal fun rememberConversationVoiceCapture(
             VoiceRecordingReview(
                 scope = scope,
                 ownerIsCurrent = ownerIsCurrent,
+                accountRef = conversationAccountRef,
+                groupIdHex = controller.group.groupIdHex,
                 waveformDomain =
                     dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain
                         .voiceReview(conversationAccountRef, controller.group.groupIdHex),
