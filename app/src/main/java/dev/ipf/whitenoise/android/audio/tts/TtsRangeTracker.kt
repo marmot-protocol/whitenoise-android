@@ -235,27 +235,25 @@ private class SpokenSpanIndex(
  * satisfy [isCompleteGraphemeWord].
  */
 internal fun TtsChunk.answerableLength(): Int {
-    val bodyStart = senderPrefix?.end ?: 0
-    if (sourceStart < 0 || sourceEnd > sourceText.length || sourceStart >= sourceEnd) return 0
+    val validSource = sourceStart in 0 until sourceEnd && sourceEnd <= sourceText.length
+    if (!validSource) return 0
 
+    val bodyStart = senderPrefix?.end ?: 0
     val words = BreakIterator.getWordInstance(locale).apply { setText(sourceText) }
     val chars = BreakIterator.getCharacterInstance(locale).apply { setText(sourceText) }
     val spanIndex = SpokenSpanIndex(visibleSpans.sortedBy { it.spoken.start })
     var start = if (sourceStart == 0) words.first() else words.following(sourceStart - 1)
+    var end = if (start != BreakIterator.DONE) words.following(start) else BreakIterator.DONE
     var answerable = 0
-    while (start != BreakIterator.DONE && start < sourceEnd) {
-        val end = words.following(start)
-        if (end == BreakIterator.DONE || end > sourceEnd) break
-        val sourceRange = TtsTextRange(start, end)
+    while (end != BreakIterator.DONE && end <= sourceEnd) {
         val callbackStart = bodyStart + start - sourceStart
         val callbackEnd = bodyStart + end - sourceStart
-        if (
-            sourceText.isCompleteGraphemeWord(sourceRange, chars, words) &&
-            spanIndex.coversSpokenRange(callbackStart, callbackEnd)
-        ) {
+        val isComplete = sourceText.isCompleteGraphemeWord(TtsTextRange(start, end), chars, words)
+        if (isComplete && spanIndex.coversSpokenRange(callbackStart, callbackEnd)) {
             answerable += sourceText.alphanumericCodePointCount(start, end)
         }
         start = end
+        end = words.following(start)
     }
     return answerable
 }

@@ -298,15 +298,7 @@ internal class AndroidTtsSpeechEngine(
                     handOffs.whenVoiceSettled(current) { voiceChanges.get() to appliedVoice } ?: return@submit null
                 // Apply speech rate outside the gate so a stop never waits for it, skipping redundant Binder IPC
                 // when the engine already holds this exact rate for the settled voice version.
-                if (rate != null && (lastAppliedRate != rate || lastAppliedRateVoiceVersion != checkedVoice)) {
-                    val rateStatus = textToSpeech.setSpeechRate(rate)
-                    if (rateStatus == TextToSpeech.SUCCESS && voiceChanges.get() == checkedVoice && !retired.get()) {
-                        lastAppliedRate = rate
-                        lastAppliedRateVoiceVersion = checkedVoice
-                    } else {
-                        lastAppliedRate = null
-                    }
-                }
+                applySpeechRateIfNeeded(rate, checkedVoice)
                 // The lookup runs outside the gate, so a stop or a language change never waits for it. Null means the
                 // queue was stopped while the check waited for the playback connection to fall silent.
                 val allowed = voiceAllowed(voice, current)
@@ -336,6 +328,22 @@ internal class AndroidTtsSpeechEngine(
             outcome
         }
         return TextToSpeech.SUCCESS
+    }
+
+    /** Applies [rate] on the hand-off thread only when the rate or settled voice version changed. */
+    private fun applySpeechRateIfNeeded(
+        rate: Float?,
+        checkedVoice: Long,
+    ) {
+        if (rate == null) return
+        if (lastAppliedRate == rate && lastAppliedRateVoiceVersion == checkedVoice) return
+        val rateStatus = textToSpeech.setSpeechRate(rate)
+        if (rateStatus == TextToSpeech.SUCCESS && voiceChanges.get() == checkedVoice && !retired.get()) {
+            lastAppliedRate = rate
+            lastAppliedRateVoiceVersion = checkedVoice
+        } else {
+            lastAppliedRate = null
+        }
     }
 
     /** Checks the language's voice policy, waiting for silence if the playback connection must be read. */
