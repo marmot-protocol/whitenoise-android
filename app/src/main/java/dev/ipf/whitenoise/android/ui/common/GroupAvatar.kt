@@ -86,9 +86,10 @@ internal fun rememberGroupAvatarPresentation(
     // When remote fetches are off, a missing/corrupt local override renders the monogram without remote fallback.
     if (privateSource != null && !effectiveAllowRemoteFetch) return GroupAvatarPresentation(null, null)
     // A missing/corrupt local image may still use this account's native public-avatar selection.
+    val allowLocalDurable = !group.pendingConfirmation
     val ownedSeed =
-        firstFrameAvatar?.takeIf { effectiveAllowRemoteFetch && it.matchesAvatarPresentationOwner(accountRef) }
-    if (durableAvatar != null && effectiveAllowRemoteFetch) {
+        firstFrameAvatar?.takeIf { allowLocalDurable && it.matchesAvatarPresentationOwner(accountRef) }
+    if (durableAvatar != null && allowLocalDurable) {
         return rememberSelectedDurableGroupAvatar(
             appState,
             group,
@@ -97,6 +98,7 @@ internal fun rememberGroupAvatarPresentation(
             ownedSeed,
             durableAvatarIsPersonPicture,
             durableGroupPictureDomain(group, groupOwnsPicture, accountRef),
+            acquireMissing = effectiveAllowRemoteFetch,
         )
     }
     return rememberCompatibilityGroupAvatar(

@@ -2,9 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
@@ -75,7 +72,11 @@ internal object ZeroFetchGuardFixtures {
         MediaDownloadIntegrationFixture(
             accounts = listOf(stateBAccount(ACCOUNT, ACCOUNT_ID).copy(running = true)),
             accountIdHexResolver = { candidate ->
-                candidate.takeIf { it == SENDER_HEX || it == SECOND_MEMBER_HEX }
+                when (candidate) {
+                    ACCOUNT, ACCOUNT_ID -> ACCOUNT_ID
+                    SENDER_HEX, SECOND_MEMBER_HEX -> candidate
+                    else -> null
+                }
             },
             profileReader = { accountIdHex ->
                 if (accountIdHex.equals(SENDER_HEX, ignoreCase = true)) {
@@ -246,9 +247,4 @@ internal object ZeroFetchGuardFixtures {
             groupOfPeopleFormat = "%1\$d people",
             unknownTitle = "Chat",
         )
-
-    class StartedLifecycleOwner : LifecycleOwner {
-        private val registry = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.STARTED }
-        override val lifecycle: Lifecycle get() = registry
-    }
 }

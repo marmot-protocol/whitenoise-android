@@ -1,14 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
+import android.os.Looper
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.StickerRefFfi
@@ -54,6 +53,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.automaticAttachmentDownl
 import dev.ipf.whitenoise.android.ui.conversation.media.remoteGiphyNetworkAllowed
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageSenderAvatarSlot
 import dev.ipf.whitenoise.android.ui.conversation.messages.PublicJpegMessagePreviews
+import dev.ipf.whitenoise.android.ui.conversation.messages.publicJpegPreviewOwnerCurrent
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardResolver
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState
 import dev.ipf.whitenoise.android.ui.conversation.nostr.enabledForMessage
@@ -77,6 +77,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CopyOnWriteArrayList
@@ -158,6 +159,8 @@ class OpenedInviteBlockedZeroFetchGuardTest {
             controller.inviteConfirmationUnresolved = false
             controller.group = unresolvedGroup.copy(pendingConfirmation = false)
         }
+        assertFalse(controller.headerRemoteAvatarFetchBlocked())
+        assertEquals(GROUP_AVATAR_URL, controller.avatarUrl)
         awaitAvatarUrl(GROUP_AVATAR_URL)
     }
 
@@ -197,6 +200,7 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                     initialMemberSnapshot = membersSnapshot(SENDER_HEX),
                 ),
             )
+        assertEquals(SENDER_PICTURE_URL, state.avatarUrl(SENDER_HEX))
         installBlockedSender(state)
         assertTrue(controller.headerRemoteAvatarFetchBlocked())
 
@@ -205,6 +209,8 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
 
         composeRule.runOnIdle { state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(2uL, emptyList())) }
+        assertFalse(controller.headerRemoteAvatarFetchBlocked())
+        assertEquals(SENDER_PICTURE_URL, controller.avatarUrl)
         awaitAvatarUrl(SENDER_PICTURE_URL)
     }
 
@@ -268,24 +274,24 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         val document = jpegAutolinkDocument("https://images.example/${sha256Hex(TINY_JPEG)}.jpg")
         val (pendingController, unresolvedController, acceptedController) = blockedAndPendingGroupControllers(state)
         installBlockedSender(state)
+        assertTrue(state.publicJpegPreviewNetworkAllowed())
+        assertTrue(publicJpegPreviewOwnerCurrent(state, ACCOUNT, ACCOUNT_ID, state.runtimeGeneration))
+        assertFalse(acceptedController.automaticAttachmentDownloadsPaused(SECOND_MEMBER_HEX))
         val showUnblocked = mutableStateOf(false)
-        val startedLifecycle = ZeroFetchGuardFixtures.StartedLifecycleOwner()
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides startedLifecycle) {
-                PreviewProbe(state, "msg-p", document, pendingController, SECOND_MEMBER_HEX)
-                PreviewProbe(state, "msg-u", document, unresolvedController, SECOND_MEMBER_HEX)
-                PreviewProbe(state, "msg-b", document, acceptedController, SENDER_HEX)
-                if (showUnblocked.value) {
-                    PreviewProbe(state, "msg-ok", document, acceptedController, SECOND_MEMBER_HEX)
-                }
+            PreviewProbe(state, "msg-p", document, pendingController, SECOND_MEMBER_HEX)
+            PreviewProbe(state, "msg-u", document, unresolvedController, SECOND_MEMBER_HEX)
+            PreviewProbe(state, "msg-b", document, acceptedController, SENDER_HEX)
+            if (showUnblocked.value) {
+                PreviewProbe(state, "msg-ok", document, acceptedController, SECOND_MEMBER_HEX)
             }
         }
         settleComposeEffects()
         assertEquals(0, fetchCount.get())
 
         composeRule.runOnIdle { showUnblocked.value = true }
-        composeRule.waitUntil(timeoutMillis = 5_000L) { fetchCount.get() >= 1 }
+        awaitComposeCondition { fetchCount.get() >= 1 }
     }
 
     /**
@@ -549,12 +555,24 @@ class OpenedInviteBlockedZeroFetchGuardTest {
     }
 
     private fun settleComposeEffects() {
+        repeat(5) {
+            composeRule.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(30L)
+        }
         composeRule.waitForIdle()
-        runBlocking { delay(200L) }
-        composeRule.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun awaitAvatarUrl(url: String) {
-        composeRule.waitUntil(timeoutMillis = 5_000L) { url in fetchedAvatarUrls }
+    private fun awaitAvatarUrl(url: String) = awaitComposeCondition { url in fetchedAvatarUrls }
+
+    private fun awaitComposeCondition(predicate: () -> Boolean) {
+        composeRule.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            predicate()
+        }
     }
 }
