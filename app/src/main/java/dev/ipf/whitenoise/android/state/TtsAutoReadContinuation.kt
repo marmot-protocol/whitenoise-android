@@ -22,6 +22,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -329,8 +330,9 @@ internal class TtsAutoReadContinuation(
                 val locale = synchronized(host.controller) { host.controller.effectiveSpeechLocale } ?: run.locale
                 val prepared =
                     withContext(io) {
+                        val context = currentCoroutineContext()
                         host.project(record)?.let { entry ->
-                            entry to host.controller.prepareQueuedMessage(entry, locale)
+                            entry to host.controller.prepareQueuedMessage(entry, locale) { !context.isActive }
                         }
                     }
                 val entry = prepared?.first

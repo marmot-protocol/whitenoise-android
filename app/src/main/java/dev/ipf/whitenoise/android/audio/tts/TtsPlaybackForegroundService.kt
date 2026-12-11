@@ -321,7 +321,7 @@ class TtsPlaybackForegroundService : Service() {
             }
     }
 
-    /** True when [old] and [new] share session, chunk/message slot, and transport state (ignoring word highlights). */
+    /** True when [old] and [new] share session, slot, progress generation, and transport state. */
     private fun isSamePlaybackBoundary(
         old: TtsState,
         new: TtsState,
@@ -330,9 +330,9 @@ class TtsPlaybackForegroundService : Service() {
             old.sessionId == new.sessionId &&
                 old.chunkIndex == new.chunkIndex &&
                 old.messageIndex == new.messageIndex
-        val sameKind = old::class == new::class
+        val sameVersion = old::class == new::class && old.messageProgressGeneration == new.messageProgressGeneration
         val samePreparing = old !is TtsState.Preparing || (old.chunkCount > 0) == (new.chunkCount > 0)
-        return sameSlot && sameKind && samePreparing
+        return sameSlot && sameVersion && samePreparing
     }
 
     /** Removes foreground only when [startId] actually stops the service, returning whether it did. */

@@ -99,19 +99,21 @@ internal class AndroidTtsSpeechEngine(
         isCurrent: () -> Boolean,
     ): Int = changeLanguage(locale, waitForSilence = true, isCurrent)
 
-    /** Waits for the preceding start without taking a thread, then pre-warms the catalogue and applies on I/O. */
+    /** Waits for the preceding start without taking a thread, applies on I/O, then pre-warms the catalogue. */
     override suspend fun prepareLanguage(
         locale: Locale,
         isCurrent: () -> Boolean,
-    ): Int =
-        preparedLanguageChanges.withLock {
-            withContext(Dispatchers.IO) {
-                if (enforceOfflineVoice && !retired.get() && isCurrent()) {
-                    voiceCatalogue?.warmUp()
-                }
-                setLanguageWhenSilent(locale, isCurrent)
+    ): Int {
+        val status =
+            preparedLanguageChanges.withLock {
+                withContext(Dispatchers.IO) { setLanguageWhenSilent(locale, isCurrent) }
             }
+        val canWarm = status >= TextToSpeech.LANG_AVAILABLE && enforceOfflineVoice
+        if (canWarm && !retired.get() && isCurrent()) {
+            withContext(Dispatchers.IO) { voiceCatalogue?.warmUp() }
         }
+        return status
+    }
 
     /** Runs one language change, serialized with others; see [setLanguage] and [setLanguageWhenSilent]. */
     private fun changeLanguage(

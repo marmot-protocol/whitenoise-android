@@ -23,7 +23,7 @@ sealed interface TtsVoiceRead {
     /** The voices the playback engine lists now, plus any fresh post-read services snapshot. */
     class Listed internal constructor(
         val voices: Collection<Voice>,
-        internal val postReadServices: TtsServicesSnapshot? = null,
+        internal val postReadServices: TtsServicesSnapshot?,
     ) : TtsVoiceRead {
         constructor(voices: Collection<Voice>) : this(voices, null)
     }

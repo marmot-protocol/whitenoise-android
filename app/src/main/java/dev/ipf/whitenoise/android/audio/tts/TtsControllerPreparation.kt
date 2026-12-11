@@ -134,6 +134,14 @@ internal fun renderedSeekOrdinal(
         }
     }
 
+/** Determines whether [timelineAt] sits before or after the head of the active queue window. */
+internal fun TtsController.seekDirectionFor(timelineAt: ULong): TtsHistoryDirection =
+    if (timelineAt < (queuedMessagesSnapshot().firstOrNull()?.timelineAt ?: 0uL)) {
+        TtsHistoryDirection.Older
+    } else {
+        TtsHistoryDirection.Newer
+    }
+
 /**
  * A genuine end of history keeps the pre-paging semantics of the tap that armed
  * the request: newer completes the session, older restarts the window.
@@ -143,39 +151,3 @@ internal fun TtsHistoryDirection.endOfHistorySettlement(): TtsEdgeSettlement =
         TtsHistoryDirection.Older -> TtsEdgeSettlement.RestartedWindow
         TtsHistoryDirection.Newer -> TtsEdgeSettlement.CompletedSession
     }
-
-/** Extends the queue with a pre-prepared edge-walk projection and updates live-tail ownership. */
-internal fun TtsController.applyHistoryExtension(request: TtsHistoryExtensionRequest): TtsHistoryProjection.Tail? {
-    val targetId =
-        when (request.direction) {
-            TtsHistoryDirection.Older -> request.entries.last().messageIdHex
-            TtsHistoryDirection.Newer -> request.entries.first().messageIdHex
-        }
-    val tailBefore = queuedMessageIds().lastOrNull()
-    val extended =
-        extendReadAloudWindow(
-            request.direction,
-            request.entries,
-            targetId,
-            request.targetSentence,
-            request.prepared,
-        )
-    if (!extended) return null
-    val tailAfter = queuedMessageIds().lastOrNull()
-    var knownTailId: String? = null
-    val attached =
-        when (request.direction) {
-            TtsHistoryDirection.Older -> request.liveTailAttached && tailAfter == tailBefore
-            TtsHistoryDirection.Newer -> {
-                val timelineTailId =
-                    request.pager
-                        .timelineRecords()
-                        .lastOrNull()
-                        ?.messageIdHex
-                val isAtTail = !request.pager.hasMoreAfter && timelineTailId != null && timelineTailId == tailAfter
-                if (isAtTail) knownTailId = timelineTailId
-                isAtTail
-            }
-        }
-    return TtsHistoryProjection.Tail(attached, knownTailId)
-}

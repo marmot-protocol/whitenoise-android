@@ -192,34 +192,21 @@ class TtsHistorySession internal constructor(
         } else {
             pending.targetSeek = true
             pending.playbackDeferral = true
-            val direction =
-                if (timelineAt <
-                    (controller.queuedMessagesSnapshot().firstOrNull()?.timelineAt ?: 0uL)
-                ) {
-                    TtsHistoryDirection.Older
-                } else {
-                    TtsHistoryDirection.Newer
-                }
+            val direction = controller.seekDirectionFor(timelineAt)
             _edgeState.value = TtsHistoryEdgeState.Loading(direction)
             pending.job =
                 scope.launch {
-                    val entry =
-                        TtsSentenceSeekLoader(
+                    val (entry, prepared) =
+                        controller.loadAndPrepareSeekTarget(
                             resolvePager = { resolvePager(source.accountRef, source.groupIdHex) },
-                            isCurrent = { pending.requests.isCurrent(generation) },
-                        ).load(messageIdHex, timelineAt)
-                    val prepared =
-                        entry?.let {
-                            controller.prepareMessageOffLock(it, preparationDispatcher) {
-                                !pending.requests.isCurrent(generation)
-                            }
-                        }
+                            messageIdHex = messageIdHex,
+                            timelineAt = timelineAt,
+                            dispatcher = preparationDispatcher,
+                        ) { pending.requests.isCurrent(generation) }
                     pending.requests.runIfCurrent(generation) {
                         pending.targetSeek = false
                         pending.playbackDeferral = false
-                        if (conversation != source ||
-                            controller.state.value.sessionId != source.sessionId
-                        ) {
+                        if (conversation != source || controller.state.value.sessionId != source.sessionId) {
                             return@runIfCurrent
                         }
                         val committed =
@@ -268,12 +255,7 @@ class TtsHistorySession internal constructor(
             pending.playbackDeferral = true
             pending.renderedSeek = true
             // Keep speech and live arrivals running, but retain the terminal cursor until settlement.
-            val direction =
-                if (timelineAt < (controller.queuedMessagesSnapshot().firstOrNull()?.timelineAt ?: 0uL)) {
-                    TtsHistoryDirection.Older
-                } else {
-                    TtsHistoryDirection.Newer
-                }
+            val direction = controller.seekDirectionFor(timelineAt)
             _edgeState.value = TtsHistoryEdgeState.Loading(direction)
             pending.job =
                 scope.launch {
@@ -363,76 +345,46 @@ class TtsHistorySession internal constructor(
         _edgeState.value = TtsHistoryEdgeState.Loading(direction)
         pending.job =
             scope.launch {
+                val isStale = { !pending.requests.isCurrent(startedGeneration) }
                 val (pager, result) =
                     loadHistoryEdge(
                         resolvePager = { resolvePager(convo.accountRef, convo.groupIdHex) },
                         queuedMessages = controller::queuedMessagesSnapshot,
                         direction = direction,
-                        isStale = { !pending.requests.isCurrent(startedGeneration) },
+                        isStale = isStale,
                     )
                 val preparedExtension =
                     (result as? TtsHistoryEdgeWalk.Result.Found)?.let { found ->
-                        controller.prepareWindowEntriesOffLock(found.entries, preparationDispatcher) {
-                            !pending.requests.isCurrent(startedGeneration)
-                        }
+                        controller.prepareWindowEntriesOffLock(found.entries, preparationDispatcher, isStale)
                     }
                 pending.requests.runIfCurrent(startedGeneration) {
                     settlementAwaiterForTests?.invoke()
                     if (conversation != convo) return@runIfCurrent
-                    // Every reachable branch settles the queue's edge deferral: a
-                    // final chunk that finished mid-request parked instead of ending
-                    // playback, and only these outcomes can say how it resolves.
-                    when (result) {
-                        is TtsHistoryEdgeWalk.Result.Found ->
-                            try {
-                                // Found is only reachable through a resolved pager.
-                                pager?.let {
-                                    val tail =
-                                        controller.applyHistoryExtension(
-                                            TtsHistoryExtensionRequest(
-                                                pager = it,
-                                                direction = direction,
-                                                targetSentence = targetSentence,
-                                                entries = result.entries,
-                                                prepared = preparedExtension,
-                                                liveTailAttached = liveTailAttached,
-                                            ),
-                                        )
-                                    if (tail != null) {
-                                        liveTailAttached = tail.attached
-                                        tail.knownTailId?.let { id -> lastKnownTimelineTailId = id }
-                                    }
+                    if (result is TtsHistoryEdgeWalk.Result.Found) {
+                        try {
+                            pager?.let { resolvedPager ->
+                                val tail =
+                                    TtsHistoryProjection(controller).apply(
+                                        TtsHistoryExtensionRequest(
+                                            pager = resolvedPager,
+                                            direction = direction,
+                                            targetSentence = targetSentence,
+                                            entries = result.entries,
+                                            prepared = preparedExtension,
+                                            liveTailAttached = liveTailAttached,
+                                        ),
+                                    )
+                                if (tail != null) {
+                                    liveTailAttached = tail.attached
+                                    tail.knownTailId?.let { id -> lastKnownTimelineTailId = id }
                                 }
-                            } finally {
-                                // An extension that landed already repositioned the
-                                // parked terminal, one that was refused has nothing
-                                // left to play. A throw must not strand either.
-                                controller.settleEdgeRequest(TtsEdgeSettlement.Resolved)
-                                _edgeState.value = null
                             }
-
-                        TtsHistoryEdgeWalk.Result.EndOfHistory -> {
-                            _edgeState.value = null
-                            // Replaying the navigation call here instead would read
-                            // a cursor the parked terminal has already moved.
-                            controller.settleEdgeRequest(direction.endOfHistorySettlement())
-                        }
-
-                        TtsHistoryEdgeWalk.Result.Failed -> {
-                            // Retry-by-re-tap needs the window and cursor intact.
-                            controller.settleEdgeRequest(TtsEdgeSettlement.Retained)
-                            _edgeState.value = TtsHistoryEdgeState.Failed(direction)
-                        }
-
-                        TtsHistoryEdgeWalk.Result.PageBound -> {
+                        } finally {
                             controller.settleEdgeRequest(TtsEdgeSettlement.Resolved)
                             _edgeState.value = null
                         }
-
-                        // Unreachable: a stale walk means the generation already
-                        // advanced, which the guard above rejected. Settling here
-                        // would clobber whichever request re-armed since.
-                        TtsHistoryEdgeWalk.Result.Stale -> Unit
+                    } else {
+                        _edgeState.value = settleNonFoundEdgeResult(controller, direction, result)
                     }
                     pending.playbackDeferral = false
                 }
@@ -558,6 +510,45 @@ private const val EDGE_FILL_TARGET_MESSAGES = 10
 // cannot pile up projection work on the main thread per tap. Exhausting it
 // reads exactly like finding nothing more nearby.
 private const val MAX_PROJECTION_ATTEMPTS_PER_REQUEST = 200
+
+/** Loads a sentence-seek entry and prepares its queued chunks off the Main thread and controller lock. */
+private suspend fun TtsController.loadAndPrepareSeekTarget(
+    resolvePager: () -> TtsHistoryPager?,
+    messageIdHex: String,
+    timelineAt: ULong,
+    dispatcher: CoroutineDispatcher,
+    isCurrent: () -> Boolean,
+): Pair<TtsSpeakableEntry?, PreparedTtsMessage?> {
+    val entry =
+        TtsSentenceSeekLoader(
+            resolvePager = resolvePager,
+            isCurrent = isCurrent,
+        ).load(messageIdHex, timelineAt)
+    val prepared = entry?.let { prepareMessageOffLock(it, dispatcher) { !isCurrent() } }
+    return entry to prepared
+}
+
+/** Settles non-Found edge-walk results on [controller] and returns the resulting transport edge state. */
+private fun settleNonFoundEdgeResult(
+    controller: TtsController,
+    direction: TtsHistoryDirection,
+    result: TtsHistoryEdgeWalk.Result,
+): TtsHistoryEdgeState? =
+    when (result) {
+        TtsHistoryEdgeWalk.Result.EndOfHistory -> {
+            controller.settleEdgeRequest(direction.endOfHistorySettlement())
+            null
+        }
+        TtsHistoryEdgeWalk.Result.Failed -> {
+            controller.settleEdgeRequest(TtsEdgeSettlement.Retained)
+            TtsHistoryEdgeState.Failed(direction)
+        }
+        TtsHistoryEdgeWalk.Result.PageBound -> {
+            controller.settleEdgeRequest(TtsEdgeSettlement.Resolved)
+            null
+        }
+        is TtsHistoryEdgeWalk.Result.Found, TtsHistoryEdgeWalk.Result.Stale -> null
+    }
 
 private suspend fun loadHistoryEdge(
     resolvePager: () -> TtsHistoryPager?,

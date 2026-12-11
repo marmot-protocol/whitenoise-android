@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.audio.awaitSignal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -345,7 +346,7 @@ class TtsVoiceCatalogueTest {
         assertEquals(1, connections.size)
     }
 
-    /** A fresh post-read snapshot is consumed once by its own route and never leaks across routes or later checks. */
+    /** A fresh post-read snapshot is consumed once by its own route and never leaks across routes or exceptions. */
     @Test
     fun providerRouteConsumesMatchingPostReadSnapshotOnceWithoutLeakingAcrossRoutes() {
         val packages = shadowOf(context.packageManager)
@@ -357,12 +358,22 @@ class TtsVoiceCatalogueTest {
         val routeB = TtsProviderRoute(context, bindableEngines = null, requestedEngine = "engine.a")
         val snapshotForA = captureAndroidTtsServices(context, ownerRoute = routeA)
 
-        // Matching snapshot succeeds, is consumed once, and is ignored by a different route.
-        assertTrue(withPostReadServicesSnapshot(snapshotForA) { routeA.isCurrent() })
-        assertTrue(withPostReadServicesSnapshot(snapshotForA) { routeB.isCurrent() })
-
-        // After the engine disappears, a subsequent unprimed check detects the change immediately.
+        // Mutate live PackageManager state after capturing snapshotForA so live reads return false.
         packages.removeResolveInfosForIntent(intent, "engine.a")
+
+        // Cross-route isolation: routeB must not consume routeA's snapshot and must see the live removal.
+        assertFalse(withPostReadServicesSnapshot(snapshotForA) { routeB.isCurrent() })
+
+        // Single-use consumption: 1st call consumes snapshotForA (true), 2nd call performs a fresh live read (false).
+        withPostReadServicesSnapshot(snapshotForA) {
+            assertTrue(routeA.isCurrent())
+            assertFalse(routeA.isCurrent())
+        }
+
+        // Exception cleanup: throwing before consumption must still clear the ThreadLocal in finally.
+        assertThrows(IllegalStateException::class.java) {
+            withPostReadServicesSnapshot(snapshotForA) { error("boom") }
+        }
         assertFalse(routeA.isCurrent())
     }
 
