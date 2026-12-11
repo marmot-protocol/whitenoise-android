@@ -144,8 +144,9 @@ class AppSelfUpdateInstallReceiverTest {
         }
         assertNull(capturingContext.startedIntent)
 
+        val packageInstaller = context.packageManager.packageInstaller
         val sessionId =
-            context.packageManager.packageInstaller.createSession(
+            packageInstaller.createSession(
                 PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
             )
         receiver.onReceive(
@@ -156,7 +157,7 @@ class AppSelfUpdateInstallReceiverTest {
                 putExtra(Intent.EXTRA_INTENT, Intent("android.content.pm.action.UNHANDLED_CONFIRM"))
             },
         )
-        assertTrue(context.packageManager.packageInstaller.allSessions.isEmpty())
+        assertTrue(packageInstaller.allSessions.isEmpty())
     }
 
     @Test
@@ -238,8 +239,9 @@ class AppSelfUpdateInstallReceiverTest {
         @JvmField
         val CREATOR: Parcelable.Creator<ThrowingParcelable> =
             object : Parcelable.Creator<ThrowingParcelable> {
-                override fun createFromParcel(source: Parcel): ThrowingParcelable =
+                override fun createFromParcel(source: Parcel): ThrowingParcelable {
                     throw BadParcelableException("Unreadable parcelable extra")
+                }
 
                 override fun newArray(size: Int): Array<ThrowingParcelable?> = arrayOfNulls(size)
             }
