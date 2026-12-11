@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
+import dev.ipf.whitenoise.android.audio.VoiceRecordingResult
+import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
@@ -599,6 +601,59 @@ class ComposerToolbarProductionTest {
             voice.release()
         }
     }
+
+    /** An unpinned voice note starts a locked take from the real Plus menu; a pinned one has no such row. */
+    @Test
+    fun unpinnedVoiceNoteRowStartsALockedTakeAndPinnedVoiceHasNoRow() {
+        val voice = fakeVoiceController()
+        try {
+            val row = hasText(context.getString(R.string.composer_voice_placement)) and hasAnyAncestor(isPopup())
+            render(
+                ComposerToolbarSettings(listOf(ComposerShortcut.More), voiceEnabled = false),
+                voiceController = voice,
+            )
+            composeRule.onNodeWithTag("composer.shortcut.more").performTouchInput { click() }
+            composeRule.onNode(row).performClick()
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                assertTrue(voice.isRecording)
+                assertTrue(voice.locked)
+            }
+            voice.cancel()
+            render(
+                ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.VoiceNote)),
+                voiceController = voice,
+            )
+            composeRule.onNodeWithTag("composer.shortcut.more").performTouchInput { click() }
+            composeRule.onNode(row).assertDoesNotExist()
+        } finally {
+            voice.release()
+        }
+    }
+
+    private fun fakeVoiceController() =
+        VoiceRecordingController(
+            context = context,
+            outputDirectory = context.cacheDir,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            onPermissionRequest = { true },
+            onRecordingComplete = { _, _ -> },
+            onError = {},
+            recorderFactory = { _, file, _ ->
+                object : VoiceRecordingSession {
+                    override fun start() = file.writeText("captured audio")
+
+                    override fun stop(): VoiceRecordingResult? = VoiceRecordingResult(file, 0L)
+
+                    override fun cancel() {
+                        file.delete()
+                    }
+                }
+            },
+            mainDispatcher = Dispatchers.Unconfined,
+            recorderDispatcher = Dispatchers.Unconfined,
+            elapsedRealtime = { 0L },
+        )
 
     /** Renders the actual app-state-backed composer with the requested shortcut capabilities. */
     @Suppress("LongMethod") // Keeps the app-state-backed renderer and its callback instrumentation together.

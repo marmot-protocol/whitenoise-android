@@ -67,6 +67,7 @@ private const val VOICE_HINT_ALPHA = 0.7f
 /**
  * The recording strip drawn over the composer pill: status on the leading side, the gesture hint trailing.
  * Its content follows the finger toward the cancel side; [exit] (0 to 1) slides and fades it out after a cancel.
+ * A [settled] (locked) take sits in the pill without a panel; the slot passes it so the look holds while closing.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -74,6 +75,7 @@ internal fun RecordingStripLeading(
     controller: VoiceRecordingController,
     modifier: Modifier = Modifier,
     exit: () -> Float = { 0f },
+    settled: Boolean = controller.locked || controller.isPaused,
 ) {
     val enter by rememberVoiceEnterProgress()
     val micSide = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
@@ -89,7 +91,7 @@ internal fun RecordingStripLeading(
                 }.clip(RoundedCornerShape(Radii.xl))
                 // A locked or paused take sits in the pill beside its actions; a separate panel would end in a seam.
                 .background(
-                    if (controller.locked || controller.isPaused) {
+                    if (settled) {
                         Color.Transparent
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant
@@ -98,7 +100,7 @@ internal fun RecordingStripLeading(
                 // Pause is a full target, so it ends flush and keeps the actions' pitch to the trash beside it.
                 .padding(
                     start = Dimens.spaceMd,
-                    end = if (controller.locked || controller.isPaused) 0.dp else Dimens.spaceMd,
+                    end = if (settled) 0.dp else Dimens.spaceMd,
                     top = Dimens.spaceSm,
                     bottom = Dimens.spaceSm,
                 ),

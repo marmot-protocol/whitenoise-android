@@ -136,13 +136,14 @@ internal fun rememberVoiceRecordingSlot(
             RecordingStripPlacement(
                 reservedStart = if (atStart) actionsWidth + 4.dp else 0.dp,
                 reservedEnd =
-                    voiceStripReservedEnd(atStart, recordingController.locked, expandedControlLayout, actionsWidth),
+                    voiceStripReservedEnd(atStart, aboveActions, expandedControlLayout, actionsWidth),
                 actionRow = actionRow.takeIf { aboveActions },
                 shield = Modifier.swallowPointers(recordingController),
             ) {
                 RecordingStripLeading(
                     controller = recordingController,
                     exit = { if (phase.showsStrip) 0f else exit?.progress?.value ?: 1f },
+                    settled = aboveActions,
                     modifier = Modifier.swallowPointers(recordingController),
                 )
             }

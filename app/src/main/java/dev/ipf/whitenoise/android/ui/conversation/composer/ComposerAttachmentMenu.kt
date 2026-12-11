@@ -338,7 +338,8 @@ private fun composerExtraItems(
                 ComposerShortcut.VoiceNote,
                 R.drawable.ic_voice_note,
                 it,
-                explain,
+                // The long-press text describes the hold gesture, which this row does not use.
+                { Modifier },
                 R.string.composer_voice_placement,
             )
         },
