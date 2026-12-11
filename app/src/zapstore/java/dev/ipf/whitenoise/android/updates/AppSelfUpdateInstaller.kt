@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.updates
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
@@ -58,18 +59,28 @@ object AppSelfUpdateInstaller {
                 isTrustedSelfUpdatePackage(installed, candidate, expectedVersion)
         }.getOrDefault(false)
 
+    /** Hooks for cancellation arbitration and testing around [launchInstall] staging and callback setup. */
+    internal data class InstallSessionHooks(
+        val shouldCommit: () -> Boolean = { true },
+        val claimCommit: () -> Boolean = shouldCommit,
+        val writeApkToSession: (PackageInstaller.Session, File, Long, () -> Boolean) -> Boolean =
+            ::streamApkIntoSession,
+        val createStatusSender: (Context, Int) -> IntentSender = { ctx, id ->
+            installStatusPendingIntent(ctx, id).intentSender
+        },
+    )
+
     /**
-     * Streams a verified APK into an Android [PackageInstaller] session, commits it with an
-     * explicit non-exported status receiver, and deletes the cached APK immediately afterwards.
+     * Streams a verified APK into an Android [PackageInstaller] session, prepares the explicit
+     * status callback before claiming submission, commits the session, and deletes the cached APK.
      */
     fun launchInstall(
         context: Context,
         apkFile: File,
-        shouldCommit: () -> Boolean = { true },
-        writeApkToSession: (PackageInstaller.Session, File, Long, () -> Boolean) -> Boolean = ::streamApkIntoSession,
+        hooks: InstallSessionHooks = InstallSessionHooks(),
     ): Boolean {
         val apkLength = apkFile.length()
-        if (!apkFile.isFile || apkLength <= 0L || !shouldCommit()) {
+        if (!apkFile.isFile || apkLength <= 0L || !hooks.shouldCommit()) {
             AppSelfUpdateStorage.deleteFile(apkFile)
             return false
         }
@@ -81,9 +92,15 @@ object AppSelfUpdateInstaller {
             sessionId = packageInstaller.createSession(params)
             activeSessionId.set(sessionId)
             packageInstaller.openSession(sessionId).use { session ->
-                val written = writeApkToSession(session, apkFile, apkLength, shouldCommit)
-                if (written && shouldCommit()) {
-                    session.commit(installStatusPendingIntent(context, sessionId).intentSender)
+                val written = hooks.writeApkToSession(session, apkFile, apkLength, hooks.shouldCommit)
+                val statusSender =
+                    if (written && hooks.shouldCommit()) {
+                        hooks.createStatusSender(context, sessionId)
+                    } else {
+                        null
+                    }
+                if (statusSender != null && hooks.claimCommit()) {
+                    session.commit(statusSender)
                     committed = true
                 }
             }

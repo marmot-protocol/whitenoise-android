@@ -167,9 +167,14 @@ class AppSelfUpdateInstallerTest {
         val packageInstaller = context.packageManager.packageInstaller
 
         val launched =
-            AppSelfUpdateInstaller.launchInstall(context, apk) { _, _, _, _ ->
-                throw IOException("simulated write failure")
-            }
+            AppSelfUpdateInstaller.launchInstall(
+                context = context,
+                apkFile = apk,
+                hooks =
+                    AppSelfUpdateInstaller.InstallSessionHooks(
+                        writeApkToSession = { _, _, _, _ -> throw IOException("simulated write failure") },
+                    ),
+            )
 
         assertFalse(launched)
         assertFalse("Cached APK must be deleted on session error", apk.exists())
@@ -212,15 +217,19 @@ class AppSelfUpdateInstallerTest {
                 AppSelfUpdateInstaller.launchInstall(
                     context = context,
                     apkFile = apk,
-                    shouldCommit = shouldCommit::get,
-                ) { session, _, length, canCommit ->
-                    assertTrue(canCommit())
-                    session.openWrite("self_update.apk", 0L, length).use { output ->
-                        output.write(byteArrayOf(1, 2))
-                    }
-                    shouldCommit.set(false)
-                    true
-                }
+                    hooks =
+                        AppSelfUpdateInstaller.InstallSessionHooks(
+                            shouldCommit = shouldCommit::get,
+                            writeApkToSession = { session, _, length, canCommit ->
+                                assertTrue(canCommit())
+                                session.openWrite("self_update.apk", 0L, length).use { output ->
+                                    output.write(byteArrayOf(1, 2))
+                                }
+                                shouldCommit.set(false)
+                                true
+                            },
+                        ),
+                )
 
             shadowOf(Looper.getMainLooper()).idle()
             assertFalse("Cancelled staging must not commit", launched)
@@ -230,6 +239,36 @@ class AppSelfUpdateInstallerTest {
         } finally {
             packageInstaller.unregisterSessionCallback(callback)
         }
+    }
+
+    @Test
+    fun launchInstallPreparesStatusCallbackBeforeClaimingCommit() {
+        val apk = verifiedApkFile("verified-apk-bytes".toByteArray())
+        val packageInstaller = context.packageManager.packageInstaller
+        val events = mutableListOf<String>()
+
+        val launched =
+            AppSelfUpdateInstaller.launchInstall(
+                context = context,
+                apkFile = apk,
+                hooks =
+                    AppSelfUpdateInstaller.InstallSessionHooks(
+                        shouldCommit = { true },
+                        claimCommit = {
+                            events += "claim"
+                            false
+                        },
+                        createStatusSender = { ctx, id ->
+                            events += "callback"
+                            AppSelfUpdateInstaller.installStatusPendingIntent(ctx, id).intentSender
+                        },
+                    ),
+            )
+
+        assertFalse(launched)
+        assertEquals(listOf("callback", "claim"), events)
+        assertFalse(apk.exists())
+        assertTrue(packageInstaller.allSessions.isEmpty())
     }
 
     @After

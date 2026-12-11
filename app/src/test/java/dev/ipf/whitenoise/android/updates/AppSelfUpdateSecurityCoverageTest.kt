@@ -132,7 +132,10 @@ class AppSelfUpdateSecurityCoverageTest {
         assertTrue("packageInstaller" in launchBody)
         assertTrue("createSession" in launchBody)
         assertTrue("openSession" in launchBody)
-        assertTrue("shouldCommit()" in launchBody)
+        assertTrue("hooks.shouldCommit()" in launchBody)
+        assertTrue("hooks.createStatusSender(" in launchBody)
+        assertTrue("hooks.claimCommit()" in launchBody)
+        assertTrue(launchBody.indexOf("hooks.createStatusSender(") < launchBody.indexOf("hooks.claimCommit()"))
         assertTrue("commit(" in launchBody)
         assertTrue("abandonSession" in launchBody)
         assertTrue("AppSelfUpdateStorage.deleteFile(apkFile)" in launchBody)
@@ -171,6 +174,8 @@ class AppSelfUpdateSecurityCoverageTest {
         assertTrue("verifyPackage(" in flowStageBody)
         assertTrue("installPackage(" in flowStageBody)
         assertTrue("shouldCommit" in flowStageBody)
+        assertTrue("claimCommitOwnership" in flowStageBody)
+        assertTrue("cancellable = false" in flowSource)
     }
 
     /** Verifies both asset event parsing and the HTTP downloader enforce strict URL and redirect hardening. */

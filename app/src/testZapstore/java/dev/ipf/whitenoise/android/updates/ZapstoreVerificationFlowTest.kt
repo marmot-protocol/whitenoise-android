@@ -327,7 +327,7 @@ class ZapstoreVerificationFlowTest {
             val releaseStaging = CompletableDeferred<Boolean>()
             flow =
                 createFlow(
-                    install = { _, apkFile, _ ->
+                    install = { _, apkFile, _, _ ->
                         assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
                         assertTrue(apkFile.isFile)
                         installCalls.incrementAndGet()
@@ -369,20 +369,25 @@ class ZapstoreVerificationFlowTest {
             packageInstaller.registerSessionCallback(callback, Handler(Looper.getMainLooper()))
             flow =
                 createFlow(
-                    install = { ctx, apkFile, shouldCommit ->
+                    install = { ctx, apkFile, shouldCommit, claimCommit ->
                         AppSelfUpdateInstaller.launchInstall(
                             context = ctx,
                             apkFile = apkFile,
-                            shouldCommit = shouldCommit,
-                        ) { session, _, length, canCommit ->
-                            session.openWrite("self_update.apk", 0L, length).use { output ->
-                                output.write(VERIFICATION_BYTES)
-                            }
-                            writeEntered.countDown()
-                            releaseWrite.await(VERIFICATION_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                            shouldCommitAfterCancel.set(canCommit())
-                            true
-                        }
+                            hooks =
+                                AppSelfUpdateInstaller.InstallSessionHooks(
+                                    shouldCommit = shouldCommit,
+                                    claimCommit = claimCommit,
+                                    writeApkToSession = { session, _, length, canCommit ->
+                                        session.openWrite("self_update.apk", 0L, length).use { output ->
+                                            output.write(VERIFICATION_BYTES)
+                                        }
+                                        writeEntered.countDown()
+                                        releaseWrite.await(VERIFICATION_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                                        shouldCommitAfterCancel.set(canCommit())
+                                        true
+                                    },
+                                ),
+                        )
                     },
                 ) { _, _ -> true }
             try {
@@ -403,6 +408,111 @@ class ZapstoreVerificationFlowTest {
                 assertFalse(destination.exists())
             } finally {
                 releaseWrite.countDown()
+                packageInstaller.unregisterSessionCallback(callback)
+            }
+        }
+
+    /** Cancelling while the status PendingIntent is being prepared prevents submission and abandons the session. */
+    @Test fun cancelWhilePreparingStatusCallbackPreventsCommitAndAbandonsSession() =
+        runBlocking {
+            val callbackEntered = CountDownLatch(1)
+            val releaseCallback = CountDownLatch(1)
+            val claimResult = AtomicBoolean(true)
+            val packageInstaller = context.packageManager.packageInstaller
+            val committedSuccess = AtomicBoolean(false)
+            val callback = sessionFinishCallback { if (it) committedSuccess.set(true) }
+            packageInstaller.registerSessionCallback(callback, Handler(Looper.getMainLooper()))
+            flow =
+                createFlow(
+                    install = { ctx, apkFile, shouldCommit, claimCommit ->
+                        AppSelfUpdateInstaller.launchInstall(
+                            context = ctx,
+                            apkFile = apkFile,
+                            hooks =
+                                AppSelfUpdateInstaller.InstallSessionHooks(
+                                    shouldCommit = shouldCommit,
+                                    claimCommit = { claimCommit().also(claimResult::set) },
+                                    createStatusSender = { senderCtx, id ->
+                                        callbackEntered.countDown()
+                                        releaseCallback.await(VERIFICATION_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                                        AppSelfUpdateInstaller.installStatusPendingIntent(senderCtx, id).intentSender
+                                    },
+                                ),
+                        )
+                    },
+                ) { _, _ -> true }
+            try {
+                startDownload()
+                awaitState { it is AppSelfUpdateState.Verified }
+                assertTrue(flow.launchInstall(scope, context, ::record))
+                assertTrue(callbackEntered.await(VERIFICATION_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+
+                flow.cancel(deleteVerifiedApk = true, onStateChanged = ::record)
+                assertEquals(AppSelfUpdateState.Idle, flow.state)
+                releaseCallback.countDown()
+                joinOwnedWork()
+                shadowOf(Looper.getMainLooper()).idle()
+
+                assertFalse("claimCommit must fail after Cancel", claimResult.get())
+                assertFalse("session.commit must not run after Cancel", committedSuccess.get())
+                assertTrue("Session must be abandoned", packageInstaller.allSessions.isEmpty())
+                assertFalse(destination.exists())
+            } finally {
+                releaseCallback.countDown()
+                packageInstaller.unregisterSessionCallback(callback)
+            }
+        }
+
+    /** Once submission claims commit ownership, Cancel is ignored and UI reflects non-cancellable state. */
+    @Test fun cancelAfterCommitIsClaimedIsIgnoredAndUiReflectsNonCancellableSubmission() =
+        runBlocking {
+            val commitClaimed = CountDownLatch(1)
+            val releaseCommit = CountDownLatch(1)
+            val packageInstaller = context.packageManager.packageInstaller
+            val committedSuccess = AtomicBoolean(false)
+            val callback = sessionFinishCallback { if (it) committedSuccess.set(true) }
+            packageInstaller.registerSessionCallback(callback, Handler(Looper.getMainLooper()))
+            flow =
+                createFlow(
+                    install = { ctx, apkFile, shouldCommit, claimCommit ->
+                        AppSelfUpdateInstaller.launchInstall(
+                            context = ctx,
+                            apkFile = apkFile,
+                            hooks =
+                                AppSelfUpdateInstaller.InstallSessionHooks(
+                                    shouldCommit = shouldCommit,
+                                    claimCommit = {
+                                        val claimed = claimCommit()
+                                        if (claimed) {
+                                            commitClaimed.countDown()
+                                            releaseCommit.await(VERIFICATION_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                                        }
+                                        claimed
+                                    },
+                                ),
+                        )
+                    },
+                ) { _, _ -> true }
+            try {
+                startDownload()
+                awaitState { it is AppSelfUpdateState.Verified }
+                assertTrue(flow.launchInstall(scope, context, ::record))
+                assertTrue(commitClaimed.await(VERIFICATION_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                shadowOf(Looper.getMainLooper()).idle()
+
+                assertEquals(AppSelfUpdateState.Verifying(verificationAsset(), cancellable = false), flow.state)
+                flow.cancel(deleteVerifiedApk = true, onStateChanged = ::record)
+                assertEquals(AppSelfUpdateState.Verifying(verificationAsset(), cancellable = false), flow.state)
+
+                releaseCommit.countDown()
+                awaitState { it is AppSelfUpdateState.Idle }
+                joinOwnedWork()
+                shadowOf(Looper.getMainLooper()).idle()
+
+                assertTrue("Claimed submission must commit", committedSuccess.get())
+                assertFalse(destination.exists())
+            } finally {
+                releaseCommit.countDown()
                 packageInstaller.unregisterSessionCallback(callback)
             }
         }
@@ -437,7 +547,7 @@ class ZapstoreVerificationFlowTest {
         runBlocking {
             flow =
                 createFlow(
-                    install = { _, _, _ ->
+                    install = { _, _, _, _ ->
                         assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
                         false
                     },
@@ -457,7 +567,7 @@ class ZapstoreVerificationFlowTest {
     private fun createFlow(
         asset: ZapstoreApkAsset = verificationAsset(),
         resolve: suspend () -> ZapstoreApkAsset? = { asset },
-        install: (suspend (Context, File, () -> Boolean) -> Boolean)? = null,
+        install: (suspend (Context, File, () -> Boolean, () -> Boolean) -> Boolean)? = null,
         verify: (suspend (File, String) -> Boolean)? = null,
     ): ZapstoreAppSelfUpdateFlow =
         when {

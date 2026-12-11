@@ -37,22 +37,36 @@ internal class ZapstoreAppSelfUpdateFlow(
     private val verifyPackage: suspend (apkFile: File, expectedVersion: String) -> Boolean = { file, version ->
         withContext(Dispatchers.IO) { AppSelfUpdateInstaller.isTrustedUpdatePackage(appContext, file, version) }
     },
-    private val installPackage: suspend (context: Context, apkFile: File, shouldCommit: () -> Boolean) -> Boolean =
-        { context, file, shouldCommit ->
-            withContext(Dispatchers.IO) {
-                AppSelfUpdateInstaller.launchInstall(context, file, shouldCommit = shouldCommit)
-            }
-        },
+    private val installPackage: suspend (
+        context: Context,
+        apkFile: File,
+        shouldCommit: () -> Boolean,
+        claimCommit: () -> Boolean,
+    ) -> Boolean = { context, file, shouldCommit, claimCommit ->
+        withContext(Dispatchers.IO) {
+            AppSelfUpdateInstaller.launchInstall(
+                context = context,
+                apkFile = file,
+                hooks =
+                    AppSelfUpdateInstaller.InstallSessionHooks(
+                        shouldCommit = shouldCommit,
+                        claimCommit = claimCommit,
+                    ),
+            )
+        }
+    },
 ) : AppSelfUpdateFlow {
     override var state: AppSelfUpdateState = AppSelfUpdateState.Idle
         private set
 
     private var activeJob: Job? = null
     private val operationMutex = Mutex()
+    private val commitArbitrationLock = Any()
     private var verifiedApkFile: File? = null
 
     @Volatile
     private var operationGeneration = 0L
+    private var committedGeneration: Long? = null
 
     /** Resolve a publisher-verified asset only after the preceding operation has finished cleanup. */
     override fun start(
@@ -60,6 +74,7 @@ internal class ZapstoreAppSelfUpdateFlow(
         version: String,
         onStateChanged: (AppSelfUpdateState) -> Unit,
     ) {
+        if (isCommitClaimed()) return
         cancel(deleteVerifiedApk = true)
         val generation = operationGeneration
         launchOperation(scope, generation, AppSelfUpdateState.Resolving, onStateChanged) {
@@ -228,12 +243,21 @@ internal class ZapstoreAppSelfUpdateFlow(
         }
     }
 
-    /** Invalidate callbacks immediately; the operation mutex retains file ownership until cleanup finishes. */
+    /** Invalidate callbacks immediately unless commit ownership has already been claimed. */
     override fun cancel(
         deleteVerifiedApk: Boolean,
         onStateChanged: ((AppSelfUpdateState) -> Unit)?,
     ) {
-        operationGeneration += 1
+        val canCancel =
+            synchronized(commitArbitrationLock) {
+                if (committedGeneration == operationGeneration) {
+                    false
+                } else {
+                    operationGeneration += 1
+                    true
+                }
+            }
+        if (!canCancel) return
         activeJob?.cancel()
         activeJob = null
         AppSelfUpdateInstallCallbacks.setFailureListener(null)
@@ -283,10 +307,14 @@ internal class ZapstoreAppSelfUpdateFlow(
             )
             return false
         }
-        operationGeneration += 1
+        val generation =
+            synchronized(commitArbitrationLock) {
+                if (committedGeneration == operationGeneration) return false
+                operationGeneration += 1
+                operationGeneration
+            }
         activeJob?.cancel()
         activeJob = null
-        val generation = operationGeneration
         launchOperation(scope, generation, AppSelfUpdateState.Verifying(asset), onStateChanged) {
             try {
                 stageAndCommitInstall(context, asset, apkFile, generation, onStateChanged)
@@ -326,9 +354,10 @@ internal class ZapstoreAppSelfUpdateFlow(
         try {
             val job = currentCoroutineContext().job
             val shouldCommit = { job.isActive && operationGeneration == generation }
+            val claimCommit = { job.isActive && claimCommitOwnership(generation, asset, onStateChanged) }
             val launched =
                 try {
-                    withContext(Dispatchers.IO) { installPackage(context, apkFile, shouldCommit) }
+                    withContext(Dispatchers.IO) { installPackage(context, apkFile, shouldCommit, claimCommit) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -342,7 +371,64 @@ internal class ZapstoreAppSelfUpdateFlow(
             committed = true
             transitionOperation(AppSelfUpdateState.Idle, generation, onStateChanged)
         } finally {
+            releaseCommitOwnership(generation)
             if (!committed) AppSelfUpdateInstallCallbacks.setFailureListener(null)
+        }
+    }
+
+    /** Returns true while the current operation has claimed non-cancellable commit ownership. */
+    private fun isCommitClaimed(): Boolean =
+        synchronized(commitArbitrationLock) {
+            committedGeneration == operationGeneration
+        }
+
+    /** Atomically claims commit ownership for [generation] and marks the UI verifying state non-cancellable. */
+    private fun claimCommitOwnership(
+        generation: Long,
+        asset: ZapstoreApkAsset,
+        onStateChanged: (AppSelfUpdateState) -> Unit,
+    ): Boolean {
+        val claimed =
+            synchronized(commitArbitrationLock) {
+                if (operationGeneration == generation && committedGeneration == null) {
+                    committedGeneration = generation
+                    true
+                } else {
+                    false
+                }
+            }
+        if (claimed) {
+            publishNonCancellableSubmission(generation, asset, onStateChanged)
+        }
+        return claimed
+    }
+
+    /** Releases commit ownership once [generation] finishes submitting or fails. */
+    private fun releaseCommitOwnership(generation: Long) {
+        synchronized(commitArbitrationLock) {
+            if (committedGeneration == generation) committedGeneration = null
+        }
+    }
+
+    /** Publishes non-cancellable verifying state on Main while commit ownership is held. */
+    private fun publishNonCancellableSubmission(
+        generation: Long,
+        asset: ZapstoreApkAsset,
+        onStateChanged: (AppSelfUpdateState) -> Unit,
+    ) {
+        val publish = {
+            val stillClaimed =
+                synchronized(commitArbitrationLock) {
+                    operationGeneration == generation && committedGeneration == generation
+                }
+            if (stillClaimed) {
+                transition(AppSelfUpdateState.Verifying(asset, cancellable = false), onStateChanged)
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            publish()
+        } else {
+            Handler(Looper.getMainLooper()).post(publish)
         }
     }
 
