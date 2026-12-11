@@ -296,8 +296,8 @@ internal class AndroidTtsSpeechEngine(
                 // during that wait drops the sentence.
                 val (checkedVoice, voice) =
                     handOffs.whenVoiceSettled(current) { voiceChanges.get() to appliedVoice } ?: return@submit null
-                // Apply speech rate outside the gate so a stop never waits for it, skipping redundant Binder IPC
-                // when the engine already holds this exact rate for the settled voice version.
+                // Apply speech rate outside the gate so a stop never waits for it, skipping redundant
+                // framework setSpeechRate calls when the engine already holds this rate for the settled voice.
                 applySpeechRateIfNeeded(rate, checkedVoice)
                 // The lookup runs outside the gate, so a stop or a language change never waits for it. Null means the
                 // queue was stopped while the check waited for the playback connection to fall silent.

@@ -21,6 +21,7 @@ class TtsQueueProjectionTest {
         )
     }
 
+    /** Verifies precomputed chunk offsets, message lengths, and lazily cached weights match source chunks. */
     @Test
     fun precomputedOffsetsSpeakableLengthsAndCachedWeightsMatchChunks() {
         val first =

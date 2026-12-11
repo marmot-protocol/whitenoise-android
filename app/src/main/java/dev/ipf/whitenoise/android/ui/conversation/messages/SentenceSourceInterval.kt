@@ -11,6 +11,7 @@ internal data class SentenceSourceInterval(
     val end: Int,
 )
 
+/** Computes the legacy chunk-based spoken interval for [sentenceIndex] when no prepared speech is attached. */
 internal fun sentenceSourceInterval(
     sentenceIndex: Int,
     sentenceChunks: List<TtsChunk>,
@@ -39,22 +40,28 @@ internal fun sentenceProjectionIntervals(
         }.orEmpty()
 }
 
+/**
+ * Projects a prepared sentence back to spoken intervals in [projection] using the per-leaf source
+ * hull so connectors inside one leaf (such as diagram arrows) stay highlighted as one band.
+ */
 internal fun preparedProjectionIntervals(
     spansByLeafId: Map<String, List<SpeakableTextProjectionSpan>>,
     projection: SpeakableTextProjection,
     sentence: PreparedSentence,
 ): List<SentenceSourceInterval> {
-    val sources =
+    val sourcesByLeaf =
         sentence.utterance.originRuns
             .flatMap { it.sources }
-            .distinct()
+            .groupBy { it.leafId }
     var firstSpoken = Int.MAX_VALUE
     var lastSpoken = Int.MIN_VALUE
     val rawSpans = ArrayList<Triple<SpeakableTextProjectionSpan, Int, Int>>()
-    for (source in sources) {
-        for (span in spansByLeafId[source.leafId].orEmpty()) {
-            val start = maxOf(span.visibleStart, source.start)
-            val end = minOf(span.visibleEnd, source.end)
+    for ((leafId, leafSources) in sourcesByLeaf) {
+        val minSource = leafSources.minOf { it.start }
+        val maxSource = leafSources.maxOf { it.end }
+        for (span in spansByLeafId[leafId].orEmpty()) {
+            val start = maxOf(span.visibleStart, minSource)
+            val end = minOf(span.visibleEnd, maxSource)
             val inBounds = span.spokenStart >= 0 && span.spokenEnd <= projection.text.length
             val alignedLength = span.visibleEnd - span.visibleStart == span.spokenEnd - span.spokenStart
             if (start < end && inBounds && alignedLength) {
@@ -75,6 +82,7 @@ internal fun preparedProjectionIntervals(
     return mergeSentenceIntervals(intervals)
 }
 
+/** Expands a raw spoken interval across adjacent in-sentence whitespace inside [span]. */
 @Suppress("LongParameterList")
 private fun expandSentenceIntervalWhitespace(
     text: String,
@@ -97,6 +105,7 @@ private fun expandSentenceIntervalWhitespace(
     return SentenceSourceInterval(spokenStart, spokenEnd)
 }
 
+/** Merges sorted overlapping or adjacent spoken intervals into disjoint half-open spans. */
 private fun mergeSentenceIntervals(intervals: List<SentenceSourceInterval>): List<SentenceSourceInterval> {
     val merged = ArrayList<SentenceSourceInterval>(intervals.size)
     for (interval in intervals) {

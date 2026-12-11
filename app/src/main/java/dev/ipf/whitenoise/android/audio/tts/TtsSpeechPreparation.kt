@@ -190,6 +190,7 @@ private fun TtsSpeakableEntry.mapOrigin(
     return resultRuns
 }
 
+/** Finds all projection spans overlapping `[sourceStart, sourceEnd)` in O(log N + k) time via [prefixMaxEnd]. */
 private fun overlappingSpans(
     sortedSpans: List<TtsSpokenTextSpan>,
     prefixMaxEnd: IntArray,

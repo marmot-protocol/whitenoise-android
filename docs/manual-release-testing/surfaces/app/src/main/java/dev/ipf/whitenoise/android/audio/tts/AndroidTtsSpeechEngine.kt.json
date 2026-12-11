@@ -20,7 +20,7 @@
         ]
       },
       {
-        "surface": "Cached speech-rate hand-off skips redundant per-sentence Binder IPC while reapplying on rate or voice changes",
+        "surface": "Cached speech-rate hand-off skips redundant per-sentence setSpeechRate calls while reapplying on rate or voice changes",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/AndroidTtsSpeechEngine.kt",
         "anchor": "private fun applySpeechRateIfNeeded(",
         "test_ids": [

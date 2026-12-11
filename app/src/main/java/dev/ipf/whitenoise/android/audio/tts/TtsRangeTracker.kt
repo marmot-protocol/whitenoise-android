@@ -159,6 +159,7 @@ private class SpokenSpanIndex(
             }
         }
 
+    /** Maps a contiguous spoken range `[start, end)` to merged visible leaf spans, or null on any gap. */
     fun visibleRange(
         start: Int,
         end: Int,
@@ -192,6 +193,7 @@ private class SpokenSpanIndex(
         return visible.takeIf { cursor == end && it.isNotEmpty() }
     }
 
+    /** True when indexed spans cover `[start, end)` contiguously without gaps. */
     fun coversSpokenRange(
         start: Int,
         end: Int,
@@ -211,6 +213,7 @@ private class SpokenSpanIndex(
         return cursor == end
     }
 
+    /** Binary searches [prefixMaxEnd] for the smallest index where a span reaches past [start]. */
     private fun firstOverlappingIndex(start: Int): Int {
         var low = 0
         var high = prefixMaxEnd.size

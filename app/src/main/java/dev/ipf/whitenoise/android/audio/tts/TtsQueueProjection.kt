@@ -43,8 +43,10 @@ internal data class TtsQueueProjection(
 
     fun firstChunkIndexOfMessage(messageIndex: Int): Int = messageFirstChunkIndex[messageIndex]
 
+    /** Precomputed UTF-16 character offset of [chunkIndex] within its owning message. */
     fun chunkOffsetInMessage(chunkIndex: Int): Int = chunkOffsetsInMessage[chunkIndex]
 
+    /** Precomputed total UTF-16 speakable character length of [messageIndex]. */
     fun messageSpeakableLength(messageIndex: Int): Int = messageSpeakableLengths[messageIndex]
 
     /** Lazily computes and caches spoken weight units for [messageIndex] so ETA polls stay O(1). */

@@ -103,6 +103,7 @@ object PreparedEngineChunker {
         return end
     }
 
+    /** Returns the largest grapheme boundary in [boundaries] at or before [limit]. */
     private fun lastBoundaryAtOrBefore(
         boundaries: List<Int>,
         limit: Int,
