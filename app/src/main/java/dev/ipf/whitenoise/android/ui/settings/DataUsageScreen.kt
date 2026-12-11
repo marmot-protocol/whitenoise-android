@@ -137,9 +137,6 @@ internal fun DataUsageScreen(
                     }
                 }
             }
-            item(key = "search.DataUsage.12") {
-                DataUsageLowDataModeGroup(lowDataMode = lowDataMode, onToggle = appState::updateLowDataMode)
-            }
             item(key = "search.DataUsage.1") { SettingsSection(stringResource(R.string.download_automatic)) }
             item(key = "search.DataUsage.2") {
                 SettingsGroup(modifier = Modifier.testTag("data_usage.downloads.group")) {
@@ -235,6 +232,9 @@ internal fun DataUsageScreen(
                         )
                     }
                 }
+            }
+            item(key = "search.DataUsage.12") {
+                DataUsageLowDataModeGroup(lowDataMode = lowDataMode, onToggle = appState::updateLowDataMode)
             }
             item(key = "search.DataUsage.11") {
                 SettingsGroup {

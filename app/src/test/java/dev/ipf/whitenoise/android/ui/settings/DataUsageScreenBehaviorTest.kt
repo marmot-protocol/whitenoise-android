@@ -166,8 +166,8 @@ class DataUsageScreenBehaviorTest {
             assertTrue(appState.automaticAttachmentDownloadsPaused())
             assertEquals(MediaQuality.Low, appState.mediaQuality)
         }
-        composeRule.onNodeWithText("Paused while Low-data mode is on").assertExists()
-        composeRule.onNodeWithText("Capped to Low while Low-data mode is on").assertExists()
+        composeRule.onNodeWithText("Paused while low-data mode is on").assertExists()
+        composeRule.onNodeWithText("Capped to low quality while low-data mode is on", substring = true).assertExists()
         composeRule.onNodeWithTag("data_usage.queue.action").assertIsNotEnabled()
 
         composeRule.onNodeWithTag("data_usage.low_data_mode").performClick()

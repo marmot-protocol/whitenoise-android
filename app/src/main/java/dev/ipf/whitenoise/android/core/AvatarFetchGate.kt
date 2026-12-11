@@ -20,18 +20,16 @@ internal object AvatarPreWarmPolicy {
      */
     fun allowed(): Boolean {
         val context = appContext ?: return true
-        if (dev.ipf.whitenoise.android.state.BandwidthSaverPolicy
+        val lowData =
+            dev.ipf.whitenoise.android.state.BandwidthSaverPolicy
                 .isLowDataModeEnabled(context)
-        ) {
-            return false
-        }
         val powerSave = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val restricted =
             connectivity != null &&
                 connectivity.isActiveNetworkMetered &&
                 connectivity.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
-        return !powerSave && !restricted
+        return !lowData && !powerSave && !restricted
     }
 }
 
