@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 internal const val COMPOSER_SLOT_MOTION_MILLIS = 200
@@ -91,7 +92,7 @@ private class ComposerSlotPlacements(
         if (slot.target != target) {
             slot.target = target
             slot.gliding = glide
-            scope.launch {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 if (glide) {
                     slot.offset.animateTo(target, tween(COMPOSER_SLOT_MOTION_MILLIS, easing = FastOutSlowInEasing))
                 } else {
@@ -103,15 +104,29 @@ private class ComposerSlotPlacements(
         return if (slot.gliding) slot.offset.value else target
     }
 
+    /** Moves [key] to [target] without starting a glide when motion is disabled. */
+    fun snap(
+        key: Any,
+        target: IntOffset,
+    ) {
+        val slot = slots[key] ?: return
+        if (slot.target != target || slot.gliding) {
+            slot.target = target
+            slot.gliding = false
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { slot.offset.snapTo(target) }
+        }
+    }
+
     /** Whether [key] is still gliding; it then draws and takes touches above a slot entering beneath it. */
     fun moving(key: Any): Boolean = slots[key]?.let { it.gliding && it.offset.value != it.target } == true
 }
 
 /**
  * Packs equal-pitch toolbar slots, keyed by their layout IDs, into bottom-anchored rows [columns] wide; unbounded
- * width keeps one scrollable row. The layout spans only the shown rows and aligns them to the bottom edge so hidden
- * reserved rows never lift visible actions into mid-air. With [motion], slots glide smoothly when actions enter,
- * leave, reorder, or adapt pitch.
+ * width keeps one scrollable row. The layout spans only the shown rows (plus any row still being vacated by an active
+ * glide) and aligns them to the bottom edge so hidden reserved rows never lift visible actions into mid-air and
+ * gliding icons are never clipped mid-flight. With [motion], slots glide smoothly when actions enter, leave, reorder,
+ * or adapt pitch.
  */
 @Composable
 internal fun ComposerToolbarSlotLayout(
@@ -132,27 +147,40 @@ internal fun ComposerToolbarSlotLayout(
         val rows = if (placeables.isEmpty()) 0 else (placeables.size + perRow - 1) / perRow
         val width =
             if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.constrainWidth(perRow * pitch)
-        val height = constraints.constrainHeight(rows * rowHeight)
         // Aligns the packed columns to the group's horizontal edge and keeps shown rows anchored to the bottom.
         val inset = if (endAligned) (width - perRow * pitch).coerceAtLeast(0) else 0
-        val verticalInset = (height - rows * rowHeight).coerceAtLeast(0)
-        val bottomRowY = (height - rowHeight).coerceAtLeast(0)
-        layout(width, height) {
-            val glide = placements.begin(ids, perRow, pitch) && motion
-            placeables.forEachIndexed { index, placeable ->
+        val glide = placements.begin(ids, perRow, pitch) && motion
+        val positions =
+            placeables.indices.map { index ->
                 val (row, column) = composerSlotCell(index, placeables.size, perRow, endAligned)
                 val targetX = inset + column * pitch
-                val targetY = verticalInset + row * rowHeight
+                // Track vertical coordinates relative to the bottom edge so growing from 1 to 2 rows inside
+                // a bottom-aligned container never causes stationary bottom-row actions to jump upward.
+                val bottomRelativeTarget = IntOffset(targetX, (rows - 1 - row).coerceAtLeast(0) * rowHeight)
                 if (motion) {
-                    // Track vertical coordinates relative to the bottom edge so growing from 1 to 2 rows inside
-                    // a bottom-aligned container never causes stationary bottom-row actions to jump upward.
-                    val bottomRelativeTarget = IntOffset(targetX, bottomRowY - targetY)
-                    val animated = placements.position(ids[index], bottomRelativeTarget, glide)
-                    val drawn = IntOffset(animated.x, bottomRowY - animated.y)
-                    placeable.placeRelative(drawn, zIndex = if (placements.moving(ids[index])) 1f else 0f)
+                    placements.position(ids[index], bottomRelativeTarget, glide)
                 } else {
-                    placeable.placeRelative(IntOffset(targetX, targetY))
+                    placements.snap(ids[index], bottomRelativeTarget)
+                    bottomRelativeTarget
                 }
+            }
+        val glidingBottom =
+            if (motion) {
+                positions.indices
+                    .filter { placements.moving(ids[it]) }
+                    .maxOfOrNull { positions[it].y + placeables[it].height }
+                    ?: 0
+            } else {
+                0
+            }
+        val height = constraints.constrainHeight(maxOf(rows * rowHeight, glidingBottom))
+        val bottomRowY = (height - rowHeight).coerceAtLeast(0)
+        layout(width, height) {
+            placeables.forEachIndexed { index, placeable ->
+                val animated = positions[index]
+                val drawn = IntOffset(animated.x, bottomRowY - animated.y)
+                val zIndex = if (motion && placements.moving(ids[index])) 1f else 0f
+                placeable.placeRelative(drawn, zIndex = zIndex)
             }
         }
     }
