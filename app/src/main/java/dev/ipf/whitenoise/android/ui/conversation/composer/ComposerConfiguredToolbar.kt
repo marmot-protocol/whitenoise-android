@@ -34,8 +34,8 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 
 /**
  * Live adapters are ephemeral. Only [settings] is a persisted preference. While [transactionActive], only
- * [draftEditsOpen] draft controls stay usable, rechecked through [canEditDraft] rather than [canActivate]; Plus
- * counts only when [menuOffersDraftEdits], so it never opens an empty menu.
+ * [draftEditsOpen] dictation-safe controls stay usable, rechecked through [canEditDraft] or [canComposeAction] rather
+ * than [canActivate]; Plus counts only when [menuOffersDraftEdits], so it never opens an empty menu.
  */
 internal data class ComposerToolbarBindings(
     val settings: ComposerToolbarSettings,
@@ -50,6 +50,7 @@ internal data class ComposerToolbarBindings(
     val onCustomize: (() -> Unit)? = null,
     val canActivate: () -> Boolean = { true },
     val canEditDraft: () -> Boolean = canActivate,
+    val canComposeAction: () -> Boolean = canActivate,
     val onVoiceBounds: (Rect?) -> Unit = {},
     val onRouteOrigin: (ComposerShortcut, Rect?) -> Unit = { _, _ -> },
     val slotModifier: @Composable (ComposerShortcut) -> Modifier = { Modifier },
@@ -68,26 +69,57 @@ internal typealias ComposerAgentSlot =
     @Composable (modifier: Modifier, enabled: Boolean, canActivate: () -> Boolean) -> Unit
 
 /**
- * Controls that only edit or move through the current draft, or open the Plus menu that offers such edits. A dictation
- * writes its transcript into the same draft, so they stay usable while it runs.
+ * Controls that edit, target, inspect, or move through the current draft, or open the Plus menu that offers such
+ * actions. A dictation writes its transcript into the same draft, so they stay usable while it runs.
  */
 internal val composerDraftEditShortcuts =
-    setOf(ComposerShortcut.Emoji, ComposerShortcut.Paste, ComposerShortcut.More, ComposerShortcut.Commands) +
-        composerDraftJumpShortcuts
+    setOf(
+        ComposerShortcut.SendingIdentity,
+        ComposerShortcut.Agent,
+        ComposerShortcut.Emoji,
+        ComposerShortcut.Paste,
+        ComposerShortcut.More,
+        ComposerShortcut.Commands,
+    ) + composerDraftJumpShortcuts
+
+/** Non-microphone attachment and picker shortcuts that can run alongside an active dictation. */
+internal val composerDictationAttachmentShortcuts =
+    setOf(
+        ComposerShortcut.Gallery,
+        ComposerShortcut.Files,
+        ComposerShortcut.Location,
+        ComposerShortcut.Person,
+        ComposerShortcut.Contact,
+        ComposerShortcut.Poll,
+        ComposerShortcut.Sticker,
+    )
+
+/** Shortcuts that stay usable while dictation owns the draft; VoiceNote, Camera and Translate stay locked out. */
+internal val composerDictationUsableShortcuts =
+    composerDraftEditShortcuts + composerDictationAttachmentShortcuts
 
 /**
  * The one rule for which toolbar controls work during a transaction, on either side and in the Plus menu: clipboard
- * Paste always, draft edits and Dictate while only a dictation owns the draft ([draftEditsOpen]), and nothing else.
- * The composer offers Dictate during a dictation only when it can queue another recording behind it.
+ * Paste always, non-microphone controls and queueable Dictate while only a dictation owns the draft
+ * ([draftEditsOpen]), and nothing else. The composer offers Dictate during a dictation only when it can queue another
+ * recording behind it.
  */
 internal fun ComposerToolbarBindings.usableDuringTransaction(shortcut: ComposerShortcut): Boolean =
     !transactionActive ||
         shortcut == ComposerShortcut.Paste ||
         (
             draftEditsOpen &&
-                (shortcut in composerDraftEditShortcuts || shortcut == ComposerShortcut.Dictation) &&
+                (shortcut in composerDictationUsableShortcuts || shortcut == ComposerShortcut.Dictation) &&
                 (shortcut != ComposerShortcut.More || menuOffersDraftEdits)
         )
+
+/** Rechecks the right live guard for [shortcut]: draft edits, non-mic pickers, or full activation. */
+internal fun ComposerToolbarBindings.canInvokeShortcut(shortcut: ComposerShortcut): Boolean =
+    when (shortcut) {
+        in composerDraftEditShortcuts -> canEditDraft()
+        in composerDictationAttachmentShortcuts -> canComposeAction()
+        else -> canActivate()
+    }
 
 /** Translate mode's toolbar adapter; [active] tints the pinned button while the preview line is shown. */
 internal data class ComposerTranslateToggle(

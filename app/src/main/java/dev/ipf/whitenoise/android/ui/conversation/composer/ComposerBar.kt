@@ -1330,7 +1330,7 @@ internal fun ComposerBar(
                     )
                 val recordingActionAlignment =
                     if (lockedVoiceAtStart) leadingRecordingAlignment else trailingActionAlignment
-                val (canReceiveComposerContent, canEditToolbarDraft, canActivateToolbar) =
+                val guards =
                     rememberComposerToolbarGuards(
                         draftOverlays = draftOverlays,
                         appState = appState,
@@ -1342,21 +1342,13 @@ internal fun ComposerBar(
                         dictationGroupIdHex = dictationGroupIdHex,
                         attachmentSendInFlight = { attachmentSendInFlight },
                     )
-
-                /** Rechecks availability when invoked, the Plus menu leaves it out while a transaction is active. */
-                fun guardedAttachmentAction(action: () -> Unit): (() -> Unit)? {
-                    if (transactionActive) return null
-                    return { if (canActivateToolbar()) action() }
-                }
-
-                /** The Plus menu's row for an attachment [shortcut] that is not pinned to the toolbar. */
-                fun hiddenAttachmentAction(shortcut: ComposerShortcut): (() -> Unit)? =
-                    attachmentActions[shortcut].takeIf { shortcut in hiddenAttachments }?.let(::guardedAttachmentAction)
+                val draftEditsOpen = voicePhase == VoiceComposerPhase.Idle
+                val plus = guards.plusMenu(attachmentActions, hiddenAttachments, transactionActive, draftEditsOpen)
                 val beginCustomization =
                     rememberComposerCustomizeCallback(
                         onCustomizeToolbar = onCustomizeToolbar,
                         hasPreference = toolbarPreference != null,
-                        canActivate = canActivateToolbar,
+                        canActivate = guards.canActivate,
                         draftOverlays = draftOverlays,
                         attachmentSheetState = attachmentSheetState,
                         platformTextToolbar = platformTextToolbar,
@@ -1378,18 +1370,19 @@ internal fun ComposerBar(
                         },
                     ) { applyComposerFieldValue(it) }
                 val commandsActive = remember(agentCommandState) { { agentCommandState.listOpen } }
+                val plusOffers =
+                    onSearchGifs != null ||
+                        dictationController.plusMenu(hiddenMenuShortcuts, dictationAccountRef, dictationGroupIdHex)
                 val toolbarBindings =
                     rememberComposerToolbarBindings(
                         onRouteOrigin = onAttachmentRouteOrigin,
                         toolbar = renderedToolbar,
                         attachmentActions = attachmentActions + (ComposerShortcut.Commands to commandsShortcut),
                         transactionActive = transactionActive,
-                        draftEditsOpen = voicePhase == VoiceComposerPhase.Idle,
-                        menuOffersDraftEdits =
-                            dictationController.plusMenu(hiddenMenuShortcuts, dictationAccountRef, dictationGroupIdHex),
+                        draftEditsOpen = draftEditsOpen,
+                        menuOffersDraftEdits = plusOffers,
                         onCustomize = beginCustomization,
-                        canActivate = canActivateToolbar,
-                        canEditDraft = canEditToolbarDraft,
+                        guards = guards,
                         onVoiceBounds = { if (!isRecordingVoice) voiceSlotBounds = it },
                         voiceLauncherVisible = showConfiguredMic && configuredVoiceUsesSlot,
                         translate = translation?.let { ComposerTranslateToggle(it.active, it::toggle) },
@@ -1474,9 +1467,9 @@ internal fun ComposerBar(
                                             draftKey,
                                             overlayBackRegistrar,
                                             onOpenChange = { closeSendingIdentity = it },
-                                            enabled = !transactionActive,
+                                            enabled = !transactionActive || draftEditsOpen,
                                             slotWidth = ComposerShortcutTarget,
-                                            canActivate = canActivateToolbar,
+                                            canActivate = guards.canEditDraft,
                                             modifier = identityModifier,
                                         )
                                     }
@@ -1546,16 +1539,16 @@ internal fun ComposerBar(
                                     onDismiss = draftOverlays.guard(attachmentSheetState::dismiss),
                                     textShortcuts = textShortcuts.onlyHidden(hiddenMenuShortcuts),
                                     onCustomize = beginCustomization?.takeUnless { transactionActive },
-                                    onCamera = hiddenAttachmentAction(ComposerShortcut.Camera),
-                                    onGallery = hiddenAttachmentAction(ComposerShortcut.Gallery),
-                                    onSearchGifs = onSearchGifs?.let(::guardedAttachmentAction),
-                                    onFiles = hiddenAttachmentAction(ComposerShortcut.Files),
-                                    onLocation = hiddenAttachmentAction(ComposerShortcut.Location),
-                                    onUser = hiddenAttachmentAction(ComposerShortcut.Person),
-                                    onContact = hiddenAttachmentAction(ComposerShortcut.Contact),
-                                    onPoll = hiddenAttachmentAction(ComposerShortcut.Poll),
-                                    onSticker = hiddenAttachmentAction(ComposerShortcut.Sticker),
-                                    onVoiceNote = hiddenAttachmentAction(ComposerShortcut.VoiceNote),
+                                    onCamera = plus.hidden(ComposerShortcut.Camera),
+                                    onGallery = plus.hidden(ComposerShortcut.Gallery),
+                                    onSearchGifs = plus.dictationSafe(onSearchGifs),
+                                    onFiles = plus.hidden(ComposerShortcut.Files),
+                                    onLocation = plus.hidden(ComposerShortcut.Location),
+                                    onUser = plus.hidden(ComposerShortcut.Person),
+                                    onContact = plus.hidden(ComposerShortcut.Contact),
+                                    onPoll = plus.hidden(ComposerShortcut.Poll),
+                                    onSticker = plus.hidden(ComposerShortcut.Sticker),
+                                    onVoiceNote = plus.hidden(ComposerShortcut.VoiceNote),
                                 )
                             },
                             // Close the active popup before Back reaches the keyboard.
@@ -1580,7 +1573,7 @@ internal fun ComposerBar(
                             hasContactShare = onShareContact != null,
                             onPickFromGallery = onPickFromGallery,
                             onPickDocument = onPickDocument,
-                            canReceiveContent = canReceiveComposerContent,
+                            canReceiveContent = guards.canReceiveContent,
                             onPasteImageUris =
                                 onPasteImageUris?.takeIf {
                                     editingMessageId == null && !isRecordingVoice && voiceReviewClip == null
