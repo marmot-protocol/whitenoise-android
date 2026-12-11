@@ -59,28 +59,28 @@ internal suspend fun retainShareAtDestination(
             commit(dropped).also { committed = it }
         } finally {
             if (!committed && previous.isNotEmpty()) {
-                rollbackShareShelf(files, account, previous, payload.streamUris)
+                withContext(NonCancellable + Dispatchers.IO) {
+                    rollbackShareShelf(files, account, previous, payload.streamUris)
+                }
             }
         }
     }
 
-private suspend fun rollbackShareShelf(
+private fun rollbackShareShelf(
     files: PrivateShareFiles,
     account: String,
     previous: Map<String, PrivateShareShelfSnapshot>,
     streamUris: List<android.net.Uri>,
 ) {
-    withContext(NonCancellable + Dispatchers.IO) {
-        synchronized(privateShareLock) {
-            previous.forEach { (group, snapshot) ->
-                files.leases.changeShelf(
-                    account,
-                    group,
-                    snapshot.uris + streamUris,
-                    snapshot.uris,
-                    snapshot.documentUris,
-                )
-            }
+    synchronized(privateShareLock) {
+        previous.forEach { (group, snapshot) ->
+            files.leases.changeShelf(
+                account,
+                group,
+                snapshot.uris + streamUris,
+                snapshot.uris,
+                snapshot.documentUris,
+            )
         }
     }
 }

@@ -225,7 +225,7 @@ class AppSelfUpdateInstallReceiverTest {
         val notificationManager = context.getSystemService(NotificationManager::class.java)
         for (foreground in listOf(true, false)) {
             AppSelfUpdateInstallCallbacks.clear()
-            shadowOf(notificationManager).cancelAll()
+            notificationManager.cancelAll()
             AppUpdateForegroundState.isForeground = foreground
             var failureCallbacks = 0
             AppSelfUpdateInstallCallbacks.setFailureListener { failureCallbacks += 1 }
