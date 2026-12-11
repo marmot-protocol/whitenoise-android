@@ -10,14 +10,18 @@ internal fun isNpubBodyChar(c: Char): Boolean =
 
 /** True when [value] has the exact length and case-insensitive ASCII Bech32 shape of a full `npub1…` string. */
 internal fun matchesFullNpubShape(value: String): Boolean {
-    if (value.length != CANONICAL_NPUB_LENGTH) return false
-    if (!value.regionMatches(0, NPUB_PREFIX, 0, NPUB_PREFIX.length, ignoreCase = true)) return false
-    for (i in NPUB_PREFIX.length until CANONICAL_NPUB_LENGTH) {
+    val hasPrefix =
+        value.length == CANONICAL_NPUB_LENGTH &&
+            value.regionMatches(0, NPUB_PREFIX, 0, NPUB_PREFIX.length, ignoreCase = true)
+    var valid = hasPrefix
+    var i = NPUB_PREFIX.length
+    while (valid && i < CANONICAL_NPUB_LENGTH) {
         val c = value[i]
         val folded = if (c in 'A'..'Z') c.lowercaseChar() else c
-        if (!isNpubBodyChar(folded)) return false
+        valid = isNpubBodyChar(folded)
+        i++
     }
-    return true
+    return valid
 }
 
 /**
@@ -29,9 +33,11 @@ internal fun mentionChipEndAt(
     atIndex: Int,
 ): Int {
     val prefixEnd = atIndex + MENTION_CHIP_PREFIX.length
-    if (atIndex < 0 || prefixEnd >= text.length) return -1
-    if (!text.regionMatches(atIndex, MENTION_CHIP_PREFIX, 0, MENTION_CHIP_PREFIX.length)) return -1
-    if (!isNpubBodyChar(text[prefixEnd])) return -1
+    val hasValidStart =
+        atIndex >= 0 &&
+            prefixEnd < text.length &&
+            text.regionMatches(atIndex, MENTION_CHIP_PREFIX, 0, MENTION_CHIP_PREFIX.length)
+    if (!hasValidStart || !isNpubBodyChar(text[prefixEnd])) return -1
     var end = prefixEnd + 1
     while (end < text.length && isNpubBodyChar(text[end])) end++
     return end
@@ -68,15 +74,15 @@ internal fun mentionChipEndingAt(
     text: String,
     end: Int,
 ): IntRange? {
-    if (end <= MENTION_CHIP_PREFIX.length || end > text.length) return null
+    val inBounds = end > MENTION_CHIP_PREFIX.length && end <= text.length
     // Greedy chip match: if another body character follows [end], the chip extends past [end].
-    if (end < text.length && isNpubBodyChar(text[end])) return null
+    val stopsAtEnd = inBounds && (end == text.length || !isNpubBodyChar(text[end]))
+    if (!stopsAtEnd || !isNpubBodyChar(text[end - 1])) return null
     var i = end - 1
-    if (!isNpubBodyChar(text[i])) return null
     while (i > 0 && isNpubBodyChar(text[i - 1])) i--
     val start = i - MENTION_CHIP_PREFIX.length
-    if (start < 0) return null
-    if (start > 0 && !text[start - 1].isWhitespace()) return null
-    if (!text.regionMatches(start, MENTION_CHIP_PREFIX, 0, MENTION_CHIP_PREFIX.length)) return null
-    return start until end
+    val hasBoundary = start == 0 || (start > 0 && text[start - 1].isWhitespace())
+    val hasPrefix =
+        hasBoundary && text.regionMatches(start, MENTION_CHIP_PREFIX, 0, MENTION_CHIP_PREFIX.length)
+    return if (hasPrefix) start until end else null
 }
