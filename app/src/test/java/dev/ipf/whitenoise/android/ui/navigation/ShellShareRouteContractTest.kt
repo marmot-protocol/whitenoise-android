@@ -6,7 +6,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.GroupSelfMembershipFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.share.InboundShareImportState
 import dev.ipf.whitenoise.android.share.PendingShareRequestStore
@@ -66,7 +66,7 @@ class ShellShareRouteContractTest {
 
     /** A stale Direct Share shortcut for a removed conversation falls back to the picker without staging. */
     @Test fun removedConversationShortcutFallsBackToPickerWithoutModifyingDraftOrShelf() {
-        assertIneligibleShortcutFallsBackToPicker { row -> row.copy(selfMembership = GroupSelfMembershipFfi.REMOVED) }
+        assertIneligibleShortcutFallsBackToPicker { row -> row.copy(selfMembership = SelfMembershipFfi.REMOVED) }
     }
 
     /** An eligible archived conversation still resolves directly as a Direct Share target control. */
@@ -110,7 +110,7 @@ class ShellShareRouteContractTest {
                             if (++commitChecks == 2) {
                                 val controller = holder.chatsController(accountRef, runtimeGen)
                                 controller.applyChatListRow(
-                                    fixture.target.copy(selfMembership = GroupSelfMembershipFfi.REMOVED),
+                                    fixture.target.copy(selfMembership = SelfMembershipFfi.REMOVED),
                                 )
                             }
                             true

@@ -40,11 +40,10 @@ internal fun PackageManager.speechProviderInstallation(packageName: String): Spe
         )
     }.getOrNull()
 
-internal fun SpeechProviderInstallation.isVerifiedOfflineSpeechProvider(): Boolean =
-    signer == OFFLINE_SPEECH_TO_TEXT_SIGNER
+internal fun SpeechProviderInstallation.isVerifiedOfflineSpeech(): Boolean = signer == OFFLINE_SPEECH_TO_TEXT_SIGNER
 
 internal fun PackageManager.verifiedOfflineSpeechProvider(): SpeechProviderInstallation? =
-    speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE)?.takeIf { it.isVerifiedOfflineSpeechProvider() }
+    speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE)?.takeIf { it.isVerifiedOfflineSpeech() }
 
 internal fun PackageManager.hasVerifiedOfflineSpeechProvider(): Boolean = verifiedOfflineSpeechProvider() != null
 

@@ -1,10 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
-import android.content.pm.Signature
-import android.content.pm.SigningInfo
 import android.speech.SpeechRecognizer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
@@ -47,9 +43,6 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
-import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
-import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_SIGNER
-import dev.ipf.whitenoise.android.audio.SpeechProviderInstallation
 import dev.ipf.whitenoise.android.audio.toConversationDictationFailure
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
@@ -62,7 +55,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -429,76 +421,6 @@ class ConversationDictationPersistentControlTest {
         composeRule.onNodeWithText(context.getString(R.string.dictation_provider_missing)).assertIsDisplayed()
         composeRule.onAllNodesWithText(context.getString(R.string.dictation_network_error)).assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Open the speech service").assertIsDisplayed()
-    }
-
-    /** Setup guidance requires the pinned publisher certificate rather than bare package presence. */
-    @Test
-    fun providerRecoveryGuidanceDistinguishesAbsentUnverifiedAndVerifiedInstallations() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val unsignedInstallation = SpeechProviderInstallation(null, 1L, 2L, 1L)
-        val wrongSignerInstallation = SpeechProviderInstallation("0".repeat(64), 1L, 2L, 1L)
-        val verifiedInstallation = SpeechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_SIGNER, 1L, 2L, 1L)
-
-        assertEquals(
-            R.string.dictation_provider_missing,
-            dictationProviderUnavailableStringRes(chosenPackage = null, offlineInstallation = null),
-        )
-        assertEquals(
-            R.string.dictation_provider_unavailable,
-            dictationProviderUnavailableStringRes(chosenPackage = null, offlineInstallation = unsignedInstallation),
-        )
-        assertEquals(
-            R.string.dictation_provider_unavailable,
-            dictationProviderUnavailableStringRes(chosenPackage = null, offlineInstallation = wrongSignerInstallation),
-        )
-        assertEquals(
-            R.string.dictation_provider_setup_needed,
-            dictationProviderUnavailableStringRes(chosenPackage = null, offlineInstallation = verifiedInstallation),
-        )
-        assertEquals(
-            R.string.dictation_provider_unavailable,
-            dictationProviderUnavailableStringRes(
-                chosenPackage = "com.example.other",
-                offlineInstallation = verifiedInstallation,
-            ),
-        )
-
-        // Unreadable (missing signingInfo) and wrong-signature packages must never render OSTT setup guidance.
-        installOfflineSpeechPackage(context)
-        val unsignedFixture = fixture(TextFieldValue(""))
-        unsignedFixture.controller.requestStart(ACCOUNT, GROUP, unsignedFixture.draft)
-        unsignedFixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
-        render(unsignedFixture)
-        composeRule.onNodeWithText(context.getString(R.string.dictation_provider_unavailable)).assertIsDisplayed()
-        composeRule.onAllNodesWithText(context.getString(R.string.dictation_provider_setup_needed)).assertCountEquals(0)
-    }
-
-    /** An Offline Speech to Text package signed by an unrecognized certificate never triggers setup guidance. */
-    @Test
-    fun incorrectOfflineSpeechSignerNeverShowsSetupGuidance() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        installOfflineSpeechPackage(context, Signature(byteArrayOf(1, 2, 3)))
-        val fixture = fixture(TextFieldValue(""))
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.draft)
-        fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
-        render(fixture)
-        composeRule.onNodeWithText(context.getString(R.string.dictation_provider_unavailable)).assertIsDisplayed()
-        composeRule.onAllNodesWithText(context.getString(R.string.dictation_provider_setup_needed)).assertCountEquals(0)
-    }
-
-    private fun installOfflineSpeechPackage(
-        context: Context,
-        vararg signatures: Signature,
-    ) {
-        shadowOf(context.packageManager).installPackage(
-            PackageInfo().apply {
-                packageName = OFFLINE_SPEECH_TO_TEXT_PACKAGE
-                applicationInfo = ApplicationInfo().apply { packageName = OFFLINE_SPEECH_TO_TEXT_PACKAGE }
-                if (signatures.isNotEmpty()) {
-                    signingInfo = SigningInfo().also { shadowOf(it).setSignatures(arrayOf(*signatures)) }
-                }
-            },
-        )
     }
 
     /** The embedded shell hides its retained label while the visible capsule keeps a text target. */

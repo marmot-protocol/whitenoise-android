@@ -17,24 +17,24 @@ internal fun HttpURLConnection.readBoundedBody(
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         var total = 0
-        var stopped = false
-        while (!stopped) {
+        var failed = false
+        var eof = false
+        while (!failed && !eof) {
             if (cancellation.isCancelled() || SafeHttpsGet.deadlineExceeded(deadlineNanos, nanoTime())) {
-                stopped = true
-                break
+                failed = true
+            } else {
+                val read = input.read(buffer)
+                if (cancellation.isCancelled() || SafeHttpsGet.deadlineExceeded(deadlineNanos, nanoTime())) {
+                    failed = true
+                } else if (read == -1) {
+                    eof = true
+                } else if (total + read > limit) {
+                    failed = true
+                } else {
+                    total += read
+                    output.write(buffer, 0, read)
+                }
             }
-            val read = input.read(buffer)
-            if (cancellation.isCancelled() || SafeHttpsGet.deadlineExceeded(deadlineNanos, nanoTime())) {
-                stopped = true
-                break
-            }
-            if (read == -1) break
-            total += read
-            if (total > limit) {
-                stopped = true
-                break
-            }
-            output.write(buffer, 0, read)
         }
-        if (stopped) null else output.toByteArray()
+        if (failed) null else output.toByteArray()
     }

@@ -68,21 +68,31 @@ class AppSelfUpdateInstallReceiver : BroadcastReceiver() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 flags = flags and URI_GRANT_FLAGS_MASK.inv()
             }
-        val activityInfo = context.packageManager.resolveActivity(launchIntent, 0)?.activityInfo
-        if (activityInfo == null ||
-            activityInfo.packageName.isNullOrBlank() ||
-            activityInfo.name.isNullOrBlank() ||
-            !isTrustedSystemInstallerTarget(context, activityInfo.applicationInfo)
-        ) {
+        val verifiedComponent = verifiedSystemInstallerComponent(context, launchIntent)
+        if (verifiedComponent == null) {
             Log.w(TAG, "Refusing unverified or non-system installer confirmation target")
             AppSelfUpdateInstallCallbacks.clearSession(context, sessionId)
             abandonSessionQuietly(context, sessionId)
             AppSelfUpdateInstallCallbacks.reportInstallFailure(context)
             return
         }
-        launchIntent.component = ComponentName(activityInfo.packageName, activityInfo.name)
+        launchIntent.component = verifiedComponent
         launchOrRetainConfirmation(context, sessionId, launchIntent)
     }
+
+    private fun verifiedSystemInstallerComponent(
+        context: Context,
+        intent: Intent,
+    ): ComponentName? =
+        context.packageManager
+            .resolveActivity(intent, 0)
+            ?.activityInfo
+            ?.takeIf { isTrustedSystemInstallerTarget(context, it.applicationInfo) }
+            ?.let { info ->
+                val packageName = info.packageName?.takeIf { it.isNotBlank() }
+                val activityName = info.name?.takeIf { it.isNotBlank() }
+                if (packageName != null && activityName != null) ComponentName(packageName, activityName) else null
+            }
 
     private fun launchOrRetainConfirmation(
         context: Context,

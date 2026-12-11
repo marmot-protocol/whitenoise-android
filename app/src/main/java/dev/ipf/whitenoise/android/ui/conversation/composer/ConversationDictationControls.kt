@@ -55,7 +55,7 @@ import dev.ipf.whitenoise.android.audio.SpeechProviderInstallation
 import dev.ipf.whitenoise.android.audio.canContinueDictation
 import dev.ipf.whitenoise.android.audio.continueDictation
 import dev.ipf.whitenoise.android.audio.followUpAwaitingPrevious
-import dev.ipf.whitenoise.android.audio.isVerifiedOfflineSpeechProvider
+import dev.ipf.whitenoise.android.audio.isVerifiedOfflineSpeech
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
 import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 import dev.ipf.whitenoise.android.audio.supportsFollowUpCapture
@@ -459,7 +459,7 @@ internal fun dictationProviderUnavailableStringRes(
         chosenPackage != null && chosenPackage != OFFLINE_SPEECH_TO_TEXT_PACKAGE ->
             R.string.dictation_provider_unavailable
         offlineInstallation == null -> R.string.dictation_provider_missing
-        offlineInstallation.isVerifiedOfflineSpeechProvider() -> R.string.dictation_provider_setup_needed
+        offlineInstallation.isVerifiedOfflineSpeech() -> R.string.dictation_provider_setup_needed
         else -> R.string.dictation_provider_unavailable
     }
 
