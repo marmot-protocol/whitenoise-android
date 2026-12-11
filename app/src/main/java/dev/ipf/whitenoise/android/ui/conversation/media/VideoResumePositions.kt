@@ -64,7 +64,8 @@ internal class VideoResumePositions(
 
     /**
      * Records where [writer]'s player of [key] stopped, unless a later player of the same attachment, for any
-     * content, already recorded one, or the message is gone or was removed before this player was admitted. A
+     * content, already recorded one, or the message is removed now, is gone, or was removed before this player was
+     * admitted. A
      * position at or past the end, or at the start, is stored as finished so the next open starts from the
      * beginning. Recording new content for an attachment drops the position of the content it replaced.
      */
@@ -76,7 +77,8 @@ internal class VideoResumePositions(
         ended: Boolean,
     ): Boolean {
         val fence = removalFences[key.messageIdHex]
-        val removed = (fence != null && writer <= fence) || isMessageGone(key.messageIdHex)
+        val removed =
+            key.messageIdHex in lastRemoved || (fence != null && writer <= fence) || isMessageGone(key.messageIdHex)
         val accepted = !removed && !superseded(writer, key)
         if (accepted) {
             val finished = ended || positionMs <= 0L || (durationMs != C.TIME_UNSET && positionMs >= durationMs)

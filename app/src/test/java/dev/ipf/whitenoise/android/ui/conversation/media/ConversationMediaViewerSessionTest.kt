@@ -407,15 +407,18 @@ class ConversationMediaViewerSessionTest {
         assertEquals(0, positions.size)
     }
 
-    /** Removal fences are bounded like the positions themselves. */
+    /** While a message is removed, every player of it is refused, including late and fence-evicted ones. */
     @Test
-    fun removalFencesStayBounded() {
+    fun aCurrentlyRemovedMessageRefusesEveryPlayer() {
         val positions = VideoResumePositions(capacity = 2)
         val first = videoKey("message-a", 0)
-        val open = positions.handle(first).also { it.takeRestorePosition() }
+        val beforeRemoval = positions.handle(first).also { it.takeRestorePosition() }
         positions.forgetMessages(setOf("message-a"))
+        val afterRemoval = positions.handle(first).also { it.takeRestorePosition() }
         positions.forgetMessages(setOf("message-a", "message-b", "message-c"))
-        assertTrue("the oldest fence is evicted", open.save(2_000L, 6_000L, ended = false))
+        assertFalse("its fence was evicted, but it is still removed", beforeRemoval.save(2_000L, 6_000L, false))
+        assertFalse(afterRemoval.save(2_000L, 6_000L, ended = false))
+        assertNull(positions.positionFor(first))
     }
 
     /** Positions are bounded, dropped with removed messages and never cross owner generations. */

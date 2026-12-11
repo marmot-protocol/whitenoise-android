@@ -6,6 +6,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.awaitConversationCondition
+import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
+import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
+import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,6 +69,73 @@ class ConversationMediaViewerResumeWiringTest {
         }
     }
 
+    /**
+     * The conversation's own overload wires the controller in: its deleted and engine-removed ids refuse open
+     * players, and so does a row another member deleted, which reaches neither set.
+     */
+    @Test
+    fun theConversationOverloadRefusesRemovedAndRemotelyDeletedMessages() {
+        val deletedByOther = ConversationTimelineTestIds.MESSAGE_A
+        val present = ConversationTimelineTestIds.MESSAGE_B
+        val scripted =
+            ScriptedConversationLiveSubscriptions(
+                timelineScripts =
+                    listOf(
+                        ScriptedConversationTimelineSubscription(
+                            timelinePage(
+                                timelineRecord(deletedByOther, timelineAt = 1uL).copy(deleted = true),
+                                timelineRecord(present, timelineAt = 2uL),
+                            ),
+                        ),
+                    ),
+                group = conversationTimelineTestGroup(),
+            )
+        val controller =
+            ConversationController(
+                appState = conversationTimelineTestAppState(scripted.subscriptions),
+                initialGroup = conversationTimelineTestGroup(),
+                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+                groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+                startOnConstruction = true,
+            )
+        try {
+            lateinit var state: ConversationMediaViewerSessionState
+            composeRule.setContent {
+                state =
+                    rememberConversationMediaViewerSessionState(controller, ConversationTimelineTestIds.ACCOUNT_REF, 1)
+            }
+            awaitConversationCondition { controller.timeline.isNotEmpty() }
+            composeRule.waitForIdle()
+            assertTrue(controller.isRetainedRowGone(deletedByOther))
+            assertFalse(controller.isRetainedRowGone(present))
+
+            fun openPlayer(messageId: String) =
+                composeRule.runOnIdle {
+                    state.videoPositions.handle(videoAttachmentContentKey(messageId, 0, reference())).also {
+                        it.takeRestorePosition()
+                    }
+                }
+
+            assertFalse(
+                "a row deleted by another member is refused",
+                openPlayer(deletedByOther).save(2_000L, 6_000L, ended = false),
+            )
+
+            val removedHere = openPlayer(LOCALLY_DELETED)
+            val removedByEngine = openPlayer(ENGINE_REMOVED)
+            composeRule.runOnIdle {
+                controller.deletedMessageIds = setOf(LOCALLY_DELETED)
+                controller.pendingTimelineRemovedMessageIds = setOf(ENGINE_REMOVED)
+            }
+            composeRule.waitForIdle()
+            assertFalse("a local delete is refused", removedHere.save(2_000L, 6_000L, ended = false))
+            assertFalse("an engine removal is refused", removedByEngine.save(2_000L, 6_000L, ended = false))
+            assertTrue("a present row still records", openPlayer(present).save(2_000L, 6_000L, ended = false))
+        } finally {
+            controller.onCleared()
+        }
+    }
+
     private fun request() =
         ConversationMediaViewerOpenRequest(
             messageIdHex = MESSAGE_ID,
@@ -82,5 +160,7 @@ class ConversationMediaViewerResumeWiringTest {
 
     private companion object {
         const val MESSAGE_ID = "message-a"
+        val LOCALLY_DELETED = "e1".repeat(32)
+        val ENGINE_REMOVED = "e2".repeat(32)
     }
 }
