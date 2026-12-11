@@ -108,11 +108,9 @@ class NavigationSettingsListMotionDeviceTest {
             activity.enableEdgeToEdge()
             activity.setContent {
                 WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                            .semantics { testTagsAsResourceId = true },
+                    Surface(
+                        modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
+                        color = MaterialTheme.colorScheme.background,
                     ) {
                         NavigationSettingsShowcaseContent()
                     }
@@ -197,38 +195,48 @@ private fun ChatsHomeShowcase(
                 }
             }
         }
-        Text(
-            text =
-                if (keyExpanded) {
-                    "npub1demokey00000000000000000000000000000000000000000000000000"
-                } else {
-                    "npub1demokey...0000"
-                },
-            modifier = Modifier.animatePublicKeyExpansion(keyExpanded),
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            Text(
+                text =
+                    if (keyExpanded) {
+                        "npub1demokey00000000000000000000000000000000000000000000000000"
+                    } else {
+                        "npub1demokey...0000"
+                    },
+                modifier = Modifier.fillMaxWidth().padding(14.dp).animatePublicKeyExpansion(keyExpanded),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            ChatListUnreadPullSurface(
-                unreadOnly = unreadOnly,
-                actionsAvailable = true,
-                gestureEnabled = true,
-                atTop = { true },
-                onUnreadOnlyChange = onUnreadChange,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-                    listOf("Design review", "Release QA", "Relay status").forEach { title ->
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                title,
-                                modifier = Modifier.padding(18.dp),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
-                    }
+            ChatsUnreadPullList(unreadOnly = unreadOnly, onUnreadChange = onUnreadChange)
+        }
+    }
+}
+
+@Composable
+private fun ChatsUnreadPullList(
+    unreadOnly: Boolean,
+    onUnreadChange: (Boolean) -> Unit,
+) {
+    ChatListUnreadPullSurface(
+        unreadOnly = unreadOnly,
+        actionsAvailable = true,
+        gestureEnabled = true,
+        atTop = { true },
+        onUnreadOnlyChange = onUnreadChange,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+            listOf("Design review", "Release QA", "Relay status").forEach { title ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        title,
+                        modifier = Modifier.padding(18.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                 }
             }
         }
