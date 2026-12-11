@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.core.SniPinningSocketFactoryCache
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 import dev.ipf.whitenoise.android.core.nostr.NostrRelayQueryClient
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardResolver
+import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardSnapshots
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState
 import dev.ipf.whitenoise.android.ui.conversation.nostr.PublicEventCardRefreshThrottle
 import dev.ipf.whitenoise.android.ui.conversation.nostr.toCardModel
@@ -166,11 +167,9 @@ class BandwidthControlPlaneInvariantsTest {
             val noteLoaded = NostrEventCardState.Loaded(sampleEvent("a".repeat(64)).toCardModel())
             val addrLoaded = NostrEventCardState.Loaded(sampleEvent("c".repeat(64)).toCardModel())
             val refreshes = AtomicInteger()
-            val sharedSnapshots =
-                dev.ipf.whitenoise.android.ui.conversation.nostr
-                    .NostrEventCardSnapshots()
+            val sharedSnapshots = NostrEventCardSnapshots()
 
-            fun openResolver(snapshots: dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardSnapshots = sharedSnapshots) =
+            fun openResolver(snapshots: NostrEventCardSnapshots = sharedSnapshots) =
                 NostrEventCardResolver(
                     parentScope = this,
                     readCached = { refs -> refs.map { if (it == noteRef.stableId) noteLoaded else addrLoaded } },
@@ -194,11 +193,7 @@ class BandwidthControlPlaneInvariantsTest {
             assertEquals(2, refreshes.get())
 
             // Distinct snapshots store still refreshes addressable cards while immutable note stays throttled.
-            val otherConversation =
-                openResolver(
-                    dev.ipf.whitenoise.android.ui.conversation.nostr
-                        .NostrEventCardSnapshots(),
-                )
+            val otherConversation = openResolver(NostrEventCardSnapshots())
             otherConversation.state(noteRef)
             otherConversation.state(addrRef)
             runCurrent()
