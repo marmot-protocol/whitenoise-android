@@ -307,8 +307,8 @@ class ComposerToolbarSpacingScreenshotTest : ShotsComposeTest() {
                         ConversationDictationDraftSnapshot(TextFieldValue(case.draft), 0L)
                     },
                     writeDraft = { _, _, _, _ -> 0L },
-                    disclosureAccepted = { true },
-                    markDisclosureAccepted = {},
+                    providerDisclosureAccepted = { true },
+                    markProviderDisclosureAccepted = {},
                 )
             }
         toolbarSurface(case, state, dictation, voice)

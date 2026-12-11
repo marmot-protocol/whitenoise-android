@@ -13,8 +13,16 @@ import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserExcepti
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.AutomaticBacklogStoppedException
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
+
+/**
+ * Whether automatic attachment or inline-media network fetches are currently paused for this conversation:
+ * either because the account paused automatic downloads or because the invite still awaits local acceptance.
+ */
+internal fun ConversationController.automaticAttachmentDownloadsPaused(): Boolean =
+    appState.automaticAttachmentDownloadsPaused() || automaticMediaBlockedByPendingInvite
 
 /**
  * Local bytes may always be materialized. A cache-missing own attachment may

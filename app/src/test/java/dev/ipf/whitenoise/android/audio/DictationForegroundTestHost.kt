@@ -29,8 +29,8 @@ internal class DictationForegroundTestHost(
                     revision
                 }
             },
-            disclosureAccepted = { true },
-            markDisclosureAccepted = {},
+            providerDisclosureAccepted = { true },
+            markProviderDisclosureAccepted = {},
             targetValidationScope = scope,
             startDurableSession = { _, ready ->
                 if (autoReady) ready()

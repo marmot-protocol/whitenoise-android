@@ -32,13 +32,13 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.StateContent
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
-import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingMaxContentWidth
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -54,7 +54,7 @@ internal fun RemoteSignerScreen(
     onClose: () -> Unit,
     onOpenApproval: (String) -> Boolean,
 ) {
-    WindowSecureFlag()
+    SecureSecretSurface()
     val step = pairing.step
     val reviewing = step is RemoteSignerStep.Review
     val title = if (reviewing) R.string.remote_signer_review_title else R.string.remote_signer_title

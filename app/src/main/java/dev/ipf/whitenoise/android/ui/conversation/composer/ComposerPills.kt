@@ -932,6 +932,7 @@ internal fun ComposerPill(
         rememberComposerEditorExpansionReveal(
             scrollOwnerKey,
             textFieldValue.text,
+            editingLayout,
             usesAnimatedTextHeight,
             editingProgress,
             animatedTextHeight,

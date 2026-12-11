@@ -136,6 +136,57 @@ class SensitiveClipboardTest {
         assertEquals(BUNKER, clipboard.primaryClipPlainText(context))
     }
 
+    /** Owned sensitive clear removes White Noise's secret copy without reading text and cancels pending work. */
+    @Test fun ownedSensitiveClearRemovesAppCopiedSecretAndCancelsPendingWork() {
+        copySensitiveToClipboard(context, "Private key", SECRET)
+        val pending = pendingClear().id
+        clearOwnedSensitiveClipboard(context)
+        assertEquals(0, HidingClipboardShadow.contentReads.get())
+        assertFalse(clipboard.hasPrimaryClip())
+        val state =
+            WorkManager
+                .getInstance(context)
+                .getWorkInfoById(pending)
+                .get()
+                ?.state
+        assertTrue(state == null || state == WorkInfo.State.CANCELLED)
+    }
+
+    /** Owned sensitive clear leaves unmarked clips, foreign sensitive clips, and background-hidden clips untouched. */
+    @Test fun ownedSensitiveClearLeavesUnmarkedForeignAndHiddenClipsUntouched() {
+        clipboard.setPrimaryClip(ClipData.newPlainText("Public key", OTHER))
+        clearOwnedSensitiveClipboard(context)
+        assertEquals(0, HidingClipboardShadow.contentReads.get())
+        assertEquals(OTHER, clipboard.primaryClipPlainText(context))
+
+        val foreignSensitive =
+            ClipData.newPlainText("Other password manager", OTHER).apply {
+                description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+            }
+        clipboard.setPrimaryClip(foreignSensitive)
+        HidingClipboardShadow.contentReads.set(0)
+        clearOwnedSensitiveClipboard(context)
+        assertEquals(0, HidingClipboardShadow.contentReads.get())
+        assertEquals(OTHER, clipboard.primaryClipPlainText(context))
+
+        copySensitiveToClipboard(context, "Private key", SECRET)
+        val pending = pendingClear().id
+        HidingClipboardShadow.hidden = true
+        clearOwnedSensitiveClipboard(context)
+        HidingClipboardShadow.hidden = false
+        assertEquals(SECRET, clipboard.primaryClipPlainText(context))
+        assertEquals(
+            WorkInfo.State.ENQUEUED,
+            WorkManager
+                .getInstance(context)
+                .getWorkInfoById(pending)
+                .get()
+                ?.state,
+        )
+        reachDeadline()
+        assertFalse(clipboard.hasPrimaryClip())
+    }
+
     private fun pendingClear(): WorkInfo = pendingSensitiveClear(context)
 
     private fun reachDeadline() = reachSensitiveClipDeadline(context)

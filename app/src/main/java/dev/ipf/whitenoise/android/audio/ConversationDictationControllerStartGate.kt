@@ -99,10 +99,33 @@ internal fun ConversationDictationController.completedTargetValidation(
         ConversationDictationTargetValidation.Indeterminate
     }
 
+/**
+ * Returns a [ConversationDictationState.DisclosureRequired] gate when the resolved provider is not
+ * verified Offline Speech to Text and has not yet been disclosed for its `(packageName, signerSha256)`.
+ */
+internal fun ConversationDictationController.pendingDisclosureForCurrentProvider(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    isAccepted: (DictationDisclosureIdentity?) -> Boolean,
+): ConversationDictationState.DisclosureRequired? {
+    // Verified Offline Speech to Text recognizes on this device, so there is nothing to disclose.
+    if (platform.isVerifiedOfflineSpeechProvider()) return null
+    val identity =
+        DictationDisclosureIdentity.of(
+            runCatching(platform::speechProviderPackage).getOrNull(),
+            runCatching(platform::speechProviderSignerSha256).getOrNull(),
+        )
+    return if (isAccepted(identity)) {
+        null
+    } else {
+        ConversationDictationState.DisclosureRequired(sessionId, target, disclosureIdentity = identity)
+    }
+}
+
 /** Accept only the disclosure still owned by the current gesture. */
 internal fun ConversationDictationController.acceptPendingDisclosure(
     expected: ConversationDictationState.DisclosureRequired?,
-    markDisclosureAccepted: () -> Unit,
+    markDisclosureAccepted: (DictationDisclosureIdentity?) -> Unit,
     markOfflineDisclosureAccepted: () -> Unit,
 ) {
     val pending = expected ?: return
@@ -110,7 +133,7 @@ internal fun ConversationDictationController.acceptPendingDisclosure(
     if (pending.usesOfflineSpeechToText) {
         markOfflineDisclosureAccepted()
     } else {
-        markDisclosureAccepted()
+        markDisclosureAccepted(pending.disclosureIdentity)
     }
     startTarget(pending.sessionId, pending.target)
 }

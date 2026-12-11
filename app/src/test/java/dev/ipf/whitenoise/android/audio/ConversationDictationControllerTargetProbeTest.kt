@@ -290,8 +290,8 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
                 platform = FakePlatform(hasPermission = false),
                 readDraft = { _, _ -> ConversationDictationDraftSnapshot(TextFieldValue("Keep"), 0) },
                 writeDraft = { _, _, _, _ -> error("Cancellation must not write") },
-                disclosureAccepted = { disclosureAccepted },
-                markDisclosureAccepted = { disclosureAccepted = true },
+                providerDisclosureAccepted = { disclosureAccepted },
+                markProviderDisclosureAccepted = { disclosureAccepted = true },
             )
         disclosure.requestStart(ACCOUNT, GROUP, TextFieldValue("Keep"))
         disclosure.cancel()
@@ -904,8 +904,8 @@ class ConversationDictationControllerTargetProbeTest : ConversationDictationCont
                 platform = platform,
                 readDraft = { _, _ -> ConversationDictationDraftSnapshot(TextFieldValue("Keep"), 0) },
                 writeDraft = { _, _, _, _ -> error("Routing must not write") },
-                disclosureAccepted = { disclosureAccepted },
-                markDisclosureAccepted = { disclosureAccepted = true },
+                providerDisclosureAccepted = { disclosureAccepted },
+                markProviderDisclosureAccepted = { disclosureAccepted = true },
             )
 
         controller.requestStart(ACCOUNT, GROUP, TextFieldValue("Keep"))

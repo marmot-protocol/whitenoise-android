@@ -24,9 +24,10 @@ import java.util.concurrent.atomic.AtomicInteger
 class NotificationCandidateGateTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Stops any read a case left running. */
+    /** Stops any read a case left running and restores the candidate timeout budget. */
     @After
     fun tearDown() {
+        notificationCandidateTimeoutMillis = 1_500L
         scope.cancel()
     }
 
@@ -63,12 +64,56 @@ class NotificationCandidateGateTest {
         assertEquals(emptyList<UInt>(), host.pageLimits)
     }
 
-    /** A pending row whose group record cannot be read still lets a message be judged by its read state. */
+    /**
+     * A pending row whose group record cannot be read retries once then fails closed as Unknown without reading
+     * its timeline.
+     */
     @Test
-    fun anUnconfirmablePendingRowStillJudgesAMessage() {
+    fun anUnconfirmablePendingRowFailsClosedAsUnknown() {
         val host = FakeHost(row = row(pending = true), groupPending = { error("unavailable") })
+        assertEquals(NotificationCandidateState.Unknown, host.stateOf(message()))
+        assertEquals(2, host.rowReads.get())
+        assertEquals(emptyList<UInt>(), host.pageLimits)
+    }
+
+    /** A pending row whose first groupDetails check fails retries once and returns Unread once confirmed accepted. */
+    @Test
+    fun aPendingRowRecoversAfterFirstGroupDetailsFailure() {
+        val attempts = AtomicInteger(0)
+        val host =
+            FakeHost(
+                row = row(pending = true),
+                groupPending = {
+                    if (attempts.incrementAndGet() == 1) error("transient failure") else false
+                },
+            )
+        assertEquals(NotificationCandidateState.Unread, host.stateOf(message()))
+        assertEquals(2, attempts.get())
+        assertEquals(listOf(LATEST, WIDER), host.pageLimits)
+    }
+
+    /** A pending row whose group record confirms acceptance still lets the first message after Accept ring. */
+    @Test
+    fun aPendingRowConfirmedAcceptedStillJudgesAMessage() {
+        val host = FakeHost(row = row(pending = true), groupPending = { false })
         assertEquals(NotificationCandidateState.Unread, host.stateOf(message()))
         assertEquals(listOf(LATEST, WIDER), host.pageLimits)
+    }
+
+    /** A pending row whose group record times out fails closed as Unknown for a governed message. */
+    @Test
+    fun aTimedOutPendingConfirmationFailsClosedForGovernedMessage() {
+        notificationCandidateTimeoutMillis = 50L
+        val host =
+            FakeHost(
+                row = row(pending = true),
+                groupPending = {
+                    Thread.sleep(250L)
+                    false
+                },
+            )
+        assertEquals(NotificationCandidateState.Unknown, host.stateOf(message()))
+        assertEquals(emptyList<UInt>(), host.pageLimits)
     }
 
     /** A message the latest page holds is judged from that page alone. */
@@ -102,12 +147,55 @@ class NotificationCandidateGateTest {
         )
     }
 
-    /** An ungoverned update whose chat row cannot be read still rings. */
+    /** An ungoverned update whose chat row cannot be read retries once then fails closed as Unknown. */
     @Test
-    fun anUngovernedUpdateRingsWhenItsRowCannotBeRead() {
+    fun anUngovernedUpdateFailsClosedWhenItsRowCannotBeRead() {
         val host = FakeHost(rowRead = { error("runtime unavailable") })
         val reaction = message().copy(reactionEmoji = "+", reactedToPreview = "hello")
-        assertEquals(NotificationCandidateState.Unread, host.stateOf(reaction))
+        assertEquals(NotificationCandidateState.Unknown, host.stateOf(reaction))
+        assertEquals(2, host.rowReads.get())
+    }
+
+    /** An ungoverned update recovers when its first chat-row or group-confirmation read fails transiently. */
+    @Test
+    fun anUngovernedUpdateRecoversOnSecondAttempt() {
+        val rowAttempts = AtomicInteger(0)
+        val reaction = message().copy(reactionEmoji = "+", reactedToPreview = "hello")
+        val rowRetryHost =
+            FakeHost(
+                rowRead = {
+                    if (rowAttempts.incrementAndGet() == 1) error("transient row failure") else row(pending = false)
+                },
+            )
+        assertEquals(NotificationCandidateState.Unread, rowRetryHost.stateOf(reaction))
+        assertEquals(2, rowAttempts.get())
+
+        val groupAttempts = AtomicInteger(0)
+        val groupRetryHost =
+            FakeHost(
+                row = row(pending = true),
+                groupPending = {
+                    if (groupAttempts.incrementAndGet() == 1) error("transient group failure") else false
+                },
+            )
+        assertEquals(NotificationCandidateState.Unread, groupRetryHost.stateOf(reaction))
+        assertEquals(2, groupAttempts.get())
+    }
+
+    /** An ungoverned update whose pending-confirmation check times out fails closed as Unknown. */
+    @Test
+    fun anUngovernedUpdateFailsClosedWhenPendingCheckTimesOut() {
+        notificationCandidateTimeoutMillis = 50L
+        val host =
+            FakeHost(
+                row = row(pending = true),
+                groupPending = {
+                    Thread.sleep(250L)
+                    false
+                },
+            )
+        val reaction = message().copy(reactionEmoji = "+", reactedToPreview = "hello")
+        assertEquals(NotificationCandidateState.Unknown, host.stateOf(reaction))
     }
 
     /** A host whose reads answer from fixed state and count every call. */

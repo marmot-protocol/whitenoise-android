@@ -297,8 +297,10 @@ internal fun ChatsController.retainedGroupIds(): Set<String> = chatRowsByGroup.k
 /**
  * Warms the pictures a row's next notification may show, in this controller's own account's workers: a
  * replaced controller recomputing after an account switch never decodes its rows in the new account's worker.
+ * Pending invites are skipped so unaccepted groups never trigger speculative remote avatar fetches.
  */
 internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
+    if (item.group.pendingConfirmation) return
     val profiles =
         dev.ipf.whitenoise.android.media.MediaTrustDomain
             .publicProfiles(accountRef)

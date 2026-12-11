@@ -50,7 +50,7 @@ class AmberOnboardingGrantIntegrationTest {
     fun setUp() {
         AmberActivityCoordinator.resetForTest()
         launcher = CountingLauncher()
-        AmberActivityCoordinator.attach(launcher)
+        AmberActivityCoordinator.attach(context, launcher)
         installAmber64()
         registerAmberHandler()
         rememberedProvider = RememberedValueProvider("ciphertext")
@@ -186,15 +186,24 @@ class AmberOnboardingGrantIntegrationTest {
     }
 
     private fun installAmber64() {
+        val appInfo =
+            ApplicationInfo().apply {
+                packageName = Nip55.AMBER_PACKAGE
+            }
         shadowOf(context.packageManager).installPackage(
             PackageInfo().apply {
                 packageName = Nip55.AMBER_PACKAGE
                 signingInfo = testSigningInfo(AMBER_CERT)
                 versionName = "6.4.0"
-                applicationInfo =
-                    ApplicationInfo().apply {
-                        packageName = Nip55.AMBER_PACKAGE
-                    }
+                applicationInfo = appInfo
+                providers =
+                    arrayOf(
+                        testProviderInfo(
+                            packageName = Nip55.AMBER_PACKAGE,
+                            authority = "${Nip55.AMBER_PACKAGE}.${SignerOp.Nip44Encrypt.contentAuthoritySuffix}",
+                            applicationInfo = appInfo,
+                        ),
+                    )
             },
         )
     }

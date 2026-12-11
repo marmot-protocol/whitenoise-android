@@ -86,8 +86,8 @@ internal class ConversationDictationController internal constructor(
         ConversationDictationDeliveryMode.PasteIntoDraft
     },
     internal val sendTranscriptIfOriginUnchanged: suspend (ConversationDictationSendRequest) -> Boolean = { false },
-    private val disclosureAccepted: () -> Boolean,
-    private val markDisclosureAccepted: () -> Unit,
+    private val providerDisclosureAccepted: (DictationDisclosureIdentity?) -> Boolean = { false },
+    private val markProviderDisclosureAccepted: (DictationDisclosureIdentity?) -> Unit = {},
     private val offlineDisclosureAccepted: () -> Boolean = { false },
     private val markOfflineDisclosureAccepted: () -> Unit = {},
     internal val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
@@ -151,19 +151,11 @@ internal class ConversationDictationController internal constructor(
         silenceDeliveryMode = silenceDeliveryMode,
         sendTranscriptIfOriginUnchanged = sendTranscriptIfOriginUnchanged,
         onSendBlocked = onSendBlocked,
-        disclosureAccepted = {
-            context
-                .applicationContext
-                .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-                .getBoolean(DISCLOSURE_ACCEPTED_KEY, false)
+        providerDisclosureAccepted = { identity ->
+            ConversationDictationDisclosureStore.isAccepted(context, identity)
         },
-        markDisclosureAccepted = {
-            context
-                .applicationContext
-                .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(DISCLOSURE_ACCEPTED_KEY, true)
-                .apply()
+        markProviderDisclosureAccepted = { identity ->
+            ConversationDictationDisclosureStore.markAccepted(context, identity)
         },
         offlineDisclosureAccepted = {
             context
@@ -585,6 +577,10 @@ internal class ConversationDictationController internal constructor(
             outgoingTranslation = null,
         )
 
+    /**
+     * Validates capture ownership and target availability, tears down any replaced session, resolves
+     * the dictation provider, and either requests provider selection/scoped disclosure or starts [mode].
+     */
     @Suppress("LongParameterList")
     private fun requestStart(
         accountRef: String,
@@ -641,10 +637,8 @@ internal class ConversationDictationController internal constructor(
             state = ConversationDictationState.ProviderSelectionRequired(sessionId, target)
             return true
         }
-        val usesOfflineSpeechToText = platform.isVerifiedOfflineSpeechProvider()
-        // Verified Offline Speech to Text recognizes on this device, so there is nothing to disclose.
-        if (!usesOfflineSpeechToText && !disclosureAccepted()) {
-            state = ConversationDictationState.DisclosureRequired(sessionId, target)
+        pendingDisclosureForCurrentProvider(sessionId, target, providerDisclosureAccepted)?.let { pending ->
+            state = pending
             return true
         }
         startTarget(sessionId, target)
@@ -679,7 +673,11 @@ internal class ConversationDictationController internal constructor(
         expected: ConversationDictationState.DisclosureRequired? =
             state as? ConversationDictationState.DisclosureRequired,
     ) {
-        acceptPendingDisclosure(expected, markDisclosureAccepted, markOfflineDisclosureAccepted)
+        acceptPendingDisclosure(
+            expected,
+            markProviderDisclosureAccepted,
+            markOfflineDisclosureAccepted,
+        )
     }
 
     /** Resumes recognition after a grant or publishes the appropriate permission failure. */

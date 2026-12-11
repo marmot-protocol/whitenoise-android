@@ -74,6 +74,8 @@ private fun addSafeNotificationActions(
                     ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
                     .setShowsUserInterface(false)
                     .setAllowGeneratedReplies(false)
+                    // On Android 12 and later a locked device must unlock before the action runs.
+                    .setAuthenticationRequired(true)
                     .build(),
             )
         }

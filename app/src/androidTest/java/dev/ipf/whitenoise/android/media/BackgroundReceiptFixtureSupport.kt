@@ -43,6 +43,7 @@ private const val OWNER_TIMEOUT_MILLIS = 30_000L
 internal object BackgroundReceiptFixtureSupport {
     /** The receiver's NEW_MESSAGE update for [request]'s message, as MarmotKit delivers it on receipt. */
     fun receipt(
+        sender: AccountSummaryFfi,
         receiver: AccountSummaryFfi,
         group: String,
         request: AttachmentTransferRequest,
@@ -58,7 +59,7 @@ internal object BackgroundReceiptFixtureSupport {
         isDm = false,
         isMention = false,
         messageIdHex = request.messageIdHex,
-        sender = NotificationUserFfi(accountIdHex = "sender", displayName = null, pictureUrl = null),
+        sender = NotificationUserFfi(accountIdHex = sender.accountIdHex, displayName = null, pictureUrl = null),
         receiver = NotificationUserFfi(accountIdHex = receiver.accountIdHex, displayName = null, pictureUrl = null),
         previewText = null,
         reactionEmoji = null,

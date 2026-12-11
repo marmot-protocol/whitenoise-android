@@ -48,10 +48,8 @@ internal fun rememberGroupAvatarPresentation(
     durableAvatarIsPersonPicture: Boolean = false,
     compatibility: RetainedGroupCompatibilityPixels? = null,
 ): GroupAvatarPresentation {
-    val ownedFallback =
-        fallbackPictureUrl?.takeUnless { source ->
-            PrivateContactAvatarLoader.isPrivate(source) && !appState.ownsPrivateAvatarSource(source, accountRef)
-        }
+    val allowRemoteFetch = !group.pendingConfirmation
+    val ownedFallback = allowedGroupAvatarFallback(appState, group, accountRef, fallbackPictureUrl)
     val groupOwnsPicture =
         dev.ipf.whitenoise.android.core.GroupProjector
             .ownsGroupPicture(group, durableAvatar, durableAvatarIsPersonPicture)
@@ -82,9 +80,11 @@ internal fun rememberGroupAvatarPresentation(
     if (privateSource != null && privateImage != null) return GroupAvatarPresentation(privateImage, privateSource)
     // Until the stored override is read, the row shows its monogram: the public picture it replaces never flashes.
     if (privateSource != null && !privateStoredMissing) return GroupAvatarPresentation(null, privateSource)
+    // On a pending invite, a missing or corrupt local override renders the local monogram without remote fallback.
+    if (privateSource != null && !allowRemoteFetch) return GroupAvatarPresentation(null, null)
     // A missing/corrupt local image may still use this account's native public-avatar selection.
-    val ownedSeed = firstFrameAvatar?.takeIf { it.matchesAvatarPresentationOwner(accountRef) }
-    if (durableAvatar != null) {
+    val ownedSeed = firstFrameAvatar?.takeIf { allowRemoteFetch && it.matchesAvatarPresentationOwner(accountRef) }
+    if (durableAvatar != null && allowRemoteFetch) {
         return rememberSelectedDurableGroupAvatar(
             appState,
             group,
@@ -118,8 +118,8 @@ private fun rememberCompatibilityGroupAvatar(
     groupOwnsPicture: Boolean,
     compatibility: RetainedGroupCompatibilityPixels?,
 ): GroupAvatarPresentation {
-    val legacyUrl = ProfileSanitizer.protocolImageUrl(group.avatarUrl)
-    val encryptedKey = encryptedGroupAvatarCacheKey(accountRef, group)
+    val legacyUrl = ProfileSanitizer.protocolImageUrl(group.avatarUrl).takeUnless { group.pendingConfirmation }
+    val encryptedKey = encryptedGroupAvatarCacheKey(accountRef, group).takeUnless { group.pendingConfirmation }
     val encryptedImage =
         rememberEncryptedGroupAvatar(
             appState,
@@ -357,7 +357,7 @@ internal fun rememberEncryptedGroupAvatar(
     accountRef: String? = appState.activeAccountRef,
     retained: ImageBitmap? = null,
 ): ImageBitmap? {
-    val cacheKey = encryptedGroupAvatarCacheKey(accountRef, group)
+    val cacheKey = encryptedGroupAvatarCacheKey(accountRef, group).takeUnless { group.pendingConfirmation }
     val image by key(appState, appState.runtimeGeneration, AvatarImageLoader.currentCacheLifetime(), cacheKey) {
         rememberRecoverableAvatar(
             initialImage = GroupAvatarImageLoader.peek(cacheKey) ?: retained,

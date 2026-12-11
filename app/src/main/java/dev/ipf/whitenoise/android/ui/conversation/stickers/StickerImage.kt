@@ -41,6 +41,7 @@ import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.StickerAssetCache
 import dev.ipf.whitenoise.android.state.StickerKey
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -176,13 +177,16 @@ internal fun StickerMessageContent(
     val library = controller.stickerLibrary
     LaunchedEffect(library) { library.loadInstalledIfNeeded() }
     val packInstalled = library.isInstalled(key.packCoordinate).takeIf { library.hasTriedInstalled }
+    val blockedByPendingInvite = controller.automaticMediaBlockedByPendingInvite
+    val autoDownloadImages =
+        !blockedByPendingInvite && appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
     StickerImage(
         key = key,
         loadsAutomatically =
             StickerPresentation.loadsAutomatically(
-                isFromMe = mine,
+                isFromMe = mine && !blockedByPendingInvite,
                 packInstalled = packInstalled,
-                autoDownloadImages = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image),
+                autoDownloadImages = autoDownloadImages,
             ),
         cache = controller.stickerAssets,
         modifier = modifier.size(StickerMetrics.MESSAGE_SIDE_DP.dp).testTag("message.sticker"),

@@ -119,6 +119,25 @@ internal fun WhiteNoiseAppState.forgetRelinkedKeptAccounts(refreshed: List<Accou
     if (relinked.isNotEmpty()) preferences.edit().putStringSet(KEPT_UNLINKED_ACCOUNTS_KEY, kept - relinked).apply()
 }
 
+/**
+ * Drops kept-unlinked entries for explicitly departing/wiped accounts accepted by [match], committing synchronously so
+ * wiped labels do not remain in main preferences. Ignores list-absence reconciliation matches (`!match.departed`)
+ * because a transient list omission must never disarm a kept-unlinked safety marker.
+ */
+internal fun WhiteNoiseAppState.removeKeptUnlinkedAccounts(match: AccountResidueMatch) {
+    if (!match.departed) return
+    val kept = keptUnlinkedAccounts
+    val remaining = kept.filterNot(match::label).toSet()
+    if (remaining.size == kept.size) return
+    val editor = preferences.edit()
+    if (remaining.isEmpty()) {
+        editor.remove(KEPT_UNLINKED_ACCOUNTS_KEY)
+    } else {
+        editor.putStringSet(KEPT_UNLINKED_ACCOUNTS_KEY, remaining)
+    }
+    check(editor.commit()) { "kept unlinked accounts cleanup not saved" }
+}
+
 /** Whether [copy] of [accountRef] is to be wiped: the setting is on, the user did not keep it and it is current. */
 private fun WhiteNoiseAppState.unlinkedAccountWipeDue(
     accountRef: String,

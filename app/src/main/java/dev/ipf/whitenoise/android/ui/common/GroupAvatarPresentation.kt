@@ -118,6 +118,29 @@ internal fun WhiteNoiseAppState.ownsPrivateAvatarSource(
     accounts.any { it.label == accountRef && !it.signedOut } &&
         PrivateContactAvatarLoader.belongsToAccount(source, accountRef)
 
+/**
+ * Filters [fallbackPictureUrl] for [group]: unowned private handles are always dropped, and while [group] still
+ * awaits confirmation remote HTTP(S) fallback URLs are dropped and owned private handles have any embedded
+ * published HTTP(S) fallback stripped so pending invites never fetch remote media.
+ */
+internal fun allowedGroupAvatarFallback(
+    appState: WhiteNoiseAppState,
+    group: AppGroupRecordFfi,
+    accountRef: String?,
+    fallbackPictureUrl: String?,
+): String? {
+    val source = fallbackPictureUrl ?: return null
+    return if (PrivateContactAvatarLoader.isPrivate(source)) {
+        when {
+            !appState.ownsPrivateAvatarSource(source, accountRef) -> null
+            group.pendingConfirmation -> PrivateContactAvatarLoader.withoutPublishedFallback(source)
+            else -> source
+        }
+    } else {
+        source.takeUnless { group.pendingConfirmation }
+    }
+}
+
 /** [groupAvatarDecodeDomain] for [group]'s durable selection, member-pinned only when it is the encrypted image. */
 internal fun durableGroupPictureDomain(
     group: AppGroupRecordFfi,

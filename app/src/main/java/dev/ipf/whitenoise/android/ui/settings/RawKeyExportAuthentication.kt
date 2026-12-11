@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.app.Activity
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
+import android.security.keystore.KeyProperties
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -10,12 +11,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import dev.ipf.whitenoise.android.KeystoreAuthCryptoGate
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.encryptedBackupPassphraseInputsValid
 import dev.ipf.whitenoise.android.state.APP_LOCK_ALLOWED_AUTHENTICATORS
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAppLockCredentialAvailable
 import dev.ipf.whitenoise.android.ui.findActivity
+import dev.ipf.whitenoise.android.verifyExpectedAuthCipher
+import javax.crypto.Cipher
 
 /** A fresh, one-shot challenge for any private-key action: reveal, copy, raw export or encrypted export. */
 internal fun interface RawKeyExportAuthentication {
@@ -70,46 +74,71 @@ internal fun rememberDeviceCredentialChallenge(
     return challenge
 }
 
-/** Uses the framework prompt so profile-key callbacks are independent of App Lock's AndroidX host. */
-private class RawKeyExportPrompt(
+private val RAW_KEY_EXPORT_CHALLENGE = "white-noise-raw-key-export".toByteArray(Charsets.UTF_8)
+
+private val rawKeyExportCryptoGate by lazy {
+    KeystoreAuthCryptoGate(
+        keyAlias = "white_noise_raw_key_export_v1",
+        authTypes = KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL,
+        challenge = RAW_KEY_EXPORT_CHALLENGE,
+    )
+}
+
+/** Verifies that [actualCipher] is the exact authenticated [expectedCipher] bound to a raw-key challenge. */
+internal fun verifyRawKeyExportCipher(
+    actualCipher: Cipher?,
+    expectedCipher: Cipher?,
+): Boolean = verifyExpectedAuthCipher(actualCipher, expectedCipher, RAW_KEY_EXPORT_CHALLENGE)
+
+/** Uses the framework prompt bound to an auth-per-use Keystore [BiometricPrompt.CryptoObject]. */
+internal class RawKeyExportPrompt(
     private val activity: Activity?,
     @StringRes private val title: Int = R.string.raw_key_export_auth_title,
+    private val isCredentialAvailable: (Activity) -> Boolean = ::isAppLockCredentialAvailable,
+    private val createCipher: () -> Cipher = rawKeyExportCryptoGate::createCipher,
+    private val authenticate: (
+        Activity,
+        Int,
+        BiometricPrompt.CryptoObject,
+        CancellationSignal,
+        BiometricPrompt.AuthenticationCallback,
+    ) -> Unit = ::authenticateRawKeyExportPrompt,
     private val onUnavailable: () -> Unit,
 ) : RawKeyExportAuthentication {
     private var activeRequest: CancellationSignal? = null
 
-    /** Shows a fresh credential challenge owned by one screen action. */
+    /** Shows a fresh CryptoObject-bound credential challenge owned by one screen action. */
     override fun request(onAuthenticated: () -> Unit) {
         if (activeRequest != null) return
         val host = activity?.takeUnless { it.isFinishing || it.isDestroyed }
-        if (host == null || !isAppLockCredentialAvailable(host)) {
+        if (host == null || !isCredentialAvailable(host)) {
             onUnavailable()
             return
         }
         val request = CancellationSignal()
         activeRequest = request
         runCatching {
-            BiometricPrompt
-                .Builder(host)
-                .setTitle(host.getString(title))
-                .setAllowedAuthenticators(APP_LOCK_ALLOWED_AUTHENTICATORS)
-                .build()
-                .authenticate(
-                    request,
-                    host.mainExecutor,
-                    object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                            if (finish(request)) onAuthenticated()
+            val expectedCipher = createCipher()
+            authenticate(
+                host,
+                title,
+                BiometricPrompt.CryptoObject(expectedCipher),
+                request,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        if (finish(request) && verifyRawKeyExportCipher(result.cryptoObject?.cipher, expectedCipher)) {
+                            onAuthenticated()
                         }
+                    }
 
-                        override fun onAuthenticationError(
-                            errorCode: Int,
-                            errString: CharSequence,
-                        ) {
-                            finish(request)
-                        }
-                    },
-                )
+                    override fun onAuthenticationError(
+                        errorCode: Int,
+                        errString: CharSequence,
+                    ) {
+                        finish(request)
+                    }
+                },
+            )
         }.onFailure {
             if (finish(request)) request.cancel()
             onUnavailable()
@@ -129,6 +158,22 @@ private class RawKeyExportPrompt(
         activeRequest = null
         return true
     }
+}
+
+/** Launches the framework [BiometricPrompt] bound to [cryptoObject] for a raw-key or destructive-action challenge. */
+private fun authenticateRawKeyExportPrompt(
+    host: Activity,
+    @StringRes title: Int,
+    cryptoObject: BiometricPrompt.CryptoObject,
+    request: CancellationSignal,
+    callback: BiometricPrompt.AuthenticationCallback,
+) {
+    BiometricPrompt
+        .Builder(host)
+        .setTitle(host.getString(title))
+        .setAllowedAuthenticators(APP_LOCK_ALLOWED_AUTHENTICATORS)
+        .build()
+        .authenticate(cryptoObject, request, host.mainExecutor, callback)
 }
 
 /** Gives each presentation its own consent, so reopening cannot accept a retired callback. */

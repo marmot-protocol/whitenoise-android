@@ -21,8 +21,6 @@ private const val COMPOSER_ACTION_CENTER_BIAS = 0.5f
 private const val HORIZONTAL_INSET_SEARCH_STEPS = 10
 private const val HORIZONTAL_INSET_EDGE_EPSILON = 1e-4f
 private const val ACTION_ROW_ICON_INSET_DIVISOR = 4
-private const val DIRECT_SLASH_REVEAL_START = 0.45f
-private const val DIRECT_SLASH_REVEAL_SPAN = 0.45f
 internal val ComposerActionRowHeight = 48.dp
 
 /** The shared placement boundary used by both action clusters and their editor viewport. */
@@ -206,14 +204,6 @@ internal fun Modifier.composerAutomaticTextHeight(
     }
 
 /**
- * Draw-phase alpha for a `/` command opening directly into the expanded top-left row: stays clear
- * while the compact inline action icons still occupy that height, then fades in smoothly above them.
- */
-internal fun composerDirectSlashRevealAlpha(editingProgress: Float): Float =
-    ((editingProgress.coerceIn(0f, 1f) - DIRECT_SLASH_REVEAL_START) / DIRECT_SLASH_REVEAL_SPAN)
-        .coerceIn(0f, 1f)
-
-/**
  * Coordinates horizontal editor inset and draw-phase text alpha while the composer unfolds from
  * its resting one-line row. Opening `/` from an empty resting row skips the middle inline slot
  * and reveals `/` directly at its expanded top-left margin as the top row opens above the toolbar.
@@ -229,6 +219,7 @@ internal class ComposerEditorExpansionReveal(
 internal fun rememberComposerEditorExpansionReveal(
     scrollOwnerKey: Any?,
     text: String,
+    editingLayout: Boolean,
     usesAnimatedTextHeight: Boolean,
     editingProgress: State<Float>,
     animatedTextHeight: State<Int>,
@@ -244,20 +235,20 @@ internal fun rememberComposerEditorExpansionReveal(
     val previousText = remember(scrollOwnerKey) { arrayOf(text) }
     val directTopLeft = remember(scrollOwnerKey) { booleanArrayOf(false) }
     SideEffect {
-        val prior = previousText[0]
-        if (prior != text) {
-            previousText[0] = text
-            directTopLeft[0] =
-                when {
-                    text.isEmpty() -> false
-                    prior.isEmpty() && text == "/" -> Snapshot.withoutReadObservation { editingProgress.value } < 1f
-                    else -> directTopLeft[0]
-                }
-        }
+        val next =
+            nextDirectSlashRevealLatch(
+                current = directTopLeft[0],
+                previousText = previousText[0],
+                text = text,
+                editingLayout = editingLayout,
+                editingProgress = Snapshot.withoutReadObservation { editingProgress.value },
+            )
+        previousText[0] = text
+        directTopLeft[0] = next
     }
     val horizontalInsetProgress: () -> Float = {
         val progress = editingProgress.value
-        if (progress >= 1f) directTopLeft[0] = false
+        if (!editingLayout || progress >= 1f) directTopLeft[0] = false
         when {
             directTopLeft[0] -> 1f
             !usesAnimatedTextHeight -> progress
@@ -278,7 +269,7 @@ internal fun rememberComposerEditorExpansionReveal(
     val editorAlphaModifier =
         Modifier.graphicsLayer {
             val progress = editingProgress.value
-            if (progress >= 1f) directTopLeft[0] = false
+            if (!editingLayout || progress >= 1f) directTopLeft[0] = false
             val reveal = if (directTopLeft[0]) composerDirectSlashRevealAlpha(progress) else 1f
             alpha = inputContentAlpha.value * reveal
         }

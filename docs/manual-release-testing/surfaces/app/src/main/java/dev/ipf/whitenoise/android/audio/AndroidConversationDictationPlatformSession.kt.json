@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatformSession.kt",
         "anchor": "val mapped = error.toConversationDictationFailure()",
         "test_ids": [
-          "DIC-003"
+          "DIC-003",
+          "DIC-012"
         ]
       },
       {

@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -298,5 +300,79 @@ class ChatFolderPreferencesTest {
         // acct-b is untouched.
         assertTrue(store.foldersFor("acct-a").all { it.systemKind != null })
         assertTrue(store.foldersFor("acct-b").any { it.name == "Theirs" })
+    }
+
+    /** Clearing one account commits synchronously, preserves colon-suffixed siblings, and surfaces commit failure. */
+    @Test
+    fun clearAllForAccountCommitsDurablyAndIsolatesColonBearingAccounts() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backing = context.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
+        val recorder = CommitRecordingPreferences(backing)
+        val durableStore = ChatFolderPreferences(context, preferences = recorder)
+        val base = durableStore.createFolder("a", "Base")!!
+        val sibling = durableStore.createFolder("a:b", "Sibling")!!
+        durableStore.setChatInFolder("a", base.id, "g1", included = true)
+        durableStore.setChatInFolder("a:b", sibling.id, "g2", included = true)
+
+        recorder.resetCounts()
+        recorder.failCommit = true
+        assertFalse(durableStore.clearAllForAccount("a"))
+        assertEquals(1, recorder.commits)
+        assertEquals(0, recorder.applies)
+        assertTrue("a" in durableStore.state.value)
+        assertThrows(IllegalStateException::class.java) { durableStore.removeAccounts { it == "a" } }
+
+        recorder.resetCounts()
+        recorder.failCommit = false
+        assertTrue(durableStore.clearAllForAccount("a"))
+        assertEquals(1, recorder.commits)
+        assertEquals(0, recorder.applies)
+        assertFalse("a" in durableStore.state.value)
+        assertTrue(backing.all.keys.none { chatFolderAccountFromKey(it) == "a" })
+        assertTrue(durableStore.foldersFor("a:b").any { it.name == "Sibling" })
+        assertEquals(setOf("g2"), durableStore.membershipFor("a:b", sibling.id))
+    }
+
+    /** Key parsing recovers exact account identifiers across every stored key shape, including colons. */
+    @Test
+    fun chatFolderAccountFromKeyHandlesAllKeyShapes() {
+        assertEquals("acct-a", chatFolderAccountFromKey("cf:acct-a:folders"))
+        assertEquals("acct-a", chatFolderAccountFromKey("cf:acct-a:v"))
+        assertEquals("acct-a", chatFolderAccountFromKey("cf:acct-a:m:system:chats"))
+        assertEquals("acct-a", chatFolderAccountFromKey("cf:acct-a:x:system:unread"))
+        assertEquals("acct-a", chatFolderAccountFromKey("cf:acct-a:r:1234-5678"))
+        assertEquals("a:b", chatFolderAccountFromKey("cf:a:b:folders"))
+        assertEquals("a:b", chatFolderAccountFromKey("cf:a:b:m:system:groups"))
+        assertEquals("a:m:c", chatFolderAccountFromKey("cf:a:m:c:r:uuid"))
+        assertNull(chatFolderAccountFromKey("cf::folders"))
+        assertNull(chatFolderAccountFromKey("other:acct-a:folders"))
+    }
+
+    private class CommitRecordingPreferences(
+        private val delegate: SharedPreferences,
+    ) : SharedPreferences by delegate {
+        var commits = 0
+        var applies = 0
+        var failCommit = false
+
+        fun resetCounts() {
+            commits = 0
+            applies = 0
+        }
+
+        override fun edit(): SharedPreferences.Editor {
+            val inner = delegate.edit()
+            return object : SharedPreferences.Editor by inner {
+                override fun commit(): Boolean {
+                    commits++
+                    return if (failCommit) false else inner.commit()
+                }
+
+                override fun apply() {
+                    applies++
+                    inner.apply()
+                }
+            }
+        }
     }
 }

@@ -80,13 +80,24 @@ internal fun composerAgentCommandList(
     field: TextFieldValue,
     openedOver: String?,
 ): ComposerAgentCommandList? {
+    val sanitized = AgentCommandComposer.sanitizeSets(commands)
+    return composerSanitizedAgentCommandList(sanitized, field, openedOver)
+}
+
+/** Builds the composer command list from already-sanitized [commands] without re-sanitizing on every keystroke. */
+internal fun composerSanitizedAgentCommandList(
+    commands: List<AgentCommandSet>,
+    field: TextFieldValue,
+    openedOver: String?,
+): ComposerAgentCommandList? {
     if (commands.isEmpty() || !field.selection.collapsed) return null
     val query = AgentCommandComposer.activeQuery(field.text, field.selection.start)
     val grouped = commands.size > 1
     val list =
         when {
             openedOver == field.text -> ComposerAgentCommandList(commands, query != null, grouped)
-            query != null -> ComposerAgentCommandList(AgentCommandComposer.filter(query, commands), true, grouped)
+            query != null ->
+                ComposerAgentCommandList(AgentCommandComposer.filterSanitized(query, commands), true, grouped)
             else -> null
         }
     return list?.takeIf { it.matches.isNotEmpty() }
@@ -96,7 +107,12 @@ internal fun composerAgentCommandList(
 internal fun composerAgentCommandShortcuts(
     commands: List<AgentCommandSet>,
     editing: Boolean,
-): Set<ComposerShortcut> = if (commands.isNotEmpty() && !editing) setOf(ComposerShortcut.Commands) else emptySet()
+): Set<ComposerShortcut> =
+    if (!editing && commands.any { set -> set.commands.any { AgentCommandComposer.isValidCommandName(it.name) } }) {
+        setOf(ComposerShortcut.Commands)
+    } else {
+        emptySet()
+    }
 
 /** Hands off open composer overlays and raises the keyboard when `/` opens the command list. */
 @Suppress("LongParameterList")
@@ -236,3 +252,28 @@ internal fun rememberComposerCommandsShortcut(
         }
     }
 }
+
+private const val DIRECT_SLASH_REVEAL_START = 0.45f
+private const val DIRECT_SLASH_REVEAL_SPAN = 0.45f
+
+/**
+ * Draw-phase alpha for a `/` command opening directly into the expanded top-left row: stays clear
+ * while the compact inline action icons still occupy that height, then fades in smoothly above them.
+ */
+internal fun composerDirectSlashRevealAlpha(editingProgress: Float): Float =
+    ((editingProgress.coerceIn(0f, 1f) - DIRECT_SLASH_REVEAL_START) / DIRECT_SLASH_REVEAL_SPAN)
+        .coerceIn(0f, 1f)
+
+/** Pure latch transition for direct top-left `/` reveal; never latches when the composer stays compact. */
+internal fun nextDirectSlashRevealLatch(
+    current: Boolean,
+    previousText: String,
+    text: String,
+    editingLayout: Boolean,
+    editingProgress: Float,
+): Boolean =
+    when {
+        !editingLayout || text.isEmpty() || editingProgress >= 1f -> false
+        previousText.isEmpty() && text == "/" -> true
+        else -> current
+    }

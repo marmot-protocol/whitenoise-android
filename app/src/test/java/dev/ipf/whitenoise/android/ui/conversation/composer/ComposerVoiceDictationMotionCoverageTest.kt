@@ -67,6 +67,34 @@ class ComposerVoiceDictationMotionCoverageTest {
         assertEquals(1f, composerDirectSlashRevealAlpha(1f), 0.0001f)
     }
 
+    /** Direct `/` latch activates only when expanding into the editing row and clears in compact or settled states. */
+    @Test fun directSlashRevealLatchGuardsCompactHeightAndClearsOnSettleOrEmpty() {
+        assertFalse(
+            "compact-height composer must never latch direct reveal because editingProgress stays 0",
+            nextDirectSlashRevealLatch(false, "", "/", editingLayout = false, editingProgress = 0f),
+        )
+        assertTrue(
+            "expanding from empty 1-row into / latches direct top-left reveal",
+            nextDirectSlashRevealLatch(false, "", "/", editingLayout = true, editingProgress = 0f),
+        )
+        assertTrue(
+            "typing further characters mid-expansion keeps the latch until settled",
+            nextDirectSlashRevealLatch(true, "/", "/c", editingLayout = true, editingProgress = 0.5f),
+        )
+        assertFalse(
+            "settling at editingProgress = 1 clears the latch",
+            nextDirectSlashRevealLatch(true, "/c", "/c", editingLayout = true, editingProgress = 1f),
+        )
+        assertFalse(
+            "clearing the draft resets the latch",
+            nextDirectSlashRevealLatch(true, "/", "", editingLayout = true, editingProgress = 0.3f),
+        )
+        assertFalse(
+            "falling back to compact height mid-expansion clears the latch",
+            nextDirectSlashRevealLatch(true, "/", "/", editingLayout = false, editingProgress = 0.3f),
+        )
+    }
+
     /** Pending `/` keyboard reservation predicts bounded IME height on Frame 1 and yields once IME target arrives. */
     @Test fun pendingCommandsImeInsetReservesBoundedKeyboardHeightUntilTargetArrives() {
         val pending =

@@ -71,4 +71,62 @@ class AgentCommandComposerTest {
         val alreadyMentioned = AgentCommandComposer.insert("hi @npub1agent", false, compact, agent)
         assertEquals("/compact hi @npub1agent", alreadyMentioned.text)
     }
+
+    /** Programmatically built commands with unsafe names are filtered out and refused by insertion. */
+    @Test
+    fun unsafeProgrammaticCommandsAreDroppedAndNeverInserted() {
+        val unsafeCommands =
+            listOf(
+                AgentSessionCommand("bad cmd", "", null),
+                AgentSessionCommand("bad\ncmd", "", null),
+                AgentSessionCommand("@npub1victim", "", null),
+                AgentSessionCommand("/slash", "", null),
+                AgentSessionCommand("ctrl\u0007", "", null),
+                AgentSessionCommand("a".repeat(65), "", null),
+            )
+        val dirtySet =
+            AgentCommandSet(
+                agentPubkeyHex = "aa",
+                agentName = "Claude",
+                commands = unsafeCommands + AgentSessionCommand("ok", "a\nb", "c\nd"),
+            )
+
+        val filtered = AgentCommandComposer.filter("", listOf(dirtySet))
+        assertEquals(listOf(AgentSessionCommand("ok", "a b", "c d")), filtered.single().commands)
+
+        unsafeCommands.forEach { bad ->
+            val insertion =
+                AgentCommandComposer.insert(
+                    text = "draft text",
+                    replaceTyped = false,
+                    command = bad,
+                    mention = agent,
+                )
+            assertEquals("draft text", insertion.text)
+            assertEquals("draft text".length, insertion.selection)
+        }
+    }
+
+    /** Sessions with more than 64 commands stay filterable up to the 256-command cap. */
+    @Test
+    fun filteringSearchesAllSanitizedCommandsUpToTheSessionCap() {
+        assertEquals(256, MAX_AGENT_SESSION_COMMANDS)
+        val commands =
+            List(MAX_AGENT_SESSION_COMMANDS + 10) { index ->
+                AgentSessionCommand("skill$index", "", null)
+            }
+        val many = AgentCommandSet(agentPubkeyHex = "aa", agentName = "Claude", commands = commands)
+
+        val sanitized = AgentCommandComposer.sanitizeSets(listOf(many)).single().commands
+        assertEquals(MAX_AGENT_SESSION_COMMANDS, sanitized.size)
+        assertEquals(
+            listOf("skill200"),
+            AgentCommandComposer
+                .filter("skill200", listOf(many))
+                .single()
+                .commands
+                .map { it.name },
+        )
+        assertEquals(emptyList<AgentCommandSet>(), AgentCommandComposer.filter("skill256", listOf(many)))
+    }
 }
