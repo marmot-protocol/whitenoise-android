@@ -134,7 +134,7 @@ internal fun MappedText.asSpeakableSentence(): MappedText {
 internal fun MappedText.asVerbatimSpeakableSentence(): MappedText {
     val normalized =
         trimWhitespace()
-            .replaceMatches(speakableWhitespace, MappedText::normalizedSpace)
+            .replaceMatches(speakableWhitespace, MappedText::normalizedVerbatimSpace)
             .trimWhitespace()
     if (normalized.text.isEmpty() || normalized.text.endsWithSpeakableSentenceTerminal()) return normalized
     return MappedTextBuilder()
@@ -143,6 +143,8 @@ internal fun MappedText.asVerbatimSpeakableSentence(): MappedText {
             appendSynthetic(".")
         }.build()
 }
+
+private fun MappedText.normalizedVerbatimSpace(): MappedText = if (text == " ") this else MappedText.synthetic(" ")
 
 private fun MappedText.normalizedSpace(): MappedText {
     val visibleSpaceSource =

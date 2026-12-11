@@ -177,9 +177,12 @@ class CodeSpeechTest {
         val hashComment = narrate("x = 1 # note", languageTag = "python")
         assertTrue(hashComment.text.contains("comment, note"))
 
-        val backtick = narrate("const s = `a // literal text`", languageTag = "ts")
+        val backtick = narrate("const s = `a\\` // literal text`", languageTag = "ts")
         assertFalse(backtick.text.contains("comment", ignoreCase = true))
         assertTrue(backtick.text.contains("slash slash", ignoreCase = true))
+
+        val rustLifetime = narrate("fn f(x: &'static str, y: &'static str) {} // note", languageTag = "rust")
+        assertTrue(rustLifetime.text.contains("comment, note"))
 
         val blankInsideIndent = narrate("if ready:\n    a()\n\n    b()\nstop()")
         assertEquals(1, Regex("\\bIndent\\b").findAll(blankInsideIndent.text).count())

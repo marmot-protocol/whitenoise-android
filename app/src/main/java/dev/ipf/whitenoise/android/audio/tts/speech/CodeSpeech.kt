@@ -296,19 +296,22 @@ internal data class LineComment(
 private object CodeCommentScanner {
     private val noSlashCommentLanguages =
         setOf("py", "python", "python3", "sh", "bash", "zsh", "fish", "rb", "ruby", "yaml", "yml", "toml", "make")
+    private val rawBacktickLanguages = setOf("go", "golang", "sql")
 
     fun findLineComment(
         line: String,
         languageTag: String?,
     ): LineComment? {
-        val allowSlash = languageTag?.lowercase(Locale.ROOT) !in noSlashCommentLanguages
+        val lang = languageTag?.lowercase(Locale.ROOT)
+        val allowSlash = lang !in noSlashCommentLanguages
+        val rawBacktick = lang in rawBacktickLanguages
         var quoteChar: Char? = null
         var found: LineComment? = null
         var i = 0
         while (i < line.length && found == null) {
             val c = line[i]
             if (quoteChar != null) {
-                val (nextQuote, step) = stepInsideQuote(line, i, quoteChar)
+                val (nextQuote, step) = stepInsideQuote(line, i, quoteChar, rawBacktick)
                 quoteChar = nextQuote
                 i += step
             } else if (startsQuote(line, i)) {
@@ -340,12 +343,15 @@ private object CodeCommentScanner {
         line: String,
         index: Int,
         quoteChar: Char,
-    ): Pair<Char?, Int> =
-        when {
-            line[index] == '\\' && quoteChar != '`' && index + 1 < line.length -> quoteChar to 2
+        rawBacktick: Boolean,
+    ): Pair<Char?, Int> {
+        val allowsEscape = quoteChar != '`' || !rawBacktick
+        return when {
+            line[index] == '\\' && allowsEscape && index + 1 < line.length -> quoteChar to 2
             line[index] == quoteChar -> null to 1
             else -> quoteChar to 1
         }
+    }
 
     private fun trailingBlockComment(
         line: String,
@@ -376,7 +382,8 @@ private object CodeCommentScanner {
         line: String,
         start: Int,
     ): Boolean {
-        if (start > 0 && (line[start - 1].isDigit() || line[start - 1] == '<')) return false
+        val prev = line.getOrNull(start - 1)
+        if (prev != null && (prev.isDigit() || prev in "<&")) return false
         var i = start + 1
         var matched = false
         while (i < line.length && !matched) {
