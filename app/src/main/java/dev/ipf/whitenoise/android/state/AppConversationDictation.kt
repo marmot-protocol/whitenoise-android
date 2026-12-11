@@ -35,7 +35,7 @@ internal interface AppConversationDictationHost {
     val appInForeground: Boolean
     val appLockScreenVisible: Boolean
     val appLockEvaluationPending: Boolean
-    val runtimeGeneration: Int
+    val currentRuntimeGeneration: Int
 
     val draftWriter: CoalescingMessageDraftWriter
     val draftStore: DraftStore
@@ -163,10 +163,10 @@ internal class AppConversationDictation(
         choice: ConversationDictationTranslationChoice,
     ): ConversationDictationTranslation? {
         val targetLanguage = choice.target?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
-        val runtime = host.runtimeGeneration
+        val runtime = host.currentRuntimeGeneration
 
         fun originValid(): Boolean =
-            host.runtimeGeneration == runtime &&
+            host.currentRuntimeGeneration == runtime &&
                 !host.appLockScreenVisible &&
                 !host.appLockEvaluationPending &&
                 isTranslationProviderNoticeAccepted(appContext) &&

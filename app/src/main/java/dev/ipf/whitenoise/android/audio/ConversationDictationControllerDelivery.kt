@@ -187,8 +187,9 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
     request: ConversationDictationSendRequest,
     target: ConversationDictationTarget,
 ): ConversationDictationSend? {
-    val choice = target.outgoingTranslation ?: return sendTranscriptIfOriginUnchanged
     val sessionId = state.sessionId
+    if (sessionId != null && originReplyInvalidatedSessionId == sessionId) return null
+    val choice = target.outgoingTranslation ?: return sendTranscriptIfOriginUnchanged
     if (sessionId != null && originTranslationInvalidatedSessionId == sessionId) return null
     val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }
     if (mountedBinding != null) {
@@ -199,7 +200,9 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
             null
         } else {
             { admitted ->
-                val stillValid = originTranslationInvalidatedSessionId != sessionId
+                val stillValid =
+                    originTranslationInvalidatedSessionId != sessionId &&
+                        originReplyInvalidatedSessionId != sessionId
                 val currentBinding = composerTranslationBinding
                 val allowed =
                     when {
@@ -220,7 +223,9 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
         null
     } else {
         { admitted ->
-            val stillValid = originTranslationInvalidatedSessionId != sessionId
+            val stillValid =
+                originTranslationInvalidatedSessionId != sessionId &&
+                    originReplyInvalidatedSessionId != sessionId
             val remounted = composerTranslationBinding?.takeIf { it.matches(target) }
             val remountedMatches = remounted == null || remounted.resolve()?.choice == choice
             stillValid &&

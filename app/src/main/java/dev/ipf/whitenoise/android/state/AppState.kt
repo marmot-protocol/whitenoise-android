@@ -385,7 +385,7 @@ class WhiteNoiseAppState private constructor(
                     override val appInForeground: Boolean get() = this@WhiteNoiseAppState.appInForeground
                     override val appLockScreenVisible: Boolean get() = appLock.screenVisible
                     override val appLockEvaluationPending: Boolean get() = appLock.evaluationPending
-                    override val runtimeGeneration: Int get() = this@WhiteNoiseAppState.runtimeGeneration
+                    override val currentRuntimeGeneration: Int get() = this@WhiteNoiseAppState.runtimeGeneration
                     override val draftWriter: CoalescingMessageDraftWriter get() = this@WhiteNoiseAppState.draftWriter
                     override val draftStore: DraftStore get() = this@WhiteNoiseAppState.draftStore
                     override val composerDraftExpansionBridge: ComposerDraftExpansionBridge
@@ -1132,7 +1132,7 @@ class WhiteNoiseAppState private constructor(
 
     // staleness-exempt: observable process identity serialized through destructive-wipe state transitions.
     var runtimeGeneration by mutableIntStateOf(0)
-        internal set
+        private set
 
     /** Direct identity import, setup recovery and Amber login; account activation stays here. */
     @Suppress("MaxLineLength")

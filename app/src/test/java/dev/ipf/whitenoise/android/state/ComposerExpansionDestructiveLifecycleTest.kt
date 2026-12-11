@@ -409,7 +409,10 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
         assertTrue(translation?.currentEpoch() != null)
 
         // Runtime generation change invalidates the epoch immediately.
-        appState.runtimeGeneration += 1
+        WhiteNoiseAppState::class.java
+            .getDeclaredMethod("setRuntimeGeneration", Int::class.java)
+            .apply { isAccessible = true }
+            .invoke(appState, appState.runtimeGeneration + 1)
         assertNull(translation?.currentEpoch())
 
         // Signed-out account fails closed even when present in accounts.
