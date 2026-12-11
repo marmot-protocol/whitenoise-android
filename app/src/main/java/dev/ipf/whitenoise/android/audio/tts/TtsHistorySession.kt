@@ -3,7 +3,9 @@ package dev.ipf.whitenoise.android.audio.tts
 import androidx.annotation.VisibleForTesting
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +66,7 @@ class TtsHistorySession internal constructor(
     private val controller: TtsController,
     private val scope: CoroutineScope,
     private val resolvePager: (accountRef: String?, groupIdHex: String) -> TtsHistoryPager?,
+    private val preparationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val _edgeState = MutableStateFlow<TtsHistoryEdgeState?>(null)
     val edgeState: StateFlow<TtsHistoryEdgeState?> = _edgeState.asStateFlow()
@@ -205,6 +208,12 @@ class TtsHistorySession internal constructor(
                             resolvePager = { resolvePager(source.accountRef, source.groupIdHex) },
                             isCurrent = { pending.requests.isCurrent(generation) },
                         ).load(messageIdHex, timelineAt)
+                    val prepared =
+                        entry?.let {
+                            controller.prepareMessageOffLock(it, preparationDispatcher) {
+                                !pending.requests.isCurrent(generation)
+                            }
+                        }
                     pending.requests.runIfCurrent(generation) {
                         pending.targetSeek = false
                         pending.playbackDeferral = false
@@ -215,7 +224,13 @@ class TtsHistorySession internal constructor(
                         }
                         val committed =
                             entry != null &&
-                                controller.installSeekTarget(entry, sentenceOrdinal, source.sessionId, projectionId)
+                                controller.installSeekTarget(
+                                    entry,
+                                    sentenceOrdinal,
+                                    source.sessionId,
+                                    projectionId,
+                                    prepared,
+                                )
                         controller.settleEdgeRequest(
                             if (committed) TtsEdgeSettlement.Resolved else TtsEdgeSettlement.Retained,
                         )
@@ -355,6 +370,12 @@ class TtsHistorySession internal constructor(
                         direction = direction,
                         isStale = { !pending.requests.isCurrent(startedGeneration) },
                     )
+                val preparedExtension =
+                    (result as? TtsHistoryEdgeWalk.Result.Found)?.let { found ->
+                        controller.prepareWindowEntriesOffLock(found.entries, preparationDispatcher) {
+                            !pending.requests.isCurrent(startedGeneration)
+                        }
+                    }
                 pending.requests.runIfCurrent(startedGeneration) {
                     settlementAwaiterForTests?.invoke()
                     if (conversation != convo) return@runIfCurrent
@@ -367,12 +388,15 @@ class TtsHistorySession internal constructor(
                                 // Found is only reachable through a resolved pager.
                                 pager?.let {
                                     val tail =
-                                        TtsHistoryProjection(controller).apply(
-                                            it,
-                                            direction,
-                                            targetSentence,
-                                            result.entries,
-                                            liveTailAttached,
+                                        controller.applyHistoryExtension(
+                                            TtsHistoryExtensionRequest(
+                                                pager = it,
+                                                direction = direction,
+                                                targetSentence = targetSentence,
+                                                entries = result.entries,
+                                                prepared = preparedExtension,
+                                                liveTailAttached = liveTailAttached,
+                                            ),
                                         )
                                     if (tail != null) {
                                         liveTailAttached = tail.attached
@@ -415,16 +439,6 @@ class TtsHistorySession internal constructor(
             }
     }
 }
-
-/**
- * A genuine end of history keeps the pre-paging semantics of the tap that armed
- * the request: newer completes the session, older restarts the window.
- */
-private fun TtsHistoryDirection.endOfHistorySettlement(): TtsEdgeSettlement =
-    when (this) {
-        TtsHistoryDirection.Older -> TtsEdgeSettlement.RestartedWindow
-        TtsHistoryDirection.Newer -> TtsEdgeSettlement.CompletedSession
-    }
 
 /**
  * One bounded hunt for the nearest speakable record beyond a window edge:

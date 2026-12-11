@@ -674,6 +674,48 @@ class TtsControllerTest {
         )
     }
 
+    /** Lookahead batch submission reads speechRate once per batch instead of once per chunk. */
+    @Test
+    fun speechRateIsReadOncePerLookaheadBatchOnStart() {
+        val engine = FakeTtsSpeechEngine()
+        var rateReads = 0
+        val controller =
+            TtsController(
+                audioFocus = FakeTtsAudioFocus(),
+                maxChunkLength = 4_000,
+                speechRate = {
+                    rateReads += 1
+                    1.5f
+                },
+            )
+        controller.attachEngine(engine)
+
+        assertTrue(controller.speak("One. Two. Three. Four. Five.", Locale.US))
+
+        assertEquals(3, engine.spoken.size)
+        assertEquals(1, rateReads)
+        assertEquals(listOf(1.5f, 1.5f, 1.5f), engine.appliedRates)
+    }
+
+    /** Pre-prepared auto-read messages commit directly when the session locale matches and re-prepare on drift. */
+    @Test
+    fun appendPreparedSpeechReusesPrebuiltMessageAndRepreparesOnLocaleDrift() {
+        val engine = FakeTtsSpeechEngine()
+        val controller = controller(FakeTtsAudioFocus())
+        controller.attachEngine(engine)
+        val initial = TtsSpeakableEntry("alice", "Alice", "First.", messageIdHex = "m1")
+        assertTrue(controller.speak(listOf(initial), Locale.US))
+
+        val incoming = TtsSpeakableEntry("bob", "Bob", "Second.", messageIdHex = "m2")
+        val prebuilt = requireNotNull(controller.prepareQueuedMessage(incoming, Locale.US))
+        assertTrue(controller.appendPreparedSpeech(incoming, prebuilt, Locale.US))
+        assertEquals(listOf("m1", "m2"), controller.queuedMessageIds())
+
+        val drifted = TtsSpeakableEntry("carol", "Carol", "Third.", messageIdHex = "m3")
+        assertTrue(controller.appendPreparedSpeech(drifted, prepared = null, preparedLocale = Locale.FRANCE))
+        assertEquals(listOf("m1", "m2", "m3"), controller.queuedMessageIds())
+    }
+
     @Test
     fun remainingTimeEstimateAdoptsTheRequeuedRateAtTheSentenceBoundary() {
         var requestedRate = 1f

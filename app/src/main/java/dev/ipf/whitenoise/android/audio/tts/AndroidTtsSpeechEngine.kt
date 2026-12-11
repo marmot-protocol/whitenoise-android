@@ -99,13 +99,18 @@ internal class AndroidTtsSpeechEngine(
         isCurrent: () -> Boolean,
     ): Int = changeLanguage(locale, waitForSilence = true, isCurrent)
 
-    /** Waits for the preceding start without taking a thread, then applies this start on the I/O pool. */
+    /** Waits for the preceding start without taking a thread, then pre-warms the catalogue and applies on I/O. */
     override suspend fun prepareLanguage(
         locale: Locale,
         isCurrent: () -> Boolean,
     ): Int =
         preparedLanguageChanges.withLock {
-            withContext(Dispatchers.IO) { setLanguageWhenSilent(locale, isCurrent) }
+            withContext(Dispatchers.IO) {
+                if (enforceOfflineVoice && !retired.get() && isCurrent()) {
+                    voiceCatalogue?.warmUp()
+                }
+                setLanguageWhenSilent(locale, isCurrent)
+            }
         }
 
     /** Runs one language change, serialized with others; see [setLanguage] and [setLanguageWhenSilent]. */
@@ -301,8 +306,11 @@ internal class AndroidTtsSpeechEngine(
                 applySpeechRateIfNeeded(rate, checkedVoice)
                 // The lookup runs outside the gate, so a stop or a language change never waits for it. Null means the
                 // queue was stopped while the check waited for the playback connection to fall silent.
-                val allowed = voiceAllowed(voice, current)
-                val providerChanged = current() && !providerRouteIsCurrent()
+                val voiceCheck = voiceAllowed(voice, current)
+                val allowed = voiceCheck.allowed
+                val providerChanged =
+                    current() &&
+                        withPostReadServicesSnapshot(voiceCheck.postReadServices) { !providerRouteIsCurrent() }
                 outcome =
                     handOffs.exclusive {
                         when {
@@ -350,9 +358,9 @@ internal class AndroidTtsSpeechEngine(
     private fun voiceAllowed(
         voice: Voice?,
         current: () -> Boolean,
-    ): Boolean? =
+    ): VoiceCheckResult =
         when {
-            languageRefused -> false
+            languageRefused -> VoiceCheckResult(false)
             enforceOfflineVoice || selectedVoice() != null ->
                 stillListsOffline(
                     applied = voice,
@@ -360,7 +368,7 @@ internal class AndroidTtsSpeechEngine(
                     playbackVoice = { connectionHealth.voiceRead.measure(::currentFrameworkVoice) },
                     readCatalogue = { connectionHealth.voiceRead.measure { voiceCatalogue?.read() } },
                 )
-            else -> true
+            else -> VoiceCheckResult(true)
         }
 
     /**
@@ -387,6 +395,12 @@ private const val RECHECK_VOICE = Int.MIN_VALUE
 private fun Collection<Voice>.withKey(key: TtsVoiceKey?): Voice? =
     key?.let { firstOrNull { it.name == key.voiceName && it.locale.toLanguageTag() == key.localeTag } }
 
+/** Outcome of one per-sentence voice check plus any fresh post-read services snapshot to reuse immediately. */
+private class VoiceCheckResult(
+    val allowed: Boolean?,
+    val postReadServices: TtsServicesSnapshot? = null,
+)
+
 /**
  * Whether the playback engine still lists [applied] as an installed offline voice. This catalogue answers when it can
  * only have reached the playback engine. Otherwise [playbackVoice], the playback connection's own voice, answers once
@@ -398,12 +412,12 @@ private fun stillListsOffline(
     awaitPlaybackSilent: () -> Boolean,
     playbackVoice: () -> Voice?,
     readCatalogue: () -> TtsVoiceRead?,
-): Boolean? =
+): VoiceCheckResult =
     when (val read = readCatalogue() ?: TtsVoiceRead.EngineUnverified) {
-        is TtsVoiceRead.Listed -> read.voices.confirms(applied)
+        is TtsVoiceRead.Listed -> VoiceCheckResult(read.voices.confirms(applied), read.postReadServices)
         TtsVoiceRead.EngineUnverified ->
-            if (awaitPlaybackSilent()) playbackVoice()?.isInstalledOffline() == true else null
-        TtsVoiceRead.Unreadable -> false
+            VoiceCheckResult(if (awaitPlaybackSilent()) playbackVoice()?.isInstalledOffline() == true else null)
+        TtsVoiceRead.Unreadable -> VoiceCheckResult(false)
     }
 
 /** Whether this catalogue still lists [applied] as an installed offline voice. */

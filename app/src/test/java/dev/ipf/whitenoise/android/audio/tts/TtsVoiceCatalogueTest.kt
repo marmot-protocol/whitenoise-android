@@ -324,6 +324,48 @@ class TtsVoiceCatalogueTest {
         assertFalse(route.isCurrent())
     }
 
+    /** Pre-warming opens a connection only when sole-bindable and never reads voices or opens after release. */
+    @Test
+    fun catalogueWarmUpPreOpensOnlyWhenSoleBindableAndBeforeRelease() {
+        fallbackEngines = setOf("engine.a", "engine.b")
+        val blocked = catalogue()
+        blocked.warmUp()
+        assertTrue(connections.isEmpty())
+
+        fallbackEngines = setOf("engine.a")
+        val active = catalogue()
+        active.warmUp()
+        active.warmUp()
+        assertEquals(1, connections.size)
+        assertEquals(0, connections.single().reads)
+
+        active.release()
+        assertTrue(connections.single().shutDown)
+        active.warmUp()
+        assertEquals(1, connections.size)
+    }
+
+    /** A fresh post-read snapshot is consumed once by its own route and never leaks across routes or later checks. */
+    @Test
+    fun providerRouteConsumesMatchingPostReadSnapshotOnceWithoutLeakingAcrossRoutes() {
+        val packages = shadowOf(context.packageManager)
+        val intent = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+        packages.addResolveInfoForIntent(intent, listOf(ttsService("engine.a", system = true, priority = 0)))
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH, "engine.a")
+
+        val routeA = TtsProviderRoute(context, bindableEngines = null, requestedEngine = "engine.a")
+        val routeB = TtsProviderRoute(context, bindableEngines = null, requestedEngine = "engine.a")
+        val snapshotForA = captureAndroidTtsServices(context, ownerRoute = routeA)
+
+        // Matching snapshot succeeds, is consumed once, and is ignored by a different route.
+        assertTrue(withPostReadServicesSnapshot(snapshotForA) { routeA.isCurrent() })
+        assertTrue(withPostReadServicesSnapshot(snapshotForA) { routeB.isCurrent() })
+
+        // After the engine disappears, a subsequent unprimed check detects the change immediately.
+        packages.removeResolveInfosForIntent(intent, "engine.a")
+        assertFalse(routeA.isCurrent())
+    }
+
     /** One installed speech engine service as the package manager lists it. */
     private fun ttsService(
         packageName: String,

@@ -29,6 +29,7 @@ class TtsSpeakerAnnouncementCoverageTest {
                 message("a3", "alice", "Return."),
             ),
         )
+        harness.queue.onDone(harness.utteranceId(0))
         assertEquals(listOf("First.", "Second.", "bob: Reply.", "alice: Return."), harness.lastSpokenTexts(4))
     }
 

@@ -185,4 +185,13 @@ class TtsWordTimingEstimateTest {
         assertTrue(TtsWordTimingEstimate.plan("   ", Locale.US, rate = 1.0f).isEmpty())
         assertEquals(0, TtsWordTimingEstimate.weightedLengthOf("   "))
     }
+
+    /** Aligns rate clamping with the 10x speech-rate preference maximum instead of truncating at 4x. */
+    @Test
+    fun clampRateSupportsRatesUpToTenX() {
+        assertEquals(0.25f, TtsWordTimingEstimate.clampRate(0.1f), 0.0001f)
+        assertEquals(6.0f, TtsWordTimingEstimate.clampRate(6.0f), 0.0001f)
+        assertEquals(10.0f, TtsWordTimingEstimate.clampRate(10.0f), 0.0001f)
+        assertEquals(10.0f, TtsWordTimingEstimate.clampRate(12.0f), 0.0001f)
+    }
 }

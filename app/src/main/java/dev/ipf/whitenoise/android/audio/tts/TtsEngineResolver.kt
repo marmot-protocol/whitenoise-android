@@ -356,7 +356,13 @@ class TtsEngineResolver(
                                     factory = ttsFactory,
                                     enginePackage = activePackage,
                                     fallbackEngines = effectiveBindableEngines,
-                                )
+                                ).apply {
+                                    if (bindableEngines == null) {
+                                        captureServices = {
+                                            captureAndroidTtsServices(appContext, ownerRoute = providerRoute)
+                                        }
+                                    }
+                                }
                             }
                         } else {
                             null

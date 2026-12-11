@@ -36,6 +36,14 @@
         "test_ids": [
           "MED-047"
         ]
+      },
+      {
+        "surface": "Bounded lookahead pipelining submits at most three chunks ahead and avoids mid-message rate-change storms",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsPlaybackQueue.kt",
+        "anchor": "private fun topUpEnqueuedChunks(",
+        "test_ids": [
+          "TTS-002"
+        ]
       }
     ]
   },

@@ -326,7 +326,14 @@ internal class TtsAutoReadContinuation(
                 TtsLiveAppendResult.Stopped
             }
             else -> {
-                val entry = withContext(io) { host.project(record) }
+                val locale = synchronized(host.controller) { host.controller.effectiveSpeechLocale } ?: run.locale
+                val prepared =
+                    withContext(io) {
+                        host.project(record)?.let { entry ->
+                            entry to host.controller.prepareQueuedMessage(entry, locale)
+                        }
+                    }
+                val entry = prepared?.first
                 when {
                     host.appendDeferred -> TtsLiveAppendResult.Deferred
                     !host.allowsAppend() -> TtsLiveAppendResult.Detached
@@ -336,7 +343,7 @@ internal class TtsAutoReadContinuation(
                         TtsLiveAppendResult.Stopped
                     }
                     else -> {
-                        host.controller.appendSpeech(entry, run.locale)
+                        host.controller.appendPreparedSpeech(entry, prepared.second, locale)
                         TtsLiveAppendResult.Accepted
                     }
                 }

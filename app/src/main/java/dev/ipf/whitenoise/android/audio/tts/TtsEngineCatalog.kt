@@ -39,6 +39,14 @@ object AndroidTtsEngineCatalog : TtsEngineCatalog {
     ): String? = null
 }
 
+/** One synchronous PackageManager and Settings snapshot of installed and bindable TTS engines. */
+internal class TtsServicesSnapshot(
+    val services: List<ResolveInfo>,
+    val defaultEngine: String?,
+    val bindable: Set<String>,
+    val ownerRoute: TtsProviderRoute? = null,
+)
+
 /**
  * Every engine Android could bind for a connection that names no engine, or names one it cannot bind: its default
  * engine, or its first-ranked system engine when the default is gone or cannot be bound. Android ranks system engines
@@ -48,16 +56,26 @@ object AndroidTtsEngineCatalog : TtsEngineCatalog {
 internal fun androidBindableEnginePackages(
     context: Context,
     services: List<ResolveInfo> = androidTtsServices(context),
+    defaultEngine: String? =
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH),
 ): Set<String> {
     val installed = services.map { it.serviceInfo.packageName }.toSet()
     val system = services.filter { (it.serviceInfo.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 }
     val topPriority = system.maxOfOrNull { it.priority }
     val firstRanked = system.filter { it.priority == topPriority }.map { it.serviceInfo.packageName }
-    val default =
-        Settings.Secure
-            .getString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH)
-            ?.takeIf { it in installed }
+    val default = defaultEngine?.takeIf { it in installed }
     return setOfNotNull(default) + firstRanked
+}
+
+/** Captures installed TTS services, Android's default engine, and bindable fallback engines in one pass. */
+internal fun captureAndroidTtsServices(
+    context: Context,
+    ownerRoute: TtsProviderRoute? = null,
+): TtsServicesSnapshot {
+    val services = androidTtsServices(context)
+    val defaultEngine = Settings.Secure.getString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH)
+    val bindable = androidBindableEnginePackages(context, services, defaultEngine)
+    return TtsServicesSnapshot(services, defaultEngine, bindable, ownerRoute)
 }
 
 internal fun androidTtsServices(context: Context): List<ResolveInfo> =

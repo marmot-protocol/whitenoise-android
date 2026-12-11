@@ -684,7 +684,7 @@ class AndroidTtsSpeechEngineTest {
         assertEquals(listOf(1.5f, 2f), tts.spokenRates)
     }
 
-    /** Repeated sentences at the same speech rate avoid redundant framework setSpeechRate IPCs. */
+    /** Repeated sentences at the same speech rate avoid redundant framework setSpeechRate calls. */
     @Test
     fun unchangedSpeechRateIsAppliedOnceUntilChangedOrLanguageSwitches() {
         val offline = voice("Offline", Locale.US, 300)
@@ -704,6 +704,31 @@ class AndroidTtsSpeechEngineTest {
         assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
         engine.speak("After language.", "u6")
         assertEquals(3, tts.rateWrites)
+    }
+
+    /** Async language prep pre-warms the voice catalogue off-main without reading voices or warming when stale. */
+    @Test
+    fun prepareLanguagePreWarmsVoiceCatalogueOnlyWhenCurrent() {
+        val offline = voice("Offline", Locale.US, 300)
+        val tts = CountingVoiceTextToSpeech(offline)
+        val catalogue = FakeCatalogue(listOf(offline))
+        val engine =
+            AndroidTtsSpeechEngine(
+                tts,
+                enginePackage = "engine.a",
+                requireOfflineVoice = true,
+                voiceCatalogue = catalogue,
+                handOff = inline,
+            )
+
+        kotlinx.coroutines.runBlocking {
+            assertEquals(TextToSpeech.ERROR, engine.prepareLanguage(Locale.US) { false })
+            assertEquals(0, catalogue.warmUps.get())
+            assertEquals(TextToSpeech.LANG_AVAILABLE, engine.prepareLanguage(Locale.US) { true })
+        }
+
+        assertEquals(1, catalogue.warmUps.get())
+        assertEquals(0, catalogue.reads.get())
     }
 
     /** Builds a listener that records each lifecycle callback in order. */
