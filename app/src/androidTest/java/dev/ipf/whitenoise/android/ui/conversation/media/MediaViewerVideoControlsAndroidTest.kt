@@ -144,6 +144,70 @@ class MediaViewerVideoControlsAndroidTest {
     }
 
     /**
+     * #5044: a clip sought partway and closed reopens at that position, with the seek bar there, and an explicit Play
+     * continues from it. A different clip starts at the beginning, and a clip played to its end replays from the start.
+     */
+    @Test
+    fun reopeningAClipResumesWhereItWasClosed() {
+        requestOrientation(landscape = false)
+        fixture.resumePositions = VideoResumePositions()
+        val scenario = EdgeClipScenario(listOf(EdgeClip.Portrait, EdgeClip.Landscape))
+        fixture.open(scenario)
+        val durationMs = fixture.readPlayer { it.duration }
+        val targetMs = (durationMs * SEEK_FRACTION).roundToLong()
+        fixture.awaitSeekBarEnabled()
+        fixture.dragTimeBar(fixture.geometry(), SEEK_FRACTION)
+        fixture.awaitCondition("the seek to reach $targetMs ms") {
+            abs(fixture.readPlayer { it.currentPosition } - targetMs) <= SEEK_TOLERANCE_MS
+        }
+        val closedAtMs = fixture.readPlayer { it.currentPosition }
+        fixture.close()
+
+        fixture.open(scenario)
+        val resumedMs = fixture.readPlayer { it.currentPosition }
+        Log.i(TAG, "resume: duration=$durationMs closed=$closedAtMs resumed=$resumedMs")
+        assertTrue(
+            "the reopened clip is at $resumedMs ms, expected $closedAtMs ± $RESUME_TOLERANCE_MS ms",
+            abs(resumedMs - closedAtMs) <= RESUME_TOLERANCE_MS,
+        )
+        fixture.awaitCondition("the seek bar to show the resumed position") {
+            abs(fixture.seekBarFraction() - resumedMs.toFloat() / durationMs) <= SEEK_BAR_TOLERANCE
+        }
+        fixture.readPlayer { it.play() }
+        fixture.awaitCondition("playback to continue past $resumedMs ms") {
+            fixture.readPlayer { it.isPlaying && it.currentPosition > resumedMs + PLAYBACK_PROGRESS_MS }
+        }
+        val continuedMs = fixture.readPlayer { it.currentPosition }
+        assertTrue("Play continued at $continuedMs ms, behind the resumed $resumedMs ms", continuedMs >= resumedMs)
+        fixture.readPlayer { it.pause() }
+
+        fixture.swipePicture(fixture.geometry())
+        fixture.awaitAttachment(EdgeClip.Landscape.ordinal)
+        fixture.awaitFirstFrame()
+        val otherMs =
+            fixture.readPlayer {
+                it.pause()
+                it.currentPosition
+            }
+        assertTrue("a different clip starts at its own beginning, not $otherMs ms", otherMs < closedAtMs / 2)
+        fixture.close()
+
+        fixture.open(scenario)
+        fixture.readPlayer {
+            it.seekTo(it.duration - END_LEAD_MS)
+            it.play()
+        }
+        fixture.awaitCondition("the clip to finish") { fixture.readPlayer { it.playbackState == Player.STATE_ENDED } }
+        fixture.close()
+
+        fixture.open(scenario)
+        val replayMs = fixture.readPlayer { it.currentPosition }
+        assertTrue("a finished clip replays from the start, not $replayMs ms", replayMs <= RESUME_TOLERANCE_MS)
+        fixture.readPlayer { it.play() }
+        fixture.awaitCondition("the finished clip to replay") { fixture.readPlayer { it.isPlaying } }
+    }
+
+    /**
      * Simulated status bars, navigation bars and display cutouts — dispatched to the viewer window, so the result does
      * not depend on the device having a cutout — keep the frame and the video controls inside the safe area, in
      * portrait with a deep top notch and side cutouts and in landscape with a side cutout and side navigation.
@@ -384,6 +448,18 @@ private const val SEEK_FRACTION = 0.6f
  * for emulator input timing without accepting a missed or cancelled seek, which would leave the paused player at 0.
  */
 private const val SEEK_TOLERANCE_MS = 250L
+
+/** Reopening may play briefly before the fixture pauses at the first frame, on top of the seek tolerance. */
+private const val RESUME_TOLERANCE_MS = 750L
+
+/** Seek bar fraction allowed between the shown and the player's position. */
+private const val SEEK_BAR_TOLERANCE = 0.05f
+
+/** Playback past the resumed position that shows explicit Play continued from it. */
+private const val PLAYBACK_PROGRESS_MS = 300L
+
+/** Distance from the end to seek to before letting a clip finish. */
+private const val END_LEAD_MS = 500L
 
 /** The committed clips decode to six seconds. */
 private val CLIP_DURATION_RANGE_MS = 5_500L..6_500L

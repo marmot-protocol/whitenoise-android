@@ -103,7 +103,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerTextS
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberConversationMentionPickerState
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerSendMotionMediaGate
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewer
-import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOwner
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerSessionHost
 import dev.ipf.whitenoise.android.ui.conversation.media.conversationImagePriorityEffect
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationCameraCapture
@@ -2226,14 +2225,7 @@ internal fun ConversationScreen(
 
     val mediaViewerForwardActions = rememberMediaViewerForwardActions(controller, appState)
     val mediaViewerSessionState =
-        rememberConversationMediaViewerSessionState(
-            owner =
-                ConversationMediaViewerOwner(
-                    accountRef = conversationAccountRef,
-                    conversationId = controller.group.groupIdHex,
-                    runtimeGeneration = appState.runtimeGeneration,
-                ),
-        )
+        rememberConversationMediaViewerSessionState(controller, conversationAccountRef, appState.runtimeGeneration)
     val mediaViewerOpen = mediaViewerSessionState.active != null
     DisposableEffect(mediaViewerSessionState, mediaViewerOpen) {
         mediaViewerCoversTranscript = mediaViewerOpen
