@@ -255,9 +255,12 @@ class InlineCodeAndTablePreparationTest {
     fun adjacentInlineCodeSpansKeepInterveningWhitespaceSeparator() {
         val compareEntry =
             TtsSpeakableEntry(
-                messageIdHex = "m1",
+                senderKey = "",
+                senderDisplayName = "",
                 text = "Compare foo bar.",
-                spans =
+                messageIdHex = "m1",
+                projectionId = "p-adj-1",
+                spokenTextSpans =
                     listOf(
                         span(0, 8, "b0/n0", 0, 8),
                         span(8, 11, "b0/n1", 0, 3),
@@ -272,15 +275,21 @@ class InlineCodeAndTablePreparationTest {
                     ),
             )
         val compareUtterance =
-            prepareEntrySentences(compareEntry, SpeechContext(Locale.US))!!.single().utterance.engineText
+            requireNotNull(compareEntry.prepareSpeech(SpeechContext(Locale.US)))
+                .sentences
+                .single()
+                .utterance.engineText
         assertFalse("adjacent inline code must not merge into foobar", compareUtterance.contains("foobar"))
         assertTrue(compareUtterance.contains("Compare foo bar."))
 
         val gitEntry =
             TtsSpeakableEntry(
-                messageIdHex = "m2",
+                senderKey = "",
+                senderDisplayName = "",
                 text = "Run git status.",
-                spans =
+                messageIdHex = "m2",
+                projectionId = "p-adj-2",
+                spokenTextSpans =
                     listOf(
                         span(0, 4, "b0/n0", 0, 4),
                         span(4, 7, "b0/n1", 0, 3),
@@ -295,7 +304,10 @@ class InlineCodeAndTablePreparationTest {
                     ),
             )
         val gitUtterance =
-            prepareEntrySentences(gitEntry, SpeechContext(Locale.US))!!.single().utterance.engineText
+            requireNotNull(gitEntry.prepareSpeech(SpeechContext(Locale.US)))
+                .sentences
+                .single()
+                .utterance.engineText
         assertFalse("adjacent inline code must not merge into gitstatus", gitUtterance.contains("gitstatus"))
         assertTrue(gitUtterance.contains("Run git status."))
     }
