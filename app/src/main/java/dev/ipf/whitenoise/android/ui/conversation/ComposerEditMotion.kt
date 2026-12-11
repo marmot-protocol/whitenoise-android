@@ -61,7 +61,7 @@ import androidx.compose.ui.graphics.lerp as lerpColor
 internal const val COMPOSER_EDIT_MOTION_MILLIS = 240
 internal const val COMPOSER_EDIT_OVERLAY_TAG = "composer-edit-motion-overlay"
 private val EditFlightEasing = CubicBezierEasing(0.20f, 0f, 0f, 1f)
-private const val EDIT_IME_RISE_WAIT_MILLIS = 600L
+private const val EDIT_IME_RISE_WAIT_MILLIS = 950L
 private const val EDIT_HANDOFF_SCRIM_ALPHA = 0.88f
 private const val EDIT_COMPOSER_REVEAL_START = 0.62f
 private const val EDIT_COMPOSER_REVEAL_SPAN = 0.34f
