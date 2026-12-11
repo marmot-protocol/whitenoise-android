@@ -243,10 +243,7 @@ internal fun TextAttachmentReaderScreen(
     val speech = rememberTextAttachmentTtsUi(playback, selection, scroll)
     BackHandler(enabled = selection.active, onBack = onBack)
     Scaffold(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .testTag(TEXT_ATTACHMENT_READER_TAG),
+        modifier = modifier.fillMaxSize().testTag(TEXT_ATTACHMENT_READER_TAG),
         topBar = {
             // App banners sit below this screen's bar rather than over it (#3312).
             Column {
@@ -283,6 +280,7 @@ internal fun TextAttachmentReaderScreen(
                 .then(speech.viewportModifier),
         ) {
             val hasActivePassage = textAttachmentPlaybackPassage(playback) != null
+            val trailingHeight = maxHeight
             // Follow can place the active sentence at the viewport edge; keep its highlight legible.
             Column(Modifier.fillMaxSize().fadingVerticalScroll(scroll, fadeEnabled = !hasActivePassage)) {
                 TextAttachmentMetadata(candidate = candidate, byteCount = preview?.byteCount, onCopy = onCopy)
@@ -297,7 +295,7 @@ internal fun TextAttachmentReaderScreen(
                     onNostrProfileTap = onNostrProfileTap,
                     speech = speech,
                 )
-                if (hasActivePassage) Spacer(Modifier.height(maxHeight))
+                if (hasActivePassage) Spacer(Modifier.height(trailingHeight))
             }
             FloatingControlVisibility(
                 visible = speech.showResumeFollow,

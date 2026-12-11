@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.tts.TTS_AUTO_READ_MAX_MESSAGES
@@ -66,13 +67,14 @@ internal class ConversationTtsFollowHandle internal constructor(
         retryGeneration += 1L
     }
 
-    /** Rechecks exposure after a viewport resize for both speaking and paused sentences. */
+    /** Rechecks exposure after a viewport resize; paused sentences recheck only when [allowPaused] is true. */
     fun recheckViewport(
         state: TtsState,
         ownsSession: Boolean,
+        allowPaused: Boolean = true,
     ) {
         policy.observe(state, ownsSession)
-        if (policy.recheckViewport(allowPaused = true)) retryGeneration += 1L
+        if (policy.recheckViewport(allowPaused = allowPaused)) retryGeneration += 1L
     }
 
     /** Explicitly reveals the current passage at the top of the clear viewport. */
@@ -394,16 +396,13 @@ private fun observeFollowViewportAndNavigation(
     LaunchedEffect(handle.sentenceLayouts.viewportBoundsInWindow, ownsSession) {
         val viewportBounds = handle.sentenceLayouts.viewportBoundsInWindow ?: return@LaunchedEffect
         val activeTarget = handle.policy.currentTarget ?: return@LaunchedEffect
-        val revealed =
-            ttsSentenceWasRevealed(
-                handle.sentenceLayouts.completeSentenceBounds(activeTarget),
-                viewportBounds,
-            )
+        val state = appState.ttsController.state.value
+        val sentenceBounds = handle.sentenceLayouts.completeSentenceBounds(activeTarget)
         val followJumpActive =
             (scrollCoordinator.mode as? ConversationScrollMode.ProgrammaticJump)?.reason ==
                 ConversationScrollReason.ReadAloudFollow
-        if (!revealed && !followJumpActive) {
-            handle.recheckViewport(appState.ttsController.state.value, ownsSession)
+        if (shouldRecheckFollowViewport(sentenceBounds, viewportBounds, state is TtsState.Paused, followJumpActive)) {
+            handle.recheckViewport(state, ownsSession, allowPaused = sentenceBounds != null)
         }
     }
     LaunchedEffect(scrollCoordinator, handle, ownsSession) {
@@ -415,6 +414,23 @@ private fun observeFollowViewportAndNavigation(
         }
     }
 }
+
+/**
+ * True when a viewport change should trigger a follow recheck. Never interrupts an in-flight
+ * follow scroll, and never pulls a paused transcript toward an off-screen sentence with no
+ * measured bounds.
+ */
+internal fun shouldRecheckFollowViewport(
+    sentenceBounds: Rect?,
+    viewportBounds: Rect,
+    isPaused: Boolean,
+    followJumpActive: Boolean,
+): Boolean =
+    when {
+        followJumpActive -> false
+        isPaused && sentenceBounds == null -> false
+        else -> !ttsSentenceWasRevealed(sentenceBounds, viewportBounds)
+    }
 
 /**
  * Resolves the route- and account-scoped focus message for [ConversationScreen], returning `null`

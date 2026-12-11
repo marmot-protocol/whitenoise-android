@@ -51,20 +51,6 @@ internal object TtsFollowViewport {
             }
         return TtsFollowViewportDecision.ScrollToItemOffset(offset)
     }
-
-    /** Equal-fraction row estimate retained only for provisional remount positioning. */
-    fun targetItemScrollOffset(
-        viewportSize: Int,
-        itemSize: Int,
-        sentenceIndex: Int,
-        sentenceCount: Int,
-    ): Int {
-        if (viewportSize <= 0) return 0
-        val count = sentenceCount.coerceAtLeast(1)
-        val index = sentenceIndex.coerceIn(0, count - 1)
-        val sentenceOffsetInItem = itemSize.coerceAtLeast(0) * (index.toDouble() / count)
-        return sentenceOffsetInItem.roundToInt()
-    }
 }
 
 /**

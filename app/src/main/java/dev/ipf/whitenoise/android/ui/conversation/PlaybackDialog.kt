@@ -22,7 +22,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.observePlaybackTransportVisible
 import dev.ipf.whitenoise.android.state.useVoiceTransport
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeScope
@@ -156,16 +155,28 @@ private fun resolvePlaybackDialogBodyClick(
         } else {
             null
         }
-    if (customTtsBodyClick == null) return defaultClick
-    return {
-        if (isVoiceTransportActive(host.appState)) {
-            defaultClick?.invoke()
-        } else {
-            customTtsBodyClick()
-        }
+    return selectPlaybackDialogBodyClick(defaultClick, customTtsBodyClick) {
+        useVoiceTransport(VoicePlaybackController.state.value, host.appState.ttsController.state.value)
     }
 }
 
-/** True when a voice note currently takes transport precedence over read-aloud. */
-private fun isVoiceTransportActive(appState: WhiteNoiseAppState): Boolean =
-    useVoiceTransport(VoicePlaybackController.state.value, appState.ttsController.state.value)
+/**
+ * Selects an in-place modal TTS reveal handler when speech owns transport; otherwise falls back
+ * to [defaultClick] (for example when a voice note takes transport precedence).
+ */
+internal fun selectPlaybackDialogBodyClick(
+    defaultClick: (() -> Unit)?,
+    customTtsBodyClick: (() -> Unit)?,
+    isVoiceActive: () -> Boolean,
+): (() -> Unit)? =
+    if (customTtsBodyClick == null) {
+        defaultClick
+    } else {
+        {
+            if (isVoiceActive()) {
+                defaultClick?.invoke()
+            } else {
+                customTtsBodyClick()
+            }
+        }
+    }

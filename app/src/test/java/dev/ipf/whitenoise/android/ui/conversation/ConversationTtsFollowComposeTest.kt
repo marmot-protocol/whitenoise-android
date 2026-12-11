@@ -538,6 +538,7 @@ class ConversationTtsFollowComposeTest {
                     reverseLayout = true,
                     sentenceIndex = 0,
                     sentenceCount = 10,
+                    allowCorrectiveScroll = false,
                 )
             }
         }
@@ -753,6 +754,7 @@ class ConversationTtsFollowComposeTest {
         onReadingTop: ((() -> Float?) -> Unit)? = null,
         sentenceIndex: Int = 1,
         sentenceCount: Int = 3,
+        allowCorrectiveScroll: Boolean = true,
     ) {
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialFirstVisibleItemIndex)
         val sentenceLayouts = remember { ConversationTtsSentenceLayoutRegistry() }
@@ -805,7 +807,7 @@ class ConversationTtsFollowComposeTest {
                 scrollCoordinator = coordinator,
                 sentenceLayouts = sentenceLayouts,
                 claimPreposition = { true },
-                claimCorrectiveScroll = { true },
+                claimCorrectiveScroll = { allowCorrectiveScroll },
                 resolveTargetIndex =
                     targetIndexResolver
                         ?: { messages.indexOf(targetMessageId).takeIf { it >= 0 } },
