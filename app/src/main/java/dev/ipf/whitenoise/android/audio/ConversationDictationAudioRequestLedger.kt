@@ -210,19 +210,6 @@ internal class ConversationDictationAudioRequestLedger(
         return matchingAnchor && contextChunkId == request.chunk.chunkId
     }
 
-    private fun copyRightAligned(
-        sources: List<ByteArray>,
-        target: ByteArray,
-    ) {
-        var end = target.size
-        for (source in sources.asReversed()) {
-            if (end == 0) break
-            val take = minOf(end, source.size)
-            source.copyInto(target, destinationOffset = end - take, startIndex = source.size - take)
-            end -= take
-        }
-    }
-
     private fun releaseCoveredPcm(
         previous: Anchor?,
         latest: Anchor,
@@ -237,5 +224,18 @@ internal class ConversationDictationAudioRequestLedger(
                 ?.filterNot { retained -> latest.parts.any { it === retained } }
                 ?.forEach { it.pcm.fill(0) }
         }
+    }
+}
+
+private fun copyRightAligned(
+    sources: List<ByteArray>,
+    target: ByteArray,
+) {
+    var end = target.size
+    for (source in sources.asReversed()) {
+        if (end == 0) break
+        val take = minOf(end, source.size)
+        source.copyInto(target, destinationOffset = end - take, startIndex = source.size - take)
+        end -= take
     }
 }
