@@ -28,6 +28,7 @@ internal class MeasuredPenDialogMotion(
 ) {
     val origin get() = source.bounds
     private var landing by mutableStateOf<SurfaceMorphCard?>(null)
+    val hasLanding: Boolean get() = landing != null
     private var cachedHost = Rect.Zero
     private var cachedLanding: SurfaceMorphCard? = null
     private var cachedBubble: SurfaceMorphGeometry? = null

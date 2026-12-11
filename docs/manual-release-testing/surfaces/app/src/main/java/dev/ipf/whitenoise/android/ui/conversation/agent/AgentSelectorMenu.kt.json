@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "AgentSelectorPopupBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
+        "anchor": "fun AgentSelectorPopupBody(",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
         "surface": "AgentSelectorMenuContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
         "anchor": "fun AgentSelectorMenuContent(",

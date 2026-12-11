@@ -104,6 +104,26 @@ class KeyboardSafePopupCoverageTest {
         )
     }
 
+    @Test fun bottomAnchoredProvidersAndAgentPopupUseBottomAnchorTransformOrigin() {
+        val source = keyboardSafePopupSource().readText()
+        val body = source.functionBody("KeyboardSafePopup")
+        val agentBody =
+            sourceFile("ui/conversation/agent/AgentSelectorMenu.kt")
+                .readText()
+                .functionBody("AgentSelectorPopup")
+        assertTrue(
+            "AboveWindowYPopupPositionProvider must default to bottomAnchored",
+            "popupPositionProvider === BottomAnchoredPopupPositionProvider" in source &&
+                "popupPositionProvider is AboveWindowYPopupPositionProvider" in source &&
+                "surface.modifier(bottomAnchored)" in body,
+        )
+        assertTrue(
+            "AgentSelectorPopup must bind bottomAnchored to placement and keep choice during exit",
+            "bottomAnchored = position.placedAbove" in agentBody &&
+                "remember(expanded)" !in agentBody,
+        )
+    }
+
     @Test fun messageActionMenuUsesKeyboardSafePopup() {
         val body = messageActionsSource().readText().functionBody("MessageActionMenu")
         val focusedSource = focusedMessageActionsSource().readText()
