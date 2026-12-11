@@ -316,6 +316,28 @@ class FocusedMessageLiftCoverageTest {
         assertEquals("exit expansion drops preview before growing bounds", 0f, exitExpand.previewBlend, 0.01f)
         assertEquals("exit expansion keeps source at full opacity", 1f, exitExpand.opacity, 0.01f)
         assertTrue("exit expands smoothly back toward tall source", exitExpand.bounds.height in 81f..159f)
+        assertChromeLockedToBubbleEdges(measuredLift, destination)
+    }
+
+    /** Proves reaction rail and action panel track the live bubble's visible edges without overlap. */
+    private fun assertChromeLockedToBubbleEdges(
+        lift: FocusedMessageLift,
+        destination: androidx.compose.ui.geometry.Rect,
+    ) {
+        for (step in 0..100) {
+            val p = step / 100f
+            val frame = lift.frame(destination, p)
+            val above = focusedChromeEdgeOffset(lift, destination, p, mine = false, aboveBubble = true)
+            val below = focusedChromeEdgeOffset(lift, destination, p, mine = false, aboveBubble = false)
+            val expectedTop = maxOf(frame.bounds.top, frame.clip.top) - destination.top
+            val expectedBottom = minOf(frame.bounds.bottom, frame.clip.bottom) - destination.bottom
+            assertEquals("top chrome stays locked to bubble top at p=$p", expectedTop, above.y, 0.01f)
+            assertEquals("bottom chrome stays locked to bubble bottom at p=$p", expectedBottom, below.y, 0.01f)
+        }
+        val settledAbove = focusedChromeEdgeOffset(lift, destination, 1f, mine = false, aboveBubble = true)
+        val settledBelow = focusedChromeEdgeOffset(lift, destination, 1f, mine = false, aboveBubble = false)
+        assertEquals(Offset.Zero, settledAbove)
+        assertEquals(Offset.Zero, settledBelow)
     }
 
     /** Mounts a tall text source fixture and captures its screen bounds for compaction assertions. */

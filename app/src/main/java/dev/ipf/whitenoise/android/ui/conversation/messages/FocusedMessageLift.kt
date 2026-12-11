@@ -146,14 +146,6 @@ internal class FocusedMessageLift(
         landingPictureCleared = true
     }
 
-    /** True while a tall text bubble compacts in height into its capped focused preview. */
-    val compacting: Boolean
-        get() {
-            val start = origin ?: return false
-            val destination = target ?: return false
-            return source?.isMedia != true && start.full.height - destination.height > FOCUSED_SIZE_MATCH_TOLERANCE_PX
-        }
-
     /** Keep ownership through the aligned return, or until the bubble fades when the row is gone. */
     fun ownsSource(
         frame: FocusedLiftFrame,

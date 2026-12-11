@@ -296,9 +296,9 @@ internal fun FocusedMessageActions(
                 if (canReact) {
                     FocusedMenuReactions(
                         modifier = Modifier.focusedColumnSlot(railWidth, railWidth, mine),
+                        lift = lift,
                         motion = popupMotion,
                         mine = mine,
-                        compacting = { lift.compacting },
                         quickReactions = quickReactions,
                         sizing = reactionSizing,
                         selectedReactions = selectedReactions,
@@ -328,11 +328,11 @@ internal fun FocusedMessageActions(
                             .weight(1f, fill = false)
                             .focusedColumnSlot(railWidth, actionPanelMaximumWidth, mine, actionTouchX)
                             .focusedChromeMotion(
-                                popupMotion.presence,
+                                lift = lift,
+                                presence = popupMotion.presence,
                                 mine = mine,
                                 aboveBubble = false,
                                 layoutDirection = LocalLayoutDirection.current,
-                                compacting = { lift.compacting },
                             ).testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
                     actions = terminalActions,
                     showingAll = showingAllActions.value,
@@ -363,14 +363,14 @@ private fun FocusedActionMenuSlot(
     }
 }
 
-/** Reveals the reaction rail anchored toward the travelling bubble. */
+/** Reveals the reaction rail locked to the travelling bubble. */
 @Composable
 @Suppress("LongParameterList")
 private fun FocusedMenuReactions(
     modifier: Modifier,
+    lift: FocusedMessageLift,
     motion: PopupSurfaceMotion,
     mine: Boolean,
-    compacting: () -> Boolean,
     quickReactions: List<String>,
     sizing: FocusedReactionSizing,
     selectedReactions: Set<String>,
@@ -380,11 +380,11 @@ private fun FocusedMenuReactions(
 ) {
     Box(
         modifier.focusedChromeMotion(
-            motion.presence,
+            lift = lift,
+            presence = motion.presence,
             mine = mine,
             aboveBubble = true,
             layoutDirection = LocalLayoutDirection.current,
-            compacting = compacting,
         ),
     ) {
         FocusedReactionRail(
