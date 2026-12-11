@@ -126,10 +126,10 @@ class AgentMessageTargetSendTest {
             val controller =
                 groupController(
                     appState = appState,
-                    members = listOf(member(VIEWER), member(AGENT_A)),
+                    members = listOf(viewerMember(), member(AGENT_A)),
                     sent = sent,
                     edited = edited,
-                )
+                ).apply { membersVerified = true }
             appState.attachConversationController(controller)
             try {
                 assertTrue(appState.sendConversationText(controller, "check the build"))
@@ -145,7 +145,7 @@ class AgentMessageTargetSendTest {
                 controller.editingMessageId = "11".repeat(32)
                 assertFalse(appState.sendConversationText(controller, "edited body"))
                 controller.editingMessageId = null
-                controller.members = listOf(member(VIEWER))
+                controller.members = listOf(viewerMember())
                 assertTrue(appState.sendConversationText(controller, "after departure"))
 
                 assertEquals(
@@ -325,6 +325,8 @@ class AgentMessageTargetSendTest {
     }
 
     private fun member(hex: String) = AppGroupMemberRecordFfi(hex, null, false)
+
+    private fun viewerMember() = AppGroupMemberRecordFfi(VIEWER, ACCOUNT, true)
 
     private companion object {
         const val ACCOUNT = "alice"
