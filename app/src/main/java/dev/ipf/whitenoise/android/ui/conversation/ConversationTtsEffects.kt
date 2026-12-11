@@ -424,7 +424,7 @@ internal fun resolveConversationFocusMessageId(
     appState: WhiteNoiseAppState,
     ttsFocusSessionId: Long?,
     focusMessageId: String?,
-    accountRef: String,
+    accountRef: String?,
     groupIdHex: String,
 ): String? =
     when {

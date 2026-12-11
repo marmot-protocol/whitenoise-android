@@ -33,6 +33,7 @@ internal class TextAttachmentTtsFollow(
     /** True requests the policy's single retry after an incomplete sentence layout. */
     suspend fun reveal(viewport: Rect): Boolean {
         val request = policy.claimPendingRequest() ?: return false
+        val callerContext = currentCoroutineContext()
         var completed = false
         try {
             val bounds =
@@ -48,7 +49,7 @@ internal class TextAttachmentTtsFollow(
             completed = true
             return shouldRetry
         } finally {
-            if (!currentCoroutineContext().isActive && !completed) {
+            if (!callerContext.isActive && !completed) {
                 policy.restoreInterruptedRequest(request.target)
             }
         }

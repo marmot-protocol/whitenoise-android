@@ -20,6 +20,7 @@ import kotlin.math.roundToInt
 
 /** Width of the edge fade applied to horizontally scrollable code and math blocks. */
 internal val MARKDOWN_CODE_OVERFLOW_FADE_WIDTH = 16.dp
+private const val MAX_CODE_FOLLOW_MARGIN_DIVISOR = 4f
 
 /**
  * Optional capability implemented by projection-backed highlight resolvers to answer whether
@@ -102,7 +103,7 @@ internal fun codeHorizontalFollowTargetX(
     tokenRightPx: Float,
 ): Int? {
     if (maxValuePx <= 0 || viewportWidthPx <= 0 || tokenRightPx <= tokenLeftPx) return null
-    val clearMargin = min(fadePx.coerceAtLeast(0f), viewportWidthPx / 4f)
+    val clearMargin = min(fadePx.coerceAtLeast(0f), viewportWidthPx / MAX_CODE_FOLLOW_MARGIN_DIVISOR)
     val visibleLeft = scrollValuePx + clearMargin
     val visibleRight = scrollValuePx + viewportWidthPx - clearMargin
     if (tokenLeftPx >= visibleLeft && tokenRightPx <= visibleRight) return null

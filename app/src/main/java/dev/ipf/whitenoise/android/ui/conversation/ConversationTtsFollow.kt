@@ -101,6 +101,7 @@ internal class ConversationTtsFollowPolicy private constructor(
     private var pendingAnchorAtTop = false
     private var retriedTarget: ConversationTtsFollowTarget? = null
     private var explicitRevealTarget: ConversationTtsFollowTarget? = null
+    private var pausedRecheckTarget: ConversationTtsFollowTarget? = null
     private var prepositionedTarget: ConversationTtsFollowTarget? = null
     private var correctedTarget: ConversationTtsFollowTarget? = null
     private var isSpeaking = false
@@ -115,6 +116,7 @@ internal class ConversationTtsFollowPolicy private constructor(
             // Preparation between passages belongs to the same manual-scroll owner.
             isSpeaking = false
             awaitingPreparedPassage = true
+            pausedRecheckTarget = null
             if (explicitRevealTarget == null) pendingTarget = null
             return
         }
@@ -141,6 +143,7 @@ internal class ConversationTtsFollowPolicy private constructor(
         if (newSession || newSentence) {
             prepositionedTarget = null
             correctedTarget = null
+            pausedRecheckTarget = null
         }
 
         if (newSession) {
@@ -155,6 +158,12 @@ internal class ConversationTtsFollowPolicy private constructor(
             explicitRevealTarget = explicitRevealTarget?.takeIf { wasAwaitingPreparedPassage }?.let { target }
         }
 
+        updatePendingFollowRequest(target)
+        showResumeAction = !isFollowEnabled
+    }
+
+    /** Reconciles the pending reveal request for [target] while keeping paused rechecks non-top-anchored. */
+    private fun updatePendingFollowRequest(target: ConversationTtsFollowTarget) {
         val explicitPending = target.takeIf { explicitRevealTarget == target && evaluatedTarget != target }
         val automaticPending =
             target.takeIf {
@@ -162,17 +171,17 @@ internal class ConversationTtsFollowPolicy private constructor(
                     isSpeaking &&
                     evaluatedTarget != target
             }
-        val requestedTarget = explicitPending ?: automaticPending
+        val pausedRecheckPending = target.takeIf { pausedRecheckTarget == target && evaluatedTarget != target }
+        val requestedTarget = explicitPending ?: automaticPending ?: pausedRecheckPending
         if (requestedTarget != null) {
             if (pendingTarget != requestedTarget) requestRevision++
             pendingTarget = requestedTarget
             pendingDirection = activeDirection
             pendingAnchorAtTop = explicitPending != null
-        } else if (explicitRevealTarget != target) {
+        } else if (explicitRevealTarget != target && pausedRecheckTarget != target) {
             pendingTarget = null
             pendingAnchorAtTop = false
         }
-        showResumeAction = !isFollowEnabled
     }
 
     fun requestExplicitReveal(): Boolean {
@@ -182,6 +191,7 @@ internal class ConversationTtsFollowPolicy private constructor(
         evaluatedTarget = null
         retriedTarget = null
         explicitRevealTarget = target
+        pausedRecheckTarget = null
         prepositionedTarget = null
         correctedTarget = null
         pendingTarget = target
@@ -202,6 +212,7 @@ internal class ConversationTtsFollowPolicy private constructor(
         if (pendingTarget == target) pendingTarget = null
         retriedTarget = null
         explicitRevealTarget = null
+        pausedRecheckTarget = null
     }
 
     fun claimPendingRequest(): ConversationTtsFollowRequest? {
@@ -223,11 +234,12 @@ internal class ConversationTtsFollowPolicy private constructor(
     fun recheckViewport(allowPaused: Boolean = false): Boolean {
         val target = activeTarget
         val eligible = target != null && isFollowEnabled && !awaitingPreparedPassage
-        val allowedState = isSpeaking || allowPaused || explicitRevealTarget == target
+        val hasPausedReveal = explicitRevealTarget == target || pausedRecheckTarget == target
+        val allowedState = isSpeaking || allowPaused || hasPausedReveal
         if (!eligible || !allowedState) return false
         val resolvedTarget = requireNotNull(target)
         val wasExplicit = explicitRevealTarget == resolvedTarget
-        if (allowPaused && !isSpeaking) explicitRevealTarget = resolvedTarget
+        if (allowPaused && !isSpeaking && !wasExplicit) pausedRecheckTarget = resolvedTarget
         evaluatedTarget = null
         retriedTarget = null
         correctedTarget = null
@@ -250,6 +262,7 @@ internal class ConversationTtsFollowPolicy private constructor(
         if (!isCurrentTarget(target)) return false
         return if (retriedTarget == target) {
             if (explicitRevealTarget == target) explicitRevealTarget = null
+            if (pausedRecheckTarget == target) pausedRecheckTarget = null
             pendingAnchorAtTop = false
             false
         } else {
@@ -268,12 +281,13 @@ internal class ConversationTtsFollowPolicy private constructor(
 
     fun isCurrentTarget(target: ConversationTtsFollowTarget): Boolean {
         val followsCurrentTarget = activeTarget == target && !awaitingPreparedPassage
-        val canReveal = isSpeaking || explicitRevealTarget == target
+        val canReveal = isSpeaking || explicitRevealTarget == target || pausedRecheckTarget == target
         return isFollowEnabled && canReveal && followsCurrentTarget
     }
 
     fun onFollowSucceeded(target: ConversationTtsFollowTarget) {
         if (explicitRevealTarget == target) explicitRevealTarget = null
+        if (pausedRecheckTarget == target) pausedRecheckTarget = null
     }
 
     /** Restores a claimed request cancelled mid-flight so paused or transient reveals are not dropped. */
@@ -294,6 +308,7 @@ internal class ConversationTtsFollowPolicy private constructor(
         pendingTarget = null
         pendingAnchorAtTop = false
         explicitRevealTarget = null
+        pausedRecheckTarget = null
     }
 
     fun resumeFollow() {
@@ -311,6 +326,7 @@ internal class ConversationTtsFollowPolicy private constructor(
         pendingAnchorAtTop = false
         retriedTarget = null
         explicitRevealTarget = null
+        pausedRecheckTarget = null
         prepositionedTarget = null
         correctedTarget = null
         isSpeaking = false

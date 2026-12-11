@@ -400,6 +400,36 @@ class ConversationTtsFollowPolicyTest {
         assertTrue(requireNotNull(policy.claimPendingRequest()).anchorAtTop)
     }
 
+    /**
+     * Verifies a paused viewport recheck stays non-top-anchored across subsequent observe() calls
+     * and interrupted-request restoration instead of flipping into an explicit top-anchored reveal.
+     */
+    @Test
+    fun pausedRecheckViewportKeepsAnchorAtTopFalseAcrossObserveAndInterruptedRestore() {
+        val policy = ConversationTtsFollowPolicy()
+        val live = speaking(sessionId = 1, sentenceIndex = 1)
+        val pausedState = paused(live)
+        policy.observe(live, ownsSession = true)
+        policy.claimPendingRequest()
+        policy.observe(pausedState, ownsSession = true)
+
+        assertTrue(policy.recheckViewport(allowPaused = true))
+        // Follow effect re-observes paused state right before claiming the pending request.
+        policy.observe(pausedState, ownsSession = true)
+        val claimed = requireNotNull(policy.claimPendingRequest())
+        assertEquals(pausedState.followTarget(), claimed.target)
+        assertFalse("observe() must not flip paused recheck to anchorAtTop", claimed.anchorAtTop)
+
+        // Mid-flight cancellation restores the paused recheck while keeping anchorAtTop = false.
+        policy.restoreInterruptedRequest(claimed.target)
+        val restored = requireNotNull(policy.claimPendingRequest())
+        assertEquals(claimed.target, restored.target)
+        assertFalse("restoreInterruptedRequest() must keep paused recheck unanchored", restored.anchorAtTop)
+
+        policy.onFollowSucceeded(restored.target)
+        assertFalse(policy.isCurrentTarget(restored.target))
+    }
+
     /** Verifies direct user drag takes precedence over paused viewport rechecks and interrupted-request restore. */
     @Test
     fun userDragTakesPrecedenceOverRecheckViewportAndInterruptedRestore() {

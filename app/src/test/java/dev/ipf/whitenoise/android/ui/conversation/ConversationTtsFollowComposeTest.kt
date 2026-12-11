@@ -554,30 +554,74 @@ class ConversationTtsFollowComposeTest {
         }
     }
 
-    /**
-     * Viewport changes keep already-visible sentences still, re-reveal clipped speaking or paused sentences,
-     * and stay suspended after direct user drag.
-     */
+    /** Viewport changes keep already-visible sentences still and re-reveal clipped speaking sentences. */
     @Test
-    fun viewportChangeGatesRevealClippedSpeakingAndPausedButNotVisibleOrDragged() {
-        val handle = ConversationTtsFollowHandle(ConversationTtsFollowPolicy())
+    fun viewportChangeRevealsClippedSpeakingAndKeepsVisibleStill() {
         val speaking = speakingState("message-5")
-        val paused =
-            TtsState.Paused(
-                sessionId = speaking.sessionId,
-                chunkIndex = speaking.chunkIndex,
-                chunkCount = speaking.chunkCount,
-                messageIndex = speaking.messageIndex,
-                messageCount = speaking.messageCount,
-                sentenceIndexWithinMessage = speaking.sentenceIndexWithinMessage,
-                sentenceCountWithinMessage = speaking.sentenceCountWithinMessage,
-                messagePreview = speaking.messagePreview,
-                passage = speaking.passage,
-            )
         val target = requireNotNull(speaking.conversationFollowTargetOrNull())
+        val harness = mountViewportRecheckHarness(speaking, target)
+        val baseline = harness.handle.retryGeneration
+
+        // Shrinking the viewport while the sentence stays fully visible does not recheck.
+        composeRule.runOnIdle { harness.setViewportBottom(400f) }
+        composeRule.waitForIdle()
+        assertTrue(harness.handle.retryGeneration == baseline)
+        assertTrue(harness.handle.policy.claimPendingRequest() == null)
+
+        // Clipping while speaking triggers a non-top-anchored viewport recheck.
+        composeRule.runOnIdle { harness.setViewportBottom(220f) }
+        composeRule.waitForIdle()
+        assertTrue(harness.handle.retryGeneration == baseline + 1L)
+        val recheck = requireNotNull(harness.handle.policy.claimPendingRequest())
+        assertTrue(!recheck.anchorAtTop)
+    }
+
+    /** Viewport changes re-reveal clipped paused sentences unless direct user drag suspended follow. */
+    @Test
+    fun viewportChangeRevealsClippedPausedUnlessUserDragged() {
+        val speaking = speakingState("message-5")
+        val paused = pausedState(speaking)
+        val target = requireNotNull(speaking.conversationFollowTargetOrNull())
+        val harness = mountViewportRecheckHarness(speaking, target)
+        val baseline = harness.handle.retryGeneration
+
+        // Clipping while paused re-reveals cleanly without top-anchoring.
+        composeRule.runOnIdle {
+            harness.handle.policy.observe(paused, ownsSession = true)
+            harness.setState(paused)
+            harness.setViewportBottom(210f)
+        }
+        composeRule.waitForIdle()
+        assertTrue(harness.handle.retryGeneration == baseline + 1L)
+        val pausedRecheck = requireNotNull(harness.handle.policy.claimPendingRequest())
+        assertTrue(!pausedRecheck.anchorAtTop)
+        harness.handle.policy.onFollowSucceeded(target)
+
+        // Direct user drag keeps follow suspended even when the viewport clips further.
+        composeRule.runOnIdle {
+            harness.handle.suspendForDirectDrag(paused, ownsSession = true)
+            harness.setViewportBottom(180f)
+        }
+        composeRule.waitForIdle()
+        assertTrue(harness.handle.retryGeneration == baseline + 1L)
+        assertTrue(harness.handle.policy.claimPendingRequest() == null)
+    }
+
+    private class ViewportRecheckTestHarness(
+        val handle: ConversationTtsFollowHandle,
+        val setState: (TtsState) -> Unit,
+        val setViewportBottom: (Float) -> Unit,
+    )
+
+    /** Mounts a minimal viewport-recheck observer with one reported sentence at y=200..260. */
+    private fun mountViewportRecheckHarness(
+        initialState: TtsState.Speaking,
+        target: ConversationTtsFollowTarget,
+    ): ViewportRecheckTestHarness {
+        val handle = ConversationTtsFollowHandle(ConversationTtsFollowPolicy())
         val rowInstance = Any()
         val coverage = setOf(TtsSentenceProjectionSegment("plain", 0, 16))
-        var currentState: TtsState by mutableStateOf(speaking)
+        var currentState: TtsState by mutableStateOf(initialState)
         var viewportBottom by mutableStateOf(600f)
 
         composeRule.setContent {
@@ -586,16 +630,13 @@ class ConversationTtsFollowComposeTest {
                     val viewport = Rect(0f, 100f, 300f, viewportBottom)
                     handle.sentenceLayouts.updateViewportBounds(viewport)
                     val revealed =
-                        ttsSentenceWasRevealed(
-                            handle.sentenceLayouts.completeSentenceBounds(target),
-                            viewport,
-                        )
+                        ttsSentenceWasRevealed(handle.sentenceLayouts.completeSentenceBounds(target), viewport)
                     if (!revealed) handle.recheckViewport(currentState, ownsSession = true)
                 }
             }
         }
         composeRule.runOnIdle {
-            handle.policy.observe(speaking, ownsSession = true)
+            handle.policy.observe(initialState, ownsSession = true)
             handle.policy.claimPendingRequest()
             handle.sentenceLayouts.mountRow(target.messageIdHex, rowInstance)
             handle.sentenceLayouts.report(
@@ -610,43 +651,22 @@ class ConversationTtsFollowComposeTest {
             )
         }
         composeRule.waitForIdle()
-        val baselineGeneration = handle.retryGeneration
-
-        // Shrinking the viewport while the sentence stays fully visible does not recheck.
-        composeRule.runOnIdle { viewportBottom = 400f }
-        composeRule.waitForIdle()
-        assertTrue(handle.retryGeneration == baselineGeneration)
-        assertTrue(handle.policy.claimPendingRequest() == null)
-
-        // Clipping while speaking triggers a non-top-anchored viewport recheck.
-        composeRule.runOnIdle { viewportBottom = 220f }
-        composeRule.waitForIdle()
-        assertTrue(handle.retryGeneration == baselineGeneration + 1L)
-        val speakingRecheck = requireNotNull(handle.policy.claimPendingRequest())
-        assertTrue(!speakingRecheck.anchorAtTop)
-        handle.policy.onFollowSucceeded(target)
-
-        // Clipping while paused also re-reveals cleanly (transcript parity with attachment reader).
-        composeRule.runOnIdle {
-            handle.policy.observe(paused, ownsSession = true)
-            currentState = paused
-            viewportBottom = 210f
-        }
-        composeRule.waitForIdle()
-        assertTrue(handle.retryGeneration == baselineGeneration + 2L)
-        val pausedRecheck = requireNotNull(handle.policy.claimPendingRequest())
-        assertTrue(!pausedRecheck.anchorAtTop)
-        handle.policy.onFollowSucceeded(target)
-
-        // Direct user drag keeps follow suspended even when the viewport clips further.
-        composeRule.runOnIdle {
-            handle.suspendForDirectDrag(paused, ownsSession = true)
-            viewportBottom = 180f
-        }
-        composeRule.waitForIdle()
-        assertTrue(handle.retryGeneration == baselineGeneration + 2L)
-        assertTrue(handle.policy.claimPendingRequest() == null)
+        return ViewportRecheckTestHarness(handle, { currentState = it }, { viewportBottom = it })
     }
+
+    /** Creates a paused state mirroring [speaking] for viewport-recheck Compose tests. */
+    private fun pausedState(speaking: TtsState.Speaking): TtsState.Paused =
+        TtsState.Paused(
+            sessionId = speaking.sessionId,
+            chunkIndex = speaking.chunkIndex,
+            chunkCount = speaking.chunkCount,
+            messageIndex = speaking.messageIndex,
+            messageCount = speaking.messageCount,
+            sentenceIndexWithinMessage = speaking.sentenceIndexWithinMessage,
+            sentenceCountWithinMessage = speaking.sentenceCountWithinMessage,
+            messagePreview = speaking.messagePreview,
+            passage = speaking.passage,
+        )
 
     /** Follows one target and asserts its sentence begins at the speech viewport top and fits inside it. */
     private fun assertMeasuredShapeFollowsSentence(

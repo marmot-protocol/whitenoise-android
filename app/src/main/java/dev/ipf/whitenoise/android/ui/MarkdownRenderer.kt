@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
@@ -996,7 +997,11 @@ private fun MarkdownDetailsScaffold(
                 )
             }
         }
-        AnimatedVisibility(visible = expanded, enter = expandVertically(), exit = shrinkVertically()) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = if (activeInDetails) EnterTransition.None else expandVertically(),
+            exit = shrinkVertically(),
+        ) {
             content()
         }
     }
