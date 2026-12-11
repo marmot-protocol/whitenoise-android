@@ -1380,7 +1380,7 @@ class WhiteNoiseAppState private constructor(
             persistenceDispatcher = appLockPersistenceDispatcher,
             appInForeground = { appInForeground },
             stopSpeaking = ::stopSpeaking,
-            stopVoicePlayback = VoicePlaybackController::stop,
+            stopVoicePlayback = ::stopPrivateVoicePlayback,
             onScreenShown = receivedVoiceTranscripts::clear,
             presentNotice = { present(it) },
             resumeForegroundWork = { if (appInForeground) initializedConversationDictation()?.onAppForegrounded() },

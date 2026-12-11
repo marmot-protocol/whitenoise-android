@@ -245,9 +245,16 @@ class NotificationTtsVoiceBoundaryCoverageTest {
             "VoicePlaybackController.stop()" in onTaskRemoved &&
                 "VoicePlaybackController.clearDurationCache()" in onTaskRemoved,
         )
+        val ttsDestination = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateTtsDestination.kt")
+        val stopPrivateVoice = ttsDestination.functionBody("stopPrivateVoicePlayback")
         assertTrue(
-            "AppLockController must stop voice playback in showScreen and at the lock boundary",
-            "stopVoicePlayback = VoicePlaybackController::stop" in appState &&
+            "stopPrivateVoicePlayback must stop voice playback and clear durationCache",
+            "VoicePlaybackController.stop()" in stopPrivateVoice &&
+                "VoicePlaybackController.clearDurationCache()" in stopPrivateVoice,
+        )
+        assertTrue(
+            "AppLockController must invoke stopPrivateVoicePlayback in showScreen and at the lock boundary",
+            "stopVoicePlayback = ::stopPrivateVoicePlayback" in appState &&
                 "stopPrivateAudio()" in appLock.functionBody("showScreen") &&
                 "stopVoicePlayback()" in appLock.functionBody("stopPrivateAudio"),
         )
@@ -257,10 +264,10 @@ class NotificationTtsVoiceBoundaryCoverageTest {
             "PlaybackTransportBar must scope voice controls to activeAccountRef and fail closed on null source",
             "source.accountRef == activeAccountRef" in transportBody && "} ?: false" in transportBody,
         )
+        val nativeReviewPlay = review.substringAfter("internal object NativeVoiceReviewPlayback").functionBody("play")
         assertTrue(
             "Voice review drafts must bind VoicePlaybackSource to clip.accountRef",
-            "clip.accountRef" in review.functionBody("play") &&
-                "VoicePlaybackSource(" in review.functionBody("play"),
+            "clip.accountRef" in nativeReviewPlay && "VoicePlaybackSource(" in nativeReviewPlay,
         )
     }
 }

@@ -97,3 +97,9 @@ internal fun WhiteNoiseAppState.observePlaybackTransportVisible(): Boolean {
 /** Seeds the filtered observer once; later visibility changes are delivered by its collected flow. */
 private fun WhiteNoiseAppState.currentPlaybackTransportVisible(): Boolean =
     VoicePlaybackController.state.value.key != null || ttsController.state.value !is TtsState.Idle
+
+/** Stops voice playback and clears cached voice clip durations whenever App Lock engages. */
+internal fun stopPrivateVoicePlayback() {
+    VoicePlaybackController.stop()
+    VoicePlaybackController.clearDurationCache()
+}

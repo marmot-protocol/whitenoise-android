@@ -100,6 +100,24 @@ class VoicePlaybackAndTtsLockBoundaryTest {
     }
 
     @Test
+    fun appLockStopsVoicePlaybackAndClearsDurationCacheOnRealAppState() {
+        Shadow
+            .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
+            .setCanAuthenticate(true)
+        val appState = newAppState()
+        val cachedFile = File(tempFolder.root, "app-lock-voice.m4a")
+        seedVoicePlayback("account-a", cachedFile)
+        assertEquals(4_200, VoicePlaybackController.cachedDurationForTest(cachedFile))
+
+        appState.appLock.updateRequired(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(appState.appLock.enforceBackgroundAudioLockBoundary())
+
+        assertNull(VoicePlaybackController.state.value.key)
+        assertNull(VoicePlaybackController.cachedDurationForTest(cachedFile))
+    }
+
+    @Test
     fun stopRemovedAccountAudioStopsOwnedOrUnownedVoiceAndClearsDurationCache() {
         val appState = newAppState()
         val fileA = File(tempFolder.root, "account-a.m4a")
