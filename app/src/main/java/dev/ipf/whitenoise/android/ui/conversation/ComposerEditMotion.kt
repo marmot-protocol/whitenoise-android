@@ -8,10 +8,12 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -23,6 +25,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -69,10 +72,10 @@ private const val EDIT_COMPOSER_REVEAL_START = 0.62f
 private const val EDIT_COMPOSER_REVEAL_SPAN = 0.34f
 private const val EDIT_SHELL_FADE_START = 0.76f
 private const val EDIT_SHELL_FADE_INTERVAL = 0.24f
-private const val EDIT_SOURCE_TEXT_FADE_START = 0.22f
-private const val EDIT_SOURCE_TEXT_FADE_INTERVAL = 0.26f
-private const val EDIT_TARGET_TEXT_FADE_START = 0.46f
-private const val EDIT_TARGET_TEXT_FADE_INTERVAL = 0.28f
+private const val EDIT_SOURCE_TEXT_FADE_START = 0.20f
+private const val EDIT_SOURCE_TEXT_FADE_INTERVAL = 0.34f
+private const val EDIT_TARGET_TEXT_FADE_START = 0.38f
+private const val EDIT_TARGET_TEXT_FADE_INTERVAL = 0.34f
 private const val MAX_SCALED_EDIT_MOTION_MILLIS = 10_000L
 private const val EDIT_MOTION_DEADLINE_BUFFER_MILLIS = 120L
 
@@ -140,7 +143,7 @@ internal class ComposerEditMotion {
 
     private var motionEnabled by mutableStateOf(false)
     private var progressState by mutableStateOf<State<Float>?>(null)
-    private var imeSeenRising = false
+    private var imeWaitSettled = false
 
     /** Tests without a software IME can disable the pre-launch IME rise wait for deterministic stepping. */
     internal var waitForImeRise: Boolean = true
@@ -182,6 +185,11 @@ internal class ComposerEditMotion {
         flight?.scrimColor = color
     }
 
+    /** Reveals the native editor immediately if the user edits the draft before the flight finishes. */
+    fun onUserDraftChanged() {
+        if (flight != null) clear()
+    }
+
     fun clear() {
         lastRenderedGeometry = null
         progressState = null
@@ -194,45 +202,36 @@ internal class ComposerEditMotion {
     }
 
     @Composable
-    fun DrawFlight(sendMotion: ComposerSendMotion) {
+    fun DrawFlight(
+        sendMotion: ComposerSendMotion,
+        presentedImeBottom: (() -> Int)? = null,
+    ) {
         val active = flight
         if (active == null || !enabled) return
         val progress = remember(active) { Animatable(0f) }
         leaseFlightBackdrop(active, progress)
+        launchFlightAnimation(active, progress, presentedImeBottom)
         val fallbackDestTextColor = MaterialTheme.colorScheme.onSurface
         val geometryObserver = LocalComposerEditGeometryObserver.current
         val density = LocalDensity.current
         val imeInsets = WindowInsets.ime
         val imeTargetInsets = WindowInsets.imeAnimationTarget
         val navInsets = WindowInsets.navigationBars
-        val hardwareKeyboard = LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
         var canvasCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
         val targetCache = remember(active) { EditDestinationCache() }
-        LaunchedEffect(active) {
-            try {
-                val waitMillis = if (imeSeenRising) EDIT_IME_WARM_WAIT_MILLIS else EDIT_IME_COLD_WAIT_MILLIS
-                val sawImeRise =
-                    runEditFlight(
-                        progress = progress,
-                        waitForIme = waitForImeRise && !hardwareKeyboard,
-                        waitMillis = waitMillis,
-                        imeRising = { imeInsets.getBottom(density) > navInsets.getBottom(density) },
-                    )
-                if (sawImeRise) imeSeenRising = true
-            } finally {
-                if (flight === active) clear()
-            }
-        }
         Canvas(
             Modifier
                 .fillMaxSize()
                 .testTag(COMPOSER_EDIT_OVERLAY_TAG)
                 .onGloballyPositioned { canvasCoordinates = it },
         ) {
-            val navBottom = navInsets.getBottom(density)
-            val currentBottom = maxOf(imeInsets.getBottom(density), navBottom)
-            val targetBottom = maxOf(imeTargetInsets.getBottom(density), navBottom)
-            val remainingImeLiftPx = (targetBottom - currentBottom).coerceAtLeast(0).toFloat()
+            val remainingImeLiftPx =
+                unappliedEditImeLiftPx(
+                    imeBottom = imeInsets.getBottom(density),
+                    imeTargetBottom = imeTargetInsets.getBottom(density),
+                    navBottom = navInsets.getBottom(density),
+                    presentedImeBottom = presentedImeBottom?.invoke() ?: 0,
+                )
             drawEditFlightFrame(
                 active = active,
                 sendMotion = sendMotion,
@@ -243,6 +242,39 @@ internal class ComposerEditMotion {
                 targetCache = targetCache,
                 geometryObserver = geometryObserver,
             )
+        }
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun launchFlightAnimation(
+        active: ComposerEditFlight,
+        progress: Animatable<Float, AnimationVector1D>,
+        presentedImeBottom: (() -> Int)?,
+    ) {
+        val density = LocalDensity.current
+        val imeInsets = WindowInsets.ime
+        val navInsets = WindowInsets.navigationBars
+        val imeVisibleState = rememberUpdatedState(WindowInsets.isImeVisible)
+        val hardwareKeyboard = LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        LaunchedEffect(active) {
+            try {
+                val waitMillis = if (imeWaitSettled) EDIT_IME_WARM_WAIT_MILLIS else EDIT_IME_COLD_WAIT_MILLIS
+                runEditFlight(
+                    progress = progress,
+                    waitForIme = waitForImeRise && !hardwareKeyboard,
+                    waitMillis = waitMillis,
+                    imeRising = {
+                        val nav = navInsets.getBottom(density)
+                        imeInsets.getBottom(density) > nav ||
+                            (presentedImeBottom?.invoke() ?: 0) > nav ||
+                            imeVisibleState.value
+                    },
+                )
+                imeWaitSettled = true
+            } finally {
+                if (flight === active) clear()
+            }
         }
     }
 
@@ -291,30 +323,24 @@ internal class ComposerEditMotion {
         val geometry = ComposerEditFlightGeometry(progress, bounds, destEditor, fill, shellAlpha, drawnScrimAlpha)
         lastRenderedGeometry = geometry
 
-        val outline =
-            RoundRect(
-                rect = bounds,
-                topLeft = CornerRadius(topRadius, topRadius),
-                topRight = CornerRadius(topRadius, topRadius),
-                bottomRight = CornerRadius(bottomRadius, bottomRadius),
-                bottomLeft = CornerRadius(bottomRadius, bottomRadius),
-            )
-        val path = Path().apply { addRoundRect(outline) }
+        val (outline, path) = targetCache.buildShell(bounds, topRadius, bottomRadius)
         val destinationLayout = sendMotion.sourceLayout?.takeIf { it.layoutInput.text.text == source.text }
+        val keepSingleLayout = targetCache.matchesWrapping(source.layout, destinationLayout)
         translate(-canvasOrigin.x, -canvasOrigin.y) {
             if (shellAlpha > 0f) {
                 drawPath(path, fill, alpha = shellAlpha)
-                drawEditBorder(
-                    outline = outline,
-                    source = source,
-                    progress = progress,
-                    destinationBorder = sendMotion.sourceBorder,
-                    destinationStrokeWidth = sendMotion.sourceStrokeWidth,
-                    alpha = shellAlpha,
-                )
+                drawEditBorder(outline, targetCache.borderPath, source, sendMotion, progress, shellAlpha)
             }
             clipPath(path) {
-                drawEditText(source, destinationLayout, destEditor, progress, fill, fallbackDestTextColor)
+                drawEditText(
+                    source,
+                    destinationLayout,
+                    keepSingleLayout,
+                    destEditor,
+                    progress,
+                    fill,
+                    fallbackDestTextColor,
+                )
             }
             geometryObserver?.invoke(geometry)
         }
@@ -324,6 +350,23 @@ internal class ComposerEditMotion {
 private class EditDestinationCache {
     var surface: Rect? = null
     var editor: Rect? = null
+    val shellPath = Path()
+    val borderPath = Path()
+    private var cachedDestLayout: TextLayoutResult? = null
+    private var cachedSameWrap = true
+
+    fun buildShell(
+        bounds: Rect,
+        topRadius: Float,
+        bottomRadius: Float,
+    ): Pair<RoundRect, Path> {
+        val top = CornerRadius(topRadius)
+        val bottom = CornerRadius(bottomRadius)
+        val outline = RoundRect(bounds, top, top, bottom, bottom)
+        shellPath.rewind()
+        shellPath.addRoundRect(outline)
+        return outline to shellPath
+    }
 
     fun resolve(
         sendMotion: ComposerSendMotion,
@@ -342,6 +385,31 @@ private class EditDestinationCache {
         editor = destEditor
         return destSurface to destEditor
     }
+
+    fun matchesWrapping(
+        source: TextLayoutResult,
+        destination: TextLayoutResult?,
+    ): Boolean {
+        if (destination === cachedDestLayout) return cachedSameWrap
+        cachedDestLayout = destination
+        cachedSameWrap = sameLineWrapping(source, destination)
+        return cachedSameWrap
+    }
+}
+
+/**
+ * Computes only the keyboard lift not yet applied to the scaffold, preventing double projection
+ * when the conversation already holds the previous keyboard inset behind the long-press menu.
+ */
+internal fun unappliedEditImeLiftPx(
+    imeBottom: Int,
+    imeTargetBottom: Int,
+    navBottom: Int,
+    presentedImeBottom: Int,
+): Float {
+    val appliedBottom = maxOf(imeBottom, navBottom, presentedImeBottom)
+    val targetBottom = maxOf(imeTargetBottom, navBottom)
+    return (targetBottom - appliedBottom).coerceAtLeast(0).toFloat()
 }
 
 /**
@@ -349,11 +417,14 @@ private class EditDestinationCache {
  * (above the conversation backdrop blur) without growing `ConversationScreen.kt`.
  */
 @Composable
+@Suppress("LongParameterList")
 internal fun ComposerMotionHost(
     motion: ComposerSendMotion,
     editingMessageId: String?,
     motionEnabled: Boolean = rememberConversationMotionEnabled(),
     settingsMotion: ConversationSettingsMotion? = null,
+    chrome: ConversationBarChrome? = null,
+    presentedImeBottom: (() -> Int)? = chrome?.presentedImeBottom,
     content: @Composable () -> Unit,
 ) {
     val editMotion = remember { ComposerEditMotion() }
@@ -372,7 +443,7 @@ internal fun ComposerMotionHost(
             LocalComposerEditMotion provides editMotion,
         ) {
             content()
-            editMotion.DrawFlight(motion)
+            editMotion.DrawFlight(motion, presentedImeBottom)
         }
     }
 }
@@ -426,37 +497,31 @@ private fun mixFloat(
 @Suppress("LongParameterList")
 private fun DrawScope.drawEditBorder(
     outline: RoundRect,
+    borderPath: Path,
     source: ComposerEditSource,
+    sendMotion: ComposerSendMotion,
     progress: Float,
-    destinationBorder: Color,
-    destinationStrokeWidth: Float,
     alpha: Float,
 ) {
-    val strokeWidth = mixFloat(source.strokeWidthPx, destinationStrokeWidth, progress)
+    val strokeWidth = mixFloat(source.strokeWidthPx, sendMotion.sourceStrokeWidth, progress)
     if (strokeWidth <= 0f) return
     val inset = strokeWidth / 2f
 
-    fun insetCorner(corner: CornerRadius) =
-        CornerRadius(
-            (corner.x - inset).coerceAtLeast(0f),
-            (corner.y - inset).coerceAtLeast(0f),
-        )
+    fun insetCorner(c: CornerRadius) = CornerRadius((c.x - inset).coerceAtLeast(0f), (c.y - inset).coerceAtLeast(0f))
 
-    val borderPath =
-        Path().apply {
-            addRoundRect(
-                RoundRect(
-                    rect = Rect(outline.left, outline.top, outline.right, outline.bottom).deflate(inset),
-                    topLeft = insetCorner(outline.topLeftCornerRadius),
-                    topRight = insetCorner(outline.topRightCornerRadius),
-                    bottomRight = insetCorner(outline.bottomRightCornerRadius),
-                    bottomLeft = insetCorner(outline.bottomLeftCornerRadius),
-                ),
-            )
-        }
+    borderPath.rewind()
+    borderPath.addRoundRect(
+        RoundRect(
+            rect = Rect(outline.left, outline.top, outline.right, outline.bottom).deflate(inset),
+            topLeft = insetCorner(outline.topLeftCornerRadius),
+            topRight = insetCorner(outline.topRightCornerRadius),
+            bottomRight = insetCorner(outline.bottomRightCornerRadius),
+            bottomLeft = insetCorner(outline.bottomLeftCornerRadius),
+        ),
+    )
     drawPath(
         path = borderPath,
-        color = lerpColor(source.borderColor, destinationBorder, progress),
+        color = lerpColor(source.borderColor, sendMotion.sourceBorder, progress),
         alpha = alpha,
         style = Stroke(strokeWidth),
     )
@@ -466,6 +531,7 @@ private fun DrawScope.drawEditBorder(
 private fun DrawScope.drawEditText(
     source: ComposerEditSource,
     destinationLayout: TextLayoutResult?,
+    keepSingleLayout: Boolean,
     destEditor: Rect,
     progress: Float,
     fill: Color,
@@ -488,18 +554,23 @@ private fun DrawScope.drawEditText(
             .takeOrElse { fallbackDestTextColor }
     val foreground = composerMotionForeground(sourceColor, targetColor, fill)
     val sourceOrigin = Offset(anchorX - if (rightAnchored) source.layout.size.width else 0, textY)
-    if (sameLineWrapping(source.layout, destinationLayout)) {
+    if (keepSingleLayout) {
         drawText(source.layout, color = foreground, topLeft = sourceOrigin)
         return
     }
     val targetOrigin = Offset(anchorX - if (rightAnchored) targetLayout.size.width else 0, textY)
-    // Balanced cross-dissolve avoids a dark brightness dip while the bubble widens into the composer.
+    val (sourceAlpha, targetAlpha) = editTextCrossfadeAlphas(progress)
+    if (sourceAlpha > 0f) drawText(source.layout, color = foreground, topLeft = sourceOrigin, alpha = sourceAlpha)
+    if (targetAlpha > 0f) drawText(targetLayout, color = foreground, topLeft = targetOrigin, alpha = targetAlpha)
+}
+
+/** Overlapping cross-dissolve prevents a dark brightness flash when bubble and composer wrap differently. */
+internal fun editTextCrossfadeAlphas(progress: Float): Pair<Float, Float> {
     val sourceAlpha =
         1f - ((progress - EDIT_SOURCE_TEXT_FADE_START) / EDIT_SOURCE_TEXT_FADE_INTERVAL).coerceIn(0f, 1f)
     val targetAlpha =
         ((progress - EDIT_TARGET_TEXT_FADE_START) / EDIT_TARGET_TEXT_FADE_INTERVAL).coerceIn(0f, 1f)
-    if (sourceAlpha > 0f) drawText(source.layout, color = foreground, topLeft = sourceOrigin, alpha = sourceAlpha)
-    if (targetAlpha > 0f) drawText(targetLayout, color = foreground, topLeft = targetOrigin, alpha = targetAlpha)
+    return sourceAlpha to targetAlpha
 }
 
 internal fun sameLineWrapping(

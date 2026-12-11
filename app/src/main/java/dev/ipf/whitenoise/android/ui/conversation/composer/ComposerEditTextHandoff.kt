@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.layout.Measurable
@@ -12,8 +15,31 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Constraints
 import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
+
+/**
+ * Wraps the composer's `BasicTextField` change callback so the first genuine user edit immediately
+ * cancels an in-flight bubble copy and reveals live editor text (including on floating keyboards).
+ */
+@Composable
+internal fun editTextChange(
+    imeSelection: ComposerImeSelection,
+    highlightMentionChips: Boolean,
+    onValueChange: (TextFieldValue) -> Unit,
+): (TextFieldValue) -> Unit {
+    val editMotion = LocalComposerEditMotion.current
+    val latestOnValueChange = rememberUpdatedState(onValueChange)
+    return remember(editMotion, imeSelection, highlightMentionChips) {
+        { incoming ->
+            val previous = imeSelection.readAcceptedValue().text
+            val projected = imeSelection.project(incoming, highlightMentionChips)
+            if (projected.text != previous) editMotion?.onUserDraftChanged()
+            latestOnValueChange.value(projected)
+        }
+    }
+}
 
 /**
  * Tags the composer pill surface and fades it in purely via its graphics layer while the edited

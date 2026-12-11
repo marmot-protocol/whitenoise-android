@@ -172,6 +172,91 @@ class ComposerEditMotionTest {
         assertNull("Shared backdrop owner must clear once flight ends", backdrop.owner)
     }
 
+    /** Held keyboard height behind the menu must never be subtracted twice from composer bounds. */
+    @Test
+    fun heldKeyboardInsetIsNotDoubleCountedInEditProjection() {
+        assertEquals(
+            "When scaffold already holds full target keyboard height, unapplied lift is zero",
+            0f,
+            unappliedEditImeLiftPx(imeBottom = 200, imeTargetBottom = 800, navBottom = 60, presentedImeBottom = 800),
+            0.001f,
+        )
+        assertEquals(
+            "When target keyboard is taller than held inset, only the unapplied delta is projected",
+            200f,
+            unappliedEditImeLiftPx(imeBottom = 200, imeTargetBottom = 800, navBottom = 60, presentedImeBottom = 600),
+            0.001f,
+        )
+        assertEquals(
+            "With no held inset, live-to-target keyboard lift projects the full remaining delta",
+            600f,
+            unappliedEditImeLiftPx(imeBottom = 200, imeTargetBottom = 800, navBottom = 60, presentedImeBottom = 0),
+            0.001f,
+        )
+    }
+
+    /** First genuine user draft change during IME wait must cancel the flight and reveal the real editor. */
+    @Test
+    fun userTypingDuringImeWaitImmediatelyRevealsRealEditor() {
+        val sendMotion = ComposerSendMotion()
+        val editingId = mutableStateOf<String?>(null)
+        var sharedBackdrop: FocusedMessageBackdrop? = null
+        val (editMotion, layout) =
+            mountEditMotionHost(sendMotion, editingId, mutableStateOf(true)) {
+                sharedBackdrop = LocalFocusedMessageBackdrop.current
+            }
+        val backdrop = checkNotNull(sharedBackdrop)
+        val source = sampleEditSource("dd".repeat(32), "Original text before typing", layout)
+
+        composeRule.runOnIdle {
+            editingId.value = source.messageIdHex
+            assertTrue(editMotion.start(source))
+            editMotion.attachHandoffScrim(Color.Black)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(120)
+        composeRule.waitForIdle()
+        assertTrue(editMotion.hidesEditorText)
+        assertEquals(0f, editMotion.composerSurfaceAlpha, 0.001f)
+
+        composeRule.runOnIdle {
+            editMotion.onUserDraftChanged()
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        assertFalse("User typing must immediately reveal live editor text", editMotion.hidesEditorText)
+        assertEquals(
+            "User typing must immediately restore composer pill opacity",
+            1f,
+            editMotion.composerSurfaceAlpha,
+            0.001f,
+        )
+        assertNull("User typing must immediately release backdrop blur ownership", backdrop.owner)
+    }
+
+    /** Multi-line reflow cross-dissolve must never drop combined text coverage near zero mid-flight. */
+    @Test
+    fun multilineReflowCrossfadePreservesMinimumTextCoverage() {
+        val (startSrc, startDst) = editTextCrossfadeAlphas(0f)
+        assertEquals(1f, startSrc, 0.001f)
+        assertEquals(0f, startDst, 0.001f)
+
+        val (endSrc, endDst) = editTextCrossfadeAlphas(1f)
+        assertEquals(0f, endSrc, 0.001f)
+        assertEquals(1f, endDst, 0.001f)
+
+        for (step in 0..100) {
+            val p = step / 100f
+            val (src, dst) = editTextCrossfadeAlphas(p)
+            assertTrue(
+                "Combined text coverage dipped too low at p=$p (src=$src, dst=$dst)",
+                src + dst >= 0.45f,
+            )
+        }
+    }
+
     private fun mountEditMotionHost(
         sendMotion: ComposerSendMotion,
         editingId: MutableState<String?>,

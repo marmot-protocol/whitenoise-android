@@ -165,7 +165,7 @@ internal fun rememberMessageEditHandoff(
                     fallbackHorizontalPx = fallbackHorizontalPx,
                     fallbackVerticalPx = fallbackVerticalPx,
                 )
-            if (editMotion == null || source == null) {
+            if (editMotion == null || source == null || messageActions.isEditingThisMessage()) {
                 false
             } else if (editMotion.start(source) && messageActions.beginEdit(closeMenu = false)) {
                 true
