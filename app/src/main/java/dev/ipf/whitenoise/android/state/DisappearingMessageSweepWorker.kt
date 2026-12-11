@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.util.Log
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.Operation
@@ -122,10 +121,9 @@ class DisappearingMessageSweepWorker : CoroutineWorker {
         ): Operation {
             val manager = WorkManager.getInstance(context.applicationContext)
             if (!hasEligibleAccount) return manager.cancelUniqueWork(UNIQUE_WORK_NAME)
-            val constraints = Constraints.Builder().setRequiresBatteryNotLow(true).build()
+            // Keep expiry sweeps free of battery constraints so required message expiry is never deferred indefinitely.
             val request =
                 PeriodicWorkRequestBuilder<DisappearingMessageSweepWorker>(SWEEP_INTERVAL_HOURS, TimeUnit.HOURS)
-                    .setConstraints(constraints)
                     .build()
             return manager.enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
