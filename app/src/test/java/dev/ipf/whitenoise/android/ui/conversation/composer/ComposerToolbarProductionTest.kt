@@ -80,6 +80,7 @@ import org.robolectric.shadows.ShadowLooper
 /** Exercises the actual app-state-backed Bar, not the legacy isolated Pill fixture path. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Suppress("LargeClass") // One app-state-backed renderer is shared by every production-bar case.
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ComposerToolbarProductionTest {
     @get:Rule val composeRule = createComposeRule()
@@ -602,34 +603,45 @@ class ComposerToolbarProductionTest {
         }
     }
 
-    /** An unpinned voice note starts a locked take from the real Plus menu; a pinned one has no such row. */
+    /** An unpinned voice note starts a locked take from the real Plus menu. */
     @Test
-    fun unpinnedVoiceNoteRowStartsALockedTakeAndPinnedVoiceHasNoRow() {
+    fun unpinnedVoiceNoteRowStartsALockedTake() {
         val voice = fakeVoiceController()
         try {
-            val row = hasText(context.getString(R.string.composer_voice_placement)) and hasAnyAncestor(isPopup())
             render(
                 ComposerToolbarSettings(listOf(ComposerShortcut.More), voiceEnabled = false),
                 voiceController = voice,
             )
             composeRule.onNodeWithTag("composer.shortcut.more").performTouchInput { click() }
-            composeRule.onNode(row).performClick()
+            composeRule.onNode(voiceMenuRow()).performClick()
             composeRule.waitForIdle()
             composeRule.runOnIdle {
                 assertTrue(voice.isRecording)
                 assertTrue(voice.locked)
             }
-            voice.cancel()
+        } finally {
+            voice.release()
+        }
+    }
+
+    /** A pinned voice note lives on the composer, so the Plus menu has no duplicate row. */
+    @Test
+    fun pinnedVoiceNoteHasNoPlusMenuRow() {
+        val voice = fakeVoiceController()
+        try {
             render(
                 ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.VoiceNote)),
                 voiceController = voice,
             )
             composeRule.onNodeWithTag("composer.shortcut.more").performTouchInput { click() }
-            composeRule.onNode(row).assertDoesNotExist()
+            composeRule.onNode(voiceMenuRow()).assertDoesNotExist()
         } finally {
             voice.release()
         }
     }
+
+    private fun voiceMenuRow() =
+        hasText(context.getString(R.string.composer_voice_placement)) and hasAnyAncestor(isPopup())
 
     private fun fakeVoiceController() =
         VoiceRecordingController(
