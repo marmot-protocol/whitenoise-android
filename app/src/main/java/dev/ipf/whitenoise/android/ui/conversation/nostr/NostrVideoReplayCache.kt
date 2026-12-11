@@ -68,11 +68,25 @@ internal object NostrVideoReplayCache {
         }
     }
 
+    /** Removes disposable replay-cache copies under [nostrVideoRoot] without touching active player files. */
+    fun clearAll(nostrVideoRoot: File) {
+        synchronized(lock) {
+            nostrVideoRoot
+                .listFiles()
+                ?.filter { it.isDirectory && isProcessNostrVideoDirectory(it) }
+                ?.forEach { processDir ->
+                    runCatching { File(processDir, CACHE_DIR_NAME).deleteRecursively() }
+                }
+        }
+    }
+
+    /** Resolves this process's sibling replay-cache folder from an active [playerDirectory]. */
     private fun replayCacheRoot(playerDirectory: File): File? =
         playerDirectory.parentFile
             ?.takeIf { isProcessNostrVideoDirectory(it) }
             ?.let { parent -> File(parent, CACHE_DIR_NAME) }
 
+    /** Hard-links [source] to [target] when supported, falling back to a regular file copy. */
     private fun linkOrCopy(
         source: File,
         target: File,
@@ -88,6 +102,7 @@ internal object NostrVideoReplayCache {
             }.getOrDefault(false)
         }
 
+    /** Evicts oldest cached video entries until count and total byte budgets are satisfied. */
     private fun trimLocked(cacheRoot: File) {
         val entries =
             cacheRoot
@@ -104,5 +119,6 @@ internal object NostrVideoReplayCache {
         }
     }
 
+    /** Returns the deterministic SHA-256 cache filename for a normalized video [url]. */
     private fun entryName(url: String): String = "${sha256(url.encodeToByteArray()).toHex()}$FILE_EXTENSION"
 }

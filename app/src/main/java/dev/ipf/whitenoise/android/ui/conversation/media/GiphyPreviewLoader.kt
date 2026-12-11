@@ -55,15 +55,18 @@ internal class GiphyPreviewLoader private constructor(
         /** Shared bounded byte cache reused across picker opens within the same process. */
         val sharedCache = RemoteGiphyByteCache(PREVIEW_CACHE_MAX_BYTES)
 
+        /** Creates a preview loader backed by an explicit [cache] (shared in production, isolated in tests). */
         fun withCache(
             cache: RemoteGiphyByteCache,
             fetch: suspend (RemoteGiphyMedia.ImageRequest) -> ByteArray? = ::fetchRemoteGiphyBytes,
         ): GiphyPreviewLoader = GiphyPreviewLoader(cache, fetch)
 
+        /** Empties [sharedCache], typically on account sign-out or session clear. */
         fun clearSharedCache() {
             sharedCache.trimToSize(0L)
         }
 
+        /** Shrinks [sharedCache] according to the current system memory [trim] signal. */
         fun trimSharedCache(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
             sharedCache.trimToSize(trim.targetBytes(PREVIEW_CACHE_MAX_BYTES))
         }
@@ -75,7 +78,12 @@ internal class GiphyPreviewLoader private constructor(
             cache.put(request.url, it)
         }
 
-    /** Captures the actual send rendition and releases the decoder before displaying the loop. */
+    /**
+     * Captures the bounded grid preview rendition and releases the decoder before displaying the loop.
+     *
+     * Sending still emits the full-size `result.media` URL; grid tiles intentionally decode the smaller
+     * preview rendition so browsing does not download megabytes of original GIFs per tile.
+     */
     suspend fun load(media: RemoteGiphyMedia): GiphyPreview? =
         downloads.withPermit {
             val request = media.imageRequest() ?: return@withPermit null

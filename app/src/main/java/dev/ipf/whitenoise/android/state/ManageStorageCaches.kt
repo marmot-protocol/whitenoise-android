@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.core.PublicAvatarDiskCache
 import dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
@@ -23,7 +22,6 @@ internal suspend fun WhiteNoiseAppState.temporaryAttachmentCopyBytes(): Long =
         val disk = runCatchingCancellable { diskMediaCache.residentBytes() }.getOrDefault(0L)
         disk + runCatchingCancellable { displayThumbnails.residentBytes() }.getOrDefault(0L) +
             runCatchingCancellable { displayAvatars.residentBytes() }.getOrDefault(0L) +
-            runCatchingCancellable { PublicAvatarDiskCache.residentBytes() }.getOrDefault(0L) +
             TemporaryAttachmentDirectories.sumOf { directoryBytes(File(appContext.cacheDir, it)) }
     }
 
@@ -49,7 +47,6 @@ internal suspend fun WhiteNoiseAppState.clearDecryptedAttachmentCopies() {
         AttachmentCachePublication.onWipeStarted()
         try {
             runCatchingCancellable { clearMediaDiskCaches() }
-            runCatchingCancellable { PublicAvatarDiskCache.clear() }
         } finally {
             AttachmentCachePublication.onWipeFinished()
         }

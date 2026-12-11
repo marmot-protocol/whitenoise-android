@@ -164,6 +164,7 @@ private fun selectGiphyPreviewRendition(images: JSONObject): String? {
     return candidates.minByOrNull { it.bytes }?.url
 }
 
+/** Extracts bounded WebP and GIF preview candidates from one GIPHY [rendition] entry. */
 private fun boundedPreviewRenditions(
     rendition: JSONObject,
     originalFrames: Int?,

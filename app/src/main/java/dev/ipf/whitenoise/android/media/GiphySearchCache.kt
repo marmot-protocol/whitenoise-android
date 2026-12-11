@@ -25,6 +25,7 @@ internal class GiphySearchCache(
     private val lock = Any()
     private val entries = LinkedHashMap<CacheKey, Entry>(INITIAL_CAPACITY, LOAD_FACTOR, true)
 
+    /** Returns unexpired cached results for normalized ([query], [language]), or null on miss. */
     fun get(
         query: String,
         language: String,
@@ -37,6 +38,7 @@ internal class GiphySearchCache(
         }
     }
 
+    /** Stores [results] for normalized ([query], [language]) and evicts least-recently-used entries over cap. */
     fun put(
         query: String,
         language: String,
@@ -55,10 +57,12 @@ internal class GiphySearchCache(
         }
     }
 
+    /** Evicts all cached search responses. */
     fun clear() {
         synchronized(lock) { entries.clear() }
     }
 
+    /** Normalizes [query] and [language] into a lookup key, or returns null for blank queries. */
     private fun keyOf(
         query: String,
         language: String,
@@ -69,6 +73,7 @@ internal class GiphySearchCache(
         return CacheKey(normalizedLang, normalizedQuery)
     }
 
+    /** Drops expired entries while holding [lock]. */
     private fun pruneExpiredLocked(nowMillis: Long) {
         val iterator = entries.entries.iterator()
         while (iterator.hasNext()) {

@@ -12,7 +12,6 @@ internal object AvatarPreWarmPolicy {
 
     fun attach(context: Context) {
         appContext = context.applicationContext
-        PublicAvatarDiskCache.attach(context)
     }
 
     /** Defers speculative avatar pre-warming under Battery Saver or metered Data Saver; visible loads still run. */

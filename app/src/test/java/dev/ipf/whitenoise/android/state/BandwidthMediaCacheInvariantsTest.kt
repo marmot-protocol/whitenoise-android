@@ -1,21 +1,16 @@
 package dev.ipf.whitenoise.android.state
 
-import android.graphics.Bitmap
-import android.graphics.Color
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.core.PublicAvatarDiskCache
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.media.GiphySearchCache
-import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
+import dev.ipf.whitenoise.android.media.clearInactivePlaybackAndCheckRemaining
 import dev.ipf.whitenoise.android.media.decodeGiphySearchResults
-import dev.ipf.whitenoise.android.media.wipeSessionAttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.conversation.media.GiphyPreviewLoader
 import dev.ipf.whitenoise.android.ui.conversation.media.RemoteGiphyByteCache
+import dev.ipf.whitenoise.android.ui.conversation.media.clearRemoteGiphyPickerCaches
+import dev.ipf.whitenoise.android.ui.conversation.media.trimRemoteGiphyMemory
 import dev.ipf.whitenoise.android.ui.conversation.nostr.downloadNostrVideo
 import dev.ipf.whitenoise.android.ui.conversation.nostr.nostrVideoDirectory
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -27,7 +22,6 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -37,20 +31,17 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Regression invariants for media-cache bandwidth reductions: GIPHY compact preview renditions
- * and shared picker/search caches, persistent public avatar/banner disk cache, and same-process
- * Nostr video replay caching.
+ * Regression invariants for media-cache bandwidth reductions: GIPHY compact preview renditions,
+ * shared picker/search caches with sign-out and trim lifecycle hooks, and same-process Nostr
+ * video replay caching with inactive-account wipe cleanup.
  */
 @RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
 class BandwidthMediaCacheInvariantsTest {
     @get:Rule
@@ -58,12 +49,10 @@ class BandwidthMediaCacheInvariantsTest {
 
     @After
     fun tearDown() {
-        AvatarImageLoader.clear()
-        AvatarImageLoader.resetProfileImageFetcherForTests()
-        PublicAvatarDiskCache.clear()
-        PublicAvatarDiskCache.attachDirectoryForTests(null)
+        clearRemoteGiphyPickerCaches()
     }
 
+    /** Verifies GIPHY search picks a compact stripped preview rendition while keeping full send media. */
     @Test
     fun giphySearchSelectsCompactStrippedPreviewWhileKeepingFullSendMedia() {
         val searchContext =
@@ -101,6 +90,7 @@ class BandwidthMediaCacheInvariantsTest {
         assertEquals("image/webp", requireNotNull(result.previewMedia.imageRequest()).mediaType)
     }
 
+    /** Verifies GIPHY search and shared preview caches reuse responses across picker reopens until TTL expiry. */
     @Test
     fun giphySearchCacheAndSharedPreviewCacheEliminateReopenTraffic() =
         runBlocking {
@@ -139,82 +129,23 @@ class BandwidthMediaCacheInvariantsTest {
             assertEquals(1, fetches.get())
         }
 
+    /** Verifies sign-out clear and memory trim evict the process-wide GIPHY caches. */
     @Test
-    fun publicAvatarDiskCacheServesAcrossColdStartsAndWipesCleanly() =
-        runBlocking {
-            val cacheRoot = temporary.newFolder("cache-root")
-            val diskDir = File(cacheRoot, dev.ipf.whitenoise.android.media.MediaCacheDirs.PUBLIC_AVATARS)
-            PublicAvatarDiskCache.attachDirectoryForTests(diskDir)
+    fun remoteGiphyLifecycleHooksClearAndTrimSharedPickerCaches() {
+        val url = "https://media.giphy.com/media/trim/100w.webp"
+        GiphySearchCache.shared.put("cats", "en", emptyList())
+        GiphyPreviewLoader.sharedCache.put(url, byteArrayOf(1, 2, 3, 4))
 
-            val png = solidPngBytes(64, 64)
-            val fetches = AtomicInteger()
-            AvatarImageLoader.attachProfileImageFetcher { _, _ ->
-                fetches.incrementAndGet()
-                png
-            }
+        trimRemoteGiphyMemory(PresentationMemoryTrim.EMPTY)
+        assertNull(GiphyPreviewLoader.sharedCache.get(url))
 
-            val avatarUrl = "https://cdn.example/alice.jpg"
-            val bannerUrl = "https://cdn.example/alice-banner.jpg"
-            assertNotNull(AvatarImageLoader.load(avatarUrl, MediaTrustDomain.Unique))
-            assertNotNull(AvatarImageLoader.loadBanner(bannerUrl, 1080, MediaTrustDomain.Unique))
-            assertEquals(2, fetches.get())
-            assertTrue(PublicAvatarDiskCache.residentBytes() > 0L)
+        GiphyPreviewLoader.sharedCache.put(url, byteArrayOf(1, 2, 3, 4))
+        clearRemoteGiphyPickerCaches()
+        assertNull(GiphySearchCache.shared.get("cats", "en"))
+        assertNull(GiphyPreviewLoader.sharedCache.get(url))
+    }
 
-            // Evict in-memory caches (as on memory trim / cold restart); disk cache serves with 0 refetches.
-            AvatarImageLoader.trimMemory(PresentationMemoryTrim.EMPTY)
-            assertNull(AvatarImageLoader.peek(avatarUrl))
-            assertNotNull(AvatarImageLoader.load(avatarUrl, MediaTrustDomain.Unique))
-            assertNotNull(AvatarImageLoader.loadBanner(bannerUrl, 1080, MediaTrustDomain.Unique))
-            assertEquals("disk cache must serve both avatar and banner with zero refetches", 2, fetches.get())
-
-            // Runtime clear (sign-out / account switch) wipes both memory and disk caches cleanly.
-            AvatarImageLoader.clear()
-            assertEquals(0L, PublicAvatarDiskCache.residentBytes())
-
-            // Re-seed and verify session plaintext wipe also removes the public-avatars cache directory.
-            assertNotNull(AvatarImageLoader.load(avatarUrl, MediaTrustDomain.Unique))
-            assertTrue(PublicAvatarDiskCache.residentBytes() > 0L)
-            val failures = mutableListOf<String>()
-            wipeSessionAttachmentPlaintext(cacheRoot) { name, _ -> failures += name }
-            assertTrue(failures.isEmpty())
-            assertFalse(diskDir.exists())
-            assertEquals(0L, PublicAvatarDiskCache.residentBytes())
-        }
-
-    @Test
-    fun inFlightAvatarFetchFinishingAfterClearDoesNotRecreateDiskCache() =
-        runBlocking {
-            val cacheRoot = temporary.newFolder("clear-race-cache")
-            val diskDir = File(cacheRoot, dev.ipf.whitenoise.android.media.MediaCacheDirs.PUBLIC_AVATARS)
-            PublicAvatarDiskCache.attachDirectoryForTests(diskDir)
-
-            val started = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            val png = solidPngBytes(64, 64)
-            AvatarImageLoader.attachProfileImageFetcher { _, _ ->
-                started.complete(Unit)
-                release.await()
-                png
-            }
-
-            GiphySearchCache.shared.put("cats", "en", emptyList())
-            GiphyPreviewLoader.sharedCache.put("https://media.giphy.com/media/race/100w.webp", byteArrayOf(1, 2, 3))
-
-            val inFlight =
-                async {
-                    AvatarImageLoader.load("https://cdn.example/in-flight-race.jpg", MediaTrustDomain.Unique)
-                }
-            started.await()
-            AvatarImageLoader.clear()
-            release.complete(Unit)
-            inFlight.await()
-
-            assertEquals(0L, PublicAvatarDiskCache.residentBytes())
-            assertFalse(diskDir.exists())
-            assertNull(GiphySearchCache.shared.get("cats", "en"))
-            assertNull(GiphyPreviewLoader.sharedCache.get("https://media.giphy.com/media/race/100w.webp"))
-        }
-
+    /** Verifies reopening the same Nostr video reuses the bounded replay cache with zero network refetches. */
     @Test
     fun nostrVideoReplayCacheServesSecondOpenAfterFirstPlayerDeletesDirectory() =
         runBlocking {
@@ -243,26 +174,45 @@ class BandwidthMediaCacheInvariantsTest {
             assertArrayEquals(videoBytes, firstFile.readBytes())
             assertEquals(1, networkRequests.get())
 
-            // First player closes and deletes its own private directory.
             assertTrue(firstPlayerDir.deleteRecursively())
 
-            // Second open for the same video hits the bounded session replay cache with 0 network bytes.
             val secondPlayerDir = File(processDir, UUID.randomUUID().toString()).apply { mkdirs() }
             val secondFile = requireNotNull(downloadNostrVideo(secondPlayerDir, videoUrl, client = client))
             assertArrayEquals(videoBytes, secondFile.readBytes())
             assertEquals(1, networkRequests.get())
         }
 
-    private fun solidPngBytes(
-        width: Int,
-        height: Int,
-    ): ByteArray {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(Color.rgb(24, 144, 212))
-        return ByteArrayOutputStream().use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            bitmap.recycle()
-            out.toByteArray()
+    /** Verifies inactive-account erase clears disposable replay copies while still reporting active players. */
+    @Test
+    fun inactiveAccountEraseClearsNostrVideoReplayCacheWithoutReportingResidue() =
+        runBlocking {
+            val cacheRoot = temporary.newFolder("nostr-video-inactive-wipe")
+            val processDir = nostrVideoDirectory(cacheRoot).apply { mkdirs() }
+            val videoBytes = ByteArray(1024) { 7 }
+            val client =
+                OkHttpClient
+                    .Builder()
+                    .addInterceptor { chain ->
+                        Response
+                            .Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(videoBytes.toResponseBody())
+                            .build()
+                    }.build()
+
+            val videoUrl = "https://cdn.example/wipe-${UUID.randomUUID()}.mp4"
+            val playerDir = File(processDir, UUID.randomUUID().toString()).apply { mkdirs() }
+            requireNotNull(downloadNostrVideo(playerDir, videoUrl, client = client))
+
+            // While an active player still owns a file in its player directory, residue is still reported.
+            assertTrue(clearInactivePlaybackAndCheckRemaining(cacheRoot))
+
+            // Re-seed replay cache after closing the player; inactive erase must clear it with no residue.
+            requireNotNull(downloadNostrVideo(playerDir, videoUrl, client = client))
+            assertTrue(playerDir.deleteRecursively())
+            assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot))
         }
-    }
 }

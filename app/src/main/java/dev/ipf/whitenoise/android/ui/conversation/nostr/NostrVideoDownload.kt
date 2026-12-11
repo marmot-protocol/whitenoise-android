@@ -27,6 +27,7 @@ private val processDownloadName = "process-" + UUID.randomUUID()
 /** This process's private directory for referenced videos open in the player; no FileProvider path exposes it. */
 internal fun nostrVideoDirectory(cacheDir: File): File = File(nostrVideoRoot(cacheDir), processDownloadName)
 
+/** Returns whether [directory] is this process's private `nostr_video/process-*` root. */
 internal fun isProcessNostrVideoDirectory(directory: File): Boolean = directory.name == processDownloadName
 
 private fun nostrVideoRoot(cacheDir: File) = File(cacheDir, MediaCacheDirs.NOSTR_VIDEO)

@@ -544,8 +544,6 @@ object AvatarImageLoader {
 
     /** Releases LRU references without invalidating displayed pixels, deduplicated work or account fences. */
     internal fun trimMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
-        dev.ipf.whitenoise.android.ui.conversation.media.GiphyPreviewLoader
-            .trimSharedCache(trim)
         synchronized(lock) {
             cache.trimMemory(trim)
             animatedSources.trimToSize(trim.targetBytes(ANIMATED_SOURCE_CACHE_SIZE_BYTES))
@@ -556,11 +554,6 @@ object AvatarImageLoader {
     fun clear() {
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
-        PublicAvatarDiskCache.clear()
-        dev.ipf.whitenoise.android.media.GiphySearchCache.shared
-            .clear()
-        dev.ipf.whitenoise.android.ui.conversation.media.GiphyPreviewLoader
-            .clearSharedCache()
         synchronized(lock) {
             observedCacheLifetime.longValue = cacheLifetime.advance()
             cache.evictAll()
@@ -636,13 +629,26 @@ object AvatarImageLoader {
         return if (bytes.size <= maxBytes) AvatarByteFetchResult.Success(bytes) else AvatarByteFetchResult.Failed
     }
 
-    /** Fetches or reuses a cached derivative for one URL-backed profile image within its variant bounds. */
+    /**
+     * Fetches and decodes one URL-backed profile image within the requested variant's bounds. An avatar
+     * whose bytes sniff as a bounded GIF also keeps those bytes as its animated source — the first frame
+     * is still the static decode every other consumer (notifications, shortcuts) already uses.
+     */
     private suspend fun fetch(request: ProfileImageRequest): AvatarImageFetchResult =
-        PublicAvatarDiskCache.fetchOrLoadCached(
-            request = request,
-            fetchBytes = ::fetchBytes,
-            decode = ::decode,
-        )
+        when (val result = fetchBytes(request.url, request.maxBytes, request.variant == ProfileImageVariant.AVATAR)) {
+            is AvatarByteFetchResult.Success ->
+                decode(result.bytes, request.variant, request.maxDimension, request.domain)
+                    ?.asImageBitmap()
+                    ?.let { firstFrame ->
+                        val animatedSource =
+                            profileAvatarAnimationSource(result.bytes)
+                                .takeIf { request.variant == ProfileImageVariant.AVATAR }
+                        AvatarImageFetchResult.Success(firstFrame, animatedSource)
+                    }
+                    ?: AvatarImageFetchResult.Failed
+            AvatarByteFetchResult.Failed -> AvatarImageFetchResult.Failed
+            AvatarByteFetchResult.Unavailable -> AvatarImageFetchResult.Unavailable
+        }
 
     /** The image already held for [key], whether it came from a URL fetch or MarmotKit's durable store. */
     internal fun cachedImage(key: String): ImageBitmap? = cached(key.trim())
@@ -738,7 +744,7 @@ object AvatarImageLoader {
     }
 }
 
-internal sealed interface AvatarImageFetchResult {
+private sealed interface AvatarImageFetchResult {
     class Success(
         val image: ImageBitmap,
         val animatedSource: ByteArray? = null,
