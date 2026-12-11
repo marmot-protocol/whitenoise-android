@@ -66,8 +66,8 @@ class ConversationTtsFollowRoutingTest {
     fun selectPlaybackDialogBodyClickRoutesToReaderUnlessVoiceOwnsTransport() {
         var defaultClicks = 0
         var readerClicks = 0
-        val defaultClick = { defaultClicks++ }
-        val readerClick = { readerClicks++ }
+        val defaultClick: () -> Unit = { defaultClicks++ }
+        val readerClick: () -> Unit = { readerClicks++ }
 
         assertNull(selectPlaybackDialogBodyClick(null, null) { false })
         assertSame(defaultClick, selectPlaybackDialogBodyClick(defaultClick, null) { false })
