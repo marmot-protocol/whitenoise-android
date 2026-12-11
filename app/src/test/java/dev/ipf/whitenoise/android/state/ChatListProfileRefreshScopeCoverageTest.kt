@@ -242,8 +242,11 @@ class ChatListProfileRefreshScopeCoverageTest {
                 profileReader = { null },
                 profileRefreshRequest = { id -> requested += id },
             )
-        return ChatsController(appState, ACCOUNT_REF, { 0L }) { _, _ -> emptyList<AppGroupMemberRecordFfi>() }
-            .also { controllers += it }
+        return ChatsController(
+            appState = appState,
+            initialAccountRef = ACCOUNT_REF,
+            memberSnapshotLoader = { _, _ -> emptyList() },
+        ).also { controllers += it }
     }
 
     /** Waits briefly until the asynchronous profileScope coroutines deliver every expected refresh id. */
