@@ -25,6 +25,7 @@ import java.util.Locale
  * conversation is a pending/unresolved invite or a blocked direct chat.
  */
 @Composable
+@Suppress("MissingUseCall") // Resolver lifecycle is owned and closed by DisposableEffect below.
 internal fun rememberConversationEventCardResolver(
     controller: ConversationController,
     appState: WhiteNoiseAppState,

@@ -463,7 +463,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
 
 /** Body, inline footer and the retry affordance of a bubble. */
 @Composable
-@Suppress("CyclomaticComplexMethod", "FunctionNaming", "LongMethod")
+@Suppress("CyclomaticComplexMethod", "FunctionNaming", "LongMethod", "MissingUseCall")
 internal fun ColumnScope.BubbleBodyFooterAndRetry(
     item: TimelineMessage,
     record: AppMessageRecordFfi,

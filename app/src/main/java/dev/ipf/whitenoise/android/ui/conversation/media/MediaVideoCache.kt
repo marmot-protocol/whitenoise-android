@@ -123,7 +123,7 @@ internal fun HoldCacheFileWhileComposed(file: java.io.File) {
 }
 
 /** Resolves retained or downloaded video plaintext into the stable playback cache. */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "MissingUseCall") // materializeVideoAttachmentSource closes the returned lease.
 internal suspend fun materializeVideoAttachment(
     context: android.content.Context,
     controller: ConversationController,

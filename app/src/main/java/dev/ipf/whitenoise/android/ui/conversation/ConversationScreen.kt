@@ -1052,6 +1052,8 @@ internal fun ConversationScreen(
             routeToChatList = onBack,
         )
 
+    // Closed by DisposableEffect inside rememberConversationEventCardResolver.
+    @Suppress("MissingUseCall")
     val eventCardResolver =
         rememberConversationEventCardResolver(controller, appState, conversationAccountRef, scope)
 
