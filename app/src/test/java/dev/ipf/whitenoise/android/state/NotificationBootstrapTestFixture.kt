@@ -180,6 +180,7 @@ internal class NotificationBootstrapTestFixture(
     private val onTimelineQuery: ((accountRef: String, query: TimelineMessageQueryFfi) -> TimelinePageFfi?)? = null,
     private val onChatListRow: ((accountRef: String, groupIdHex: String) -> ChatListRowFfi?)? = null,
     private val onGroupDetails: ((accountRef: String, groupIdHex: String) -> GroupDetailsFfi?)? = null,
+    private val onIsUserBlocked: ((accountRef: String, userAccountIdHex: String) -> Boolean)? = null,
     private val messageRecords: List<AppMessageRecordFfi> = emptyList(),
     // Newest-first attachment history the receipt scheduler pages through (#3308).
     private val attachmentHistory: List<AttachmentEntryFfi> = emptyList(),
@@ -648,6 +649,8 @@ internal class NotificationBootstrapTestFixture(
                             "Notification avatar group details are unavailable in this fixture",
                         )
                 }
+                "isUserBlocked" ->
+                    onIsUserBlocked?.invoke(arguments?.get(0) as String, arguments[1] as String) ?: false
                 "displayName" -> {
                     val accountIdHex = arguments?.firstOrNull() as String
                     val call =

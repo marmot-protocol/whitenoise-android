@@ -13,6 +13,7 @@ internal fun firstFrameGroupAvatarSources(
     avatarUrl: (String) -> String?,
 ): Sequence<Pair<ChatListAvatarSource, String>> =
     sequence {
+        if (item.group.pendingConfirmation) return@sequence
         item.selectedAvatarAsset?.let { asset ->
             val key = accountRef?.let { asset.takeIf { it.isRenderable() }?.cacheKey(it) }
             if (key != null) yield(ChatListAvatarSource.DURABLE to key)

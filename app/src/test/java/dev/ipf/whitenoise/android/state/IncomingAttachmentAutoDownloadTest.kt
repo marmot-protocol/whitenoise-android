@@ -289,6 +289,7 @@ class IncomingAttachmentAutoDownloadTest {
                 fixture.ensureNotificationRuntimeStarted()
                 fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
                 val pagesAfterNotification = fixture.attachmentHistoryPageCalls.get()
+                val groupDetailsAfterNotification = fixture.notificationGroupDetailsCalls.get()
                 fixture.emitRuntimeEvent(receivedChatMessage(fixture.update.messageIdHex!!))
                 fixture.runWithMainLooperPumping { delay(300L) }
                 assertTrue("the notification looked the message up", pagesAfterNotification > 0)
@@ -296,6 +297,11 @@ class IncomingAttachmentAutoDownloadTest {
                     "the event did not look it up again",
                     pagesAfterNotification,
                     fixture.attachmentHistoryPageCalls.get(),
+                )
+                assertEquals(
+                    "the second receipt source did not re-read groupDetails",
+                    groupDetailsAfterNotification,
+                    fixture.notificationGroupDetailsCalls.get(),
                 )
                 targetSlots().forEach { assertEquals(1, workInfos(request(it.index)).size) }
             }
@@ -638,6 +644,119 @@ class IncomingAttachmentAutoDownloadTest {
         assertEquals("a seen run is never stale", true to null, run.receiptPageEnd(MESSAGE, false, 2L))
     }
 
+    /** A pending invite triggers zero automatic attachment lookups or durable downloads from notifications. */
+    @Test
+    fun pendingInviteNotificationSchedulesZeroAutomaticDownloads() =
+        runBlocking {
+            persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
+            fixture(history = mixedHistory(), pendingConfirmation = true).use { fixture ->
+                fixture.bootstrap()
+                setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
+                fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
+                targetSlots().forEach { assertEquals(0, queued(request(it.index))) }
+                assertEquals(0, fixture.attachmentHistoryPageCalls.get())
+                assertTrue(receiptLogs().any { "reason=pending_invite" in it })
+            }
+        }
+
+    /** A pending invite triggers zero automatic attachment lookups or durable downloads from runtime events. */
+    @Test
+    fun pendingInviteRuntimeEventSchedulesZeroAutomaticDownloads() =
+        runBlocking {
+            persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
+            fixture(history = mixedHistory(), muted = true, pendingConfirmation = true).use { fixture ->
+                fixture.bootstrap()
+                setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
+                fixture.ensureNotificationRuntimeStarted()
+                fixture.emitRuntimeEvent(receivedChatMessage())
+                assertTrue(awaitCount(fixture.notificationGroupDetailsCalls, 1))
+                delay(100L)
+                targetSlots().forEach { assertEquals(0, queued(request(it.index))) }
+                assertEquals(0, fixture.attachmentHistoryPageCalls.get())
+            }
+        }
+
+    /** Unresolvable group metadata fails closed and schedules zero automatic downloads. */
+    @Test
+    fun unresolvedGroupDetailsFailsClosedForAutomaticDownloads() =
+        runBlocking {
+            persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
+            fixture(history = mixedHistory(), groupDetailsFails = true).use { fixture ->
+                fixture.bootstrap()
+                setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
+                fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
+                targetSlots().forEach { assertEquals(0, queued(request(it.index))) }
+                assertEquals(0, fixture.attachmentHistoryPageCalls.get())
+                assertTrue(receiptLogs().any { "reason=group_unavailable" in it })
+            }
+        }
+
+    /** A blocked sender triggers zero automatic attachment lookups or durable downloads. */
+    @Test
+    fun blockedSenderSchedulesZeroAutomaticDownloads() =
+        runBlocking {
+            persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
+            fixture(history = mixedHistory(), blockAllSenders = true).use { fixture ->
+                fixture.bootstrap()
+                setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
+                fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
+                targetSlots().forEach { assertEquals(0, queued(request(it.index))) }
+                assertEquals(0, fixture.attachmentHistoryPageCalls.get())
+                assertTrue(receiptLogs().any { "reason=blocked_sender" in it })
+            }
+        }
+
+    /** An unreadable block list fails closed and schedules zero automatic downloads. */
+    @Test
+    fun unreadableBlockListFailsClosedForAutomaticDownloads() =
+        runBlocking {
+            persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
+            fixture(history = mixedHistory(), blockCheckFails = true).use { fixture ->
+                fixture.bootstrap()
+                setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
+                fixture.appState.scheduleIncomingAttachmentDownloadsForTest(fixture.update)
+                targetSlots().forEach { assertEquals(0, queued(request(it.index))) }
+                assertEquals(0, fixture.attachmentHistoryPageCalls.get())
+                assertTrue(receiptLogs().any { "reason=block_state_unavailable" in it })
+            }
+        }
+
+    /**
+     * A synthetic non-hex sender hint in a notification update skips only the pre-lookup sender check and still
+     * enforces the block list on the authoritative MDK history slot sender.
+     */
+    @Test
+    fun syntheticNonHexNotificationSenderHintDefersToAuthoritativeHistorySender() =
+        runBlocking {
+            persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
+            val realSenderHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            val historyWithRealSender =
+                mixedHistory().map { it.copy(sender = realSenderHex) }
+            val syntheticUpdate =
+                fixture(history = historyWithRealSender).use { fixture ->
+                    fixture.bootstrap()
+                    setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
+                    val nonHexUpdate =
+                        fixture.update.copy(
+                            sender = fixture.update.sender.copy(accountIdHex = "sender"),
+                        )
+                    fixture.appState.scheduleIncomingAttachmentDownloadsForTest(nonHexUpdate)
+                    targetSlots().forEach { assertEquals(1, queued(request(it.index))) }
+                    nonHexUpdate
+                }
+            fixture(history = historyWithRealSender, blockAllSenders = true).use { fixture ->
+                fixture.bootstrap()
+                setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
+                WorkManager
+                    .getInstance(context)
+                    .cancelAllWork()
+                    .result
+                    .get()
+                fixture.appState.scheduleIncomingAttachmentDownloadsForTest(syntheticUpdate)
+                targetSlots().forEach { assertEquals(0, queued(request(it.index))) }
+            }
+        }
+
     /** Builds the bootstrap fixture with two receiving accounts; [onMuteRead] runs on every chat mute read. */
     private fun fixture(
         history: List<AttachmentEntryFfi>,
@@ -647,6 +766,10 @@ class IncomingAttachmentAutoDownloadTest {
         onMuteRead: () -> Unit = {},
         failSuppressionReads: () -> Boolean = { false },
         failNotificationSettingsReads: () -> Boolean = { false },
+        pendingConfirmation: Boolean = false,
+        groupDetailsFails: Boolean = false,
+        blockAllSenders: Boolean = false,
+        blockCheckFails: Boolean = false,
     ): NotificationBootstrapTestFixture {
         context.getSystemService(NotificationManager::class.java).cancelAll()
         return NotificationBootstrapTestFixture(
@@ -657,6 +780,16 @@ class IncomingAttachmentAutoDownloadTest {
             groupIdHex = GROUP,
             attachmentHistory = history,
             attachmentHistoryRestarts = historyRestarts,
+            onGroupDetails = { _, groupIdHex ->
+                check(!groupDetailsFails) { "fixture groupDetails read failed" }
+                val details = testGroupMutationResult(listOf("self"), emptyList()).details
+                val group = details.group.copy(groupIdHex = groupIdHex, pendingConfirmation = pendingConfirmation)
+                details.copy(group = group)
+            },
+            onIsUserBlocked = { _, _ ->
+                check(!blockCheckFails) { "fixture block list unavailable" }
+                blockAllSenders
+            },
             onChatNotificationSettings = { accountRef, groupIdHex ->
                 onMuteRead()
                 check(!failSuppressionReads()) { "fixture mute read failed" }
