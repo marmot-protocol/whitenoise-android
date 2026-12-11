@@ -8,10 +8,40 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
+ * Captures the initiating account, handoff generation, and runtime so asynchronous relay publication notices
+ * cannot leak into a replacement account or runtime.
+ */
+internal class RelayPublicationGuard(
+    private val appState: WhiteNoiseAppState,
+    private val account: String,
+) {
+    private val handoffGeneration = appState.accountSession.handoff.captureForAccount(account)
+    private val runtimeGeneration = appState.runtimeGeneration
+
+    fun isCurrent(): Boolean {
+        val sameSession = handoffGeneration != null && appState.accountSession.handoff.isCurrent(handoffGeneration)
+        return sameSession && appState.activeAccountRef == account && appState.runtimeGeneration == runtimeGeneration
+    }
+
+    fun presentError(detailRes: Int) {
+        if (isCurrent()) appState.present(R.string.toast_relay_update_failed, detailRes)
+    }
+
+    fun presentSuccess() {
+        if (isCurrent()) appState.presentTransient(R.string.toast_relay_list_updated)
+    }
+
+    fun presentFailure(error: Throwable) {
+        if (isCurrent()) appState.presentFailure(R.string.toast_relay_update_failed, "RELAY_LIST_UPDATE", error)
+    }
+}
+
+/**
  * Publishes whichever relay lists the account is missing, seeded from the projection's `defaultRelays`. MarmotKit
  * fills that field with the account's own NIP-65 posting relays, not White Noise's defaults.
  */
 internal suspend fun WhiteNoiseAppState.publishMissingRelayLists(account: String?): AccountRelayListsFfi? {
+    val guard = account?.let { RelayPublicationGuard(this, it) }
     val current = account?.let { loadAccountRelayLists(it) }
     return when {
         account == null -> {
@@ -19,11 +49,14 @@ internal suspend fun WhiteNoiseAppState.publishMissingRelayLists(account: String
             null
         }
         current == null -> {
-            present(R.string.toast_relay_update_failed, R.string.no_relay_projection)
+            guard?.presentError(R.string.no_relay_projection)
             null
         }
         current.complete -> current
-        else -> publishMissingAccountRelayKinds(current) { kind, plan -> publishAccountRelays(account, kind, plan) }
+        else ->
+            publishMissingAccountRelayKinds(current) { kind, plan ->
+                publishAccountRelays(account, kind, plan, requireNotNull(guard))
+            }
     }
 }
 
@@ -34,6 +67,7 @@ internal suspend fun WhiteNoiseAppState.publishMissingRelayLists(account: String
  * `defaultRelays` are the account's own and go unused.
  */
 internal suspend fun WhiteNoiseAppState.restoreDefaultAccountRelays(account: String?): AccountRelayListsFfi? {
+    val guard = account?.let { RelayPublicationGuard(this, it) }
     val current = account?.let { loadAccountRelayLists(it) }
     return when {
         account == null -> {
@@ -41,7 +75,7 @@ internal suspend fun WhiteNoiseAppState.restoreDefaultAccountRelays(account: Str
             null
         }
         current == null -> {
-            present(R.string.toast_relay_update_failed, R.string.no_relay_projection)
+            guard?.presentError(R.string.no_relay_projection)
             null
         }
         else ->
@@ -55,9 +89,9 @@ internal suspend fun WhiteNoiseAppState.restoreDefaultAccountRelays(account: Str
                     )
                 }
             }.onSuccess {
-                presentTransient(R.string.toast_relay_list_updated)
+                guard?.presentSuccess()
             }.onFailure {
-                presentFailure(R.string.toast_relay_update_failed, "RELAY_LIST_UPDATE", it)
+                guard?.presentFailure(it)
             }.getOrNull()
                 ?.let { loadAccountRelayLists(account) }
     }
@@ -93,6 +127,7 @@ suspend fun WhiteNoiseAppState.addAccountRelay(
     kind: RelayListKind,
     relay: String,
 ): AccountRelayListsFfi? {
+    val guard = account?.let { RelayPublicationGuard(this, it) }
     val validationError =
         when (relayUrlValidationResult(relay)) {
             RelayUrlValidationResult.Acceptable -> null
@@ -102,7 +137,11 @@ suspend fun WhiteNoiseAppState.addAccountRelay(
     val plan = current?.let { relayListAfterAddition(it.relays, relay)?.copy(readOnlyRelays = it.readOnly) }
     return when {
         validationError != null -> {
-            present(R.string.toast_relay_update_failed, validationError)
+            if (guard != null) {
+                guard.presentError(validationError)
+            } else {
+                present(R.string.toast_relay_update_failed, validationError)
+            }
             null
         }
         account == null -> {
@@ -110,14 +149,14 @@ suspend fun WhiteNoiseAppState.addAccountRelay(
             null
         }
         current == null -> {
-            present(R.string.toast_relay_update_failed, R.string.no_relay_projection)
+            guard?.presentError(R.string.no_relay_projection)
             null
         }
         plan == null -> {
-            present(R.string.toast_relay_update_failed, R.string.error_invalid_relay_url)
+            guard?.presentError(R.string.error_invalid_relay_url)
             null
         }
-        else -> publishAccountRelays(account, kind, plan)
+        else -> publishAccountRelays(account, kind, plan, requireNotNull(guard))
     }
 }
 
@@ -127,6 +166,7 @@ suspend fun WhiteNoiseAppState.removeAccountRelay(
     kind: RelayListKind,
     relay: String,
 ): AccountRelayListsFfi? {
+    val guard = account?.let { RelayPublicationGuard(this, it) }
     val current = account?.let { loadRelayEditAddresses(it, kind) }
     return when {
         account == null -> {
@@ -134,7 +174,7 @@ suspend fun WhiteNoiseAppState.removeAccountRelay(
             null
         }
         current == null -> {
-            present(R.string.toast_relay_update_failed, R.string.no_relay_projection)
+            guard?.presentError(R.string.no_relay_projection)
             null
         }
         else ->
@@ -142,6 +182,7 @@ suspend fun WhiteNoiseAppState.removeAccountRelay(
                 account,
                 kind,
                 relayListAfterRemoval(current.relays, relay).copy(readOnlyRelays = current.readOnly),
+                requireNotNull(guard),
             )
     }
 }
@@ -151,22 +192,17 @@ internal suspend fun WhiteNoiseAppState.publishAccountRelays(
     account: String,
     kind: RelayListKind,
     plan: RelayListEditPlan,
+    guard: RelayPublicationGuard = RelayPublicationGuard(this, account),
 ): AccountRelayListsFfi? =
     when (val validation = relayPublishValidation(plan)) {
         is RelayPublishValidation.Rejected -> {
             when (validation.error) {
                 RelayPublishValidationError.Invalid ->
-                    present(R.string.toast_relay_update_failed, R.string.error_invalid_relay_url)
+                    guard.presentError(R.string.error_invalid_relay_url)
                 RelayPublishValidationError.Blocked ->
-                    present(
-                        R.string.toast_relay_update_failed,
-                        R.string.error_remove_invalid_relay_urls_first,
-                    )
+                    guard.presentError(R.string.error_remove_invalid_relay_urls_first)
                 RelayPublishValidationError.Unavailable ->
-                    present(
-                        R.string.toast_relay_update_failed,
-                        R.string.error_couldnt_verify_relay_hosts,
-                    )
+                    guard.presentError(R.string.error_couldnt_verify_relay_hosts)
             }
             null
         }
@@ -182,9 +218,9 @@ internal suspend fun WhiteNoiseAppState.publishAccountRelays(
                     }
                 }
             }.onSuccess {
-                presentTransient(R.string.toast_relay_list_updated)
+                guard.presentSuccess()
             }.onFailure {
-                presentFailure(R.string.toast_relay_update_failed, "RELAY_LIST_UPDATE", it)
+                guard.presentFailure(it)
             }.getOrNull()
     }
 

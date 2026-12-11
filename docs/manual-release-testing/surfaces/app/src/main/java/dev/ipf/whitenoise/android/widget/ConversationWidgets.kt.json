@@ -26,6 +26,14 @@
         "test_ids": [
           "SET-035"
         ]
+      },
+      {
+        "surface": "Widget refresh revalidates screen-state generation and device interactivity immediately before publishing populated RemoteViews",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgets.kt",
+        "anchor": "if (!widgetInteractive(powerManager)) {",
+        "test_ids": [
+          "SET-035"
+        ]
       }
     ]
   },

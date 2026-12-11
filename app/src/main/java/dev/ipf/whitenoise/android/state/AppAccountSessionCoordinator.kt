@@ -140,6 +140,12 @@ internal class AppAccountSessionCoordinator(
                     throw kotlinx.coroutines.CancellationException("Identity publication superseded")
                 }
                 val previous = activation.activeAccount
+                if (previous != null && previous != label) {
+                    activation.hidePreviousAccountShortcuts()
+                    if (!handoff.isCurrent(generation)) {
+                        throw kotlinx.coroutines.CancellationException("Identity publication superseded")
+                    }
+                }
                 publish()
                 activation.cancelReplacedLink(previous, label)
             }

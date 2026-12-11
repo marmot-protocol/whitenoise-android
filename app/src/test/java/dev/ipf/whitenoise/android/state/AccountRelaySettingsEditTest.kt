@@ -7,14 +7,20 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.marmotkit.RelayListFfi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Exercises the Settings mutations through their native publication boundary. */
 @RunWith(RobolectricTestRunner::class)
@@ -77,6 +83,85 @@ class AccountRelaySettingsEditTest {
             assertEquals(emptyList<Set<String>>(), fixture.nip65Writes)
         }
 
+    /** Switching accounts while restoring default relays suppresses stale success and failure notices. */
+    @Test
+    fun restoreDefaultRelaysSuppressesStaleNoticesAfterAccountSwitch() =
+        runBlocking {
+            for (fail in listOf(false, true)) {
+                val entered = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                val fixture =
+                    RelayFixture(
+                        activeAccountRef = ACCOUNT,
+                        onPublishRelayLists = {
+                            entered.countDown()
+                            check(release.await(5, TimeUnit.SECONDS))
+                            if (fail) error("relay restore failed")
+                        },
+                    )
+                val restore = async(Dispatchers.Default) { fixture.app.restoreDefaultAccountRelays(ACCOUNT) }
+                check(entered.await(5, TimeUnit.SECONDS))
+                fixture.app.accountSession.handoff.beginRequest(OTHER_ACCOUNT)
+                fixture.app.switchMediaSessionForTest(OTHER_ACCOUNT)
+                release.countDown()
+                restore.await()
+                assertNull(
+                    "stale restore must not publish transient notice to replacement account",
+                    fixture.app.transientNotice,
+                )
+                assertNull(
+                    "stale restore must not publish error toast to replacement account",
+                    fixture.app.toast,
+                )
+            }
+        }
+
+    /** Switching accounts during individual relay-list edits suppresses stale success and failure notices. */
+    @Test
+    fun relayListEditSuppressesStaleNoticesAfterAccountSwitch() =
+        runBlocking {
+            for (fail in listOf(false, true)) {
+                val entered = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                val fixture =
+                    RelayFixture(
+                        activeAccountRef = ACCOUNT,
+                        onSetInbox = {
+                            entered.countDown()
+                            check(release.await(5, TimeUnit.SECONDS))
+                            if (fail) error("inbox relay update failed")
+                        },
+                    )
+                val edit =
+                    async(Dispatchers.Default) {
+                        fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED)
+                    }
+                check(entered.await(5, TimeUnit.SECONDS))
+                fixture.app.accountSession.handoff.beginRequest(OTHER_ACCOUNT)
+                fixture.app.switchMediaSessionForTest(OTHER_ACCOUNT)
+                release.countDown()
+                edit.await()
+                assertNull(
+                    "stale edit must not publish transient notice to replacement account",
+                    fixture.app.transientNotice,
+                )
+                assertNull(
+                    "stale edit must not publish error toast to replacement account",
+                    fixture.app.toast,
+                )
+            }
+        }
+
+    /** Completing a relay-list edit while still on the initiating account still publishes feedback. */
+    @Test
+    fun relayListEditPublishesFeedbackWhileInitiatingAccountRemainsActive() =
+        runTest {
+            val fixture = RelayFixture(activeAccountRef = ACCOUNT)
+            assertNotNull(fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED))
+            assertNotNull(fixture.app.transientNotice)
+            assertNull(fixture.app.toast)
+        }
+
     /**
      * Models the posting projection and the full declared list as separate native return values. Each
      * successful setter call replaces them, the way MarmotKit keeps [READ_ONLY] read-only, and [retired]
@@ -86,6 +171,9 @@ class AccountRelaySettingsEditTest {
         failFullRead: Boolean = false,
         posting: List<String> = listOf(POSTING, OTHER_POSTING),
         retired: Set<String> = emptySet(),
+        activeAccountRef: String? = null,
+        onPublishRelayLists: () -> Unit = {},
+        onSetInbox: () -> Unit = {},
     ) {
         private var declared = posting + READ_ONLY
         private var lists =
@@ -129,10 +217,15 @@ class AccountRelaySettingsEditTest {
                         lists
                     }
                     "setAccountInboxRelays" -> {
+                        onSetInbox()
                         val written = (args!![1] as List<*>).map { it as String }
                         inboxWrites += written.toSet()
                         lists = lists.copy(inbox = lists.inbox.copy(relays = written))
                         lists
+                    }
+                    "publishRelayLists" -> {
+                        onPublishRelayLists()
+                        Unit
                     }
                     else -> error("Unexpected native call: ${method.name}")
                 }
@@ -143,13 +236,14 @@ class AccountRelaySettingsEditTest {
                 draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
                 accountIdHexResolver = { null },
                 accounts = emptyList(),
-                activeAccountRef = null,
+                activeAccountRef = activeAccountRef,
                 initialMarmotRuntime = AppMarmotRuntime("relay-settings-test", native),
             )
     }
 
     private companion object {
         const val ACCOUNT = "alice"
+        const val OTHER_ACCOUNT = "bob"
         const val POSTING = "wss://posting.example.com"
         const val OTHER_POSTING = "wss://other-posting.example.com"
         const val READ_ONLY = "wss://read-only.example.com"

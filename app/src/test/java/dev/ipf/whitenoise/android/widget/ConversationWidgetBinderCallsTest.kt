@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.os.Looper
+import android.os.PowerManager
 import android.widget.RemoteViews
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
@@ -30,6 +31,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Records, for each [AppWidgetManager] Binder call, whether it ran on the main thread. */
 @Implements(AppWidgetManager::class)
@@ -37,7 +39,9 @@ class RecordingAppWidgetManagerShadow : ShadowAppWidgetManager() {
     @Implementation
     override fun getAppWidgetIds(provider: ComponentName?): IntArray {
         calls += "getAppWidgetIds" to onMain()
-        return super.getAppWidgetIds(provider)
+        val ids = super.getAppWidgetIds(provider)
+        onGetAppWidgetIds?.invoke()
+        return ids
     }
 
     @Implementation
@@ -53,6 +57,9 @@ class RecordingAppWidgetManagerShadow : ShadowAppWidgetManager() {
 
     companion object {
         val calls = CopyOnWriteArrayList<Pair<String, Boolean>>()
+
+        @Volatile
+        var onGetAppWidgetIds: (() -> Unit)? = null
     }
 }
 
@@ -68,10 +75,14 @@ class ConversationWidgetBinderCallsTest {
     @Before fun setUp() {
         context.installWidgetTestKey()
         shadowOf(context.getSystemService(KeyguardManager::class.java)).setIsDeviceLocked(false)
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(true)
+        RecordingAppWidgetManagerShadow.onGetAppWidgetIds = null
         calls.clear()
     }
 
     @After fun tearDown() {
+        RecordingAppWidgetManagerShadow.onGetAppWidgetIds = null
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(true)
         ConversationWidgets.stopObserving(context)
         ConversationWidgetConfiguration.installKeyProvider(null)
         calls.clear()
@@ -206,6 +217,87 @@ class ConversationWidgetBinderCallsTest {
             release.countDown()
             stale.join()
             assertEquals("the superseded refresh pushed nothing", afterDraw, updates())
+        }
+
+    /**
+     * Screen-off occurring between the initial interactivity check and refresh-epoch acquisition (while unlocked)
+     * must prevent the earlier refresh from acquiring an epoch or publishing populated rows until wake.
+     */
+    @Test fun screenOffBeforeEpochAcquisitionAndBeforeDrawPreventsPopulatedRowsUntilWake() =
+        runBlocking {
+            val id =
+                application.awaitApplicationWork {
+                    shadowOf(manager).createWidget(ConversationWidgetProvider::class.java, R.layout.conversation_widget)
+                }
+            val powerManager = checkNotNull(context.getSystemService(PowerManager::class.java))
+            val accountReads = AtomicInteger(0)
+            val state =
+                context.widgetTestState(accounts = {
+                    accountReads.incrementAndGet()
+                    listOf(testAccount(ACCOUNT, "b".repeat(64)))
+                })
+            // widgetTestState calls accounts() once during setup; reset before exercising refresh.
+            accountReads.set(0)
+            calls.clear()
+
+            val interleaved = AtomicBoolean(false)
+            RecordingAppWidgetManagerShadow.onGetAppWidgetIds = {
+                if (interleaved.compareAndSet(false, true)) {
+                    shadowOf(powerManager).setIsInteractive(false)
+                    ConversationWidgets.onScreenOff(context)
+                }
+            }
+
+            ConversationWidgets.refresh(context, state, redactFirst = false)
+
+            assertTrue("screen-off interleaved before epoch acquisition", interleaved.get())
+            assertEquals(
+                "earlier refresh must stand down after screen-off without reading accounts or acquiring an epoch",
+                0,
+                accountReads.get(),
+            )
+            assertEquals(
+                "only screen-off redaction should have pushed an update",
+                1,
+                calls.count { it.first == "updateAppWidget" },
+            )
+
+            // Even a refresh that already held a valid epoch cannot draw populated rows while non-interactive.
+            val rows = listOf(ConversationWidgetRow(ACCOUNT, "group", "Secret Chat", true))
+            val shown = ConversationWidgets.ShownWidget(ConversationWidgetChoice(ACCOUNT), rows)
+            val preScreenOffRefresh =
+                ConversationWidgets.WidgetRefresh(
+                    manager = manager,
+                    store = ConversationWidgetConfiguration(context),
+                    keyguard = context.getSystemService(KeyguardManager::class.java),
+                    state = state,
+                    accounts = setOf(ACCOUNT),
+                    epoch = ConversationWidgets.currentEpoch(),
+                    generation = state.runtimeGeneration,
+                    powerManager = powerManager,
+                )
+            val beforeBlockedDraw = calls.count { it.first == "updateAppWidget" }
+            ConversationWidgets.draw(context, id, shown, preScreenOffRefresh)
+            assertEquals(
+                "populated rows must not draw while device is non-interactive even when unlocked",
+                beforeBlockedDraw,
+                calls.count { it.first == "updateAppWidget" },
+            )
+
+            // Once the device wakes, drawing populated rows succeeds again.
+            RecordingAppWidgetManagerShadow.onGetAppWidgetIds = null
+            shadowOf(powerManager).setIsInteractive(true)
+            ConversationWidgets.draw(
+                context,
+                id,
+                shown,
+                preScreenOffRefresh.copy(epoch = ConversationWidgets.currentEpoch()),
+            )
+            assertEquals(
+                "populated rows draw normally after wake",
+                beforeBlockedDraw + 1,
+                calls.count { it.first == "updateAppWidget" },
+            )
         }
 
     private companion object {

@@ -76,6 +76,7 @@ internal data class AccountWipeCompletion(
 internal fun wipeReport(
     outcome: WipeOutcomeFfi,
     mediaFailure: WipeFailureItem? = null,
+    editorFailure: WipeFailureItem? = null,
 ): WipeReport =
     WipeReport(
         stages =
@@ -100,7 +101,7 @@ internal fun wipeReport(
                     stage = WipeStage.WipingLocalData,
                     completedCount = null,
                     failures =
-                        listOfNotNull(mediaFailure) +
+                        listOfNotNull(mediaFailure, editorFailure).distinct() +
                             if (outcome.localCleanup.completed) {
                                 emptyList()
                             } else {
@@ -155,9 +156,13 @@ enum class SignOutCompletion {
  * Callers reach this mapper only after native signed-out status is confirmed, so a null
  * reply or an unfinished local cleanup still describes a signed-out account.
  */
-internal fun signOutCompletion(engineOutcome: SignOutOutcomeFfi?): SignOutCompletion =
+internal fun signOutCompletion(
+    engineOutcome: SignOutOutcomeFfi?,
+    localCleanupComplete: Boolean = true,
+): SignOutCompletion =
     when {
-        engineOutcome?.localCleanup?.completed == false -> SignOutCompletion.SignedOutLocalCleanupIncomplete
+        !localCleanupComplete || engineOutcome?.localCleanup?.completed == false ->
+            SignOutCompletion.SignedOutLocalCleanupIncomplete
         engineOutcome == null || engineOutcome.keyPackageFailures.isNotEmpty() ->
             SignOutCompletion.RelayCleanupIncomplete
         else -> SignOutCompletion.Complete

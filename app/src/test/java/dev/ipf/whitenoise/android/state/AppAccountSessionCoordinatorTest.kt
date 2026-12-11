@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -493,6 +494,53 @@ class AppAccountSessionCoordinatorTest {
             assertEquals("created", host.activeAccount)
             assertEquals(listOf("original"), host.cancelledLinks)
             assertFalse(host.events.any { it.startsWith("publish:") })
+        }
+
+    /** Creating a second profile hides the previous account's dynamic Direct Share targets before publishing. */
+    @Test
+    fun publishCreatedIdentityHidesPreviousShortcutsBeforePublishing() =
+        runTest {
+            val host = Activation()
+            val owner = coordinator(backgroundScope, host)
+            owner.publishCreatedIdentity("created") {
+                host.events += "publish:created"
+                host.activeAccount = "created"
+            }
+            assertEquals(listOf("hide", "publish:created"), host.events)
+            assertEquals("created", host.activeAccount)
+            assertEquals(listOf("original"), host.cancelledLinks)
+        }
+
+    /** A created identity superseded while hiding previous shortcuts cannot publish afterwards. */
+    @Test
+    fun publishCreatedIdentitySupersededDuringShortcutHideDoesNotPublish() =
+        runTest {
+            val host = Activation()
+            val hiding = CompletableDeferred<Unit>()
+            val releaseHide = CompletableDeferred<Unit>()
+            host.beforeHide = {
+                hiding.complete(Unit)
+                releaseHide.await()
+            }
+            val owner = coordinator(backgroundScope, host)
+            var published = false
+            val creation =
+                async(UnconfinedTestDispatcher(testScheduler)) {
+                    runCatching {
+                        owner.publishCreatedIdentity("created") {
+                            published = true
+                            host.activeAccount = "created"
+                        }
+                    }
+                }
+            hiding.await()
+            owner.retireSelectionsForSignOut()
+            releaseHide.complete(Unit)
+            val result = creation.await()
+            assertTrue(result.exceptionOrNull() is CancellationException)
+            assertFalse("superseded creation must not publish after shortcut hide", published)
+            assertEquals("original", host.activeAccount)
+            assertTrue(host.cancelledLinks.isEmpty())
         }
 
     /** Final local sign-out retires an older selection without closing the shared process runtime. */
