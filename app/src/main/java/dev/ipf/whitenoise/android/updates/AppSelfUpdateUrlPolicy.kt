@@ -21,8 +21,7 @@ object AppSelfUpdateUrlPolicy {
         if (rawUrl.isBlank() || rawUrl != rawUrl.trim() || hasAuthorityUserInfo(rawUrl)) {
             return null
         }
-        val parsed = rawUrl.toHttpUrlOrNull() ?: return null
-        return parsed.takeIf(::isTrustedDownloadUrl)
+        return rawUrl.toHttpUrlOrNull()?.takeIf(::isTrustedDownloadUrl)
     }
 
     /** Returns true when [rawUrl] is a trusted self-update download URL. */
@@ -40,8 +39,7 @@ object AppSelfUpdateUrlPolicy {
         if (trimmed.isEmpty() || hasAuthorityUserInfo(trimmed)) {
             return null
         }
-        val resolved = currentUrl.resolve(trimmed) ?: return null
-        return resolved.takeIf(::isTrustedDownloadUrl)
+        return currentUrl.resolve(trimmed)?.takeIf(::isTrustedDownloadUrl)
     }
 
     /** Returns true when [url] uses HTTPS on port 443, has no userinfo, and targets a non-private host. */
