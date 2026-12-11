@@ -41,7 +41,7 @@ import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.StickerAssetCache
 import dev.ipf.whitenoise.android.state.StickerKey
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -164,7 +164,7 @@ private fun stickerAccessibilityLabel(sticker: StickerFfi?): String {
 }
 
 /** A sticker in the timeline, sized like iOS and loaded per [StickerPresentation.loadsAutomatically]. */
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun StickerMessageContent(
     ref: StickerRefFfi,
@@ -172,19 +172,20 @@ internal fun StickerMessageContent(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     modifier: Modifier = Modifier,
+    senderPubkeyHex: String? = null,
 ) {
     val key = remember(ref) { StickerKey.from(ref) }
     val library = controller.stickerLibrary
     LaunchedEffect(library) { library.loadInstalledIfNeeded() }
     val packInstalled = library.isInstalled(key.packCoordinate).takeIf { library.hasTriedInstalled }
-    val blockedByPendingInvite = controller.automaticMediaBlockedByPendingInvite
+    val blockedBySourceGuard = controller.automaticMediaBlockedFor(senderPubkeyHex)
     val autoDownloadImages =
-        !blockedByPendingInvite && appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
+        !blockedBySourceGuard && appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
     StickerImage(
         key = key,
         loadsAutomatically =
             StickerPresentation.loadsAutomatically(
-                isFromMe = mine && !blockedByPendingInvite,
+                isFromMe = mine && !blockedBySourceGuard,
                 packInstalled = packInstalled,
                 autoDownloadImages = autoDownloadImages,
             ),

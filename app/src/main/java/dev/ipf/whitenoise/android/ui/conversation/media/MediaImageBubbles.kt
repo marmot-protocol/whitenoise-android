@@ -171,12 +171,7 @@ internal fun MediaImageBubble(
 ) {
     val record = item.record
     val key = record.messageIdHex
-    val bubbleAspectRatio =
-        rememberMediaBubbleAspectRatio(
-            messageIdHex = key,
-            attachmentIndex = attachmentIndex,
-            dim = reference.dim,
-        )
+    val bubbleAspectRatio = rememberMediaBubbleAspectRatio(key, attachmentIndex, reference.dim)
     // Bytes-level state is keyed on `sourceEpoch` so a typed-reference upgrade from imeta-fallback (epoch = 0)
     // clears a stuck failure; the materialization intent is not, so that upgrade cannot close a viewer the user
     // opened or re-gate a download they consented to.
@@ -193,6 +188,7 @@ internal fun MediaImageBubble(
             intentIdentity = "$key#$attachmentIndex",
             failureLogTag = "MediaImageBubble",
             failureLogMessage = "image_auto_download_failed",
+            sender = record.sender,
         )
 
     /** Hands the logical image to the conversation-owned viewer before row disposal can occur. */
@@ -502,10 +498,8 @@ internal fun MediaVisualGridBubble(
      * overflow tile does, opens at the next item that can be shown.
      */
     fun dispatchViewerOpen(attachmentIndex: Int) {
-        val openable =
-            attachments.filterNot { controller.isSendingFromStagedFile(record.messageIdHex, it.index, mine) }
-        val opening =
-            openable.firstOrNull { it.index >= attachmentIndex } ?: openable.lastOrNull() ?: return
+        val openable = attachments.filterNot { controller.isSendingFromStagedFile(record.messageIdHex, it.index, mine) }
+        val opening = openable.firstOrNull { it.index >= attachmentIndex } ?: openable.lastOrNull() ?: return
         onOpenConversationMedia(
             ConversationMediaViewerOpenRequest(
                 messageIdHex = record.messageIdHex,
@@ -548,6 +542,7 @@ internal fun MediaVisualGridBubble(
                 modifier = tileModifier,
                 onLongPress = onLongPress,
                 uploading = uploading,
+                sender = record.sender,
             )
         }
     }
@@ -580,6 +575,7 @@ internal fun MediaImageGridTile(
     modifier: Modifier = Modifier,
     onLongPress: () -> Unit = {},
     uploading: Boolean = false,
+    sender: String? = null,
 ) {
     // Two-bucket key model: `decodeKey` includes `sourceEpoch` and scopes bytes-level state; the intent identity
     // omits it so a background ref upgrade cannot re-gate a tile the user already consented to fetch.
@@ -597,16 +593,15 @@ internal fun MediaImageGridTile(
             intentIdentity = "$messageIdHex#$attachmentIndex",
             failureLogTag = "MediaImageGridTile",
             failureLogMessage = "image_tile_auto_download_failed",
+            sender = sender,
         )
 
+    val ready = load.presentation != null && !load.transfer.cancelling
     Box(
         modifier =
             modifier.onSizeChanged(load.decodeRequest::onSizeChanged).combinedClickable(
                 interactionSource = null,
-                indication =
-                    rememberMediaViewerPressIndication(
-                        ready = load.presentation != null && !load.transfer.cancelling,
-                    ),
+                indication = rememberMediaViewerPressIndication(ready = ready),
                 onLongClick = onLongPress,
                 // Two modes:
                 //   - Bytes ready (`bitmap != null`): tap opens the viewer.
@@ -793,6 +788,7 @@ internal fun rememberImageLoadState(
     intentIdentity: String,
     failureLogTag: String,
     failureLogMessage: String,
+    sender: String? = null,
 ): ImageLoadState {
     val keys = decodeKeys.toTypedArray()
     val cachedThumbnail = remember(*keys) { controller.thumbnailEntryFor(messageIdHex, attachmentIndex) }
@@ -860,7 +856,7 @@ internal fun rememberImageLoadState(
     // Auto-download gating (#10): retained/cached own bytes always render;
     // idle network fallback obeys policy. Once accepted, materialization stays
     // latched across policy recomposition so an active UI waiter is not lost.
-    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused()
+    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(sender, messageIdHex)
     // The reader's Cancel is persisted per attachment, so policy cannot restart what they stopped.
     val cancelledByReader = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
     val autoAllowed = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image) && !cancelledByReader

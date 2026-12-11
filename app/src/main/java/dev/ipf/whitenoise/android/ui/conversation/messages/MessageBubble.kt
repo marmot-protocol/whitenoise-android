@@ -104,7 +104,6 @@ import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.directionalSwipe
 import dev.ipf.whitenoise.android.ui.common.longPressOrVerticalDrag
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
-import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberMessageTextCopy
 import dev.ipf.whitenoise.android.ui.common.rememberedMessageBubbleTime
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsFollowTarget
@@ -1223,26 +1222,11 @@ internal fun MessageBubble(
                 if (mine) Spacer(Modifier.weight(1f))
             }
             if (reserveSenderAvatarSlot) {
-                MessageSenderAvatarSlot(
+                ConversationMessageSenderAvatarSlot(
                     showSenderAvatar = showSenderAvatar,
-                    title = appState.displayName(record.sender),
-                    seed = record.sender,
-                    pictureUrl = appState.contactAvatarSource(record.sender),
-                    picture =
-                        if (showSenderAvatar) {
-                            rememberDurableAvatar(
-                                appState,
-                                controller.window.frame
-                                    ?.identities
-                                    ?.get(record.sender)
-                                    ?.avatarAsset,
-                                domain =
-                                    dev.ipf.whitenoise.android.media.MediaTrustDomain
-                                        .publicProfiles(controller.boundAccountRef),
-                            )
-                        } else {
-                            null
-                        },
+                    sender = record.sender,
+                    controller = controller,
+                    appState = appState,
                     enabled = !textSelectionMode,
                     alignToBubbleBottom = reactionHostPresent,
                     rowOwnsSemantics = rowMerged,
@@ -1903,6 +1887,7 @@ internal fun MessageBubble(
                             mine = mine,
                             controller = controller,
                             appState = appState,
+                            senderPubkeyHex = record.sender,
                             modifier =
                                 Modifier.alpha(
                                     if (item.status == MessageStatus.Pending) PENDING_STICKER_ALPHA else 1f,
@@ -2244,6 +2229,7 @@ internal fun MessageBubble(
                         mine = mine,
                         controller = controller,
                         appState = appState,
+                        senderPubkeyHex = record.sender,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }

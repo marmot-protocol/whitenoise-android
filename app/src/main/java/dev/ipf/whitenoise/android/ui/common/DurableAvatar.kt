@@ -39,6 +39,7 @@ internal fun rememberDurableAvatar(
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain? = null,
     seededImage: ImageBitmap? = null,
     displayKey: DisplayAvatarKey? = null,
+    acquireMissing: Boolean = true,
 ): ImageBitmap? {
     val ownedAsset = asset?.copy()
     val lifetime = AvatarImageLoader.currentCacheLifetime()
@@ -51,9 +52,17 @@ internal fun rememberDurableAvatar(
     // The availability rides in the key so a `MISSING` asset with the same reference still re-runs the
     // acquisition request once the engine reports it.
     val loaded =
-        key(appState, appState.runtimeGeneration, accountRef, lifetime, cacheKey, ownedAsset?.availability) {
+        key(
+            appState,
+            appState.runtimeGeneration,
+            accountRef,
+            lifetime,
+            cacheKey,
+            ownedAsset?.availability,
+            acquireMissing,
+        ) {
             val initial = prepared ?: cacheKey?.let { AvatarImageLoader.cachedImage(it) ?: seededImage }
-            val missing = ownedAsset?.takeIf { initial != null && it.wantsAcquisition() }
+            val missing = ownedAsset.missingForAcquisition(acquireMissing, initial)
             if (missing != null && LocalAvatarLoadsAllowed.current) {
                 LaunchedEffect(missing.target, missing.acquisition) {
                     appState.requestAvatars(listOf(missing.target), accountRef)
@@ -68,6 +77,7 @@ internal fun rememberDurableAvatar(
                     appState.durableAvatar(
                         ownedAsset,
                         accountRef,
+                        acquireMissing = acquireMissing,
                         domain = domain,
                         abandonable = true,
                         displayKey = displayKey,
@@ -87,6 +97,12 @@ internal fun rememberDurableAvatar(
     }
     return shown
 }
+
+/** Returns this asset when [acquireMissing] is true, cached pixels exist, and MDK still needs to acquire it. */
+private fun AvatarAssetFfi?.missingForAcquisition(
+    acquireMissing: Boolean,
+    initial: ImageBitmap?,
+): AvatarAssetFfi? = this?.takeIf { acquireMissing && initial != null && it.wantsAcquisition() }
 
 /**
  * The row-sized pixel edge of a chat-list row, provided only by the chat list, whose rows may then draw the

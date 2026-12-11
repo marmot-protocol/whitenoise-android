@@ -84,6 +84,7 @@ import dev.ipf.whitenoise.android.state.readerDownloadParkedForStorage
 import dev.ipf.whitenoise.android.state.recordReaderParkedDownload
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
+import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceSendingIndicator
@@ -290,10 +291,9 @@ internal fun MediaVoiceBubble(
     audioTranscription: AudioTranscriptionToggleState? = null,
     sending: Boolean = false,
     completedTranscriptInFooter: Boolean = false,
+    sender: String? = null,
 ) {
-    val playbackTitleCopy =
-        dev.ipf.whitenoise.android.ui.common
-            .rememberGroupTitleCopy()
+    val playbackTitleCopy = rememberGroupTitleCopy()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val presentationRuntime = LocalVoiceAttachmentPresentationRuntime.current
@@ -335,7 +335,7 @@ internal fun MediaVoiceBubble(
     // a fake Download affordance. Policy can grant an idle intent but cannot
     // revoke accepted work; a tap promotes the intent so manual fetch/playback
     // remains available even when auto-download is off.
-    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused()
+    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(sender, messageIdHex)
     // The reader's Cancel is persisted per attachment, so policy cannot restart what they stopped.
     val cancelledByReader = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
     val policyAllowsMaterialization =

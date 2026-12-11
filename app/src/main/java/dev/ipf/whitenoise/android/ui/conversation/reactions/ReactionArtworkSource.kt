@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.reactionAttachment
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.CustomEmojiSet
@@ -146,6 +147,7 @@ private suspend fun loadReactionArtwork(
         (entry?.attachment as? MediaAttachmentOutcomeFfi.Accepted)
             ?.takeIf { MediaReferenceSupport.isImageMedia(it.reference) }
     if (entry == null || accepted == null) return null
+    val effectiveAllowNetwork = allowNetwork && !controller.automaticMediaBlockedFor(entry.sender)
     // As for any reaction on iOS, the earliest reaction's artwork is read the same way whoever sent it.
     val bytes =
         runCatchingCancellable {
@@ -156,7 +158,7 @@ private suspend fun loadReactionArtwork(
                 reference = accepted.reference,
                 mine = false,
                 priority = AttachmentDownloadPriority.Automatic,
-                allowNetwork = allowNetwork,
+                allowNetwork = effectiveAllowNetwork,
             )
         }.getOrNull()
     return bytes

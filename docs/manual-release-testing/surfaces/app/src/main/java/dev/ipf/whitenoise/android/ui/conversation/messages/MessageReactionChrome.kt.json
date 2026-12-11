@@ -12,6 +12,15 @@
         ]
       },
       {
+        "surface": "RowScope.ConversationMessageSenderAvatarSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageReactionChrome.kt",
+        "anchor": "fun RowScope.ConversationMessageSenderAvatarSlot(",
+        "test_ids": [
+          "CON-002",
+          "MED-036"
+        ]
+      },
+      {
         "surface": "RowScope.MessageSenderAvatarSlot",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageReactionChrome.kt",
         "anchor": "fun RowScope.MessageSenderAvatarSlot(",

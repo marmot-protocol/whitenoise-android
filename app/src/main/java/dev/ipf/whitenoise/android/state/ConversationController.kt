@@ -910,7 +910,7 @@ class ConversationController(
             conversationAccountRef,
             initialGroup.groupIdHex,
             ::nativeAttachmentSourceId,
-        ) { !automaticMediaBlockedByPendingInvite }
+        ) { automaticAttachmentHoldForMessage(it) }
     internal val attachmentTransfers: AttachmentTransferCoordinator get() = attachmentPresentation.transfers
 
     /**
@@ -1092,7 +1092,7 @@ class ConversationController(
      * chat-list row instead of showing a blank/initials placeholder (#837).
      */
     val avatarUrl: String?
-        get() = group.avatarUrl ?: avatarAccount?.let { appState.contactAvatarSource(it, boundAccountRef) }
+        get() = safeConversationAvatarUrl()
 
     // Deduped case-insensitively like the projector, so hex-casing drift cannot inflate the headcount. Every
     // visible bubble asks for its DM chrome, so the roster is deduped once per change rather than once per read.
