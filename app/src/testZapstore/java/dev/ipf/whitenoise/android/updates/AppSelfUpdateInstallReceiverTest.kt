@@ -219,6 +219,79 @@ class AppSelfUpdateInstallReceiverTest {
     }
 
     @Test
+    fun installReceiverRejectsUnresolvedConfirmationTargetsInForegroundAndBackground() {
+        grantNotificationPermission()
+        val packageInstaller = context.packageManager.packageInstaller
+        val notificationManager = context.getSystemService(NotificationManager::class.java)
+        for (foreground in listOf(true, false)) {
+            AppSelfUpdateInstallCallbacks.clear()
+            shadowOf(notificationManager).cancelAll()
+            AppUpdateForegroundState.isForeground = foreground
+            var failureCallbacks = 0
+            AppSelfUpdateInstallCallbacks.setFailureListener { failureCallbacks += 1 }
+            val sessionId =
+                packageInstaller.createSession(
+                    PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
+                )
+            val unresolvedIntent =
+                Intent("android.content.pm.action.CONFIRM_INSTALL").apply {
+                    setClassName("com.unknown.installer", "com.unknown.installer.ConfirmActivity")
+                }
+            val capturingContext = CapturingContext(context)
+            val statusIntent =
+                Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
+                    putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+                    putExtra(PackageInstaller.EXTRA_SESSION_ID, sessionId)
+                    putExtra(Intent.EXTRA_INTENT, unresolvedIntent)
+                }
+
+            AppSelfUpdateInstallReceiver().onReceive(capturingContext, statusIntent)
+
+            assertNull("Unresolved target must never launch (foreground=$foreground)", capturingContext.startedIntent)
+            assertFalse(
+                "Unresolved target must never be retained (foreground=$foreground)",
+                AppSelfUpdateInstallCallbacks.hasPendingConfirmation(),
+            )
+            assertTrue(packageInstaller.allSessions.isEmpty())
+            assertEquals(1, failureCallbacks)
+            val notifications = shadowOf(notificationManager).allNotifications
+            assertEquals(1, notifications.size)
+            val notification = notifications.single()
+            assertNull("Unresolved target must not offer a confirmation PendingIntent", notification.contentIntent)
+            assertEquals(
+                context.getString(R.string.app_self_update_install_failed),
+                notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+            )
+        }
+    }
+
+    @Test
+    fun installReceiverBindsImplicitSystemConfirmationToVerifiedComponent() {
+        val confirmAction = "android.content.pm.action.CONFIRM_INSTALL"
+        val systemPackage = "com.android.packageinstaller"
+        val systemActivity = "com.android.packageinstaller.InstallStaging"
+        val implicitConfirmIntent = Intent(confirmAction)
+        registerResolvedActivity(
+            intent = implicitConfirmIntent,
+            packageName = systemPackage,
+            activityName = systemActivity,
+            appFlags = ApplicationInfo.FLAG_SYSTEM,
+        )
+        val capturingContext = CapturingContext(context)
+        val statusIntent =
+            Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
+                putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+                putExtra(PackageInstaller.EXTRA_SESSION_ID, PENDING_SESSION_ID)
+                putExtra(Intent.EXTRA_INTENT, implicitConfirmIntent)
+            }
+
+        AppSelfUpdateInstallReceiver().onReceive(capturingContext, statusIntent)
+
+        val launched = requireNotNull(capturingContext.startedIntent)
+        assertEquals(ComponentName(systemPackage, systemActivity), launched.component)
+    }
+
+    @Test
     fun installReceiverGuardsAgainstSelfTargetWrongActionAndUnreadableExtras() {
         val capturingContext = CapturingContext(context)
         val receiver = AppSelfUpdateInstallReceiver()
@@ -261,12 +334,19 @@ class AppSelfUpdateInstallReceiverTest {
             packageInstaller.createSession(
                 PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
             )
+        val unavailableConfirmIntent = Intent("android.content.pm.action.UNHANDLED_CONFIRM")
+        registerResolvedActivity(
+            intent = unavailableConfirmIntent,
+            packageName = "com.android.packageinstaller",
+            activityName = "com.android.packageinstaller.InstallStaging",
+            appFlags = ApplicationInfo.FLAG_SYSTEM,
+        )
         receiver.onReceive(
             UnavailableActivityContext(context),
             Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
                 putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
                 putExtra(PackageInstaller.EXTRA_SESSION_ID, sessionId)
-                putExtra(Intent.EXTRA_INTENT, Intent("android.content.pm.action.UNHANDLED_CONFIRM"))
+                putExtra(Intent.EXTRA_INTENT, unavailableConfirmIntent)
             },
         )
         assertTrue(packageInstaller.allSessions.isEmpty())

@@ -51,9 +51,11 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
+import dev.ipf.whitenoise.android.audio.SpeechProviderInstallation
 import dev.ipf.whitenoise.android.audio.canContinueDictation
 import dev.ipf.whitenoise.android.audio.continueDictation
 import dev.ipf.whitenoise.android.audio.followUpAwaitingPrevious
+import dev.ipf.whitenoise.android.audio.isVerifiedOfflineSpeechProvider
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
 import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 import dev.ipf.whitenoise.android.audio.supportsFollowUpCapture
@@ -449,6 +451,18 @@ private fun dictationStatusLabel(
  * NoSpeech and NoMatch share "No speech was recognized"; the label does not claim the PCM was silent.
  * Their internal distinction controls retry policy and diagnostics without changing recovery copy.
  */
+internal fun dictationProviderUnavailableStringRes(
+    chosenPackage: String?,
+    offlineInstallation: SpeechProviderInstallation?,
+): Int =
+    when {
+        chosenPackage != null && chosenPackage != OFFLINE_SPEECH_TO_TEXT_PACKAGE ->
+            R.string.dictation_provider_unavailable
+        offlineInstallation == null -> R.string.dictation_provider_missing
+        offlineInstallation.isVerifiedOfflineSpeechProvider() -> R.string.dictation_provider_setup_needed
+        else -> R.string.dictation_provider_unavailable
+    }
+
 @Composable
 @Suppress("CyclomaticComplexMethod") // Exhaustive enum-to-resource mapping is intentionally flat.
 internal fun dictationFailureLabel(reason: ConversationDictationFailure): String {
@@ -456,13 +470,15 @@ internal fun dictationFailureLabel(reason: ConversationDictationFailure): String
     // OSTT advice applies only when OSTT is the provider in use; another chosen provider gets generic copy.
     val chosenPackage = ConversationDictationPreferences(context).current().providerSelection?.packageName
     val providerUnavailable =
-        when {
-            chosenPackage != null && chosenPackage != OFFLINE_SPEECH_TO_TEXT_PACKAGE ->
-                R.string.dictation_provider_unavailable
-            context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE) == null ->
-                R.string.dictation_provider_missing
-            else -> R.string.dictation_provider_setup_needed
-        }
+        dictationProviderUnavailableStringRes(
+            chosenPackage = chosenPackage,
+            offlineInstallation =
+                if (chosenPackage == null || chosenPackage == OFFLINE_SPEECH_TO_TEXT_PACKAGE) {
+                    context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE)
+                } else {
+                    null
+                },
+        )
     return stringResource(
         when (reason) {
             ConversationDictationFailure.ProviderUnavailable -> providerUnavailable

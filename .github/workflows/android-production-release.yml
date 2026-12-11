@@ -282,6 +282,7 @@ jobs:
           path: build/production-release
       - name: Verify bundle digest and source metadata
         env:
+          GH_TOKEN: ${{ github.token }}
           EXPECTED_VERSION: ${{ needs.prepare.outputs.version }}
           MANIFEST_SHA256: ${{ needs.prepare.outputs.manifest_sha256 }}
           BUILD_RUN_ID: ${{ github.run_id }}
@@ -310,6 +311,11 @@ jobs:
               os.environ["MANIFEST_SHA256"],
               attempt=os.environ["BUILD_RUN_ATTEMPT"],
           )
+          repro = rb.verify_repro_passed(manifest["sourceCommit"])
+          print(f"Verified Reproducible Release Verify run: {repro['id']}")
+          if os.environ.get("GITHUB_STEP_SUMMARY"):
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  summary.write(f"Reproducible Release Verify: `{repro['id']}`\n")
           PYCODE
       - name: Upload reviewed AAB to Play internal testing
         uses: ./.github/actions/upload-play-internal

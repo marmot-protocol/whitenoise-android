@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.updates
 
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -67,12 +68,19 @@ class AppSelfUpdateInstallReceiver : BroadcastReceiver() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 flags = flags and URI_GRANT_FLAGS_MASK.inv()
             }
-        val resolved = context.packageManager.resolveActivity(launchIntent, 0)
-        if (resolved != null && !isTrustedSystemInstallerTarget(context, resolved.activityInfo.applicationInfo)) {
-            Log.w(TAG, "Refusing non-system installer confirmation target")
+        val activityInfo = context.packageManager.resolveActivity(launchIntent, 0)?.activityInfo
+        if (activityInfo == null ||
+            activityInfo.packageName.isNullOrBlank() ||
+            activityInfo.name.isNullOrBlank() ||
+            !isTrustedSystemInstallerTarget(context, activityInfo.applicationInfo)
+        ) {
+            Log.w(TAG, "Refusing unverified or non-system installer confirmation target")
+            AppSelfUpdateInstallCallbacks.clearSession(context, sessionId)
             abandonSessionQuietly(context, sessionId)
+            AppSelfUpdateInstallCallbacks.reportInstallFailure(context)
             return
         }
+        launchIntent.component = ComponentName(activityInfo.packageName, activityInfo.name)
         launchOrRetainConfirmation(context, sessionId, launchIntent)
     }
 

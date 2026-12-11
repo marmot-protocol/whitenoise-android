@@ -712,7 +712,8 @@ internal fun MainShell(
             val staged =
                 runCatchingCancellable {
                     appState.stageInboundShareForFirstFrame(accountRef, groupIds, request.payload) {
-                        ownsShare(request.requestId)
+                        ownsShare(request.requestId) &&
+                            shellStateHolder.canCommitShareTargets(appState, accountRef, groupIds)
                     }
                 }.getOrElse {
                     if (ownsShare(request.requestId)) appState.present(R.string.share_import_storage)
@@ -764,6 +765,7 @@ internal fun MainShell(
         chatsController.hasLoadedLocalSnapshot,
         chatsController.items,
         chatsController.archivedItems,
+        chatsController.forwardTargetsRevision,
         inboundDirectGroupId,
         shellStateHolder.pendingShareRequestId,
     ) {
@@ -787,9 +789,7 @@ internal fun MainShell(
         }
         if (appState.accounts.isEmpty()) return@LaunchedEffect
         val accountRef = appState.activeAccountRef ?: return@LaunchedEffect
-        val chatListReady =
-            chatsController.boundAccountRef == accountRef &&
-                !chatsController.isLoading
+        val chatListReady = chatsController.boundAccountRef == accountRef && !chatsController.isLoading
         if (!chatListReady) return@LaunchedEffect
         val directGroupId = inboundDirectGroupId
         if (directGroupId != null) {
@@ -799,6 +799,7 @@ internal fun MainShell(
                         accountRef = accountRef,
                         targetGroupIds = listOf(directGroupId),
                         payload = request.payload,
+                        isDestinationEligible = { shellStateHolder.canCommitShareTargets(appState, accountRef, it) },
                         shouldCommit = { ownsShare(request.requestId) },
                     )
                 }
@@ -807,13 +808,11 @@ internal fun MainShell(
                 openAfterStagedShare(request.requestId, accountRef, listOf(directGroupId))
             } else if (ownsShare(request.requestId)) {
                 if (shellStateHolder.promoteInboundShareRequest(request, persisted)) onShareRequestHandled(request)
-                val message =
-                    if (stagingResult.isFailure) {
-                        R.string.share_import_storage
-                    } else {
-                        R.string.toast_notification_account_unavailable
-                    }
-                appState.present(message)
+                when {
+                    stagingResult.isFailure -> appState.present(R.string.share_import_storage)
+                    shellStateHolder.canCommitShareTargets(appState, accountRef, listOf(directGroupId)) ->
+                        appState.present(R.string.toast_notification_account_unavailable)
+                }
             }
             routingShare = false
         } else {

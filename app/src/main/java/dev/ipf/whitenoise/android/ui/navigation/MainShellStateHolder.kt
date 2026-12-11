@@ -342,7 +342,7 @@ internal class MainShellStateHolder(
             }
         }
 
-    /** Resolves a visible Direct Share only from the active account's loaded local rows. */
+    /** Resolves a visible Direct Share only from the active account's eligible forward targets. */
     fun visibleShareDirectGroupId(
         activeAccountRef: String?,
         runtimeGeneration: Int,
@@ -351,15 +351,50 @@ internal class MainShellStateHolder(
         return if (request == null || request.shortcutId.isNullOrBlank() || activeAccountRef == null) {
             null
         } else {
-            val controller = chatsController(activeAccountRef, runtimeGeneration)
-            if (controller.boundAccountRef != activeAccountRef || !controller.hasLoadedLocalSnapshot) {
+            val eligibleGroupIds = eligibleShareTargetGroupIds(activeAccountRef, runtimeGeneration)
+            if (eligibleGroupIds.isEmpty()) {
                 null
             } else {
-                val localGroupIds =
-                    (controller.items + controller.archivedItems)
-                        .mapTo(mutableSetOf()) { it.group.groupIdHex }
-                resolveShareDirectGroupId(request, activeAccountRef, localGroupIds)
+                resolveShareDirectGroupId(request, activeAccountRef, eligibleGroupIds)
             }
+        }
+    }
+
+    /** Returns whether every group in [groupIds] is currently an eligible inbound share target. */
+    fun areEligibleShareTargets(
+        activeAccountRef: String?,
+        runtimeGeneration: Int,
+        groupIds: List<String>,
+    ): Boolean =
+        groupIds.isNotEmpty() &&
+            eligibleShareTargetGroupIds(activeAccountRef, runtimeGeneration).let { eligible ->
+                groupIds.all { it in eligible }
+            }
+
+    /** Returns whether staging for [accountRef] may commit to [groupIds] under current eligibility. */
+    fun canCommitShareTargets(
+        appState: WhiteNoiseAppState,
+        accountRef: String,
+        groupIds: List<String>,
+    ): Boolean =
+        accountRef != appState.activeAccountRef ||
+            areEligibleShareTargets(accountRef, appState.runtimeGeneration, groupIds)
+
+    private fun eligibleShareTargetGroupIds(
+        activeAccountRef: String?,
+        runtimeGeneration: Int,
+    ): Set<String> {
+        val controller = activeAccountRef?.let { chatsController(it, runtimeGeneration) }
+        // Observe revision so Compose recomposes when row eligibility changes in place.
+        controller?.forwardTargetsRevision
+        return if (
+            controller == null ||
+            controller.boundAccountRef != activeAccountRef ||
+            !controller.hasLoadedLocalSnapshot
+        ) {
+            emptySet()
+        } else {
+            controller.forwardTargets().mapTo(mutableSetOf()) { it.group.groupIdHex }
         }
     }
 

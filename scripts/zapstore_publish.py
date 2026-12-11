@@ -18,7 +18,7 @@ import tempfile
 import zipfile
 
 from release_bundle import (ROOT, check_tag, command, properties, require,
-                            verify_bundle, verify_source_metadata)
+                            verify_bundle, verify_repro_passed, verify_source_metadata)
 
 WORKFLOW = "Android Zapstore - PUBLIC Publication"
 STATE = ROOT / "build/zapstore-publication"
@@ -208,6 +208,10 @@ def main():
         write_json(receipt_path, receipt)
         require(got, "Prior/pending submission unresolved: retain receipts and use verification only; do not republish")
     else:
+        repro = verify_repro_passed(manifest["sourceCommit"])
+        repro_run_id = str(repro["id"])
+        receipt["repro_run_id"] = repro_run_id
+        write_json(receipt_path, receipt)
         connection, key = os.environ.get("SIGN_WITH", ""), os.environ.get("BUNKER_CLIENT_KEY", "")
         transport = re.fullmatch(r"bunker://([0-9a-fA-F]{64})(?:\?.*)?", connection)
         require(transport and re.fullmatch(r"[0-9a-fA-F]{64}", key), "Valid scoped bunker connection and stable client key required")
@@ -248,7 +252,7 @@ def main():
                                              "-version", version, "-apk-sha256", identity["apk_sha256"]],
                                             capture_output=True, timeout=120)
                     require(result.returncode == 0, "Existing/partial release or unknown relay state; verify before any submission")
-                write_json(STATE / "intent.json", {"candidate": identity, "submit": submit})
+                write_json(STATE / "intent.json", {"candidate": identity, "submit": submit, "repro_run_id": repro_run_id})
                 if os.environ.get("GITHUB_OUTPUT"):
                     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
                         out.write(f"submit={str(submit).lower()}\n")
@@ -280,8 +284,9 @@ def main():
             require(got, "Publication pending, rejected or unknown; keep the receipt and run verification only. No automatic resubmission.")
     print(f"Zapstore {version} verified public: signed events and reviewed CDN bytes match.")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
+        repro_note = f" Repro run `{receipt['repro_run_id']}`." if receipt.get("repro_run_id") else ""
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
-            out.write(f"Zapstore `{version}` verified public. APK `{identity['apk_sha256']}`. See sanitized publication receipt.\n")
+            out.write(f"Zapstore `{version}` verified public. APK `{identity['apk_sha256']}`.{repro_note} See sanitized publication receipt.\n")
 
 
 if __name__ == "__main__":
