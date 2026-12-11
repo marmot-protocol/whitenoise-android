@@ -2,10 +2,12 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -16,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -43,14 +46,14 @@ class InstallWarningAttachmentOpenerTest {
         composeRule.onNodeWithText("This file is an Android app.", substring = true).assertExists()
         assertFalse(result.isCompleted)
 
-        composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CANCEL_TAG).performClick()
+        composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CANCEL_TAG).answer()
         assertEquals(OpenAttachmentResult.DestinationNotVisible, await(result))
     }
 
     @Test fun continuingHandsThePackageToTheInstallerChecks() {
         assumeTrue(BuildConfig.SELF_UPDATE_ENABLED)
         val result = open("photo.png", "application/vnd.android.package-archive")
-        composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CONFIRM_TAG).performClick()
+        composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CONFIRM_TAG).answer()
         assertEquals(OpenAttachmentResult.InvalidPackage, await(result))
     }
 
@@ -67,7 +70,7 @@ class InstallWarningAttachmentOpenerTest {
         assertEquals(OpenAttachmentResult.DestinationNotVisible, await(first))
         assertFalse(second.isCompleted)
 
-        composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CANCEL_TAG).performClick()
+        composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CANCEL_TAG).answer()
         assertEquals(OpenAttachmentResult.DestinationNotVisible, await(second))
         composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CANCEL_TAG).assertDoesNotExist()
     }
@@ -112,11 +115,32 @@ class InstallWarningAttachmentOpenerTest {
         return result
     }
 
+    /**
+     * Runs the button's click action directly. A synthesized touch depends on where the dialog window lands, and on CI
+     * that tap could miss the button.
+     */
+    private fun SemanticsNodeInteraction.answer() {
+        performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    /**
+     * The dialog hands its answer over from an effect after it closes, so each pass advances a Compose frame as well as
+     * the main looper. `waitUntil` alone idles only the looper, and the answer would then never arrive.
+     */
     private fun await(result: Deferred<OpenAttachmentResult>): OpenAttachmentResult {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        val deadline = System.nanoTime() + AWAIT_TIMEOUT_NANOS
+        while (!result.isCompleted && System.nanoTime() < deadline) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
             shadowOf(Looper.getMainLooper()).idle()
-            result.isCompleted
+            if (!result.isCompleted) Thread.sleep(AWAIT_POLL_MILLIS)
         }
+        assertTrue("the opener never answered", result.isCompleted)
         return runBlocking { result.await() }
+    }
+
+    private companion object {
+        const val AWAIT_TIMEOUT_NANOS = 5_000_000_000L
+        const val AWAIT_POLL_MILLIS = 10L
     }
 }
