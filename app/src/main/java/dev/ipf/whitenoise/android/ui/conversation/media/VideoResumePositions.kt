@@ -42,7 +42,7 @@ internal class VideoResumePositions(
      * records one. Admitting new content for an attachment drops the position of the content it replaced.
      */
     fun handle(key: VideoAttachmentContentKey): VideoResumeHandle {
-        entries.keys.removeAll { other -> other != key && other.sameAttachment(key) }
+        entries.keys.removeAll { other -> other != key && other.attachment == key.attachment }
         val writer = ++lastWriter
         admitted.remove(key.attachment)
         admitted[key.attachment] = key to writer
@@ -69,7 +69,7 @@ internal class VideoResumePositions(
         val accepted = key.messageIdHex !in removedMessageIds && !superseded(writer, key)
         if (accepted) {
             val finished = ended || positionMs <= 0L || (durationMs != C.TIME_UNSET && positionMs >= durationMs)
-            entries.keys.removeAll { other -> other != key && other.sameAttachment(key) }
+            entries.keys.removeAll { other -> other != key && other.attachment == key.attachment }
             entries[key] = Entry(positionMs.takeUnless { finished }, writer)
             while (entries.size > capacity) entries.remove(entries.keys.first())
         }
@@ -83,7 +83,7 @@ internal class VideoResumePositions(
     ): Boolean {
         val newest = admitted[key.attachment]
         return (newest != null && newest.first != key && newest.second > writer) ||
-            entries.any { (other, entry) -> other.sameAttachment(key) && entry.writer > writer }
+            entries.any { (other, entry) -> other.attachment == key.attachment && entry.writer > writer }
     }
 
     /**
@@ -99,9 +99,6 @@ internal class VideoResumePositions(
 
     private val VideoAttachmentContentKey.attachment
         get() = messageIdHex to attachmentIndex
-
-    private fun VideoAttachmentContentKey.sameAttachment(other: VideoAttachmentContentKey) =
-        attachment == other.attachment
 
     private companion object {
         const val LOAD_FACTOR = 0.75f

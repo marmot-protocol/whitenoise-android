@@ -262,6 +262,7 @@ class ConversationMediaViewerSessionTest {
             assertTrue(watched.save(2_000L, duration, ended = false))
             assertEquals(2_000L, positions.positionFor(clip))
             val finished = positions.handle(clip).also { it.takeRestorePosition() }
+            finished.observe(2_000L)
             assertTrue(finished.save(position, duration, ended))
             assertNull("position=$position ended=$ended", positions.positionFor(clip))
         }
@@ -274,8 +275,8 @@ class ConversationMediaViewerSessionTest {
         val first = videoKey("message-a", 0)
         val sibling = videoKey("message-a", 1)
         val other = videoKey("message-b", 0)
-        positions.handle(first).run { takeRestorePosition(); save(1_000L, 6_000L, ended = false) }
-        positions.handle(sibling).run { takeRestorePosition(); save(2_000L, 6_000L, ended = false) }
+        positions.played(first, 1_000L)
+        positions.played(sibling, 2_000L)
         assertEquals(1_000L, positions.positionFor(first))
         assertEquals(2_000L, positions.positionFor(sibling))
         assertNull(positions.positionFor(other))
@@ -314,7 +315,7 @@ class ConversationMediaViewerSessionTest {
     fun closingBeforeTheResumeSeekLandsKeepsThePosition() {
         val positions = VideoResumePositions()
         val clip = videoKey("message-a", 0)
-        positions.handle(clip).run { takeRestorePosition(); save(3_600L, 6_000L, ended = false) }
+        positions.played(clip, 3_600L)
 
         val unconfirmed = positions.handle(clip)
         assertEquals(3_600L, unconfirmed.takeRestorePosition())
@@ -327,7 +328,7 @@ class ConversationMediaViewerSessionTest {
         assertTrue("after the seek lands, rewinding to the start is recorded", landed.save(0L, 6_000L, ended = false))
         assertNull(positions.positionFor(clip))
 
-        positions.handle(clip).run { takeRestorePosition(); save(3_600L, 6_000L, ended = false) }
+        positions.played(clip, 3_600L)
         val finishedBeforeConfirming = positions.handle(clip).also { it.takeRestorePosition() }
         assertTrue(finishedBeforeConfirming.save(6_000L, 6_000L, ended = true))
         assertNull("a finished clip replays from the start", positions.positionFor(clip))
@@ -361,7 +362,7 @@ class ConversationMediaViewerSessionTest {
     fun aSeekBeforeTheRestoreLandsReplacesTheRestoreTarget() {
         val positions = VideoResumePositions()
         val clip = videoKey("message-a", 0)
-        positions.handle(clip).run { takeRestorePosition(); save(3_600L, 6_000L, ended = false) }
+        positions.played(clip, 3_600L)
         val reopened = positions.handle(clip)
         assertEquals(3_600L, reopened.takeRestorePosition())
         reopened.beforeRestoreSeek()
@@ -394,7 +395,7 @@ class ConversationMediaViewerSessionTest {
         val middle = videoKey("message-b", 0)
         val newest = videoKey("message-c", 0)
         listOf(oldest, middle, newest).forEach { key ->
-            positions.handle(key).run { takeRestorePosition(); save(1_000L, 6_000L, ended = false) }
+            positions.played(key, 1_000L)
         }
         assertEquals(2, positions.size)
         assertNull("the least recently used position is evicted", positions.positionFor(oldest))
@@ -406,7 +407,7 @@ class ConversationMediaViewerSessionTest {
         assertEquals(1_000L, positions.positionFor(newest))
 
         val state = ConversationMediaViewerSessionState(owner)
-        state.videoPositions.handle(newest).run { takeRestorePosition(); save(1_000L, 6_000L, ended = false) }
+        state.videoPositions.played(newest, 1_000L)
         listOf(
             owner.copy(runtimeGeneration = 8),
             owner.copy(accountRef = "work"),
@@ -414,6 +415,15 @@ class ConversationMediaViewerSessionTest {
         ).forEach { replacement ->
             assertNull(ConversationMediaViewerSessionState(replacement).videoPositions.positionFor(newest))
         }
+    }
+
+    /** A player of [key] that became current, played and was released at [positionMs] of a six-second clip. */
+    private fun VideoResumePositions.played(
+        key: VideoAttachmentContentKey,
+        positionMs: Long,
+    ) = handle(key).run {
+        takeRestorePosition()?.let(::observe)
+        save(positionMs, 6_000L, ended = false)
     }
 
     private fun videoKey(
