@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,6 +42,7 @@ class SpeechChoicePageTransitionTest {
         var dismissals = 0
         mountDialog(showingEditor, onPreset = { presetClicks++ }, onDismiss = { dismissals++ })
         rule.onNodeWithTag("speech.choice.0").assertIsDisplayed()
+        rule.onNode(hasScrollAction()).assertExists()
         val dialogBounds = rule.onNode(isDialog()).fetchSemanticsNode().boundsInRoot
         val presetNode = rule.onNodeWithTag("speech.choice.0").fetchSemanticsNode()
         val presetLocal = presetNode.boundsInRoot.center - dialogBounds.topLeft
@@ -51,6 +53,7 @@ class SpeechChoicePageTransitionTest {
             rule.mainClock.advanceTimeBy(48)
             rule.onNodeWithTag("speech.choice.0").assertDoesNotExist()
             rule.onNodeWithTag("speech.choice.list").assertDoesNotExist()
+            rule.onNode(hasScrollAction()).assertDoesNotExist()
             rule.onNode(isDialog()).performTouchInput { click(presetLocal) }
             rule.mainClock.advanceTimeBy(320)
             rule.waitForIdle()
@@ -64,6 +67,7 @@ class SpeechChoicePageTransitionTest {
             rule.mainClock.advanceTimeBy(320)
             rule.waitForIdle()
             rule.onNodeWithTag("speech.choice.0").assertIsDisplayed()
+            rule.onNode(hasScrollAction()).assertExists()
         } finally {
             rule.mainClock.autoAdvance = true
         }
@@ -92,6 +96,10 @@ class SpeechChoicePageTransitionTest {
                         } else {
                             null
                         }
+                    val extraChoices =
+                        (2..13).map { idx ->
+                            SpeechChoice(title = "Preset $idx", selected = false, onClick = onPreset)
+                        }
                     SpeechChoiceDialog(
                         title = "Speech rate",
                         choices =
@@ -103,7 +111,7 @@ class SpeechChoicePageTransitionTest {
                                     keepOpen = true,
                                     onClick = { showingEditor.value = true },
                                 ),
-                            ),
+                            ) + extraChoices,
                         onDismiss = onDismiss,
                         editor = editor,
                     )

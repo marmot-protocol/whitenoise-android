@@ -163,30 +163,31 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
         } else {
             val selectedIndex = choices.indexOfFirst { it.selected }
             RevealSelectedRowOnce(rows, choices.size, selectedIndex, choicesScroll, budget, peek)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = listHeight)
-                    .fadingVerticalScroll(choicesScroll)
-                    .outgoingPageGuard(isCurrentPage)
-                    .selectableGroup()
-                    .testTag("speech.choice.list"),
-            ) {
-                choices.forEachIndexed { index, choice ->
-                    Box(Modifier.recordSpeechChoiceBounds(rows, index)) {
-                        WhiteNoiseDialogChoiceRow(
-                            title = choice.title,
-                            selected = choice.selected,
-                            onClick = {
-                                if (currentPopup.acceptsInput && !currentShowingEditor) {
-                                    if (choice.keepOpen) choice.onClick() else currentPopup.close(choice.onClick)
-                                }
-                            },
-                            modifier = Modifier.testTag("speech.choice.$index"),
-                            subtitle = choice.subtitle,
-                            enabled = choice.enabled && acceptsInput && isCurrentPage,
-                            accessibilityLabel = choice.accessibilityLabel,
-                        )
+            Box(Modifier.outgoingPageGuard(isCurrentPage)) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = listHeight)
+                        .fadingVerticalScroll(choicesScroll)
+                        .selectableGroup()
+                        .testTag("speech.choice.list"),
+                ) {
+                    choices.forEachIndexed { index, choice ->
+                        Box(Modifier.recordSpeechChoiceBounds(rows, index)) {
+                            WhiteNoiseDialogChoiceRow(
+                                title = choice.title,
+                                selected = choice.selected,
+                                onClick = {
+                                    if (currentPopup.acceptsInput && !currentShowingEditor) {
+                                        if (choice.keepOpen) choice.onClick() else currentPopup.close(choice.onClick)
+                                    }
+                                },
+                                modifier = Modifier.testTag("speech.choice.$index"),
+                                subtitle = choice.subtitle,
+                                enabled = choice.enabled && acceptsInput && isCurrentPage,
+                                accessibilityLabel = choice.accessibilityLabel,
+                            )
+                        }
                     }
                 }
             }
