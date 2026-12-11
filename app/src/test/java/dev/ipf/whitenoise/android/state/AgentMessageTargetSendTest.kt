@@ -122,7 +122,7 @@ class AgentMessageTargetSendTest {
             val sent = mutableListOf<String>()
             val edited = mutableListOf<String>()
             val appState = testAppState(FakeMarmotFixture(members = listOf(member(VIEWER), member(AGENT_A))))
-            appState.agentMessageTargetPreferences.setTarget(ACCOUNT, GROUP, AGENT_A)
+            appState.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_A)
             val controller =
                 groupController(
                     appState = appState,
@@ -169,7 +169,7 @@ class AgentMessageTargetSendTest {
         runTest {
             val fixture = FakeMarmotFixture(members = listOf(member(VIEWER), member(AGENT_A)))
             val appState = testAppState(fixture)
-            appState.agentMessageTargetPreferences.setTarget(ACCOUNT, GROUP, AGENT_A)
+            appState.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_A)
 
             assertTrue(appState.sendDetachedDictationText(dictationRequest("spoken prompt")))
 
@@ -205,7 +205,7 @@ class AgentMessageTargetSendTest {
                     },
                 )
             val appState = testAppState(fixture)
-            appState.agentMessageTargetPreferences.setTarget(ACCOUNT, GROUP, AGENT_A)
+            appState.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_A)
             appState.setDraft(ACCOUNT, GROUP, TextFieldValue(""), textChanged = true)
 
             val send =

@@ -26,7 +26,6 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationPlatform
 import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionListener
-import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession
 import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.state.ComposerShortcut
@@ -42,8 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-
-private typealias DictationSession = ConversationDictationRecognitionSession
+import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as RecognitionSession
 
 /** Verifies non-microphone composer toolbar buttons and Plus-menu pickers stay workable while dictation runs. */
 @RunWith(RobolectricTestRunner::class)
@@ -216,9 +214,9 @@ class ComposerDictationToolbarActionsTest {
 
         override fun recognitionAvailable() = true
 
-        override fun createSession(listener: ConversationDictationRecognitionListener): DictationSession {
+        override fun createSession(listener: ConversationDictationRecognitionListener): RecognitionSession {
             this.listener = listener
-            return object : ConversationDictationRecognitionSession {
+            return object : RecognitionSession {
                 override fun start() = Unit
 
                 override fun stop() = Unit
