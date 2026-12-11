@@ -109,8 +109,8 @@ internal data class MappedText(
 }
 
 /** True when a speakable segment already ends with authored punctuation or an emoji. */
-internal fun String.endsWithSpeakableSentenceTerminal(): Boolean =
-    hasAuthoredSpeakableTerminalPunctuation() || endsWithSpeakableEmojiSequence()
+@Suppress("MaxLineLength")
+internal fun String.endsWithSpeakableSentenceTerminal(): Boolean = hasAuthoredSpeakableTerminalPunctuation() || endsWithSpeakableEmojiSequence()
 
 private fun String.hasAuthoredSpeakableTerminalPunctuation(): Boolean = isEmpty() || last() in ".!?;:,"
 
