@@ -179,22 +179,41 @@ internal fun ConversationDictationController.launchGuardedDispatch(
 /**
  * Translate the complete source under the translator's own deadline, then admit the existing
  * origin-fenced dispatch. The handoff deadline starts with that dispatch, which rechecks the choice.
+ * If the user left the conversation before delivery, falls back to [detachedTranslation] while still
+ * failing closed if a remounted composer changes or disables the translation choice.
  */
+@Suppress("ReturnCount")
 private suspend fun ConversationDictationController.prepareOutgoingTranslation(
     request: ConversationDictationSendRequest,
     target: ConversationDictationTarget,
 ): ConversationDictationSend? {
     val choice = target.outgoingTranslation ?: return sendTranscriptIfOriginUnchanged
-    val binding = composerTranslationBinding?.takeIf { it.matches(target) }
-    val translation = binding?.resolve()?.takeIf { it.choice == choice }
-    val epoch = translation?.currentEpoch()
-    val outgoing = translation?.takeIf { epoch != null }?.translate(request.payload)
+    val mountedBinding = composerTranslationBinding?.takeIf { it.matches(target) }
+    if (mountedBinding != null) {
+        val translation = mountedBinding.resolve()?.takeIf { it.choice == choice }
+        val epoch = translation?.currentEpoch()
+        val outgoing = translation?.takeIf { epoch != null }?.translate(request.payload)
+        return if (outgoing.isNullOrBlank()) {
+            null
+        } else {
+            { admitted ->
+                composerTranslationBinding === mountedBinding &&
+                    translation?.currentEpoch() == epoch &&
+                    sendTranscriptIfOriginUnchanged(admitted.copy(payload = outgoing))
+            }
+        }
+    }
+    val detached = detachedTranslation(target, choice)?.takeIf { it.choice == choice }
+    val epoch = detached?.currentEpoch()
+    val outgoing = detached?.takeIf { epoch != null }?.translate(request.payload)
     return if (outgoing.isNullOrBlank()) {
         null
     } else {
         { admitted ->
-            composerTranslationBinding === binding &&
-                translation?.currentEpoch() == epoch &&
+            val remounted = composerTranslationBinding?.takeIf { it.matches(target) }
+            val remountedMatches = remounted == null || remounted.resolve()?.choice == choice
+            remountedMatches &&
+                detached?.currentEpoch() == epoch &&
                 sendTranscriptIfOriginUnchanged(admitted.copy(payload = outgoing))
         }
     }

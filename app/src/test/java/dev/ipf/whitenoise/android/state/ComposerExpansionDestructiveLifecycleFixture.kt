@@ -233,6 +233,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                 "selectedMessageDraft" -> SelectedMessageDraftFfi(emptyDraftRevision, calls.selectedDraft)
                 "localSendStatus" -> calls.localSendStatusReads.incrementAndGet().let { null }
                 "sendTextWithClientToken" -> tokenTextSend(arguments, calls, sendResult)
+                "replyToMessageWithClientToken" -> tokenReplySend(arguments, calls, sendResult)
                 "sendText" -> calls.legacySend.incrementAndGet().let { countedSendResult(calls, sendResult) }
                 "groupMembers" -> if (soleMember) members().take(1) else members()
                 "groupRoster" -> lifecycleGroupRoster(groupRecord, calls.leave.get() > 0)
@@ -365,6 +366,24 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
             clientToken = arguments!![3] as String,
             messageIdHex = summary.messageIds.single(),
         )
+
+    /** Scripts token reply admissions, capturing the exact reply event id passed to MDK. */
+    protected fun tokenReplySend(
+        arguments: Array<out Any?>?,
+        calls: LifecycleCalls,
+        sendResult: () -> SendSummaryFfi,
+    ): Any {
+        calls.replyTargets += arguments!![2] as String
+        calls.sendTokens += arguments[4] as String
+        return if (calls.tokenSend.incrementAndGet() <= calls.tokenSendTransportFailures) {
+            failNativeCall(arguments, MarmotKitException.TransportClosed())
+        } else {
+            LocalSendAcceptanceFfi(
+                clientToken = arguments[4] as String,
+                messageIdHex = countedSendResult(calls, sendResult).messageIds.single(),
+            )
+        }
+    }
 
     /** Scripts token admissions: the configured leading attempts close the transport, later ones are accepted. */
     protected fun tokenTextSend(
@@ -547,6 +566,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
         val legacySend = AtomicInteger()
         var tokenSendTransportFailures = 0
         val sendTokens = mutableListOf<String>()
+        val replyTargets = mutableListOf<String>()
         val localSendStatusReads = AtomicInteger()
         val leave = AtomicInteger()
         val delete = AtomicInteger()
@@ -561,6 +581,8 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
         const val GROUP_ID = "group-a"
         const val OTHER_GROUP = "group-b"
         const val REPLY_MESSAGE_ID = "reply-message"
+        val CONFIRMED_REPLY_MESSAGE_ID = "c3".repeat(32)
+        val OTHER_CONFIRMED_REPLY_MESSAGE_ID = "d4".repeat(32)
 
         /** Builds the one stable group used by both leave and delete controller routes. */
         fun group() =

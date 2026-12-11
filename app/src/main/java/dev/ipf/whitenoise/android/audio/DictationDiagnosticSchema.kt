@@ -171,6 +171,8 @@ internal object DictationDiagnosticSchema {
             "speech",
             "pending",
             "caller_audio",
+            "continuous",
+            "context_edges",
             "active",
             "has_controller",
             "initialized",
@@ -325,6 +327,7 @@ internal object DictationDiagnosticSchema {
             "send",
             "10-30",
             "10-15",
+            "60-75",
         ) + ConversationDictationFailure.entries.map { it.name } +
             ConversationDictationMode.entries.map { it.name } +
             ConversationDictationDeliveryMode.entries.map { it.name } +

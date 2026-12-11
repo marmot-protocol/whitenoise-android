@@ -33,6 +33,13 @@ internal class ConversationDictationAudioRequestLedger(
     private var activeRequest: ConversationDictationAudioRequest? = null
     private var pendingLeading: ByteArray? = null
 
+    /** Registers a live-streamed segment once capture seals it into inFlight. */
+    fun attachLiveChunk(chunk: ConversationDictationAudioChunk): ConversationDictationAudioRequest =
+        synchronized(buffer) {
+            contextChunkId = null
+            ConversationDictationAudioRequest(chunk).also { activeRequest = it }
+        }
+
     /** Claims one new chunk with its exact optional replay span once [followingBytes] of successor audio exist. */
     fun pollRequest(followingBytes: Int = 0): ConversationDictationAudioRequest? =
         synchronized(buffer) {
@@ -109,6 +116,7 @@ internal class ConversationDictationAudioRequestLedger(
         }
 
     /** Settles new coverage and either replaces the whole span or preserves exact unchanged replay. */
+    @Suppress("ReturnCount")
     fun acknowledge(
         request: ConversationDictationAudioRequest,
         transcript: String,
@@ -121,6 +129,22 @@ internal class ConversationDictationAudioRequestLedger(
             buffer.inFlight.remove(chunk.chunkId)
             val normalized = transcript.trim()
             val previous = anchor
+            if (!buffer.retainAnchor) {
+                previous?.parts?.forEach { it.pcm.fill(0) }
+                previous?.leading?.fill(0)
+                chunk.pcm.fill(0)
+                pendingLeading?.fill(0)
+                pendingLeading = null
+                activeRequest = null
+                anchor = null
+                contextChunkId = null
+                buffer.bufferedBytes -= (previous?.bytes ?: 0) + chunk.pcm.size
+                return@synchronized ConversationDictationAudioSettlement(
+                    chunk.chunkId,
+                    request.replacedSpanId,
+                    normalized,
+                )
+            }
             val unchanged = previous != null && request.replacedSpanId != null && normalized == previous.transcript
             val latest =
                 if (unchanged) {

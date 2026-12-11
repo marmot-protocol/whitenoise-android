@@ -43,11 +43,13 @@ class ReplyTargetPublicationCoverageTest {
         assertFalse("the unresolved target is never read after resolution", "replyTarget" in afterResolution)
     }
 
-    /** The only detached text send carries no reply, since no mounted composer is left to resolve one. */
+    /** Detached dictation carries a reply only after verifying it is a publishable event id. */
     @Test
-    fun detachedDictationSendsNoReply() {
+    fun detachedDictationVerifiesReplyTargetBeforeSending() {
         val detached = appModuleSource(DRAFT_SEND).functionBody("sendDetachedDictationText")
-        assertTrue("replyTarget = null," in detached && "sendComposerTextWithToken(" in detached)
+        val check = detached.indexOf("isPublishableReplyTarget(replyTarget)")
+        val send = detached.indexOf("sendComposerTextWithToken(")
+        assertTrue("sendDetachedDictationText must verify replyTarget before sending", check in 0 until send)
     }
 
     /** Names each reply-carrying call in [source] with its enclosing function, skipping declarations and comments. */

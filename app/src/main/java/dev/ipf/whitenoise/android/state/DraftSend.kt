@@ -46,6 +46,11 @@ internal suspend fun MarmotInterface.sendComposerText(
  * for relays. One token covers the logical send, so a retried admission probes MDK before sending.
  */
 internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean {
+    val replyTarget = request.replyToMessageIdHex?.takeIf(String::isNotBlank)
+    if (replyTarget != null && !isPublishableReplyTarget(replyTarget)) {
+        request.onDispatchRejectedBeforeTransport()
+        return false
+    }
     val pendingClear = captureDraftForSend(request.accountRef, request.groupIdHex)
     val clientToken = UUID.randomUUID().toString()
     val summary =
@@ -57,11 +62,13 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
                 withGroupCommitLock(request.accountRef, request.groupIdHex) {
                     marmotIo(MarmotTraceSection.TEXT_SEND) {
                         val selected = selectedDraftOrNull(request.accountRef, request.groupIdHex)
-                        if (selected != null && selected.draft?.mediaAttachments.isNullOrEmpty()) {
+                        val storedReply = selected?.draft?.replyToMessageIdHex?.takeIf(String::isNotBlank)
+                        val replyCompatible = storedReply == null || storedReply.equals(replyTarget, ignoreCase = true)
+                        if (selected != null && selected.draft?.mediaAttachments.isNullOrEmpty() && replyCompatible) {
                             sendComposerTextWithToken(
                                 account = request.accountRef,
                                 group = request.groupIdHex,
-                                replyTarget = null,
+                                replyTarget = replyTarget,
                                 text = request.payload,
                                 token = clientToken,
                                 probeExistingAdmission = attempt > 1,

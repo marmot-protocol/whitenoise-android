@@ -23,6 +23,19 @@ private val OFFLINE_SPEECH_TO_TEXT_SERVICE =
 internal const val OFFLINE_SPEECH_TO_TEXT_CAPABILITY_CONTEXT_EDGES =
     "app.offlinespeechtotext.capability.CALLER_AUDIO_CONTEXT_EDGES"
 
+/** Service meta-data declaring how many seconds of continuous caller-supplied PCM one request accepts. */
+internal const val OFFLINE_SPEECH_TO_TEXT_CAPABILITY_MAX_SECONDS =
+    "app.offlinespeechtotext.capability.CALLER_AUDIO_MAX_SECONDS"
+
+/** Minimum provider stream budget required to switch from short chunks to continuous live streaming. */
+internal const val CONTINUOUS_CALLER_AUDIO_MIN_PROVIDER_SECONDS = 120
+
+/** Pause-aligned rotation floor when live-streaming continuously to a long-audio provider. */
+internal const val CONTINUOUS_CALLER_AUDIO_PAUSE_SEAL_SECONDS = 60
+
+/** Hard segment ceiling when live-streaming continuously, kept safely below the 90-second capture buffer. */
+internal const val CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS = 75
+
 /** Recognized audio before a request: a few words of the sentence it may continue. */
 private const val LEADING_CONTEXT_MILLIS = 3_000
 
@@ -94,6 +107,27 @@ internal fun PackageManager.callerAudioContextEdges(component: ComponentName): C
             getServiceInfo(component, PackageManager.GET_META_DATA)
                 .metaData
                 ?.getInt(OFFLINE_SPEECH_TO_TEXT_CAPABILITY_CONTEXT_EDGES, 0)
+        }.getOrNull() ?: 0
+    }
+
+/**
+ * Only the integrated offline service build that declares a multi-minute caller-audio budget receives
+ * an unchunked live stream. Older builds and other providers keep bounded short chunks.
+ */
+internal fun conversationDictationSupportsContinuousCallerAudio(
+    component: ComponentName?,
+    declaredMaxSeconds: () -> Int,
+): Boolean =
+    component == OFFLINE_SPEECH_TO_TEXT_SERVICE &&
+        declaredMaxSeconds() >= CONTINUOUS_CALLER_AUDIO_MIN_PROVIDER_SECONDS
+
+/** Reads the continuous caller-audio duration budget from the offline service's meta-data. */
+internal fun PackageManager.supportsContinuousCallerAudio(component: ComponentName): Boolean =
+    conversationDictationSupportsContinuousCallerAudio(component) {
+        runCatching {
+            getServiceInfo(component, PackageManager.GET_META_DATA)
+                .metaData
+                ?.getInt(OFFLINE_SPEECH_TO_TEXT_CAPABILITY_MAX_SECONDS, 0)
         }.getOrNull() ?: 0
     }
 

@@ -33,6 +33,27 @@ internal data class ConversationDictationAudioSettlement(
     val transcript: String,
 )
 
+/** Active handle for streaming unsealed PCM directly from the capture buffer. */
+internal data class ConversationDictationLiveFeedHandle(
+    val chunkId: Long,
+    val firstSample: Long,
+)
+
+/** Next incremental read from an active live-streamed capture segment. */
+internal sealed interface ConversationDictationLiveFeedSlice {
+    data class Available(
+        val pcm: ByteArray,
+        val nextOffset: Int,
+    ) : ConversationDictationLiveFeedSlice
+
+    data class Sealed(
+        val request: ConversationDictationAudioRequest,
+        val remainingPcm: ByteArray,
+    ) : ConversationDictationLiveFeedSlice
+
+    data object Cancelled : ConversationDictationLiveFeedSlice
+}
+
 /**
  * Thread-safe bounded storage between continuous microphone capture and serial provider requests.
  *
@@ -40,12 +61,14 @@ internal data class ConversationDictationAudioSettlement(
  * acknowledged. A rejected append changes no state, so callers can stop capture visibly instead of
  * silently dropping a partial read.
  */
+@Suppress("TooManyFunctions")
 internal class ConversationDictationAudioChunkBuffer(
     private val sessionId: Long,
     private val chunkBytes: Int = DEFAULT_DICTATION_CHUNK_BYTES,
     internal val requestBytes: Int = DEFAULT_DICTATION_REQUEST_BYTES,
     private val maxBufferedBytes: Int = DEFAULT_DICTATION_BUFFER_BYTES,
     private val minimumTailBytes: Int = 0,
+    internal val retainAnchor: Boolean = true,
 ) {
     private val queued = ArrayDeque<ConversationDictationAudioChunk>()
     internal val inFlight = mutableMapOf<Long, ConversationDictationAudioChunk>()
@@ -55,6 +78,10 @@ internal class ConversationDictationAudioChunkBuffer(
     private var nextChunkId = 0L
     private var nextSample = 0L
     private var finished = false
+    private var discarded = false
+    private var liveFeedActive = false
+    private var pendingLiveChunkId: Long? = null
+    private var sealedLiveRequest: ConversationDictationAudioRequest? = null
     val requests = ConversationDictationAudioRequestLedger(this)
 
     var bufferedBytes: Int = 0
@@ -90,6 +117,7 @@ internal class ConversationDictationAudioChunkBuffer(
             if (currentSize == current.size) sealCurrent()
         }
         bufferedBytes += length
+        notifyBuffer()
         return true
     }
 
@@ -100,6 +128,7 @@ internal class ConversationDictationAudioChunkBuffer(
         finished = true
         coalesceFinalTail()
         if (currentSize > 0) sealCurrent()
+        notifyBuffer()
     }
 
     /** Seals an utterance boundary once enough PCM exists to avoid rapid tiny provider requests. */
@@ -109,6 +138,93 @@ internal class ConversationDictationAudioChunkBuffer(
         if (finished || currentSize < minimumBytes) return false
         sealCurrent()
         return true
+    }
+
+    /** Claims the unsealed capture buffer for incremental live streaming when no sealed chunk is ahead of it. */
+    @Synchronized
+    @Suppress("ComplexCondition")
+    fun claimLiveFeed(): ConversationDictationLiveFeedHandle? {
+        if (
+            discarded ||
+            finished ||
+            liveFeedActive ||
+            inFlight.isNotEmpty() ||
+            queued.isNotEmpty() ||
+            currentSize == 0
+        ) {
+            return null
+        }
+        val chunkId = pendingLiveChunkId ?: (++nextChunkId).also { pendingLiveChunkId = it }
+        liveFeedActive = true
+        return ConversationDictationLiveFeedHandle(chunkId = chunkId, firstSample = nextSample)
+    }
+
+    /** Reads newly captured bytes for a live-streamed segment, or returns the sealed final request and tail. */
+    @Synchronized
+    @Suppress("ReturnCount")
+    fun readLiveSlice(
+        chunkId: Long,
+        fromOffset: Int,
+        timeoutMillis: Long,
+        keepWaiting: () -> Boolean,
+    ): ConversationDictationLiveFeedSlice? {
+        val sealed = sealedLiveRequest?.takeIf { it.chunk.chunkId == chunkId }
+        if (sealed != null) {
+            sealedLiveRequest = null
+            val remaining =
+                if (fromOffset < sealed.chunk.pcm.size) {
+                    sealed.chunk.pcm.copyOfRange(fromOffset, sealed.chunk.pcm.size)
+                } else {
+                    ByteArray(0)
+                }
+            return ConversationDictationLiveFeedSlice.Sealed(sealed, remaining)
+        }
+        if (discarded || !liveFeedActive || pendingLiveChunkId != chunkId) {
+            return ConversationDictationLiveFeedSlice.Cancelled
+        }
+        if (currentSize > fromOffset) {
+            return ConversationDictationLiveFeedSlice.Available(
+                pcm = current.copyOfRange(fromOffset, currentSize),
+                nextOffset = currentSize,
+            )
+        }
+        if (!keepWaiting()) return null
+        waitBuffer(timeoutMillis)
+        return null
+    }
+
+    /** Releases a live-streamed segment, preserving unsealed PCM in [current] or requeuing a sealed chunk. */
+    @Synchronized
+    fun releaseLiveFeed(
+        chunkId: Long,
+        requeue: Boolean,
+    ): Boolean {
+        val changed =
+            when {
+                liveFeedActive && pendingLiveChunkId == chunkId -> {
+                    liveFeedActive = false
+                    true
+                }
+                inFlight.containsKey(chunkId) -> {
+                    if (sealedLiveRequest?.chunk?.chunkId == chunkId) sealedLiveRequest = null
+                    if (requeue) retry(chunkId) else acknowledge(chunkId)
+                }
+                else -> false
+            }
+        notifyBuffer()
+        return changed
+    }
+
+    /** Waits briefly for captured PCM, a seal event, or a feeder wakeup. */
+    @Synchronized
+    fun waitForAudio(timeoutMillis: Long) {
+        if (!discarded) waitBuffer(timeoutMillis)
+    }
+
+    /** Wakes any feeder waiting for provider readiness, audio arrival, or cancellation. */
+    @Synchronized
+    fun wakeFeeders() {
+        notifyBuffer()
     }
 
     /**
@@ -123,7 +239,7 @@ internal class ConversationDictationAudioChunkBuffer(
                 followingBytes > 0 &&
                 queued.isNotEmpty() &&
                 currentSize + queued.sumOf { it.pcm.size } - queued.first.pcm.size < followingBytes
-        return if (inFlight.isNotEmpty() || boundaryHeld || contextHeld) {
+        return if (inFlight.isNotEmpty() || liveFeedActive || boundaryHeld || contextHeld) {
             null
         } else {
             queued.pollFirst()?.also { chunk -> inFlight[chunk.chunkId] = chunk }
@@ -167,8 +283,10 @@ internal class ConversationDictationAudioChunkBuffer(
     @Synchronized
     fun retry(chunkId: Long): Boolean {
         val chunk = inFlight.remove(chunkId) ?: return false
+        if (sealedLiveRequest?.chunk?.chunkId == chunkId) sealedLiveRequest = null
         requests.cancelContext(chunkId, preserveReplay = true)
         queued.addFirst(chunk)
+        notifyBuffer()
         return true
     }
 
@@ -211,6 +329,7 @@ internal class ConversationDictationAudioChunkBuffer(
             }
         }
         queued.addFirst(merged)
+        notifyBuffer()
         return true
     }
 
@@ -227,6 +346,11 @@ internal class ConversationDictationAudioChunkBuffer(
         currentHasSpeech = false
         bufferedBytes = 0
         finished = true
+        discarded = true
+        liveFeedActive = false
+        pendingLiveChunkId = null
+        sealedLiveRequest = null
+        notifyBuffer()
     }
 
     /**
@@ -235,7 +359,7 @@ internal class ConversationDictationAudioChunkBuffer(
      * into two bounded requests. No samples are discarded, replayed or classified as silence.
      */
     private fun coalesceFinalTail() {
-        if (currentSize == 0 || currentSize >= minimumTailBytes || queued.isEmpty()) return
+        if (liveFeedActive || currentSize == 0 || currentSize >= minimumTailBytes || queued.isEmpty()) return
         val previous = queued.removeLast()
         val combined = ByteArray(previous.pcm.size + currentSize)
         previous.pcm.copyInto(combined)
@@ -265,19 +389,34 @@ internal class ConversationDictationAudioChunkBuffer(
         val pcm = current.copyOf(currentSize)
         val firstSample = nextSample
         val sampleCount = pcm.size / 2L
-        queued.addLast(
+        val chunkId = pendingLiveChunkId ?: ++nextChunkId
+        pendingLiveChunkId = null
+        val chunk =
             ConversationDictationAudioChunk(
                 sessionId = sessionId,
-                chunkId = ++nextChunkId,
+                chunkId = chunkId,
                 firstSample = firstSample,
                 lastSampleExclusive = firstSample + sampleCount,
                 hasSpeech = currentHasSpeech,
                 pcm = pcm,
-            ),
-        )
+            )
+        if (liveFeedActive) {
+            liveFeedActive = false
+            inFlight[chunk.chunkId] = chunk
+            sealedLiveRequest = requests.attachLiveChunk(chunk)
+        } else {
+            queued.addLast(chunk)
+        }
         nextSample += sampleCount
         current = ByteArray(chunkBytes)
         currentSize = 0
         currentHasSpeech = false
+        notifyBuffer()
     }
+
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+    private fun notifyBuffer() = (this as Object).notifyAll()
+
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+    private fun waitBuffer(timeoutMillis: Long) = (this as Object).wait(timeoutMillis)
 }

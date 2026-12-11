@@ -12,10 +12,19 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftWrite
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
+import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
+import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
+import dev.ipf.whitenoise.android.translation.OfflineTranslatorClient
+import dev.ipf.whitenoise.android.translation.OfflineTranslatorLanguageCatalog
+import dev.ipf.whitenoise.android.translation.isTranslationProviderNoticeAccepted
+import dev.ipf.whitenoise.android.translation.translateWithPrivacyGate
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.ipf.whitenoise.android.audio.ConversationDictationTargetValidation as TargetValidation
 
 /** App state that conversation dictation reads at call time. Nothing here is read while it is constructed. */
@@ -25,6 +34,7 @@ internal interface AppConversationDictationHost {
     val appInForeground: Boolean
     val appLockScreenVisible: Boolean
     val appLockEvaluationPending: Boolean
+    val runtimeGeneration: Int
 
     val draftWriter: CoalescingMessageDraftWriter
     val draftStore: DraftStore
@@ -129,11 +139,43 @@ internal class AppConversationDictation(
                     preferences.current().silenceDeliveryMode
                 },
                 sendTranscriptIfOriginUnchanged = ::sendDictationTranscriptIfOriginUnchanged,
+                detachedTranslation = ::detachedDictationTranslation,
                 onSendBlocked = {
                     host.presentDictationSendBlocked()
                 },
             ).also { initialized = it }
         }
+
+    /** Translates a detached Send only while its account, runtime and provider privacy notice remain valid. */
+    private fun detachedDictationTranslation(
+        target: ConversationDictationTarget,
+        choice: ConversationDictationTranslationChoice,
+    ): ConversationDictationTranslation? {
+        val targetLanguage =
+            choice.targetLanguage?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget) ?: return null
+        val runtime = host.runtimeGeneration
+        fun originValid(): Boolean =
+            host.runtimeGeneration == runtime &&
+                !host.appLockScreenVisible &&
+                !host.appLockEvaluationPending &&
+                isTranslationProviderNoticeAccepted(appContext) &&
+                host.accounts.any { it.label == target.accountRef && it.signedOut != true }
+        if (!originValid()) return null
+        return ConversationDictationTranslation(
+            choice = choice,
+            currentEpoch = { runtime.toLong().takeIf { originValid() } },
+            translate = { text ->
+                if (!originValid()) {
+                    null
+                } else {
+                    runCatchingCancellable {
+                        val engine = withContext(Dispatchers.IO) { OfflineTranslatorClient(appContext) }
+                        translateWithPrivacyGate(engine, text, "", targetLanguage)
+                    }.getOrNull()
+                }
+            },
+        )
+    }
 
     private fun conversationDictationDraftSnapshot(
         accountRef: String,
@@ -198,7 +240,8 @@ internal class AppConversationDictation(
                 current.value.text == request.expectedDraftText
         val replyOriginAvailable =
             when (initialReply) {
-                ConversationDictationReplyTargetResolution.Detached -> request.replyToMessageIdHex == null
+                ConversationDictationReplyTargetResolution.Detached ->
+                    request.replyToMessageIdHex == null || isPublishableReplyTarget(request.replyToMessageIdHex)
                 ConversationDictationReplyTargetResolution.Mismatch -> false
                 is ConversationDictationReplyTargetResolution.Mounted -> true
             }
@@ -214,7 +257,8 @@ internal class AppConversationDictation(
         ) {
             ConversationDictationReplyTargetResolution.Detached ->
                 when {
-                    request.replyToMessageIdHex != null -> rejectDictationDispatchBeforeTransport(request)
+                    request.replyToMessageIdHex != null && !isPublishableReplyTarget(request.replyToMessageIdHex) ->
+                        rejectDictationDispatchBeforeTransport(request)
                     // No composer is mounted to refuse it, and this path sends straight to MDK.
                     exceedsOutgoingMessageLimit(request.payload.trim()) -> {
                         host.presentMessageTooLong()

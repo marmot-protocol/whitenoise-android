@@ -54,7 +54,12 @@ internal class AndroidConversationDictationPlatform(
     private var sessionRecognitionService: ComponentName? = null
     private var nextCallerAudioSessionId = 0L
     private val callerAudio =
-        ConversationDictationCaptureOwner { ConversationDictationCallerAudio.open(++nextCallerAudioSessionId) }
+        ConversationDictationCaptureOwner {
+            ConversationDictationCallerAudio.open(
+                sessionId = ++nextCallerAudioSessionId,
+                continuousStreaming = sessionUsesContinuousCallerAudio(),
+            )
+        }
     private var sessionProvider: ConversationDictationProviderChoice? = null
     private var providerPrepared = false
     private var sessionProviderCanRecord = false
@@ -306,16 +311,34 @@ internal class AndroidConversationDictationPlatform(
             callerAudio.acquire(
                 allowCreate = conversationDictationUsesCallerAudio(providerRecords, supported, requirement),
             )
+        val continuousStreaming =
+            capture?.continuousStreaming == true &&
+                verifiedOffline &&
+                context.packageManager.supportsContinuousCallerAudio(component)
+        val contextEdges =
+            if (verifiedOffline && !continuousStreaming) {
+                context.packageManager.callerAudioContextEdges(component)
+            } else {
+                null
+            }
         val source =
             capture?.openProviderStream(
                 mainThreadDictationCallerAudioFailure(listener, capture::acknowledgeFailure),
-                contextEdges = if (verifiedOffline) context.packageManager.callerAudioContextEdges(component) else null,
+                contextEdges = contextEdges,
+                continuousStreaming = continuousStreaming,
             )
         conversationDictationDiagnostic(
-            "event=caller_audio_mode enabled=${source != null} context_edges=${source?.contextEdges != null} " +
+            "event=caller_audio_mode enabled=${source != null} continuous=${source?.continuousStreaming == true} " +
+                "context_edges=${source?.contextEdges != null} " +
                 "system_selected=$systemSelected provider_records=$providerRecords supported=$supported requirement=${requirement.name}",
         )
         return source
+    }
+
+    private fun sessionUsesContinuousCallerAudio(): Boolean {
+        val pinned = sessionProvider ?: return false
+        val service = pinned.service ?: return false
+        return pinned.verifiedOffline && context.packageManager.supportsContinuousCallerAudio(service)
     }
 
     /** Reports retained audio even after microphone closure. */

@@ -88,8 +88,13 @@ internal fun ConversationDictationController.completedTargetValidation(
     includeReply: Boolean = true,
 ): ConversationDictationTargetValidation =
     try {
+        val allowDetachedReply = requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish
         val available =
-            if (includeReply) targetAvailable(target) else targetAvailable(target.accountRef, target.groupIdHex)
+            if (includeReply) {
+                targetAvailable(target, allowDetachedReply = allowDetachedReply)
+            } else {
+                targetAvailable(target.accountRef, target.groupIdHex)
+            }
         if (available) {
             ConversationDictationTargetValidation.Available
         } else {

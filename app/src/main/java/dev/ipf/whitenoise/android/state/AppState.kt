@@ -385,6 +385,7 @@ class WhiteNoiseAppState private constructor(
                     override val appInForeground: Boolean get() = this@WhiteNoiseAppState.appInForeground
                     override val appLockScreenVisible: Boolean get() = appLock.screenVisible
                     override val appLockEvaluationPending: Boolean get() = appLock.evaluationPending
+                    override val runtimeGeneration: Int get() = this@WhiteNoiseAppState.runtimeGeneration
                     override val draftWriter: CoalescingMessageDraftWriter get() = this@WhiteNoiseAppState.draftWriter
                     override val draftStore: DraftStore get() = this@WhiteNoiseAppState.draftStore
                     override val composerDraftExpansionBridge: ComposerDraftExpansionBridge

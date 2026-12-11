@@ -86,6 +86,10 @@ internal class ConversationDictationController internal constructor(
         ConversationDictationDeliveryMode.PasteIntoDraft
     },
     internal val sendTranscriptIfOriginUnchanged: suspend (ConversationDictationSendRequest) -> Boolean = { false },
+    internal val detachedTranslation: (
+        target: ConversationDictationTarget,
+        choice: ConversationDictationTranslationChoice,
+    ) -> ConversationDictationTranslation? = { _, _ -> null },
     private val providerDisclosureAccepted: (DictationDisclosureIdentity?) -> Boolean = { false },
     private val markProviderDisclosureAccepted: (DictationDisclosureIdentity?) -> Unit = {},
     private val offlineDisclosureAccepted: () -> Boolean = { false },
@@ -125,6 +129,10 @@ internal class ConversationDictationController internal constructor(
             ConversationDictationDeliveryMode.PasteIntoDraft
         },
         sendTranscriptIfOriginUnchanged: suspend (ConversationDictationSendRequest) -> Boolean = { false },
+        detachedTranslation: (
+            target: ConversationDictationTarget,
+            choice: ConversationDictationTranslationChoice,
+        ) -> ConversationDictationTranslation? = { _, _ -> null },
         onSendBlocked: () -> Unit = {},
         completionWrite: ((String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite)? = null,
     ) : this(
@@ -150,6 +158,7 @@ internal class ConversationDictationController internal constructor(
         pauseOtherAudio = pauseOtherAudio,
         silenceDeliveryMode = silenceDeliveryMode,
         sendTranscriptIfOriginUnchanged = sendTranscriptIfOriginUnchanged,
+        detachedTranslation = detachedTranslation,
         onSendBlocked = onSendBlocked,
         providerDisclosureAccepted = { identity ->
             ConversationDictationDisclosureStore.isAccepted(context, identity)
@@ -647,17 +656,21 @@ internal class ConversationDictationController internal constructor(
 
     /**
      * Reply identity is part of the immutable origin, not mutable composer decoration. A mounted controller must
-     * still match both null and non-null reply origins. With no mounted controller, only a non-reply session may
-     * continue: a real reply's composer context is not durable, and pasting it as standalone text would retarget it.
+     * still match both null and non-null reply origins. With no mounted controller, capture/drain and direct
+     * detached Send keep the immutable reply origin when [allowDetachedReply] is true, while composer-bound
+     * operations require a mounted reply context.
      */
-    internal fun targetAvailable(target: ConversationDictationTarget): Boolean {
+    internal fun targetAvailable(
+        target: ConversationDictationTarget,
+        allowDetachedReply: Boolean = false,
+    ): Boolean {
         if (!targetAvailable(target.accountRef, target.groupIdHex)) return false
         return when (
             targetReplyAvailable(target.accountRef, target.groupIdHex, target.replyToMessageIdHex)
         ) {
             true -> true
             false -> false
-            null -> target.replyToMessageIdHex == null
+            null -> allowDetachedReply || target.replyToMessageIdHex == null
         }
     }
 
@@ -1076,7 +1089,7 @@ internal class ConversationDictationController internal constructor(
         }
         if (!foregroundLease.notePromotion()) return
         try {
-            if (!targetAvailable(current.target)) {
+            if (!targetAvailable(current.target, allowDetachedReply = true)) {
                 if (ownsDurableSession(current.sessionId, sessionToken)) cancel()
                 return
             }

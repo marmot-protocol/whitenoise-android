@@ -131,6 +131,8 @@ internal class ConversationDictationCallerAudio internal constructor(
             Os.write(descriptor, source, offset, length)
         },
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+    private val minSentenceChunkBytes: Int = MIN_SENTENCE_CHUNK_BYTES,
+    internal val continuousStreaming: Boolean = false,
 ) {
     private val lastSpeechAt = AtomicLong(NO_SPEECH_AT)
     private val recording = AtomicBoolean(false)
@@ -169,10 +171,13 @@ internal class ConversationDictationCallerAudio internal constructor(
             releaseRecorder()
             return false
         }
+        val chunkSeconds = if (continuousStreaming) "60-75" else "10-15"
+        val requestSeconds =
+            if (continuousStreaming) CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS else DEFAULT_REQUEST_SECONDS
         conversationDictationDiagnostic(
             "event=caller_audio_started sample_rate=$CALLER_AUDIO_SAMPLE_RATE_HZ " +
-                "channels=$CALLER_AUDIO_CHANNEL_COUNT encoding=pcm16 chunk_seconds=10-15 " +
-                "request_seconds=30 buffer_seconds=90",
+                "channels=$CALLER_AUDIO_CHANNEL_COUNT encoding=pcm16 chunk_seconds=$chunkSeconds " +
+                "request_seconds=$requestSeconds buffer_seconds=90",
         )
         captureThreadStarted.set(true)
         thread(name = "dictation-caller-audio-capture", isDaemon = true, block = ::capture)
@@ -185,10 +190,20 @@ internal class ConversationDictationCallerAudio internal constructor(
     fun openProviderStream(
         onFailure: (ConversationDictationCallerAudioFailure) -> Unit,
         contextEdges: ConversationDictationContextEdges?,
+        continuousStreaming: Boolean = this.continuousStreaming,
     ): ConversationDictationCallerAudioStream? {
         if (discarded.get()) return null
         val pipe = ConversationDictationAudioPipe.open() ?: return null
-        val stream = ConversationDictationCallerAudioStream(this, pipe, buffer, pipeWriter, onFailure, contextEdges)
+        val stream =
+            ConversationDictationCallerAudioStream(
+                this,
+                pipe,
+                buffer,
+                pipeWriter,
+                onFailure,
+                contextEdges,
+                continuousStreaming = continuousStreaming && contextEdges == null,
+            )
         return if (activeStream.compareAndSet(null, stream)) {
             pendingFailure?.let(stream::reportFailure)
             stream
@@ -414,7 +429,7 @@ internal class ConversationDictationCallerAudio internal constructor(
         val atSentenceBoundary = chunkHasSpeech && quietMillis >= SENTENCE_BOUNDARY_SILENCE_MILLIS
         val sealed =
             synchronized(this) {
-                !finishing.get() && atSentenceBoundary && buffer.sealCurrentIfAtLeast(MIN_SENTENCE_CHUNK_BYTES)
+                !finishing.get() && atSentenceBoundary && buffer.sealCurrentIfAtLeast(minSentenceChunkBytes)
             }
         if (sealed) {
             conversationDictationDiagnostic("event=caller_audio_chunk_sealed reason=silence")
@@ -454,15 +469,32 @@ internal class ConversationDictationCallerAudio internal constructor(
         private const val NO_SPEECH_AT = -1L
 
         /** Opens one logical capture without allocating a provider pipe yet. */
-        fun open(sessionId: Long): ConversationDictationCallerAudio? =
+        fun open(
+            sessionId: Long,
+            continuousStreaming: Boolean = false,
+        ): ConversationDictationCallerAudio? =
             openRecorder()?.let { recorder ->
-                ConversationDictationCallerAudio(
-                    device = AndroidConversationDictationAudioCaptureDevice(recorder),
-                    buffer =
+                val buffer =
+                    if (continuousStreaming) {
+                        ConversationDictationAudioChunkBuffer(
+                            sessionId = sessionId,
+                            chunkBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
+                            requestBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
+                            minimumTailBytes = 0,
+                            retainAnchor = false,
+                        )
+                    } else {
                         ConversationDictationAudioChunkBuffer(
                             sessionId = sessionId,
                             minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-                        ),
+                        )
+                    }
+                ConversationDictationCallerAudio(
+                    device = AndroidConversationDictationAudioCaptureDevice(recorder),
+                    buffer = buffer,
+                    minSentenceChunkBytes =
+                        if (continuousStreaming) CONTINUOUS_PAUSE_SEAL_BYTES else MIN_SENTENCE_CHUNK_BYTES,
+                    continuousStreaming = continuousStreaming,
                 )
             }
 
@@ -498,9 +530,14 @@ internal class ConversationDictationCallerAudio internal constructor(
     }
 }
 
+private const val DEFAULT_REQUEST_SECONDS = 30
 private const val MIN_SENTENCE_CHUNK_SECONDS = 10
 private const val MIN_SENTENCE_CHUNK_BYTES =
     CALLER_AUDIO_SAMPLE_RATE_HZ * BYTES_PER_FRAME * MIN_SENTENCE_CHUNK_SECONDS
+private const val CONTINUOUS_PAUSE_SEAL_BYTES =
+    CALLER_AUDIO_SAMPLE_RATE_HZ * BYTES_PER_FRAME * CONTINUOUS_CALLER_AUDIO_PAUSE_SEAL_SECONDS
+private const val CONTINUOUS_SEGMENT_CHUNK_BYTES =
+    CALLER_AUDIO_SAMPLE_RATE_HZ * BYTES_PER_FRAME * CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS
 private const val SENTENCE_BOUNDARY_SILENCE_MILLIS = 500L
 
 /** Privacy-safe running totals for one logical capture. */

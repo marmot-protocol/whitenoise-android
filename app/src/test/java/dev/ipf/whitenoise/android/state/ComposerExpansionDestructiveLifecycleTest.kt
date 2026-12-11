@@ -281,6 +281,64 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             assertEquals(retained, fixture.expansion(GROUP_ID))
         }
 
+    /** Leaving the chat after Send on a confirmed reply still sends as that reply via process transport. */
+    @Test
+    fun detachedConfirmedReplyDictationSendsAsReplyViaProcessTransport() =
+        runBlocking {
+            val fixture = fixture(attachConversationController = false)
+            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            var pendingCallbacks = 0
+            val request =
+                dictationRequest(fixture.appState, "typed").copy(
+                    replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID,
+                    onPendingShown = { pendingCallbacks += 1 },
+                )
+            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+            assertEquals(1, fixture.calls.send.get())
+            assertEquals(listOf(CONFIRMED_REPLY_MESSAGE_ID), fixture.calls.replyTargets)
+            assertEquals(1, pendingCallbacks)
+            assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+        }
+
+    @Test
+    fun confirmedReplyDetachAfterDispatchClaimSendsAsReplyViaProcessTransport() =
+        runBlocking {
+            val fixture = fixture()
+            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            fixture.conversationController.replyingTo = timelineAppMessage(CONFIRMED_REPLY_MESSAGE_ID)
+            val request =
+                dictationRequest(fixture.appState, "typed").copy(
+                    replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID,
+                    beginDispatch = {
+                        fixture.appState.detachConversationController(fixture.conversationController)
+                        true
+                    },
+                )
+            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+            assertEquals(1, fixture.calls.send.get())
+            assertEquals(listOf(CONFIRMED_REPLY_MESSAGE_ID), fixture.calls.replyTargets)
+        }
+
+    @Test
+    fun detachedConfirmedReplyWithConflictingStoredDraftReplyRejectsBeforeTransport() =
+        runBlocking {
+            val fixture = fixture(attachConversationController = false)
+            fixture.calls.selectedDraft =
+                SelectedMessageDraftContentFfi(GROUP_ID, "", OTHER_CONFIRMED_REPLY_MESSAGE_ID, emptyList(), 1L, 1L)
+            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            var rejected = 0
+            val request =
+                dictationRequest(fixture.appState, "typed").copy(
+                    replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID,
+                    onDispatchRejectedBeforeTransport = { rejected += 1 },
+                )
+            assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+            assertEquals(1, rejected)
+            assertEquals(0, fixture.calls.send.get())
+            assertTrue(fixture.calls.replyTargets.isEmpty())
+            assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
     @Test
     fun replacementWithoutTheCapturedReplyRejectsDispatchWhileTheOldComposerIsStillMounted() =
         runBlocking {
