@@ -88,7 +88,10 @@ class ForwardMessageSheetCoverageTest {
             val count = sourceFile(path).readText().windowed(marker.length).count { it == marker }
             assertTrue("$path must hand its chats to the sheet", count == chatLists)
         }
-        listOf("ui/settings/ChatFolderChatSelection.kt", "ui/settings/NotificationProfileEditScreen.kt").forEach { path ->
+        listOf(
+            "ui/settings/ChatFolderChatSelection.kt",
+            "ui/settings/NotificationProfileEditScreen.kt",
+        ).forEach { path ->
             val sheetCalls = sourceFile(path).readText().split("WhiteNoiseEntityPickerSheet(").drop(1)
             assertTrue(
                 "$path must give the sheet the state its chat rows read",
