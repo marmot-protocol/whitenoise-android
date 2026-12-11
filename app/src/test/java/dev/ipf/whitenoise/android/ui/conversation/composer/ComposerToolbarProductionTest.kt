@@ -640,9 +640,12 @@ class ComposerToolbarProductionTest {
         }
     }
 
-    private fun voiceMenuRow() = hasText(context.getString(R.string.composer_voice_placement)) and
-        hasAnyAncestor(isPopup())
+    /** Matches the Voice note row inside the Plus menu popup. */
+    private fun voiceMenuRow() =
+        hasText(context.getString(R.string.composer_voice_placement)) and
+            hasAnyAncestor(isPopup())
 
+    /** A recorder controller backed by a fake session so Plus-menu taps can start a take. */
     private fun fakeVoiceController() =
         VoiceRecordingController(
             context = context,
