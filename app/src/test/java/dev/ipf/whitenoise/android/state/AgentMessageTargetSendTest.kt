@@ -251,7 +251,7 @@ class AgentMessageTargetSendTest {
                 ),
             initialMemberSnapshot = GroupMemberSnapshot(members),
             markdownParser = { EMPTY_MARKDOWN_DOCUMENT },
-            textPublisher = { _, _, text, _ ->
+            textPublisher = { _, _, _, text ->
                 sent += text
                 StateRecords.sendSummary(messageIds = listOf(CONFIRMED_ID))
             },

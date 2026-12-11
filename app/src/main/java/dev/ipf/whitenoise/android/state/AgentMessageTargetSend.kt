@@ -7,10 +7,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Warms the targeted agent's npub before dictation dispatch so mounted admission never suspends on cache miss. */
-internal suspend fun WhiteNoiseAppState.warmAgentTargetNpub(controller: ConversationController) {
-    val targetHex = currentControllerTargetHex(controller) ?: return
-    if (profiles.cachedNpub(targetHex) == null) {
-        withContext(Dispatchers.IO) { npubForDisplay(targetHex) }
+internal suspend fun warmAgentTargetNpub(controller: ConversationController?) {
+    val targetHex = controller?.let { it.appState.currentControllerTargetHex(it) }
+    if (controller != null && targetHex != null && controller.appState.profiles.cachedNpub(targetHex) == null) {
+        withContext(Dispatchers.IO) { controller.appState.npubForDisplay(targetHex) }
     }
 }
 
