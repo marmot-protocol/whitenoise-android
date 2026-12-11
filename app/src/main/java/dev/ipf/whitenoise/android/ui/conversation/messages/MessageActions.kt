@@ -167,7 +167,11 @@ internal fun MessageActionMenu(
                 canReport = canReport,
             ).let(::messageActionMenuOrder)
         }
-    val labeledActions = labeledMessageActions(actionKinds, canDelete, localDeleteOnly)
+    val labeledActions: List<Pair<MessageActionKind?, String>> =
+        buildList {
+            actionKinds.forEach { kind -> add(kind to messageActionLabel(kind)) }
+            if (canDelete) add(null to stringResource(if (localDeleteOnly) R.string.delete_for_me else R.string.delete))
+        }
     val actions =
         labeledActions.map { (kind, label) ->
             FocusedMessageAction(
@@ -177,12 +181,7 @@ internal fun MessageActionMenu(
                         ?.takeIf { kind == MessageActionKind.Forward }
                         ?.let { forwardBlockedReasonLabel(it) },
                 enabled = kind != MessageActionKind.Forward || canForward,
-                onClickAt =
-                    when (kind) {
-                        MessageActionKind.Info -> onInfoAt
-                        MessageActionKind.Forward -> onForwardAt
-                        else -> null
-                    },
+                onClickAt = messageActionClickAt(kind, onInfoAt, onForwardAt),
                 // Forward transfers ownership to a picker above the still-open menu.
                 dismissBeforeActivation = kind != MessageActionKind.Forward,
                 handoffBeforeDismiss = onEditHandoff.takeIf { kind == MessageActionKind.Edit },
@@ -238,17 +237,6 @@ internal fun MessageActionMenu(
         onDismiss = onDismissRequest,
     )
 }
-
-@Composable
-private fun labeledMessageActions(
-    actionKinds: List<MessageActionKind>,
-    canDelete: Boolean,
-    localDeleteOnly: Boolean,
-): List<Pair<MessageActionKind?, String>> =
-    buildList {
-        actionKinds.forEach { kind -> add(kind to messageActionLabel(kind)) }
-        if (canDelete) add(null to stringResource(if (localDeleteOnly) R.string.delete_for_me else R.string.delete))
-    }
 
 /** Label explaining why forwarding is blocked. */
 @Composable

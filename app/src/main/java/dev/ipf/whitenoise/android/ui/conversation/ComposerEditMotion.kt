@@ -198,7 +198,7 @@ internal class ComposerEditMotion {
         val active = flight
         if (active == null || !enabled) return
         val progress = remember(active) { Animatable(0f) }
-        LeaseFlightBackdrop(active, progress)
+        leaseFlightBackdrop(active, progress)
         val fallbackDestTextColor = MaterialTheme.colorScheme.onSurface
         val geometryObserver = LocalComposerEditGeometryObserver.current
         val density = LocalDensity.current
@@ -247,7 +247,7 @@ internal class ComposerEditMotion {
     }
 
     @Composable
-    private fun LeaseFlightBackdrop(
+    private fun leaseFlightBackdrop(
         active: ComposerEditFlight,
         progress: Animatable<Float, AnimationVector1D>,
     ) {
@@ -276,25 +276,12 @@ internal class ComposerEditMotion {
         geometryObserver: ((ComposerEditFlightGeometry) -> Unit)?,
     ) {
         val canvasOrigin = canvasCoordinates?.canvasScreenOrigin() ?: return
-
         val drawnScrimAlpha =
             if (active.scrimColor.alpha > 0f) ((1f - progress) * EDIT_HANDOFF_SCRIM_ALPHA).coerceIn(0f, 1f) else 0f
-        if (drawnScrimAlpha > 0f) {
-            drawRect(active.scrimColor, alpha = drawnScrimAlpha)
-        }
+        if (drawnScrimAlpha > 0f) drawRect(active.scrimColor, alpha = drawnScrimAlpha)
 
         val source = active.source
-        val destSurface =
-            sendMotion.sourceSurface?.screenBounds()?.translate(0f, -remainingImeLiftPx)
-                ?: targetCache.surface
-                ?: source.frameBoundsOnScreen
-        val destEditor =
-            sendMotion.sourceEditor?.screenBounds()?.translate(0f, -remainingImeLiftPx)
-                ?: targetCache.editor
-                ?: destSurface
-        targetCache.surface = destSurface
-        targetCache.editor = destEditor
-
+        val (destSurface, destEditor) = targetCache.resolve(sendMotion, source, remainingImeLiftPx)
         val bounds = lerp(source.frameBoundsOnScreen, destSurface, progress)
         val topRadius = mixFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, progress)
         val bottomRadius = mixFloat(source.cornerRadiusPx, sendMotion.sourceBottomRadius, progress)
@@ -313,8 +300,7 @@ internal class ComposerEditMotion {
                 bottomLeft = CornerRadius(bottomRadius, bottomRadius),
             )
         val path = Path().apply { addRoundRect(outline) }
-        val destinationLayout =
-            sendMotion.sourceLayout?.takeIf { it.layoutInput.text.text == source.text }
+        val destinationLayout = sendMotion.sourceLayout?.takeIf { it.layoutInput.text.text == source.text }
         translate(-canvasOrigin.x, -canvasOrigin.y) {
             if (shellAlpha > 0f) {
                 drawPath(path, fill, alpha = shellAlpha)
@@ -328,14 +314,7 @@ internal class ComposerEditMotion {
                 )
             }
             clipPath(path) {
-                drawEditText(
-                    source = source,
-                    destinationLayout = destinationLayout,
-                    destEditor = destEditor,
-                    progress = progress,
-                    fill = fill,
-                    fallbackDestTextColor = fallbackDestTextColor,
-                )
+                drawEditText(source, destinationLayout, destEditor, progress, fill, fallbackDestTextColor)
             }
             geometryObserver?.invoke(geometry)
         }
@@ -345,6 +324,24 @@ internal class ComposerEditMotion {
 private class EditDestinationCache {
     var surface: Rect? = null
     var editor: Rect? = null
+
+    fun resolve(
+        sendMotion: ComposerSendMotion,
+        source: ComposerEditSource,
+        remainingImeLiftPx: Float,
+    ): Pair<Rect, Rect> {
+        val destSurface =
+            sendMotion.sourceSurface?.screenBounds()?.translate(0f, -remainingImeLiftPx)
+                ?: surface
+                ?: source.frameBoundsOnScreen
+        val destEditor =
+            sendMotion.sourceEditor?.screenBounds()?.translate(0f, -remainingImeLiftPx)
+                ?: editor
+                ?: destSurface
+        surface = destSurface
+        editor = destEditor
+        return destSurface to destEditor
+    }
 }
 
 /**

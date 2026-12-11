@@ -191,6 +191,18 @@ internal fun editChromeAlpha(
 private const val HANDOFF_CHROME_FADE_FLOOR = 0.65f
 private const val HANDOFF_CHROME_FADE_SPAN = 0.35f
 
+/** Resolves optional origin-aware click handlers for message actions without inflating [MessageActionMenu]. */
+internal fun messageActionClickAt(
+    kind: MessageActionKind?,
+    onInfoAt: ((Rect?) -> Unit)?,
+    onForwardAt: ((Rect?) -> Unit)?,
+): ((Rect?) -> Unit)? =
+    when (kind) {
+        MessageActionKind.Info -> onInfoAt
+        MessageActionKind.Forward -> onForwardAt
+        else -> null
+    }
+
 @Suppress("LongParameterList")
 private fun buildComposerEditSource(
     capture: ComposerEditPreviewCapture,
