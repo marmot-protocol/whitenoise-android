@@ -319,12 +319,7 @@ class TtsEngineResolver(
                 ?.let { active -> configureResolvedEngine(tts, locale, active, selectedVoice(active)) }
         if (activePackage == null || voiceResolution == null) {
             tts.shutdown()
-            return TtsResolutionResult(
-                status = status,
-                engines = engines,
-                defaultEnginePackage = defaultEnginePackage,
-                handle = null,
-            )
+            return TtsResolutionResult(status, engines, defaultEnginePackage, handle = null)
         }
         // Without a verified package, the playback connection reached activePackage only if Android could bind no
         // other engine, from just before it connected until now. Otherwise no second connection may vouch for it.
@@ -333,6 +328,13 @@ class TtsEngineResolver(
                 listOf(providerRoute.bindableBefore, runCatching(effectiveBindableEngines).getOrNull()).all {
                     reachesOnly(it, activePackage, requestedEnginePackage)
                 }
+        val captureRoute = providerRoute.takeIf { bindableEngines == null }
+        val catalogueOpener =
+            if (playbackIdentified) {
+                voiceCatalogueOpener(appContext, ttsFactory, activePackage, effectiveBindableEngines, captureRoute)
+            } else {
+                null
+            }
         return TtsResolutionResult(
             status = status,
             engines = engines,
@@ -348,19 +350,7 @@ class TtsEngineResolver(
                     voiceResolution = voiceResolution,
                     connectedPackageVerified = verifiedPackage != null,
                     providerRouteIsCurrent = providerRoute::isCurrent,
-                    openVoiceCatalogue =
-                        if (playbackIdentified) {
-                            {
-                                ConnectedTtsVoiceCatalogue(
-                                    context = appContext.applicationContext,
-                                    factory = ttsFactory,
-                                    enginePackage = activePackage,
-                                    fallbackEngines = effectiveBindableEngines,
-                                )
-                            }
-                        } else {
-                            null
-                        },
+                    openVoiceCatalogue = catalogueOpener,
                 ),
         )
     }
@@ -490,6 +480,27 @@ class TtsEngineResolver(
         const val TTS_INIT_TIMEOUT_MS = 30_000L
     }
 }
+
+/** Returns a lazy opener for the secondary voice-catalogue connection, wiring single-pass capture when set. */
+private fun voiceCatalogueOpener(
+    appContext: Context,
+    factory: TtsFactory,
+    enginePackage: String,
+    fallbackEngines: () -> Set<String>,
+    captureRoute: TtsProviderRoute?,
+): () -> ConnectedTtsVoiceCatalogue =
+    {
+        ConnectedTtsVoiceCatalogue(
+            context = appContext.applicationContext,
+            factory = factory,
+            enginePackage = enginePackage,
+            fallbackEngines = fallbackEngines,
+        ).apply {
+            if (captureRoute != null) {
+                captureServices = { captureAndroidTtsServices(appContext, ownerRoute = captureRoute) }
+            }
+        }
+    }
 
 /** Rejects network voices and voices Android is still downloading before any text is submitted. */
 internal fun Voice.isInstalledOffline(): Boolean =

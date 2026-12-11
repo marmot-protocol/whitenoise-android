@@ -412,6 +412,38 @@ class TtsPlaybackTimingCoverageTest {
             assertEquals(1, harness.store.paceWrites)
         }
 
+    /** Once an engine's converged pace is recorded, steady samples skip redundant store writes until pace moves. */
+    @Test
+    fun convergedPacePersistsOnceUntilMeasuredPaceMovesAgain() =
+        runTest {
+            val harness = LaneHarness(this)
+            val fourSentences =
+                "$THREE_SENTENCES Delta epsilon zeta eta theta iota kappa lambda."
+            assertTrue(harness.controller.speak(listOf(plainEntry(fourSentences)), Locale.US))
+            val units1 = TtsWordTimingEstimate.weightedLengthOf(harness.engine.spoken[1].text)
+            val exactPace = (4_000.0 - SENTENCE_SEAM_MS) / units1
+            harness.store.paces[ENGINE_KEY] = exactPace
+            harness.store.paceWrites = 0
+
+            // Chunk 0 warms the engine; chunk 1 -> 2 closes the first converged gap and persists once.
+            harness.engine.start(index = 0)
+            advanceTimeBy(4_000)
+            harness.engine.complete(index = 0)
+            harness.engine.start(index = 1)
+            advanceTimeBy(4_000)
+            harness.engine.complete(index = 1)
+            harness.engine.start(index = 2)
+            assertEquals(1, harness.store.paceWrites)
+
+            // Chunk 2 -> 3 closes another converged gap at the same pace and skips a redundant write.
+            val units2 = TtsWordTimingEstimate.weightedLengthOf(harness.engine.spoken[2].text)
+            val matchingMs = kotlin.math.round(exactPace * units2 + SENTENCE_SEAM_MS).toLong()
+            advanceTimeBy(matchingMs)
+            harness.engine.complete(index = 2)
+            harness.engine.start(index = 3)
+            assertEquals(1, harness.store.paceWrites)
+        }
+
     @Test
     fun aPauseBetweenTwoUtterancesRefusesTheGap() =
         runTest {
