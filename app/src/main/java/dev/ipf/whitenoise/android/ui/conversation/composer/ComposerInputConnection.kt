@@ -11,30 +11,67 @@ import android.view.inputmethod.InputConnectionWrapper
 import android.view.inputmethod.SurroundingText
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.getSelectedText
 import androidx.compose.ui.text.input.getTextAfterSelection
 import androidx.compose.ui.text.input.getTextBeforeSelection
 
+/** Wraps the existing Compose session with access to accepted text and command origin. */
 internal fun composerInputMethodRequest(
     request: PlatformTextInputMethodRequest,
-    readAcceptedValue: () -> TextFieldValue,
+    selection: ComposerImeSelection,
 ): PlatformTextInputMethodRequest =
     object : PlatformTextInputMethodRequest {
         override fun createInputConnection(outAttributes: EditorInfo): InputConnection =
-            ComposerInputConnection(request.createInputConnection(outAttributes), readAcceptedValue)
+            ComposerInputConnection(request.createInputConnection(outAttributes), selection)
     }
 
 /**
  * The legacy Compose connection can answer with its pre-frame snapshot after a hardware Backspace.
  * IMEs use that stale text to resume composition across the preceding separator. Read the accepted
- * composer owner directly; editing, batch boundaries and image input remain owned by Compose.
+ * composer owner directly and identify keyboard range proposals while Compose applies their batches.
  */
 internal class ComposerInputConnection(
     target: InputConnection,
-    private val readAcceptedValue: () -> TextFieldValue,
+    private val imeSelection: ComposerImeSelection,
 ) : InputConnectionWrapper(target, false) {
     private var active = true
+    private var batchDepth = 0
+    private var pendingSelection: TextRange? = null
+
+    /** Follows Compose's nesting so a queued selection is available when the outer batch drains. */
+    override fun beginBatchEdit(): Boolean {
+        val accepted = super.beginBatchEdit()
+        if (accepted) batchDepth++
+        return accepted
+    }
+
+    /** Marks the queued range only during the callback that applies the outer batch. */
+    override fun endBatchEdit(): Boolean {
+        if (batchDepth > 0) batchDepth--
+        if (batchDepth != 0) return super.endBatchEdit()
+
+        val selection = pendingSelection
+        pendingSelection = null
+        return imeSelection.dispatch(selection) { super.endBatchEdit() }
+    }
+
+    /** Forwards the IME range while preserving its origin for the composer field callback. */
+    override fun setSelection(
+        start: Int,
+        end: Int,
+    ): Boolean {
+        if (!active) return false
+        val selection = if (start >= 0 && end >= 0) TextRange(start, end) else null
+        return if (batchDepth == 0) {
+            imeSelection.dispatch(selection) { super.setSelection(start, end) }
+        } else {
+            super.setSelection(start, end).also { accepted -> if (accepted) pendingSelection = selection }
+        }
+    }
+
+    private fun readAcceptedValue(): TextFieldValue = imeSelection.readAcceptedValue()
 
     override fun getTextBeforeCursor(
         length: Int,
@@ -91,6 +128,7 @@ internal class ComposerInputConnection(
 
     override fun closeConnection() {
         active = false
+        pendingSelection = null
         super.closeConnection()
     }
 }

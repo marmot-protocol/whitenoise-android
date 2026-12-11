@@ -322,7 +322,7 @@ internal fun ComposerPill(
     }
     val allowKeyboardInput = !selectingWithoutKeyboard
     val observeSelectionTouch = !composerFocused || selectingWithoutKeyboard
-    val latestReadAcceptedValue by rememberUpdatedState(readAcceptedValue)
+    val imeSelection = rememberComposerImeSelection(readAcceptedValue)
     val defaultActionFocus = remember { FocusRequester() }
     var showKeyboardAfterTouchTap by remember { mutableStateOf(false) }
     LaunchedEffect(composerFocused, showKeyboardAfterTouchTap) {
@@ -412,7 +412,7 @@ internal fun ComposerPill(
                 // Text only; image receive-content and attachment import keep their own routes.
                 val pastedText = if (clip.description.hasMimeType("text/*")) clip.plainText(context) else null
                 if (!pastedText.isNullOrEmpty()) {
-                    val value = latestReadAcceptedValue()
+                    val value = imeSelection.readAcceptedValue()
                     val start = value.selection.min.coerceIn(0, value.text.length)
                     val end = value.selection.max.coerceIn(start, value.text.length)
                     latestOnValueChange(
@@ -1319,13 +1319,13 @@ internal fun ComposerPill(
                                 interceptor = { request, nextHandler ->
                                     if (!allowKeyboardInput) awaitCancellation()
                                     nextHandler.startInputMethod(
-                                        composerInputMethodRequest(request) { latestReadAcceptedValue() },
+                                        composerInputMethodRequest(request, imeSelection),
                                     )
                                 },
                             ) {
                                 BasicTextField(
                                     value = textFieldValue,
-                                    onValueChange = onValueChange,
+                                    onValueChange = { onValueChange(imeSelection.project(it, highlightMentionChips)) },
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
