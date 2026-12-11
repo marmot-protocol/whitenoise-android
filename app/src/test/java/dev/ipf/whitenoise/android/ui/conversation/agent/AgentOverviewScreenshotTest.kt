@@ -171,7 +171,7 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
         val claude = claudeOverviewFor(codex)
         val third =
             claude.copy(
-                session = claude.session.copy(rowId = "session-3", agentPubkeyHex = "cc".repeat(32)),
+                session = claude.session.copy(rowId = "session-3", agentPubkeyHex = "dd".repeat(32)),
                 body = claude.body.copy(title = "Triage bugs", label = "server"),
             )
         assertEquals(listOf(claude), visibleAgentOverviews(listOf(codex, claude), CLAUDE_HEX))

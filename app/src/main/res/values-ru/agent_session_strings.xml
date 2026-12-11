@@ -95,5 +95,5 @@
     </plurals>
     <string name="agent_needs_you_review">Открыть</string>
     <string name="agent_needs_you_review_description">Открыть запрос от %1$s</string>
-    <string name="agent_selector_description_several">В этом чате %1$d агентов. Параметры агента</string>
+    <string name="agent_selector_description_several">Агенты в этом чате: %1$d. Параметры агента</string>
 </resources>

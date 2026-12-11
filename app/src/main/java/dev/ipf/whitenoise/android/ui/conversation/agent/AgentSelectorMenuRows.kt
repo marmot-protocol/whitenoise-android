@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextDirection
@@ -113,34 +114,29 @@ internal fun AgentSelectorSummaryRow(
     onClick: () -> Unit,
 ) {
     val subtitle = agentSelectorSubtitle(entry, includeModel = true)
+    val targetedLabel = if (entry.targeted) stringResource(R.string.agent_selector_target) else null
+    val subtitleColor =
+        if (entry.status == AgentStatus.WaitingForYou) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
     DropdownMenuItem(
         text = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                     subtitle?.let { line ->
                         Text(
                             line,
                             style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
-                            color =
-                                if (entry.status == AgentStatus.WaitingForYou) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                            color = subtitleColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (entry.targeted) {
                         Icon(
                             painterResource(R.drawable.ic_alternate_email),
@@ -162,7 +158,10 @@ internal fun AgentSelectorSummaryRow(
         leadingIcon = { AgentLabAvatar(entry, AgentHeaderAvatarSize) },
         shape = MenuDefaults.itemShape(position.first, position.second).shape,
         colors = MenuDefaults.selectableItemColors(),
-        modifier = Modifier.testTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.${entry.pubkeyHex}"),
+        modifier =
+            Modifier
+                .testTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.${entry.pubkeyHex}")
+                .semantics { targetedLabel?.let { stateDescription = it } },
     )
 }
 
