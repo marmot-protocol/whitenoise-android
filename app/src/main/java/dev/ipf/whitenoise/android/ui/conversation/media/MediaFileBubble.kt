@@ -51,7 +51,6 @@ import dev.ipf.whitenoise.android.state.hasAttachmentInstallerHandoff
 import dev.ipf.whitenoise.android.state.hasCachedAttachmentInMemory
 import dev.ipf.whitenoise.android.state.performAttachmentUserAction
 import dev.ipf.whitenoise.android.state.refreshAttachmentTransferState
-import dev.ipf.whitenoise.android.state.requestAttachmentInstallerHandoff
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
@@ -117,6 +116,7 @@ internal fun MediaFileBubble(
     }
 
     var readerOrigin by remember(controller, pillKey) { mutableStateOf<Rect?>(null) }
+    val apkInstallConfirmation = rememberReceivedApkInstallConfirmation(controller, messageIdHex, attachmentIndex)
     val activationBounds = remember(controller, pillKey) { arrayOf(Rect.Zero) }
     val view = LocalView.current
     val initiallyAvailable =
@@ -436,18 +436,12 @@ internal fun MediaFileBubble(
                                         reference,
                                         priority = AttachmentDownloadPriority.Interactive,
                                     )
+                                } else if (usesDurableInstallerHandoff) {
+                                    // Before the readers: a text-labelled .apk must not reach Open externally.
+                                    apkInstallConfirmation.visible = true
                                 } else if (documentKind != null || textCandidate != null) {
                                     readerOrigin = origin
                                     readerOpen = true
-                                } else if (usesDurableInstallerHandoff) {
-                                    controller.requestAttachmentInstallerHandoff(
-                                        messageIdHex,
-                                        attachmentIndex,
-                                        reference.sourceEpoch,
-                                        onPersistenceFailure = {
-                                            appState.present(couldntOpenMessage, copyable = true)
-                                        },
-                                    )
                                 } else {
                                     openRequested = controller.requestAttachmentOpen(messageIdHex, attachmentIndex)
                                 }
@@ -550,6 +544,7 @@ internal fun MediaFileBubble(
             onDismiss = { readerOpen = false },
         )
     }
+    ReceivedApkInstallConfirmation(apkInstallConfirmation, controller, appState, reference, senderDisplayName)
 }
 
 /**

@@ -553,7 +553,7 @@ class ShellIntentReplayContractTest {
                             MarkdownInlineFfi.Autolink(
                                 url,
                                 MarkdownAutolinkKindFfi.URI,
-                                MarkdownLinkDestinationKindFfi.WEB,
+                                MarkdownLinkDestinationKindFfi.APP,
                             ),
                         ),
                     ),

@@ -26,6 +26,14 @@
         "test_ids": [
           "MED-049"
         ]
+      },
+      {
+        "surface": "Handoff copy takes the declared type's extension when the name disagrees",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentExternalOpen.kt",
+        "anchor": "internal fun documentHandoffExtension(",
+        "test_ids": [
+          "MED-089"
+        ]
       }
     ]
   },

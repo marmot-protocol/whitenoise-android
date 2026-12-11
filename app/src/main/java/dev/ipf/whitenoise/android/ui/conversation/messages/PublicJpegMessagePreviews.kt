@@ -29,6 +29,7 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.webDestinationOrNull
 import dev.ipf.whitenoise.android.media.publicJpegDigest
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -91,9 +92,11 @@ internal fun publicJpegPreviewUrls(document: MarkdownDocumentFfi?): List<String>
         for (inline in nodes) {
             if (urls.size == 2 || inspected++ >= MAX_PREVIEW_INLINES) return
             when (inline) {
-                is MarkdownInlineFfi.Autolink -> add(inline.url)
-                is MarkdownInlineFfi.Image -> add(inline.dest)
-                is MarkdownInlineFfi.Link -> add(inline.dest)
+                // MDK must label a destination `Web` before a sender-chosen URL is fetched.
+                is MarkdownInlineFfi.Autolink,
+                is MarkdownInlineFfi.Image,
+                is MarkdownInlineFfi.Link,
+                -> inline.webDestinationOrNull()?.let { add(it) }
                 is MarkdownInlineFfi.Emph -> walk(inline.children, depth + 1)
                 is MarkdownInlineFfi.Strong -> walk(inline.children, depth + 1)
                 is MarkdownInlineFfi.Strikethrough -> walk(inline.children, depth + 1)

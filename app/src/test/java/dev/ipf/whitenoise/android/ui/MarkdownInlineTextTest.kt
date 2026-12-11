@@ -1039,7 +1039,7 @@ class MarkdownInlineTextTest {
                         dest = "whitenoise://chat/00112233aabbccdd",
                         title = null,
                         children = listOf(MarkdownInlineFfi.Text("https://example.com")),
-                        classification = MarkdownLinkDestinationKindFfi.WEB,
+                        classification = MarkdownLinkDestinationKindFfi.APP,
                     ),
                 ),
             )
@@ -1065,7 +1065,7 @@ class MarkdownInlineTextTest {
     }
 
     private fun appAutolink(url: String): MarkdownInlineFfi.Autolink {
-        val kind = MarkdownLinkDestinationKindFfi.WEB
+        val kind = MarkdownLinkDestinationKindFfi.APP
         return MarkdownInlineFfi.Autolink(url, MarkdownAutolinkKindFfi.URI, kind)
     }
 }

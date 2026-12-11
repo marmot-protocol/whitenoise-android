@@ -1261,6 +1261,10 @@
     <string name="media_apk_permission_unavailable">Не удалось открыть системную настройку для установки приложений</string>
     <string name="media_apk_install_unsupported">Эта версия не может устанавливать вложения APK. Сохраните файл и откройте его в доверенном установщике.</string>
     <string name="media_apk_invalid">Файл называется как APK, но не является допустимым пакетом Android</string>
+    <string name="media_apk_install_confirm_title">Установить приложение из этого чата?</string>
+    <string name="media_apk_install_confirm_message">%1$s отправил(а) это приложение Android. Установленное приложение получает доступ к устройству и данным, а White Noise не может проверить, что оно делает. Устанавливайте приложения только от тех, кому доверяете.</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">Этот файл — приложение Android. Установленное приложение получает доступ к устройству и данным, а White Noise не может проверить, что оно делает. Устанавливайте приложения только от тех, кому доверяете.</string>
+    <string name="media_apk_install_confirm_action">Продолжить</string>
     <string name="media_open">Открыть</string>
     <string name="media_file_too_large">Файл слишком большой для отправки</string>
     <string name="media_file_unreadable">Не удалось прочитать этот файл. Выберите его снова.</string>
