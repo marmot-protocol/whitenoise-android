@@ -166,26 +166,26 @@ class BandwidthControlPlaneInvariantsTest {
             val noteLoaded = NostrEventCardState.Loaded(sampleEvent("a".repeat(64)).toCardModel())
             val addrLoaded = NostrEventCardState.Loaded(sampleEvent("c".repeat(64)).toCardModel())
             val refreshes = AtomicInteger()
-
             val sharedSnapshots =
                 dev.ipf.whitenoise.android.ui.conversation.nostr
                     .NostrEventCardSnapshots()
+
+            fun openResolver(snapshots: dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardSnapshots = sharedSnapshots) =
+                NostrEventCardResolver(
+                    parentScope = this,
+                    readCached = { refs -> refs.map { if (it == noteRef.stableId) noteLoaded else addrLoaded } },
+                    refresh = { raw ->
+                        refreshes.incrementAndGet()
+                        if (raw == noteRef.stableId) noteLoaded else addrLoaded
+                    },
+                    snapshots = snapshots,
+                ).apply {
+                    refreshThrottle = throttle
+                    refreshThrottleScope = "acct-1:1"
+                }
+
             repeat(12) {
-                val resolver =
-                    NostrEventCardResolver(
-                        parentScope = this,
-                        readCached = { refs ->
-                            refs.map { if (it == noteRef.stableId) noteLoaded else addrLoaded }
-                        },
-                        refresh = { raw ->
-                            refreshes.incrementAndGet()
-                            if (raw == noteRef.stableId) noteLoaded else addrLoaded
-                        },
-                        snapshots = sharedSnapshots,
-                    ).apply {
-                        refreshThrottle = throttle
-                        refreshThrottleScope = "acct-1:1"
-                    }
+                val resolver = openResolver()
                 resolver.state(noteRef)
                 resolver.state(addrRef)
                 runCurrent()
@@ -193,47 +193,25 @@ class BandwidthControlPlaneInvariantsTest {
             }
             assertEquals(2, refreshes.get())
 
-            // A different conversation (distinct snapshots store) still refreshes addressable cards,
-            // while a different account refreshes both immutable and addressable cards.
+            // Distinct snapshots store still refreshes addressable cards while immutable note stays throttled.
             val otherConversation =
-                NostrEventCardResolver(
-                    parentScope = this,
-                    readCached = { refs -> refs.map { if (it == noteRef.stableId) noteLoaded else addrLoaded } },
-                    refresh = { raw ->
-                        refreshes.incrementAndGet()
-                        if (raw == noteRef.stableId) noteLoaded else addrLoaded
-                    },
-                ).apply {
-                    refreshThrottle = throttle
-                    refreshThrottleScope = "acct-1:1"
-                }
+                openResolver(
+                    dev.ipf.whitenoise.android.ui.conversation.nostr
+                        .NostrEventCardSnapshots(),
+                )
             otherConversation.state(noteRef)
             otherConversation.state(addrRef)
             runCurrent()
             assertEquals(3, refreshes.get())
             otherConversation.close()
 
-            // Advancing 20 minutes refreshes the addressable naddr card, while immutable note stays throttled.
+            // Advancing 20 minutes refreshes addressable naddr card; explicit retry always bypasses throttle.
             nowNanos += 20L * 60L * 1_000_000_000L
-            val reopened =
-                NostrEventCardResolver(
-                    parentScope = this,
-                    readCached = { refs -> refs.map { if (it == noteRef.stableId) noteLoaded else addrLoaded } },
-                    refresh = { raw ->
-                        refreshes.incrementAndGet()
-                        if (raw == noteRef.stableId) noteLoaded else addrLoaded
-                    },
-                    snapshots = sharedSnapshots,
-                ).apply {
-                    refreshThrottle = throttle
-                    refreshThrottleScope = "acct-1:1"
-                }
+            val reopened = openResolver()
             val noteState = reopened.state(noteRef)
             reopened.state(addrRef)
             runCurrent()
             assertEquals(4, refreshes.get())
-
-            // Explicit retry always bypasses the throttle.
             reopened.retry(noteRef, noteState)
             runCurrent()
             assertEquals(5, refreshes.get())
