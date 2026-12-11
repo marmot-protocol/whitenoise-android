@@ -87,13 +87,6 @@ internal fun trimRemoteGiphyMemory(trim: dev.ipf.whitenoise.android.media.Presen
     GiphyPreviewLoader.trimSharedCache(trim)
 }
 
-/** Clears shared GIPHY search and picker-preview caches on sign-out or account wipe. */
-internal fun clearRemoteGiphyPickerCaches() {
-    dev.ipf.whitenoise.android.media.GiphySearchCache.shared
-        .clear()
-    GiphyPreviewLoader.clearSharedCache()
-}
-
 /** Creates the supervised transport only for an actual row; pure policy/cache reads need no Android dispatcher. */
 internal val giphyAcquisition by lazy {
     RemoteGiphyAcquisition(

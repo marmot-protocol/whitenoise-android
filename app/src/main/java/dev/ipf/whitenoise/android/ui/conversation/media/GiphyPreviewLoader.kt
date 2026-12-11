@@ -39,6 +39,13 @@ internal class GiphyPreview(
     }
 }
 
+/** Clears shared GIPHY search and picker-preview caches on sign-out or account wipe. */
+internal fun clearRemoteGiphyPickerCaches() {
+    dev.ipf.whitenoise.android.media.GiphySearchCache.shared
+        .clear()
+    GiphyPreviewLoader.clearSharedCache()
+}
+
 /** Retains bounded bytes for this picker and serializes brief captures on the isolated animation worker. */
 internal class GiphyPreviewLoader private constructor(
     private val cache: RemoteGiphyByteCache,
