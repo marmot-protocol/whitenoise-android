@@ -244,7 +244,7 @@ class TtsPassageHighlightMappingTest {
                 MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(diagramClipFiller))),
                 MarkdownBlockFfi.CodeBlock(
                     kind = MarkdownCodeBlockKindFfi.FENCED,
-                    info = null,
+                    info = "",
                     content = "A -> B\nnot_a_diagram()",
                 ),
             )
