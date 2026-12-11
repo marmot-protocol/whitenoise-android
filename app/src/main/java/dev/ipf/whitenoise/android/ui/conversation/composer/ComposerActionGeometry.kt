@@ -227,7 +227,7 @@ internal class ComposerEditorExpansionReveal(
 @Composable
 @Suppress("LongParameterList", "CyclomaticComplexMethod")
 internal fun rememberComposerEditorExpansionReveal(
-    scrollOwnerKey: Any,
+    scrollOwnerKey: Any?,
     text: String,
     usesAnimatedTextHeight: Boolean,
     editingProgress: State<Float>,
