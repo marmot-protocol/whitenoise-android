@@ -28,14 +28,12 @@ internal fun ConversationController.automaticMediaBlockedFor(senderPubkeyHex: St
 
 /**
  * Whether header/details remote avatar fetches must fail closed for this conversation: while the invite awaits
- * confirmation or confirmation is unresolved, while a DM peer is blocked, or while [peerAccountIdHex] is blocked.
+ * confirmation or confirmation is unresolved, while a DM peer is blocked, or while [peerAccount] is blocked.
  */
-internal fun ConversationController.headerRemoteAvatarFetchBlocked(
-    peerAccountIdHex: String? = avatarAccount,
-): Boolean =
+internal fun ConversationController.headerRemoteAvatarFetchBlocked(peerAccount: String? = avatarAccount): Boolean =
     automaticMediaBlockedByPendingInvite ||
         dmPeerBlocked ||
-        (peerAccountIdHex != null && isSenderBlockedInMirror(peerAccountIdHex))
+        (peerAccount != null && isSenderBlockedInMirror(peerAccount))
 
 /**
  * Resolves the conversation avatar source while failing closed when [headerRemoteAvatarFetchBlocked] is true:
@@ -62,11 +60,10 @@ internal fun ConversationController.automaticAttachmentHoldForMessage(
     messageIdHex: String,
     senderPubkeyHex: String? = null,
 ): AutomaticAttachmentHold? {
+    if (automaticMediaBlockedByPendingInvite) return AutomaticAttachmentHold.PendingInvite
+    val blocks = appState.runtimeMirrors.blocks
+    val dmHold = dmPeerAccount?.let { blocks.automaticHoldFor(boundAccountRef, it) }
     val resolvedSender = senderPubkeyHex ?: timelineMessageSender(messageIdHex)
-    return when {
-        automaticMediaBlockedByPendingInvite -> AutomaticAttachmentHold.PendingInvite
-        dmPeerBlocked || (resolvedSender != null && isSenderBlockedInMirror(resolvedSender)) ->
-            AutomaticAttachmentHold.BlockedSender
-        else -> null
-    }
+    val senderHold = resolvedSender?.let { blocks.automaticHoldFor(boundAccountRef, it) }
+    return dmHold ?: senderHold
 }

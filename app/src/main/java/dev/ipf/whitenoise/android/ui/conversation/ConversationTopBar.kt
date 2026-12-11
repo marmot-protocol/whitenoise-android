@@ -448,8 +448,10 @@ internal fun ConversationTopBar(
 private fun conversationHeaderAvatarGroup(
     group: dev.ipf.marmotkit.AppGroupRecordFfi,
     explicitSelectionMissing: Boolean,
-): dev.ipf.marmotkit.AppGroupRecordFfi =
-    if (explicitSelectionMissing) group.copy(avatarUrl = null, imageHashHex = null) else group
+): dev.ipf.marmotkit.AppGroupRecordFfi {
+    if (!explicitSelectionMissing) return group
+    return group.copy(avatarUrl = null, imageHashHex = null)
+}
 
 /** Fails closed for header remote avatar fetches on pending/unresolved invites and blocked peers. */
 internal fun conversationHeaderAllowsRemoteAvatar(

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.nostr
 
 import dev.ipf.whitenoise.android.core.NostrEventReference
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runCurrent
@@ -175,6 +176,100 @@ class NostrEventCardResolverTest {
             assertEquals(1, refreshes)
             assertEquals("See $nested", (state.value as NostrEventCardState.Loaded).card.summary)
             resolver.close()
+        }
+
+    /**
+     * Blocking a sender while the async cache read is pending suppresses both event and author refreshes,
+     * and a later eligible subscriber restarts the deferred card out of [NostrEventCardState.Loading].
+     */
+    @Test
+    fun senderBlockedDuringPendingCacheReadSuppressesNetworkAndEligibleSubscriberResumes() =
+        runTest {
+            val eventId = "d".repeat(64)
+            val reference = NostrEventReference.Event(eventId)
+            val cacheGate = CompletableDeferred<Unit>()
+            var senderAllowed = true
+            var refreshes = 0
+            var authorRefreshes = 0
+            val resolver =
+                NostrEventCardResolver(
+                    parentScope = this,
+                    readCached = { references ->
+                        cacheGate.await()
+                        references.map { null }
+                    },
+                    refresh = {
+                        refreshes += 1
+                        NostrEventCardState.Loaded(event(eventId, content = "Deferred note").toCardModel())
+                    },
+                    refreshAuthor = { loaded ->
+                        authorRefreshes += 1
+                        val author = NostrEventAuthorMetadata("Resolved Author", null)
+                        loaded.copy(card = loaded.card.copy(authorMetadata = author))
+                    },
+                )
+            try {
+                val state = resolver.state(reference, allowAutomaticNetwork = { senderAllowed })
+                runCurrent()
+                senderAllowed = false
+                cacheGate.complete(Unit)
+                runCurrent()
+
+                assertEquals(0, refreshes)
+                assertEquals(0, authorRefreshes)
+                assertEquals(NostrEventCardState.Loading, state.value)
+
+                val resumed = resolver.state(reference, allowAutomaticNetwork = { true })
+                assertSame(state, resumed)
+                runCurrent()
+
+                assertEquals(1, refreshes)
+                assertEquals(1, authorRefreshes)
+                val loaded = state.value as NostrEventCardState.Loaded
+                assertEquals("Deferred note", loaded.card.summary)
+                assertEquals("Resolved Author", loaded.card.authorMetadata?.displayName)
+            } finally {
+                resolver.close()
+            }
+        }
+
+    /** Blocking a sender while an event refresh is in flight skips the follow-up author network refresh. */
+    @Test
+    fun senderBlockedDuringEventRefreshSkipsAuthorRefresh() =
+        runTest {
+            val eventId = "e".repeat(64)
+            val reference = NostrEventReference.Event(eventId)
+            val refreshGate = CompletableDeferred<Unit>()
+            var senderAllowed = true
+            var refreshes = 0
+            var authorRefreshes = 0
+            val resolver =
+                NostrEventCardResolver(
+                    parentScope = this,
+                    readCached = { references -> references.map { null } },
+                    refresh = {
+                        refreshes += 1
+                        refreshGate.await()
+                        NostrEventCardState.Loaded(event(eventId, content = "In-flight note").toCardModel())
+                    },
+                    refreshAuthor = { loaded ->
+                        authorRefreshes += 1
+                        loaded
+                    },
+                )
+            try {
+                val state = resolver.state(reference, allowAutomaticNetwork = { senderAllowed })
+                runCurrent()
+                assertEquals(1, refreshes)
+                senderAllowed = false
+                refreshGate.complete(Unit)
+                runCurrent()
+
+                assertEquals(0, authorRefreshes)
+                assertEquals("In-flight note", (state.value as NostrEventCardState.Loaded).card.summary)
+            } finally {
+                resolver.close()
+            }
         }
 
     /** A signed-looking event fixture; MDK verifies signatures before an event reaches a card. */

@@ -365,6 +365,8 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                     "allowRemoteFetch = allowRemoteFetch",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt" to
                     "eventCardResolver.enabledForMessage(controller, record.sender)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt" to
+                    "allowAutomaticNetwork = { !controller.automaticMediaBlockedFor(record.sender) }",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NativePublicEventCard.kt" to
                     "allowAutomaticNetwork = { !controller.automaticMediaBlockedFor() }",
             )
@@ -494,6 +496,21 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         } catch (deferred: AttachmentAutomaticPolicyDeferredException) {
             assertEquals(AutomaticAttachmentHold.BlockedSender, deferred.hold)
         }
+        groupController.appState.runtimeMirrors.blocks.markUnavailable()
+        try {
+            groupController
+                .downloadAttachmentSource(
+                    messageIdHex = "unavailable-block-msg",
+                    attachmentIndex = 0,
+                    reference = reference(0),
+                    priority = AttachmentDownloadPriority.Automatic,
+                    senderPubkeyHex = SECOND_MEMBER_HEX,
+                ).use { }
+            fail("expected unavailable block state to defer with BlockStateUnavailable")
+        } catch (deferred: AttachmentAutomaticPolicyDeferredException) {
+            assertEquals(AutomaticAttachmentHold.BlockStateUnavailable, deferred.hold)
+        }
+        installBlockedSender(groupController.appState, revision = 2uL)
         assertEquals(0, fixture.automaticDemands.get())
     }
 

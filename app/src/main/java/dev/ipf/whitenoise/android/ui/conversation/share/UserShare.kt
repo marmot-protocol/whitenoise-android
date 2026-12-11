@@ -74,16 +74,6 @@ internal fun parseSharedUserFromText(text: String): SharedUser? {
 /** Produces a display-only identity summary without changing the actionable full npub. */
 private fun shortNpub(npub: String): String = if (npub.length > 20) "${npub.take(12)}…${npub.takeLast(5)}" else npub
 
-/**
- * Renders one unambiguous shared-user reference as an actionable profile card.
- *
- * [displayName] and [pictureUrl] come from the reader's own resolution of the npub, so a shared
- * contact reads like a person rather than a key. The truncated npub stays on the card whenever a
- * name is shown: a display name is self-asserted and could be anyone's, so it never replaces the
- * identity the recipient would act on. [followedAccount] is the same person's key in hex, for the followed badge.
- * The card hugs its identity up to the rich-content width. [showViewAction] is false when the message footer carries
- * the "View profile" action beside the time, so the card holds only the person.
- */
 /** Whether a shared-user card may fetch a remote avatar for [sharedUserAccountIdHex] inside [controller]. */
 internal fun sharedUserAvatarRemoteFetchAllowed(
     controller: ConversationController,
@@ -115,6 +105,16 @@ internal fun ConversationSharedUserCard(
     )
 }
 
+/**
+ * Renders one unambiguous shared-user reference as an actionable profile card.
+ *
+ * [displayName] and [pictureUrl] come from the reader's own resolution of the npub, so a shared
+ * contact reads like a person rather than a key. The truncated npub stays on the card whenever a
+ * name is shown: a display name is self-asserted and could be anyone's, so it never replaces the
+ * identity the recipient would act on. [followedAccount] is the same person's key in hex, for the followed badge.
+ * The card hugs its identity up to the rich-content width. [showViewAction] is false when the message footer carries
+ * the "View profile" action beside the time, so the card holds only the person.
+ */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 internal fun UserMessageBubble(

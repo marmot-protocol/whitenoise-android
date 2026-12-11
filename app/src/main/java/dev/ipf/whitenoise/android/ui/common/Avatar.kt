@@ -40,14 +40,6 @@ import dev.ipf.whitenoise.android.ui.icons.filled.Image
 import dev.ipf.whitenoise.android.ui.theme.AvatarPalette
 
 /**
- * Shows identity-scoped cached pixels or initials, recovering missing URL images while visible. A URL
- * picture whose cached bytes are a GIF animates over its first frame under the shared profile policy; a
- * supplied [picture] animates only when the caller names its stored person-picture [animationKey]. A URL
- * this starts decoding runs in [pictureDomain]'s worker, single-use unless the caller names one, such as
- * [AvatarImageLoader.publicProfiles] for a person's published picture. [followedAccount] names the person this avatar
- * shows, as public-key hex, so it carries the followed-person badge while the active account follows them.
- */
-/**
  * Filters [pictureUrl] when remote avatar fetches are disallowed: remote HTTP(S) URLs are dropped and private
  * contact avatar handles have any embedded published HTTP(S) fallback stripped so only local overrides render.
  */
@@ -63,6 +55,14 @@ internal fun allowedAvatarSource(
         else -> null
     }
 
+/**
+ * Shows identity-scoped cached pixels or initials, recovering missing URL images while visible. A URL
+ * picture whose cached bytes are a GIF animates over its first frame under the shared profile policy; a
+ * supplied [picture] animates only when the caller names its stored person-picture [animationKey]. A URL
+ * this starts decoding runs in [pictureDomain]'s worker, single-use unless the caller names one, such as
+ * [AvatarImageLoader.publicProfiles] for a person's published picture. [followedAccount] names the person this avatar
+ * shows, as public-key hex, so it carries the followed-person badge while the active account follows them.
+ */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList") // Presentation, cache, animation, and remote-fetch consent inputs.
 internal fun Avatar(

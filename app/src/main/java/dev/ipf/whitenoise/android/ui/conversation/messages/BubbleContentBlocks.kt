@@ -62,6 +62,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.awaitingDelivery
 import dev.ipf.whitenoise.android.state.isDurableFailedSend
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
@@ -571,10 +572,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     val hasInlineFooter = showTimestamp || showStatus || editedLabel != null || invalidationWarning != null
     val allowInlineFooter = invalidationWarning == null && !(mine && item.status == MessageStatus.Failed)
     val layoutDirection = LocalLayoutDirection.current
-    var lastLineLayout by
-        remember(record.messageIdHex, bodyText) {
-            mutableStateOf<TextLayoutResult?>(null)
-        }
+    var lastLineLayout by remember(record.messageIdHex, bodyText) { mutableStateOf<TextLayoutResult?>(null) }
     val readMoreLabel = stringResource(R.string.message_read_more)
     val readMoreStyle = SpanStyle(color = bubbleContentColor, fontWeight = FontWeight.Bold)
     if (bodyText != null) {
@@ -802,6 +800,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                     onNostrProfileTap = appState::presentNostrProfile,
                     parseMarkdown = appState::parseMarkdownOrEmpty,
                     contentColor = bubbleContentColor,
+                    allowAutomaticNetwork = { !controller.automaticMediaBlockedFor(record.sender) },
                 )
             }
         }

@@ -67,8 +67,9 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
  *
  * [nativeReadBudget] is set only by byte-returning callers: a MarmotKit-retained source declaring more is returned
  * as [AttachmentPlaintext.Oversized] instead of a full lease, after the same bookkeeping as any retained source.
- * [allowAutomaticNetwork] gates uncached automatic fetches so opened pending invites still serve already-local
- * bytes while refusing automatic network transfers. [onCacheMiss] precedes acquisition, never a retained read.
+ * [allowAutomaticNetwork] and [automaticNetworkHold] gate uncached automatic fetches so opened pending invites and
+ * blocked senders still serve already-local bytes while refusing automatic network transfers. [onCacheMiss]
+ * precedes acquisition, never a retained read.
  * The request's Cancel ticket is taken before the cache probes, so a Cancel made while they run also refuses
  * every native admission and shared owner the request would use.
  */

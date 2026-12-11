@@ -132,6 +132,7 @@ internal fun PublicJpegMessagePreviews(
     }
 }
 
+/** Checks conversation-aware download pause when a controller is present, else falls back to account pause state. */
 private fun publicJpegAutomaticDownloadsPaused(
     appState: WhiteNoiseAppState,
     controller: ConversationController?,
@@ -140,6 +141,7 @@ private fun publicJpegAutomaticDownloadsPaused(
     controller?.automaticAttachmentDownloadsPaused(senderPubkeyHex)
         ?: appState.automaticAttachmentDownloadsPaused()
 
+/** Evaluates live consent, owner currency, network allowance, and conversation/sender pause before fetching. */
 @Suppress("LongParameterList")
 private fun canFetchPublicJpegPreview(
     active: Boolean,

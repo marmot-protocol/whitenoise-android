@@ -65,8 +65,10 @@ internal object ZeroFetchGuardFixtures {
                 }
             }.toByteArray()
 
-    fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
 
     fun newFixture(): MediaDownloadIntegrationFixture =
         MediaDownloadIntegrationFixture(

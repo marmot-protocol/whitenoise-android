@@ -84,6 +84,7 @@ import dev.ipf.whitenoise.android.state.readerDownloadParkedForStorage
 import dev.ipf.whitenoise.android.state.recordReaderParkedDownload
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
+import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceSendingIndicator
@@ -292,7 +293,7 @@ internal fun MediaVoiceBubble(
     completedTranscriptInFooter: Boolean = false,
     sender: String? = null,
 ) {
-    val playbackTitleCopy = dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy()
+    val playbackTitleCopy = rememberGroupTitleCopy()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val presentationRuntime = LocalVoiceAttachmentPresentationRuntime.current

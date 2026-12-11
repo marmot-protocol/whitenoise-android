@@ -316,18 +316,40 @@ class AutomaticAttachmentSourceGuardTest {
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionArtworkSource.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaBubble.kt",
             )
-        pausedSurfaces.forEach { path ->
-            assertTrue(
-                "$path must read controller.automaticAttachmentDownloadsPaused(...)",
-                "automaticAttachmentDownloadsPaused(" in appModuleSource(path),
-            )
-        }
+        pausedSurfaces.forEach(::assertControllerPausedSurface)
         val stickerSource =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/stickers/StickerImage.kt")
         assertTrue(
             "StickerImage.kt must check controller.automaticMediaBlockedFor(...)",
             "controller.automaticMediaBlockedFor(" in stickerSource,
         )
+    }
+
+    private fun assertControllerPausedSurface(path: String) {
+        val controllerPausedPattern = Regex("""controller\??\.automaticAttachmentDownloadsPaused\(""")
+        val appStatePausedPattern = Regex("""appState\.automaticAttachmentDownloadsPaused\(""")
+        val controllerFallbackPattern =
+            Regex(
+                """controller\?\.automaticAttachmentDownloadsPaused\([^)]*\)\s*\?:\s*""" +
+                    """appState\.automaticAttachmentDownloadsPaused\(\)""",
+            )
+        val fallbackAllowed =
+            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/PublicJpegMessagePreviews.kt"
+        val source = appModuleSource(path)
+        assertTrue(
+            "$path must call controller.automaticAttachmentDownloadsPaused(...)",
+            controllerPausedPattern.containsMatchIn(source),
+        )
+        val appStateMatches = appStatePausedPattern.findAll(source).count()
+        if (path == fallbackAllowed) {
+            assertEquals("$path may only use appState pause once as fallback", 1, appStateMatches)
+            assertTrue(
+                "$path must gate appState pause behind controller?.",
+                controllerFallbackPattern.containsMatchIn(source),
+            )
+        } else {
+            assertEquals("$path must not bypass controller pause with appState", 0, appStateMatches)
+        }
     }
 
     private fun assertPendingInviteMediaPoliciesBlocked(paused: Boolean) {
