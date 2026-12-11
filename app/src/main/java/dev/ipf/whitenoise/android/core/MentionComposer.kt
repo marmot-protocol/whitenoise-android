@@ -576,15 +576,20 @@ object MentionComposer {
         displayName: String?,
     ): String {
         val resolvedName = displayName?.trim()?.removePrefix("@")
-        if (resolvedName.isNullOrBlank()) return "@${shortChipNpub(npub)}"
-        if (resolvedName.equals(npub, ignoreCase = true)) return "@${shortChipNpub(npub)}"
-        if (looksLikeFullNpub(resolvedName)) return "@${shortChipNpub(npub)}"
-
-        return "@$resolvedName"
+        val useFallback =
+            resolvedName.isNullOrBlank() ||
+                resolvedName.equals(npub, ignoreCase = true) ||
+                looksLikeFullNpub(resolvedName)
+        return if (useFallback) {
+            "@${IdentityFormatter.short(npub, prefix = 8, suffix = 0)}"
+        } else {
+            "@$resolvedName"
+        }
     }
 
     /** Checks the length and alphabet before a caller attempts to decode a full public key. */
-    internal fun looksLikeFullNpub(value: String): Boolean = value.length == CANONICAL_NPUB_LENGTH && RAW_NPUB_DISPLAY_NAME.matches(value)
-
-    private fun shortChipNpub(npub: String): String = IdentityFormatter.short(npub, prefix = 8, suffix = 0)
+    internal fun looksLikeFullNpub(value: String): Boolean {
+        if (value.length != CANONICAL_NPUB_LENGTH) return false
+        return RAW_NPUB_DISPLAY_NAME.matches(value)
+    }
 }

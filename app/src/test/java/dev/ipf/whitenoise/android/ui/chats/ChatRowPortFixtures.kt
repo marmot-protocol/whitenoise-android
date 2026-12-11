@@ -23,7 +23,10 @@ internal object ChatRowPortFixtures {
     const val PREVIEW = "A local message preview long enough to span two lines at the narrow screen width."
 
     /** Seeds the known public-key mapping so draft presentation tests do not start MarmotKit. */
-    fun draftMentionState(context: Context, otherAccount: AccountSummaryFfi? = null): WhiteNoiseAppState =
+    fun draftMentionState(
+        context: Context,
+        otherAccount: AccountSummaryFfi? = null,
+    ): WhiteNoiseAppState =
         state(context, otherAccount).apply {
             profiles.nostrEntityAccountIds.resolve(DRAFT_MENTION_NPUB, rememberMisses = false) {
                 DRAFT_MENTION_ACCOUNT_HEX
@@ -31,7 +34,10 @@ internal object ChatRowPortFixtures {
         }
 
     /** Builds the state fixture for the test. */
-    fun state(context: Context, otherAccount: AccountSummaryFfi? = null): WhiteNoiseAppState =
+    fun state(
+        context: Context,
+        otherAccount: AccountSummaryFfi? = null,
+    ): WhiteNoiseAppState =
         UiOtherFixtures.appState(
             context,
             ACCOUNT_REF,
