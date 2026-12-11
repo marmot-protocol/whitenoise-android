@@ -29,9 +29,9 @@
         ]
       },
       {
-        "surface": "Sign-out and wipe clear in-memory NIP-05 and LUD-16 directory caches",
+        "surface": "Sign-out and wipe clear in-memory NIP-05, LUD-16, image-search, and GIPHY picker caches",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateMediaWipe.kt",
-        "anchor": "Nip05Resolver",
+        "anchor": "ImageSearchCache",
         "test_ids": [
           "ACC-009"
         ]
