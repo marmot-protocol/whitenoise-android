@@ -168,6 +168,7 @@ internal fun ImageSearchPreview(
     imageLoader: suspend (String) -> ImageBitmap? = {
         AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique)
     },
+    imageCacheLookup: (String) -> ImageBitmap? = { AvatarImageLoader.peek(it) },
 ) {
     when (presentation) {
         ImagePreviewPresentation.Avatar ->
@@ -198,7 +199,7 @@ internal fun ImageSearchPreview(
             }
 
         ImagePreviewPresentation.Banner -> {
-            var image by remember(previewUrl) { mutableStateOf(AvatarImageLoader.peek(previewUrl)) }
+            var image by remember(previewUrl) { mutableStateOf(previewUrl?.let(imageCacheLookup)) }
             LaunchedEffect(previewUrl) {
                 if (image == null && previewUrl != null) image = imageLoader(previewUrl)
             }
@@ -323,12 +324,8 @@ internal fun ImageSearchSheet(
     var requestId by remember { mutableIntStateOf(0) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
     val trimmedUrl = urlDraft.trim()
-    val previewUrl =
-        remember(trimmedUrl) {
-            // Same HTTPS-only safety check the picker applies; an
-            // unsanitized URL won't render in the preview avatar either.
-            sanitizeHttpsAvatarUrl(trimmedUrl)
-        }
+    val previewUrl = remember(trimmedUrl) { sanitizeHttpsAvatarUrl(trimmedUrl) }
+    val previewDisplayUrl = remember(previewUrl, results) { resolveImageSearchPreviewDisplayUrl(previewUrl, results) }
     val emptyQueryRes = R.string.group_image_search_enter_query
     val missingTokenRes = R.string.group_image_search_unavailable
     val badResponseRes = R.string.group_image_search_bad_response
@@ -407,9 +404,11 @@ internal fun ImageSearchSheet(
                     title = title,
                     header = header,
                     seed = seed,
-                    previewUrl = previewUrl,
+                    previewUrl = previewDisplayUrl,
                     subtitle = stringResource(subtitleRes),
                     presentation = previewPresentation,
+                    imageLoader = resultImageLoader,
+                    imageCacheLookup = resultImageCacheLookup,
                 )
                 if (onPickEmoji != null && onPickPhoto != null) {
                     Row(

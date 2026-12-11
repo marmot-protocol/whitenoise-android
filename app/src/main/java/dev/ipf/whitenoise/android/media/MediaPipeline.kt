@@ -916,24 +916,21 @@ object MediaPipeline {
         maxEdgePx: Int = DEFAULT_MAX_EDGE_PX,
         quality: Int = DEFAULT_JPEG_QUALITY,
         domain: MediaTrustDomain = MediaTrustScope.current(),
-    ): DownscaledJpeg? {
-        val bitmap = decodeSampledFromUri(contentResolver, uri, maxEdgePx, domain) ?: return null
-        return finishDownscaledJpeg(bitmap, quality)
-    }
+    ): DownscaledJpeg? =
+        decodeSampledFromUri(contentResolver, uri, maxEdgePx, domain)
+            ?.let { finishDownscaledJpeg(it, quality) }
+            ?.let { preferSmallerStrippedUriJpeg(contentResolver, uri, it, maxEdgePx, domain) }
 
-    /**
-     * Byte-array counterpart to [readDownscaledJpeg] for a remotely selected
-     * group/profile image. Re-encoding has two useful properties here: it
-     * enforces the same bounded pixel envelope as local media picks and strips
-     * metadata from arbitrary web images before MDK encrypts/uploads them.
-     * The decoding worker serves only [domain].
-     */
+    /** Byte-array counterpart to [readDownscaledJpeg] for a remotely selected group/profile image. */
     fun readDownscaledJpeg(
         bytes: ByteArray,
         maxEdgePx: Int = DEFAULT_MAX_EDGE_PX,
         quality: Int = DEFAULT_JPEG_QUALITY,
         domain: MediaTrustDomain = MediaTrustScope.current(),
-    ): DownscaledJpeg? = decodeSampledBitmap(bytes, maxEdgePx, true, domain)?.let { finishDownscaledJpeg(it, quality) }
+    ): DownscaledJpeg? =
+        decodeSampledBitmap(bytes, maxEdgePx, true, domain)
+            ?.let { finishDownscaledJpeg(it, quality) }
+            ?.let { preferSmallerStrippedDownscaledJpeg(bytes, it, maxEdgePx, domain) }
 
     /**
      * Flattens alpha before both placeholder hashing and JPEG compression so
