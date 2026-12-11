@@ -94,7 +94,10 @@ internal fun VoiceReviewDiscardAction(
 
 /** The AMOLED outline, or a hairline on other themes so a tonal disc stays visible on the composer pill. */
 @Composable
-private fun voiceReviewDiscBorder(): BorderStroke? = amoledOutlineBorder() ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+private fun voiceReviewDiscBorder(): BorderStroke? {
+    val hairline = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    return amoledOutlineBorder() ?: hairline
+}
 
 /** Replaces the take with a fresh locked recording. */
 @Composable

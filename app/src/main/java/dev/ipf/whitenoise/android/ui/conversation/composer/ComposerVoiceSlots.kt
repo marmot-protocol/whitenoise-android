@@ -136,12 +136,7 @@ internal fun rememberVoiceRecordingSlot(
             RecordingStripPlacement(
                 reservedStart = if (atStart) actionsWidth + 4.dp else 0.dp,
                 reservedEnd =
-                    when {
-                        atStart -> 0.dp
-                        recordingController.locked -> actionsWidth + 4.dp
-                        expandedControlLayout -> actionsWidth + 4.dp
-                        else -> actionsWidth + 12.dp
-                    },
+                    voiceStripReservedEnd(atStart, recordingController.locked, expandedControlLayout, actionsWidth),
                 actionRow = actionRow.takeIf { aboveActions },
                 shield = Modifier.swallowPointers(recordingController),
             ) {
@@ -229,3 +224,16 @@ internal fun MutableMap<ComposerShortcut, () -> Unit>.putUnpinnedVoiceNote(
         put(ComposerShortcut.VoiceNote) { if (recorder.start()) recorder.lock() }
     }
 }
+
+/** The gap kept for the actions at the strip's end; a locked or stacked strip sits closer to them. */
+private fun voiceStripReservedEnd(
+    atStart: Boolean,
+    locked: Boolean,
+    expanded: Boolean,
+    actionsWidth: Dp,
+): Dp =
+    when {
+        atStart -> 0.dp
+        locked || expanded -> actionsWidth + 4.dp
+        else -> actionsWidth + 12.dp
+    }
