@@ -32,6 +32,10 @@ internal class ForegroundCatchUpCooldown(
     private var lastSucceededKey: AccountCatchUpKey? = null
     private var lastSucceededAtMs: Long = Long.MIN_VALUE
 
+    /**
+     * Returns true when [currentKey] already completed a catch-up within [cooldownMillis] and
+     * [pendingPushWakeGeneration] is definitively zero (never skipping when storage read failed or a push woke us).
+     */
     fun shouldSkip(
         currentKey: AccountCatchUpKey,
         pendingPushWakeGeneration: Long?,
@@ -45,6 +49,7 @@ internal class ForegroundCatchUpCooldown(
         }
     }
 
+    /** Records a completed catch-up for [key] at the current monotonic clock time. */
     fun recordSuccess(key: AccountCatchUpKey) {
         val now = elapsedRealtimeMs()
         synchronized(lock) {

@@ -51,10 +51,7 @@ object Nip05Resolver {
 
     private const val DEFAULT_TIMEOUT_MILLIS = 12_000
 
-    private val lookupCache =
-        DirectoryLookupCache<String?>(
-            isPositive = { it != null },
-        )
+    private val lookupCache = DirectoryLookupCache<String>()
 
     /**
      * Resolve [identifier] (`<local>@<domain>`) to a lowercase hex pubkey, or
@@ -71,9 +68,10 @@ object Nip05Resolver {
             fetchBody = { url -> httpGetString(url, timeoutMillis) },
         )
 
+    /** Resolves [identifier] through [cache] using [fetchBody], leaving transient fetch failures uncached. */
     internal suspend fun resolveWithCache(
         identifier: String,
-        cache: DirectoryLookupCache<String?>,
+        cache: DirectoryLookupCache<String>,
         fetchBody: suspend (URL) -> String?,
     ): String? =
         withContext(Dispatchers.IO) {
@@ -82,12 +80,17 @@ object Nip05Resolver {
             val domain = match.groupValues[2].lowercase(Locale.ROOT)
             if (!LOCAL_PART.matches(local)) return@withContext null
             val url = buildUrl(local, domain) ?: return@withContext null
-            cache.getOrResolve("$local@$domain") {
-                val body = fetchBody(url) ?: return@getOrResolve null
-                decodePubkey(body, local)
-            }
+            val outcome =
+                cache.getOrResolve("$local@$domain") {
+                    val body = fetchBody(url) ?: return@getOrResolve DirectoryLookupOutcome.TransientFailure
+                    decodePubkey(body, local)
+                        ?.let { DirectoryLookupOutcome.Found(it) }
+                        ?: DirectoryLookupOutcome.DefinitiveMissing
+                }
+            (outcome as? DirectoryLookupOutcome.Found)?.value
         }
 
+    /** Clears the process-wide NIP-05 lookup cache on sign-out or account wipe. */
     internal fun clearCache() {
         lookupCache.clear()
     }

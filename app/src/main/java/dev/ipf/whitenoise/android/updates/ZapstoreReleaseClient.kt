@@ -31,6 +31,7 @@ class ZapstoreReleaseClient internal constructor(
 
     private val relayQueryClient = NostrRelayQueryClient(httpClient, maxConcurrentSockets = 1)
 
+    /** Runs a full Zapstore release check for [appId] and returns the highest verified release. */
     suspend fun fetchLatest(
         appId: String = AppUpdateConstants.WHITENOISE_ZAPSTORE_APP_ID,
         installedVersion: String? = null,
@@ -83,11 +84,13 @@ class ZapstoreReleaseClient internal constructor(
         )
     }
 
+    /** Queries the Zapstore relay for kind-30063 events for [appId], optionally bounded by [sinceCreatedAtSec]. */
     private suspend fun fetchAppReleaseEvents(
         appId: String,
         sinceCreatedAtSec: Long? = null,
     ): List<NostrEvent> = fetchEvents(appReleaseEventsFilter(appId, sinceCreatedAtSec), FETCH_TIMEOUT_MS)
 
+    /** Builds the Nostr REQ filter for kind-30063 release events with an optional inclusive `since` bound. */
     private fun appReleaseEventsFilter(
         appId: String,
         sinceCreatedAtSec: Long? = null,

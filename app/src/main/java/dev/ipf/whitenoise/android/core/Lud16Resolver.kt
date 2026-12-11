@@ -62,10 +62,7 @@ object Lud16Resolver {
     // Bounded so a dead domain fails the save in a few seconds, not forever.
     private const val DEFAULT_TIMEOUT_MILLIS = 8_000
 
-    private val lookupCache =
-        DirectoryLookupCache<Boolean>(
-            isPositive = { it },
-        )
+    private val lookupCache = DirectoryLookupCache<Unit>()
 
     /**
      * Resolve [address] (`<name>@<domain>`) against its LNURL-pay endpoint.
@@ -92,19 +89,27 @@ object Lud16Resolver {
             },
         )
 
+    /** Verifies [address] through [cache] using [fetchBody], leaving transient fetch failures uncached. */
     internal suspend fun resolveWithCache(
         address: String,
-        cache: DirectoryLookupCache<Boolean>,
+        cache: DirectoryLookupCache<Unit>,
         fetchBody: suspend (String) -> String?,
     ): Boolean =
         withContext(Dispatchers.IO) {
             val url = wellKnownUrl(address) ?: return@withContext false
-            cache.getOrResolve(url) {
-                val body = fetchBody(url) ?: return@getOrResolve false
-                isPayRequest(body)
-            }
+            val outcome =
+                cache.getOrResolve(url) {
+                    val body = fetchBody(url) ?: return@getOrResolve DirectoryLookupOutcome.TransientFailure
+                    if (isPayRequest(body)) {
+                        DirectoryLookupOutcome.Found(Unit)
+                    } else {
+                        DirectoryLookupOutcome.DefinitiveMissing
+                    }
+                }
+            outcome is DirectoryLookupOutcome.Found
         }
 
+    /** Clears the process-wide LUD-16 verification cache on sign-out or account wipe. */
     internal fun clearCache() {
         lookupCache.clear()
     }

@@ -113,6 +113,10 @@ class AppUpdateRepository(
         }
     }
 
+    /**
+     * Runs an incremental Zapstore query for automatic checks between weekly full reconciliations,
+     * falling back to a full check on manual checks, first run, or when [FULL_RECONCILE_INTERVAL_MS] elapses.
+     */
     private suspend fun fetchIncrementalRelease(
         appId: String,
         installedVersion: String?,
@@ -140,6 +144,7 @@ class AppUpdateRepository(
         return outcome.latest
     }
 
+    /** Persists the verified version set, inclusive `since` watermark, and last full-sync timestamp. */
     private fun persistIncrementalCursor(
         outcome: ZapstoreIncrementalRelease,
         fullSyncCompleted: Boolean,

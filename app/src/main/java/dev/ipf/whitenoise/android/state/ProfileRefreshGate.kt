@@ -14,6 +14,7 @@ internal class ProfileRefreshGate(
             override fun removeEldestEntry(eldest: MissEntry?): Boolean = size > MAX_TRACKED_MISSES
         }
 
+    /** Reserves an in-flight refresh slot for [accountIdHex] if not already running or cooling down. */
     @Synchronized
     fun tryStart(
         accountIdHex: String,
@@ -26,11 +27,20 @@ internal class ProfileRefreshGate(
         return true
     }
 
+    /**
+     * Releases [accountIdHex] and records its next cooldown window.
+     *
+     * Hydrated profiles reset miss backoff and use [hydratedCooldownMillis]; normal unhydrated
+     * completions advance [consecutiveMisses] through [missingBackoffMillis]; failed or cancelled
+     * attempts ([failed] = true) keep the current backoff step so offline stretches never penalize
+     * recovery after connectivity returns.
+     */
     @Synchronized
     fun finish(
         accountIdHex: String,
         nowMillis: Long,
         hydrated: Boolean = false,
+        failed: Boolean = false,
     ) {
         inFlight.remove(accountIdHex)
         // Sweep elapsed cooldowns here too: tryStart is the only other place
@@ -48,7 +58,7 @@ internal class ProfileRefreshGate(
             } else {
                 val misses = consecutiveMisses.getOrDefault(accountIdHex, 0)
                 val step = misses.coerceAtMost(missingBackoffMillis.lastIndex.coerceAtLeast(0))
-                if (missingBackoffMillis.size > 1) {
+                if (!failed && missingBackoffMillis.size > 1) {
                     consecutiveMisses[accountIdHex] = (misses + 1).coerceAtMost(missingBackoffMillis.lastIndex)
                 }
                 missingBackoffMillis.getOrElse(step) { retryCooldownMillis }
@@ -56,10 +66,12 @@ internal class ProfileRefreshGate(
         retryAfterMillis[accountIdHex] = nowMillis + cooldown
     }
 
+    /** Drops elapsed cooldown entries to keep the map bounded to active windows. */
     private fun pruneExpired(nowMillis: Long) {
         retryAfterMillis.entries.removeAll { (_, retryAfter) -> retryAfter <= nowMillis }
     }
 
+    /** Returns the number of currently active cooldown entries (for unit tests). */
     @Synchronized
     internal fun retainedCooldownCount(): Int = retryAfterMillis.size
 

@@ -173,7 +173,6 @@ internal class AppProfilePresentations(
     internal val profileMaterializationGate = Semaphore(PROFILE_MATERIALIZATION_FANOUT)
 
     private val profileRefreshGate = ProfileRefreshPolicy.createGate()
-    private val activeAccountRelayCache = ActiveAccountRelayCache()
 
     suspend fun loadUserProfile(accountIdHex: String): UserProfileMetadataFfi? {
         val hostAttempt = beginHostPerformance(HostPerformanceOperationFfi.PROFILE_READ)
@@ -299,6 +298,7 @@ internal class AppProfilePresentations(
         epoch: Long = profileCacheLifetime.capture(),
     ) {
         var hydrated = false
+        var completedNormally = false
         val profile =
             try {
                 val result =
@@ -307,13 +307,11 @@ internal class AppProfilePresentations(
                             profileRefreshRequest?.invoke(accountIdHex)
                             profileReader.invoke(accountIdHex)
                         } else {
-                            val activeAccountRelays =
-                                activeAccountRelayCache.getOrRead(activeAccountRef) { accountRef ->
-                                    runCatchingCancellable {
-                                        marmotIo { accountNip65Relays(accountRef) }
-                                    }.getOrNull()
-                                }
                             marmotIo {
+                                val activeAccountRelays =
+                                    activeAccountRef
+                                        ?.let { runCatchingCancellable { accountNip65Relays(it) }.getOrNull() }
+                                        .orEmpty()
                                 val relays =
                                     profileLookupRelays(
                                         bootstrapRelays = MarmotClient.bootstrapRelays,
@@ -325,11 +323,17 @@ internal class AppProfilePresentations(
                         }
                     }
                 result.exceptionOrNull()?.let(::rethrowIfCancellation)
+                completedNormally = result.isSuccess
                 result.getOrNull().also { loaded ->
                     hydrated = loaded != null || cached(accountIdHex)?.displayName != null
                 }
             } finally {
-                profileRefreshGate.finish(accountIdHex, System.currentTimeMillis(), hydrated = hydrated)
+                profileRefreshGate.finish(
+                    accountIdHex = accountIdHex,
+                    nowMillis = System.currentTimeMillis(),
+                    hydrated = hydrated,
+                    failed = !completedNormally,
+                )
             }
         val rawDisplayName = readRefreshedProfileDisplayName(accountIdHex, profile)
         val canonicalNpub = readNpubPresentation(accountIdHex)
@@ -580,7 +584,6 @@ internal class AppProfilePresentations(
             pendingAvatarPreWarmAccountIds.clear()
             profileMaterializations.clear()
         }
-        activeAccountRelayCache.clear()
         revisions.invalidateAll()
     }
 }

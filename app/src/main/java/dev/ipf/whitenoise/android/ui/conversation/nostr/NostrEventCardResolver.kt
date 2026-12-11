@@ -116,8 +116,6 @@ internal class NostrEventCardResolver(
     private val snapshots: NostrEventCardSnapshots = NostrEventCardSnapshots(),
     private val maxEntries: Int = MAX_RESOLVED_ENTRIES,
 ) : AutoCloseable {
-    internal var refreshThrottle: PublicEventCardRefreshThrottle? = null
-    internal var refreshThrottleScope: String = ""
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val lock = Any()
     private val states = LinkedHashMap<String, MutableStateFlow<NostrEventCardState>>(16, 0.75f, true)
@@ -139,7 +137,7 @@ internal class NostrEventCardResolver(
             val seeded = snapshots[reference.stableId]
             MutableStateFlow(seeded ?: NostrEventCardState.Loading).also { state ->
                 states[reference.stableId] = state
-                startResolveLocked(reference, state, authoredReference, readCache = seeded == null, isRetry = false)
+                startResolveLocked(reference, state, authoredReference, readCache = seeded == null)
             }
         }
 
@@ -161,7 +159,7 @@ internal class NostrEventCardResolver(
                 }
             jobs.remove(reference.stableId)?.cancel()
             if (state.value !is NostrEventCardState.Loaded) state.value = NostrEventCardState.Loading
-            startResolveLocked(reference, state, authoredReference, readCache = false, isRetry = true)
+            startResolveLocked(reference, state, authoredReference, readCache = false)
         }
     }
 
@@ -171,11 +169,10 @@ internal class NostrEventCardResolver(
         state: MutableStateFlow<NostrEventCardState>,
         authoredReference: String,
         readCache: Boolean,
-        isRetry: Boolean,
     ) {
         val job =
             scope.launch(start = CoroutineStart.LAZY) {
-                resolve(reference, authoredReference, state, readCache, isRetry)
+                resolve(reference, authoredReference, state, readCache)
             }
         jobs[reference.stableId] = job
         job.start()
@@ -187,32 +184,12 @@ internal class NostrEventCardResolver(
         authoredReference: String,
         state: MutableStateFlow<NostrEventCardState>,
         readCache: Boolean,
-        isRetry: Boolean,
     ) {
         val currentJob = coroutineContext[Job]
         if (readCache && !publishCached(reference, authoredReference, state, currentJob)) return
-        val throttle = refreshThrottle
-        val throttleScope =
-            if (reference is NostrEventReference.Address) {
-                "$refreshThrottleScope:${System.identityHashCode(snapshots)}"
-            } else {
-                refreshThrottleScope
-            }
-        if (!isRetry && throttle != null && !throttle.tryAcquire(throttleScope, reference, state.value)) {
-            publishSettled(reference, state, currentJob, state.value)
-            return
-        }
-        val outcome = refresh.runWithThrottle(throttleScope, reference, authoredReference, throttle, isRetry)
+        val outcome = refresh.outcomeFor(authoredReference)
         coroutineContext.ensureActive()
-        publishSettled(reference, state, currentJob, settleRefresh(state.value, outcome))
-    }
-
-    private suspend fun publishSettled(
-        reference: NostrEventReference,
-        state: MutableStateFlow<NostrEventCardState>,
-        currentJob: Job?,
-        settled: NostrEventCardState,
-    ) {
+        val settled = settleRefresh(state.value, outcome)
         val author = refreshAuthor
         if (settled is NostrEventCardState.Loaded && author != null) {
             if (publish(reference, state, currentJob, settled, complete = false)) {
@@ -342,25 +319,6 @@ private suspend fun NostrEventRefresh.outcomeFor(authoredReference: String): Ref
     } catch (_: Exception) {
         RefreshOutcome.Failed
     }
-
-/** Executes a refresh while coordinating [throttle] ownership so failures never record freshness. */
-private suspend fun NostrEventRefresh.runWithThrottle(
-    scopeKey: String,
-    reference: NostrEventReference,
-    authoredReference: String,
-    throttle: PublicEventCardRefreshThrottle?,
-    isRetry: Boolean,
-): RefreshOutcome {
-    var succeeded = false
-    return try {
-        val outcome = outcomeFor(authoredReference)
-        succeeded = outcome is RefreshOutcome.Completed && outcome.state != NostrEventCardState.Failed
-        if (succeeded && isRetry) throttle?.recordSuccess(scopeKey, reference)
-        outcome
-    } finally {
-        if (!isRetry) throttle?.finish(scopeKey, reference, succeeded)
-    }
-}
 
 /** The card with refreshed author metadata, or unchanged when the author refresh fails. */
 private suspend fun enrichedAuthor(
