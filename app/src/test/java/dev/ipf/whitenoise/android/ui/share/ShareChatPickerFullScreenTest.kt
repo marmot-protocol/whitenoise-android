@@ -137,7 +137,11 @@ class ShareChatPickerFullScreenTest {
 
     /** Chats MDK holds beyond the retained window are listed under the retained rows and remain shareable (#2618). */
     @Test fun chatsBeyondTheRetainedWindowJoinTheRecipientList() {
-        val appState = emptyAppState(profiles = mutableMapOf(PEER_A to profile(displayName = "Cached person")))
+        val appState =
+            emptyAppState(
+                profiles = mutableMapOf(PEER_A to profile(displayName = "Cached person")),
+                stageShareTextToDraftStore = true,
+            )
         appState.liveSubscriptionOverrides.chatList =
             ChatListLiveSubscriptions(
                 openChatListWindow = { _, _ -> error("no live window in this test") },

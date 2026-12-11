@@ -14,8 +14,10 @@ import dev.ipf.whitenoise.android.share.InboundShareImportState
 import dev.ipf.whitenoise.android.share.PendingShareRequestStore
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.share.SerializedPendingShareRequestStore
+import dev.ipf.whitenoise.android.share.ShareInboundStager
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
+import dev.ipf.whitenoise.android.share.shareResolveMime
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -74,20 +76,26 @@ class ShellShareRouteContractTest {
 
     /** An eligible archived conversation still resolves directly as a Direct Share target control. */
     @Test fun eligibleArchivedShortcutOpensThatChatDirectly() {
-        withShareRoutedShell(
-            customizeTarget = { row -> row.copy(archived = true) },
-        ) { fixture, holder ->
-            val shortcut = conversationShortcutId(ConversationTimelineTestIds.ACCOUNT_REF, fixture.target.groupIdHex)
+        withShareRoutedShell { fixture, holder ->
+            val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
+            val targetId = fixture.target.groupIdHex
+            val controller = holder.chatsController(accountRef, fixture.appState.runtimeGeneration)
+            composeRule.runOnIdle {
+                controller.applyChatListRow(fixture.target.copy(archived = true))
+            }
+            shell.awaitCondition {
+                controller.archivedItems.any { it.group.groupIdHex == targetId } &&
+                    controller.items.none { it.group.groupIdHex == targetId }
+            }
+            val shortcut = conversationShortcutId(accountRef, targetId)
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcut)) }
-            shell.awaitCondition { holder.selectedChat.value?.id == fixture.target.groupIdHex }
+            shell.awaitCondition { holder.selectedChat.value?.id == targetId }
             shell.settle()
             assertEquals(listOf(REQUEST_ID), acknowledged.toList())
             assertNull("an eligible archived direct share never shows the picker", holder.pendingShareRequest.value)
             assertNull(holder.inboundShareRequest.value)
-            assertEquals(
-                SHARED_TEXT,
-                fixture.appState.draftStore.get(ConversationTimelineTestIds.ACCOUNT_REF, fixture.target.groupIdHex),
-            )
+            assertNull(fixture.appState.toast)
+            assertEquals(SHARED_TEXT, fixture.appState.draftStore.get(accountRef, targetId))
         }
     }
 
@@ -276,6 +284,17 @@ class ShellShareRouteContractTest {
         val fixture =
             ReturnFixture(
                 customizeRow = { index, row -> if (index == 5) customizeTarget(row) else row },
+            )
+        WhiteNoiseAppState::class.java
+            .getDeclaredField("shareInboundStager")
+            .apply { isAccessible = true }
+            .set(
+                fixture.appState,
+                ShareInboundStager(
+                    draftStore = fixture.appState.draftStore,
+                    shareStaging = fixture.appState.shareStaging,
+                    resolveMime = { context, uri -> shareResolveMime(context, uri) },
+                ),
             )
         WhiteNoiseAppState::class.java
             .getDeclaredMethod("setPhase", AppPhase::class.java)
