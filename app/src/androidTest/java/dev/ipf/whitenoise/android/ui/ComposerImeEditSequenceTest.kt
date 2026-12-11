@@ -252,6 +252,35 @@ class ComposerImeEditSequenceTest {
         }
     }
 
+    /** A selection-only Gboard step selects the whole mention before the separate deletion batch. */
+    @Test
+    fun backwardKeyboardSelectionCrossesAWholeMentionBeforeCommit() {
+        val mention = "@npub1" + "q".repeat(58)
+        val prefix = "before "
+        val ownerText = "$prefix$mention after"
+        val anchor = prefix.length + mention.length + 1
+        render(ownerText)
+        composeRule.onNode(hasSetTextAction()).performTouchInput { click() }
+        composeRule.waitUntil(10_000) { connection.get() != null }
+        edit { setSelection(anchor, anchor) }
+
+        edit { setSelection(anchor - 2, anchor) }
+        assertValue(ownerText, TextRange(prefix.length, anchor), null)
+        edit { setSelection(anchor, anchor) }
+        assertValue(ownerText, TextRange(anchor), null)
+
+        edit { setSelection(prefix.length + 1, anchor) }
+        assertValue(ownerText, TextRange(prefix.length, anchor), null)
+        composeRule.runOnIdle {
+            val input = checkNotNull(connection.get())
+            input.beginBatchEdit()
+            input.setSelection(anchor, anchor)
+            input.deleteSurroundingText(anchor - prefix.length - 1, 0)
+            input.endBatchEdit()
+        }
+        assertValue("${prefix}after", TextRange(prefix.length), null)
+    }
+
     private fun valueAtMarkedCaret(text: String): TextFieldValue {
         val caret = TextRange(text.indexOf('|'))
         return TextFieldValue(text.replace("|", ""), selection = caret)
