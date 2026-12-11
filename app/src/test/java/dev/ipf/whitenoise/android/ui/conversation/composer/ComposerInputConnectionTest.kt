@@ -146,6 +146,44 @@ class ComposerInputConnectionTest {
         assertEquals(touchProposal, origin.project(touchProposal, highlightMentionChips = true))
     }
 
+    /** Monotonic stale-absolute cursor drags stay latched across skipped offsets in both directions. */
+    @Test
+    fun collapsedKeyboardCaretSkippedOffsetsStayMonotonicInBothDirections() {
+        val mention = "@npub1" + "q".repeat(58)
+        val text = "before $mention after"
+        val chipStart = "before ".length
+        val chipEnd = chipStart + mention.length
+
+        fun stepTo(
+            requestedOffset: Int,
+            expectedOffset: Int,
+        ) {
+            val proposal = TextFieldValue(text, TextRange(requestedOffset))
+            origin.dispatch(proposal.selection) {
+                val projected = origin.project(proposal, highlightMentionChips = true)
+                assertEquals(TextRange(expectedOffset), projected.selection)
+                accepted = projected
+                true
+            }
+        }
+
+        // Rightward drag stepping up to chipEnd - 3 then skipping directly to chipEnd - 1 and chipEnd.
+        accepted = TextFieldValue(text, TextRange(chipStart))
+        for (offset in (chipStart + 1)..(chipEnd - 3)) {
+            stepTo(offset, chipEnd)
+        }
+        stepTo(chipEnd - 1, chipEnd)
+        stepTo(chipEnd, chipEnd)
+
+        // Mirrored leftward drag stepping down to chipStart + 3 then skipping directly to chipStart + 1 and chipStart.
+        accepted = TextFieldValue(text, TextRange(chipEnd))
+        for (offset in (chipEnd - 1) downTo (chipStart + 3)) {
+            stepTo(offset, chipStart)
+        }
+        stepTo(chipStart + 1, chipStart)
+        stepTo(chipStart, chipStart)
+    }
+
     /** Direct crossing of the moving selection edge across a stationary anchor still expands mentions. */
     @Test
     fun keyboardSelectionCrossingStationaryAnchorExpandsInBothDirections() {
