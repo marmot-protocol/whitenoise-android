@@ -125,15 +125,14 @@ class ConversationTranscriptShareCoverageTest {
     /** Supplies a disposable group's empty native timeline while delegating other details reads. */
     private fun runtime(): AppMarmotRuntime {
         val base = documentHistoryRuntime()
+        val emptyTimeline = TimelinePageFfi(messages = emptyList(), hasMoreBefore = false, hasMoreAfter = false)
         val native =
             object : MarmotInterface by base.marmot {
                 /** Returns the complete timeline for the disposable group. */
                 override fun timelineMessages(
                     accountRef: String,
                     query: TimelineMessageQueryFfi,
-                ): TimelinePageFfi {
-                    return TimelinePageFfi(messages = emptyList(), hasMoreBefore = false, hasMoreAfter = false)
-                }
+                ): TimelinePageFfi = emptyTimeline
             }
         return base.copy(marmot = native)
     }
