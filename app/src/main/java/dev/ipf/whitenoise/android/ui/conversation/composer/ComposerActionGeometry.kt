@@ -1,8 +1,15 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -14,6 +21,8 @@ private const val COMPOSER_ACTION_CENTER_BIAS = 0.5f
 private const val HORIZONTAL_INSET_SEARCH_STEPS = 10
 private const val HORIZONTAL_INSET_EDGE_EPSILON = 1e-4f
 private const val ACTION_ROW_ICON_INSET_DIVISOR = 4
+private const val DIRECT_SLASH_REVEAL_START = 0.45f
+private const val DIRECT_SLASH_REVEAL_SPAN = 0.45f
 internal val ComposerActionRowHeight = 48.dp
 
 /** The shared placement boundary used by both action clusters and their editor viewport. */
@@ -195,3 +204,83 @@ internal fun Modifier.composerAutomaticTextHeight(
             layout(constraints.maxWidth, height) { child.placeRelative(0, 0) }
         }
     }
+
+/**
+ * Draw-phase alpha for a `/` command opening directly into the expanded top-left row: stays clear
+ * while the compact inline action icons still occupy that height, then fades in smoothly above them.
+ */
+internal fun composerDirectSlashRevealAlpha(editingProgress: Float): Float =
+    ((editingProgress.coerceIn(0f, 1f) - DIRECT_SLASH_REVEAL_START) / DIRECT_SLASH_REVEAL_SPAN)
+        .coerceIn(0f, 1f)
+
+/**
+ * Coordinates horizontal editor inset and draw-phase text alpha while the composer unfolds from
+ * its resting one-line row. Opening `/` from an empty resting row skips the middle inline slot
+ * and reveals `/` directly at its expanded top-left margin as the top row opens above the toolbar.
+ */
+internal class ComposerEditorExpansionReveal(
+    val horizontalInsetProgress: () -> Float,
+    val editorAlphaModifier: Modifier,
+)
+
+/** Remembers zero-recomposition horizontal inset and direct top-left `/` reveal for the composer editor. */
+@Composable
+@Suppress("LongParameterList", "CyclomaticComplexMethod")
+internal fun rememberComposerEditorExpansionReveal(
+    scrollOwnerKey: Any,
+    text: String,
+    usesAnimatedTextHeight: Boolean,
+    editingProgress: State<Float>,
+    animatedTextHeight: State<Int>,
+    textHeightBounds: State<IntRange>,
+    firstLineHeightPx: Int,
+    topInset: Dp,
+    compactBottomInset: Dp,
+    expandedBottomInset: Dp,
+    extraControlsHeight: Dp,
+    inputContentAlpha: State<Float>,
+): ComposerEditorExpansionReveal {
+    val density = LocalDensity.current
+    val previousText = remember(scrollOwnerKey) { arrayOf(text) }
+    val directTopLeft = remember(scrollOwnerKey) { booleanArrayOf(false) }
+    SideEffect {
+        val prior = previousText[0]
+        if (prior != text) {
+            previousText[0] = text
+            directTopLeft[0] =
+                when {
+                    text.isEmpty() -> false
+                    prior.isEmpty() && text == "/" -> Snapshot.withoutReadObservation { editingProgress.value } < 1f
+                    else -> directTopLeft[0]
+                }
+        }
+    }
+    val horizontalInsetProgress: () -> Float = {
+        val progress = editingProgress.value
+        if (progress >= 1f) directTopLeft[0] = false
+        when {
+            directTopLeft[0] -> 1f
+            !usesAnimatedTextHeight -> progress
+            else ->
+                with(density) {
+                    composerHorizontalInsetProgressDp(
+                        progress,
+                        animatedTextHeight.value.coerceIn(textHeightBounds.value),
+                        firstLineHeightPx,
+                        topInset,
+                        compactBottomInset,
+                        expandedBottomInset,
+                        extraControlsHeight,
+                    )
+                }
+        }
+    }
+    val editorAlphaModifier =
+        Modifier.graphicsLayer {
+            val progress = editingProgress.value
+            if (progress >= 1f) directTopLeft[0] = false
+            val reveal = if (directTopLeft[0]) composerDirectSlashRevealAlpha(progress) else 1f
+            alpha = inputContentAlpha.value * reveal
+        }
+    return ComposerEditorExpansionReveal(horizontalInsetProgress, editorAlphaModifier)
+}

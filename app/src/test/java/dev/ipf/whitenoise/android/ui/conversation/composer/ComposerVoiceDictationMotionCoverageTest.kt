@@ -50,6 +50,23 @@ class ComposerVoiceDictationMotionCoverageTest {
         }
     }
 
+    /** Direct `/` opening stays clear over inline icons, then fades in monotonically at top-left. */
+    @Test fun directSlashRevealAlphaStaysClearOverToolbarThenRampsSmoothlyToOpaque() {
+        assertEquals(0f, composerDirectSlashRevealAlpha(0f), 0.0001f)
+        assertEquals(0f, composerDirectSlashRevealAlpha(0.45f), 0.0001f)
+        var previous = 0f
+        var sawMid = false
+        for (step in 45..100) {
+            val alpha = composerDirectSlashRevealAlpha(step / 100f)
+            assertTrue("reveal alpha must be non-decreasing at step=$step", alpha >= previous)
+            if (alpha in 0.1f..0.9f) sawMid = true
+            previous = alpha
+        }
+        assertTrue("reveal alpha must ramp smoothly through intermediate values", sawMid)
+        assertEquals(1f, composerDirectSlashRevealAlpha(0.9f), 0.0001f)
+        assertEquals(1f, composerDirectSlashRevealAlpha(1f), 0.0001f)
+    }
+
     /** Pending `/` keyboard reservation predicts bounded IME height on Frame 1 and yields once IME target arrives. */
     @Test fun pendingCommandsImeInsetReservesBoundedKeyboardHeightUntilTargetArrives() {
         val pending =

@@ -928,23 +928,21 @@ internal fun ComposerPill(
             ?.takeIf { it.lineCount > 0 }
             ?.let { (it.getLineBottom(0) - it.getLineTop(0)).roundToInt() }
             ?: 1
-    val horizontalInsetProgress: () -> Float = {
-        if (!usesAnimatedTextHeight) {
-            editingProgress.value
-        } else {
-            with(density) {
-                composerHorizontalInsetProgressDp(
-                    editingProgress.value,
-                    animatedTextHeight.value.coerceIn(textHeightBounds.value),
-                    firstLineHeightPx,
-                    CompactEditorTopInset,
-                    12.dp,
-                    ExpandedEditorBottomInset,
-                    extraControlsHeight,
-                )
-            }
-        }
-    }
+    val editorReveal =
+        rememberComposerEditorExpansionReveal(
+            scrollOwnerKey,
+            textFieldValue.text,
+            usesAnimatedTextHeight,
+            editingProgress,
+            animatedTextHeight,
+            textHeightBounds,
+            firstLineHeightPx,
+            CompactEditorTopInset,
+            12.dp,
+            ExpandedEditorBottomInset,
+            extraControlsHeight,
+            inputContentAlpha,
+        )
     val automaticTextHeight =
         Modifier.composerAutomaticTextHeight(
             enabled = usesAnimatedTextHeight,
@@ -1299,7 +1297,7 @@ internal fun ComposerPill(
                                             interpolateDp(
                                                 compactEditorStartInset,
                                                 EditingEditorStartInset,
-                                                horizontalInsetProgress(),
+                                                editorReveal.horizontalInsetProgress(),
                                             )
                                         },
                                         top = { CompactEditorTopInset },
@@ -1307,7 +1305,7 @@ internal fun ComposerPill(
                                             interpolateDp(
                                                 compactTrailingReserve(),
                                                 ExpandedEditorEndInset,
-                                                horizontalInsetProgress(),
+                                                editorReveal.horizontalInsetProgress(),
                                             )
                                         },
                                         bottom = {
@@ -1317,7 +1315,7 @@ internal fun ComposerPill(
                                                 editingProgress.value,
                                             )
                                         },
-                                    ).then(inputAlphaModifier)
+                                    ).then(editorReveal.editorAlphaModifier)
                                     .then(if (inputContentVisible) Modifier else Modifier.clearAndSetSemantics {}),
                         ) {
                             val editorOverflowColor = composerOverflowIndicatorColor()
@@ -1358,7 +1356,7 @@ internal fun ComposerPill(
                                                         interpolateDp(
                                                             compactFreeTrailingGutter,
                                                             ExpandedEditorEndInset,
-                                                            horizontalInsetProgress(),
+                                                            editorReveal.horizontalInsetProgress(),
                                                         ).toPx(),
                                                 )
                                             }.keepComposerSelectionVisibleDuringLayout(
