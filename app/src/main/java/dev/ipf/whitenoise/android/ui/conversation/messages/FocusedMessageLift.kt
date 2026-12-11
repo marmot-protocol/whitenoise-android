@@ -40,8 +40,8 @@ import kotlin.math.sqrt
 
 private const val FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS = 180L
 private const val FOCUSED_SIZE_MATCH_TOLERANCE_PX = 2f
-private const val FOCUSED_COMPACT_TRAVEL_END = 0.94f
-private const val FOCUSED_COMPACT_BLEND_START = 0.88f
+private const val FOCUSED_COMPACT_TRAVEL_END = 0.90f
+private const val FOCUSED_COMPACT_BLEND_START = 0.90f
 private const val FOCUSED_COMPACT_FEATHER_SETTLE_START = 0.65f
 private const val FOCUSED_COMPACT_FEATHER_ENTRY_END = 0.15f
 private const val FOCUSED_COMPACT_FEATHER_MAX_RATIO = 0.45f
@@ -146,12 +146,12 @@ internal class FocusedMessageLift(
         landingPictureCleared = true
     }
 
-    /** True while a tall text bubble compacts into its capped focused preview height. */
+    /** True while a tall text bubble compacts in height into its capped focused preview. */
     val compacting: Boolean
         get() {
             val start = origin ?: return false
             val destination = target ?: return false
-            return source?.isMedia != true && boundsSizeDiffers(start.full, destination)
+            return source?.isMedia != true && start.full.height - destination.height > FOCUSED_SIZE_MATCH_TOLERANCE_PX
         }
 
     /** Keep ownership through the aligned return, or until the bubble fades when the row is gone. */
@@ -206,6 +206,8 @@ private fun openingFrame(
     val bounds = lerp(start.full, destination, travel)
     val clip = lerp(start.visible, destination, travel)
     val previewBlend = focusedRamp(progress, FOCUSED_COMPACT_BLEND_START, 1f)
+    val featherTravel =
+        if (start.full.height - destination.height > FOCUSED_SIZE_MATCH_TOLERANCE_PX) travel else 0f
     return FocusedLiftFrame(
         bounds = bounds,
         clip = clip,
@@ -213,7 +215,7 @@ private fun openingFrame(
         opacity = 1f,
         roundClip = true,
         previewBlend = previewBlend,
-        compactTravel = travel,
+        compactTravel = featherTravel,
     )
 }
 
@@ -252,6 +254,12 @@ private data class FocusedLiftExit(
                 val clip = lerp(end.visible, start.clip, travel)
                 val previewBlend =
                     start.previewBlend * focusedRamp(remaining, FOCUSED_COMPACT_BLEND_START, 1f)
+                val featherTravel =
+                    when {
+                        end.full.height - start.bounds.height <= FOCUSED_SIZE_MATCH_TOLERANCE_PX -> 0f
+                        start.roundClip -> start.compactTravel * travel
+                        else -> travel
+                    }
                 FocusedLiftFrame(
                     bounds = bounds,
                     clip = clip,
@@ -259,7 +267,7 @@ private data class FocusedLiftExit(
                     opacity = 1f,
                     roundClip = true,
                     previewBlend = previewBlend,
-                    compactTravel = travel,
+                    compactTravel = featherTravel,
                 )
             }
         }

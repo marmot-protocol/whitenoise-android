@@ -315,9 +315,10 @@ class FocusedMessageLiftCoverageTest {
             "compaction continues smoothly at p=0.8 instead of slamming shut early (${stillMoving.bounds.height})",
             stillMoving.bounds.height > destination.height + 5f,
         )
+        assertEquals("preview never overlaps while bounds are still moving", 0f, stillMoving.previewBlend, 0.01f)
 
-        val handoff = measuredLift.frame(destination, 0.94f)
-        assertEquals("bounds reach target size before finishing preview blend", destination, handoff.bounds)
+        val handoff = measuredLift.frame(destination, 0.95f)
+        assertEquals("bounds reach target size before preview blends in", destination, handoff.bounds)
         assertEquals("shell stays at full opacity during handoff", 1f, handoff.opacity, 0.01f)
         assertTrue("handoff blends preview in smoothly (${handoff.previewBlend})", handoff.previewBlend in 0.2f..0.8f)
 
@@ -325,7 +326,7 @@ class FocusedMessageLiftCoverageTest {
         assertTrue("settled frame shows preview at full opacity", settled.showPreview && settled.opacity == 1f)
 
         measuredLift.dismiss(1f)
-        val exitBlend = measuredLift.frame(destination, 0.94f)
+        val exitBlend = measuredLift.frame(destination, 0.95f)
         assertEquals("exit blends preview out at exact target bounds", destination, exitBlend.bounds)
         assertTrue(
             "exit blends preview out smoothly (${exitBlend.previewBlend})",
