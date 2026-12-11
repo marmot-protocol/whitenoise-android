@@ -200,12 +200,7 @@ internal class TtsPlaybackQueue(
     ): Int? {
         val active = _state.value
         if (active !is TtsState.Speaking && active !is TtsState.Paused) return null
-        val units =
-            messages
-                .getOrNull(active.messageIndex)
-                ?.chunks
-                ?.sumOf { TtsWordTimingEstimate.weightedLengthOf(it.text) }
-                ?: 0
+        val units = projection.messageWeightedLength(active.messageIndex)
         return if (units <= 0) {
             null
         } else {
@@ -1082,30 +1077,9 @@ internal class TtsPlaybackQueue(
         projection = TtsQueueProjection.from(messages)
     }
 
-    private fun messageSpeakableLength(messageIndex: Int): Int {
-        val first = projection.firstChunkIndexOfMessage(messageIndex)
-        val last =
-            if (messageIndex == messages.lastIndex) {
-                chunks.lastIndex
-            } else {
-                projection.firstChunkIndexOfMessage(messageIndex + 1) - 1
-            }
-        var length = 0
-        for (index in first..last) {
-            length += chunks[index].text.length
-        }
-        return length
-    }
+    private fun messageSpeakableLength(messageIndex: Int): Int = projection.messageSpeakableLength(messageIndex)
 
-    private fun chunkOffsetInMessage(chunkIndex: Int): Int {
-        val messageIndex = projection.messageIndexForChunk(chunkIndex)
-        val first = projection.firstChunkIndexOfMessage(messageIndex)
-        var offset = 0
-        for (index in first until chunkIndex) {
-            offset += chunks[index].text.length
-        }
-        return offset
-    }
+    private fun chunkOffsetInMessage(chunkIndex: Int): Int = projection.chunkOffsetInMessage(chunkIndex)
 
     private fun sentenceFallbackProgress(chunkIndex: Int): Float {
         val messageIndex = projection.messageIndexForChunk(chunkIndex)
