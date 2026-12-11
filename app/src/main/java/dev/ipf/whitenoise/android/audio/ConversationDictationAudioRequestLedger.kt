@@ -132,20 +132,7 @@ internal class ConversationDictationAudioRequestLedger(
             val normalized = transcript.trim()
             val previous = anchor
             if (!buffer.retainAnchor) {
-                previous?.parts?.forEach { it.pcm.fill(0) }
-                previous?.leading?.fill(0)
-                chunk.pcm.fill(0)
-                pendingLeading?.fill(0)
-                pendingLeading = null
-                activeRequest = null
-                anchor = null
-                contextChunkId = null
-                buffer.bufferedBytes -= (previous?.bytes ?: 0) + chunk.pcm.size
-                return@synchronized ConversationDictationAudioSettlement(
-                    chunk.chunkId,
-                    request.replacedSpanId,
-                    normalized,
-                )
+                return@synchronized acknowledgeUnanchored(chunk, request.replacedSpanId, normalized)
             }
             val unchanged = previous != null && request.replacedSpanId != null && normalized == previous.transcript
             val latest =
@@ -171,6 +158,24 @@ internal class ConversationDictationAudioRequestLedger(
                 }
             ConversationDictationAudioSettlement(latest.spanId, request.replacedSpanId, normalized)
         }
+
+    private fun acknowledgeUnanchored(
+        chunk: ConversationDictationAudioChunk,
+        replacedSpanId: Long?,
+        normalized: String,
+    ): ConversationDictationAudioSettlement {
+        val previous = anchor
+        previous?.parts?.forEach { it.pcm.fill(0) }
+        previous?.leading?.fill(0)
+        chunk.pcm.fill(0)
+        pendingLeading?.fill(0)
+        pendingLeading = null
+        activeRequest = null
+        anchor = null
+        contextChunkId = null
+        buffer.bufferedBytes -= (previous?.bytes ?: 0) + chunk.pcm.size
+        return ConversationDictationAudioSettlement(chunk.chunkId, replacedSpanId, normalized)
+    }
 
     /** A retired attempt drops its leading audio. An exact retry can keep its replay claim. */
     fun cancelContext(

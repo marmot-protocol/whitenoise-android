@@ -136,9 +136,7 @@ class ConversationDictationContinuousStreamingTest {
                 device = IdleCaptureDevice(),
                 buffer = buffer,
                 pipeWriter = { _, source, offset, length ->
-                    if (failNextWrite.get()) {
-                        throw ErrnoException("write", OsConstants.EPIPE)
-                    }
+                    if (failNextWrite.get()) throw ErrnoException("write", OsConstants.EPIPE)
                     if (replaying.get()) {
                         synchronized(replayBytes) { replayBytes.write(source, offset, length) }
                     } else {
@@ -152,20 +150,11 @@ class ConversationDictationContinuousStreamingTest {
         val part2 = ByteArray(8) { 22 }
         assertTrue(buffer.append(part1, part1.size, hasSpeech = true))
 
-        val stream1Closed = CountDownLatch(1)
-        val stream1 =
-            checkNotNull(
-                capture.openProviderStream(
-                    onFailure = {
-                        firstFailure.set(it)
-                        firstFailureLatch.countDown()
-                    },
-                    contextEdges = null,
-                    continuousStreaming = true,
-                ),
-            )
-        stream1.onFeedClosed { stream1Closed.countDown() }
-        assertTrue(stream1.start(waitForProvider = false))
+        val (stream1, stream1Closed) =
+            openStartedLiveStream(capture) {
+                firstFailure.set(it)
+                firstFailureLatch.countDown()
+            }
         assertTrue(firstWriteDone.await(3, TimeUnit.SECONDS))
 
         failNextWrite.set(true)
@@ -179,13 +168,7 @@ class ConversationDictationContinuousStreamingTest {
         // Replacement recognizer must receive EVERY byte from offset 0 through EOF.
         failNextWrite.set(false)
         replaying.set(true)
-        val stream2Closed = CountDownLatch(1)
-        val stream2 =
-            checkNotNull(
-                capture.openProviderStream(onFailure = {}, contextEdges = null, continuousStreaming = true),
-            )
-        stream2.onFeedClosed { stream2Closed.countDown() }
-        assertTrue(stream2.start(waitForProvider = false))
+        val (stream2, stream2Closed) = openStartedLiveStream(capture) {}
         buffer.finish()
         assertTrue(stream2Closed.await(3, TimeUnit.SECONDS))
         assertTrue(stream2.fullyFed())
@@ -193,6 +176,20 @@ class ConversationDictationContinuousStreamingTest {
         assertNotNull(stream2.acknowledge("recovered transcript"))
         assertEquals(0, buffer.bufferedBytes)
         capture.discard()
+    }
+
+    private fun openStartedLiveStream(
+        capture: ConversationDictationCallerAudio,
+        onFailure: (ConversationDictationCallerAudioFailure) -> Unit,
+    ): Pair<ConversationDictationCallerAudioStream, CountDownLatch> {
+        val closed = CountDownLatch(1)
+        val stream =
+            checkNotNull(
+                capture.openProviderStream(onFailure = onFailure, contextEdges = null, continuousStreaming = true),
+            )
+        stream.onFeedClosed { closed.countDown() }
+        assertTrue(stream.start(waitForProvider = false))
+        return stream to closed
     }
 
     /** Hitting the continuous segment ceiling rotates cleanly without losing audio or starving the buffer. */

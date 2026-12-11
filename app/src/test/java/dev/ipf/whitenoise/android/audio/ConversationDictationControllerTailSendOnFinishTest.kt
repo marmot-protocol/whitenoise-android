@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.translation.TranslationEngine
 import dev.ipf.whitenoise.android.translation.TranslationEngineIdentity
 import dev.ipf.whitenoise.android.translation.TranslationTrust
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -1239,7 +1240,7 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
             assertEquals("dictated", f.drafts.getValue(key()).text)
         }
 
-    /** Real ComposerTranslationState disposal during translation sends once; explicit close/target change fails closed. */
+    /** Real composer disposal during translation sends once; explicit close or target switch fails closed. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun realComposerTranslationDisposalSendsOnceAndExplicitInvalidationFailsClosed() =
@@ -1259,29 +1260,7 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
                             ConversationDictationTranslation(choice, { 1L }) { error("already translated") }
                         },
                     )
-                val engine =
-                    object : TranslationEngine {
-                        override val identity = TranslationEngineIdentity("dev.test.translator", "sig", 1L)
-                        override val trust = TranslationTrust.LOCAL
-
-                        override suspend fun translate(
-                            text: String,
-                            source: String,
-                            target: String,
-                        ): String = reply.await()
-                    }
-                val composerState =
-                    ComposerTranslationState(
-                        scope = this,
-                        engine = { engine },
-                        ownerCurrent = { true },
-                        initialTarget = "de",
-                        onChoiceInvalidated = {
-                            f.controller.noteOriginTranslationChoiceInvalidated(ACCOUNT, GROUP)
-                        },
-                    )
-                composerState.toggle()
-                assertTrue(composerState.active)
+                val composerState = testComposerTranslationState(this, reply, f.controller)
                 f.controller.composerTranslationBinding =
                     ConversationDictationTranslationBinding(ConversationDictationKey.from(ACCOUNT, GROUP)) {
                         composerState.dictationTranslation { true }
@@ -1293,19 +1272,11 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
                 runCurrent()
 
                 when (action) {
-                    "dispose" -> {
-                        composerState.close(userInitiated = false)
-                        f.controller.composerTranslationBinding = null
-                    }
-                    "explicit_close" -> {
-                        composerState.close(userInitiated = true)
-                        f.controller.composerTranslationBinding = null
-                    }
-                    "switch_target" -> {
-                        composerState.selectTarget("fr")
-                        f.controller.composerTranslationBinding = null
-                    }
+                    "dispose" -> composerState.close(userInitiated = false)
+                    "explicit_close" -> composerState.close(userInitiated = true)
+                    "switch_target" -> composerState.selectTarget("fr")
                 }
+                f.controller.composerTranslationBinding = null
                 reply.complete("de: dictated")
                 advanceUntilIdle()
 
@@ -1319,4 +1290,32 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
                 }
             }
         }
+
+    private fun testComposerTranslationState(
+        scope: CoroutineScope,
+        reply: CompletableDeferred<String>,
+        controller: ConversationDictationController,
+    ): ComposerTranslationState {
+        val engine =
+            object : TranslationEngine {
+                override val identity = TranslationEngineIdentity("dev.test.translator", "sig", 1L)
+                override val trust = TranslationTrust.LOCAL
+
+                override suspend fun translate(
+                    text: String,
+                    source: String,
+                    target: String,
+                ): String = reply.await()
+            }
+        return ComposerTranslationState(
+            scope = scope,
+            engine = { engine },
+            ownerCurrent = { true },
+            initialTarget = "de",
+            onChoiceInvalidated = { controller.noteOriginTranslationChoiceInvalidated(ACCOUNT, GROUP) },
+        ).apply {
+            toggle()
+            assertTrue(active)
+        }
+    }
 }

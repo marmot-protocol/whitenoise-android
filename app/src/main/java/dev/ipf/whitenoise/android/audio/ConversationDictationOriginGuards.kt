@@ -1,0 +1,74 @@
+package dev.ipf.whitenoise.android.audio
+
+/** Records translation invalidation when a remounted composer's choice no longer matches the captured origin. */
+internal fun ConversationDictationController.syncTranslationBinding(binding: ConversationDictationTranslationBinding?) {
+    val target = state.target ?: return
+    val activeTranslation = inActiveRecognitionState && target.outgoingTranslation != null
+    val mismatched =
+        binding != null &&
+            binding.matches(target) &&
+            binding.resolve()?.choice != target.outgoingTranslation
+    if (activeTranslation && mismatched) originTranslationInvalidatedSessionId = state.sessionId
+}
+
+/** Latches a mounted reply/edit mismatch before the composer unmounts so detached Send still fails closed. */
+internal fun ConversationDictationController.noteMountedOriginDetaching(
+    accountRef: String?,
+    groupIdHex: String,
+    replyToMessageIdHex: String?,
+    editingMessageId: String?,
+) {
+    val target = state.target
+    val sessionId = state.sessionId
+    if (target == null || sessionId == null || accountRef == null) return
+    val activeOrigin =
+        inActiveRecognitionState &&
+            !deliveryInProgress &&
+            target.matchesConversation(accountRef, groupIdHex)
+    val mismatched =
+        editingMessageId != null ||
+            !target.replyToMessageIdHex.equals(replyToMessageIdHex, ignoreCase = true)
+    if (activeOrigin && mismatched) originReplyInvalidatedSessionId = sessionId
+}
+
+/** Latches an explicit user translation toggle-off or target switch so a later detach cannot send stale output. */
+internal fun ConversationDictationController.noteOriginTranslationChoiceInvalidated(
+    accountRef: String,
+    groupIdHex: String,
+) {
+    val target = state.target ?: return
+    val sessionId = state.sessionId ?: return
+    if (
+        inActiveRecognitionState &&
+        target.outgoingTranslation != null &&
+        target.matchesConversation(accountRef, groupIdHex)
+    ) {
+        originTranslationInvalidatedSessionId = sessionId
+    }
+}
+
+/**
+ * Reply identity is part of the immutable origin, not mutable composer decoration. A mounted controller must
+ * still match both null and non-null reply origins. With no mounted controller, capture/drain and direct
+ * detached Send keep the immutable reply origin when [allowDetachedReply] is true, while composer-bound
+ * operations require a mounted reply context.
+ */
+internal fun ConversationDictationController.targetAvailable(
+    target: ConversationDictationTarget,
+    allowDetachedReply: Boolean = false,
+): Boolean {
+    val replyInvalidated = state.sessionId != null && originReplyInvalidatedSessionId == state.sessionId
+    return when {
+        replyInvalidated || !targetAvailable(target.accountRef, target.groupIdHex) -> false
+        else ->
+            when (targetReplyAvailable(target.accountRef, target.groupIdHex, target.replyToMessageIdHex)) {
+                true -> true
+                false -> false
+                null -> allowDetachedReply || target.replyToMessageIdHex == null
+            }
+    }
+}
+
+/** Safe drain-time availability check that allows an unmounted reply target to finish streaming/sending. */
+internal fun ConversationDictationController.targetAvailableForDrain(target: ConversationDictationTarget): Boolean =
+    runCatching { targetAvailable(target, allowDetachedReply = true) }.getOrDefault(false)

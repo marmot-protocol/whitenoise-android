@@ -130,9 +130,9 @@ internal class ConversationDictationCallerAudio internal constructor(
         ConversationDictationAudioPipeWriter { descriptor, source, offset, length ->
             Os.write(descriptor, source, offset, length)
         },
-    private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     private val minSentenceChunkBytes: Int = MIN_SENTENCE_CHUNK_BYTES,
     internal val continuousStreaming: Boolean = false,
+    private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val lastSpeechAt = AtomicLong(NO_SPEECH_AT)
     private val recording = AtomicBoolean(false)

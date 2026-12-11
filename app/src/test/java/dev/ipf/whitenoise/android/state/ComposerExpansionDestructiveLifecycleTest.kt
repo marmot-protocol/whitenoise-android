@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.ConversationDictationMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
@@ -381,6 +382,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                 groupIdHex = GROUP_ID,
                 capturedDraft = TextFieldValue(""),
                 capturedDraftRevision = 0L,
+                mode = ConversationDictationMode.InApp,
             )
         val choice = ConversationDictationTranslationChoice("de")
         // Unaccepted privacy notice fails closed.
@@ -418,7 +420,7 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                 accountIdHexResolver = { ACCOUNT_ID },
                 accounts = listOf(account().copy(signedOut = true)),
                 activeAccountRef = ACCOUNT_REF,
-                messageDraftRepository = draftRepository(failDraftDelete = false),
+                messageDraftRepository = draftRepository(failDelete = false),
             )
         assertNull(signedOutState.dictation.detachedDictationTranslation(target, choice))
 

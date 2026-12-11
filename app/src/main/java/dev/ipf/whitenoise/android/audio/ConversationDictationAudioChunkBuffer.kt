@@ -276,7 +276,8 @@ internal class ConversationDictationAudioChunkBuffer(
                 followingBytes > 0 &&
                 queued.isNotEmpty() &&
                 currentSize + queued.sumOf { it.pcm.size } - queued.first.pcm.size < followingBytes
-        return if (inFlight.isNotEmpty() || liveFeedActive || boundaryHeld || contextHeld) {
+        val held = boundaryHeld || contextHeld
+        return if (inFlight.isNotEmpty() || liveFeedActive || held) {
             null
         } else {
             queued.pollFirst()?.also { chunk -> inFlight[chunk.chunkId] = chunk }
@@ -400,7 +401,8 @@ internal class ConversationDictationAudioChunkBuffer(
      * into two bounded requests. No samples are discarded, replayed or classified as silence.
      */
     private fun coalesceFinalTail() {
-        if (liveFeedActive || currentSize == 0 || currentSize >= minimumTailBytes || queued.isEmpty()) return
+        val needsTailCoalesce = currentSize in 1 until minimumTailBytes && queued.isNotEmpty()
+        if (liveFeedActive || !needsTailCoalesce) return
         val previous = queued.removeLast()
         val combined = ByteArray(previous.pcm.size + currentSize)
         previous.pcm.copyInto(combined)

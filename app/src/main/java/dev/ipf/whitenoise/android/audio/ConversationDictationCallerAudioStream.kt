@@ -233,11 +233,8 @@ internal class ConversationDictationCallerAudioStream(
                     true
                 }
             }
-        if (!kept) {
-            buffer.releaseLiveFeed(handle.chunkId, handle.feedToken, requeue = true)
-            return null
-        }
-        return handle
+        if (!kept) buffer.releaseLiveFeed(handle.chunkId, handle.feedToken, requeue = true)
+        return handle.takeIf { kept }
     }
 
     private fun promoteSealedLive(
@@ -260,40 +257,29 @@ internal class ConversationDictationCallerAudioStream(
         return promoted
     }
 
+    private fun canClaimLiveFeed(): Boolean = providerReady.get() && continuousStreaming && contextEdges == null
+
+    private fun awaitNextFeed(): Pair<ConversationDictationAudioRequest?, ConversationDictationLiveFeedHandle?> {
+        var owned: ConversationDictationAudioRequest? = null
+        var liveHandle: ConversationDictationLiveFeedHandle? = null
+        while (feedOpen() && owned == null && liveHandle == null) {
+            owned = pollReadyRequest()
+            if (owned == null && canClaimLiveFeed()) liveHandle = claimLiveFeed()
+            if (owned == null && liveHandle == null && feedOpen()) buffer.waitForAudio(REQUEST_POLL_MILLIS)
+        }
+        return owned to liveHandle
+    }
+
     /** Claims one chunk or live segment, feeds its PCM, and requeues ownership on interruption or disconnect. */
     @Suppress("ReturnCount")
     private fun feed() {
         try {
-            var owned: ConversationDictationAudioRequest? = null
-            var liveHandle: ConversationDictationLiveFeedHandle? = null
-            while (feedOpen() && owned == null && liveHandle == null) {
-                owned = pollReadyRequest()
-                if (owned == null && providerReady.get() && continuousStreaming && contextEdges == null) {
-                    liveHandle = claimLiveFeed()
-                }
-                if (owned == null && liveHandle == null && feedOpen()) {
-                    buffer.waitForAudio(REQUEST_POLL_MILLIS)
-                }
+            val (owned, liveHandle) = awaitNextFeed()
+            when {
+                liveHandle != null -> writeLiveFeed(liveHandle)
+                owned == null -> logUnclaimedProviderResult()
+                else -> adoptAndWriteChunk(owned)
             }
-            if (liveHandle != null) {
-                writeLiveFeed(liveHandle)
-                return
-            }
-            if (owned == null) {
-                if (providerTerminal.get() != null) {
-                    conversationDictationDiagnostic(
-                        "event=caller_audio_feed_ended reason=provider_result claimed=false",
-                    )
-                }
-                return
-            }
-            request.set(owned)
-            chunk.set(owned.chunk)
-            if (cancelled.get() || settled.get()) {
-                if (chunk.compareAndSet(owned.chunk, null)) buffer.retry(owned.chunk.chunkId)
-                return
-            }
-            writeChunk(owned)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             settle(requeue = true)
@@ -305,6 +291,24 @@ internal class ConversationDictationCallerAudioStream(
             reportFeedFailure("RuntimeException")
         } finally {
             closePipe()
+        }
+    }
+
+    private fun logUnclaimedProviderResult() {
+        if (providerTerminal.get() != null) {
+            conversationDictationDiagnostic(
+                "event=caller_audio_feed_ended reason=provider_result claimed=false",
+            )
+        }
+    }
+
+    private fun adoptAndWriteChunk(owned: ConversationDictationAudioRequest) {
+        request.set(owned)
+        chunk.set(owned.chunk)
+        if (cancelled.get() || settled.get()) {
+            if (chunk.compareAndSet(owned.chunk, null)) buffer.retry(owned.chunk.chunkId)
+        } else {
+            writeChunk(owned)
         }
     }
 

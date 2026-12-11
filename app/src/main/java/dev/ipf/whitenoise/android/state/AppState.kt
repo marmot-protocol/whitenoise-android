@@ -1132,7 +1132,7 @@ class WhiteNoiseAppState private constructor(
 
     // staleness-exempt: observable process identity serialized through destructive-wipe state transitions.
     var runtimeGeneration by mutableIntStateOf(0)
-        private set
+        internal set
 
     /** Direct identity import, setup recovery and Amber login; account activation stays here. */
     @Suppress("MaxLineLength")
