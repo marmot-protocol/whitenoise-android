@@ -327,7 +327,6 @@ class AccountResidueCoverageTest {
         assertTrue("removeKeptUnlinkedAccounts(" in wipeBody)
         val signOutBody = cleaner.functionBody("clearSignedOutAccountResidue")
         assertTrue("clearOwnedSensitiveClipboard(" in signOutBody)
-        assertTrue("clearSignedOutExternalSignerFor(" in signOutBody)
         assertTrue("cancelNotificationActionsFor(" in signOutBody)
         assertFalse(
             "list-absence reconciliation must never clear kept-unlinked safety markers",

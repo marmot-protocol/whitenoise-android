@@ -29,14 +29,13 @@ internal suspend fun WhiteNoiseAppState.reregisterExternalSigners() {
     val externalAccounts = accounts.filter { it.externalSigning && !it.unlinked }
     if (externalAccounts.isEmpty()) {
         marmotOrNull()?.let(remoteSigners::retainRuntime)
+        migrateLegacyAmberBindingsSafely(emptyList())
         return
     }
     val remote = restoreRemoteSignerAccounts(externalAccounts)
     val amberAccounts = externalAccounts.filter { it.accountIdHex !in remote }
+    migrateLegacyAmberBindingsSafely(amberAccounts.map(AccountSummaryFfi::accountIdHex))
     if (amberAccounts.isEmpty()) return
-    withContext(Dispatchers.IO) {
-        Nip55.migrateLegacySignerBindings(appContext, amberAccounts.map(AccountSummaryFfi::accountIdHex))
-    }
     coroutineScope {
         amberAccounts
             .map { account ->
@@ -51,6 +50,16 @@ internal suspend fun WhiteNoiseAppState.reregisterExternalSigners() {
                     }
                 }
             }.awaitAll()
+    }
+}
+
+private suspend fun WhiteNoiseAppState.migrateLegacyAmberBindingsSafely(amberAccountPubkeys: List<String>) {
+    runCatchingCancellable {
+        withContext(Dispatchers.IO) {
+            Nip55.migrateLegacySignerBindings(appContext, amberAccountPubkeys)
+        }
+    }.onFailure {
+        appStateDebug(it) { "legacy external signer migration failed: ${it.readableMessage()}" }
     }
 }
 

@@ -230,6 +230,8 @@ class ImportedIdentitySetupRoutingTest {
                 assertFalse(fixture.calls.contains("loginExternalSigner"))
                 assertFalse(fixture.calls.contains("registerExternalSigner"))
                 assertEquals("existing", fixture.state.activeAccountRef)
+                val context = ApplicationProvider.getApplicationContext<Context>()
+                assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, fixture.imported.accountIdHex))
             } finally {
                 runWithMainLooperPumping { fixture.state.accountSetup.close() }
             }
@@ -281,6 +283,8 @@ class ImportedIdentitySetupRoutingTest {
                     listOf(fixture.imported.label to fixture.imported.accountIdHex),
                     fixture.registeredSigners.toList(),
                 )
+                val context = ApplicationProvider.getApplicationContext<Context>()
+                assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, fixture.imported.accountIdHex))
                 assertNull(state.amberSignInStage)
             } else {
                 assertEquals(

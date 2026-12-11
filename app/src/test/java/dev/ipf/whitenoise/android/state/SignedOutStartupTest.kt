@@ -1,10 +1,23 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ResolveInfo
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.Nip46ErrorFfi
+import dev.ipf.whitenoise.android.amber.AMBER_CERT
+import dev.ipf.whitenoise.android.amber.Nip55
+import dev.ipf.whitenoise.android.amber.SignerOp
+import dev.ipf.whitenoise.android.amber.installSigner
+import dev.ipf.whitenoise.android.amber.testProviderInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -16,7 +29,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Exercises persisted native sign-out status through the production bootstrap and explicit reactivation paths. */
@@ -146,6 +161,71 @@ class SignedOutStartupTest {
     @Test
     fun explicitAmberProfileReactivationStillWorks() = verifyExplicitReactivation(external = true)
 
+    /** Plain sign-out keeps an Amber account's NIP-55 binding so Continue resumes signing without re-linking. */
+    @Test
+    fun plainSignOutAndReactivationPreservesAmberSignerBinding() =
+        runBlocking {
+            val context: Application = RuntimeEnvironment.getApplication()
+            installAmberResumptionFixture(context, "retained", "resumed-cipher")
+            val accounts = CopyOnWriteArrayList(listOf(account("retained", signedOut = false, external = true)))
+            try {
+                withFixture(
+                    accounts = accounts,
+                    onSignOutAccount = { label ->
+                        assertEquals("retained", label)
+                        accounts[0] = accounts.single().copy(signedOut = true, running = false)
+                    },
+                    onSignInAccount = { label ->
+                        assertEquals("retained", label)
+                        accounts[0] = accounts.single().copy(signedOut = false, running = true)
+                    },
+                ) { fixture ->
+                    assertEquals(AppPhase.Ready, fixture.appState.phase)
+                    val completion = fixture.runWithMainLooperPumping { fixture.appState.signOutActiveAccount() }
+                    assertEquals(SignOutCompletion.Completed, completion)
+                    assertEquals(AppPhase.Onboarding, fixture.appState.phase)
+                    assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, "retained"))
+
+                    fixture.runWithMainLooperPumping {
+                        fixture.appState.reactivateRetainedAccount("retained")
+                        awaitReactivationFinished(fixture)
+                    }
+                    assertEquals(AppPhase.Ready, fixture.appState.phase)
+                    assertEquals("retained", fixture.appState.activeAccountRef)
+                    val signer = checkNotNull(fixture.registeredExternalSigners["retained"])
+                    assertEquals("resumed-cipher", signer.nip44Encrypt("peer", "hello"))
+                }
+            } finally {
+                Nip55.clearAllSignerPackages(context)
+                ShadowContentResolver.reset()
+            }
+        }
+
+    private fun installAmberResumptionFixture(
+        context: Application,
+        accountPubkey: String,
+        ciphertext: String,
+    ) {
+        val authority = "${Nip55.AMBER_PACKAGE}.${SignerOp.Nip44Encrypt.contentAuthoritySuffix}"
+        context.installSigner(
+            Nip55.AMBER_PACKAGE,
+            AMBER_CERT,
+            providers = arrayOf(testProviderInfo(Nip55.AMBER_PACKAGE, authority)),
+        )
+        shadowOf(context.packageManager).addResolveInfoForIntent(
+            Intent(Intent.ACTION_VIEW, Uri.parse("${Nip55.SCHEME}:")).setPackage(Nip55.AMBER_PACKAGE),
+            ResolveInfo().apply {
+                activityInfo =
+                    ActivityInfo().apply {
+                        packageName = Nip55.AMBER_PACKAGE
+                        name = "${Nip55.AMBER_PACKAGE}.SignerActivity"
+                    }
+            },
+        )
+        ShadowContentResolver.registerProviderInternal(authority, StaticNip55ResultProvider(ciphertext))
+        assertTrue(Nip55.saveSignerPackage(context, accountPubkey, Nip55.AMBER_PACKAGE))
+    }
+
     /** A rejected explicit sign-in keeps onboarding and the saved profile without publishing Ready. */
     @Test
     fun failedExplicitReactivationKeepsOnboardingAndRetainedProfile() =
@@ -213,6 +293,7 @@ class SignedOutStartupTest {
         accounts: List<AccountSummaryFfi>,
         selected: String? = accounts.first().label,
         signInFailure: Throwable? = null,
+        onSignOutAccount: ((String) -> Unit)? = null,
         onSignInAccount: ((String) -> Unit)? = null,
         onNip46Resume: ((String) -> Boolean)? = null,
         block: suspend (NotificationBootstrapTestFixture) -> Unit,
@@ -233,6 +314,7 @@ class SignedOutStartupTest {
                 initialActiveAccountRef = null,
                 emitStartupNotification = false,
                 signInFailure = signInFailure,
+                onSignOutAccount = onSignOutAccount,
                 onSignInAccount = onSignInAccount,
                 onNip46Resume = onNip46Resume,
             )
@@ -255,4 +337,38 @@ class SignedOutStartupTest {
         signedOut: Boolean = false,
         external: Boolean = false,
     ) = AccountSummaryFfi(label, label, !external, external, signedOut, false, false)
+
+    private class StaticNip55ResultProvider(
+        private val value: String,
+    ) : ContentProvider() {
+        override fun onCreate(): Boolean = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor = MatrixCursor(arrayOf(Nip55.COLUMN_RESULT)).apply { addRow(arrayOf(value)) }
+
+        override fun getType(uri: Uri): String? = null
+
+        override fun insert(
+            uri: Uri,
+            values: ContentValues?,
+        ): Uri? = null
+
+        override fun delete(
+            uri: Uri,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+    }
 }

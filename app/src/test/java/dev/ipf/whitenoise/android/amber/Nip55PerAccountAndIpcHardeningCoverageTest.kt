@@ -16,6 +16,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness
+import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.deliverDictationProviderActivityResult
 import dev.ipf.whitenoise.android.functionBody
@@ -149,7 +150,7 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
         assertEquals(SIGNER_A, relay.getStringExtra(Nip55.EXTRA_PACKAGE))
         assertEquals("signer-id", relay.getStringExtra(Nip55.EXTRA_ID))
         assertTrue(relay.getBooleanExtra(Nip55.EXTRA_REJECTED, false))
-        assertTrue(relay.getBooleanExtra(Nip55.EXTRA_AGGREGATE_RESULT, false))
+        assertFalse(relay.hasExtra(Nip55.EXTRA_AGGREGATE_RESULT))
         assertEquals("real-relay-id", relay.getStringExtra(AmberSignerRelay.EXTRA_REQUEST_ID))
         assertFalse(relay.getBooleanExtra(AmberSignerRelay.EXTRA_LAUNCH_FAILED, true))
         assertEquals(SIGNER_A, relay.getStringExtra(AmberSignerRelay.EXTRA_HANDLED_SIGNER_PACKAGE))
@@ -160,12 +161,28 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
         assertEquals("res", direct.getStringExtra(Nip55.EXTRA_RESULT))
         assertEquals("direct-id", direct.getStringExtra(Nip55.EXTRA_ID))
         assertEquals(SIGNER_A, direct.getStringExtra(AmberSignerRelay.EXTRA_HANDLED_SIGNER_PACKAGE))
+        assertFalse(direct.hasExtra(Nip55.EXTRA_AGGREGATE_RESULT))
         assertFalse(direct.hasExtra(AmberSignerRelay.EXTRA_REQUEST_ID))
         assertFalse(direct.hasExtra(AmberSignerRelay.EXTRA_LAUNCH_FAILED))
         assertFalse(direct.hasExtra("untrusted_string"))
         assertFalse(direct.hasExtra("untrusted_parcelable"))
 
-        val poisoned = parcelled(Intent().putExtra(Nip55.EXTRA_RESULT, "res").putExtra("boom", UnloadableParcelable()))
+        val appAggregate =
+            AmberAggregateResult(
+                id = "agg-id",
+                result = "res",
+                event = null,
+                signature = "sig",
+                packageName = SIGNER_A,
+                rejected = false,
+            ).toIntent(SIGNER_A)
+        assertTrue(appAggregate.getBooleanExtra(Nip55.EXTRA_AGGREGATE_RESULT, false))
+        assertEquals(SIGNER_A, appAggregate.getStringExtra(AmberSignerRelay.EXTRA_HANDLED_SIGNER_PACKAGE))
+    }
+
+    @Test
+    fun relayBuildersDropUnloadableParcelablesWhileKeepingAppCorrelation() {
+        val poisoned = parcelled(Intent().putExtra(Nip55.EXTRA_RESULT, "res").putExtra("boom", Unloadable()))
         val safeRelay = AmberSignerRelay.buildResultIntent("safe-id", poisoned, handledSignerPackage = SIGNER_A)
         assertEquals("safe-id", safeRelay.getStringExtra(AmberSignerRelay.EXTRA_REQUEST_ID))
         assertNull(safeRelay.getStringExtra(Nip55.EXTRA_RESULT))
@@ -183,7 +200,7 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
                 Intent()
                     .putExtra(AmberSignerRelay.EXTRA_CHOOSER_REQUEST_ID, requestId)
                     .putExtra(Intent.EXTRA_CHOSEN_COMPONENT, ComponentName(SIGNER_A, "SignerActivity"))
-                    .putExtra("boom", UnloadableParcelable()),
+                    .putExtra("boom", Unloadable()),
             )
         AmberSignerChoiceReceiver().onReceive(context, poisonedChoice)
         assertNull(AmberSignerRelay.consumeHandledSignerPackage(requestId))
@@ -209,7 +226,7 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
                 Intent()
                     .putExtra(Nip55.EXTRA_ID, "poisoned-grouped")
                     .putExtra(Nip55.EXTRA_RESULT, "ok")
-                    .putExtra("boom", UnloadableParcelable()),
+                    .putExtra("boom", Unloadable()),
             )
         AmberActivityCoordinator.deliverResult(resultOk = true, data = poisonedResult)
         assertTrue(done.await(2, TimeUnit.SECONDS))
@@ -227,37 +244,40 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
                 draft = TextFieldValue("Hello ", TextRange(6)),
                 platform = ConversationDictationControllerHarness.FakePlatform(hasPermission = false),
             )
-        assertTrue(
-            fixture.controller.requestProviderActivityStart(
-                ConversationDictationControllerHarness.ACCOUNT,
-                ConversationDictationControllerHarness.GROUP,
-                fixture.drafts.getValue(key),
-            ),
-        )
-        val reqId = fixture.controller.providerActivityRequestId
-        assertTrue(fixture.controller.beginProviderActivityLaunch(reqId))
+        val startProvider = {
+            assertTrue(
+                fixture.controller.requestProviderActivityStart(
+                    ConversationDictationControllerHarness.ACCOUNT,
+                    ConversationDictationControllerHarness.GROUP,
+                    fixture.drafts.getValue(key),
+                ),
+            )
+            val id = fixture.controller.providerActivityRequestId
+            assertTrue(fixture.controller.beginProviderActivityLaunch(id))
+            id
+        }
+
+        val poisonedReq = startProvider()
         val poisonedDictation =
             parcelled(
                 Intent()
                     .putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf("spoken"))
-                    .putExtra("boom", UnloadableParcelable()),
+                    .putExtra("boom", Unloadable()),
             )
-        deliverDictationProviderActivityResult(fixture.controller, Activity.RESULT_OK, poisonedDictation, reqId)
+        deliverDictationProviderActivityResult(fixture.controller, Activity.RESULT_OK, poisonedDictation, poisonedReq)
         assertTrue(fixture.controller.state is ConversationDictationState.Idle)
         assertEquals("Hello ", fixture.drafts.getValue(key).text)
 
-        assertTrue(
-            fixture.controller.requestProviderActivityStart(
-                ConversationDictationControllerHarness.ACCOUNT,
-                ConversationDictationControllerHarness.GROUP,
-                fixture.drafts.getValue(key),
-            ),
-        )
-        val okReqId = fixture.controller.providerActivityRequestId
-        assertTrue(fixture.controller.beginProviderActivityLaunch(okReqId))
+        val nullDataReq = startProvider()
+        deliverDictationProviderActivityResult(fixture.controller, Activity.RESULT_OK, null, nullDataReq)
+        val failed = fixture.controller.state as ConversationDictationState.Failed
+        assertEquals(ConversationDictationFailure.NoSpeech, failed.failure)
+        fixture.controller.dismissFailure()
+
+        val okReq = startProvider()
         val validDictation =
             parcelled(Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf("spoken")))
-        deliverDictationProviderActivityResult(fixture.controller, Activity.RESULT_OK, validDictation, okReqId)
+        deliverDictationProviderActivityResult(fixture.controller, Activity.RESULT_OK, validDictation, okReq)
         assertTrue(fixture.controller.state is ConversationDictationState.Idle)
         assertEquals("Hello spoken", fixture.drafts.getValue(key).text)
     }
@@ -293,7 +313,10 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
         assertTrue("readableInboundIntent(" in coordinator.functionBody("deliverResult"))
 
         val whiteNoiseApp = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt")
-        assertTrue("readableInboundIntent(result.data)" in whiteNoiseApp.functionBody("WhiteNoiseApp"))
+        assertTrue("deliverDictationProviderActivityResult(" in whiteNoiseApp.functionBody("WhiteNoiseApp"))
+        val dictationResult =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationActivityResult.kt")
+        assertTrue("readableInboundIntent(" in dictationResult.functionBody("deliverDictationProviderActivityResult"))
 
         val signer = appModuleSource("src/main/java/dev/ipf/whitenoise/android/amber/AmberExternalSigner.kt")
         val resolveBody = signer.functionBody("resolveVerifiedSignerPackage")
@@ -307,14 +330,14 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
             intent.writeToParcel(parcel, 0)
             parcel.setDataPosition(0)
             Intent.CREATOR.createFromParcel(parcel).apply {
-                setExtrasClassLoader(UnloadableParcelable::class.java.classLoader)
+                setExtrasClassLoader(Unloadable::class.java.classLoader)
             }
         } finally {
             parcel.recycle()
         }
     }
 
-    private class UnloadableParcelable : Parcelable {
+    private class Unloadable : Parcelable {
         override fun describeContents() = 0
 
         override fun writeToParcel(
@@ -322,12 +345,12 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
             flags: Int,
         ) = dest.writeInt(1)
 
-        companion object CREATOR : Parcelable.Creator<UnloadableParcelable> {
-            override fun createFromParcel(source: Parcel): UnloadableParcelable {
-                throw BadParcelableException("ClassNotFoundException when unmarshalling")
-            }
+        companion object CREATOR : Parcelable.Creator<Unloadable> {
+            override fun createFromParcel(source: Parcel): Unloadable = throw BadParcelableException(MISSING_CLASS)
 
-            override fun newArray(size: Int): Array<UnloadableParcelable?> = arrayOfNulls(size)
+            private const val MISSING_CLASS = "ClassNotFoundException when unmarshalling"
+
+            override fun newArray(size: Int): Array<Unloadable?> = arrayOfNulls(size)
         }
     }
 

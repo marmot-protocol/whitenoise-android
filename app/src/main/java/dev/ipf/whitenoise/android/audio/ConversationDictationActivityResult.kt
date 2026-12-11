@@ -7,8 +7,8 @@ import dev.ipf.whitenoise.android.readableInboundIntent
 
 /**
  * Guards an untrusted external speech-recognition result [Intent] with [readableInboundIntent]
- * before reading [RecognizerIntent.EXTRA_RESULTS], treating unreadable or missing results as
- * cancelled so a malicious provider cannot crash the main thread with a BadParcelableException.
+ * before reading [RecognizerIntent.EXTRA_RESULTS], cancelling only when a non-null result cannot
+ * be unparcelled while preserving `RESULT_OK` with null data as a no-speech result.
  */
 internal fun deliverDictationProviderActivityResult(
     dictation: ConversationDictationController,
@@ -17,9 +17,10 @@ internal fun deliverDictationProviderActivityResult(
     requestId: Long,
 ) {
     val safeData = readableInboundIntent(data)
-    if (resultCode == Activity.RESULT_OK && safeData != null) {
+    val unreadable = data != null && safeData == null
+    if (resultCode == Activity.RESULT_OK && !unreadable) {
         dictation.onProviderActivityResult(
-            safeData.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull(),
+            safeData?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull(),
             requestId,
         )
     } else {

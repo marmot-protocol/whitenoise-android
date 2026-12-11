@@ -47,7 +47,6 @@ import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.shareStartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.InboundRouteGenerations
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
-import dev.ipf.whitenoise.android.readableInboundIntent
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ProductObservation
@@ -309,7 +308,7 @@ internal fun WhiteNoiseApp(
                 deliverDictationProviderActivityResult(
                     dictation,
                     result.resultCode,
-                    readableInboundIntent(result.data),
+                    result.data,
                     requestId,
                 )
             }

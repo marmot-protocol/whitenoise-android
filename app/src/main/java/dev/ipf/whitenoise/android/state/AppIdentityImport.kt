@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.setup.setupOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** Callbacks [AppIdentityImport] needs from the process-wide app state; every read is live at call time. */
@@ -322,11 +323,10 @@ internal class AppIdentityImport(
         val pendingBinding = amberSigner.createPendingBinding(signerPackage)
         try {
             val loginSigner = amberSigner.buildSigner(pubkeyHex, pendingBinding)
-            val snapshot = beginAmberOnboarding(runtime, pubkeyHex, loginSigner, requireRuntime)
+            val snapshot =
+                beginAmberOnboarding(runtime, pubkeyHex, loginSigner, signerPackage, pendingBinding, requireRuntime)
             if (snapshot != null) {
                 requireRuntime()
-                commitAmberSignerBinding(pubkeyHex, signerPackage)
-                pendingBinding.disarm()
                 host.rememberRemoteSignerAccount(pubkeyHex, remote = false)
                 host.accountSetup.open(snapshot, runtime, epoch) { host.accountSession.handoff.isCurrent(selection) }
                 return
@@ -340,29 +340,36 @@ internal class AppIdentityImport(
         }
     }
 
+    @Suppress("LongParameterList")
     private suspend fun beginAmberOnboarding(
         runtime: MarmotInterface,
         pubkeyHex: String,
         loginSigner: ExternalAccountSignerFfi,
+        signerPackage: String,
+        pendingBinding: PendingSignerBinding,
         requireRuntime: () -> Unit,
     ): OnboardingSnapshotFfi? =
         try {
             host.withAccountLifetime {
                 requireRuntime()
-                withContext(marmotIoDispatcher) {
-                    runtime.beginExternalSignerOnboarding(pubkeyHex, loginSigner, setupOptions())
+                withContext(NonCancellable + marmotIoDispatcher) {
+                    val snapshot = runtime.beginExternalSignerOnboarding(pubkeyHex, loginSigner, setupOptions())
+                    commitAmberSignerBinding(pubkeyHex, signerPackage)
+                    pendingBinding.disarm()
+                    snapshot
                 }
             }
         } catch (_: MarmotKitException.OnboardingActionUnavailable) {
             null
         }
 
-    private suspend fun commitAmberSignerBinding(
+    private fun commitAmberSignerBinding(
         pubkeyHex: String,
         signerPackage: String,
     ) {
-        val saved = withContext(Dispatchers.IO) { amberSigner.commitSignerBinding(pubkeyHex, signerPackage) }
-        if (!saved) throw MarmotKitException.Runtime("could not verify the signer app")
+        if (!amberSigner.commitSignerBinding(pubkeyHex, signerPackage)) {
+            throw MarmotKitException.Runtime("could not verify the signer app")
+        }
     }
 
     @Suppress("LongParameterList")
@@ -377,19 +384,21 @@ internal class AppIdentityImport(
         val summary =
             host.withAccountLifetime {
                 requireRuntime()
-                withContext(marmotIoDispatcher) {
-                    runtime.loginExternalSigner(
-                        pubkeyHex,
-                        loginSigner,
-                        whiteNoiseNip65Relays,
-                        MarmotClient.bootstrapRelays,
-                        whiteNoiseInboxRelays,
-                    )
+                withContext(NonCancellable + marmotIoDispatcher) {
+                    val loggedIn =
+                        runtime.loginExternalSigner(
+                            pubkeyHex,
+                            loginSigner,
+                            whiteNoiseNip65Relays,
+                            MarmotClient.bootstrapRelays,
+                            whiteNoiseInboxRelays,
+                        )
+                    commitAmberSignerBinding(pubkeyHex, signerPackage)
+                    pendingBinding.disarm()
+                    loggedIn
                 }
             }
         requireRuntime()
-        commitAmberSignerBinding(pubkeyHex, signerPackage)
-        pendingBinding.disarm()
         // Mirror the cold-start restore barrier before exposing the main
         // shell. loginExternalSigner creates and reconciles the account,
         // but a fresh account's worker/relay runtime can still be replacing

@@ -18,15 +18,15 @@ import dev.ipf.whitenoise.android.translation.certificateHash
 internal object Nip55SignerBindings {
     private val lock = Any()
 
-    internal fun normalizeAccountPubkey(accountPubkey: String?): String? {
-        return accountPubkey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-    }
+    internal fun normalizeAccountPubkey(accountPubkey: String?): String? =
+        accountPubkey
+            ?.trim()
+            ?.lowercase()
+            ?.takeIf { it.isNotEmpty() }
 
-    private fun packageKey(normalizedPubkey: String): String = "${Nip55.PREFS_KEY_PACKAGE_PREFIX}$normalizedPubkey"
+    private fun packageKey(pubkey: String): String = "${Nip55.PREFS_KEY_PACKAGE_PREFIX}$pubkey"
 
-    private fun certificateKey(normalizedPubkey: String): String {
-        return "${Nip55.PREFS_KEY_CERTIFICATE_PREFIX}$normalizedPubkey"
-    }
+    private fun certificateKey(pubkey: String): String = "${Nip55.PREFS_KEY_CERTIFICATE_PREFIX}$pubkey"
 
     private data class ResolvedBinding(
         val packageName: String,
@@ -41,10 +41,12 @@ internal object Nip55SignerBindings {
         normalizedPubkey: String,
     ): ResolvedBinding? {
         val store = prefs(context)
-        val accountPkg = store.getString(packageKey(normalizedPubkey), null)?.takeIf { it.isNotEmpty() }
-        return if (accountPkg != null) {
-            val accountCert = store.getString(certificateKey(normalizedPubkey), null)?.takeIf { it.isNotEmpty() }
-            ResolvedBinding(accountPkg, accountCert, fromLegacy = false)
+        val pkgKey = packageKey(normalizedPubkey)
+        return if (store.contains(pkgKey)) {
+            store.getString(pkgKey, null)?.takeIf { it.isNotEmpty() }?.let { accountPkg ->
+                val accountCert = store.getString(certificateKey(normalizedPubkey), null)?.takeIf { it.isNotEmpty() }
+                ResolvedBinding(accountPkg, accountCert, fromLegacy = false)
+            }
         } else {
             store.getString(Nip55.PREFS_KEY_PACKAGE, null)?.takeIf { it.isNotEmpty() }?.let { legacyPkg ->
                 val legacyCert = store.getString(Nip55.PREFS_KEY_CERTIFICATE, null)?.takeIf { it.isNotEmpty() }
@@ -144,20 +146,21 @@ internal object Nip55SignerBindings {
         accountPubkeys: Collection<String>,
     ) {
         val normalizedAccounts = accountPubkeys.mapNotNull(::normalizeAccountPubkey).distinct()
-        if (normalizedAccounts.isEmpty()) return
         synchronized(lock) {
             val store = prefs(context)
-            val legacyPkg = store.getString(Nip55.PREFS_KEY_PACKAGE, null)?.takeIf { it.isNotEmpty() } ?: return
+            val hasLegacy = store.contains(Nip55.PREFS_KEY_PACKAGE) || store.contains(Nip55.PREFS_KEY_CERTIFICATE)
+            if (!hasLegacy) return
+            val legacyPkg = store.getString(Nip55.PREFS_KEY_PACKAGE, null)?.takeIf { it.isNotEmpty() }
             val legacyCert = store.getString(Nip55.PREFS_KEY_CERTIFICATE, null)?.takeIf { it.isNotEmpty() }
             val editor = store.edit()
-            normalizedAccounts.forEach { pubkey ->
-                val pkgKey = packageKey(pubkey)
-                if (store.getString(pkgKey, null).isNullOrEmpty()) {
-                    editor.putString(pkgKey, legacyPkg)
-                    if (legacyCert != null) editor.putString(certificateKey(pubkey), legacyCert)
-                }
+            val unmigrated =
+                if (legacyPkg != null) normalizedAccounts.filterNot { store.contains(packageKey(it)) } else emptyList()
+            unmigrated.forEach { pubkey ->
+                editor.putString(packageKey(pubkey), legacyPkg)
+                legacyCert?.let { editor.putString(certificateKey(pubkey), it) }
             }
             editor.remove(Nip55.PREFS_KEY_PACKAGE).remove(Nip55.PREFS_KEY_CERTIFICATE)
+            clearedSentinelKeys(store.all).forEach(editor::remove)
             check(editor.commit()) { "legacy external signer migration not saved" }
         }
     }
@@ -169,18 +172,19 @@ internal object Nip55SignerBindings {
     ) {
         synchronized(lock) {
             val store = prefs(context)
+            val entries = store.all
             val removedKeys =
-                store.all.keys.filter { key ->
+                entries.keys.filter { key ->
                     val pubkey = accountPubkeyFromPrefsKey(key)
                     when {
                         pubkey != null -> removeAccount(pubkey)
                         clearLegacy && (key == Nip55.PREFS_KEY_PACKAGE || key == Nip55.PREFS_KEY_CERTIFICATE) -> true
                         else -> false
                     }
-                }
+                } + if (clearLegacy) clearedSentinelKeys(entries) else emptyList()
             if (removedKeys.isEmpty()) return
             val editor = store.edit()
-            removedKeys.forEach(editor::remove)
+            removedKeys.distinct().forEach(editor::remove)
             check(editor.commit()) { "external signer cleanup not saved" }
         }
     }
@@ -233,35 +237,56 @@ internal object Nip55SignerBindings {
         resolved: ResolvedBinding,
         decision: SignerCertificateDecision,
     ) {
-        val store = prefs(context)
-        val editor = store.edit()
-        var dirty = false
         when (decision) {
-            is SignerCertificateDecision.Pin -> {
-                editor.putString(packageKey(normalized), packageName)
-                editor.putString(certificateKey(normalized), decision.pin)
-                if (resolved.fromLegacy) {
-                    editor.remove(Nip55.PREFS_KEY_PACKAGE).remove(Nip55.PREFS_KEY_CERTIFICATE)
-                }
-                dirty = true
-            }
+            is SignerCertificateDecision.Pin ->
+                pinCertificateLocked(context, normalized, packageName, decision.pin, resolved.fromLegacy)
             SignerCertificateDecision.Trusted ->
                 if (resolved.fromLegacy) {
-                    editor.putString(packageKey(normalized), packageName)
-                    resolved.certificatePin?.let { editor.putString(certificateKey(normalized), it) }
-                    editor.remove(Nip55.PREFS_KEY_PACKAGE).remove(Nip55.PREFS_KEY_CERTIFICATE)
-                    dirty = true
+                    pinCertificateLocked(context, normalized, packageName, resolved.certificatePin, clearLegacy = true)
                 }
-            SignerCertificateDecision.Refuse -> {
-                editor.remove(packageKey(normalized)).remove(certificateKey(normalized))
-                if (store.getString(Nip55.PREFS_KEY_PACKAGE, null) == packageName) {
-                    editor.remove(Nip55.PREFS_KEY_PACKAGE).remove(Nip55.PREFS_KEY_CERTIFICATE)
-                }
-                dirty = true
-            }
+            SignerCertificateDecision.Refuse -> refuseCertificateLocked(context, normalized, packageName)
         }
-        if (dirty) check(editor.commit()) { "external signer pin update not saved" }
     }
+
+    private fun pinCertificateLocked(
+        context: Context,
+        normalized: String,
+        packageName: String,
+        pin: String?,
+        clearLegacy: Boolean,
+    ) {
+        val store = prefs(context)
+        val editor = store.edit().putString(packageKey(normalized), packageName)
+        pin?.let { editor.putString(certificateKey(normalized), it) }
+        if (clearLegacy) {
+            editor.remove(Nip55.PREFS_KEY_PACKAGE).remove(Nip55.PREFS_KEY_CERTIFICATE)
+            clearedSentinelKeys(store.all).forEach(editor::remove)
+        }
+        check(editor.commit()) { "external signer pin update not saved" }
+    }
+
+    private fun refuseCertificateLocked(
+        context: Context,
+        normalized: String,
+        packageName: String,
+    ) {
+        val store = prefs(context)
+        val legacyPkg = store.getString(Nip55.PREFS_KEY_PACKAGE, null)
+        val legacyMatches = legacyPkg == packageName
+        val legacySurvives = !legacyMatches && !legacyPkg.isNullOrEmpty()
+        val editor = store.edit().remove(certificateKey(normalized))
+        if (legacySurvives) editor.putString(packageKey(normalized), "") else editor.remove(packageKey(normalized))
+        if (legacyMatches) {
+            editor.remove(Nip55.PREFS_KEY_PACKAGE).remove(Nip55.PREFS_KEY_CERTIFICATE)
+            clearedSentinelKeys(store.all).forEach(editor::remove)
+        }
+        check(editor.commit()) { "external signer pin update not saved" }
+    }
+
+    private fun clearedSentinelKeys(entries: Map<String, *>): List<String> =
+        entries.entries.mapNotNull { (key, value) ->
+            key.takeIf { key.startsWith(Nip55.PREFS_KEY_PACKAGE_PREFIX) && value == "" }
+        }
 
     private fun accountPubkeyFromPrefsKey(key: String): String? =
         when {
@@ -279,26 +304,25 @@ internal object Nip55SignerBindings {
         val store = prefs(context)
         val pkgKey = packageKey(normalizedPubkey)
         val certKey = certificateKey(normalizedPubkey)
-        if (!store.contains(pkgKey) && !store.contains(certKey)) return
-        val saved =
-            store
-                .edit()
-                .remove(pkgKey)
-                .remove(certKey)
-                .commit()
-        check(saved) { "external signer cleanup not saved" }
+        val hasLegacy = !store.getString(Nip55.PREFS_KEY_PACKAGE, null).isNullOrEmpty()
+        if (!hasLegacy && !store.contains(pkgKey) && !store.contains(certKey)) return
+        val editor = store.edit().remove(certKey)
+        if (hasLegacy) editor.putString(pkgKey, "") else editor.remove(pkgKey)
+        check(editor.commit()) { "external signer cleanup not saved" }
     }
 
     private fun clearLegacyKeysLocked(context: Context) {
         val store = prefs(context)
-        if (!store.contains(Nip55.PREFS_KEY_PACKAGE) && !store.contains(Nip55.PREFS_KEY_CERTIFICATE)) return
-        val saved =
+        val sentinels = clearedSentinelKeys(store.all)
+        val hasLegacy = store.contains(Nip55.PREFS_KEY_PACKAGE) || store.contains(Nip55.PREFS_KEY_CERTIFICATE)
+        if (!hasLegacy && sentinels.isEmpty()) return
+        val editor =
             store
                 .edit()
                 .remove(Nip55.PREFS_KEY_PACKAGE)
                 .remove(Nip55.PREFS_KEY_CERTIFICATE)
-                .commit()
-        check(saved) { "legacy external signer cleanup not saved" }
+        sentinels.forEach(editor::remove)
+        check(editor.commit()) { "legacy external signer cleanup not saved" }
     }
 
     private fun readSignerCertificates(

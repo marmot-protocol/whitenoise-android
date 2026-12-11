@@ -161,7 +161,7 @@ class AccountResidueCleanupTest {
         }
 
     @Test
-    fun plainSignOutKeepsChoicesButClearsClipboardSignerBindingAndCameraCaptures() =
+    fun plainSignOutKeepsChoicesAndSignerBindingButClearsClipboardAndCameraCaptures() =
         runBlocking {
             val state = appState()
             seed(state, LEAVING)
@@ -175,7 +175,7 @@ class AccountResidueCleanupTest {
             state.clearSignedOutAccountResidue(LEAVING)
             assertFalse(clipboard.hasPrimaryClip())
             assertSeeded(state, LEAVING, present = true)
-            assertNull(Nip55.savedSignerPackage(context, accountId(LEAVING)))
+            assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, accountId(LEAVING)))
             assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, accountId(STAYING)))
             assertFalse(capture.exists())
         }

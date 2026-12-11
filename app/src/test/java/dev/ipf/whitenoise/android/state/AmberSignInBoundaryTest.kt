@@ -93,6 +93,27 @@ class AmberSignInBoundaryTest {
             assertNull(Nip55.savedSignerPackage(context, OTHER_ACCOUNT_ID))
         }
 
+    /** Reconnecting setup with a matching pubkey commits that canonical account's binding without touching others. */
+    @Test
+    fun setupReconnectWithMatchingPubkeyCommitsPerAccountBinding() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            context.installSigner(SIGNER_A, AMBER_CERT)
+            context.installSigner(SIGNER_B, OTHER_CERT)
+            assertTrue(Nip55.saveSignerPackage(context, OTHER_ACCOUNT_ID, SIGNER_A))
+            val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_B)
+
+            fixture.state.reconnectSetupSigner(
+                runtime = fixture.state.marmot(),
+                account = ACCOUNT_ID,
+                isMountCurrent = { true },
+            )
+
+            assertEquals(listOf("accountIdHex", "registerExternalSigner"), fixture.calls.toList())
+            assertEquals(SIGNER_B, Nip55.savedSignerPackage(context, ACCOUNT_ID))
+            assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, OTHER_ACCOUNT_ID))
+        }
+
     /** A staged duplicate keeps the imported nsec account and its data in place. */
     @Test
     fun stagedDuplicatePreservesExistingAccount() = assertDuplicateBoundary(legacyFallback = false)
@@ -187,6 +208,10 @@ class AmberSignInBoundaryTest {
                     "loginExternalSigner" -> {
                         calls.add(method.name)
                         failSuspendedCall(arguments, MarmotKitException.DuplicateIdentity("private account"))
+                    }
+                    "registerExternalSigner" -> {
+                        calls.add(method.name)
+                        Unit
                     }
                     "toString" -> "AmberSignInMarmotFake"
                     "hashCode" -> System.identityHashCode(proxy)

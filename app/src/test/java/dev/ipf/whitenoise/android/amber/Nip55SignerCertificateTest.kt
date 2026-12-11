@@ -233,6 +233,53 @@ class Nip55SignerCertificateTest {
         assertFalse(Nip55.PREFS_KEY_CERTIFICATE in raw)
     }
 
+    @Test
+    fun clearedAccountBindingDoesNotFallBackToSurvivingLegacyEntry() {
+        val secondSigner = "com.example.second.signer"
+        context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+        context.installSigner(secondSigner, otherCert)
+        context
+            .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+            .edit()
+            .putString(Nip55.PREFS_KEY_PACKAGE, Nip55.AMBER_PACKAGE)
+            .putString(Nip55.PREFS_KEY_CERTIFICATE, certificateHash(AMBER_CERT))
+            .commit()
+        assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_B, secondSigner))
+
+        Nip55.clearSignerPackage(context, ACCOUNT_B)
+
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_B))
+        assertNull(Nip55.savedSignerCertificate(context, ACCOUNT_B))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_B, Nip55.AMBER_PACKAGE))
+        assertFalse(Nip55.launchMatchesPinnedSigner(context, ACCOUNT_B, Nip55.AMBER_PACKAGE, signingIn = false))
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_A))
+
+        Nip55.migrateLegacySignerBindings(context, listOf(ACCOUNT_A, ACCOUNT_B))
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_B))
+        val raw = context.getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE).all
+        assertFalse(Nip55.PREFS_KEY_PACKAGE in raw)
+        assertFalse(Nip55.PREFS_KEY_CERTIFICATE in raw)
+        assertFalse("${Nip55.PREFS_KEY_PACKAGE_PREFIX}$ACCOUNT_B" in raw)
+    }
+
+    @Test
+    fun migratingWithNoAmberAccountsClearsStaleLegacyKeys() {
+        context
+            .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+            .edit()
+            .putString(Nip55.PREFS_KEY_PACKAGE, Nip55.AMBER_PACKAGE)
+            .putString(Nip55.PREFS_KEY_CERTIFICATE, certificateHash(AMBER_CERT))
+            .commit()
+
+        Nip55.migrateLegacySignerBindings(context, emptyList())
+
+        val raw = context.getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE).all
+        assertFalse(Nip55.PREFS_KEY_PACKAGE in raw)
+        assertFalse(Nip55.PREFS_KEY_CERTIFICATE in raw)
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_A))
+    }
+
     private companion object {
         const val ACCOUNT_A = "aa000000000000000000000000000000000000000000000000000000000000aa"
         const val ACCOUNT_B = "bb000000000000000000000000000000000000000000000000000000000000bb"

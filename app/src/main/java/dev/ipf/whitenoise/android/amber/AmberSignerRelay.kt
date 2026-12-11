@@ -36,7 +36,6 @@ object AmberSignerRelay {
     private val ALLOWLISTED_BOOLEAN_EXTRAS =
         listOf(
             Nip55.EXTRA_REJECTED,
-            Nip55.EXTRA_AGGREGATE_RESULT,
         )
 
     private val handledPackageByRequestId = ConcurrentHashMap<String, HandledSignerRequest>()
