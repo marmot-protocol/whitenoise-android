@@ -12,6 +12,9 @@ internal class ComposerImeSelection(
     val readAcceptedValue: () -> TextFieldValue,
 ) {
     private var dispatchedSelection: TextRange? = null
+    private var lastCollapsedText: String? = null
+    private var lastCollapsedRequested: Int? = null
+    private var lastCollapsedProjected: Int? = null
 
     /** Exposes the keyboard's range only while Compose consumes the command or drains its batch. */
     fun dispatch(
@@ -29,14 +32,19 @@ internal class ComposerImeSelection(
 
     /**
      * Keeps mentions atomic during keyboard selection and cursor moves: expands a backward or forward
-     * keyboard range across a mention as soon as its moving edge enters one, and steps a collapsed
-     * keyboard caret (such as spacebar cursor control) cleanly to the far edge of a mention.
+     * keyboard range across a mention as soon as its moving edge enters one (including direct crossings
+     * across a stationary anchor), and steps a collapsed keyboard caret cleanly across mentions without
+     * oscillating on consecutive absolute cursor drag updates.
      */
     fun project(
         proposed: TextFieldValue,
         highlightMentionChips: Boolean,
     ): TextFieldValue {
-        val requested = dispatchedSelection?.takeIf { highlightMentionChips } ?: return proposed
+        val requested = dispatchedSelection?.takeIf { highlightMentionChips }
+        if (requested == null) {
+            clearCollapsedCaretHistory()
+            return proposed
+        }
         val current = readAcceptedValue()
         val selection = proposed.selection
         val boundedRequest =
@@ -46,15 +54,25 @@ internal class ComposerImeSelection(
             )
         val matchesRequest = boundedRequest.min == selection.min && boundedRequest.max == selection.max
         val selectionOnly = proposed.text == current.text && current.composition == null && proposed.composition == null
-        if (!matchesRequest || !selectionOnly) return proposed
+        if (!matchesRequest || !selectionOnly) {
+            clearCollapsedCaretHistory()
+            return proposed
+        }
 
         val projected =
             if (selection.collapsed) {
                 stepCollapsedKeyboardCaret(proposed.text, current.selection, selection)
             } else {
+                clearCollapsedCaretHistory()
                 expandKeyboardRange(proposed.text, current.selection, selection)
             }
         return if (projected == selection) proposed else proposed.copy(selection = projected)
+    }
+
+    private fun clearCollapsedCaretHistory() {
+        lastCollapsedText = null
+        lastCollapsedRequested = null
+        lastCollapsedProjected = null
     }
 
     private fun stepCollapsedKeyboardCaret(
@@ -62,17 +80,33 @@ internal class ComposerImeSelection(
         current: TextRange,
         proposed: TextRange,
     ): TextRange {
-        if (!current.collapsed) return proposed
-        val offset = proposed.min
-        val chip =
-            MentionComposer.chipRanges(text).firstOrNull { offset > it.first && offset <= it.last }
-                ?: return proposed
-        val chipEnd = chip.last + 1
-        return when {
-            current.min >= chipEnd -> TextRange(chip.first)
-            current.min <= chip.first -> TextRange(chipEnd)
-            else -> proposed
+        if (!current.collapsed) {
+            clearCollapsedCaretHistory()
+            return proposed
         }
+        val offset = proposed.min
+        val chip = MentionComposer.chipRanges(text).firstOrNull { offset > it.first && offset <= it.last }
+        if (chip == null) {
+            clearCollapsedCaretHistory()
+            return proposed
+        }
+        val continuingKeyboardStep =
+            lastCollapsedText == text &&
+                lastCollapsedProjected == current.min &&
+                lastCollapsedRequested != null
+        val reference = if (continuingKeyboardStep) checkNotNull(lastCollapsedRequested) else current.min
+        val chipEnd = chip.last + 1
+        val projected =
+            when {
+                continuingKeyboardStep && offset == reference -> TextRange(current.min)
+                offset < reference -> TextRange(chip.first)
+                offset > reference -> TextRange(chipEnd)
+                else -> proposed
+            }
+        lastCollapsedText = text
+        lastCollapsedRequested = offset
+        lastCollapsedProjected = projected.min
+        return projected
     }
 
     private fun expandKeyboardRange(
@@ -80,8 +114,8 @@ internal class ComposerImeSelection(
         current: TextRange,
         proposed: TextRange,
     ): TextRange {
-        val backward = proposed.max == current.max
-        val forward = proposed.min == current.min
+        val backward = proposed.max == current.max || proposed.max == current.min
+        val forward = proposed.min == current.min || proposed.min == current.max
         if (!backward && !forward) return proposed
         val ranges = MentionComposer.chipRanges(text)
         if (backward) {
@@ -90,7 +124,11 @@ internal class ComposerImeSelection(
                     it.first < proposed.min && proposed.min <= it.last && it.last < proposed.max
                 }
             if (chip != null) {
-                return if (proposed.reversed) TextRange(proposed.max, chip.first) else TextRange(chip.first, proposed.max)
+                return if (proposed.reversed) {
+                    TextRange(proposed.max, chip.first)
+                } else {
+                    TextRange(chip.first, proposed.max)
+                }
             }
         }
         if (forward) {

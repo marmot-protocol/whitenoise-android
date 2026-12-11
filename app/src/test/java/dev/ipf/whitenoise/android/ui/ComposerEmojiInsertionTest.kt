@@ -150,4 +150,39 @@ class ComposerEmojiInsertionTest {
         assertEquals(" end", result.text)
         assertEquals(TextRange(0), result.selection)
     }
+
+    @Test fun wholeMentionBackspaceAfterEmojiPreservesTheEmoji() {
+        val npub = "npub1" + "a".repeat(58)
+        val oldText = ":marmot: @$npub "
+        val oldValue = TextFieldValue(text = oldText, selection = TextRange(oldText.length))
+        val proposedValue = TextFieldValue(text = oldText.dropLast(1), selection = TextRange(oldText.length - 1))
+        val result =
+            repairComposerMentionEdit(
+                oldValue = oldValue,
+                proposedValue = proposedValue,
+                clampMentionSelection = true,
+                emojiShortcodes = setOf(":marmot:"),
+            )
+        assertEquals(":marmot: ", result.text)
+        assertEquals(TextRange(":marmot: ".length), result.selection)
+    }
+
+    @Test fun deletionOverlappingMentionBeforeEmojiRemovesBothAtomically() {
+        val npub = "npub1" + "a".repeat(58)
+        val oldText = "hi @$npub :marmot: end"
+        val cutStart = "hi @npub1aaa".length
+        val cutEnd = "hi @$npub :mar".length
+        val oldValue = TextFieldValue(text = oldText, selection = TextRange(cutEnd, cutStart))
+        val proposedValue =
+            TextFieldValue(text = oldText.removeRange(cutStart, cutEnd), selection = TextRange(cutStart))
+        val result =
+            repairComposerMentionEdit(
+                oldValue = oldValue,
+                proposedValue = proposedValue,
+                clampMentionSelection = true,
+                emojiShortcodes = setOf(":marmot:"),
+            )
+        assertEquals("hi  end", result.text)
+        assertEquals(TextRange(3), result.selection)
+    }
 }
