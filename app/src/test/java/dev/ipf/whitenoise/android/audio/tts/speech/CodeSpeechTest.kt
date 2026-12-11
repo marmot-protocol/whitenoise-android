@@ -143,6 +143,72 @@ class CodeSpeechTest {
         assertTrue(narration.text.contains("forty-two", ignoreCase = true))
     }
 
+    @Test
+    fun compoundOperatorsCommentsDigitIdentifiersAndTrailingSemicolonsReadNaturally() {
+        val operators = narrate("const ok = a === b && c !== d && user?.name ?? x;")
+        assertTrue(operators.text.contains("strictly equal", ignoreCase = true))
+        assertTrue(operators.text.contains("strictly not equal", ignoreCase = true))
+        assertTrue(operators.text.contains("safe dot", ignoreCase = true))
+        assertTrue(operators.text.contains("null coalesce", ignoreCase = true))
+        assertFalse(operators.text.contains("equal to equals", ignoreCase = true))
+        assertFalse(operators.text.contains("semicolon", ignoreCase = true))
+
+        val commented = narrate("// Check user2Id readiness\nval out = base64Decode(http2Client);")
+        assertTrue(commented.text.contains("comment, Check user2Id readiness"))
+        assertFalse(commented.text.contains("slash slash", ignoreCase = true))
+        assertTrue(commented.text.contains("base 64 Decode"))
+        assertTrue(commented.text.contains("http 2 Client"))
+
+        val urlLine = narrate("curl -s https://api.example.com/v2/status")
+        assertFalse("URL double slash must not become a comment", urlLine.text.contains("comment", ignoreCase = true))
+    }
+
+    @Test
+    fun blockCommentsHashCommentsPythonDivisionAndBlankLinesPreserveProvenance() {
+        val block = narrate("val x = 1 /* keep */")
+        assertTrue(block.text.contains("comment, keep"))
+        val closeStart = "val x = 1 /* keep */".indexOf("*/")
+        val covered = block.identitySourceOffsets(CORPUS_LEAF_ID) + block.replacementOffsets()
+        assertTrue("closing */ must retain provenance", covered.containsAll(listOf(closeStart, closeStart + 1)))
+
+        val pythonDiv = narrate("mid = (lo + hi) // 2", languageTag = "python")
+        assertFalse("Python floor division is not a comment", pythonDiv.text.contains("comment", ignoreCase = true))
+
+        val hashComment = narrate("x = 1 # note", languageTag = "python")
+        assertTrue(hashComment.text.contains("comment, note"))
+
+        val backtick = narrate("const s = `a\\` // literal text`", languageTag = "ts")
+        assertFalse(backtick.text.contains("comment", ignoreCase = true))
+        assertTrue(backtick.text.contains("slash slash", ignoreCase = true))
+
+        val rustLifetime = narrate("fn f(x: &'static str, y: &'static str) {} // note", languageTag = "rust")
+        assertTrue(rustLifetime.text.contains("comment, note"))
+
+        val blankInsideIndent = narrate("if ready:\n    a()\n\n    b()\nstop()")
+        assertEquals(1, Regex("\\bIndent\\b").findAll(blankInsideIndent.text).count())
+        assertEquals(1, Regex("\\bDedent\\b").findAll(blankInsideIndent.text).count())
+
+        assertEquals(4, CodeSpeech.indentWidth("  \t"))
+    }
+
+    @Test
+    fun nonEnglishCodeBlockPreparationPreservesLiteralLocaleSupport() {
+        val result =
+            SpeechPreparation.prepare(
+                SpeechPreparationRequest(
+                    messageIdHex = "m1",
+                    sourceRevisionId = "rev1",
+                    runs = listOf(SpeechSourceRun("b0/code", "if x:\n    run()", SpeechRole.CodeBlock)),
+                    context = SpeechContext(voiceLocale = Locale.GERMAN),
+                ),
+            ) as SpeechPreparationResult.Complete
+        assertTrue(
+            result.message.sentences.none {
+                it.utterance.engineText.contains("Indent", ignoreCase = true)
+            },
+        )
+    }
+
     private fun narrate(
         source: String,
         role: SpeechRole = SpeechRole.CodeBlock,
