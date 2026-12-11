@@ -1893,8 +1893,8 @@ class WhiteNoiseAppState private constructor(
         onSendSettled: (durablyAccepted: Boolean) -> Unit = {},
         onAccepted: () -> Unit = {},
     ): Boolean {
-        val outgoing = addressGroupTextForAgent(controller, text)
         val pendingClear = captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
+        val outgoing = addressGroupTextForAgent(controller, text)
         var accepted = false
         var durablyAccepted = false
         controller.send(
