@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.whitenoise.android.media.ACCOUNT_SHARE_PREFIX
+import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.state.page
 import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
@@ -121,14 +122,15 @@ object ConversationTranscriptExport {
     }
 
     /**
-     * Reaps abandoned transcripts for the exporting account and older unscoped exports.
+     * Reaps expired transcripts for the exporting account and older unscoped exports.
      * Returns the number of files removed. Unreadable entries are skipped.
      */
     fun sweepStaleTranscripts(
         transcriptsDir: File,
         prefixes: FilePrefixes? = null,
-    ): Int =
-        transcriptsDir
+    ): Int {
+        val cutoff = System.currentTimeMillis() - AttachmentPlaintextCache.SHARED_READER_WINDOW_MILLIS
+        return transcriptsDir
             .listFiles()
             .orEmpty()
             .count { file ->
@@ -136,10 +138,16 @@ object ConversationTranscriptExport {
                 val owned =
                     prefixes != null &&
                         (file.name.startsWith(prefixes.current) || file.name.startsWith(prefixes.preview))
-                file.isFile && (unscoped || owned) && runCatching { file.delete() }.getOrDefault(false)
+                val expiredForAccount = (unscoped || owned) && file.lastModified() < cutoff
+                if (file.isFile && expiredForAccount) {
+                    runCatching { file.delete() }.getOrDefault(false)
+                } else {
+                    false
+                }
             }
+    }
 
-    /** Reaps the account's abandoned exports and stages a transcript under its current private prefix. */
+    /** Stages a private transcript and applies expiry and cache size limits to older copies. */
     fun writeTemporaryFile(
         cacheDir: File,
         prefixes: FilePrefixes,
@@ -154,6 +162,11 @@ object ConversationTranscriptExport {
         val file = File.createTempFile(prefixes.current + fileNamePrefix(groupIdHex, exportedAt), ".json", dir)
         file.writeBytes(data)
         file.setExecutable(false, false)
+        AttachmentPlaintextCache.trimDirectoryToByteCap(
+            directory = dir,
+            maxBytes = AttachmentPlaintextCache.SHARED_MAX_DIRECTORY_BYTES,
+            protectedFile = file,
+        )
         return file
     }
 
