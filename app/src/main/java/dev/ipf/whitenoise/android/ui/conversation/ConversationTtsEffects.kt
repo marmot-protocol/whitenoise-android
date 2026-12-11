@@ -32,9 +32,9 @@ import dev.ipf.whitenoise.android.state.captureTtsAutoReadPolicy
 import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
@@ -289,7 +289,6 @@ internal fun ConversationTtsFollowEffects(
         val target = request.target
         var followSucceeded = false
         var retryable = false
-        var cancelled = false
         try {
             if (!isCurrentTarget(target)) return@LaunchedEffect
 
@@ -351,13 +350,10 @@ internal fun ConversationTtsFollowEffects(
                     isCurrentTarget = { isCurrentTarget(target) },
                     currentScrollAnchor = { latestScrollAnchor.value() },
                 )
-        } catch (e: CancellationException) {
-            cancelled = true
-            throw e
         } finally {
             if (followSucceeded) {
                 handle.policy.onFollowSucceeded(target)
-            } else if (cancelled) {
+            } else if (!isActive) {
                 handle.policy.restoreInterruptedRequest(target)
             } else if (retryable && isCurrentTarget(target)) {
                 handle.retryFailedFollowAttempt(target)
