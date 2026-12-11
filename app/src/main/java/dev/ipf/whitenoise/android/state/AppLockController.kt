@@ -244,6 +244,7 @@ internal class AppLockController(
      * and stops private audio immediately if the lock or background grace boundary has elapsed.
      */
     fun enforceBackgroundAudioLockBoundary(nowElapsedRealtime: Long = elapsedRealtime()): Boolean {
+        if (!required || !credentialAvailable) return true
         val allowed = isNotificationActionsAllowedAt(nowElapsedRealtime)
         if (!allowed) {
             ttsBoundaryJob?.cancel()
@@ -306,6 +307,7 @@ internal class AppLockController(
         stopPrivateAudio()
     }
 
+    /** Stops both read-aloud speech and voice-note playback whenever App Lock engages. */
     private fun stopPrivateAudio() {
         stopSpeaking()
         stopVoicePlayback()

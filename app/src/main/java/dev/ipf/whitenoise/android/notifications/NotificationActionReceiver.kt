@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 class NotificationActionReceiver : BroadcastReceiver() {
+    /** Verifies inbound intent readability and live action signature before calling [goAsync]. */
     override fun onReceive(
         context: Context,
         intent: Intent,

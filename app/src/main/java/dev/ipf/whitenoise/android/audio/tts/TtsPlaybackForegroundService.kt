@@ -69,6 +69,7 @@ class TtsPlaybackForegroundService : Service() {
     private var promoted = false
     private var screenStateReceiver: BroadcastReceiver? = null
 
+    /** Registers a screen off/on receiver so monotonic App Lock expiry is re-checked on wake. */
     override fun onCreate() {
         super.onCreate()
         val receiver =
@@ -155,6 +156,7 @@ class TtsPlaybackForegroundService : Service() {
         super.onTaskRemoved(rootIntent)
     }
 
+    /** Unregisters screen-state monitoring, cancels observers, stops active playback, and releases MediaSession. */
     override fun onDestroy() {
         screenStateReceiver?.let { receiver -> runCatching { unregisterReceiver(receiver) } }
         screenStateReceiver = null
@@ -477,6 +479,7 @@ class TtsPlaybackForegroundService : Service() {
          */
         internal var hostResolver: (Service) -> TtsPlaybackSessionHost? = { service ->
             (service.application as? WhiteNoiseApplication)?.appState?.let { appState ->
+                val appLock = appState.appLock
                 object : TtsPlaybackSessionHost {
                     override val controller: TtsController get() = appState.ttsController
 
@@ -496,9 +499,7 @@ class TtsPlaybackForegroundService : Service() {
                         appState.stopSpeaking(byReader = true)
                     }
 
-                    override fun enforceAppLockBoundary(): Boolean {
-                        return appState.appLock.enforceBackgroundAudioLockBoundary()
-                    }
+                    override fun enforceAppLockBoundary(): Boolean = appLock.enforceBackgroundAudioLockBoundary()
 
                     override fun playbackNavigationAllowed(): Boolean =
                         appState.appLock.enforceBackgroundAudioLockBoundary() && !isNotificationDeviceLocked(service)

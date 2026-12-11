@@ -128,8 +128,8 @@ class VoicePlaybackAndTtsLockBoundaryTest {
             val lock = harness.lock
             lock.updateRequired(true)
             lock.updateDelay(AppLockDelay.OneMinute)
-            lock.markUnlockSucceeded(nowMillis = 10_000L, nowElapsedRealtime = harness.nowElapsed)
             lock.onAppForegrounded(nowMillis = 10_000L)
+            lock.markUnlockSucceeded(nowMillis = 10_000L, nowElapsedRealtime = harness.nowElapsed)
             val stopsAfterShowScreen = harness.ttsStops
             assertEquals(stopsAfterShowScreen, harness.voiceStops)
 
@@ -152,8 +152,8 @@ class VoicePlaybackAndTtsLockBoundaryTest {
             val harness = newMonotonicLockHarness(StandardTestDispatcher(testScheduler))
             val lock = harness.lock
             lock.updateRequired(true)
-            lock.markUnlockSucceeded(nowMillis = 10_000L, nowElapsedRealtime = harness.nowElapsed)
             lock.onAppForegrounded(nowMillis = 10_000L)
+            lock.markUnlockSucceeded(nowMillis = 10_000L, nowElapsedRealtime = harness.nowElapsed)
             lock.updateDelay(AppLockDelay.Immediately)
             harness.inForeground = false
             lock.onAppBackgrounded(nowMillis = 10_000L, nowElapsedRealtime = harness.nowElapsed)
@@ -175,6 +175,27 @@ class VoicePlaybackAndTtsLockBoundaryTest {
             runCurrent()
             assertEquals(beforeLoop + 1, harness.ttsStops)
             assertEquals(beforeLoop + 1, harness.voiceStops)
+        }
+
+    @Test
+    fun appLockWithoutDeviceCredentialKeepsForegroundAudioAlive() =
+        runTest {
+            val harness = newMonotonicLockHarness(StandardTestDispatcher(testScheduler))
+            val lock = harness.lock
+            lock.updateRequired(true)
+            Shadow
+                .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
+                .setCanAuthenticate(false)
+            lock.refreshCredentialAvailability()
+            assertTrue(lock.required)
+            assertFalse(lock.credentialAvailable)
+
+            val ttsStopsBefore = harness.ttsStops
+            val voiceStopsBefore = harness.voiceStops
+            assertTrue(lock.enforceBackgroundAudioLockBoundary(harness.nowElapsed))
+            lock.scheduleTtsStopAtLockBoundary(harness.nowElapsed)
+            assertEquals(ttsStopsBefore, harness.ttsStops)
+            assertEquals(voiceStopsBefore, harness.voiceStops)
         }
 
     @Test

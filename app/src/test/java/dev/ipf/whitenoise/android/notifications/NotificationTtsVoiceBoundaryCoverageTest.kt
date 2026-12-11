@@ -40,6 +40,12 @@ class NotificationTtsVoiceBoundaryCoverageTest {
             "PendingIntent.FLAG_IMMUTABLE" in reactionPending &&
                 "PendingIntent.FLAG_MUTABLE" !in reactionPending,
         )
+        val presenter =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationPresenter.kt")
+        assertTrue(
+            "LocalNotificationPresenter must re-sign message actions inside SHOW_NOTIFY lock",
+            "messageActions?.refreshInLock?.invoke()" in presenter,
+        )
     }
 
     @Test
@@ -172,18 +178,22 @@ class NotificationTtsVoiceBoundaryCoverageTest {
             "elapsedRealtime()" in scheduleStop && "stopPrivateAudio()" in scheduleStop,
         )
         assertTrue(
-            "enforceBackgroundAudioLockBoundary must evaluate elapsedRealtime and stopPrivateAudio",
-            "isNotificationActionsAllowedAt(nowElapsedRealtime)" in enforceBoundary &&
+            "enforceBackgroundAudioLockBoundary must allow no-credential state and stop on expiry",
+            "if (!required || !credentialAvailable) return true" in enforceBoundary &&
+                "isNotificationActionsAllowedAt(nowElapsedRealtime)" in enforceBoundary &&
                 "stopPrivateAudio()" in enforceBoundary,
         )
 
         val appState = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
         val ttsVoiceMedia = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateTtsVoiceMedia.kt")
-        val ttsHistoryPagerBody = appState.functionBody("ttsHistoryPagerFor")
+        val ttsHistoryPagerSlice =
+            appState
+                .substringAfter("internal fun ttsHistoryPagerFor(")
+                .substringBefore("internal val ttsAutoReadPreferences")
         assertTrue(
             "ttsHistoryPagerFor must gate on canPageTtsHistory",
-            "if (!canPageTtsHistory())" in ttsHistoryPagerBody &&
-                "::createGatedTtsHistoryPager" in ttsHistoryPagerBody,
+            "if (!canPageTtsHistory())" in ttsHistoryPagerSlice &&
+                "::createGatedTtsHistoryPager" in ttsHistoryPagerSlice,
         )
         assertTrue(
             "canPageTtsHistory must re-check App Lock and device lock",

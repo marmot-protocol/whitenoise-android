@@ -11,10 +11,13 @@ internal class VoiceDurationCache {
     private val entries = LruCache<String, Int>(DURATION_CACHE_MAX_ENTRIES)
     private val generation = AtomicLong(0L)
 
+    /** Returns the cached duration in milliseconds for [path], or null if absent. */
     fun get(path: String): Int? = entries.get(path)
 
+    /** Captures the current invalidation generation before an off-main duration probe. */
     fun captureGeneration(): Long = generation.get()
 
+    /** Stores [durationMs] for [path] only when positive and [capturedGeneration] is still current. */
     fun putIfCurrent(
         path: String,
         durationMs: Int,
@@ -23,13 +26,16 @@ internal class VoiceDurationCache {
         if (durationMs > 0 && generation.get() == capturedGeneration) entries.put(path, durationMs)
     }
 
+    /** Advances the generation counter and evicts all cached clip durations. */
     fun clear() {
         generation.incrementAndGet()
         entries.evictAll()
     }
 
+    /** Returns the cached duration for [file] in tests, or null if absent. */
     fun cachedForTest(file: File): Int? = entries.get(file.absolutePath)
 
+    /** Seeds a positive [durationMs] entry for [file] in tests. */
     fun seedForTest(
         file: File,
         durationMs: Int,

@@ -783,6 +783,16 @@ class LocalNotificationReplyRaceTest {
         requiredMessageTexts.forEach { required ->
             assertTrue("$required missing from $messageTexts", messageTexts.contains(required))
         }
+        val tokens = NotificationTapTokens.create(context)
+        val parsedActions =
+            active.actions.orEmpty().mapNotNull { action ->
+                NotificationActions.parse(Shadows.shadowOf(action.actionIntent).savedIntent, tokens::isValidAction)
+            }
+        assertEquals(
+            listOf(NotificationActionKind.REPLY, NotificationActionKind.MARK_READ),
+            parsedActions.map { it.kind },
+        )
+        assertTrue(parsedActions.all { it.target.messageIdHex == expectedMessageIdHex })
     }
 
     private fun messagingMessageTexts(notification: android.app.Notification): List<String> {

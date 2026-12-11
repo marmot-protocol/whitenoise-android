@@ -402,9 +402,11 @@ class NotificationActionReceiverTest {
         pumpingMainLooper { kotlinx.coroutines.delay(150L) }
     }
 
-    private fun markReadIntent(action: NotificationAction): Intent {
-        return signedActionIntent(action, NotificationActionKind.MARK_READ)
-    }
+    private fun markReadIntent(action: NotificationAction): Intent =
+        signedActionIntent(
+            action = action,
+            kind = NotificationActionKind.MARK_READ,
+        )
 
     private fun signedActionIntent(
         action: NotificationAction,
@@ -430,27 +432,6 @@ class NotificationActionReceiverTest {
             signature = signature,
         )
         return intent.setClass(application, NotificationActionReceiver::class.java)
-    }
-
-    private class ThrowingParcelable : Parcelable {
-        override fun describeContents(): Int = 0
-
-        override fun writeToParcel(
-            dest: Parcel,
-            flags: Int,
-        ) = Unit
-
-        companion object {
-            @JvmField
-            val CREATOR: Parcelable.Creator<ThrowingParcelable> =
-                object : Parcelable.Creator<ThrowingParcelable> {
-                    override fun createFromParcel(source: Parcel): ThrowingParcelable {
-                        throw BadParcelableException("untrusted foreign parcelable")
-                    }
-
-                    override fun newArray(size: Int): Array<ThrowingParcelable?> = arrayOfNulls(size)
-                }
-        }
     }
 
     private fun actionTarget(action: NotificationAction) =
@@ -499,4 +480,23 @@ class NotificationActionReceiverTest {
                 .get()
                 .size
         }
+}
+
+private class ThrowingParcelable : Parcelable {
+    override fun describeContents(): Int = 0
+
+    override fun writeToParcel(
+        dest: Parcel,
+        flags: Int,
+    ) = Unit
+
+    companion object {
+        @JvmField
+        val CREATOR: Parcelable.Creator<ThrowingParcelable> =
+            object : Parcelable.Creator<ThrowingParcelable> {
+                override fun createFromParcel(source: Parcel): ThrowingParcelable = throw BadParcelableException("bad")
+
+                override fun newArray(size: Int): Array<ThrowingParcelable?> = arrayOfNulls(size)
+            }
+    }
 }

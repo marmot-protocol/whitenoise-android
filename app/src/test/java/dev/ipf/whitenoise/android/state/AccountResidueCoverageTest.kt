@@ -133,6 +133,7 @@ class AccountResidueCoverageTest {
             "abandoned_outcome_" to Decision.OwnFile("whitenoise.notification_replies"),
             "account." to Decision.OwnFile("pinned_conversation_tokens"),
             "action_color:" to Decision.MainKey,
+            "action|" to Decision.OwnFile("notification_tap_tokens"),
             "attachment_download_" to Decision.Device("WorkManager unique name, not a preference key"),
             "attachment_download_account_" to Decision.Registry("attachmentAccountTag(accountRef)"),
             "attachment_download_auto_account_" to Decision.Registry("attachmentAutomaticAccountTag(accountRef)"),

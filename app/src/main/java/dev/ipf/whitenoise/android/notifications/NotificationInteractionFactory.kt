@@ -13,6 +13,12 @@ import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.chats.chatReadIcon
 
+/** Prepared message notification actions that can re-sign inside the card lock or retry without picture chips. */
+internal class NotificationMessageActions(
+    val refreshInLock: () -> Unit,
+    val fallbackToTextChoices: (() -> Unit)?,
+)
+
 /** Builds notification actions and navigation intents using the presenter's existing tap-token owner. */
 internal class NotificationInteractionFactory(
     private val context: Context,
@@ -39,23 +45,33 @@ internal class NotificationInteractionFactory(
      * Adds the card's Reply and Mark read with its quick reactions, on Android's own conversation template. Without
      * a custom emoji the reactions ride on Reply as text choices. With one, every reaction is a chip Android draws
      * from a picture, custom emoji first, and Reply takes typed text only, so no choice is offered twice. Returns
-     * the step that puts the reactions back on Reply as text, for the retry after Android refuses a first post, or
-     * null when the card has no picture chips.
+     * a handle to re-sign the attached actions under the card lock before posting, plus the chip-to-text fallback
+     * for retrying after Android refuses a first post.
      */
     suspend fun addMessageActions(
         builder: NotificationCompat.Builder,
         actionTarget: NotificationActionTarget,
         actions: List<NotificationActionKind>,
         quickReactions: List<String>,
-    ): (() -> Unit)? {
+    ): NotificationMessageActions {
         val chips = notificationReactionChipArtwork(context, quickReactions, emojiArtworkTimeoutMs)
-        addReplyAndMarkRead(builder, actionTarget, actions, quickReactions.takeIf { chips.isEmpty() }.orEmpty())
-        if (chips.isEmpty()) return null
-        chips.forEach { (reaction, image) -> builder.addAction(reactionChipAction(actionTarget, reaction, image)) }
-        return {
+        val attach = {
             builder.clearActions()
-            addReplyAndMarkRead(builder, actionTarget, actions, quickReactions)
+            addReplyAndMarkRead(builder, actionTarget, actions, quickReactions.takeIf { chips.isEmpty() }.orEmpty())
+            chips.forEach { (reaction, image) -> builder.addAction(reactionChipAction(actionTarget, reaction, image)) }
         }
+        attach()
+        val fallback =
+            if (chips.isEmpty()) {
+                null
+            } else {
+                val restore = {
+                    builder.clearActions()
+                    addReplyAndMarkRead(builder, actionTarget, actions, quickReactions)
+                }
+                restore
+            }
+        return NotificationMessageActions(refreshInLock = attach, fallbackToTextChoices = fallback)
     }
 
     /** Adds Reply, offering [textChoices] as its reactions, and Mark read, in the decided order. */
@@ -127,6 +143,7 @@ internal class NotificationInteractionFactory(
             .build()
     }
 
+    /** Builds a signed immutable broadcast PendingIntent for one direct quick-reaction chip. */
     fun reactionPendingIntent(
         actionTarget: NotificationActionTarget,
         reaction: String,
@@ -173,6 +190,7 @@ internal class NotificationInteractionFactory(
             .setAuthenticationRequired(true)
             .build()
 
+    /** Builds a signed broadcast PendingIntent for Reply or Mark read, keeping only signed Reply mutable. */
     private fun actionPendingIntent(
         actionTarget: NotificationActionTarget,
         kind: NotificationActionKind,

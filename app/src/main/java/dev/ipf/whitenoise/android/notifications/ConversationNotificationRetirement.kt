@@ -447,6 +447,7 @@ internal class ConversationNotificationRetirement(
         cancelConversationCardIfSameGeneration(notificationTag, notificationId, repliedMessageIdHex)
     }
 
+    /** Cancels a conversation card and revokes its action token only when the live card matches [actedMessageIdHex]. */
     internal fun cancelConversationCardIfSameGeneration(
         notificationTag: String,
         notificationId: Int,

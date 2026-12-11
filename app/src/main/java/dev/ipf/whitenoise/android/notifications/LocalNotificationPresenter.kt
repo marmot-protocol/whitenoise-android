@@ -606,7 +606,7 @@ class LocalNotificationPresenter(
 
                     builder.addExtras(contactPictureAccountExtras(update.accountRef))
                     var messagingPost: MessagingPostContext? = null
-                    var textReactionChoices: (() -> Unit)? = null
+                    var messageActions: NotificationMessageActions? = null
                     var reactorIdentity: NotificationIdentityImage? = null
                     when (val style = decision.style) {
                         // Reactions get their own self-contained card (own tag/id on the
@@ -698,7 +698,7 @@ class LocalNotificationPresenter(
                                 NotificationActions
                                     .targetFromUpdate(update, notificationContent.notificationTag, notificationContent.notificationId)
                                     ?.let { actionTarget ->
-                                        textReactionChoices =
+                                        messageActions =
                                             interactions.addMessageActions(
                                                 builder,
                                                 actionTarget,
@@ -791,10 +791,7 @@ class LocalNotificationPresenter(
                                         notificationContent.notificationId,
                                         ConversationCardOp.SHOW_NOTIFY,
                                     ) {
-                                        if (
-                                            !profileAllowsPost() ||
-                                            !showGenerationAllowsPost()
-                                        ) {
+                                        if (!profileAllowsPost() || !showGenerationAllowsPost()) {
                                             return@withLock false
                                         }
                                         val carried =
@@ -838,6 +835,7 @@ class LocalNotificationPresenter(
                                                 update.messageIdHex,
                                             ),
                                         )
+                                        messageActions?.refreshInLock?.invoke()
                                         val notification = buildSettled(false)
                                         ConversationCardPostSynchronizer.awaitTestBarrier(
                                             ConversationCardOp.SHOW_NOTIFY,
@@ -845,10 +843,7 @@ class LocalNotificationPresenter(
                                             notificationContent.notificationTag,
                                             notificationContent.notificationId,
                                         )
-                                        if (
-                                            !profileAllowsPost() ||
-                                            !showGenerationAllowsPost()
-                                        ) {
+                                        if (!profileAllowsPost() || !showGenerationAllowsPost()) {
                                             return@withLock false
                                         }
                                         val firstPostResult =
@@ -888,7 +883,7 @@ class LocalNotificationPresenter(
                                             )
                                             if (carried.isNullOrEmpty() &&
                                                 emojiArtifact == null &&
-                                                textReactionChoices == null
+                                                messageActions?.fallbackToTextChoices == null
                                             ) {
                                                 false
                                             } else {
@@ -906,7 +901,7 @@ class LocalNotificationPresenter(
                                                         messageIdHex = update.messageIdHex,
                                                     ),
                                                 )
-                                                textReactionChoices?.invoke()
+                                                messageActions?.fallbackToTextChoices?.invoke()
                                                 val cleanNotification = buildSettled(true)
                                                 val retryResult =
                                                     publisher.postNotificationSafely(
@@ -987,10 +982,7 @@ class LocalNotificationPresenter(
                                             notificationContent.notificationTag,
                                             notificationContent.notificationId,
                                         )
-                                        if (
-                                            !profileAllowsPost() ||
-                                            !showGenerationAllowsPost()
-                                        ) {
+                                        if (!profileAllowsPost() || !showGenerationAllowsPost()) {
                                             return@withLock false
                                         }
                                         var postResult =
