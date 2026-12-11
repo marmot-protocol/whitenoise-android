@@ -496,8 +496,9 @@ class TtsPlaybackForegroundService : Service() {
                         appState.stopSpeaking(byReader = true)
                     }
 
-                    override fun enforceAppLockBoundary(): Boolean =
-                        appState.appLock.enforceBackgroundAudioLockBoundary()
+                    override fun enforceAppLockBoundary(): Boolean {
+                        return appState.appLock.enforceBackgroundAudioLockBoundary()
+                    }
 
                     override fun playbackNavigationAllowed(): Boolean =
                         appState.appLock.enforceBackgroundAudioLockBoundary() && !isNotificationDeviceLocked(service)

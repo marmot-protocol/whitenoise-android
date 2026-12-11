@@ -75,8 +75,9 @@ internal fun WhiteNoiseAppState.createGatedTtsHistoryPager(controller: Conversat
         override val hasMoreBefore: Boolean get() = canPageTtsHistory() && controller.hasMoreBefore
         override val hasMoreAfter: Boolean get() = canPageTtsHistory() && controller.hasMoreAfterTimeline
 
-        override fun timelineRecords(): List<AppMessageRecordFfi> =
-            if (canPageTtsHistory()) canonicalTimelineRecords(controller.timeline) else emptyList()
+        override fun timelineRecords(): List<AppMessageRecordFfi> {
+            return if (canPageTtsHistory()) canonicalTimelineRecords(controller.timeline) else emptyList()
+        }
 
         override suspend fun loadOlder(): Boolean = canPageTtsHistory() && controller.loadOlderTimelinePage()
 

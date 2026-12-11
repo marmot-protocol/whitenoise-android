@@ -41,7 +41,7 @@ internal fun useVoiceTransport(
 internal fun WhiteNoiseAppState.currentPlaybackConversationDestination(): PlaybackConversationDestination? {
     val voice = VoicePlaybackController.state.value
     return if (useVoiceTransport(voice, ttsController.state.value)) {
-        voice.navigableDestinationFor(activeAccountRef)
+        voice.voiceDestination(activeAccountRef)
     } else {
         currentTtsConversationDestination()
             ?: attachmentSpeechDestination.value?.current(ttsController.state.value)
@@ -61,7 +61,7 @@ internal fun WhiteNoiseAppState.observePlaybackConversationDestination(): Playba
                 attachmentSpeechDestination,
             ) { voice, source, speech, attachment ->
                 if (useVoiceTransport(voice, speech)) {
-                    voice.navigableDestinationFor(activeAccount)
+                    voice.voiceDestination(activeAccount)
                 } else {
                     ttsConversationDestination(source, speech) ?: attachment?.current(speech)
                 }
@@ -71,10 +71,8 @@ internal fun WhiteNoiseAppState.observePlaybackConversationDestination(): Playba
     return destination
 }
 
-private fun VoicePlaybackController.PlaybackState.navigableDestinationFor(
-    activeAccountRef: String?,
-): VoiceConversationDestination? {
-    val ownedSource = source?.takeIf { it.navigable && it.accountRef == activeAccountRef }
+private fun VoicePlaybackController.PlaybackState.voiceDestination(account: String?): VoiceConversationDestination? {
+    val ownedSource = source?.takeIf { it.navigable && it.accountRef == account }
     return if (ready && sessionId > 0L && ownedSource != null) {
         VoiceConversationDestination(ownedSource, sessionId)
     } else {

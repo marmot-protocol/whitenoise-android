@@ -402,8 +402,9 @@ class NotificationActionReceiverTest {
         pumpingMainLooper { kotlinx.coroutines.delay(150L) }
     }
 
-    private fun markReadIntent(action: NotificationAction): Intent =
-        signedActionIntent(action, NotificationActionKind.MARK_READ)
+    private fun markReadIntent(action: NotificationAction): Intent {
+        return signedActionIntent(action, NotificationActionKind.MARK_READ)
+    }
 
     private fun signedActionIntent(
         action: NotificationAction,
@@ -443,8 +444,9 @@ class NotificationActionReceiverTest {
             @JvmField
             val CREATOR: Parcelable.Creator<ThrowingParcelable> =
                 object : Parcelable.Creator<ThrowingParcelable> {
-                    override fun createFromParcel(source: Parcel): ThrowingParcelable =
+                    override fun createFromParcel(source: Parcel): ThrowingParcelable {
                         throw BadParcelableException("untrusted foreign parcelable")
+                    }
 
                     override fun newArray(size: Int): Array<ThrowingParcelable?> = arrayOfNulls(size)
                 }

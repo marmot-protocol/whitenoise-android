@@ -599,11 +599,11 @@ class PlaybackTransportOwnershipTest {
         ) = Unit
     }
 
+    private val defaultVoiceSource = VoicePlaybackSource("personal", "group", "message", "Maya")
+
     /** The retained player flow lets the root observe real session transitions without platform codec work. */
     @Suppress("UNCHECKED_CAST")
-    private fun setVoice(
-        source: VoicePlaybackSource? = VoicePlaybackSource("personal", "group", "message", "Maya"),
-    ) {
+    private fun setVoice(source: VoicePlaybackSource? = defaultVoiceSource) {
         val field = VoicePlaybackController::class.java.getDeclaredField("_state").apply { isAccessible = true }
         val state = field.get(VoicePlaybackController) as MutableStateFlow<VoicePlaybackController.PlaybackState>
         state.value =

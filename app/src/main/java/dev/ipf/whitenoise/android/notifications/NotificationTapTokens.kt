@@ -186,8 +186,9 @@ class NotificationTapTokens internal constructor(
                         char == '_'
                 }
 
-        internal fun isTokenStorageKey(key: String): Boolean =
-            key.startsWith(TOKEN_KEY_PREFIX) && !key.startsWith(TOKEN_TIME_KEY_PREFIX)
+        internal fun isTokenStorageKey(key: String): Boolean {
+            return key.startsWith(TOKEN_KEY_PREFIX) && !key.startsWith(TOKEN_TIME_KEY_PREFIX)
+        }
 
         internal fun ownerKeyFor(tokenKey: String): String = OWNER_KEY_PREFIX + tokenKey.removePrefix(TOKEN_KEY_PREFIX)
 

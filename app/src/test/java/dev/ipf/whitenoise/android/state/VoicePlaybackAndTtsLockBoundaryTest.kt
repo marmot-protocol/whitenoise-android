@@ -6,7 +6,7 @@ import android.hardware.biometrics.BiometricManager
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.GroupRecordFfi
+import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
@@ -28,6 +28,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -321,9 +322,7 @@ class VoicePlaybackAndTtsLockBoundaryTest {
         var voiceStops = 0
     }
 
-    private fun newMonotonicLockHarness(
-        dispatcher: kotlinx.coroutines.test.TestDispatcher,
-    ): MonotonicLockHarness {
+    private fun newMonotonicLockHarness(dispatcher: TestDispatcher): MonotonicLockHarness {
         Shadow
             .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
             .setCanAuthenticate(true)
@@ -352,7 +351,7 @@ class VoicePlaybackAndTtsLockBoundaryTest {
         return harness
     }
 
-    private fun testGroupRecord(): GroupRecordFfi =
+    private fun testGroupRecord(): AppGroupRecordFfi =
         StateRecords.groupRecord(
             groupIdHex = "aa".repeat(32),
             profilePresent = true,
