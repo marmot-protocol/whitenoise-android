@@ -28,12 +28,14 @@ import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.common.allowedGroupAvatarFallback
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -187,7 +189,8 @@ class PendingInviteAvatarFetchGuardTest {
     @Test
     fun deferredPreWarmSkipsWhenSenderBecomesBlockedBeforeProfileLands() =
         runBlocking {
-            val state = appStateWithUnwarmedInviterProfile()
+            val releaseProfile = CompletableDeferred<Unit>()
+            val state = appStateWithUnwarmedInviterProfile(gate = releaseProfile)
             val controller = ChatsController(state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
             try {
                 state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()))
@@ -201,13 +204,17 @@ class PendingInviteAvatarFetchGuardTest {
                         latestSender = INVITER_HEX,
                     ),
                 )
+                assertNull(state.avatarUrl(INVITER_HEX))
                 state.runtimeMirrors.blocks.install(
                     BlockListSnapshotFfi(2uL, listOf(BlockedUserFfi(INVITER_HEX, false, 1L))),
                 )
+                releaseProfile.complete(Unit)
                 state.warmProfilePresentationsBlocking(listOf(INVITER_HEX))
+                assertEquals(INVITER_PICTURE_URL, state.avatarUrl(INVITER_HEX))
                 delay(150L)
                 assertEquals(emptyList<String>(), fetchedUrls.toList())
             } finally {
+                releaseProfile.complete(Unit)
                 controller.onCleared()
             }
         }
@@ -440,7 +447,7 @@ class PendingInviteAvatarFetchGuardTest {
      * Populates the inviter's profile presentation in [WhiteNoiseAppState] so `appState.avatarUrl(INVITER_HEX)`
      * resolves synchronously, then clears any pre-warm traffic caused by seeding.
      */
-    private fun appStateWithUnwarmedInviterProfile(): WhiteNoiseAppState =
+    private fun appStateWithUnwarmedInviterProfile(gate: CompletableDeferred<Unit>? = null): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
             draftStore = DraftStore(ShotsFixtures.NoDrafts),
@@ -448,6 +455,7 @@ class PendingInviteAvatarFetchGuardTest {
             accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
             profileReader = { accountIdHex ->
+                gate?.await()
                 if (accountIdHex.equals(INVITER_HEX, ignoreCase = true)) {
                     UserProfileMetadataFfi(
                         name = "alice",
