@@ -199,9 +199,16 @@ class ChatRowNativeProjectionTest {
             GlobalSearchTestFixtures
                 .record(group = "group-1", id = "code-mention", at = 1_700_000_000uL, text = source)
                 .copy(contentTokens = tokens)
-        val result = checkNotNull(GlobalSearchResultsQuery(needle = "npub1").admit(record, nowMillis = 0L))
+        val result =
+            checkNotNull(
+                GlobalSearchResultsQuery(needle = "npub1").admit(
+                    record = record,
+                    hiddenIds = { emptySet() },
+                    nowMillis = 0L,
+                ),
+            )
         assertEquals(emptySet<String>(), result.mentionBech32s)
-        val mentions = searchSnippetMentions(result.snippet.text, { "sam-hex" }, result.mentionBech32s)
+        val mentions = searchSnippetMentions(result.snippet.text, result.mentionBech32s) { "sam-hex" }
         assertTrue("code-block mention must not be extracted for relabeling", mentions.isEmpty())
     }
 

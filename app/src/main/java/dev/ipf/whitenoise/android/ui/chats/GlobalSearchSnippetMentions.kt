@@ -15,8 +15,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
  */
 internal fun searchSnippetMentions(
     text: String,
-    decodeNpub: (String) -> String?,
     allowedMentionBech32s: Set<String>? = null,
+    decodeNpub: (String) -> String?,
 ): List<ChatDraftMention> {
     if (allowedMentionBech32s?.isEmpty() == true) return emptyList()
     val scanText = if (text.startsWith('\u2026')) " " + text.substring(1) else text
@@ -122,7 +122,7 @@ internal fun rememberSearchSnippetMentionHighlight(
             appState = appState,
             accountRef = accountRef,
             cacheKey = allowedMentionBech32s,
-            extract = { text, decode -> searchSnippetMentions(text, decode, allowedMentionBech32s) },
+            extract = { text, decode -> searchSnippetMentions(text, allowedMentionBech32s, decode) },
         )
     return remember(appState, accountRef, snippet, parsed, allowedMentionBech32s) {
         derivedStateOf {
@@ -140,6 +140,6 @@ internal fun abbreviatedPendingSnippet(
     snippet: SnippetHighlight,
     allowedMentionBech32s: Set<String>? = null,
 ): SnippetHighlight {
-    val pendingMentions = searchSnippetMentions(snippet.text, { null }, allowedMentionBech32s)
+    val pendingMentions = searchSnippetMentions(snippet.text, allowedMentionBech32s) { null }
     return resolveSearchSnippetMentions(snippet, pendingMentions) { null }
 }
