@@ -143,7 +143,6 @@ private class TrackedChunk(
             null
         }
     }
-
 }
 
 /** Prefix-max interval index over spans sorted by `spoken.start` for O(log N) overlap queries. */
