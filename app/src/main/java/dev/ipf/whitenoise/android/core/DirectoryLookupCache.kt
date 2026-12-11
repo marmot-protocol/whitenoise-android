@@ -77,8 +77,9 @@ internal class DirectoryLookupCache<T>(
         key: String,
         deferred: CompletableDeferred<T>,
         resolve: suspend () -> T,
-    ): T =
-        try {
+    ): T {
+        var settled = false
+        return try {
             val value = resolve()
             val finishedAt = nowMillis()
             val ttl = if (isPositive(value)) positiveTtlMillis else negativeTtlMillis
@@ -89,21 +90,22 @@ internal class DirectoryLookupCache<T>(
                     trimToCapacityLocked()
                 }
             }
+            settled = true
             deferred.complete(value)
             value
         } catch (cancelled: CancellationException) {
-            synchronized(lock) {
-                if (inFlight[key] === deferred) inFlight.remove(key)
-            }
-            deferred.cancel(cancelled)
             throw cancelled
         } catch (error: Throwable) {
+            settled = true
+            deferred.completeExceptionally(error)
+            throw error
+        } finally {
             synchronized(lock) {
                 if (inFlight[key] === deferred) inFlight.remove(key)
             }
-            deferred.completeExceptionally(error)
-            throw error
+            if (!settled) deferred.cancel()
         }
+    }
 
     fun clear() {
         synchronized(lock) {

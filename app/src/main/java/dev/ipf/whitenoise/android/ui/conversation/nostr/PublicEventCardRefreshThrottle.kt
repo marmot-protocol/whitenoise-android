@@ -104,6 +104,7 @@ internal class PublicEventCardRefreshThrottle(
 }
 
 /** Builds a conversation event card resolver seeded from [snapshots] and backed by the shared refresh throttle. */
+@Suppress("MissingUseCall") // Ownership transfers to caller, which closes the resolver on disposal.
 internal fun WhiteNoiseAppState.createPublicEventCardResolver(
     parentScope: CoroutineScope,
     accountRef: String?,
