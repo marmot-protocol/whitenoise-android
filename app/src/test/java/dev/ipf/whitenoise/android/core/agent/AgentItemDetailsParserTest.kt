@@ -214,7 +214,7 @@ class AgentItemDetailsParserTest {
             JSONObject()
                 .put("path", "a/${poison}\nb.kt")
                 .put("diff", "+ok${poison}\n-bad")
-                .put("change", "edit${poison}")
+                .put("change", "edit$poison")
         val body =
             JSONObject()
                 .put("kind", "command")
@@ -224,7 +224,7 @@ class AgentItemDetailsParserTest {
                 .put("path", "src/${poison}Main.kt")
                 .put("query", "find${poison}me")
                 .put("error", "boom${poison}\ndetail")
-                .put("input", JSONObject().put("cmd", "ls${poison}"))
+                .put("input", JSONObject().put("cmd", "ls$poison"))
                 .put("changes", JSONArray().put(change))
         val tool = AgentItemBodyParser.parse(JSONObject().put("type", "tool").put("body", body)) as AgentItemBody.Tool
         assertEquals("echo hi\nline2", tool.command)
@@ -245,20 +245,20 @@ class AgentItemDetailsParserTest {
         val poison = "\u202E\u200B\u0007\uDB40\uDC01"
         val setting =
             JSONObject()
-                .put("id", "model${poison}")
+                .put("id", "model$poison")
                 .put("label", "Model${poison}\nChoice")
-                .put("value", "gpt${poison}")
-                .put("options", JSONArray().put("gpt${poison}"))
+                .put("value", "gpt$poison")
+                .put("options", JSONArray().put("gpt$poison"))
         val action =
             JSONObject()
-                .put("id", "act${poison}")
+                .put("id", "act$poison")
                 .put("label", "Reset${poison}\nNow")
                 .put("description", "Help${poison}\nLine 2")
         val body =
             JSONObject()
                 .put("title", "Session${poison}\nTitle")
-                .put("label", "Laptop${poison}")
-                .put("harness_version", "1.0${poison}")
+                .put("label", "Laptop$poison")
+                .put("harness_version", "1.0$poison")
                 .put("settings", JSONArray().put(setting))
                 .put("actions", JSONArray().put(action))
         val session =
@@ -285,7 +285,7 @@ class AgentItemDetailsParserTest {
                 JSONObject().put("type", "approval").put("body", JSONObject().put("choices", manyChoices)),
             ) as AgentItemBody.Approval
         assertEquals(MAX_AGENT_APPROVAL_CHOICES, approval.choices.size)
-        assertEquals(MAX_AGENT_LABEL_LENGTH, approval.choices.first().label.length)
+        assertEquals(MAX_AGENT_LABEL_LENGTH, approval.choices[0].label.length)
 
         val manyOptions = JSONArray()
         repeat(MAX_AGENT_QUESTION_OPTIONS + 15) { i ->
@@ -305,8 +305,8 @@ class AgentItemDetailsParserTest {
                 JSONObject().put("type", "question").put("body", JSONObject().put("questions", manyQuestions)),
             ) as AgentItemBody.Question
         assertEquals(MAX_AGENT_QUESTIONS, question.questions.size)
-        assertEquals(MAX_AGENT_QUESTION_OPTIONS, question.questions.first().options.size)
-        assertEquals(MAX_AGENT_BODY_TEXT_LENGTH, question.questions.first().text.length)
+        assertEquals(MAX_AGENT_QUESTION_OPTIONS, question.questions[0].options.size)
+        assertEquals(MAX_AGENT_BODY_TEXT_LENGTH, question.questions[0].text.length)
 
         val manyChanges = JSONArray()
         repeat(MAX_AGENT_TOOL_CHANGES + 30) { i ->
@@ -318,7 +318,7 @@ class AgentItemDetailsParserTest {
                 JSONObject().put("type", "tool").put("body", JSONObject().put("changes", manyChanges)),
             ) as AgentItemBody.Tool
         assertEquals(MAX_AGENT_TOOL_CHANGES, tool.changes.size)
-        assertEquals(MAX_AGENT_LARGE_TEXT_LENGTH, tool.changes.first().diff.length)
+        assertEquals(MAX_AGENT_LARGE_TEXT_LENGTH, tool.changes[0].diff.length)
     }
 
     /** Oversized plan, session, and rights arrays are capped before eager Compose rendering. */
@@ -355,7 +355,7 @@ class AgentItemDetailsParserTest {
                     ),
             ) as AgentItemBody.Session
         assertEquals(MAX_AGENT_SESSION_SETTINGS, session.settings.size)
-        assertEquals(MAX_AGENT_SETTING_OPTIONS, session.settings.first().options.size)
+        assertEquals(MAX_AGENT_SETTING_OPTIONS, session.settings[0].options.size)
         assertEquals(MAX_AGENT_SESSION_ACTIONS, session.actions.size)
         assertEquals(MAX_AGENT_RIGHT_MEMBERS, (session.rights?.prompt as AgentRightHolders.Members).keys.size)
     }

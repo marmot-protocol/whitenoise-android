@@ -88,8 +88,10 @@ class UntrustedInputAndMediaHygieneCoverageTest {
 
     @Test
     fun nostrTextSanitizerAndContactParsersStripUnsafeBidiAndControls() {
-        val nostrSanitizer = appModuleSource(NOSTR_EVENT_TEXT_SANITIZER).functionBody("sanitizedText")
-        assertTrue("ProfileSanitizer.stripUnsafe" in nostrSanitizer)
+        val nostrSource = appModuleSource(NOSTR_EVENT_TEXT_SANITIZER)
+        assertTrue(
+            "fun String.sanitizedText(): String = ProfileSanitizer.stripUnsafe(this).trim()" in nostrSource,
+        )
 
         val poisoned = "Ada\u202E\u200B\u0007\uDB40\uDC01" + "\u0301".repeat(12)
         val expected = "Ada" + "\u0301".repeat(4)
