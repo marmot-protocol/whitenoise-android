@@ -60,7 +60,7 @@ object AppSelfUpdateInstaller {
         }.getOrDefault(false)
 
     /** Hooks for cancellation arbitration and testing around [launchInstall] staging and callback setup. */
-    internal data class InstallSessionHooks(
+    data class InstallSessionHooks(
         val shouldCommit: () -> Boolean = { true },
         val claimCommit: () -> Boolean = shouldCommit,
         val writeApkToSession: (PackageInstaller.Session, File, Long, () -> Boolean) -> Boolean =
