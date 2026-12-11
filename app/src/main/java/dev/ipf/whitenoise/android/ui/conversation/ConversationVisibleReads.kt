@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isConversationReadVisible
 import dev.ipf.whitenoise.android.state.reportVisibleMessage
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 
@@ -40,7 +41,9 @@ internal fun observeConversationVisibleReads(
         var lastReportedMessageId: String? = null
         var lastReportedSubscription: ConversationTimelineSubscriptionHandle? = null
         // Whether the row is still the newest travels with a read but never starts another. Nulls stay in the
-        // comparison, so hiding and showing the conversation still retries the same read.
+        // comparison, so hiding and showing the conversation still retries the same read. Conflating after
+        // distinctUntilChanged keeps snapshot observation running while slow read/dismissal/anchor IO is in flight so
+        // intermediate visibility or reminder transitions are never collapsed before deduplication.
         snapshotFlow {
             val visible =
                 appState.isConversationReadVisible(controller.boundAccountRef.orEmpty(), controller.group.groupIdHex)
@@ -56,6 +59,7 @@ internal fun observeConversationVisibleReads(
                 null
             }
         }.distinctUntilChanged { old, new -> old?.key == new?.key }
+            .conflate()
             .filterNotNull()
             .collect { read ->
                 val (messageId, _, subscription) = read.key

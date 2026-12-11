@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
+import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ListenableWorker
 import androidx.work.ListenableWorker.Result
@@ -22,9 +23,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,11 +96,14 @@ class DisappearingMessageSweepWorkerTest {
             assertNotEquals(previous.id, activeWork().single().id)
         }
 
-    /** Applies low-battery deferral to the persisted job while keeping its scheduled identity. */
+    /** Clears any persisted low-battery constraint so expiry is never deferred indefinitely, keeping the job id. */
     @Test
-    fun existingSweepGetsTheBatteryConstraint() {
+    fun reconcileClearsBatteryConstraintFromExistingSweep() {
         val manager = WorkManager.getInstance(appContext)
-        val previous = PeriodicWorkRequestBuilder<DisappearingMessageSweepWorker>(1, TimeUnit.HOURS).build()
+        val previous =
+            PeriodicWorkRequestBuilder<DisappearingMessageSweepWorker>(1, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
+                .build()
         manager
             .enqueueUniquePeriodicWork("disappearing_message_sweep", ExistingPeriodicWorkPolicy.KEEP, previous)
             .result
@@ -109,7 +113,7 @@ class DisappearingMessageSweepWorkerTest {
 
         val updated = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
         assertEquals(previous.id, updated.id)
-        assertTrue(updated.constraints.requiresBatteryNotLow())
+        assertFalse(updated.constraints.requiresBatteryNotLow())
     }
 
     /** A failed read after a signed-in inventory is unknown, so it must not cancel the armed job. */

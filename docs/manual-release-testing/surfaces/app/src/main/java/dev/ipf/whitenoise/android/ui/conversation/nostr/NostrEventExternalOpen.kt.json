@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventExternalOpen.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "nostr: event references confirm before leaving White Noise",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventExternalOpen.kt",
+        "anchor": "fun rememberNostrEventExternalOpen(",
+        "test_ids": [
+          "RDR-008"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

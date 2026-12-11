@@ -60,6 +60,10 @@ internal class CountingVoiceTextToSpeech(
     @Volatile
     var voiceReads = 0
         private set
+
+    @Volatile
+    var rateWrites = 0
+        private set
     private var rate = 1f
 
     /** Held across a voice read and a stop, as Android runs one call at a time per instance. */
@@ -102,6 +106,7 @@ internal class CountingVoiceTextToSpeech(
 
     /** Records the rate the next utterance uses, optionally blocking while a test acts. */
     override fun setSpeechRate(speechRate: Float): Int {
+        rateWrites++
         rateStarted.countDown()
         rateGate?.awaitSignal()
         rate = speechRate

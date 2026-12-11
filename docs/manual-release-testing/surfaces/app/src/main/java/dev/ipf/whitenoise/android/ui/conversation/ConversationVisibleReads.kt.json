@@ -3,7 +3,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Settled visible anchors follow each ready native subscription without requiring another drag",
+        "surface": "Settled visible anchors follow each ready native subscription without requiring another drag, and visibility or manual-reminder transitions during in-flight read IO still retry",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVisibleReads.kt",
         "anchor": "internal fun observeConversationVisibleReads(",
         "test_ids": [

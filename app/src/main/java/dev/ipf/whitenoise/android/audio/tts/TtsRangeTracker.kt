@@ -1,18 +1,18 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import dev.ipf.whitenoise.android.audio.tts.speech.SpeechMappingKind
 import java.text.BreakIterator
-import java.util.Locale
 
 /** Generation-scoped engine payloads and their reversible visible-word mappings. */
 internal class TtsRangeTracker {
-    private val submittedChunks = mutableMapOf<Int, TtsChunk>()
+    private val submittedChunks = mutableMapOf<Int, TrackedChunk>()
 
     fun clear() {
         submittedChunks.clear()
     }
 
     fun record(chunk: TtsChunk) {
-        submittedChunks[chunk.index] = chunk
+        submittedChunks[chunk.index] = TrackedChunk(chunk)
     }
 
     fun remove(chunkIndex: Int) {
@@ -20,7 +20,7 @@ internal class TtsRangeTracker {
     }
 
     /** The exact engine payload recorded for [chunkIndex], if still tracked. */
-    fun submitted(chunkIndex: Int): TtsChunk? = submittedChunks[chunkIndex]
+    fun submitted(chunkIndex: Int): TtsChunk? = submittedChunks[chunkIndex]?.chunk
 
     fun fallbackPassage(chunk: TtsChunk): TtsPassage? =
         if (chunk.messageIdHex.isEmpty() || chunk.visibleSpans.isEmpty()) {
@@ -43,53 +43,80 @@ internal class TtsRangeTracker {
         val visibleWord = submittedChunks[chunk.index]?.visibleWordForRange(callbackStart, callbackEnd)
         return fallback.copy(visibleWord = visibleWord.orEmpty())
     }
+}
+
+/**
+ * Per-chunk cached span ordering and BreakIterators. Owned exclusively by [TtsRangeTracker]
+ * under the controller monitor lock, eliminating O(sourceText.length) iterator construction and
+ * span sorting on every `onRangeStart` word callback.
+ */
+private class TrackedChunk(
+    val chunk: TtsChunk,
+) {
+    private val spanIndex: SpokenSpanIndex by lazy(LazyThreadSafetyMode.NONE) {
+        SpokenSpanIndex(chunk.visibleSpans.sortedBy { it.spoken.start })
+    }
+    private val replacementSpans: List<TtsSpokenTextSpan> by lazy(LazyThreadSafetyMode.NONE) {
+        spanIndex.spans.filter { it.kind == SpeechMappingKind.Replacement }
+    }
+    private val sourceWordIterator: BreakIterator by lazy(LazyThreadSafetyMode.NONE) {
+        BreakIterator.getWordInstance(chunk.locale).apply { setText(chunk.sourceText) }
+    }
+    private val sourceCharIterator: BreakIterator by lazy(LazyThreadSafetyMode.NONE) {
+        BreakIterator.getCharacterInstance(chunk.locale).apply { setText(chunk.sourceText) }
+    }
+    private val chunkWordIterator: BreakIterator by lazy(LazyThreadSafetyMode.NONE) {
+        BreakIterator.getWordInstance(chunk.locale).apply { setText(chunk.text) }
+    }
+    private val chunkCharIterator: BreakIterator by lazy(LazyThreadSafetyMode.NONE) {
+        BreakIterator.getCharacterInstance(chunk.locale).apply { setText(chunk.text) }
+    }
 
     @Suppress("ReturnCount")
-    private fun TtsChunk.visibleWordForRange(
+    fun visibleWordForRange(
         callbackStart: Int,
         callbackEnd: Int,
     ): List<TtsVisibleTextSpan>? {
         replacementWordForRange(callbackStart, callbackEnd)?.let { return it }
-        val sourceWord = sourceWordRange(callbackStart, callbackEnd) ?: return null
-        if (!sourceText.isCompleteGraphemeWord(sourceWord, locale)) return null
-        return visibleSpans.visibleRange(callbackStart, callbackEnd)
+        val sourceWord = chunk.sourceWordRange(callbackStart, callbackEnd) ?: return null
+        if (!chunk.sourceText.isCompleteGraphemeWord(sourceWord, sourceCharIterator, sourceWordIterator)) {
+            return null
+        }
+        return spanIndex.visibleRange(callbackStart, callbackEnd)
     }
 
-    private fun TtsChunk.replacementWordForRange(
+    private fun replacementWordForRange(
         callbackStart: Int,
         callbackEnd: Int,
     ): List<TtsVisibleTextSpan>? {
         val replacements =
-            visibleSpans.filter {
-                it.kind == dev.ipf.whitenoise.android.audio.tts.speech.SpeechMappingKind.Replacement &&
-                    it.spoken.start < callbackEnd &&
-                    it.spoken.end > callbackStart
+            replacementSpans.filter {
+                it.spoken.start < callbackEnd && it.spoken.end > callbackStart
             }
         val replacement = replacements.firstOrNull()
-        if (replacement != null &&
-            replacements.all { it.spoken == replacement.spoken } &&
-            validReplacementRange(replacement, callbackStart, callbackEnd)
-        ) {
-            val words = BreakIterator.getWordInstance(locale).apply { setText(this@replacementWordForRange.text) }
-            if (words.isBoundary(callbackStart) &&
-                words.isBoundary(callbackEnd)
-            ) {
-                return replacements.map { it.visible }.distinct()
-            }
-        }
-        return null
+        val valid =
+            replacement != null &&
+                replacements.all { it.spoken == replacement.spoken } &&
+                validReplacementRange(replacement, callbackStart, callbackEnd) &&
+                chunkWordIterator.isBoundary(callbackStart) &&
+                chunkWordIterator.isBoundary(callbackEnd)
+        return if (valid) replacements.map { it.visible }.distinct() else null
     }
 
-    private fun TtsChunk.validReplacementRange(
+    private fun validReplacementRange(
         span: TtsSpokenTextSpan,
         start: Int,
         end: Int,
     ): Boolean {
         val inBounds =
-            start >= maxOf(senderPrefix?.end ?: 0, span.spoken.start) &&
-                end <= minOf(text.length, span.spoken.end) &&
+            start >= maxOf(chunk.senderPrefix?.end ?: 0, span.spoken.start) &&
+                end <= minOf(chunk.text.length, span.spoken.end) &&
                 end > start
-        return inBounds && text.isCharacterBoundary(start, locale) && text.isCharacterBoundary(end, locale)
+        return inBounds &&
+            chunk.text.isUtf16Boundary(start) &&
+            chunk.text.isGraphemeBoundary(start, chunkCharIterator) &&
+            chunk.text.isUtf16Boundary(end) &&
+            chunk.text.isGraphemeBoundary(end, chunkCharIterator)
     }
 
     private fun TtsChunk.sourceWordRange(
@@ -116,34 +143,89 @@ internal class TtsRangeTracker {
             null
         }
     }
+}
 
-    private fun List<TtsSpokenTextSpan>.visibleRange(
+/** Prefix-max interval index over spans sorted by `spoken.start` for O(log N) overlap queries. */
+private class SpokenSpanIndex(
+    val spans: List<TtsSpokenTextSpan>,
+) {
+    private val prefixMaxEnd =
+        IntArray(spans.size).also { array ->
+            var runningMax = Int.MIN_VALUE
+            for (index in spans.indices) {
+                val end = spans[index].spoken.end
+                if (end > runningMax) runningMax = end
+                array[index] = runningMax
+            }
+        }
+
+    /** Maps a contiguous spoken range `[start, end)` to merged visible leaf spans, or null on any gap. */
+    fun visibleRange(
         start: Int,
         end: Int,
     ): List<TtsVisibleTextSpan>? {
-        val visible = ArrayList<TtsVisibleTextSpan>()
+        val visible = ArrayList<TtsVisibleTextSpan>(2)
         var cursor = start
-        for (span in sortedBy { it.spoken.start }) {
+        var index = firstOverlappingIndex(start)
+        while (index < spans.size && spans[index].spoken.start < end) {
+            val span = spans[index]
             val overlapStart = maxOf(start, span.spoken.start)
             val overlapEnd = minOf(end, span.spoken.end)
-            if (overlapStart >= overlapEnd) continue
-            if (overlapStart != cursor) return null
-            val visibleStart = span.visible.start + (overlapStart - span.spoken.start)
-            val next =
-                TtsVisibleTextSpan(
-                    leafId = span.visible.leafId,
-                    start = visibleStart,
-                    end = visibleStart + (overlapEnd - overlapStart),
-                )
-            val previous = visible.lastOrNull()
-            if (previous?.leafId == next.leafId && previous.end == next.start) {
-                visible[visible.lastIndex] = previous.copy(end = next.end)
-            } else {
-                visible += next
+            if (overlapStart < overlapEnd) {
+                if (overlapStart != cursor) return null
+                val visibleStart = span.visible.start + (overlapStart - span.spoken.start)
+                val next =
+                    TtsVisibleTextSpan(
+                        leafId = span.visible.leafId,
+                        start = visibleStart,
+                        end = visibleStart + (overlapEnd - overlapStart),
+                    )
+                val previous = visible.lastOrNull()
+                if (previous?.leafId == next.leafId && previous.end == next.start) {
+                    visible[visible.lastIndex] = previous.copy(end = next.end)
+                } else {
+                    visible += next
+                }
+                cursor = overlapEnd
             }
-            cursor = overlapEnd
+            index++
         }
         return visible.takeIf { cursor == end && it.isNotEmpty() }
+    }
+
+    /** True when indexed spans cover `[start, end)` contiguously without gaps. */
+    fun coversSpokenRange(
+        start: Int,
+        end: Int,
+    ): Boolean {
+        var cursor = start
+        var index = firstOverlappingIndex(start)
+        while (index < spans.size && spans[index].spoken.start < end) {
+            val span = spans[index]
+            val overlapStart = maxOf(start, span.spoken.start)
+            val overlapEnd = minOf(end, span.spoken.end)
+            if (overlapStart < overlapEnd) {
+                if (overlapStart != cursor) return false
+                cursor = overlapEnd
+            }
+            index++
+        }
+        return cursor == end
+    }
+
+    /** Binary searches [prefixMaxEnd] for the smallest index where a span reaches past [start]. */
+    private fun firstOverlappingIndex(start: Int): Int {
+        var low = 0
+        var high = prefixMaxEnd.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (prefixMaxEnd[mid] <= start) {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return low
     }
 }
 
@@ -154,25 +236,25 @@ internal class TtsRangeTracker {
  * satisfy [isCompleteGraphemeWord].
  */
 internal fun TtsChunk.answerableLength(): Int {
-    val bodyStart = senderPrefix?.end ?: 0
-    if (sourceStart < 0 || sourceEnd > sourceText.length || sourceStart >= sourceEnd) return 0
+    val validSource = sourceStart in 0 until sourceEnd && sourceEnd <= sourceText.length
+    if (!validSource) return 0
 
+    val bodyStart = senderPrefix?.end ?: 0
     val words = BreakIterator.getWordInstance(locale).apply { setText(sourceText) }
+    val chars = BreakIterator.getCharacterInstance(locale).apply { setText(sourceText) }
+    val spanIndex = SpokenSpanIndex(visibleSpans.sortedBy { it.spoken.start })
     var start = if (sourceStart == 0) words.first() else words.following(sourceStart - 1)
+    var end = if (start != BreakIterator.DONE) words.following(start) else BreakIterator.DONE
     var answerable = 0
-    while (start != BreakIterator.DONE && start < sourceEnd) {
-        val end = words.following(start)
-        if (end == BreakIterator.DONE || end > sourceEnd) break
-        val sourceRange = TtsTextRange(start, end)
+    while (end != BreakIterator.DONE && end <= sourceEnd) {
         val callbackStart = bodyStart + start - sourceStart
         val callbackEnd = bodyStart + end - sourceStart
-        if (
-            sourceText.isCompleteGraphemeWord(sourceRange, locale) &&
-            visibleSpans.coversSpokenRange(callbackStart, callbackEnd)
-        ) {
+        val isComplete = sourceText.isCompleteGraphemeWord(TtsTextRange(start, end), chars, words)
+        if (isComplete && spanIndex.coversSpokenRange(callbackStart, callbackEnd)) {
             answerable += sourceText.alphanumericCodePointCount(start, end)
         }
         start = end
+        end = words.following(start)
     }
     return answerable
 }
@@ -191,30 +273,16 @@ private fun String.alphanumericCodePointCount(
     return count
 }
 
-private fun List<TtsSpokenTextSpan>.coversSpokenRange(
-    start: Int,
-    end: Int,
-): Boolean {
-    var cursor = start
-    for (span in sortedBy { it.spoken.start }) {
-        val overlapStart = maxOf(start, span.spoken.start)
-        val overlapEnd = minOf(end, span.spoken.end)
-        if (overlapStart >= overlapEnd) continue
-        if (overlapStart != cursor) return false
-        cursor = overlapEnd
-    }
-    return cursor == end
-}
-
 private fun String.isCompleteGraphemeWord(
     range: TtsTextRange,
-    locale: Locale,
+    charIterator: BreakIterator,
+    wordIterator: BreakIterator,
 ): Boolean =
     isUtf16Boundary(range.start) &&
         isUtf16Boundary(range.end) &&
-        isGraphemeBoundary(range.start, locale) &&
-        isGraphemeBoundary(range.end, locale) &&
-        isCompleteWord(range.start, range.end, locale)
+        isGraphemeBoundary(range.start, charIterator) &&
+        isGraphemeBoundary(range.end, charIterator) &&
+        isCompleteWord(range.start, range.end, wordIterator)
 
 private fun String.isUtf16Boundary(index: Int): Boolean =
     index == 0 ||
@@ -223,7 +291,7 @@ private fun String.isUtf16Boundary(index: Int): Boolean =
 
 private fun String.isGraphemeBoundary(
     index: Int,
-    locale: Locale,
+    charIterator: BreakIterator,
 ): Boolean {
     val edge = index == 0 || index == length
     if (edge) return true
@@ -235,20 +303,15 @@ private fun String.isGraphemeBoundary(
             current.isCombiningCodePoint() ||
             current.isVariationSelector() ||
             current.isEmojiModifier()
-    return !joinsCluster &&
-        BreakIterator
-            .getCharacterInstance(locale)
-            .apply { setText(this@isGraphemeBoundary) }
-            .isBoundary(index)
+    return !joinsCluster && charIterator.isBoundary(index)
 }
 
 private fun String.isCompleteWord(
     start: Int,
     end: Int,
-    locale: Locale,
+    wordIterator: BreakIterator,
 ): Boolean {
-    val iterator = BreakIterator.getWordInstance(locale).apply { setText(this@isCompleteWord) }
-    if (!iterator.isBoundary(start) || iterator.following(start) != end) return false
+    if (!wordIterator.isBoundary(start) || wordIterator.following(start) != end) return false
 
     var offset = start
     var completeWord = false
@@ -283,8 +346,3 @@ private const val SUPPLEMENTARY_VARIATION_SELECTOR_START = 0xE0100
 private const val SUPPLEMENTARY_VARIATION_SELECTOR_END = 0xE01EF
 private const val EMOJI_MODIFIER_START = 0x1F3FB
 private const val EMOJI_MODIFIER_END = 0x1F3FF
-
-private fun String.isCharacterBoundary(
-    offset: Int,
-    locale: Locale,
-): Boolean = isUtf16Boundary(offset) && isGraphemeBoundary(offset, locale)

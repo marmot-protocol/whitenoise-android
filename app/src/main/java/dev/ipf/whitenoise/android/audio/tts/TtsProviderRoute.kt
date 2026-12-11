@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio.tts
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.ResolveInfo
 import android.provider.Settings
 import dev.ipf.whitenoise.android.audio.SpeechProviderInstallation
 import dev.ipf.whitenoise.android.audio.speechProviderInstallation
@@ -9,21 +10,47 @@ import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 /** Tracks package changes that retire consent without claiming to identify the connected engine. */
 internal class TtsProviderRoute(
     private val context: Context,
-    private val bindableEngines: () -> Set<String>,
+    private val bindableEngines: (() -> Set<String>)?,
     private val requestedEngine: String?,
 ) {
-    val bindableBefore = runCatching(bindableEngines).getOrNull()
-    private val before = capture(bindableBefore)
+    val bindableBefore: Set<String>?
+    private val before: Snapshot?
 
-    fun isCurrent(): Boolean = before != null && before == capture(runCatching(bindableEngines).getOrNull())
+    init {
+        val (bindable, snapshot) = capturePair()
+        bindableBefore = bindable
+        before = snapshot
+    }
 
-    private fun capture(bindable: Set<String>?): Snapshot? {
+    fun isCurrent(): Boolean = before != null && before == capturePair().second
+
+    private fun capturePair(): Pair<Set<String>?, Snapshot?> {
+        val services =
+            if (bindableEngines == null) {
+                runCatching { androidTtsServices(context) }.getOrNull() ?: return null to null
+            } else {
+                null
+            }
+        val bindable =
+            if (services != null) {
+                runCatching { androidBindableEnginePackages(context, services) }.getOrNull()
+            } else {
+                runCatching { requireNotNull(bindableEngines).invoke() }.getOrNull()
+            }
+        return bindable to capture(bindable, services)
+    }
+
+    private fun capture(
+        bindable: Set<String>?,
+        preloadedServices: List<ResolveInfo>? = null,
+    ): Snapshot? {
         if (bindable == null) return null
         return runCatching {
             val defaultEngine = Settings.Secure.getString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH)
             val possiblePackages = bindable + setOfNotNull(requestedEngine)
+            val resolvedServices = preloadedServices ?: androidTtsServices(context)
             val components =
-                androidTtsServices(context)
+                resolvedServices
                     .mapNotNull { resolved ->
                         val service = resolved.serviceInfo
                         service.takeIf { it.packageName in possiblePackages }?.let {

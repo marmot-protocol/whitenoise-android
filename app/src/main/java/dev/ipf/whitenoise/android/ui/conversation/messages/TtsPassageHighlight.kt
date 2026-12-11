@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.audio.tts.TtsChunk
 import dev.ipf.whitenoise.android.audio.tts.TtsChunker
 import dev.ipf.whitenoise.android.audio.tts.TtsPassage
 import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
+import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSentence
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjectionSpan
@@ -14,6 +15,7 @@ import dev.ipf.whitenoise.android.ui.TtsLeafHighlight
 import dev.ipf.whitenoise.android.ui.TtsSentenceChoice
 import java.util.Collections
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
 
@@ -39,10 +41,20 @@ internal class TtsHighlightProjectionResolver(
     private val projection: SpeakableTextProjection,
     private val preparedSpeech: PreparedSpeechMessage,
 ) {
-    private val sentenceChunks = projectionSentenceChunks(projection, preparedSpeech)
+    private val spansByLeafId: Map<String, List<SpeakableTextProjectionSpan>> =
+        projection.spans.groupBy(SpeakableTextProjectionSpan::leafId)
+    private val sentenceByOrdinal: Map<Int, PreparedSentence> =
+        preparedSpeech.sentences.associateBy(PreparedSentence::ordinal)
+    private val sentenceIntervalsCache = ConcurrentHashMap<Int, List<SentenceSourceInterval>>()
     private val spanCache = Collections.synchronizedMap(HashMap<Pair<String, String>, List<RenderedProjectionSpan>?>())
     internal val cachedLeafCount: Int
         get() = spanCache.size
+
+    private fun cachedIntervalsFor(ordinal: Int): List<SentenceSourceInterval> =
+        sentenceIntervalsCache.computeIfAbsent(ordinal) {
+            val sentence = sentenceByOrdinal[it] ?: return@computeIfAbsent emptyList()
+            preparedProjectionIntervals(spansByLeafId, projection, sentence)
+        }
 
     /** Inverts the highlight projection for an exact rendered-leaf hit. */
     @Suppress("ReturnCount")
@@ -96,9 +108,9 @@ internal class TtsHighlightProjectionResolver(
                 projection = projection,
                 renderedLeafId = renderedLeafId,
                 renderedText = renderedText,
-                sentenceChunks = sentenceChunks,
                 leafSpanCache = spanCache,
                 prepared = preparedSpeech,
+                cachedIntervals = { cachedIntervalsFor(it) },
             )
         }
 
@@ -109,7 +121,7 @@ internal class TtsHighlightProjectionResolver(
         renderedText: String,
     ): TtsSentenceLeafLayout? {
         if (renderedText.isEmpty()) return null
-        val intervals = sentenceProjectionIntervals(sentenceIndex, sentenceChunks, projection, preparedSpeech)
+        val intervals = cachedIntervalsFor(sentenceIndex)
         if (intervals.isEmpty()) return null
         val mappedSpans =
             mapProjectionSpansToRenderedLeaf(
@@ -170,16 +182,17 @@ internal fun resolveTtsRenderedHighlight(
     )?.primaryRange
 }
 
-@Suppress("ReturnCount")
+@Suppress("LongParameterList", "ReturnCount")
 private fun resolveTtsRenderedHighlights(
     passage: TtsPassage?,
     messageIdHex: String,
     projection: SpeakableTextProjection,
     renderedLeafId: String,
     renderedText: String,
-    sentenceChunks: List<TtsChunk>,
+    sentenceChunks: List<TtsChunk> = emptyList(),
     leafSpanCache: MutableMap<Pair<String, String>, List<RenderedProjectionSpan>?>?,
-    prepared: dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage? = null,
+    prepared: PreparedSpeechMessage? = null,
+    cachedIntervals: ((Int) -> List<SentenceSourceInterval>)? = null,
 ): TtsLeafHighlight? {
     if (passage == null || passage.messageIdHex != messageIdHex) return null
     if (passage.projectionId != projection.projectionId) return null
@@ -197,8 +210,11 @@ private fun resolveTtsRenderedHighlights(
     // collapsed punctuation - legitimately splits one spoken sentence
     // into disjoint rendered pieces, and the same merge already feeds the
     // follow geometry in sentenceLayoutFor.
+    val intervals =
+        cachedIntervals?.invoke(passage.sentenceIndex)
+            ?: sentenceProjectionIntervals(passage.sentenceIndex, sentenceChunks, projection, prepared)
     val sentenceRanges =
-        sentenceProjectionIntervals(passage.sentenceIndex, sentenceChunks, projection, prepared)
+        intervals
             .flatMap { mappedSpans.sentenceRenderedRanges(it) }
             .distinct()
     val word =
@@ -437,24 +453,7 @@ private fun visibleWordHighlight(
     return contiguousRange(intervals)
 }
 
-private data class SentenceSourceInterval(
-    val start: Int,
-    val end: Int,
-)
-
 private typealias SentenceCoverage = Set<TtsSentenceProjectionSegment>
-
-private fun sentenceSourceInterval(
-    sentenceIndex: Int,
-    sentenceChunks: List<TtsChunk>,
-): SentenceSourceInterval? {
-    val chunks = sentenceChunks.filter { it.sentenceIndex == sentenceIndex }
-    if (chunks.isEmpty()) return null
-    return SentenceSourceInterval(
-        start = chunks.minOf(TtsChunk::sourceStart),
-        end = chunks.maxOf(TtsChunk::sourceEnd),
-    )
-}
 
 private fun SpeakableTextProjection.sentenceCoverage(sentence: SentenceSourceInterval): SentenceCoverage =
     spans
@@ -526,96 +525,8 @@ private fun String.belongsToRenderedLeaf(renderedLeafId: String): Boolean {
     return this == renderedLeafId || startsWith(prefix)
 }
 
-private fun projectionSentenceChunks(
-    projection: SpeakableTextProjection,
-    prepared: PreparedSpeechMessage,
-): List<TtsChunk> =
-    prepared.sentences.flatMap { sentence ->
-        sentence.utterance.originRuns.flatMap { it.sources }.distinct().flatMap { source ->
-            projection.spans.mapNotNull { span ->
-                if (span.leafId != source.leafId) return@mapNotNull null
-                val start = maxOf(source.start, span.visibleStart)
-                val end = minOf(source.end, span.visibleEnd)
-                if (start >= end) return@mapNotNull null
-                TtsChunk(
-                    "",
-                    sentence.ordinal,
-                    sentenceIndex = sentence.ordinal,
-                    sourceStart = span.spokenStart + start - span.visibleStart,
-                    sourceEnd = span.spokenStart + end - span.visibleStart,
-                )
-            }
-        }
-    }
-
-/** Keep reused headers and their row separate from every intervening row. */
-private fun sentenceProjectionIntervals(
-    ordinal: Int,
-    chunks: List<TtsChunk>,
-    projection: SpeakableTextProjection,
-    prepared: dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage?,
-): List<SentenceSourceInterval> {
-    if (prepared == null) return listOfNotNull(sentenceSourceInterval(ordinal, chunks))
-    return prepared.sentences
-        .firstOrNull { it.ordinal == ordinal }
-        ?.let { sentence ->
-            preparedProjectionIntervals(ordinal, chunks, projection, sentence)
-        }.orEmpty()
-}
-
-private fun preparedProjectionIntervals(
-    ordinal: Int,
-    chunks: List<TtsChunk>,
-    projection: SpeakableTextProjection,
-    sentence: dev.ipf.whitenoise.android.audio.tts.speech.PreparedSentence,
-): List<SentenceSourceInterval> {
-    val sources =
-        sentence.utterance.originRuns
-            .flatMap { it.sources }
-            .groupBy { it.leafId }
-    val sentenceChunks = chunks.filter { it.sentenceIndex == ordinal }
-    val firstSpoken = sentenceChunks.minOfOrNull { it.sourceStart } ?: return emptyList()
-    val lastSpoken = sentenceChunks.maxOf { it.sourceEnd }
-    val intervals =
-        projection.spans
-            .mapNotNull { span ->
-                val leaf = sources[span.leafId] ?: return@mapNotNull null
-                val start = maxOf(span.visibleStart, leaf.minOf { it.start })
-                val end = minOf(span.visibleEnd, leaf.maxOf { it.end })
-                if (start >= end) {
-                    null
-                } else {
-                    var spokenStart = span.spokenStart + start - span.visibleStart
-                    var spokenEnd = span.spokenStart + end - span.visibleStart
-                    while (spokenStart > maxOf(span.spokenStart, firstSpoken) &&
-                        projection.text[spokenStart - 1].isWhitespace()
-                    ) {
-                        spokenStart--
-                    }
-                    while (spokenEnd < minOf(span.spokenEnd, lastSpoken) &&
-                        projection.text[spokenEnd].isWhitespace()
-                    ) {
-                        spokenEnd++
-                    }
-                    SentenceSourceInterval(spokenStart, spokenEnd)
-                }
-            }.sortedBy { it.start }
-    val merged = mutableListOf<SentenceSourceInterval>()
-    for (interval in intervals) {
-        val last = merged.lastOrNull()
-        if (last != null &&
-            interval.start <= last.end
-        ) {
-            merged[merged.lastIndex] = last.copy(end = maxOf(last.end, interval.end))
-        } else {
-            merged +=
-                interval
-        }
-    }
-    return merged
-}
-
 private const val TTS_SENTENCE_EXCERPT_LENGTH = 160
+private val OMITTED_LINK_PATTERN = Regex("https?://\\S+")
 
 private fun isOmittedHit(
     hit: RenderedTextHit,
@@ -628,7 +539,7 @@ private fun isOmittedHit(
         }
     val character = hit.renderedText.getOrNull(hit.renderedOffset)
     val content = character != null && !character.isWhitespace() && character !in ".!?,;:"
-    val link = Regex("https?://\\S+").findAll(hit.renderedText).any { hit.renderedOffset in it.range }
+    val link = OMITTED_LINK_PATTERN.findAll(hit.renderedText).any { hit.renderedOffset in it.range }
     return !mapped && (content || link)
 }
 

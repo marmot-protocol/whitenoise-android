@@ -45,8 +45,10 @@ object AndroidTtsEngineCatalog : TtsEngineCatalog {
  * by declared priority, so this names every system engine sharing the top priority. It may name more engines than
  * Android would use, never fewer. It reads only settings and the package list, so it never waits for a speech engine.
  */
-internal fun androidBindableEnginePackages(context: Context): Set<String> {
-    val services = androidTtsServices(context)
+internal fun androidBindableEnginePackages(
+    context: Context,
+    services: List<ResolveInfo> = androidTtsServices(context),
+): Set<String> {
     val installed = services.map { it.serviceInfo.packageName }.toSet()
     val system = services.filter { (it.serviceInfo.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 }
     val topPriority = system.maxOfOrNull { it.priority }
