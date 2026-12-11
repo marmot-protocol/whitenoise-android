@@ -138,8 +138,8 @@ internal class AppUpdates(
         selfUpdateFlow.openInstallPermissionSettings(context)
     }
 
-    fun launchVerifiedSelfUpdate(context: Context): Boolean =
-        selfUpdateFlow.launchInstall(host.notificationScope, context) { appSelfUpdateState = it }
+    @Suppress("MaxLineLength")
+    fun launchVerifiedSelfUpdate(context: Context): Boolean = selfUpdateFlow.launchInstall(host.notificationScope, context) { appSelfUpdateState = it }
 
     /** Deletes stale downloaded APKs; touches the cache dir, so call off Main. */
     fun sweepStaleApks() = selfUpdateFlow.sweepStaleApks()

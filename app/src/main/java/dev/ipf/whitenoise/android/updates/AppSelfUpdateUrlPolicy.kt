@@ -49,13 +49,21 @@ object AppSelfUpdateUrlPolicy {
             isAllowedHost(url)
 
     private fun isAllowedHttpsPort(url: HttpUrl): Boolean =
-        url.scheme == HTTPS_SCHEME && url.isHttps && url.port == HTTPS_PORT
+        url.scheme == HTTPS_SCHEME &&
+            url.isHttps &&
+            url.port == HTTPS_PORT
 
     private fun hasNoUserInfo(url: HttpUrl): Boolean =
-        listOf(url.username, url.password, url.encodedUsername, url.encodedPassword).all(String::isEmpty)
+        listOf(
+            url.username,
+            url.password,
+            url.encodedUsername,
+            url.encodedPassword,
+        ).all(String::isEmpty)
 
     private fun isAllowedHost(url: HttpUrl): Boolean =
-        url.host.isNotBlank() && !HostSafety.isPrivateOrLoopbackHost(url.host)
+        url.host.isNotBlank() &&
+            !HostSafety.isPrivateOrLoopbackHost(url.host)
 
     /** Rejects empty or populated `user@` authority prefixes (e.g. `https://@host/`) before URL normalization. */
     private fun hasAuthorityUserInfo(urlOrLocation: String): Boolean {
