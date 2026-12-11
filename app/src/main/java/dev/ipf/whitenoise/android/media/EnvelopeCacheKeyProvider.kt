@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.media
 
 import android.util.AtomicFile
 import java.io.DataInputStream
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -42,9 +43,11 @@ internal class EnvelopeCacheKeyProvider(
     /** Retires the software key, cached derivatives and the isolated Android Keystore alias. */
     @Synchronized
     fun clear() {
+        val backup = File("${wrapped.baseFile.path}.bak")
+        val hadKey = cached != null || wrapped.baseFile.exists() || backup.exists()
         cached = null
         wrapped.delete()
-        val keyReset = runCatching(resetWrappingKey)
+        val keyReset = if (hadKey) runCatching(resetWrappingKey) else Result.success(Unit)
         val diskClear =
             runCatching {
                 if (!clearDerivatives()) throw IOException("Could not clear display avatar files")

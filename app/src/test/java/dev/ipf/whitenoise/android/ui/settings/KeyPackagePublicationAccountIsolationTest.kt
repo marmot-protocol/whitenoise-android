@@ -33,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
@@ -145,8 +146,12 @@ class KeyPackagePublicationAccountIsolationTest {
                 },
             )
         renderKeyPackagesScreen(state, networkRefreshes, relayHistoryRefreshes)
+        val mutationJob = state.mutationsScope.coroutineContext.job
+        val beforeJobs = mutationJob.children.toSet()
         triggerPublicationAction(republish)
         assertTrue(entered.await(5, TimeUnit.SECONDS))
+        val launched = mutationJob.children.toSet() - beforeJobs
+        assertTrue("expected an active mutation job for key-package publication", launched.isNotEmpty())
         composeRule.runOnIdle {
             state.accountSession.handoff.beginRequest(ACCOUNT_B)
             state.switchMediaSessionForTest(ACCOUNT_B)
@@ -154,8 +159,8 @@ class KeyPackagePublicationAccountIsolationTest {
         composeRule.waitForIdle()
         release.countDown()
         composeRule.waitUntil(5_000L) {
-            state.mutationsScope.coroutineContext.job.children
-                .none { it.isActive }
+            ShadowLooper.idleMainLooper()
+            launched.none { it.isActive }
         }
         composeRule.waitForIdle()
         assertEquals(emptyList<String>(), networkRefreshes)

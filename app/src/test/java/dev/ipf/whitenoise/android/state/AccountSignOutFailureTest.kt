@@ -306,13 +306,13 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             assertTrue(state.accounts.single().signedOut)
             assertEquals("keep this text draft", state.draftStore.get(accountRef, groupHex))
             assertTrue("blocked session media remained on disk", cachedAudio.isFile)
-            assertNull("a subsequent cleanup succeeds once writable", state.wipeDecryptedMediaFromDisk())
+            assertTrue("a subsequent cleanup succeeds once writable", state.wipeSignedOutMedia(accountRef))
             assertFalse(cachedAudio.exists())
         }
 
     /** Failed voice-draft deletion during plain sign-out reports incomplete cleanup and retries across restart. */
     @Test
-    fun failedVoiceDraftDeletionDuringPlainSignOutRetriesAcrossRestartWithoutTouchingOtherAccounts() =
+    fun failedVoiceDraftDeletionDuringPlainSignOutRetriesAcrossRestartWithoutTouchingOtherAccounts(): Unit =
         runBlocking {
             val store = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
             val groupHex = "cd".repeat(16)
@@ -357,8 +357,8 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
             )
             delay(50L)
             assertTrue("completed retry must not delete a later session's voice take", laterSessionTake.isFile)
-            store.purgeAccount(accountRef)
-            store.purgeAccount(otherAccountRef)
+            assertTrue(store.purgeAccount(accountRef))
+            assertTrue(store.purgeAccount(otherAccountRef))
         }
 
     private fun saveVoiceTake(
