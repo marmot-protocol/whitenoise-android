@@ -1182,6 +1182,10 @@
     <string name="media_apk_permission_unavailable">無法開啟允許安裝應用程式的系統設定</string>
     <string name="media_apk_install_unsupported">此版本無法安裝 APK 附件。請儲存檔案，並使用受信任的安裝程式開啟。</string>
     <string name="media_apk_invalid">此檔案的名稱顯示為 APK，但不是有效的 Android 套件</string>
+    <string name="media_apk_install_confirm_title">要安裝此聊天中的應用程式嗎？</string>
+    <string name="media_apk_install_confirm_message">%1$s 傳送了這個 Android 應用程式。應用程式安裝後可以存取你的裝置和資料，White Noise 無法檢查它的行為。請只安裝你信任的人傳送的應用程式。</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">此檔案是一個 Android 應用程式。應用程式安裝後可以存取你的裝置和資料，White Noise 無法檢查它的行為。請只安裝你信任的人傳送的應用程式。</string>
+    <string name="media_apk_install_confirm_action">繼續</string>
     <string name="media_open">開啟</string>
     <string name="media_file_too_large">檔案太大,無法附加</string>
     <string name="media_file_unreadable">無法讀取此檔案。請重新選取。</string>

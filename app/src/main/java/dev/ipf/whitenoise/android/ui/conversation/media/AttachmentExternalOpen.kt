@@ -171,22 +171,53 @@ private fun documentAttachmentCacheFile(
 private fun documentAttachmentExtension(
     fileName: String,
     mediaType: String,
+): String = inertDocumentExtension(documentHandoffExtension(fileName, mediaType), mediaType)
+
+/**
+ * The sender chooses both the file name and the declared type. When they name two different known types, the cached
+ * copy takes the declared type's extension, so FileProvider reports the same type the opening app is launched with.
+ * A generic declared type keeps the name's extension. Package and active-content names keep their own stricter
+ * handling in [inertDocumentExtension] and dispatch; any other name declared as a package takes `.apk`.
+ */
+@VisibleForTesting
+internal fun documentHandoffExtension(
+    fileName: String,
+    mediaType: String,
+    extensionForMime: (String) -> String? = {
+        android.webkit.MimeTypeMap
+            .getSingleton()
+            .getExtensionFromMimeType(it)
+    },
+    mimeForExtension: (String) -> String? = ::platformMimeForExtension,
 ): String {
+    val declaredMime = normalizeDocumentMime(mediaType)
     val fromName =
-        safeDocumentDisplayName(fileName)
-            .substringAfterLast('.', "")
-            .lowercase()
-            .takeIf { candidate ->
-                candidate.length in 1..MAX_DOCUMENT_EXTENSION_LENGTH && candidate.all { it.isLetterOrDigit() }
-            }
-    val extension =
-        fromName
-            ?: android.webkit.MimeTypeMap
-                .getSingleton()
-                .getExtensionFromMimeType(normalizeDocumentMime(mediaType))
-                ?.takeIf { it.length in 1..MAX_DOCUMENT_EXTENSION_LENGTH && it.all(Char::isLetterOrDigit) }
-            ?: "bin"
-    return inertDocumentExtension(extension, mediaType)
+        safeDocumentDisplayName(fileName).substringAfterLast('.', "").lowercase().takeIf(::isDocumentExtension)
+    // Dispatch launches any package type, including MIME aliases the platform map lacks, as an Android package.
+    val fromType =
+        if (isAndroidPackageMime(declaredMime)) {
+            ANDROID_PACKAGE_EXTENSION
+        } else {
+            extensionForMime(declaredMime)?.lowercase()?.takeIf(::isDocumentExtension)
+        }
+    val nameMime = fromName?.let(mimeForExtension)?.let(::normalizeDocumentMime)
+    val nameDisagrees =
+        fromName != null &&
+            fromType != null &&
+            nameMime != null &&
+            nameMime != declaredMime &&
+            declaredMime != GENERIC_DOCUMENT_MIME &&
+            fromName != ANDROID_PACKAGE_EXTENSION &&
+            fromName !in SPLIT_ANDROID_PACKAGE_EXTENSIONS &&
+            !isActiveContentExtension(fromName, mimeForExtension)
+    return (if (nameDisagrees) fromType else fromName ?: fromType) ?: "bin"
+}
+
+private const val GENERIC_DOCUMENT_MIME = "application/octet-stream"
+
+private fun isDocumentExtension(candidate: String): Boolean {
+    val bounded = candidate.length in 1..MAX_DOCUMENT_EXTENSION_LENGTH
+    return bounded && candidate.all(Char::isLetterOrDigit)
 }
 
 /**

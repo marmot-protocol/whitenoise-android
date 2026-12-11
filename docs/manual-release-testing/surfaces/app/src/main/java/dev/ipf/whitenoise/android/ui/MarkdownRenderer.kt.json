@@ -36,14 +36,6 @@
         ]
       },
       {
-        "surface": "Bare www autolink destination",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
-        "anchor": "fun markdownAutolinkDestination(",
-        "test_ids": [
-          "MSG-029"
-        ]
-      },
-      {
         "surface": "MarkdownCodeBlockView",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
         "anchor": "fun MarkdownCodeBlockView(",
@@ -204,6 +196,14 @@
         "test_ids": [
           "RDR-001",
           "MSG-002"
+        ]
+      },
+      {
+        "surface": "Link, image and autolink taps gated on MDK destination classification",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
+        "anchor": "classifiedOpenableMarkdownLink(destination, inline.classification)",
+        "test_ids": [
+          "MSG-054"
         ]
       }
     ]

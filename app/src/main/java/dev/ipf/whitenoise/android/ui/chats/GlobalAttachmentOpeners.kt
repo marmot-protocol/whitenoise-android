@@ -26,13 +26,14 @@ import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
+import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentDispatchGuard
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerGallery
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
-import dev.ipf.whitenoise.android.ui.conversation.media.rememberAttachmentOpener
+import dev.ipf.whitenoise.android.ui.conversation.media.rememberInstallWarningAttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.voicePlaybackKey
 import dev.ipf.whitenoise.android.ui.medialibrary.downloadLibraryFile
 import dev.ipf.whitenoise.android.ui.medialibrary.presentLibraryFileOpenOutcome
@@ -181,8 +182,10 @@ internal class GlobalAttachmentOpener(
                 }
         // A closed opener belongs to an account or runtime that is gone, so its file never reaches another app.
         if (closed) return
+        // Rechecked at dispatch: an install warning can stay open while this opener closes.
+        val guard = AttachmentDispatchGuard({ !closed })
         val outcome =
-            runCatchingCancellable { openFile(file, reference.mediaType, reference.fileName, null, null) }
+            runCatchingCancellable { openFile(file, reference.mediaType, reference.fileName, null, guard) }
                 .getOrElse { error ->
                     appState.presentFailure(R.string.media_couldnt_open, "GLOBAL_LIBRARY_FILE_OPEN", error)
                     return
@@ -260,7 +263,7 @@ internal fun rememberGlobalAttachmentOpener(
     val active = account?.takeIf { it == appState.activeAccountRef } ?: return null
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val openFile = rememberAttachmentOpener()
+    val openFile = rememberInstallWarningAttachmentOpener()
     val titleCopy = rememberGroupTitleCopy()
     val currentViewInChat by rememberUpdatedState(onViewInChat)
     val opener =

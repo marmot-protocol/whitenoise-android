@@ -1207,6 +1207,10 @@
     <string name="media_apk_permission_unavailable">Impossible d’ouvrir le paramètre système d’installation des applications</string>
     <string name="media_apk_install_unsupported">Cette version ne peut pas installer les pièces jointes APK. Enregistrez le fichier et ouvrez-le avec un programme d’installation fiable.</string>
     <string name="media_apk_invalid">Ce fichier porte un nom d’APK, mais ce n’est pas un paquet Android valide</string>
+    <string name="media_apk_install_confirm_title">Installer une app depuis ce chat ?</string>
+    <string name="media_apk_install_confirm_message">%1$s a envoyé cette app Android. Une fois installée, une app peut accéder à votre appareil et à vos données, et White Noise ne peut pas vérifier ce qu’elle fait. N’installez que des apps de personnes de confiance.</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">Ce fichier est une app Android. Une fois installée, une app peut accéder à votre appareil et à vos données, et White Noise ne peut pas vérifier ce qu’elle fait. N’installez que des apps de personnes de confiance.</string>
+    <string name="media_apk_install_confirm_action">Continuer</string>
     <string name="media_open">Ouvrir</string>
     <string name="media_file_too_large">Fichier trop volumineux pour être joint</string>
     <string name="media_file_unreadable">Impossible de lire ce fichier. Sélectionnez-le à nouveau.</string>

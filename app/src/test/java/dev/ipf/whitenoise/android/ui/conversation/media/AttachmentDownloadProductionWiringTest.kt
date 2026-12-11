@@ -47,14 +47,14 @@ class AttachmentDownloadProductionWiringTest {
     /** APK installer completion is owned by the app shell, not the originating bubble. */
     @Test
     fun installerHandoffOwnerOutlivesTheOriginatingFileBubble() {
-        val bubble = source("MediaFileBubble.kt").normalized()
+        val confirmation = source("ReceivedApkInstallConfirmation.kt").normalized()
         val shell = projectSource("ui/navigation/MainShell.kt").normalized()
         val appState = projectSource("state/AppState.kt").normalized()
         val work = projectSource("state/AttachmentDownloadWork.kt").normalized()
 
-        assertTrue("requestAttachmentInstallerHandoff(" in bubble)
+        assertTrue("requestAttachmentInstallerHandoff(" in confirmation)
         assertTrue(
-            "onPersistenceFailure = { appState.present(couldntOpenMessage, copyable = true) }" in bubble,
+            "onPersistenceFailure = { appState.present(couldntOpenMessage, copyable = true) }" in confirmation,
         )
         assertTrue("attachmentInstallerHandoffEffect(appState" in shell)
         assertTrue("EncryptedAttachmentInstallerHandoffRecordStore.create(appContext)" in appState)

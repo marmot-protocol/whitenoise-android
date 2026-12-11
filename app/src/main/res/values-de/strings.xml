@@ -1205,6 +1205,10 @@
     <string name="media_apk_permission_unavailable">Die Systemeinstellung zum Installieren von Apps konnte nicht geöffnet werden</string>
     <string name="media_apk_install_unsupported">Diese Version kann keine APK-Anhänge installieren. Speichere die Datei und öffne sie mit einem vertrauenswürdigen Installationsprogramm.</string>
     <string name="media_apk_invalid">Diese Datei ist als APK benannt, ist aber kein gültiges Android-Paket</string>
+    <string name="media_apk_install_confirm_title">App aus diesem Chat installieren?</string>
+    <string name="media_apk_install_confirm_message">%1$s hat diese Android-App gesendet. Eine installierte App kann auf dein Gerät und deine Daten zugreifen, und White Noise kann nicht prüfen, was sie tut. Installiere nur Apps von Personen, denen du vertraust.</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">Diese Datei ist eine Android-App. Eine installierte App kann auf dein Gerät und deine Daten zugreifen, und White Noise kann nicht prüfen, was sie tut. Installiere nur Apps von Personen, denen du vertraust.</string>
+    <string name="media_apk_install_confirm_action">Weiter</string>
     <string name="media_open">Öffnen</string>
     <string name="media_file_too_large">Datei zu groß zum Anhängen</string>
     <string name="media_file_unreadable">Diese Datei konnte nicht gelesen werden. Wähle sie erneut aus.</string>

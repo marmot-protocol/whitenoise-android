@@ -1522,6 +1522,10 @@
     <string name="media_apk_permission_unavailable">Sovellusten asennuksen järjestelmäasetusta ei voitu avata</string>
     <string name="media_apk_install_unsupported">Tämä versio ei voi asentaa APK-liitteitä. Tallenna tiedosto ja avaa se luotetulla asentimella.</string>
     <string name="media_apk_invalid">Tiedoston nimi viittaa APK:hon, mutta se ei ole kelvollinen Android-paketti</string>
+    <string name="media_apk_install_confirm_title">Asennetaanko sovellus tästä keskustelusta?</string>
+    <string name="media_apk_install_confirm_message">%1$s lähetti tämän Android-sovelluksen. Asennettu sovellus voi käyttää laitettasi ja tietojasi, eikä White Noise voi tarkistaa, mitä se tekee. Asenna sovelluksia vain ihmisiltä, joihin luotat.</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">Tämä tiedosto on Android-sovellus. Asennettu sovellus voi käyttää laitettasi ja tietojasi, eikä White Noise voi tarkistaa, mitä se tekee. Asenna sovelluksia vain ihmisiltä, joihin luotat.</string>
+    <string name="media_apk_install_confirm_action">Jatka</string>
     <string name="media_open">Avaa</string>
     <string name="attachment_type_android_package">APK</string>
     <string name="attachment_type_android_package_description">Android-sovelluspaketti</string>

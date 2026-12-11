@@ -961,11 +961,11 @@
     <ID>ReturnCount:Lud16Resolver.kt:Lud16Address$internal fun isHostnameOnlyDomain: Boolean</ID>
     <ID>ReturnCount:Lud16Resolver.kt:Lud16Resolver$internal fun isPayRequest: Boolean</ID>
     <ID>ReturnCount:Lud16Resolver.kt:Lud16Resolver$internal fun wellKnownUrl: String?</ID>
+    <ID>ReturnCount:MarkdownLinkPolicy.kt:internal fun parsedOpenableMarkdownLink: ParsedOpenableMarkdownLink?</ID>
+    <ID>ReturnCount:MarkdownLinkPolicy.kt:private fun canonicalHttpAuthority: String?</ID>
+    <ID>ReturnCount:MarkdownLinkPolicy.kt:private fun canonicalPortSuffix: String?</ID>
+    <ID>ReturnCount:MarkdownLinkPolicy.kt:private fun parsedHttpMarkdownLink: ParsedOpenableMarkdownLink?</ID>
     <ID>ReturnCount:MarkdownRenderer.kt:internal fun markdownLinkDestinationAt: String?</ID>
-    <ID>ReturnCount:MarkdownRenderer.kt:internal fun parsedOpenableMarkdownLink: ParsedOpenableMarkdownLink?</ID>
-    <ID>ReturnCount:MarkdownRenderer.kt:private fun canonicalHttpAuthority: String?</ID>
-    <ID>ReturnCount:MarkdownRenderer.kt:private fun canonicalPortSuffix: String?</ID>
-    <ID>ReturnCount:MarkdownRenderer.kt:private fun parsedHttpMarkdownLink: ParsedOpenableMarkdownLink?</ID>
     <ID>ReturnCount:MediaAutoDownloadMatrix.kt:MediaAutoDownloadMatrix$fun withToggle: MediaAutoDownloadMatrix</ID>
     <ID>ReturnCount:MediaInventory.kt:MediaInventory$private fun cachedRecordUrls: List&lt;UrlEntry&gt;</ID>
     <ID>ReturnCount:MediaInventory.kt:MediaInventory$private fun isLoadableImageUrl: Boolean</ID>

@@ -2,9 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,7 +53,6 @@ internal fun NostrEventReaderDialog(
     onDismiss: () -> Unit,
     origin: Rect? = null,
 ) {
-    val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
     val eventUri = authoredReference?.let(::nostrEventUri)
     val prepared = rememberNostrReaderPreparation(card, parseMarkdown)
@@ -74,6 +70,7 @@ internal fun NostrEventReaderDialog(
                 decorFitsSystemWindows = false,
             ),
     ) {
+        val externalOpen = rememberNostrEventExternalOpen()
         NostrEventReaderScreen(
             card = card,
             document = prepared.document,
@@ -87,10 +84,7 @@ internal fun NostrEventReaderDialog(
                         clipboard.copy(uri, "Nostr event")
                     }
                 },
-            onOpenExternal =
-                eventUri?.let { uri ->
-                    { openNostrEvent(context, uri) }
-                },
+            onOpenExternal = authoredReference?.let { reference -> { externalOpen.request(reference) } },
             onDismiss = dismiss,
             onPlayVideo = { url -> playing = url to null },
             onPlayVideoMeasured = { url, bounds -> playing = url to bounds },
@@ -320,22 +314,6 @@ private fun NostrEventReaderContext(
                 ) { Text(stringResource(R.string.nostr_event_play_video)) }
             }
         }
-    }
-}
-
-/** Normalizes a parser-authored reference for copy and external-open actions. */
-private fun nostrEventUri(authoredReference: String): String =
-    if (authoredReference.startsWith("nostr:", ignoreCase = true)) authoredReference else "nostr:$authoredReference"
-
-/** Sends an event reference to an installed Nostr handler without failing the in-app reader. */
-private fun openNostrEvent(
-    context: Context,
-    eventUri: String,
-) {
-    runCatching {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse(eventUri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
     }
 }
 

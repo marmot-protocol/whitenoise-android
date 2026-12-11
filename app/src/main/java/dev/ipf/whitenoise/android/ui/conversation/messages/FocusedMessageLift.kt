@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -9,31 +10,68 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 private const val FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS = 180L
+private const val FOCUSED_SIZE_MATCH_TOLERANCE_PX = 2f
+private const val FOCUSED_COMPACT_TRAVEL_END = 0.90f
+private const val FOCUSED_COMPACT_BLEND_START = FOCUSED_COMPACT_TRAVEL_END
+private const val FOCUSED_COMPACT_FEATHER_SETTLE_START = 0.65f
+private const val FOCUSED_COMPACT_FEATHER_ENTRY_END = 0.15f
+private const val FOCUSED_COMPACT_FEATHER_MAX_RATIO = 0.45f
+private const val FOCUSED_COMPACT_FEATHER_MID_ALPHA = 0.92f
+private const val FOCUSED_COMPACT_FEATHER_MID_STOP = 0.55f
+private val DefaultFocusedBubbleCornerRadius = 16.dp
+private val FocusedCompactFeatherTravelHeight = 36.dp
+private val FocusedCompactFeatherHandoffHeight = 48.dp
+
+/** Bubble container paint kept opaque while a compacted text bubble morphs height. */
+@Immutable
+internal data class FocusedLiftContainerStyle(
+    val fillColor: Color,
+    val borderColor: Color = Color.Unspecified,
+    val borderWidth: Dp = 1.dp,
+    val cornerRadius: Dp = DefaultFocusedBubbleCornerRadius,
+    val lockSourceWidth: Boolean = true,
+)
 
 /** Matches the preview to the actual source drawing across the host and popup windows. */
 @Stable
 internal class FocusedMessageLift(
     val source: FocusedMessageSource?,
-    private val motionEnabled: Boolean,
+    val motionEnabled: Boolean,
+    var containerStyle: FocusedLiftContainerStyle? = null,
 ) {
     var target by mutableStateOf<Rect?>(null)
     var ready by mutableStateOf(false)
+        private set
+    var motionStarted by mutableStateOf(false)
         private set
     private var origin by mutableStateOf<FocusedMessageSourceBounds?>(null)
     private var exit by mutableStateOf<FocusedLiftExit?>(null)
@@ -54,6 +92,18 @@ internal class FocusedMessageLift(
         if (ready) return
         origin = source?.takeIf { motionEnabled && it.canTravel }?.bounds()
         ready = true
+        if (!motionEnabled) motionStarted = true
+    }
+
+    /** Starts the shared transition clock once the popup's first resting frame has committed. */
+    suspend fun startMotionAfterFirstDraw() {
+        if (motionStarted) return
+        if (motionEnabled) {
+            // Let the popup window draw and commit frame 0 (surface + fonts) before the clock ticks.
+            withFrameNanos {}
+            withFrameNanos {}
+        }
+        motionStarted = true
     }
 
     /** Resolve a fresh landing point and start from the drawn frame, including interrupted entry. */
@@ -123,7 +173,7 @@ internal class FocusedMessageLift(
     ): Boolean {
         val returning = exit
         if (returning != null) return returning.landing != null || presence > 0f
-        return !frame.showPreview || presence >= 1f
+        return origin != null || !frame.showPreview || presence >= 1f
     }
 
     /** Drawable geometry and picture for one value of the overlay's shared transition clock. */
@@ -133,22 +183,52 @@ internal class FocusedMessageLift(
         liveLanding: FocusedMessageSourceBounds? = null,
     ): FocusedLiftFrame {
         val returning = exit
-        if (returning != null) {
-            val currentLanding = liveLanding ?: returning.landing?.let { source?.bounds() }
-            return returning.frame(progress, currentLanding)
-        }
         val start = origin
-        return if (start == null) {
-            FocusedLiftFrame(destination, destination, showPreview = true, opacity = progress)
-        } else {
-            FocusedLiftFrame(
-                bounds = lerp(start.full, destination, progress),
-                clip = lerp(start.visible, destination, progress),
-                showPreview = progress >= 1f,
-                opacity = 1f,
-            )
+        return when {
+            returning != null -> {
+                val currentLanding = liveLanding ?: returning.landing?.let { source?.bounds() }
+                returning.frame(progress, currentLanding, isMedia = source?.isMedia == true)
+            }
+            start == null -> FocusedLiftFrame(destination, destination, showPreview = true, opacity = progress)
+            else -> openingFrame(start, destination, progress, isMedia = source?.isMedia == true)
         }
     }
+}
+
+/** Computes one opening frame: compact text travels inside one rounded shell, then blends at exact target size. */
+private fun openingFrame(
+    start: FocusedMessageSourceBounds,
+    destination: Rect,
+    progress: Float,
+    isMedia: Boolean,
+): FocusedLiftFrame {
+    val compactingText = !isMedia && boundsSizeDiffers(start.full, destination)
+    if (!compactingText || progress <= 0f || progress >= 1f) {
+        val bounds = lerp(start.full, destination, progress)
+        val clip = lerp(start.visible, destination, progress)
+        return FocusedLiftFrame(
+            bounds = bounds,
+            clip = clip,
+            showPreview = progress >= 1f,
+            opacity = 1f,
+            previewBlend = if (progress >= 1f) 1f else 0f,
+        )
+    }
+    val travel = compactTravelCurve(progress)
+    val bounds = lerp(start.full, destination, travel)
+    val clip = lerp(start.visible, destination, travel)
+    val previewBlend = focusedRamp(progress, FOCUSED_COMPACT_BLEND_START, 1f)
+    val featherTravel =
+        if (start.full.height - destination.height > FOCUSED_SIZE_MATCH_TOLERANCE_PX) travel else 0f
+    return FocusedLiftFrame(
+        bounds = bounds,
+        clip = clip,
+        showPreview = false,
+        opacity = 1f,
+        roundClip = true,
+        previewBlend = previewBlend,
+        compactTravel = featherTravel,
+    )
 }
 
 private data class FocusedLiftExit(
@@ -160,15 +240,49 @@ private data class FocusedLiftExit(
     fun frame(
         presence: Float,
         liveLanding: FocusedMessageSourceBounds?,
+        isMedia: Boolean,
     ): FocusedLiftFrame {
         val remaining = (presence / progress).coerceIn(0f, 1f)
-        val end = liveLanding ?: landing ?: return start.copy(opacity = start.opacity * remaining)
-        return FocusedLiftFrame(
-            bounds = lerp(end.full, start.bounds, remaining),
-            clip = lerp(end.visible, start.clip, remaining),
-            showPreview = start.showPreview && remaining >= 1f,
-            opacity = 1f,
-        )
+        val end = liveLanding ?: landing
+        return if (end == null) {
+            start.copy(opacity = start.opacity * remaining)
+        } else {
+            val compactingText = !isMedia && boundsSizeDiffers(end.full, start.bounds)
+            val settledStart = remaining >= 1f && start.showPreview
+            if (!compactingText || remaining <= 0f || settledStart) {
+                val bounds = lerp(end.full, start.bounds, remaining)
+                val clip = lerp(end.visible, start.clip, remaining)
+                val showingPreview = start.showPreview && remaining >= 1f
+                FocusedLiftFrame(
+                    bounds = bounds,
+                    clip = clip,
+                    showPreview = showingPreview,
+                    opacity = 1f,
+                    previewBlend = if (showingPreview) 1f else 0f,
+                )
+            } else {
+                val travel = compactTravelCurve(remaining)
+                val bounds = lerp(end.full, start.bounds, travel)
+                val clip = lerp(end.visible, start.clip, travel)
+                val previewBlend =
+                    start.previewBlend * focusedRamp(remaining, FOCUSED_COMPACT_BLEND_START, 1f)
+                val featherTravel =
+                    when {
+                        end.full.height - start.bounds.height <= FOCUSED_SIZE_MATCH_TOLERANCE_PX -> 0f
+                        start.roundClip -> start.compactTravel * travel
+                        else -> travel
+                    }
+                FocusedLiftFrame(
+                    bounds = bounds,
+                    clip = clip,
+                    showPreview = false,
+                    opacity = 1f,
+                    roundClip = true,
+                    previewBlend = previewBlend,
+                    compactTravel = featherTravel,
+                )
+            }
+        }
     }
 }
 
@@ -178,7 +292,29 @@ internal data class FocusedLiftFrame(
     val clip: Rect,
     val showPreview: Boolean,
     val opacity: Float,
+    val roundClip: Boolean = false,
+    val previewBlend: Float = if (showPreview) 1f else 0f,
+    val compactTravel: Float = 0f,
 )
+
+/** Spreads tall-bubble height compaction across the full popup curve instead of slamming shut early. */
+private fun compactTravelCurve(progress: Float): Float {
+    val linear = (progress / FOCUSED_COMPACT_TRAVEL_END).coerceIn(0f, 1f)
+    return linear * sqrt(linear)
+}
+
+private fun boundsSizeDiffers(
+    first: Rect,
+    second: Rect,
+): Boolean =
+    abs(first.width - second.width) > FOCUSED_SIZE_MATCH_TOLERANCE_PX ||
+        abs(first.height - second.height) > FOCUSED_SIZE_MATCH_TOLERANCE_PX
+
+private fun focusedRamp(
+    value: Float,
+    start: Float,
+    end: Float,
+): Float = ((value - start) / (end - start)).coerceIn(0f, 1f)
 
 /** Draws one picture at a time so different text layouts cannot overlap during the lift. */
 internal fun Modifier.focusedLiftPreview(
@@ -203,7 +339,7 @@ internal fun Modifier.focusedLiftPreview(
         val landing = source?.landing?.takeIf { progress <= 0f }
         val landingBounds = landing?.bounds
         val frame = lift.frame(destination, progress, landingBounds)
-        drawFocusedPicture(source, destination, frame)
+        drawFocusedPicture(source, destination, frame, lift.containerStyle)
         if (landing != null && landingBounds != null) landing.acknowledge(landingBounds)
         // The recorded drawing has now reached the popup. Keep the layout footprint but suppress its second copy.
         if (source != null) {
@@ -211,27 +347,123 @@ internal fun Modifier.focusedLiftPreview(
         }
     }
 
-/** Draw the frame’s chosen picture inside the part that was visible in the transcript. */
+/** Draw the frame's chosen picture inside the part that was visible in the transcript. */
 private fun ContentDrawScope.drawFocusedPicture(
     source: FocusedMessageSource?,
     destination: Rect,
     frame: FocusedLiftFrame,
+    containerStyle: FocusedLiftContainerStyle?,
 ) {
     val bounds = frame.bounds.translate(-destination.topLeft)
     val clip = frame.clip.translate(-destination.topLeft)
     clipRect(clip.left, clip.top, clip.right, clip.bottom) {
-        drawLiftLayer(bounds, frame.opacity) {
-            if (source != null && source.drawingWidth > 0 && !frame.showPreview) {
+        if (frame.roundClip) {
+            this@drawFocusedPicture.drawCompactingRoundedBubble(source, bounds, frame, containerStyle)
+        } else {
+            this@drawFocusedPicture.drawLiftContent(source, bounds, frame)
+        }
+    }
+}
+
+/** Keeps the bubble's rounded silhouette and outline continuous while text compacts in height. */
+private fun ContentDrawScope.drawCompactingRoundedBubble(
+    source: FocusedMessageSource?,
+    bounds: Rect,
+    frame: FocusedLiftFrame,
+    containerStyle: FocusedLiftContainerStyle?,
+) {
+    val radiusPx =
+        (containerStyle?.cornerRadius ?: DefaultFocusedBubbleCornerRadius)
+            .toPx()
+            .coerceAtMost(minOf(bounds.width, bounds.height) / 2f)
+    val corner = CornerRadius(radiusPx, radiusPx)
+    val shapePath = Path().apply { addRoundRect(RoundRect(bounds, corner)) }
+    if (containerStyle != null && containerStyle.fillColor.isSpecified) {
+        drawPath(shapePath, containerStyle.fillColor)
+    }
+    clipPath(shapePath) {
+        this@drawCompactingRoundedBubble.drawLiftContent(source, bounds, frame, containerStyle?.fillColor)
+    }
+    if (containerStyle != null && containerStyle.borderColor.isSpecified && containerStyle.borderWidth > 0.dp) {
+        val strokePx = containerStyle.borderWidth.toPx()
+        val inset = strokePx / 2f
+        val insetRadius = (radiusPx - inset).coerceAtLeast(0f)
+        drawRoundRect(
+            color = containerStyle.borderColor,
+            topLeft = Offset(bounds.left + inset, bounds.top + inset),
+            size = Size((bounds.width - strokePx).coerceAtLeast(0f), (bounds.height - strokePx).coerceAtLeast(0f)),
+            cornerRadius = CornerRadius(insetRadius, insetRadius),
+            style = Stroke(width = strokePx),
+        )
+    }
+}
+
+/** Draws either the recorded transcript bubble, the compact preview, or a feathered handoff between them. */
+private fun ContentDrawScope.drawLiftContent(
+    source: FocusedMessageSource?,
+    bounds: Rect,
+    frame: FocusedLiftFrame,
+    featherColor: Color? = null,
+) {
+    drawLiftLayer(bounds, frame.opacity) {
+        val hasSource = source != null && source.drawingWidth > 0
+        when {
+            hasSource && !frame.showPreview && frame.previewBlend <= 0f -> {
                 source.drawTravelPicture(this, bounds)
-            } else {
+                drawCompactBottomFeather(bounds, frame.compactTravel, featherColor)
+            }
+            hasSource && !frame.showPreview && frame.previewBlend < 1f -> {
+                source.drawTravelPicture(this, bounds)
+                drawCompactBottomFeather(bounds, frame.compactTravel, featherColor)
+                drawLiftLayer(bounds, frame.previewBlend) {
+                    withTransform({ translate(bounds.left, bounds.top) }) {
+                        this@drawLiftContent.drawContent()
+                    }
+                }
+            }
+            else -> {
+                val scaleFactor = if (source?.isMedia == true && size.width > 0f) bounds.width / size.width else 1f
                 withTransform({
                     translate(bounds.left, bounds.top)
-                    val factor = bounds.width / size.width
-                    scale(factor, factor, Offset.Zero)
-                }) { this@drawFocusedPicture.drawContent() }
+                    if (scaleFactor != 1f) scale(scaleFactor, scaleFactor, Offset.Zero)
+                }) { this@drawLiftContent.drawContent() }
             }
         }
     }
+}
+
+/**
+ * Feathers the bottom edge of a compacting text bubble into [featherColor] so outgoing lines dissolve
+ * softly instead of clipping mid-glyph and the source's bottom line clears before the ellipsized footer fades in.
+ */
+private fun DrawScope.drawCompactBottomFeather(
+    bounds: Rect,
+    compactTravel: Float,
+    featherColor: Color?,
+) {
+    val color = featherColor?.takeIf { it.isSpecified }
+    if (color == null || compactTravel <= 0f || bounds.height <= 0f) return
+    val baseHeightPx = FocusedCompactFeatherTravelHeight.toPx()
+    val handoffHeightPx = FocusedCompactFeatherHandoffHeight.toPx()
+    val handoffRamp = focusedRamp(compactTravel, FOCUSED_COMPACT_FEATHER_SETTLE_START, 1f)
+    val entryRamp = (compactTravel / FOCUSED_COMPACT_FEATHER_ENTRY_END).coerceIn(0f, 1f)
+    val featherHeight =
+        ((baseHeightPx + (handoffHeightPx - baseHeightPx) * handoffRamp) * entryRamp)
+            .coerceAtMost(bounds.height * FOCUSED_COMPACT_FEATHER_MAX_RATIO)
+    if (featherHeight <= 0f) return
+    val top = bounds.bottom - featherHeight
+    drawRect(
+        brush =
+            Brush.verticalGradient(
+                0f to Color.Transparent,
+                FOCUSED_COMPACT_FEATHER_MID_STOP to color.copy(alpha = FOCUSED_COMPACT_FEATHER_MID_ALPHA),
+                1f to color,
+                startY = top,
+                endY = bounds.bottom,
+            ),
+        topLeft = Offset(bounds.left, top),
+        size = Size(bounds.width, featherHeight),
+    )
 }
 
 /** Groups fractional opacity so text and backgrounds fade together. */

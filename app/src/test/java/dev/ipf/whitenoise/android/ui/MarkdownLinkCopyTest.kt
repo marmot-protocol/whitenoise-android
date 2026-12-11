@@ -182,7 +182,11 @@ class MarkdownLinkCopyTest {
         composeRule.setUiOtherContent {
             CompositionLocalProvider(LocalInAppLinkHandler provides handler) {
                 MarkdownMessageBody(
-                    document = autolinkDocument("marmot://chat/00112233AABBCCDD"),
+                    document =
+                        autolinkDocument(
+                            "marmot://chat/00112233AABBCCDD",
+                            classification = MarkdownLinkDestinationKindFfi.APP,
+                        ),
                     onCopyLink = { copiedUrl = it },
                 )
             }
@@ -297,7 +301,8 @@ class MarkdownLinkCopyTest {
     private fun autolinkDocument(
         url: String,
         kind: MarkdownAutolinkKindFfi = MarkdownAutolinkKindFfi.URI,
-    ) = paragraphDocument(MarkdownInlineFfi.Autolink(url, kind, MarkdownLinkDestinationKindFfi.WEB))
+        classification: MarkdownLinkDestinationKindFfi = MarkdownLinkDestinationKindFfi.WEB,
+    ) = paragraphDocument(MarkdownInlineFfi.Autolink(url, kind, classification))
 
     /** Wraps a single [inline] in a one-paragraph document. */
     private fun paragraphDocument(inline: MarkdownInlineFfi) =

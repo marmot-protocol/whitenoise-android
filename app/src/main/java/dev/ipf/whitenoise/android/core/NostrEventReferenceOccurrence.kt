@@ -162,15 +162,16 @@ private class NostrEventReferenceCollector {
                 if (inline.entity.hrp.isPublicEventHrp()) add(inline.entity.bech32)
             is MarkdownInlineFfi.NostrUri ->
                 if (inline.entity.hrp.isPublicEventHrp()) add(inline.entity.bech32)
+            // Only destinations MDK labels `Web` may start an event lookup.
             is MarkdownInlineFfi.Link -> {
-                addFromHttpDestination(inline.dest)
+                inline.webDestinationOrNull()?.let(::addFromHttpDestination)
                 walkInlines(inline.children)
             }
             is MarkdownInlineFfi.Image -> {
-                addFromHttpDestination(inline.dest)
+                inline.webDestinationOrNull()?.let(::addFromHttpDestination)
                 walkInlines(inline.alt)
             }
-            is MarkdownInlineFfi.Autolink -> addFromHttpDestination(inline.url)
+            is MarkdownInlineFfi.Autolink -> inline.webDestinationOrNull()?.let(::addFromHttpDestination)
             is MarkdownInlineFfi.Emph -> walkInlines(inline.children)
             is MarkdownInlineFfi.Strong -> walkInlines(inline.children)
             is MarkdownInlineFfi.Strikethrough -> walkInlines(inline.children)
