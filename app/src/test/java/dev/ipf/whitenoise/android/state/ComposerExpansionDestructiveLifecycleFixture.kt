@@ -15,6 +15,7 @@ import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
@@ -231,7 +232,10 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
             when (method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "selectedMessageDraft" -> SelectedMessageDraftFfi(emptyDraftRevision, calls.selectedDraft)
-                "localSendStatus" -> calls.localSendStatusReads.incrementAndGet().let { null }
+                "localSendStatus" ->
+                    calls.localSendStatusReads.incrementAndGet().let {
+                        calls.localSendStatus(arguments?.getOrNull(2) as? String)
+                    }
                 "sendTextWithClientToken" -> tokenTextSend(arguments, calls, sendResult)
                 "replyToMessageWithClientToken" -> tokenReplySend(arguments, calls, sendResult)
                 "sendText" -> calls.legacySend.incrementAndGet().let { countedSendResult(calls, sendResult) }
@@ -563,6 +567,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
         var selectedDraft: SelectedMessageDraftContentFfi? = null
         var onChatListRow: () -> Unit = {}
         var onTokenSendAttempt: () -> Unit = {}
+        var localSendStatus: (String?) -> LocalSendStatusFfi? = { null }
         val order = mutableListOf<String>()
         val send = AtomicInteger()
         val tokenSend = AtomicInteger()

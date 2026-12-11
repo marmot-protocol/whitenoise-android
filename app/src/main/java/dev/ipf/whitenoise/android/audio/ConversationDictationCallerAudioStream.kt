@@ -351,6 +351,7 @@ internal class ConversationDictationCallerAudioStream(
         finishLiveFeed(handle, sealedRequest, totalWritten)
     }
 
+    /** Writes one transient live PCM slice to [sink] and wipes the copy immediately afterward. */
     private fun writeLivePcmAndWipe(
         sink: FileDescriptor,
         pcm: ByteArray,
@@ -363,6 +364,7 @@ internal class ConversationDictationCallerAudioStream(
             pcm.fill(0)
         }
 
+    /** Records live-feed completion or requeues an interrupted live claim on early provider exit. */
     private fun finishLiveFeed(
         handle: ConversationDictationLiveFeedHandle,
         completed: ConversationDictationAudioRequest?,

@@ -4,6 +4,7 @@ import android.content.Context
 import android.hardware.biometrics.BiometricManager
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
@@ -150,6 +151,36 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             }
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
             assertEquals(2, fixture.calls.tokenSend.get())
+            assertEquals(2, fixture.calls.localSendStatusReads.get())
+        }
+
+    /** If attempt 1 was admitted before a transport failure, retry recovers via token probe without resending. */
+    @Test
+    fun detachedDictationRetryRecoversAdmittedSendViaTokenProbeEvenAfterDraftChanges() =
+        runBlocking {
+            val fixture = fixture(attachConversationController = false)
+            fixture.calls.tokenSendTransportFailures = 1
+            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            val request = dictationRequest(fixture.appState, "typed")
+            var probeReads = 0
+            fixture.calls.onTokenSendAttempt = {
+                fixture.calls.selectedDraft =
+                    SelectedMessageDraftContentFfi(
+                        GROUP_ID,
+                        "",
+                        OTHER_CONFIRMED_REPLY_MESSAGE_ID,
+                        emptyList(),
+                        2L,
+                        2L,
+                    )
+            }
+            fixture.calls.localSendStatus = {
+                probeReads += 1
+                // First read (immediate recovery after TransportClosed) sees nothing; attempt 2 probe finds admitted.
+                if (probeReads >= 2) LocalSendStatusFfi.Completed(successfulSendSummary()) else null
+            }
+            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+            assertEquals(1, fixture.calls.tokenSend.get())
             assertEquals(2, fixture.calls.localSendStatusReads.get())
         }
 

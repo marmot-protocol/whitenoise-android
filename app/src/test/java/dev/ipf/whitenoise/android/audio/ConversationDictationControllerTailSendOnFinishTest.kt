@@ -1330,7 +1330,8 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
         val otherGroup = "other-group"
         f.edit(ACCOUNT to otherGroup, TextFieldValue(""))
         assertTrue(f.controller.requestStart(ACCOUNT, otherGroup, TextFieldValue("")))
-        assertTrue(f.controller.state is ConversationDictationState.Listening)
+        val started = f.controller.state as ConversationDictationState.Starting
+        assertEquals(otherGroup, started.target.groupIdHex)
     }
 
     /** Bumping the detached runtime epoch while mounted translation runs fails closed after unmounting. */

@@ -72,12 +72,16 @@ class ConversationDictationContinuousStreamingTest {
             )
         val firstSliceWritten = CountDownLatch(1)
         val received = ByteArrayOutputStream()
+        val observedSlices = mutableListOf<ByteArray>()
         val capture =
             ConversationDictationCallerAudio(
                 device = IdleCaptureDevice(),
                 buffer = buffer,
                 pipeWriter = { _, source, offset, length ->
-                    synchronized(received) { received.write(source, offset, length) }
+                    synchronized(received) {
+                        observedSlices += source
+                        received.write(source, offset, length)
+                    }
                     if (synchronized(received) { received.size() } >= 8) firstSliceWritten.countDown()
                     length
                 },
@@ -104,6 +108,8 @@ class ConversationDictationContinuousStreamingTest {
         assertTrue("live feed must close to EOF on finish()", feedClosed.await(3, TimeUnit.SECONDS))
         assertTrue(stream.fullyFed())
         assertArrayEquals(part1 + part2, synchronized(received) { received.toByteArray() })
+        val slices = synchronized(received) { observedSlices.toList() }
+        assertTrue(slices.isNotEmpty() && slices.all { slice -> slice.all { it == 0.toByte() } })
 
         val settlement = stream.acknowledge("live transcript")
         assertNotNull(settlement)
