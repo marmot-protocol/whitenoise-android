@@ -220,7 +220,7 @@ private fun rememberReaderFollowPolicy(
         val canRecheck = !selecting && !dragging && policy.isFollowEnabled
         val revealed = ttsSentenceWasRevealed(layouts.completeSentenceBounds(activeTarget), visibleViewport)
         if (canRecheck && !revealed) {
-            policy.recheckViewport()
+            policy.recheckViewport(allowPaused = true)
         }
     }
     return policy

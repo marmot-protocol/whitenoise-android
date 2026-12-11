@@ -54,18 +54,12 @@ internal object TtsFollowViewport {
         itemSize: Int,
         sentenceIndex: Int,
         sentenceCount: Int,
-        reverseLayout: Boolean = false,
     ): Int {
         if (viewportSize <= 0) return 0
         val count = sentenceCount.coerceAtLeast(1)
         val index = sentenceIndex.coerceIn(0, count - 1)
-        val boundedItemSize = itemSize.coerceAtLeast(0)
-        val sentenceOffsetFromTop = (boundedItemSize * (index.toDouble() / count)).roundToInt()
-        return if (reverseLayout) {
-            (boundedItemSize - sentenceOffsetFromTop - viewportSize).coerceAtLeast(0)
-        } else {
-            sentenceOffsetFromTop
-        }
+        val sentenceOffsetInItem = itemSize.coerceAtLeast(0) * (index.toDouble() / count)
+        return sentenceOffsetInItem.roundToInt()
     }
 }
 
@@ -77,7 +71,6 @@ internal fun provisionalFollowOffset(
     viewportSize: Int,
     estimatedItemHeightPx: Int?,
     target: ConversationTtsFollowTarget,
-    reverseLayout: Boolean,
 ): Int =
     TtsFollowViewport
         .targetItemScrollOffset(
@@ -85,9 +78,9 @@ internal fun provisionalFollowOffset(
             itemSize = estimatedItemHeightPx ?: 0,
             sentenceIndex = target.sentenceIndex,
             sentenceCount = target.sentenceCount,
-            reverseLayout = reverseLayout,
         ).coerceAtMost(0)
 
+/** Inputs required to recompute a live scroll destination mid-animation. */
 internal data class TtsLiveFollowContext(
     val target: ConversationTtsFollowTarget,
     val direction: TtsFollowDirection,
@@ -98,6 +91,7 @@ internal data class TtsLiveFollowContext(
     val sentenceLayouts: ConversationTtsSentenceLayoutRegistry,
 )
 
+/** Translates measured window bounds into viewport-relative offsets and delegates to [TtsFollowViewport.decide]. */
 @Suppress("LongParameterList")
 internal fun decideForMeasuredSentence(
     viewportStart: Int,
@@ -120,6 +114,7 @@ internal fun decideForMeasuredSentence(
         reverseLayout = reverseLayout,
     )
 
+/** Resolves the live animation target, keeping the current scroll position when the sentence is already settled. */
 internal fun resolveLiveFollowDestination(
     resolvedIndex: Int,
     fallbackOffset: Int,
@@ -132,6 +127,7 @@ internal fun resolveLiveFollowDestination(
         null -> resolvedIndex to fallbackOffset
     }
 
+/** Recomputes the follow decision against current measured sentence and viewport bounds, or null if unavailable. */
 @Suppress("ReturnCount")
 internal fun recomputeFollowDecision(context: TtsLiveFollowContext): TtsFollowViewportDecision? {
     val sentenceBounds = context.sentenceLayouts.completeSentenceBounds(context.target) ?: return null

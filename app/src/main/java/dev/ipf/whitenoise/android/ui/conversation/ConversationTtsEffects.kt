@@ -364,6 +364,7 @@ internal fun ConversationTtsFollowEffects(
 
 private const val TTS_TIMELINE_INDEX_WAIT_MS = 250L
 
+/** Resolves the target message row from the rendered timeline, paging history on demand when absent. */
 @Suppress("ReturnCount")
 private suspend fun resolveFollowTargetRow(
     target: ConversationTtsFollowTarget,
@@ -384,6 +385,7 @@ private suspend fun resolveFollowTargetRow(
         .firstOrNull { it.record.messageIdHex == target.messageIdHex }
 }
 
+/** True when a resolved row has been deleted or invalidated and cannot be followed. */
 private fun isFollowRowIneligible(
     messageIdHex: String,
     row: TimelineMessage,
@@ -393,6 +395,7 @@ private fun isFollowRowIneligible(
         row.projected?.deleted == true ||
         row.projected?.invalidationStatus != null
 
+/** Estimates the target message row height using reverse-layout timeline indexing for visible bubbles. */
 @Suppress("LongParameterList")
 private fun estimateFollowItemHeightPx(
     targetMessageId: String,
@@ -427,6 +430,7 @@ private fun estimateFollowItemHeightPx(
     )
 }
 
+/** Waits up to [TTS_TIMELINE_INDEX_WAIT_MS] across animation frames for a newly loaded row to get a list index. */
 private suspend fun awaitTimelineListIndex(
     resolveIndex: () -> Int?,
     isCurrent: () -> Boolean,

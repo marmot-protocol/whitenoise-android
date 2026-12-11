@@ -220,20 +220,21 @@ internal class ConversationTtsFollowPolicy private constructor(
     }
 
     /** A changed clear viewport may clip the same sentence; user scroll ownership still wins. */
-    fun recheckViewport(): Boolean {
-        val target =
-            activeTarget?.takeIf {
-                isFollowEnabled &&
-                    !awaitingPreparedPassage &&
-                    (isSpeaking || explicitRevealTarget == it)
-            } ?: return false
+    fun recheckViewport(allowPaused: Boolean = false): Boolean {
+        val target = activeTarget
+        val eligible = target != null && isFollowEnabled && !awaitingPreparedPassage
+        val allowedState = isSpeaking || allowPaused || explicitRevealTarget == target
+        if (!eligible || !allowedState) return false
+        val resolvedTarget = requireNotNull(target)
+        val wasExplicit = explicitRevealTarget == resolvedTarget
+        if (allowPaused && !isSpeaking) explicitRevealTarget = resolvedTarget
         evaluatedTarget = null
         retriedTarget = null
         correctedTarget = null
         prepositionedTarget = null
-        pendingTarget = target
+        pendingTarget = resolvedTarget
         pendingDirection = activeDirection
-        pendingAnchorAtTop = explicitRevealTarget == target
+        pendingAnchorAtTop = wasExplicit
         requestRevision++
         return true
     }
@@ -279,6 +280,8 @@ internal class ConversationTtsFollowPolicy private constructor(
     fun restoreInterruptedRequest(target: ConversationTtsFollowTarget) {
         if (!isCurrentTarget(target)) return
         evaluatedTarget = null
+        prepositionedTarget = null
+        correctedTarget = null
         pendingTarget = target
         pendingDirection = activeDirection
         pendingAnchorAtTop = explicitRevealTarget == target
@@ -436,8 +439,7 @@ internal suspend fun followTtsTargetInViewport(
             if (!isCurrentTarget() || viewportSize <= 0) return@programmaticJump
             var visibleTarget = layoutInfo.visibleItemsInfo.firstOrNull { it.key == itemKey }
             if (visibleTarget == null && claimPreposition()) {
-                val provisionalOffset =
-                    provisionalFollowOffset(viewportSize, estimatedItemHeightPx, target, layoutInfo.reverseLayout)
+                val provisionalOffset = provisionalFollowOffset(viewportSize, estimatedItemHeightPx, target)
                 if (!animateScrollToItem(targetIndex, provisionalOffset, resolveIndex = resolveTargetIndex)) {
                     return@programmaticJump
                 }

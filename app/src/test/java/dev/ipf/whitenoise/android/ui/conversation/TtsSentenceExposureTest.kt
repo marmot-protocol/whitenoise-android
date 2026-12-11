@@ -92,6 +92,7 @@ class TtsSentenceExposureTest {
         assertTrue(layouts.revision > firstRevision)
     }
 
+    /** Verifies per-message LRU eviction keeps two recent targets and ignores stale-session reports. */
     @Test
     fun advancingSentenceBoundsRegistryCacheWithoutDroppingConcurrentTargets() {
         val layouts = ConversationTtsSentenceLayoutRegistry()
@@ -118,29 +119,18 @@ class TtsSentenceExposureTest {
         assertEquals(bounds1, layouts.completeSentenceBounds(second))
         assertEquals(bounds2, layouts.completeSentenceBounds(third))
 
-        // A stale report from an earlier session is ignored instead of evicting newer session geometry.
+        // A stale report with distinct bounds from an earlier session is ignored and does not bump revision.
         val newerSession = ConversationTtsFollowTarget(2L, "m1", 0, 10, "projection", 1uL)
         layouts.report(ConversationTtsSentenceLayoutReport(newerSession, row, "b0", bounds0, setOf(seg0), setOf(seg0)))
-        layouts.report(ConversationTtsSentenceLayoutReport(third, row, "b0", bounds2, setOf(seg2), setOf(seg2)))
+        val revisionAfterNewer = layouts.revision
+        val staleBounds = Rect(0f, 320f, 300f, 350f)
+        layouts.report(ConversationTtsSentenceLayoutReport(first, row, "b0", staleBounds, setOf(seg0), setOf(seg0)))
+        assertEquals(revisionAfterNewer, layouts.revision)
+        assertEquals(null, layouts.completeSentenceBounds(first))
         assertEquals(bounds0, layouts.completeSentenceBounds(newerSession))
     }
 
-    @Test
-    fun reverseLayoutPrepositionAndEdgeCasesComputeValidOffsets() {
-        val topOffset = TtsFollowViewport.targetItemScrollOffset(600, 2_400, 0, 20, reverseLayout = true)
-        val midOffset = TtsFollowViewport.targetItemScrollOffset(600, 2_400, 10, 20, reverseLayout = true)
-        val endOffset = TtsFollowViewport.targetItemScrollOffset(600, 2_400, 19, 20, reverseLayout = true)
-        assertEquals(1_800, topOffset)
-        assertEquals(600, midOffset)
-        assertEquals(0, endOffset)
-        assertEquals(0, TtsFollowViewport.targetItemScrollOffset(600, 2_400, 0, 20, reverseLayout = false))
-        assertEquals(1_200, TtsFollowViewport.targetItemScrollOffset(600, 2_400, 10, 20, reverseLayout = false))
-        assertEquals(0, TtsFollowViewport.targetItemScrollOffset(600, 0, 5, 10, reverseLayout = true))
-        assertEquals(0, TtsFollowViewport.targetItemScrollOffset(600, 300, 0, 10, reverseLayout = true))
-        assertEquals(1_800, TtsFollowViewport.targetItemScrollOffset(600, 2_400, 0, 1, reverseLayout = true))
-        assertEquals(0, TtsFollowViewport.targetItemScrollOffset(0, 2_400, 0, 10, reverseLayout = true))
-    }
-
+    /** Verifies interrupted requests reset per-target claims so restored reveals do not burn retries. */
     @Test
     fun pausedExplicitRevealSurvivesViewportRecheckAndInterruptedCancellation() =
         runTest {
@@ -152,18 +142,43 @@ class TtsSentenceExposureTest {
             assertTrue(policy.requestExplicitReveal())
             val claimed = requireNotNull(policy.claimPendingRequest())
             assertTrue(claimed.anchorAtTop)
+            assertTrue(policy.claimPreposition(claimed.target))
+            assertTrue(policy.claimCorrectiveScroll(claimed.target))
 
-            // Interrupted cancellation restores the pending explicit reveal.
+            // Interrupted cancellation restores the pending reveal and clears preposition/corrective claims.
             policy.restoreInterruptedRequest(claimed.target)
             val restored = requireNotNull(policy.claimPendingRequest())
             assertEquals(claimed.target, restored.target)
             assertTrue(restored.anchorAtTop)
+            assertTrue(policy.claimPreposition(restored.target))
+            assertTrue(policy.claimCorrectiveScroll(restored.target))
 
             // Viewport recheck also preserves paused explicit reveals.
             assertTrue(policy.recheckViewport())
             val rechecked = requireNotNull(policy.claimPendingRequest())
             assertEquals(claimed.target, rechecked.target)
             assertTrue(rechecked.anchorAtTop)
+        }
+
+    /** Verifies a paused attachment reader can still re-reveal after a viewport change clips the sentence. */
+    @Test
+    fun pausedReaderRechecksViewportWhenClippedAfterPriorReveal() =
+        runTest {
+            val harness = SessionHarness(this)
+            harness.speakMappedConversation()
+            harness.controller.pause()
+            val policy = ConversationTtsFollowPolicy()
+            policy.observe(harness.controller.state.value, true)
+            assertTrue(policy.requestExplicitReveal())
+            val initial = requireNotNull(policy.claimPendingRequest())
+            policy.onFollowSucceeded(initial.target)
+
+            assertFalse(policy.recheckViewport())
+            assertTrue(policy.recheckViewport(allowPaused = true))
+            val recheck = requireNotNull(policy.claimPendingRequest())
+            assertEquals(initial.target, recheck.target)
+            assertFalse(recheck.anchorAtTop)
+            assertTrue(policy.isCurrentTarget(recheck.target))
         }
 
     /** The controller only publishes renderer passages for entries with actual text coordinates. */
