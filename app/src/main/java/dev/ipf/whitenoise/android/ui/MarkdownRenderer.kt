@@ -80,6 +80,7 @@ import dev.ipf.marmotkit.MarkdownAlignmentFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.R
@@ -1440,23 +1441,23 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
                     appendMarkdownInlines(inline.children, ctx, depth + 1)
                 }
             is MarkdownInlineFfi.Link ->
-                appendMarkdownLink(inline.dest, inline.children, ctx, depth + 1)
+                appendMarkdownLink(inline.dest, inline.children, inline.classification, ctx, depth + 1)
             // Text rendering never initiates image requests. The conversation-only,
             // opt-in JPEG decoration has its own bounded admission; every URL remains
             // tappable here even when previews are disabled, rejected or unavailable.
             is MarkdownInlineFfi.Image ->
-                appendMarkdownLink(inline.dest, inline.alt, ctx, depth + 1)
+                appendMarkdownLink(inline.dest, inline.alt, inline.classification, ctx, depth + 1)
             is MarkdownInlineFfi.Autolink -> {
                 val destination = markdownAutolinkDestination(inline.url, inline.kind)
-                val appLink = inAppMarkdownLink(destination)
-                val parsedLink = parsedOpenableMarkdownLink(destination)
+                val appLink = classifiedInAppMarkdownLink(destination, inline.classification)
+                val parsedLink = classifiedOpenableMarkdownLink(destination, inline.classification)
                 if (appLink != null) {
                     appendInAppAutolink(appLink, inline.url, ctx)
                 } else if (parsedLink != null) {
                     val annotation = markdownAutolinkAnnotation(parsedLink, inline.url, ctx.linkStyle, ctx.linkListener)
                     withLink(annotation) { append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE)) }
                 } else {
-                    // Non-allowlisted URIs stay visible but inert.
+                    // Non-allowlisted or misclassified URIs stay visible but inert.
                     append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE))
                 }
             }
@@ -1615,21 +1616,20 @@ internal fun resolveMentionsInPlaintext(
 private fun AnnotatedString.Builder.appendMarkdownLink(
     dest: String,
     children: List<MarkdownInlineFfi>,
+    classification: MarkdownLinkDestinationKindFfi,
     linkCtx: MarkdownInlineRenderContext,
     depth: Int,
 ) {
     // A web link labelled with a carded reference keeps its label, or it would vanish from the prose (#3317).
     val ctx = linkCtx.withoutHiding()
-    // Normalize once at the boundary so the openability gate, the stored
-    // annotation, and the eventual ACTION_VIEW all agree on the same string.
-    // A whitespace-padded URL would otherwise pass the (trimming) gate but
-    // lose its scheme in Uri.parse(" https://…").
+    // Normalize once so the gate, the stored annotation and the eventual ACTION_VIEW agree on one string:
+    // a whitespace-padded URL would otherwise pass the (trimming) gate but lose its scheme in Uri.parse.
     val normalizedDest = dest.trim()
     // A label-less link (`[](url)` or an image with empty alt) would otherwise
     // produce a zero-length, untappable annotation — show the URL itself.
     val visible = children.ifEmpty { listOf(MarkdownInlineFfi.Text(normalizedDest)) }
-    val parsedLink = parsedOpenableMarkdownLink(normalizedDest)
-    val appLink = inAppMarkdownLink(normalizedDest)
+    val parsedLink = classifiedOpenableMarkdownLink(normalizedDest, classification)
+    val appLink = classifiedInAppMarkdownLink(normalizedDest, classification)
     // The label is attacker-chosen, but only a URL-shaped label can
     // misrepresent where the tap goes (issue #273's example). Plain-word
     // labels open directly like autolinks; a label carrying host-shaped

@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.core.webDestinationOrNull
 import dev.ipf.whitenoise.android.ui.markdownDepthExceeded
 import dev.ipf.whitenoise.android.ui.markdownInlineDepthExceeded
 import dev.ipf.whitenoise.android.ui.markdownVisibleSiblings
@@ -283,11 +284,12 @@ object MediaInventory {
     ) {
         if (markdownInlineDepthExceeded(depth)) return
         when (inline) {
+            // Only destinations MDK labels `Web` are listed as openable links.
             is MarkdownInlineFfi.Link -> {
-                addIfHttp(inline.dest, out)
+                inline.webDestinationOrNull()?.let { addIfHttp(it, out) }
                 markdownVisibleSiblings(inline.children).forEach { collectFromInline(it, out, depth + 1) }
             }
-            is MarkdownInlineFfi.Autolink -> addIfHttp(inline.url, out)
+            is MarkdownInlineFfi.Autolink -> inline.webDestinationOrNull()?.let { addIfHttp(it, out) }
             is MarkdownInlineFfi.Emph -> markdownVisibleSiblings(inline.children).forEach { collectFromInline(it, out, depth + 1) }
             is MarkdownInlineFfi.Strong -> markdownVisibleSiblings(inline.children).forEach { collectFromInline(it, out, depth + 1) }
             is MarkdownInlineFfi.Strikethrough -> markdownVisibleSiblings(inline.children).forEach { collectFromInline(it, out, depth + 1) }

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
+import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkParse
 import dev.ipf.whitenoise.android.core.ProfileLink
@@ -51,6 +52,40 @@ internal fun inAppMarkdownLink(dest: String): String? {
         ChatLinkParse.NotChatLink -> ProfileLink.parse(trimmed)?.uri
     }
 }
+
+/**
+ * MDK labels every link, image and autolink destination with a [MarkdownLinkDestinationKindFfi] but blocks
+ * nothing, so the renderer enforces it alongside the scheme allowlist: a destination becomes actionable only
+ * when both agree. External opens need the exact family, `Web` for http(s) and `Contact` for mailto. The app's
+ * own chat and profile links need `App`, or `Unknown` for a flavor scheme MDK does not know (such as
+ * `whitenoise-dev`): those are routed in-app and never handed to the OS opener. `Dangerous`, `Sensitive`,
+ * `Relative` and `Nostr` destinations stay inert.
+ */
+internal fun markdownDestinationClassificationAllows(
+    classification: MarkdownLinkDestinationKindFfi,
+    destination: String,
+): Boolean =
+    when (destination.trim().substringBefore(':', "").lowercase(Locale.ROOT)) {
+        "http", "https" -> classification == MarkdownLinkDestinationKindFfi.WEB
+        "mailto" -> classification == MarkdownLinkDestinationKindFfi.CONTACT
+        in ProfileLink.PROFILE_SCHEMES ->
+            classification == MarkdownLinkDestinationKindFfi.APP ||
+                classification == MarkdownLinkDestinationKindFfi.UNKNOWN
+        else -> false
+    }
+
+/** [parsedOpenableMarkdownLink] for an MDK destination, refused unless its classification agrees. */
+internal fun classifiedOpenableMarkdownLink(
+    dest: String,
+    classification: MarkdownLinkDestinationKindFfi,
+): ParsedOpenableMarkdownLink? =
+    parsedOpenableMarkdownLink(dest)?.takeIf { markdownDestinationClassificationAllows(classification, it.destination) }
+
+/** [inAppMarkdownLink] for an MDK destination, refused unless its classification agrees. */
+internal fun classifiedInAppMarkdownLink(
+    dest: String,
+    classification: MarkdownLinkDestinationKindFfi,
+): String? = inAppMarkdownLink(dest)?.takeIf { markdownDestinationClassificationAllows(classification, dest) }
 
 /** Parses an allowed link and canonicalizes Unicode HTTP hosts to their ASCII form. */
 internal fun parsedOpenableMarkdownLink(dest: String): ParsedOpenableMarkdownLink? {

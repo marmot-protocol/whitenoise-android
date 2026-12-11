@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -229,6 +231,51 @@ class InboundLinkCoverageTest {
                     assertEquals(listOf<ChatLinkOutcome>(ChatLinkOutcome.Choose(choice)), outcomes.toList())
                     // The link is consumed with no chat to open: the chooser owns any switch.
                     assertEquals(listOf<NotificationTarget?>(null), opened.toList())
+                    assertEquals(FIXTURE_ACCOUNT, app.activeAccountRef)
+                }
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /**
+     * A chat link tapped in a message and held only by an inactive account asks before switching, as an external
+     * link does, so a sender cannot change the account the reader writes as.
+     */
+    @Test fun anInAppLinkHeldOnlyByAnInactiveAccountShowsTheChooserInsteadOfSwitching() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val fixture =
+                readyAccountFixture(context, extraAccounts = listOf("second")) { accountRef, groupIdHex ->
+                    chatRow(groupIdHex).takeIf { accountRef != FIXTURE_ACCOUNT }
+                }
+            fixture.bootstrap()
+            val opened = CopyOnWriteArrayList<NotificationTarget?>()
+            val outcomes = CopyOnWriteArrayList<ChatLinkOutcome>()
+            var handler: InAppLinkHandler? = null
+            val state = { lookupState(fixture, null, opened, outcomes) }
+            try {
+                withGlobalSnapshotApply {
+                    composeRule.setContent {
+                        val scope = rememberCoroutineScope()
+                        handler =
+                            remember(scope) {
+                                rootInAppLinkHandler(
+                                    fixture.appState,
+                                    InAppChatLinkLookups(scope) { null },
+                                    showOutcome = { outcomes += it },
+                                    onOpen = { opened += it },
+                                )
+                            }
+                    }
+                    val app = fixture.appState
+                    awaitOrReport(state) { app.phase == AppPhase.Ready && app.accounts.isNotEmpty() }
+                    composeRule.runOnIdle { requireNotNull(handler).open(LINKED_CHAT) }
+                    awaitOrReport(state) { outcomes.isNotEmpty() }
+                    val choice = ChatLinkAccountChoice(LINKED_GROUP, listOf("second"))
+                    assertEquals(listOf<ChatLinkOutcome>(ChatLinkOutcome.Choose(choice)), outcomes.toList())
+                    // Nothing opens and the account stays put until the user picks it in the chooser.
+                    assertTrue(opened.isEmpty())
                     assertEquals(FIXTURE_ACCOUNT, app.activeAccountRef)
                 }
             } finally {

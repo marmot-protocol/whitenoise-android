@@ -25,6 +25,14 @@
           "MED-025",
           "MED-030"
         ]
+      },
+      {
+        "surface": "Received APK taps open the install warning before any reader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaFileBubble.kt",
+        "anchor": "} else if (usesDurableInstallerHandoff) {",
+        "test_ids": [
+          "MED-018"
+        ]
       }
     ]
   },

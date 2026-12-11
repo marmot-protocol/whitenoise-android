@@ -1207,6 +1207,9 @@
     <string name="media_apk_permission_unavailable">Impossibile aprire l’impostazione di sistema per l’installazione delle app</string>
     <string name="media_apk_install_unsupported">Questa versione non può installare allegati APK. Salva il file e aprilo con un programma di installazione attendibile.</string>
     <string name="media_apk_invalid">Il nome del file indica che è un APK, ma non è un pacchetto Android valido</string>
+    <string name="media_apk_install_confirm_title">Installare un’app da questa chat?</string>
+    <string name="media_apk_install_confirm_message">%1$s ha inviato questa app Android. Una volta installata, un’app può accedere al tuo dispositivo e ai tuoi dati, e White Noise non può verificare cosa fa. Installa solo app di persone di cui ti fidi.</string>
+    <string name="media_apk_install_confirm_action">Continua</string>
     <string name="media_open">Apri</string>
     <string name="media_file_too_large">File troppo grande da allegare</string>
     <string name="media_file_unreadable">Impossibile leggere questo file. Selezionalo di nuovo.</string>

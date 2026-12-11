@@ -1205,6 +1205,9 @@
     <string name="media_apk_permission_unavailable">Uygulama yükleme sistem ayarı açılamadı</string>
     <string name="media_apk_install_unsupported">Bu sürüm APK eklerini yükleyemez. Dosyayı kaydedip güvenilir bir yükleyiciyle açın.</string>
     <string name="media_apk_invalid">Bu dosya APK olarak adlandırılmış ancak geçerli bir Android paketi değil</string>
+    <string name="media_apk_install_confirm_title">Bu sohbetten bir uygulama yüklensin mi?</string>
+    <string name="media_apk_install_confirm_message">%1$s bu Android uygulamasını gönderdi. Yüklenen bir uygulama cihazınıza ve verilerinize erişebilir ve White Noise ne yaptığını denetleyemez. Yalnızca güvendiğiniz kişilerden gelen uygulamaları yükleyin.</string>
+    <string name="media_apk_install_confirm_action">Devam</string>
     <string name="media_open">Aç</string>
     <string name="media_file_too_large">Dosya eklenemeyecek kadar büyük</string>
     <string name="media_file_unreadable">Bu dosya okunamadı. Yeniden seçin.</string>
