@@ -184,7 +184,7 @@
       {
         "surface": "Agent Commands open gate",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
-        "anchor": "canOpen = { !commandsSuppressed() && canActivateToolbar() && inventory.offersCommands }",
+        "anchor": "&& inventory.offersCommands",
         "test_ids": [
           "CON-074"
         ]
