@@ -119,8 +119,10 @@ internal fun MessageActionMenu(
     previewDescription: String = "",
     previewReady: Boolean = true,
     liftSource: FocusedMessageSource? = null,
+    liftContainerStyle: FocusedLiftContainerStyle? = null,
     onInfoAt: ((Rect?) -> Unit)? = null,
     onForwardAt: ((Rect?) -> Unit)? = null,
+    onEditHandoff: ((Rect?) -> Boolean)? = null,
     preview: (@Composable () -> Unit)? = null,
 ) {
     if (!expanded) return
@@ -175,20 +177,14 @@ internal fun MessageActionMenu(
             FocusedMessageAction(
                 label = label,
                 supportingLabel =
-                    if (kind == MessageActionKind.Forward) {
-                        explainedForwardBlock?.let { forwardBlockedReasonLabel(it) }
-                    } else {
-                        null
-                    },
+                    explainedForwardBlock
+                        ?.takeIf { kind == MessageActionKind.Forward }
+                        ?.let { forwardBlockedReasonLabel(it) },
                 enabled = kind != MessageActionKind.Forward || canForward,
-                onClickAt =
-                    when (kind) {
-                        MessageActionKind.Info -> onInfoAt
-                        MessageActionKind.Forward -> onForwardAt
-                        else -> null
-                    },
+                onClickAt = messageActionClickAt(kind, onInfoAt, onForwardAt),
                 // Forward transfers ownership to a picker above the still-open menu.
                 dismissBeforeActivation = kind != MessageActionKind.Forward,
+                handoffBeforeDismiss = onEditHandoff.takeIf { kind == MessageActionKind.Edit },
                 destructive = kind == null,
                 firstLevel = isFirstLevelMessageAction(kind),
                 icon = { MessageActionIcon(kind) },
@@ -233,6 +229,7 @@ internal fun MessageActionMenu(
         previewDescription = previewDescription,
         previewReady = previewReady,
         liftSource = liftSource,
+        liftContainerStyle = liftContainerStyle,
         preview = preview,
         onReact = onReact,
         onReactionOrigin = onReactionOrigin,

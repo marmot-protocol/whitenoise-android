@@ -64,4 +64,60 @@ class FocusedMessageTerminalActionsTest {
         assertEquals(origin, received)
         assertEquals(0, closeCalls)
     }
+
+    @Test
+    fun handoffBeforeDismissRunsImmediatelyAndFallsBackWhenDeclined() {
+        val preview = Rect(10f, 20f, 110f, 80f)
+        var capturedPreview: Rect? = null
+        var handoffClosed = 0
+        var fallbackClicks = 0
+        var normalClose = 0
+        val accepted =
+            FocusedMessageAction(
+                "Edit",
+                null,
+                true,
+                false,
+                {},
+                { fallbackClicks++ },
+                handoffBeforeDismiss = {
+                    capturedPreview = it
+                    true
+                },
+            ).withTerminalCallbacks(
+                close = {
+                    normalClose++
+                    it()
+                },
+                handoffPreview = { preview },
+                onHandoff = { handoffClosed++ },
+            )
+        accepted.onClick()
+        assertEquals(preview, capturedPreview)
+        assertEquals(1, handoffClosed)
+        assertEquals(0, fallbackClicks)
+        assertEquals(0, normalClose)
+
+        val declined =
+            FocusedMessageAction(
+                "Edit",
+                null,
+                true,
+                false,
+                {},
+                { fallbackClicks++ },
+                handoffBeforeDismiss = { false },
+            ).withTerminalCallbacks(
+                close = {
+                    normalClose++
+                    it()
+                },
+                handoffPreview = { preview },
+                onHandoff = { handoffClosed++ },
+            )
+        declined.onClick()
+        assertEquals(1, handoffClosed)
+        assertEquals(1, fallbackClicks)
+        assertEquals(1, normalClose)
+    }
 }

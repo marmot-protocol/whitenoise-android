@@ -209,6 +209,209 @@ class FocusedMessageLiftCoverageTest {
         assertEquals(movedDuringClear, pictureBounds())
     }
 
+    /** Handing off to an overlay skips the return flight so the lifted copy never flies back to the transcript. */
+    @Test
+    fun overlayHandoffSkipsReturnFlightAndRestoresTranscriptImmediately() {
+        var dismissed = false
+        mountLift(onDismiss = { dismissed = true })
+        val original = pictureBounds()
+        openSettledPreview()
+        assertEquals(IntRect(160, 60, 220, 90), pictureBounds())
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle {
+            lift.handoffToOverlay()
+            surface.dismiss()
+            Snapshot.sendApplyNotifications()
+        }
+        repeat(18) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            assertEquals(
+                "overlay handoff must keep the row at its source with no return flight",
+                original,
+                pictureBounds(),
+            )
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertTrue("overlay handoff restores transcript ownership immediately", source.drawnInTranscript)
+        assertTrue("overlay handoff completes dismissal without waiting on return landing", dismissed)
+    }
+
+    /** A text bubble keeps its transcript width in the focused overlay so text never widens or reflows. */
+    @Test
+    fun textPreviewKeepsSourceWidthAndCompactingHeightUsesRoundedFadeThrough() {
+        var capturedSource: FocusedMessageSource? = null
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    val press = remember { MessageBubblePressState() }
+                    val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = false, mine = false)
+                    capturedSource = capture.source
+                    Box(Modifier.size(360.dp, 640.dp)) {
+                        Box(
+                            Modifier
+                                .offset(x = 40.dp, y = 260.dp)
+                                .size(220.dp, 160.dp)
+                                .then(capture.anchorModifier)
+                                .background(Color.Magenta),
+                        )
+                        FocusedMessageActions(
+                            sourceBounds = IntRect(40, 260, 260, 420),
+                            touchY = 340f,
+                            mine = false,
+                            actions = listOf(replyAction()),
+                            quickReactions = listOf("👍", "❤️"),
+                            canReact = true,
+                            selectedReactions = emptySet(),
+                            previewDescription = "Compacting message",
+                            previewReady = true,
+                            liftSource = capture.source,
+                            preview = {
+                                Box(
+                                    Modifier
+                                        .size(320.dp, 84.dp)
+                                        .background(Color.Blue),
+                                )
+                            },
+                            onReact = {},
+                            onMoreReactions = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val sourceWidth = checkNotNull(capturedSource?.bounds()).full.width
+        val previewWidth =
+            composeRule
+                .onNodeWithTag("message-actions-preview")
+                .fetchSemanticsNode()
+                .size.width
+                .toFloat()
+        assertEquals("source width should be 220px at mdpi", 220f, sourceWidth, 1f)
+        assertEquals(
+            "preview must match transcript bubble width instead of expanding to rail width",
+            220f,
+            previewWidth,
+            1f,
+        )
+    }
+
+    /** A height-compacting text lift fades through cleanly with rounded clipping and zero overlap. */
+    @Test
+    fun compactingHeightLiftFadesThroughWithoutHardSnap() {
+        val measuredLift = mountCompactingSourceLift()
+        val destination =
+            androidx.compose.ui.geometry
+                .Rect(16f, 120f, 216f, 200f)
+        measuredLift.target = destination
+        measuredLift.present()
+
+        val early = measuredLift.frame(destination, 0.4f)
+        assertTrue("compacting text lift enables rounded clipping", early.roundClip)
+        assertFalse("travel frame still draws transcript source inside one shell", early.showPreview)
+        assertEquals("travel frame keeps source at full opacity without blinking", 1f, early.opacity, 0.01f)
+        assertEquals("preview does not draw before bounds approach target size", 0f, early.previewBlend, 0.01f)
+        assertTrue("travel frame compacts smoothly toward target height", early.bounds.height in 81f..159f)
+        assertTrue("travel frame engages bottom feather during compaction", early.compactTravel > 0f)
+
+        val stillMoving = measuredLift.frame(destination, 0.8f)
+        assertTrue(
+            "compaction continues smoothly at p=0.8 instead of slamming shut early (${stillMoving.bounds.height})",
+            stillMoving.bounds.height > destination.height + 5f,
+        )
+        assertEquals("preview never overlaps while bounds are still moving", 0f, stillMoving.previewBlend, 0.01f)
+
+        val handoff = measuredLift.frame(destination, 0.95f)
+        assertEquals("bounds reach target size before preview blends in", destination, handoff.bounds)
+        assertEquals("shell stays at full opacity during handoff", 1f, handoff.opacity, 0.01f)
+        assertTrue("handoff blends preview in smoothly (${handoff.previewBlend})", handoff.previewBlend in 0.2f..0.8f)
+
+        val settled = measuredLift.frame(destination, 1f)
+        assertTrue("settled frame shows preview at full opacity", settled.showPreview && settled.opacity == 1f)
+        assertNoCompactionOverlap(measuredLift, destination, "entry")
+
+        measuredLift.dismiss(1f)
+        assertNoCompactionOverlap(measuredLift, destination, "exit")
+        val exitBlend = measuredLift.frame(destination, 0.95f)
+        assertEquals("exit blends preview out at exact target bounds", destination, exitBlend.bounds)
+        assertTrue(
+            "exit blends preview out smoothly (${exitBlend.previewBlend})",
+            exitBlend.previewBlend in 0.2f..0.8f,
+        )
+        val exitExpand = measuredLift.frame(destination, 0.4f)
+        assertEquals("exit expansion drops preview before growing bounds", 0f, exitExpand.previewBlend, 0.01f)
+        assertEquals("exit expansion keeps source at full opacity", 1f, exitExpand.opacity, 0.01f)
+        assertTrue("exit expands smoothly back toward tall source", exitExpand.bounds.height in 81f..159f)
+        assertChromeLockedToBubbleEdges(measuredLift, destination)
+    }
+
+    /** Proves reaction rail and action panel track the live bubble's visible edges without overlap. */
+    private fun assertChromeLockedToBubbleEdges(
+        lift: FocusedMessageLift,
+        destination: androidx.compose.ui.geometry.Rect,
+    ) {
+        for (step in 0..100) {
+            val p = step / 100f
+            val frame = lift.frame(destination, p)
+            val above = focusedChromeEdgeOffset(lift, destination, p, mine = false, aboveBubble = true)
+            val below = focusedChromeEdgeOffset(lift, destination, p, mine = false, aboveBubble = false)
+            val expectedTop = maxOf(frame.bounds.top, frame.clip.top) - destination.top
+            val expectedBottom = minOf(frame.bounds.bottom, frame.clip.bottom) - destination.bottom
+            assertEquals("top chrome stays locked to bubble top at p=$p", expectedTop, above.y, 0.01f)
+            assertEquals("bottom chrome stays locked to bubble bottom at p=$p", expectedBottom, below.y, 0.01f)
+        }
+        val settledAbove = focusedChromeEdgeOffset(lift, destination, 1f, mine = false, aboveBubble = true)
+        val settledBelow = focusedChromeEdgeOffset(lift, destination, 1f, mine = false, aboveBubble = false)
+        assertEquals(Offset.Zero, settledAbove)
+        assertEquals(Offset.Zero, settledBelow)
+    }
+
+    /** Mounts a tall text source fixture and captures its screen bounds for compaction assertions. */
+    private fun mountCompactingSourceLift(): FocusedMessageLift {
+        var openCapture: FocusedMessageSource? = null
+        var openLift: FocusedMessageLift? = null
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                val press = remember { MessageBubblePressState() }
+                val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = false, mine = false)
+                openCapture = capture.source
+                openLift = remember(capture.source) { FocusedMessageLift(capture.source, motionEnabled = true) }
+                Box(Modifier.size(300.dp, 400.dp).testTag("compacting-source-box")) {
+                    Box(
+                        Modifier
+                            .offset(x = 20.dp, y = 180.dp)
+                            .size(200.dp, 160.dp)
+                            .then(capture.anchorModifier)
+                            .background(Color.Magenta),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("compacting-source-box").captureToImage()
+        checkNotNull(openCapture)
+        return checkNotNull(openLift)
+    }
+
+    /** Sweeps 0..1 progress to prove preview blend never overlaps while shell bounds are still changing. */
+    private fun assertNoCompactionOverlap(
+        lift: FocusedMessageLift,
+        destination: androidx.compose.ui.geometry.Rect,
+        phase: String,
+    ) {
+        for (step in 0..100) {
+            val frame = lift.frame(destination, step / 100f)
+            assertTrue(
+                "$phase preview must not blend while bounds differ from target (p=${step / 100f})",
+                frame.previewBlend == 0f || frame.bounds == destination,
+            )
+        }
+    }
+
     /** Let the popup's first real draw hand off ownership before sampling a settled menu. */
     private fun openSettledPreview() {
         composeRule.runOnIdle { previewReady = true }

@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.annotation.SuppressLint
-import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,7 +12,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.tts.TTS_AUTO_READ_MAX_MESSAGES
@@ -21,15 +22,13 @@ import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
-import dev.ipf.whitenoise.android.core.ReplyNavigation
-import dev.ipf.whitenoise.android.core.TimelineRowKind
-import dev.ipf.whitenoise.android.core.timelineRowKind
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureTtsAccountOwner
 import dev.ipf.whitenoise.android.state.captureTtsAutoReadPolicy
 import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
+import dev.ipf.whitenoise.android.state.currentTtsConversationDestination
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -53,6 +52,7 @@ internal class ConversationTtsFollowHandle internal constructor(
     val showResumeAction: Boolean
         get() = policy.showResumeAction || sentenceLayouts.needsReveal(policy.currentTarget)
 
+    /** Suspends automatic follow after direct user scroll or explicit navigation. */
     fun suspendForDirectDrag(
         state: TtsState,
         ownsSession: Boolean,
@@ -61,19 +61,46 @@ internal class ConversationTtsFollowHandle internal constructor(
         policy.onUserDrag()
     }
 
+    /** Re-enables follow and triggers an immediate reveal of the current passage. */
     fun resumeFollow() {
         policy.resumeFollow()
         retryGeneration += 1L
     }
 
+    /** Rechecks exposure after a viewport resize; paused sentences recheck only when [allowPaused] is true. */
     fun recheckViewport(
         state: TtsState,
         ownsSession: Boolean,
+        allowPaused: Boolean = true,
     ) {
         policy.observe(state, ownsSession)
-        if (policy.recheckViewport()) retryGeneration += 1L
+        if (policy.recheckViewport(allowPaused = allowPaused)) retryGeneration += 1L
     }
 
+    /** Rechecks exposure when the active sentence is unrevealed and eligible under [shouldRecheckFollowViewport]. */
+    fun recheckViewportIfNeeded(
+        state: TtsState,
+        ownsSession: Boolean,
+        viewportBounds: Rect,
+        followJumpActive: Boolean = false,
+    ): Boolean {
+        val activeTarget = policy.currentTarget ?: return false
+        val sentenceBounds = sentenceLayouts.completeSentenceBounds(activeTarget)
+        val shouldRecheck =
+            shouldRecheckFollowViewport(
+                sentenceBounds = sentenceBounds,
+                viewportBounds = viewportBounds,
+                isPaused = state is TtsState.Paused,
+                followJumpActive = followJumpActive,
+            )
+        val previousGeneration = retryGeneration
+        if (shouldRecheck) {
+            recheckViewport(state, ownsSession, allowPaused = sentenceBounds != null)
+        }
+        return retryGeneration != previousGeneration
+    }
+
+    /** Explicitly reveals the current passage at the top of the clear viewport. */
     fun revealCurrentPassage(
         state: TtsState,
         ownsSession: Boolean,
@@ -82,6 +109,7 @@ internal class ConversationTtsFollowHandle internal constructor(
         if (policy.requestExplicitReveal()) retryGeneration += 1L
     }
 
+    /** Records an explicit in-message seek so follow does not immediately re-scroll the target. */
     fun onSentenceSeek(
         state: TtsState,
         ownsSession: Boolean,
@@ -91,11 +119,13 @@ internal class ConversationTtsFollowHandle internal constructor(
         state.conversationFollowTargetOrNull()?.let(policy::suppressNextFollowFor)
     }
 
+    /** Schedules the policy's single bounded retry when a follow attempt failed to confirm exposure. */
     internal fun retryFailedFollowAttempt(target: ConversationTtsFollowTarget) {
         if (policy.retryFailedFollowAttempt(target)) retryGeneration += 1L
     }
 }
 
+/** Remembers a conversation-scoped [ConversationTtsFollowHandle] backed by saved follow policy state. */
 @Composable
 internal fun rememberConversationTtsFollowHandle(groupIdHex: String): ConversationTtsFollowHandle {
     val policy = rememberConversationTtsFollowPolicy(groupIdHex)
@@ -238,18 +268,7 @@ internal fun ConversationTtsFollowEffects(
     val latestTimelineListIndex = rememberUpdatedState(currentTimelineListIndex)
     val latestScrollAnchor = rememberUpdatedState(currentScrollAnchor)
 
-    LaunchedEffect(handle.sentenceLayouts.viewportBoundsInWindow, ownsSession) {
-        val viewportBounds = handle.sentenceLayouts.viewportBoundsInWindow ?: return@LaunchedEffect
-        val activeTarget = handle.policy.currentTarget ?: return@LaunchedEffect
-        val revealed =
-            ttsSentenceWasRevealed(
-                handle.sentenceLayouts.completeSentenceBounds(activeTarget),
-                viewportBounds,
-            )
-        if (!revealed) {
-            handle.recheckViewport(appState.ttsController.state.value, ownsSession)
-        }
-    }
+    observeFollowViewportAndNavigation(appState, scrollCoordinator, handle, ownsSession)
 
     LaunchedEffect(explicitRevealRequestId, ownsSession) {
         if (explicitRevealRequestId > 0L) {
@@ -320,15 +339,6 @@ internal fun ConversationTtsFollowEffects(
                         isCurrent = { isCurrentTarget(target) },
                     )
                     ?: return@LaunchedEffect
-            val itemHeight =
-                estimateFollowItemHeightPx(
-                    targetMessageId = target.messageIdHex,
-                    rowPresentationId = row.presentationId,
-                    layoutInfo = timelineViewport?.readingLayoutInfo() ?: listState.layoutInfo,
-                    controller = controller,
-                    timelineItemHeightsPx = timelineItemHeightsPx,
-                    streamingDebugEnabled = appState.streamingDebugEnabled,
-                )
             if (scrollCoordinator.isFollowingTail) {
                 scrollCoordinator.settleReadingAt(latestScrollAnchor.value())
             }
@@ -339,7 +349,7 @@ internal fun ConversationTtsFollowEffects(
                     anchorAtTop = request.anchorAtTop,
                     itemKey = row.presentationId,
                     targetIndex = targetIndex,
-                    estimatedItemHeightPx = itemHeight,
+                    estimatedItemHeightPx = timelineItemHeightsPx[target.messageIdHex],
                     listState = listState,
                     timelineViewport = timelineViewport,
                     scrollCoordinator = scrollCoordinator,
@@ -395,40 +405,94 @@ private fun isFollowRowIneligible(
         row.projected?.deleted == true ||
         row.projected?.invalidationStatus != null
 
-/** Estimates the target message row height using reverse-layout timeline indexing for visible bubbles. */
-@Suppress("LongParameterList")
-private fun estimateFollowItemHeightPx(
-    targetMessageId: String,
-    rowPresentationId: Any,
-    layoutInfo: LazyListLayoutInfo,
-    controller: ConversationController,
-    timelineItemHeightsPx: Map<String, Int>,
-    streamingDebugEnabled: Boolean,
-): Int? {
-    val visibleTarget = layoutInfo.visibleItemsInfo.firstOrNull { it.key == rowPresentationId }
-    val renderedForHeightSample = controller.timeline.filter(::conversationTimelineRowVisible)
-    val trailingRowCount = controller.conversationTrailingRowCount(renderedForHeightSample.size)
-    val visibleTimelineHeights =
-        layoutInfo.visibleItemsInfo.mapNotNull { visible ->
-            val timelineIndex =
-                conversationTimelineIndexForListIndex(
-                    listIndex = visible.index,
-                    timelineSize = renderedForHeightSample.size,
-                    trailingRowCount = trailingRowCount,
-                )
-            renderedForHeightSample
-                .getOrNull(timelineIndex)
-                ?.takeIf {
-                    timelineRowKind(it.record, streamingDebugEnabled) == TimelineRowKind.Bubble
-                }?.let { visible.size }
+/**
+ * Rechecks sentence exposure on viewport changes without cancelling an in-flight follow scroll,
+ * and suspends automatic follow whenever explicit user navigation commands take over the list.
+ */
+@Composable
+private fun observeFollowViewportAndNavigation(
+    appState: WhiteNoiseAppState,
+    scrollCoordinator: ConversationScrollCoordinator,
+    handle: ConversationTtsFollowHandle,
+    ownsSession: Boolean,
+) {
+    LaunchedEffect(handle.sentenceLayouts.viewportBoundsInWindow, ownsSession) {
+        val viewportBounds = handle.sentenceLayouts.viewportBoundsInWindow ?: return@LaunchedEffect
+        val followJumpActive =
+            (scrollCoordinator.mode as? ConversationScrollMode.ProgrammaticJump)?.reason ==
+                ConversationScrollReason.ReadAloudFollow
+        handle.recheckViewportIfNeeded(
+            state = appState.ttsController.state.value,
+            ownsSession = ownsSession,
+            viewportBounds = viewportBounds,
+            followJumpActive = followJumpActive,
+        )
+    }
+    LaunchedEffect(scrollCoordinator, handle, ownsSession) {
+        snapshotFlow { scrollCoordinator.mode }.collect { mode ->
+            val jump = mode as? ConversationScrollMode.ProgrammaticJump ?: return@collect
+            if (jump.reason.suspendsReadAloudFollow) {
+                handle.suspendForDirectDrag(appState.ttsController.state.value, ownsSession)
+            }
         }
-    return ReplyNavigation.itemHeightForScrollPx(
-        targetMessageId = targetMessageId,
-        measuredItemHeightsByMessageId = timelineItemHeightsPx,
-        visibleTargetHeightPx = visibleTarget?.size,
-        visibleTimelineItemHeightsPx = visibleTimelineHeights,
-    )
+    }
 }
+
+/**
+ * True when a viewport change should trigger a follow recheck. Never interrupts an in-flight
+ * follow scroll, and never pulls a paused transcript toward an off-screen sentence with no
+ * measured bounds.
+ */
+internal fun shouldRecheckFollowViewport(
+    sentenceBounds: Rect?,
+    viewportBounds: Rect,
+    isPaused: Boolean,
+    followJumpActive: Boolean,
+): Boolean =
+    when {
+        followJumpActive -> false
+        isPaused && sentenceBounds == null -> false
+        else -> !ttsSentenceWasRevealed(sentenceBounds, viewportBounds)
+    }
+
+/**
+ * Resolves the route- and account-scoped focus message for [ConversationScreen], returning `null`
+ * when [ConversationTtsFollowEffects] exclusively owns scroll for this chat's active TTS session.
+ */
+internal fun resolveConversationFocusMessageId(
+    appState: WhiteNoiseAppState,
+    ttsFocusSessionId: Long?,
+    focusMessageId: String?,
+    accountRef: String?,
+    groupIdHex: String,
+): String? =
+    when {
+        ttsFocusSessionId == null -> focusMessageId
+        appState.ownsTtsAutoReadSession(groupIdHex) -> null
+        else ->
+            appState
+                .currentTtsConversationDestination()
+                ?.takeIf {
+                    it.sessionId == ttsFocusSessionId &&
+                        it.accountRef == accountRef &&
+                        it.groupIdHex.equals(groupIdHex, ignoreCase = true)
+                }?.passage
+                ?.messageIdHex
+    }
+
+/** True for explicit user-initiated navigation scrolls that should suspend automatic TTS follow. */
+internal val ConversationScrollReason.suspendsReadAloudFollow: Boolean
+    get() =
+        when (this) {
+            ConversationScrollReason.Reply,
+            ConversationScrollReason.Mention,
+            ConversationScrollReason.Search,
+            ConversationScrollReason.JumpToNewest,
+            ConversationScrollReason.UnreadStart,
+            ConversationScrollReason.UnreadTail,
+            -> true
+            else -> false
+        }
 
 /** Waits up to [TTS_TIMELINE_INDEX_WAIT_MS] across animation frames for a newly loaded row to get a list index. */
 private suspend fun awaitTimelineListIndex(

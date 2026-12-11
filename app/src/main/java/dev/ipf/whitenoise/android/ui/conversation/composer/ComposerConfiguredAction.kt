@@ -247,7 +247,7 @@ private fun ComposerOptionalShortcutAction(
     val shortcutEnabled = enabled && (shortcut != ComposerShortcut.Dictation || onDictation != null)
     val (originModifier, activate) =
         rememberMeasuredControlClick { origin ->
-            if (shortcutEnabled && bindings.canActivate()) {
+            if (shortcutEnabled && bindings.canInvokeShortcut(shortcut)) {
                 if (shortcut == ComposerShortcut.Dictation) {
                     onDictation?.invoke()
                 } else {
@@ -318,7 +318,7 @@ private fun ComposerToolbarBindings.slotFor(
     enabled: Boolean,
 ): (@Composable (Modifier) -> Unit)? =
     if (shortcut == ComposerShortcut.Agent) {
-        agent?.let { slot -> { modifier -> slot(modifier, enabled, canActivate) } }
+        agent?.let { slot -> { modifier -> slot(modifier, enabled, canEditDraft) } }
     } else {
         sendingIdentity
     }

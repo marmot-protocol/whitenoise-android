@@ -94,7 +94,7 @@ internal fun FocusedActionMenu(
             val columnWidths = grid.widths
             val columns = columnWidths.size
             val disclosurePairs = grid.disclosurePairs
-            reveal.Grid(columnWidths, lastMayPair = disclosure == null || disclosurePairs) {
+            reveal.Grid(columnWidths, lastMayPair = disclosure == null || disclosurePairs, showingAll = showingAll) {
                 laidOut.forEachIndexed { index, action ->
                     key(action.label) {
                         val cell: @Composable () -> Unit = {
@@ -116,7 +116,7 @@ internal fun FocusedActionMenu(
                             minimumHeight = actionCellHeight,
                             modifier =
                                 reveal
-                                    .glide(this)
+                                    .glide(this, showingAll)
                                     .width(
                                         if (slot % columns == 1 && disclosurePairs) {
                                             columnWidths[1]

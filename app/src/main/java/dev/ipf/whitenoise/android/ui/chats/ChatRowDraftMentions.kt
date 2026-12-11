@@ -10,13 +10,38 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val PICKER_MENTION_PREFIX = "@npub1"
+internal const val PICKER_MENTION_PREFIX = "@npub1"
 
 internal data class ChatDraftMention(
     val range: IntRange,
     val npub: String,
     val accountIdHex: String?,
 )
+
+/** First word-boundary `@npub1<bech32>` start in [text], or `-1` when no mention chip is present. */
+internal fun firstPickerMentionStart(
+    text: String,
+    allowLeadingEllipsis: Boolean = false,
+): Int {
+    var idx = text.indexOf(PICKER_MENTION_PREFIX)
+    while (idx >= 0) {
+        val bodyIndex = idx + PICKER_MENTION_PREFIX.length
+        val hasBoundary =
+            idx == 0 ||
+                text[idx - 1].isWhitespace() ||
+                (allowLeadingEllipsis && idx == 1 && text[0] == '\u2026')
+        if (hasBoundary && bodyIndex < text.length && isBech32BodyChar(text[bodyIndex])) {
+            return idx
+        }
+        idx = text.indexOf(PICKER_MENTION_PREFIX, idx + 1)
+    }
+    return -1
+}
+
+/** True when [c] belongs to the lowercase Bech32 data alphabet (`[ac-hj-np-z02-9]`). */
+private fun isBech32BodyChar(c: Char): Boolean =
+    (c in 'a'..'z' && c != 'b' && c != 'i' && c != 'o') ||
+        (c in '0'..'9' && c != '1')
 
 /** Extracts picker-shaped mentions from the selected draft text. Cut references never reach the decoder. */
 internal fun chatDraftMentions(
@@ -47,6 +72,38 @@ internal fun chatDraftMentionText(
     }
 }
 
+/**
+ * Decodes visible preview mentions once per `(appState, text)` off the main thread and hydrates unresolved
+ * profiles for the active account. Keeping parsing independent of [accountRef] avoids re-decoding or flashing
+ * fallbacks across account switches.
+ */
+@Composable
+internal fun rememberDecodedPreviewMentions(
+    text: String,
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    cacheKey: Any? = null,
+    extract: (String, (String) -> String?) -> List<ChatDraftMention> = ::chatDraftMentions,
+): List<ChatDraftMention>? {
+    val mentions = remember(appState, text, cacheKey) { mutableStateOf<List<ChatDraftMention>?>(null) }
+    LaunchedEffect(mentions) {
+        mentions.value = withContext(Dispatchers.Default) { extract(text, appState::accountIdHexForMention) }
+    }
+    val parsed = mentions.value
+    val canHydrate = accountRef != null && accountRef == appState.activeAccountRef
+    LaunchedEffect(parsed, accountRef, canHydrate) {
+        if (parsed != null && canHydrate && accountRef == appState.activeAccountRef) {
+            val unresolved =
+                parsed
+                    .mapNotNull { it.accountIdHex }
+                    .distinct()
+                    .filter { appState.contactDisplayNameCachedOrNull(accountRef, it) == null }
+            if (unresolved.isNotEmpty()) appState.requestProfiles(unresolved)
+        }
+    }
+    return parsed
+}
+
 /** Parses only a visible draft off-main and observes names in the row account's existing presentation cache. */
 @Composable
 internal fun rememberChatDraftMentionText(
@@ -54,26 +111,14 @@ internal fun rememberChatDraftMentionText(
     appState: WhiteNoiseAppState,
     accountRef: String?,
 ): String? {
-    val firstMention = text?.indexOf(PICKER_MENTION_PREFIX) ?: -1
+    val firstMention = text?.let(::firstPickerMentionStart) ?: -1
     if (text == null || firstMention < 0) return text
 
-    val canHydrate = accountRef != null && accountRef == appState.activeAccountRef
-    val mentions = remember(appState, accountRef, text) { mutableStateOf<List<ChatDraftMention>?>(null) }
-    LaunchedEffect(mentions, canHydrate) {
-        val parsed = withContext(Dispatchers.Default) { chatDraftMentions(text, appState::accountIdHexForMention) }
-        mentions.value = parsed
-        if (canHydrate && accountRef == appState.activeAccountRef) {
-            val unresolved =
-                parsed
-                    .mapNotNull { it.accountIdHex }
-                    .filter { appState.contactDisplayNameCachedOrNull(accountRef, it) == null }
-            appState.requestProfiles(unresolved)
-        }
-    }
-    return remember(mentions) {
+    val parsed = rememberDecodedPreviewMentions(text, appState, accountRef)
+    return remember(appState, accountRef, text, parsed) {
         derivedStateOf {
-            mentions.value?.let { parsed ->
-                chatDraftMentionText(text, parsed) { appState.contactDisplayNameCachedOrNull(accountRef, it) }
+            parsed?.let { mentions ->
+                chatDraftMentionText(text, mentions) { appState.contactDisplayNameCachedOrNull(accountRef, it) }
             } ?: (text.take(firstMention + PICKER_MENTION_PREFIX.length) + "…")
         }
     }.value

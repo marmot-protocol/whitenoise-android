@@ -160,4 +160,26 @@ class TtsRangeCapabilityProbeTest {
         assertFalse(probe.onUtteranceDone(500))
         assertEquals(false, probe.reportsRanges)
     }
+
+    /** Skips answerable-length evaluation once confirmed or after a usable range arrives for the current utterance. */
+    @Test
+    fun needsUtteranceEvidenceBecomesFalseOnceConfirmedOrRangeObserved() {
+        val probe = TtsRangeCapabilityProbe(charsToConclude = 50)
+        assertTrue(probe.needsUtteranceEvidence)
+
+        probe.onUtteranceStart()
+        assertTrue(probe.needsUtteranceEvidence)
+        probe.onRangeStart()
+        assertFalse(probe.needsUtteranceEvidence)
+
+        probe.onUtteranceStart()
+        assertFalse(probe.needsUtteranceEvidence)
+
+        probe.restore(true)
+        assertTrue(probe.needsUtteranceEvidence)
+        probe.onUtteranceStart()
+        assertTrue(probe.needsUtteranceEvidence)
+        probe.onUtteranceDone(answerableLength = 200)
+        assertFalse(probe.needsUtteranceEvidence)
+    }
 }

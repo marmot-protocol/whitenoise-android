@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -23,13 +22,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -191,18 +190,22 @@ internal fun ConversationDictationCompactActions(
             dictationStatusLabel(state, facts.captureInProgress)
         }
 
-    // Caller-owned capture keeps its width while the leading icon changes.
+    // Caller-owned capture keeps its width while the leading icon changes; read width in layout, never composition.
     val motion = rememberSystemAnimationsEnabled()
-    val width by animateDpAsState(
-        targetValue = state.compactActionsWidth(facts.reservesLeadingSlot),
-        animationSpec = if (motion) tween(DICTATION_ACTIONS_RESIZE_MILLIS) else snap(),
-        label = "dictation actions width",
-    )
+    val widthState =
+        animateDpAsState(
+            targetValue = state.compactActionsWidth(facts.reservesLeadingSlot),
+            animationSpec = if (motion) tween(DICTATION_ACTIONS_RESIZE_MILLIS) else snap(),
+            label = "dictation actions width",
+        )
     Box(
         modifier =
             modifier
-                .width(width)
-                .testTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG)
+                .layout { measurable, constraints ->
+                    val widthPx = widthState.value.roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
+                    val placeable = measurable.measure(constraints.copy(minWidth = widthPx, maxWidth = widthPx))
+                    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+                }.testTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG)
                 .semantics {
                     liveRegion = LiveRegionMode.Polite
                     stateDescription = status
@@ -250,8 +253,6 @@ private fun ConversationDictationActiveActions(
     facts: DictationControlFacts,
     actionColors: AccountActionColors,
 ) {
-    val sendLabel = stringResource(R.string.send)
-    val sendExplanation = composerExplanation(R.string.send, R.string.explanation_conversation_dictation_send)
     ConversationDictationLeadingActions(controller, facts)
     SlotIconButton(
         onClick = settleControlMorph(controller::cancel),
@@ -270,6 +271,18 @@ private fun ConversationDictationActiveActions(
         Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cancel))
     }
     ConversationDictationPasteAction(controller, facts)
+    ConversationDictationSendAction(controller, facts, actionColors)
+}
+
+/** Sends the dictated transcript and renders a reduced-motion-aware ring while sending. */
+@Composable
+private fun ConversationDictationSendAction(
+    controller: ConversationDictationController,
+    facts: DictationControlFacts,
+    actionColors: AccountActionColors,
+) {
+    val sendLabel = stringResource(R.string.send)
+    val sendExplanation = composerExplanation(R.string.send, R.string.explanation_conversation_dictation_send)
     if (facts.processingDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish) {
         SlotIconButton(
             onClick = settleControlMorph(controller::send),
@@ -285,13 +298,11 @@ private fun ConversationDictationActiveActions(
                         progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                     },
         ) {
-            CircularProgressIndicator(
-                modifier =
-                    Modifier
-                        .size(22.dp)
-                        .testTag(DICTATION_PROGRESS_TAG)
-                        .clearAndSetSemantics {},
+            VoiceSendingIndicator(
+                size = 22.dp,
                 strokeWidth = 2.dp,
+                modifier = Modifier.testTag(DICTATION_PROGRESS_TAG).clearAndSetSemantics {},
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     } else {
@@ -318,6 +329,7 @@ private fun ConversationDictationPasteAction(
     facts: DictationControlFacts,
 ) {
     val pasteLabel = stringResource(R.string.paste_dictation_transcript)
+    val pasting = facts.processingDeliveryMode == ConversationDictationDeliveryMode.PasteIntoDraft
     SlotIconButton(
         onClick = settleControlMorph(controller::paste),
         enabled = facts.completionActionsEnabled,
@@ -332,20 +344,16 @@ private fun ConversationDictationPasteAction(
                     ),
                 ).semantics {
                     contentDescription = pasteLabel
-                    selected = facts.processingDeliveryMode == ConversationDictationDeliveryMode.PasteIntoDraft
-                    if (facts.processingDeliveryMode == ConversationDictationDeliveryMode.PasteIntoDraft) {
-                        progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-                    }
+                    selected = pasting
+                    if (pasting) progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                 },
     ) {
-        if (facts.processingDeliveryMode == ConversationDictationDeliveryMode.PasteIntoDraft) {
-            CircularProgressIndicator(
-                modifier =
-                    Modifier
-                        .size(22.dp)
-                        .testTag(DICTATION_PROGRESS_TAG)
-                        .clearAndSetSemantics {},
+        if (pasting) {
+            VoiceSendingIndicator(
+                size = 22.dp,
                 strokeWidth = 2.dp,
+                modifier = Modifier.testTag(DICTATION_PROGRESS_TAG).clearAndSetSemantics {},
+                color = MaterialTheme.colorScheme.primary,
             )
         } else {
             Icon(painterResource(R.drawable.ic_content_paste), contentDescription = null)
@@ -366,14 +374,18 @@ private fun ConversationDictationPrimaryAction(
                 ConversationDictationFailureAction(state, controller)
             }
         else ->
-            CircularProgressIndicator(
-                modifier =
-                    Modifier
-                        .size(48.dp)
-                        .padding(14.dp)
-                        .semantics { contentDescription = status },
-                strokeWidth = 2.dp,
-            )
+            Box(Modifier.size(ComposerShortcutTarget), contentAlignment = Alignment.Center) {
+                VoiceSendingIndicator(
+                    size = 20.dp,
+                    strokeWidth = 2.dp,
+                    modifier =
+                        Modifier.semantics {
+                            contentDescription = status
+                            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                        },
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
     }
 }
 

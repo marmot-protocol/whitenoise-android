@@ -202,15 +202,19 @@ internal class MessageBubbleActions(
         }
     }
 
+    /** True when the composer is already editing this exact message so re-tapping Edit preserves the draft. */
+    val isEditingThisMessage: Boolean
+        get() = with(latest.value) { controller.editingMessageId == actionRecord().messageIdHex }
+
     /** Opens this message in the edit composer; reply and edit modes are mutually exclusive in the composer banner. */
-    fun beginEdit() {
+    fun beginEdit(closeMenu: Boolean = true): Boolean =
         with(latest.value) {
-            if (deleted || actionsReadOnly) return
-            onActionMenuOpenChange(false)
+            if (deleted || actionsReadOnly) return false
+            if (closeMenu) onActionMenuOpenChange(false)
             controller.replyingTo = null
             controller.beginMessageEdit(actionRecord().messageIdHex)
+            true
         }
-    }
 }
 
 /**

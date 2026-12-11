@@ -29,10 +29,12 @@ import dev.ipf.whitenoise.android.ui.TtsLeafHighlightResolver
 import dev.ipf.whitenoise.android.ui.TtsSentenceActions
 import dev.ipf.whitenoise.android.ui.TtsSentenceChoice
 import dev.ipf.whitenoise.android.ui.TtsSentenceLayoutReporter
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsFollowPolicy
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsFollowTarget
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsSentenceLayoutRegistry
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsSentenceLayoutReport
+import dev.ipf.whitenoise.android.ui.conversation.LocalPlaybackDialogBodyClickHost
 import dev.ipf.whitenoise.android.ui.conversation.conversationFollowTargetOrNull
 import dev.ipf.whitenoise.android.ui.conversation.messages.RenderedTextHit
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsHighlightProjectionResolver
@@ -116,10 +118,13 @@ internal fun rememberTextAttachmentTtsUi(
         }
     }
     val reporter = rememberReaderSentenceLayoutReporter(target, resolver, layouts, row, selection.active)
+    val animationsEnabled = rememberUpdatedState(rememberSystemAnimationsEnabled())
     val follower =
-        remember(policy, layouts, scroll, currentPlayback) {
-            TextAttachmentTtsFollow(policy, layouts, scroll, currentPlayback)
+        remember(policy, layouts, scroll, currentPlayback, animationsEnabled) {
+            TextAttachmentTtsFollow(policy, layouts, scroll, currentPlayback) { animationsEnabled.value }
         }
+    val resumeFollow: () -> Unit = remember(policy) { { policy.requestExplicitReveal() } }
+    bindReaderTransportBodyClick(ownsActivePassage = passage != null, resumeFollow = resumeFollow)
     val requestRevision = policy.requestRevision
     val interactionOwnsViewport = dragging || selection.active
     LaunchedEffect(target, requestRevision, viewport, dragging, selection.active, retryGeneration) {
@@ -140,24 +145,12 @@ internal fun rememberTextAttachmentTtsUi(
             if (resolver == null || target == null || selection.active) {
                 null
             } else {
-                TtsSentenceActions(
-                    choices = resolver::sentenceChoices,
-                    select = interactions::choose,
-                )
+                TtsSentenceActions(choices = resolver::sentenceChoices, select = interactions::choose)
             }
         }
-    val colors = MaterialTheme.colorScheme
-    val style =
-        rememberTtsReadAloudHighlightStyle(
-            colors.surface,
-            colors.onSurface,
-            colors.outlineVariant,
-            colors.tertiary,
-            isAmoledSurfaceTheme(),
-        )
-    val bodyModifier = rememberReaderSeekModifier(selection, currentPlayback, interactions, links)
+    val style = rememberReaderHighlightStyle()
     return TextAttachmentTtsUi(
-        bodyModifier = bodyModifier,
+        bodyModifier = rememberReaderSeekModifier(selection, currentPlayback, interactions, links),
         viewportModifier =
             Modifier.onGloballyPositioned {
                 val bounds = it.boundsInWindow()
@@ -175,8 +168,40 @@ internal fun rememberTextAttachmentTtsUi(
         sentenceActions = actions,
         deferLinkActivation = links::activate,
         showResumeFollow = shouldShowReaderResume(target, policy, layouts, selection.active),
-        resumeFollow = { policy.requestExplicitReveal() },
+        resumeFollow = resumeFollow,
     )
+}
+
+/** Computes theme-matched read-aloud highlight colors for the text attachment reader surface. */
+@Composable
+private fun rememberReaderHighlightStyle(): TtsReadAloudHighlightStyle {
+    val colors = MaterialTheme.colorScheme
+    return rememberTtsReadAloudHighlightStyle(
+        colors.surface,
+        colors.onSurface,
+        colors.outlineVariant,
+        colors.tertiary,
+        isAmoledSurfaceTheme(),
+    )
+}
+
+/** Routes transport-bar body taps to [resumeFollow] while this open reader owns the active TTS session. */
+@Composable
+private fun bindReaderTransportBodyClick(
+    ownsActivePassage: Boolean,
+    resumeFollow: () -> Unit,
+) {
+    val bodyClickHost = LocalPlaybackDialogBodyClickHost.current
+    DisposableEffect(bodyClickHost, ownsActivePassage, resumeFollow) {
+        if (bodyClickHost != null && ownsActivePassage) {
+            bodyClickHost.onTtsBodyClick = resumeFollow
+        }
+        onDispose {
+            if (bodyClickHost != null && bodyClickHost.onTtsBodyClick === resumeFollow) {
+                bodyClickHost.onTtsBodyClick = null
+            }
+        }
+    }
 }
 
 /** Selection owns the viewport; otherwise unconfirmed exposure always permits explicit recovery. */

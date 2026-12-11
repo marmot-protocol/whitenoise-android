@@ -9,7 +9,9 @@ import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.core.isMediaReferenceRefusal
 import java.util.UUID
 
@@ -47,10 +49,7 @@ internal suspend fun MarmotInterface.sendComposerText(
  */
 internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean {
     val replyTarget = request.replyToMessageIdHex?.takeIf(String::isNotBlank)
-    if (replyTarget != null && !isPublishableReplyTarget(replyTarget)) {
-        request.onDispatchRejectedBeforeTransport()
-        return false
-    }
+    val addressed = prepareDetachedDictationPayload(request, replyTarget) ?: return false
     val pendingClear = captureDraftForSend(request.accountRef, request.groupIdHex)
     val clientToken = UUID.randomUUID().toString()
     val summary =
@@ -76,7 +75,7 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
                                 account = request.accountRef,
                                 group = request.groupIdHex,
                                 replyTarget = replyTarget,
-                                text = request.payload,
+                                text = addressed,
                                 token = clientToken,
                                 probeExistingAdmission = attempt > 1,
                             )
@@ -94,6 +93,24 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
         settleDetachedDictationSend(request, summary, pendingClear)
     }
 }
+
+private suspend fun WhiteNoiseAppState.prepareDetachedDictationPayload(
+    request: ConversationDictationSendRequest,
+    replyTarget: String?,
+): String? =
+    if (replyTarget != null && !isPublishableReplyTarget(replyTarget)) {
+        request.onDispatchRejectedBeforeTransport()
+        null
+    } else {
+        val addressed = addressDetachedDictationForAgent(request.accountRef, request.groupIdHex, request.payload)
+        if (exceedsOutgoingMessageLimit(addressed.trim())) {
+            present(R.string.toast_message_too_long)
+            request.onDispatchRejectedBeforeTransport()
+            null
+        } else {
+            addressed
+        }
+    }
 
 /** Keeps unprojected native ownership recoverable and clears only accepted text for this send. */
 private fun WhiteNoiseAppState.settleDetachedDictationSend(

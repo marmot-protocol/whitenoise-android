@@ -119,4 +119,89 @@ class ComposerEmojiInsertionTest {
         assertEquals("hello ", result.text)
         assertEquals("hello ".length, result.selection.start)
     }
+
+    @Test fun singleSpaceSelectionAfterMentionKeepsChipBeforeSpaceAndRemovesBeforeWord() {
+        val npub = "npub1" + "a".repeat(58)
+        val chipText = "hello @$npub"
+        // Deleting a selected space before another space preserves the mention chip intact.
+        val spacedText = "$chipText  world"
+        val reversedSpaced =
+            TextFieldValue(text = spacedText, selection = TextRange(chipText.length + 1, chipText.length))
+        val proposedSpaced = TextFieldValue(text = "$chipText world", selection = TextRange(chipText.length))
+        val kept = repairComposerMentionEdit(reversedSpaced, proposedSpaced, clampMentionSelection = true)
+        assertEquals("$chipText world", kept.text)
+        assertEquals(TextRange(chipText.length), kept.selection)
+
+        // Deleting the only space before a word removes the mention + space instead of fusing @npub1...world.
+        val fusedText = "$chipText world"
+        val proposedFused = TextFieldValue(text = "${chipText}world", selection = TextRange(chipText.length))
+        for (selection in listOf(
+            TextRange(chipText.length, chipText.length + 1),
+            TextRange(chipText.length + 1, chipText.length),
+        )) {
+            val removed =
+                repairComposerMentionEdit(
+                    oldValue = TextFieldValue(text = fusedText, selection = selection),
+                    proposedValue = proposedFused,
+                    clampMentionSelection = true,
+                )
+            assertEquals("hello world", removed.text)
+            assertEquals(TextRange("hello ".length), removed.selection)
+        }
+    }
+
+    @Test fun deletionOverlappingBothEmojiAndMentionRemovesBothAtomically() {
+        val npub = "npub1" + "a".repeat(58)
+        val oldText = ":marmot: @$npub end"
+        // Swipe/ranged deletion cuts from the middle of :marmot: into the middle of @npub1...
+        val oldValue = TextFieldValue(text = oldText, selection = TextRange(oldText.length - 4))
+        val cutEnd = ":marmot: @npub1aaaaa".length
+        val proposedText = oldText.removeRange(3, cutEnd)
+        val proposedValue = TextFieldValue(text = proposedText, selection = TextRange(3))
+        val result =
+            repairComposerMentionEdit(
+                oldValue = oldValue,
+                proposedValue = proposedValue,
+                clampMentionSelection = true,
+                emojiShortcodes = setOf(":marmot:"),
+            )
+        assertEquals(" end", result.text)
+        assertEquals(TextRange(0), result.selection)
+    }
+
+    @Test fun wholeMentionBackspaceAfterEmojiPreservesTheEmoji() {
+        val npub = "npub1" + "a".repeat(58)
+        val oldText = ":marmot: @$npub "
+        val oldValue = TextFieldValue(text = oldText, selection = TextRange(oldText.length))
+        val proposedValue = TextFieldValue(text = oldText.dropLast(1), selection = TextRange(oldText.length - 1))
+        val result =
+            repairComposerMentionEdit(
+                oldValue = oldValue,
+                proposedValue = proposedValue,
+                clampMentionSelection = true,
+                emojiShortcodes = setOf(":marmot:"),
+            )
+        assertEquals(":marmot: ", result.text)
+        assertEquals(TextRange(":marmot: ".length), result.selection)
+    }
+
+    @Test fun deletionOverlappingMentionBeforeEmojiRemovesBothAtomically() {
+        val npub = "npub1" + "a".repeat(58)
+        val oldText = "hi @$npub :marmot: end"
+        val cutStart = "hi @npub1aaa".length
+        val cutEnd = "hi @$npub :mar".length
+        // Caret sits outside both rendered chips; a swipe-delete cuts across the mention into :marmot:.
+        val oldValue = TextFieldValue(text = oldText, selection = TextRange(oldText.length))
+        val proposedValue =
+            TextFieldValue(text = oldText.removeRange(cutStart, cutEnd), selection = TextRange(cutStart))
+        val result =
+            repairComposerMentionEdit(
+                oldValue = oldValue,
+                proposedValue = proposedValue,
+                clampMentionSelection = true,
+                emojiShortcodes = setOf(":marmot:"),
+            )
+        assertEquals("hi  end", result.text)
+        assertEquals(TextRange(3), result.selection)
+    }
 }

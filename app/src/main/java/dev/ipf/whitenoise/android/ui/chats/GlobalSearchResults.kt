@@ -75,6 +75,7 @@ internal data class GlobalSearchResult(
     val snippet: SnippetHighlight,
     val attachment: GlobalSearchResultAttachment? = null,
     val expiresAt: ULong? = null,
+    val mentionBech32s: Set<String>? = null,
 ) {
     val key: String = globalSearchKey(groupIdHex, messageIdHex)
 

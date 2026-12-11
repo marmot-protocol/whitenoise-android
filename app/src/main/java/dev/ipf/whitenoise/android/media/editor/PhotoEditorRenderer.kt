@@ -13,6 +13,7 @@ import android.graphics.RectF
 import dev.ipf.whitenoise.android.media.ImageAnimationStatus
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.media.preferSmallerStrippedJpeg
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.state.MediaQuality
 import kotlinx.coroutines.CancellationException
@@ -179,7 +180,20 @@ internal class PhotoEditorRenderer(
                     } finally {
                         if (!rendered.isRecycled) rendered.recycle()
                     } ?: return@withLock PhotoEditorRenderResult.EncodeFailed
-                PhotoEditorRenderResult.Success(finalized, plan)
+                val output =
+                    if (recipe == PhotoEditRecipe.Original) {
+                        preferSmallerStrippedJpeg(
+                            sourceBytes = sourceBytes,
+                            finalized = finalized,
+                            sourceWidth = source.encodedSize.width,
+                            sourceHeight = source.encodedSize.height,
+                            exifOrientation = source.exifOrientation,
+                            maxEdgePx = plan.pipelinePlan.maxEdgePx,
+                        )
+                    } else {
+                        finalized
+                    }
+                PhotoEditorRenderResult.Success(output, plan)
             }
         }
 

@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.TtsSentenceProjection
 import kotlin.math.max
 import kotlin.math.min
 
+/** Measured window-space bounds and projection coverage reported by one rendered leaf. */
 internal data class ConversationTtsSentenceLayoutReport(
     val target: ConversationTtsFollowTarget,
     val rowInstance: Any,
@@ -19,19 +20,24 @@ internal data class ConversationTtsSentenceLayoutReport(
     val expectedCoverage: Set<TtsSentenceProjectionSegment>,
 )
 
+/** Row-facing sink used by mounted transcript bubbles to publish and clear measured sentence geometry. */
 internal interface ConversationTtsSentenceLayoutSink {
+    /** Registers [rowInstance] as the active composed owner for [messageIdHex]. */
     fun mountRow(
         messageIdHex: String,
         rowInstance: Any,
     )
 
+    /** Unregisters [rowInstance] when it leaves composition and discards its reports. */
     fun unmountRow(
         messageIdHex: String,
         rowInstance: Any,
     )
 
+    /** Publishes measured window-space bounds for one rendered leaf of a sentence. */
     fun report(report: ConversationTtsSentenceLayoutReport)
 
+    /** Removes a single leaf's report without disturbing sibling leaves in the same sentence. */
     fun clear(
         target: ConversationTtsFollowTarget,
         rowInstance: Any,
@@ -39,6 +45,10 @@ internal interface ConversationTtsSentenceLayoutSink {
     )
 }
 
+/**
+ * Aggregates per-leaf window bounds for active TTS sentences across mounted rows and tracks
+ * the clear speech viewport so follow-along only scrolls once every leaf of a sentence has reported.
+ */
 internal class ConversationTtsSentenceLayoutRegistry : ConversationTtsSentenceLayoutSink {
     private data class ReportKey(
         val target: ConversationTtsFollowTarget,
@@ -57,6 +67,7 @@ internal class ConversationTtsSentenceLayoutRegistry : ConversationTtsSentenceLa
     var revision by mutableLongStateOf(0L)
         private set
 
+    /** Registers [rowInstance] as the active composed owner for [messageIdHex], clearing stale reports. */
     override fun mountRow(
         messageIdHex: String,
         rowInstance: Any,
@@ -141,6 +152,16 @@ internal class ConversationTtsSentenceLayoutRegistry : ConversationTtsSentenceLa
         }
     }
 
+    /**
+     * True when the active row for [target]'s message has already reported geometry for a different
+     * sentence in the same session, indicating the row is already mounted and past initial expansion.
+     */
+    fun hasPriorReportedTargetInSession(target: ConversationTtsFollowTarget): Boolean =
+        activeRows.containsKey(target.messageIdHex) &&
+            recentTargetsByMessage[target.messageIdHex]?.any {
+                it.sessionId == target.sessionId && it != target
+            } == true
+
     /** Missing, clipped and recycled geometry always leaves an explicit recovery action. */
     fun needsReveal(target: ConversationTtsFollowTarget?): Boolean {
         // Without a target nothing can need revealing, so rows mounting while nothing is read aloud must not
@@ -151,6 +172,7 @@ internal class ConversationTtsSentenceLayoutRegistry : ConversationTtsSentenceLa
     }
 }
 
+/** True when [sentence] is missing, empty, or clipped by [viewport] and therefore needs explicit recovery. */
 internal fun ttsSentenceNeedsReveal(
     sentence: Rect?,
     viewport: Rect?,

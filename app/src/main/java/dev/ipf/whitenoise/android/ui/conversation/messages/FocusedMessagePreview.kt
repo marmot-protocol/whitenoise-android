@@ -37,6 +37,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -137,6 +138,12 @@ private fun AnnotatedString.withFocusedProfileDirection(document: MarkdownDocume
         this
     }
 
+/** Matches the SemiBold sender title weight used in the live transcript bubble. */
+private fun focusedPreviewSender(senderName: String?): (@Composable () -> Unit)? =
+    senderName?.let { name ->
+        { EmojiLabel(name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold) }
+    }
+
 /** Five-line text presentation uses the native frame, typography and delivery footer without a controller. */
 @Composable
 @Suppress("LongParameterList", "LongMethod")
@@ -184,8 +191,7 @@ internal fun FocusedTextMessagePreview(
             )
         }
     val excerptStyle = MaterialTheme.typography.bodyLarge
-    val sender: (@Composable () -> Unit)? =
-        senderName?.let { name -> { EmojiLabel(name, style = MaterialTheme.typography.labelMedium) } }
+    val sender = focusedPreviewSender(senderName)
     val main: @Composable (Boolean) -> Unit = { compact ->
         BubbleFooterLayout(
             footer = footer,
@@ -200,7 +206,7 @@ internal fun FocusedTextMessagePreview(
                         style = excerptStyle,
                         maxLines = if (compact) 1 else FOCUSED_PREVIEW_TEXT_LINES,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("message-actions-excerpt"),
+                        modifier = Modifier.testTag("message-actions-excerpt").captureFocusedEditText(lastLineLayout),
                         onTextLayout = { layout ->
                             lastLineLayout = layout
                         },
@@ -221,9 +227,8 @@ internal fun FocusedTextMessagePreview(
             mine = mine,
             mentionedSelf = mentionedSelf,
             mentionedYouLabel = mentionedYouLabel,
-        ) {
-            FocusedTextBudgetLayout(quote = reply, sender = sender) { main(false) }
-        }
+            modifier = Modifier.captureFocusedEditFrame(presentation, mine, mentionedSelf),
+        ) { FocusedTextBudgetLayout(quote = reply, sender = sender) { main(false) } }
     } else {
         BoxWithConstraints {
             val compact = maxHeight <= 200.dp

@@ -178,10 +178,12 @@ class TtsReadableViewportCoverageTest {
             Regex("""snapshotFlow \{ timelineViewport\.readingBoundsInWindow \}[\s\S]{0,300}updateViewportBounds""")
                 .containsMatchIn(screen),
         )
-        val follow = source("ui/conversation/ConversationTtsFollow.kt").functionBody("followTtsTargetInViewport")
+        val followSource = source("ui/conversation/ConversationTtsFollow.kt")
+        val follow = followSource.functionBody("followTtsTargetInViewport")
+        val applyMeasured = followSource.functionBody("applyMeasuredFollowDecision")
         assertTrue(
             "alignment and the final reveal must both use the registry's interval",
-            "measured.viewportBoundsInWindow.height" in follow &&
+            "measured.viewportBoundsInWindow.height" in applyMeasured &&
                 "sentenceLayouts.viewportBoundsInWindow" in follow,
         )
     }

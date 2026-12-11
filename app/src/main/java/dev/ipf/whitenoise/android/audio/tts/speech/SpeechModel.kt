@@ -39,13 +39,17 @@ data class SpeechContext(
 )
 
 sealed interface SpeechStructure {
+    val tableId: String
+
     data class TableHeader(
         val column: Int,
+        override val tableId: String = "",
     ) : SpeechStructure
 
     data class TableCell(
         val row: Int,
         val column: Int,
+        override val tableId: String = "",
     ) : SpeechStructure
 }
 

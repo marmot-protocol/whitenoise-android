@@ -18,6 +18,14 @@
         "test_ids": [
           "MED-032"
         ]
+      },
+      {
+        "surface": "Unedited upright compact JPEGs prefer smaller metadata-stripped source bytes over higher-quality re-encode inflation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/editor/PhotoEditorRenderer.kt",
+        "anchor": "preferSmallerStrippedJpeg(",
+        "test_ids": [
+          "MED-032"
+        ]
       }
     ]
   },

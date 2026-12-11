@@ -200,10 +200,10 @@ internal fun TextAttachmentReaderDialog(
             mentionDisplayName = appState::mentionDisplayName,
             onNostrProfileTap = appState::presentProfile,
             transport = {
-                if (speechContext != null &&
-                    dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost.current == null
-                ) {
-                    TtsTransportBar(appState)
+                val host = dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost.current
+                val bodyClick = dev.ipf.whitenoise.android.ui.conversation.LocalPlaybackDialogBodyClickHost.current
+                if (speechContext != null && host == null) {
+                    TtsTransportBar(appState, onBodyClick = bodyClick?.onTtsBodyClick)
                 }
             },
             playback = playback,
@@ -243,10 +243,7 @@ internal fun TextAttachmentReaderScreen(
     val speech = rememberTextAttachmentTtsUi(playback, selection, scroll)
     BackHandler(enabled = selection.active, onBack = onBack)
     Scaffold(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .testTag(TEXT_ATTACHMENT_READER_TAG),
+        modifier = modifier.fillMaxSize().testTag(TEXT_ATTACHMENT_READER_TAG),
         topBar = {
             // App banners sit below this screen's bar rather than over it (#3312).
             Column {
@@ -282,9 +279,10 @@ internal fun TextAttachmentReaderScreen(
                 .padding(padding)
                 .then(speech.viewportModifier),
         ) {
+            val hasActivePassage = textAttachmentPlaybackPassage(playback) != null
             val trailingHeight = maxHeight
             // Follow can place the active sentence at the viewport edge; keep its highlight legible.
-            Column(Modifier.fillMaxSize().fadingVerticalScroll(scroll, fadeEnabled = playback == null)) {
+            Column(Modifier.fillMaxSize().fadingVerticalScroll(scroll, fadeEnabled = !hasActivePassage)) {
                 TextAttachmentMetadata(candidate = candidate, byteCount = preview?.byteCount, onCopy = onCopy)
                 AppDivider()
                 TextAttachmentReaderContent(
@@ -297,7 +295,7 @@ internal fun TextAttachmentReaderScreen(
                     onNostrProfileTap = onNostrProfileTap,
                     speech = speech,
                 )
-                if (textAttachmentPlaybackPassage(playback) != null) Spacer(Modifier.height(trailingHeight))
+                if (hasActivePassage) Spacer(Modifier.height(trailingHeight))
             }
             FloatingControlVisibility(
                 visible = speech.showResumeFollow,
