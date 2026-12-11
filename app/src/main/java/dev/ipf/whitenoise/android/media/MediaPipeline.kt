@@ -916,28 +916,27 @@ object MediaPipeline {
         maxEdgePx: Int = DEFAULT_MAX_EDGE_PX,
         quality: Int = DEFAULT_JPEG_QUALITY,
         domain: MediaTrustDomain = MediaTrustScope.current(),
-    ): DownscaledJpeg? =
-        decodeSampledFromUri(contentResolver, uri, maxEdgePx, domain)
-            ?.let { finishDownscaledJpeg(it, quality) }
-            ?.let { preferSmallerStrippedUriJpeg(contentResolver, uri, it, maxEdgePx, domain) }
+    ): DownscaledJpeg? = readLocalDownscaledJpeg(contentResolver, uri, maxEdgePx, quality, domain)
 
-    /** Byte-array counterpart to [readDownscaledJpeg] for a remotely selected group/profile image. */
+    /**
+     * Byte-array counterpart to [readDownscaledJpeg] for a remotely selected
+     * group/profile image. Always re-encodes pixels so arbitrary web images
+     * are normalized through a fresh encoder before MDK encrypts/uploads them.
+     * The decoding worker serves only [domain].
+     */
     fun readDownscaledJpeg(
         bytes: ByteArray,
         maxEdgePx: Int = DEFAULT_MAX_EDGE_PX,
         quality: Int = DEFAULT_JPEG_QUALITY,
         domain: MediaTrustDomain = MediaTrustScope.current(),
-    ): DownscaledJpeg? =
-        decodeSampledBitmap(bytes, maxEdgePx, true, domain)
-            ?.let { finishDownscaledJpeg(it, quality) }
-            ?.let { preferSmallerStrippedDownscaledJpeg(bytes, it, maxEdgePx, domain) }
+    ): DownscaledJpeg? = decodeSampledBitmap(bytes, maxEdgePx, true, domain)?.let { finishDownscaledJpeg(it, quality) }
 
     /**
      * Flattens alpha before both placeholder hashing and JPEG compression so
      * the thumbhash describes the exact pixels receivers will render.
      * Always recycles [scaled] and any temporary opaque copy.
      */
-    private fun finishDownscaledJpeg(
+    internal fun finishDownscaledJpeg(
         scaled: Bitmap,
         quality: Int,
     ): DownscaledJpeg? =
