@@ -32,12 +32,13 @@ internal object NostrVideoReplayCache {
             if (!cached.isFile || cached.length() !in 1L..maxBytes) {
                 null
             } else {
-                val target = File.createTempFile("video-", FILE_EXTENSION, playerDirectory)
-                if (linkOrCopy(cached, target)) {
+                val target =
+                    runCatching { File.createTempFile("video-", FILE_EXTENSION, playerDirectory) }.getOrNull()
+                if (target != null && linkOrCopy(cached, target)) {
                     cached.setLastModified(System.currentTimeMillis())
                     target
                 } else {
-                    target.delete()
+                    target?.delete()
                     null
                 }
             }

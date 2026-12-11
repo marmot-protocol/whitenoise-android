@@ -544,6 +544,8 @@ object AvatarImageLoader {
 
     /** Releases LRU references without invalidating displayed pixels, deduplicated work or account fences. */
     internal fun trimMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
+        dev.ipf.whitenoise.android.ui.conversation.media.GiphyPreviewLoader
+            .trimSharedCache(trim)
         synchronized(lock) {
             cache.trimMemory(trim)
             animatedSources.trimToSize(trim.targetBytes(ANIMATED_SOURCE_CACHE_SIZE_BYTES))
@@ -555,6 +557,10 @@ object AvatarImageLoader {
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
         PublicAvatarDiskCache.clear()
+        dev.ipf.whitenoise.android.media.GiphySearchCache.shared
+            .clear()
+        dev.ipf.whitenoise.android.ui.conversation.media.GiphyPreviewLoader
+            .clearSharedCache()
         synchronized(lock) {
             observedCacheLifetime.longValue = cacheLifetime.advance()
             cache.evictAll()

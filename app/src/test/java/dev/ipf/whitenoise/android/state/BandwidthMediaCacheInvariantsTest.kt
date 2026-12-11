@@ -14,6 +14,8 @@ import dev.ipf.whitenoise.android.ui.conversation.media.GiphyPreviewLoader
 import dev.ipf.whitenoise.android.ui.conversation.media.RemoteGiphyByteCache
 import dev.ipf.whitenoise.android.ui.conversation.nostr.downloadNostrVideo
 import dev.ipf.whitenoise.android.ui.conversation.nostr.nostrVideoDirectory
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -177,6 +179,40 @@ class BandwidthMediaCacheInvariantsTest {
             assertTrue(failures.isEmpty())
             assertFalse(diskDir.exists())
             assertEquals(0L, PublicAvatarDiskCache.residentBytes())
+        }
+
+    @Test
+    fun inFlightAvatarFetchFinishingAfterClearDoesNotRecreateDiskCache() =
+        runBlocking {
+            val cacheRoot = temporary.newFolder("clear-race-cache")
+            val diskDir = File(cacheRoot, dev.ipf.whitenoise.android.media.MediaCacheDirs.PUBLIC_AVATARS)
+            PublicAvatarDiskCache.attachDirectoryForTests(diskDir)
+
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val png = solidPngBytes(64, 64)
+            AvatarImageLoader.attachProfileImageFetcher { _, _ ->
+                started.complete(Unit)
+                release.await()
+                png
+            }
+
+            GiphySearchCache.shared.put("cats", "en", emptyList())
+            GiphyPreviewLoader.sharedCache.put("https://media.giphy.com/media/race/100w.webp", byteArrayOf(1, 2, 3))
+
+            val inFlight =
+                async {
+                    AvatarImageLoader.load("https://cdn.example/in-flight-race.jpg", MediaTrustDomain.Unique)
+                }
+            started.await()
+            AvatarImageLoader.clear()
+            release.complete(Unit)
+            inFlight.await()
+
+            assertEquals(0L, PublicAvatarDiskCache.residentBytes())
+            assertFalse(diskDir.exists())
+            assertNull(GiphySearchCache.shared.get("cats", "en"))
+            assertNull(GiphyPreviewLoader.sharedCache.get("https://media.giphy.com/media/race/100w.webp"))
         }
 
     @Test

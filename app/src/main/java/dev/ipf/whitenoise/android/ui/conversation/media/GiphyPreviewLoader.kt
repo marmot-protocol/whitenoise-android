@@ -59,9 +59,17 @@ internal class GiphyPreviewLoader private constructor(
             cache: RemoteGiphyByteCache,
             fetch: suspend (RemoteGiphyMedia.ImageRequest) -> ByteArray? = ::fetchRemoteGiphyBytes,
         ): GiphyPreviewLoader = GiphyPreviewLoader(cache, fetch)
+
+        fun clearSharedCache() {
+            sharedCache.trimToSize(0L)
+        }
+
+        fun trimSharedCache(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
+            sharedCache.trimToSize(trim.targetBytes(PREVIEW_CACHE_MAX_BYTES))
+        }
     }
 
-    /** Revisiting a tile reuses its bounded response until this picker's LRU evicts it or the picker closes. */
+    /** Revisiting a tile reuses its bounded response until LRU eviction, memory trim, or sign-out clear. */
     internal suspend fun encodedBytes(request: RemoteGiphyMedia.ImageRequest): ByteArray? =
         cache.get(request.url) ?: fetch(request)?.takeIf { it.isNotEmpty() && it.size <= GIPHY_MAX_BODY_BYTES }?.also {
             cache.put(request.url, it)

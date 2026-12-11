@@ -26,6 +26,7 @@ internal object PublicAvatarDiskCache {
 
     @Volatile private var overrideDir: File? = null
     private val ioLock = Any()
+    private var generation = 0L
 
     /** Lazily remembers the application context without touching disk on the main thread. */
     fun attach(context: Context) {
@@ -43,6 +44,7 @@ internal object PublicAvatarDiskCache {
         fetchBytes: suspend (String, Int, Boolean) -> AvatarByteFetchResult,
         decode: (ByteArray, ProfileImageVariant, Int, MediaTrustDomain) -> Bitmap?,
     ): AvatarImageFetchResult {
+        val expectedGeneration = synchronized(ioLock) { generation }
         val cacheKey = entryName(request)
         readCached(cacheKey, request.maxBytes)?.let { cachedBytes ->
             decode(cachedBytes, request.variant, request.maxDimension, request.domain)?.let { bitmap ->
@@ -54,7 +56,8 @@ internal object PublicAvatarDiskCache {
         }
         val isAvatar = request.variant == ProfileImageVariant.AVATAR
         return when (val result = fetchBytes(request.url, request.maxBytes, isAvatar)) {
-            is AvatarByteFetchResult.Success -> decodeAndPersist(request, cacheKey, result.bytes, decode)
+            is AvatarByteFetchResult.Success ->
+                decodeAndPersist(request, cacheKey, expectedGeneration, result.bytes, decode)
             AvatarByteFetchResult.Failed -> AvatarImageFetchResult.Failed
             AvatarByteFetchResult.Unavailable -> AvatarImageFetchResult.Unavailable
         }
@@ -63,6 +66,7 @@ internal object PublicAvatarDiskCache {
     private fun decodeAndPersist(
         request: ProfileImageRequest,
         cacheKey: String,
+        expectedGeneration: Long,
         fetchedBytes: ByteArray,
         decode: (ByteArray, ProfileImageVariant, Int, MediaTrustDomain) -> Bitmap?,
     ): AvatarImageFetchResult {
@@ -73,7 +77,7 @@ internal object PublicAvatarDiskCache {
             profileAvatarAnimationSource(fetchedBytes).takeIf { request.variant == ProfileImageVariant.AVATAR }
         val toPersist = animatedSource ?: encodeCompactDerivative(bitmap)
         if (toPersist != null && toPersist.size <= request.maxBytes) {
-            writeEntry(cacheKey, toPersist)
+            writeEntry(cacheKey, toPersist, expectedGeneration)
         }
         return AvatarImageFetchResult.Success(bitmap.asImageBitmap(), animatedSource)
     }
@@ -103,10 +107,11 @@ internal object PublicAvatarDiskCache {
     private fun writeEntry(
         name: String,
         bytes: ByteArray,
+        expectedGeneration: Long,
     ) {
         val root = cacheDir() ?: return
         synchronized(ioLock) {
-            if (!root.isDirectory && !root.mkdirs()) return
+            if (generation != expectedGeneration || (!root.isDirectory && !root.mkdirs())) return
             val target = File(root, name)
             val temp = File(root, "$name.tmp")
             val wrote =
@@ -136,9 +141,9 @@ internal object PublicAvatarDiskCache {
     }
 
     internal fun clear() {
-        val root = cacheDir() ?: return
         synchronized(ioLock) {
-            runCatching { root.deleteRecursively() }
+            generation++
+            cacheDir()?.let { root -> runCatching { root.deleteRecursively() } }
         }
     }
 }
