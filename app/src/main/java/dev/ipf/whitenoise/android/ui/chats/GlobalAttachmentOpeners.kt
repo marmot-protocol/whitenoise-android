@@ -32,7 +32,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerGallery
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
-import dev.ipf.whitenoise.android.ui.conversation.media.rememberAttachmentOpener
+import dev.ipf.whitenoise.android.ui.conversation.media.rememberInstallWarningAttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.voicePlaybackKey
 import dev.ipf.whitenoise.android.ui.medialibrary.downloadLibraryFile
 import dev.ipf.whitenoise.android.ui.medialibrary.presentLibraryFileOpenOutcome
@@ -260,7 +260,7 @@ internal fun rememberGlobalAttachmentOpener(
     val active = account?.takeIf { it == appState.activeAccountRef } ?: return null
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val openFile = rememberAttachmentOpener()
+    val openFile = rememberInstallWarningAttachmentOpener()
     val titleCopy = rememberGroupTitleCopy()
     val currentViewInChat by rememberUpdatedState(onViewInChat)
     val opener =

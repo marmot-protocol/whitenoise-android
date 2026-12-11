@@ -1184,6 +1184,7 @@
     <string name="media_apk_invalid">此文件的名称显示为 APK，但不是有效的 Android 软件包</string>
     <string name="media_apk_install_confirm_title">要安装此聊天中的应用吗？</string>
     <string name="media_apk_install_confirm_message">%1$s 发送了这个 Android 应用。应用安装后可以访问你的设备和数据，White Noise 无法检查它的行为。请只安装你信任的人发送的应用。</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">此文件是一个 Android 应用。应用安装后可以访问你的设备和数据，White Noise 无法检查它的行为。请只安装你信任的人发送的应用。</string>
     <string name="media_apk_install_confirm_action">继续</string>
     <string name="media_open">打开</string>
     <string name="media_file_too_large">文件过大,无法附加</string>

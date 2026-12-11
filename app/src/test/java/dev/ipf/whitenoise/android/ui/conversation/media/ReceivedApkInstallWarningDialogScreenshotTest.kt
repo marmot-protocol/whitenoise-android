@@ -29,6 +29,9 @@ class ReceivedApkInstallWarningDialogScreenshotTest : ShotsComposeTest() {
     /** AMOLED keeps the dialog outline against the black background. */
     @Test fun installWarningAmoled() = capture("amoled", dark = true, amoled = true)
 
+    /** Outside a chat the sender is not named, and the warning still explains what installing allows. */
+    @Test fun installWarningWithoutSenderLight() = capture("no_sender_light", dark = false, sender = null)
+
     /** At 200% RTL text the warning wraps, a long file name stops at two lines, and both answers stay reachable. */
     @Test fun installWarningLargeRtl() = capture("large_rtl", dark = true, largeRtl = true)
 
@@ -38,6 +41,7 @@ class ReceivedApkInstallWarningDialogScreenshotTest : ShotsComposeTest() {
         dark: Boolean,
         amoled: Boolean = false,
         largeRtl: Boolean = false,
+        sender: String? = "Alice",
     ) {
         val lifetime = mutableStateOf(0)
         var confirmed = 0
@@ -49,7 +53,7 @@ class ReceivedApkInstallWarningDialogScreenshotTest : ShotsComposeTest() {
                     ReceivedApkInstallWarningDialog(
                         ownerKey = "message#0",
                         fileName = fileName,
-                        senderDisplayName = "Alice",
+                        senderDisplayName = sender,
                         onConfirm = { confirmed++ },
                         onDismiss = { dismissed++ },
                     )
@@ -57,7 +61,8 @@ class ReceivedApkInstallWarningDialogScreenshotTest : ShotsComposeTest() {
             }
         }
         composeRule.onNodeWithText("Install an app from this chat?").assertIsDisplayed()
-        composeRule.onNodeWithText("Alice sent this Android app.", substring = true).assertIsDisplayed()
+        val opening = if (sender == null) "This file is an Android app." else "$sender sent this Android app."
+        composeRule.onNodeWithText(opening, substring = true).assertIsDisplayed()
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/received_apk_install_warning_$name.png")
         composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CANCEL_TAG).performClick()
         composeRule.runOnIdle { assertEquals(0 to 1, confirmed to dismissed) }

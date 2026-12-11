@@ -37,6 +37,12 @@ class AttachmentHandoffExtensionTest {
         assertEquals("html", handoff("page.html", "image/png"))
     }
 
+    @Test fun aNonPackageNameDeclaredAsAPackageTakesTheApkExtension() {
+        // Dispatch launches these as Android packages, so FileProvider must report a package too.
+        assertEquals("apk", handoff("photo.png", "application/vnd.android.package-archive"))
+        assertEquals("apk", handoff("photo.png", "application/x-apk"))
+    }
+
     private fun handoff(
         fileName: String,
         mediaType: String,

@@ -14,11 +14,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.requestAttachmentInstallerHandoff
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
+import kotlinx.coroutines.CompletableDeferred
 
 /** Whether the install warning for one received APK is showing; only the reader's own tap opens it. */
 @Stable
@@ -73,13 +75,55 @@ internal fun ReceivedApkInstallConfirmation(
     )
 }
 
-/** The install warning itself: who sent the app, its sanitized name, and Continue or Cancel. */
+/**
+ * The attachment opener for screens outside a chat, such as Shared Media and the attachment library: an Android
+ * package goes on to the installer only after the reader confirms the same install warning a chat shows. A chat's
+ * received APK takes the durable handoff behind [ReceivedApkInstallConfirmation] instead.
+ */
+@Composable
+internal fun rememberInstallWarningAttachmentOpener(): AttachmentOpener {
+    val open = rememberAttachmentOpener()
+    var pending by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
+    pending?.let { (fileName, answer) ->
+        ReceivedApkInstallWarningDialog(
+            ownerKey = fileName,
+            fileName = fileName,
+            senderDisplayName = null,
+            onConfirm = { answer.complete(true) },
+            onDismiss = { answer.complete(false) },
+        )
+    }
+    return remember(open) {
+        { source, mediaType, fileName, persistence, dispatchGuard ->
+            if (!BuildConfig.SELF_UPDATE_ENABLED || !isAndroidPackageOpenCandidate(mediaType, fileName)) {
+                open(source, mediaType, fileName, persistence, dispatchGuard)
+            } else {
+                val answer = CompletableDeferred<Boolean>()
+                pending = fileName to answer
+                val confirmed =
+                    try {
+                        answer.await()
+                    } finally {
+                        if (pending?.second === answer) pending = null
+                    }
+                if (confirmed) {
+                    open(source, mediaType, fileName, persistence, dispatchGuard)
+                } else {
+                    // A declined warning leaves the reader where they were, with nothing to report.
+                    OpenAttachmentResult.DestinationNotVisible
+                }
+            }
+        }
+    }
+}
+
+/** The install warning itself: who sent the app (when known), its sanitized name, and Continue or Cancel. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun ReceivedApkInstallWarningDialog(
     ownerKey: String,
     fileName: String,
-    senderDisplayName: String,
+    senderDisplayName: String?,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -87,7 +131,9 @@ internal fun ReceivedApkInstallWarningDialog(
         ownerKey = ownerKey,
         icon = { Icon(painterResource(R.drawable.ic_warning), contentDescription = null) },
         title = stringResource(R.string.media_apk_install_confirm_title),
-        message = stringResource(R.string.media_apk_install_confirm_message, senderDisplayName),
+        message =
+            senderDisplayName?.let { stringResource(R.string.media_apk_install_confirm_message, it) }
+                ?: stringResource(R.string.media_apk_install_confirm_message_unknown_sender),
         identity = {
             Text(
                 safeDocumentDisplayName(fileName),

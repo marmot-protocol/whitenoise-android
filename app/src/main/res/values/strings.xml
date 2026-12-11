@@ -1604,6 +1604,7 @@
     <string name="media_apk_invalid">This file is named as an APK but isn\'t a valid Android package</string>
     <string name="media_apk_install_confirm_title">Install an app from this chat?</string>
     <string name="media_apk_install_confirm_message">%1$s sent this Android app. Once installed, an app can reach your device and data, and White Noise can\'t check what it does. Only install apps from people you trust.</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">This file is an Android app. Once installed, an app can reach your device and data, and White Noise can\'t check what it does. Only install apps from people you trust.</string>
     <string name="media_apk_install_confirm_action">Continue</string>
     <string name="media_open">Open</string>
     <string name="attachment_type_android_package">APK</string>

@@ -177,7 +177,7 @@ private fun documentAttachmentExtension(
  * The sender chooses both the file name and the declared type. When they name two different known types, the cached
  * copy takes the declared type's extension, so FileProvider reports the same type the opening app is launched with.
  * A generic declared type keeps the name's extension. Package and active-content names keep their own stricter
- * handling in [inertDocumentExtension] and dispatch.
+ * handling in [inertDocumentExtension] and dispatch; any other name declared as a package takes `.apk`.
  */
 @VisibleForTesting
 internal fun documentHandoffExtension(
@@ -189,12 +189,18 @@ internal fun documentHandoffExtension(
     val declaredMime = normalizeDocumentMime(mediaType)
     val fromName =
         safeDocumentDisplayName(fileName).substringAfterLast('.', "").lowercase().takeIf(::isDocumentExtension)
-    val fromType = extensionForMime(declaredMime)?.lowercase()?.takeIf(::isDocumentExtension)
+    // Dispatch launches any package type, including MIME aliases the platform map lacks, as an Android package.
+    val fromType =
+        if (isAndroidPackageMime(declaredMime)) {
+            ANDROID_PACKAGE_EXTENSION
+        } else {
+            extensionForMime(declaredMime)?.lowercase()?.takeIf(::isDocumentExtension)
+        }
     val nameMime = fromName?.let(mimeForExtension)?.let(::normalizeDocumentMime)
     val nameDisagrees =
         fromName != null && fromType != null && nameMime != null && nameMime != declaredMime &&
-            declaredMime != GENERIC_DOCUMENT_MIME && !isAndroidPackageOpenCandidate(mediaType, fileName) &&
-            !isActiveContentExtension(fromName, mimeForExtension)
+            declaredMime != GENERIC_DOCUMENT_MIME && fromName != ANDROID_PACKAGE_EXTENSION &&
+            fromName !in SPLIT_ANDROID_PACKAGE_EXTENSIONS && !isActiveContentExtension(fromName, mimeForExtension)
     return (if (nameDisagrees) fromType else fromName ?: fromType) ?: "bin"
 }
 

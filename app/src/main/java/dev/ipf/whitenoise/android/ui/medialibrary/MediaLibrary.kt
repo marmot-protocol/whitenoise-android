@@ -75,8 +75,8 @@ import dev.ipf.whitenoise.android.ui.conversation.media.attachmentTypeDescriptio
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentTypeLabel
 import dev.ipf.whitenoise.android.ui.conversation.media.fileIconFor
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentFile
-import dev.ipf.whitenoise.android.ui.conversation.media.rememberAttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
+import dev.ipf.whitenoise.android.ui.conversation.media.rememberInstallWarningAttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChromeIconProvider
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
@@ -669,7 +669,7 @@ internal fun FileLibraryRow(
             resolveAttachmentPresentation(row.reference.mediaType, row.reference.fileName)
         }
 
-    val openAttachment = rememberAttachmentOpener()
+    val openAttachment = rememberInstallWarningAttachmentOpener()
 
     // The tap is the user-initiated download trigger — files never auto-fetch
     // in the library. A file that is not on the device yet is only downloaded,

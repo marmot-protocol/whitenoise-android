@@ -18,6 +18,14 @@
         "test_ids": [
           "MED-018"
         ]
+      },
+      {
+        "surface": "rememberInstallWarningAttachmentOpener",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ReceivedApkInstallConfirmation.kt",
+        "anchor": "fun rememberInstallWarningAttachmentOpener(",
+        "test_ids": [
+          "MED-018"
+        ]
       }
     ],
     "source_coverage": [
@@ -49,6 +57,14 @@
         "surface": "Received APK installer handoff persistence failure",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ReceivedApkInstallConfirmation.kt",
         "anchor": "R.string.media_couldnt_open",
+        "test_ids": [
+          "MED-018"
+        ]
+      },
+      {
+        "surface": "APK install warning outside a chat, without a sender",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ReceivedApkInstallConfirmation.kt",
+        "anchor": "R.string.media_apk_install_confirm_message_unknown_sender",
         "test_ids": [
           "MED-018"
         ]

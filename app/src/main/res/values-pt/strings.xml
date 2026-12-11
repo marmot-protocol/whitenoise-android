@@ -1209,6 +1209,7 @@
     <string name="media_apk_invalid">Este ficheiro tem o nome de um APK, mas não é um pacote Android válido</string>
     <string name="media_apk_install_confirm_title">Instalar uma app desta conversa?</string>
     <string name="media_apk_install_confirm_message">%1$s enviou esta app Android. Depois de instalada, uma app pode aceder ao seu dispositivo e aos seus dados, e o White Noise não consegue verificar o que ela faz. Instale apenas apps de pessoas em quem confia.</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">Este ficheiro é uma app Android. Depois de instalada, uma app pode aceder ao seu dispositivo e aos seus dados, e o White Noise não consegue verificar o que ela faz. Instale apenas apps de pessoas em quem confia.</string>
     <string name="media_apk_install_confirm_action">Continuar</string>
     <string name="media_open">Abrir</string>
     <string name="media_file_too_large">Arquivo muito grande para anexar</string>
