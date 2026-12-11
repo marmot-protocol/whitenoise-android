@@ -148,13 +148,6 @@ internal fun rememberComposerEditorLineHeight(): Dp {
 @VisibleForTesting
 internal val composerImePaneHeightMemory = mutableStateMapOf<WindowLayout, Dp>()
 
-@Composable
-internal fun rememberComposerTextState(
-    draftKey: Any?,
-    initialDraft: TextFieldValue = TextFieldValue(""),
-    externalRevision: Any? = 0,
-): ComposerTextState = remember(draftKey, externalRevision) { ComposerTextState(initialDraft) }
-
 /**
  * Owns the live conversation input while delegating explicit resize retention
  * to the account/conversation state boundary supplied by production.
@@ -1272,6 +1265,7 @@ internal fun ComposerBar(
                         !dictationActiveInComposer &&
                         !dictationOriginHidden &&
                         !(showMicButton && dictationPendingElsewhere)
+                val settings = toolbarPreference?.value ?: ComposerToolbarSettings()
                 val attachmentActions =
                     composerAttachmentActions(
                         onCaptureFromCamera,
@@ -1282,11 +1276,10 @@ internal fun ComposerBar(
                         onShareContact,
                         onCreatePoll,
                         onOpenStickers,
-                    )
+                    ).withUnpinnedVoiceNote(voiceRecordingController, showMicButton, settings, textState)
                 val transactionActive =
                     voicePhase != VoiceComposerPhase.Idle ||
                         (dictationOwnedByComposer && dictationController?.completionControlsRequired == true)
-                val settings = toolbarPreference?.value ?: ComposerToolbarSettings()
                 val (liveShortcuts, hiddenAttachments, hiddenMenuShortcuts) =
                     resolveComposerToolbarInventory(
                         settings,
@@ -1357,10 +1350,8 @@ internal fun ComposerBar(
                 }
 
                 /** The Plus menu's row for an attachment [shortcut] that is not pinned to the toolbar. */
-                fun hiddenAttachmentAction(
-                    shortcut: ComposerShortcut,
-                    action: (() -> Unit)?,
-                ): (() -> Unit)? = action?.takeIf { shortcut in hiddenAttachments }?.let(::guardedAttachmentAction)
+                fun hiddenAttachmentAction(shortcut: ComposerShortcut): (() -> Unit)? =
+                    attachmentActions[shortcut].takeIf { shortcut in hiddenAttachments }?.let(::guardedAttachmentAction)
                 val beginCustomization =
                     rememberComposerCustomizeCallback(
                         onCustomizeToolbar = onCustomizeToolbar,
@@ -1555,15 +1546,16 @@ internal fun ComposerBar(
                                     onDismiss = draftOverlays.guard(attachmentSheetState::dismiss),
                                     textShortcuts = textShortcuts.onlyHidden(hiddenMenuShortcuts),
                                     onCustomize = beginCustomization?.takeUnless { transactionActive },
-                                    onCamera = hiddenAttachmentAction(ComposerShortcut.Camera, onCaptureFromCamera),
-                                    onGallery = hiddenAttachmentAction(ComposerShortcut.Gallery, onPickFromGallery),
+                                    onCamera = hiddenAttachmentAction(ComposerShortcut.Camera),
+                                    onGallery = hiddenAttachmentAction(ComposerShortcut.Gallery),
                                     onSearchGifs = onSearchGifs?.let(::guardedAttachmentAction),
-                                    onFiles = hiddenAttachmentAction(ComposerShortcut.Files, onPickDocument),
-                                    onLocation = hiddenAttachmentAction(ComposerShortcut.Location, onShareLocation),
-                                    onUser = hiddenAttachmentAction(ComposerShortcut.Person, onShareUser),
-                                    onContact = hiddenAttachmentAction(ComposerShortcut.Contact, onShareContact),
-                                    onPoll = hiddenAttachmentAction(ComposerShortcut.Poll, onCreatePoll),
-                                    onSticker = hiddenAttachmentAction(ComposerShortcut.Sticker, onOpenStickers),
+                                    onFiles = hiddenAttachmentAction(ComposerShortcut.Files),
+                                    onLocation = hiddenAttachmentAction(ComposerShortcut.Location),
+                                    onUser = hiddenAttachmentAction(ComposerShortcut.Person),
+                                    onContact = hiddenAttachmentAction(ComposerShortcut.Contact),
+                                    onPoll = hiddenAttachmentAction(ComposerShortcut.Poll),
+                                    onSticker = hiddenAttachmentAction(ComposerShortcut.Sticker),
+                                    onVoiceNote = hiddenAttachmentAction(ComposerShortcut.VoiceNote),
                                 )
                             },
                             // Close the active popup before Back reaches the keyboard.

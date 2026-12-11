@@ -245,7 +245,7 @@ private fun VoiceReviewTime(
         if (sending) stringResource(R.string.sending) else formatVoiceTime(remainingMs),
         // Hug the digits: an LTR run inside an RTL row is otherwise laid out across the whole
         // remaining width to be aligned, which reads as visual overflow at large type.
-        modifier = Modifier.padding(horizontal = 12.dp).boundedIntrinsicWidth(IntrinsicSize.Max),
+        modifier = Modifier.padding(start = 12.dp, end = 8.dp).boundedIntrinsicWidth(IntrinsicSize.Max),
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
