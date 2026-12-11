@@ -17,7 +17,7 @@ import sys
 import tempfile
 import zipfile
 
-from release_bundle import (ROOT, check_tag, command, properties, require,
+from release_bundle import (REPRO_WORKFLOW, ROOT, check_tag, command, properties, require,
                             verify_bundle, verify_repro_passed, verify_source_metadata)
 
 WORKFLOW = "Android Zapstore - PUBLIC Publication"
@@ -165,6 +165,21 @@ def readback(binary, manifest, apk, policy, expected_id=None):
     return None
 
 
+def validate_recorded_repro(state, manifest):
+    repro_run_id = state.get("repro_run_id")
+    evidence = state.get("repro")
+    require(isinstance(repro_run_id, str) and re.fullmatch(r"[1-9][0-9]*", repro_run_id),
+            "Missing qualifying Reproducible Release Verify run in submission intent")
+    require(isinstance(evidence, dict)
+            and evidence.get("run_id") == repro_run_id
+            and evidence.get("source_commit") == manifest["sourceCommit"]
+            and evidence.get("workflow") == REPRO_WORKFLOW
+            and evidence.get("event") in ("push", "workflow_dispatch")
+            and evidence.get("conclusion") == "success",
+            "Recorded Reproducible Release Verify evidence does not match candidate")
+    return repro_run_id
+
+
 def main():
     require(os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_REF") == "refs/heads/master"
             and os.environ.get("GITHUB_WORKFLOW") == WORKFLOW, "Use the dedicated protected master workflow")
@@ -187,6 +202,7 @@ def main():
                     zsp_version=policy["ZSP_VERSION"], run_id=os.environ.get("GITHUB_RUN_ID"),
                     run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
     receipt_path = STATE / "receipt.json"
+    state = None
     if phase == "publish":
         state = json.loads((STATE / "intent.json").read_text())
         require(state["candidate"] == identity, "Submission intent does not match candidate/run")
@@ -208,8 +224,21 @@ def main():
         write_json(receipt_path, receipt)
         require(got, "Prior/pending submission unresolved: retain receipts and use verification only; do not republish")
     else:
-        repro = verify_repro_passed(manifest["sourceCommit"])
-        repro_run_id = str(repro["id"])
+        # Verify reproduction before retaining submission intent so a GitHub lookup failure never
+        # leaves a stray intent artifact. The publish phase validates that recorded evidence locally.
+        if phase == "prepare":
+            repro = verify_repro_passed(manifest["sourceCommit"])
+            repro_run_id = str(repro["id"])
+            repro_evidence = {
+                "run_id": repro_run_id,
+                "source_commit": repro["head_sha"],
+                "workflow": repro["path"],
+                "event": repro["event"],
+                "conclusion": repro["conclusion"],
+            }
+        else:
+            repro_run_id = validate_recorded_repro(state, manifest)
+            repro_evidence = state["repro"]
         receipt["repro_run_id"] = repro_run_id
         write_json(receipt_path, receipt)
         connection, key = os.environ.get("SIGN_WITH", ""), os.environ.get("BUNKER_CLIENT_KEY", "")
@@ -252,7 +281,10 @@ def main():
                                              "-version", version, "-apk-sha256", identity["apk_sha256"]],
                                             capture_output=True, timeout=120)
                     require(result.returncode == 0, "Existing/partial release or unknown relay state; verify before any submission")
-                write_json(STATE / "intent.json", {"candidate": identity, "submit": submit, "repro_run_id": repro_run_id})
+                write_json(
+                    STATE / "intent.json",
+                    {"candidate": identity, "submit": submit, "repro_run_id": repro_run_id, "repro": repro_evidence},
+                )
                 if os.environ.get("GITHUB_OUTPUT"):
                     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
                         out.write(f"submit={str(submit).lower()}\n")

@@ -824,6 +824,63 @@ class ProvenanceTests(unittest.TestCase):
                     bundle.fetch(args_no_repro)
             self.assertFalse(no_repro_dir.exists())
 
+            # Pinned expected_repro_run_id verifies that exact run and refuses replacement by a newer matching run.
+            repro_901_ok = {**repro_ok, 'id': 901, 'status': 'completed'}
+            repro_902_newer = {**repro_ok, 'id': 902, 'status': 'completed'}
+            repro_901_failed = {**repro_901_ok, 'conclusion': 'failure'}
+
+            def fake_api_pinned_ok(path):
+                if path == 'actions/runs/901':
+                    return repro_901_ok
+                if path.startswith(f'actions/workflows/{bundle.REPRO_WORKFLOW_FILE}/runs'):
+                    raise AssertionError('Pinned repro check must inspect actions/runs/901 directly, not list runs')
+                return fake_api(path)
+
+            pinned_ok_dir = root / 'out-pinned-repro-ok'
+            args_pinned_ok = SimpleNamespace(
+                run_id='12345', manifest_sha256=digest_a1, version=VERSION, tag='',
+                expected_source=SOURCE, expected_repro_run_id='901', require_repro=True, directory=pinned_ok_dir,
+            )
+            with patch.object(bundle, 'resolve_remote_tag', return_value=None), \
+                 patch.object(bundle, 'check_tag', return_value=f'v{VERSION}'), \
+                 patch.object(bundle, 'api', side_effect=fake_api_pinned_ok), \
+                 patch.object(bundle, 'command', return_value=b''), \
+                 patch.object(bundle, 'verify_source_metadata'), \
+                 patch.object(bundle.subprocess, 'run', side_effect=fake_download):
+                bundle.fetch(args_pinned_ok)
+            self.assertTrue((pinned_ok_dir / 'release-manifest.json').is_file())
+
+            # Even when a newer qualifying run 902 exists, a non-qualifying pinned run 901 must be rejected.
+            def fake_api_pinned_bad(path):
+                if path == 'actions/runs/901':
+                    return repro_901_failed
+                if path.startswith(f'actions/workflows/{bundle.REPRO_WORKFLOW_FILE}/runs'):
+                    return {'workflow_runs': [repro_902_newer]}
+                return fake_api(path)
+
+            pinned_bad_dir = root / 'out-pinned-repro-bad'
+            args_pinned_bad = SimpleNamespace(
+                run_id='12345', manifest_sha256=digest_a1, version=VERSION, tag='',
+                expected_source=SOURCE, expected_repro_run_id='901', require_repro=True, directory=pinned_bad_dir,
+            )
+            with patch.object(bundle, 'resolve_remote_tag', return_value=None), \
+                 patch.object(bundle, 'check_tag', return_value=f'v{VERSION}'), \
+                 patch.object(bundle, 'api', side_effect=fake_api_pinned_bad), \
+                 patch.object(bundle, 'command', return_value=b''), \
+                 patch.object(bundle, 'verify_source_metadata'), \
+                 patch.object(bundle.subprocess, 'run', side_effect=fake_download):
+                with self.assertRaisesRegex(ValueError, 'Pinned Android Reproducible Release Verify run 901'):
+                    bundle.fetch(args_pinned_bad)
+            self.assertFalse(pinned_bad_dir.exists())
+
+            # An empty --expected-repro-run-id fails closed rather than falling back to listing runs.
+            args_empty_repro = SimpleNamespace(
+                run_id='12345', manifest_sha256=digest_a1, version=VERSION, tag='',
+                expected_source=SOURCE, expected_repro_run_id='', require_repro=True, directory=root / 'out-empty-repro',
+            )
+            with self.assertRaisesRegex(ValueError, 'Invalid expected reproduction run ID'):
+                bundle.fetch(args_empty_repro)
+
     def test_artifact_archive_cannot_escape_destination(self):
         for name in ('../escape.apk', '/escape.apk', 'nested/file.apk'):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
@@ -955,6 +1012,9 @@ class ZapstoreIntegrationTests(unittest.TestCase):
         gh.write_text('#!/usr/bin/env python3\nimport os,sys,json\n'
                       'joined = " ".join(sys.argv)\n'
                       'if "android-repro-verify.yml/runs" in joined:\n'
+                      '    if os.environ.get("REPRO_API_FAIL") == "true":\n'
+                      '        print("error: GitHub API unavailable", file=sys.stderr)\n'
+                      '        sys.exit(1)\n'
                       f'    runs = json.loads(os.environ.get("REPRO_RUNS_JSON", {json.dumps(default_repro)!r}))\n'
                       '    print(json.dumps(dict(workflow_runs=runs)))\n'
                       'elif os.environ.get("PRIOR_INTENT") != "true": print("[]")\n'
@@ -1222,6 +1282,81 @@ class ZapstoreIntegrationTests(unittest.TestCase):
             self.assertEqual(intent['repro_run_id'], '777')
             self.assertEqual(receipt['repro_run_id'], '777')
 
+    def test_zapstore_repro_lookup_runs_before_intent_and_publish_validates_recorded_evidence(self):
+        # 1. A GitHub repro lookup failure during prepare must abort before writing intent.json or submit=true.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            result, calls = self.publication_fixture(root)(REPRO_API_FAIL='true')
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(calls, [])
+            self.assertFalse((root / 'build/zapstore-publication/intent.json').exists())
+            output_path = root / 'github-output'
+            self.assertFalse(output_path.exists() and 'submit=true' in output_path.read_text())
+
+        # 2. Once prepare succeeds and intent is retained, a GitHub API outage during publish must not strand intent.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.publication_fixture(root)
+            manifest = json.loads((root / 'build/production-release/release-manifest.json').read_text())
+            digest = bundle.sha256(root / 'build/production-release/release-manifest.json')
+            env = {
+                **os.environ,
+                'PYTHONDONTWRITEBYTECODE': '1',
+                'GITHUB_ACTIONS': 'true',
+                'GITHUB_REF': 'refs/heads/master',
+                'GITHUB_WORKFLOW': 'Android Zapstore - PUBLIC Publication',
+                'EXPECTED_VERSION': VERSION,
+                'CONFIRMATION': f'PUBLISH ZAPSTORE {VERSION}',
+                'MANIFEST_SHA256': digest,
+                'SIGN_WITH': 'bunker://' + 'b' * 64,
+                'BUNKER_CLIENT_KEY': 'c' * 64,
+                'PATH': str(root) + os.pathsep + os.environ['PATH'],
+                'GITHUB_RUN_ATTEMPT': '1',
+                'GITHUB_RUN_ID': '123',
+                'ZSP_INTENT_RECORDED': 'true',
+                'ZSP_PREFLIGHT_TIMEOUT_SECONDS': '1',
+                'ZSP_PUBLISH_TIMEOUT_SECONDS': '1',
+                'ZSP_READBACK_TIMEOUT_SECONDS': '1',
+                'GITHUB_STEP_SUMMARY': str(root / 'step-summary.md'),
+                'GITHUB_OUTPUT': str(root / 'github-output'),
+            }
+            prepare = subprocess.run(
+                ['bash', str(root / 'scripts/publish-zapstore.sh'), str(root / 'fake-zsp'), str(root / 'fake-readback'), 'prepare'],
+                env=env, capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(prepare.returncode, 0, prepare.stderr)
+            self.assertIn('submit=true', (root / 'github-output').read_text())
+
+            publish_step = subprocess.run(
+                ['bash', str(root / 'scripts/publish-zapstore.sh'), str(root / 'fake-zsp'), str(root / 'fake-readback'), 'publish'],
+                env={**env, 'REPRO_API_FAIL': 'true'}, capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(publish_step.returncode, 0, publish_step.stderr)
+            receipt = json.loads((root / 'build/zapstore-publication/receipt.json').read_text())
+            self.assertEqual(receipt['status'], 'verified_public')
+            self.assertEqual(receipt['repro_run_id'], '777')
+
+            # 3. Publish rejects tampered/mismatched recorded repro evidence in intent.json before calling zsp publish.
+            intent_path = root / 'build/zapstore-publication/intent.json'
+            good_intent = json.loads(intent_path.read_text())
+            for label, bad_repro in (
+                ('wrong_commit', {**good_intent['repro'], 'source_commit': '0' * 40}),
+                ('ineligible_event', {**good_intent['repro'], 'event': 'pull_request'}),
+                ('missing_repro', None),
+            ):
+                with self.subTest(tampered=label):
+                    bad_intent = {**good_intent, 'repro': bad_repro}
+                    intent_path.write_text(json.dumps(bad_intent))
+                    calls_before = (root / 'calls').read_text().splitlines()
+                    rejected = subprocess.run(
+                        ['bash', str(root / 'scripts/publish-zapstore.sh'), str(root / 'fake-zsp'), str(root / 'fake-readback'), 'publish'],
+                        env={**env, 'REPRO_API_FAIL': 'true'}, capture_output=True, text=True, timeout=20,
+                    )
+                    self.assertNotEqual(rejected.returncode, 0)
+                    self.assertIn('Reproducible Release Verify', rejected.stderr)
+                    self.assertEqual((root / 'calls').read_text().splitlines(), calls_before)
+            self.assertEqual(good_intent['repro']['source_commit'], manifest['sourceCommit'])
+
 
 class ApkCertificateOutputTests(unittest.TestCase):
     def test_numbered_and_sdk_range_signers_accept_only_the_pinned_identity(self):
@@ -1431,7 +1566,9 @@ class WorkflowBoundaryTests(unittest.TestCase):
         self.assertIn('needs.resolve-play-candidate.outputs.manifest_sha256', distribute_play_job)
         self.assertIn('needs.resolve-play-candidate.outputs.source', distribute_play_job)
         self.assertIn('needs.resolve-play-candidate.outputs.version', distribute_play_job)
+        self.assertIn('needs.resolve-play-candidate.outputs.repro_run_id', distribute_play_job)
         self.assertIn('--expected-source "$EXPECTED_SOURCE"', distribute_play_job)
+        self.assertIn('--expected-repro-run-id "$EXPECTED_REPRO_RUN_ID"', distribute_play_job)
         self.assertIn('--require-repro', distribute_play_job)
         self.assertNotIn('inputs.build_run_id', distribute_play_job)
         self.assertNotIn('inputs.manifest_sha256', distribute_play_job)

@@ -167,21 +167,35 @@ def resolve_producer_artifacts(run, expected_attempt=None):
     return matched
 
 
-def verify_repro_passed(source):
-    require(re.fullmatch(r"[0-9a-f]{40}", source), "Invalid source commit")
-    runs = api(
-        f"actions/workflows/{REPRO_WORKFLOW_FILE}/runs?head_sha={source}&status=completed&per_page=100"
-    ).get("workflow_runs", [])
-    matches = [
-        run for run in runs
-        if run.get("path") == REPRO_WORKFLOW
+def _is_qualifying_repro_run(run, source, *, require_completed=False):
+    return (
+        isinstance(run, dict)
+        and run.get("path") == REPRO_WORKFLOW
+        and (not require_completed or run.get("status") == "completed")
         and run.get("conclusion") == "success"
         and run.get("head_sha") == source
         and run.get("repository", {}).get("full_name") == REPOSITORY
         and run.get("head_repository", {}).get("full_name") == REPOSITORY
         # Only push and workflow_dispatch runs execute both independent builds and byte comparison.
         and run.get("event") in ("push", "workflow_dispatch")
-    ]
+    )
+
+
+def verify_repro_passed(source, *, expected_run_id=None):
+    require(re.fullmatch(r"[0-9a-f]{40}", source), "Invalid source commit")
+    if expected_run_id is not None:
+        expected = str(expected_run_id)
+        require(re.fullmatch(r"[1-9][0-9]*", expected), "Invalid expected reproduction run ID")
+        run = api(f"actions/runs/{expected}")
+        require(
+            str(run.get("id")) == expected and _is_qualifying_repro_run(run, source, require_completed=True),
+            f"Pinned Android Reproducible Release Verify run {expected} does not qualify for {source}",
+        )
+        return run
+    runs = api(
+        f"actions/workflows/{REPRO_WORKFLOW_FILE}/runs?head_sha={source}&status=completed&per_page=100"
+    ).get("workflow_runs", [])
+    matches = [run for run in runs if _is_qualifying_repro_run(run, source)]
     require(bool(matches), f"No passing Android Reproducible Release Verify run found for {source}")
     return matches[0]
 
@@ -316,10 +330,13 @@ def _resolve_and_download(args, directory, *, expected_attempt=None):
     explicit_digest = bool(args.manifest_sha256)
     require(explicit_run == explicit_digest, "Provide both --run-id and --manifest-sha256, or omit both to auto-resolve")
     expected_source = getattr(args, "expected_source", "") or None
-    require_repro = bool(getattr(args, "require_repro", False))
+    expected_repro_run_id = getattr(args, "expected_repro_run_id", None)
+    require_repro = bool(getattr(args, "require_repro", False)) or expected_repro_run_id is not None
     if expected_source is not None:
         require(re.fullmatch(r"[0-9a-f]{40}", expected_source), "Invalid expected source commit")
         require(explicit_run and explicit_digest, "Pinned --expected-source requires both --run-id and --manifest-sha256")
+    if expected_repro_run_id is not None:
+        require(re.fullmatch(r"[1-9][0-9]*", str(expected_repro_run_id)), "Invalid expected reproduction run ID")
 
     tag_name = getattr(args, "tag", None) or None
     version = args.version or None
@@ -400,7 +417,11 @@ def _resolve_and_download(args, directory, *, expected_attempt=None):
             )
             if matched is not None:
                 extracted, manifest, digest = matched
-                repro_run_id = str(verify_repro_passed(manifest["sourceCommit"])["id"]) if require_repro else None
+                repro_run_id = (
+                    str(verify_repro_passed(manifest["sourceCommit"], expected_run_id=expected_repro_run_id)["id"])
+                    if require_repro
+                    else None
+                )
                 shutil.move(extracted, directory)
                 return manifest, source, version, run_id, attempt, digest, repro_run_id
     raise ValueError("Manifest does not match the reviewed SHA-256")
@@ -546,6 +567,7 @@ def main():
         cmd.add_argument("--manifest-sha256", default="")
         cmd.add_argument("--tag", default="")
         cmd.add_argument("--expected-source", default="")
+        cmd.add_argument("--expected-repro-run-id", default=None)
         cmd.add_argument("--require-repro", action="store_true")
         if name == "fetch":
             cmd.add_argument("--directory", type=Path, default=ROOT / "build/production-release")

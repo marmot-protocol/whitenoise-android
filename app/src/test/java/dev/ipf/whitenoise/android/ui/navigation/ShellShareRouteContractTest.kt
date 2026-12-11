@@ -1,15 +1,18 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.share.InboundShareImportState
 import dev.ipf.whitenoise.android.share.PendingShareRequestStore
+import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.share.SerializedPendingShareRequestStore
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
@@ -125,6 +128,88 @@ class ShellShareRouteContractTest {
         }
     }
 
+    /** A newly eligible row received while the chat list is hidden opens directly via its live forward target. */
+    @Test fun directShareOpensNewlyEligibleRowReceivedWhileChatListIsHidden() {
+        withShareRoutedShell { fixture, holder ->
+            val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
+            val initialTarget = fixture.rows.first()
+            val initialShortcut = conversationShortcutId(accountRef, initialTarget.groupIdHex)
+            composeRule.runOnIdle {
+                holder.acceptInboundShareRequest(shareRequest(initialShortcut, requestId = "share-open"))
+            }
+            shell.awaitCondition { holder.selectedChat.value?.id == initialTarget.groupIdHex }
+            shell.settle()
+
+            val hiddenRow =
+                fixture.target.copy(
+                    groupIdHex = HIDDEN_ROW_GROUP_ID,
+                    title = "Arrived while hidden",
+                    groupName = "Arrived while hidden",
+                )
+            val controller = holder.chatsController(accountRef, fixture.appState.runtimeGeneration)
+            composeRule.runOnIdle {
+                controller.setChatListVisible(false)
+                controller.applyChatListRow(hiddenRow)
+            }
+            assertTrue(
+                "hidden list must defer visible items publication",
+                (controller.items + controller.archivedItems).none { it.group.groupIdHex == HIDDEN_ROW_GROUP_ID },
+            )
+            assertTrue(
+                "live forwardTargets must already include the newly arrived row",
+                controller.forwardTargets().any { it.group.groupIdHex == HIDDEN_ROW_GROUP_ID },
+            )
+
+            val hiddenShortcut = conversationShortcutId(accountRef, HIDDEN_ROW_GROUP_ID)
+            composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(hiddenShortcut)) }
+            shell.awaitCondition { holder.selectedChat.value?.id == HIDDEN_ROW_GROUP_ID }
+            shell.settle()
+            assertEquals(listOf("share-open", REQUEST_ID), acknowledged.toList())
+            assertNull(holder.pendingShareRequest.value)
+            assertNull(fixture.appState.toast)
+            assertEquals(SHARED_TEXT, fixture.appState.draftStore.get(accountRef, HIDDEN_ROW_GROUP_ID))
+        }
+    }
+
+    /** Unrelated chat-row updates do not restart Direct Share staging or drop a retained attachment shelf. */
+    @Test fun unrelatedChatRowUpdatePreservesDirectShareAttachmentShelf() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val files = PrivateShareFiles(context)
+        val (uri, file) = files.newFile()
+        file.writeBytes(byteArrayOf(1, 2, 3, 4))
+        files.finish(uri, "photo.png", "image/png", 4)
+        try {
+            withShareRoutedShell { fixture, holder ->
+                val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
+                val targetId = fixture.target.groupIdHex
+                val shortcut = conversationShortcutId(accountRef, targetId)
+                val attachmentRequest =
+                    ShareRequest(
+                        payload = SharePayload(SHARED_TEXT, listOf(uri), "image/png", importReady = true),
+                        shortcutId = shortcut,
+                        requestId = REQUEST_ID,
+                    )
+                val controller = holder.chatsController(accountRef, fixture.appState.runtimeGeneration)
+                val unrelated = fixture.rows.first()
+                composeRule.runOnIdle {
+                    holder.acceptInboundShareRequest(attachmentRequest)
+                    controller.applyChatListRow(unrelated.copy(title = "Updated unrelated chat"))
+                }
+                shell.awaitCondition { holder.selectedChat.value?.id == targetId }
+                shell.settle()
+                assertEquals(listOf(REQUEST_ID), acknowledged.toList())
+                assertNull(fixture.appState.toast)
+                assertEquals(listOf(uri), files.leases.loadShelf(ConversationTimelineTestIds.ACCOUNT_ID, targetId))
+            }
+        } finally {
+            files.leases.saveShelf(
+                ConversationTimelineTestIds.ACCOUNT_ID,
+                ConversationTimelineTestIds.GROUP_ID,
+                emptyList(),
+            )
+        }
+    }
+
     private fun assertIneligibleShortcutFallsBackToPicker(mutateTarget: (ChatListRowFfi) -> ChatListRowFfi) {
         withShareRoutedShell(customizeTarget = mutateTarget) { fixture, holder ->
             val targetId = fixture.target.groupIdHex
@@ -215,12 +300,14 @@ class ShellShareRouteContractTest {
     }
 
     /** A text share whose private import has already finished, aimed at [shortcutId] when there is one. */
-    private fun shareRequest(shortcutId: String?) =
-        ShareRequest(
-            payload = SharePayload(SHARED_TEXT, emptyList(), "text/plain", importReady = true),
-            shortcutId = shortcutId,
-            requestId = REQUEST_ID,
-        )
+    private fun shareRequest(
+        shortcutId: String?,
+        requestId: String = REQUEST_ID,
+    ) = ShareRequest(
+        payload = SharePayload(SHARED_TEXT, emptyList(), "text/plain", importReady = true),
+        shortcutId = shortcutId,
+        requestId = requestId,
+    )
 
     /** A recovery store that keeps its one entry in memory. */
     internal class MemoryStore : PendingShareRequestStore {
@@ -251,5 +338,6 @@ class ShellShareRouteContractTest {
         const val OTHER_ACCOUNT_REF = "other-contract-account"
         const val REQUEST_ID = "share-1"
         const val SHARED_TEXT = "shared straight to one chat"
+        val HIDDEN_ROW_GROUP_ID = "ef".repeat(16)
     }
 }

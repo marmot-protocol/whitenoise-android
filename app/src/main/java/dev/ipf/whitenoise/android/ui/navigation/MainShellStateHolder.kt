@@ -371,14 +371,12 @@ internal class MainShellStateHolder(
                 groupIds.all { it in eligible }
             }
 
-    /** Returns whether staging for [accountRef] may commit to [groupIds] under current eligibility. */
-    fun canCommitShareTargets(
-        appState: WhiteNoiseAppState,
-        accountRef: String,
-        groupIds: List<String>,
-    ): Boolean =
-        accountRef != appState.activeAccountRef ||
-            areEligibleShareTargets(accountRef, appState.runtimeGeneration, groupIds)
+    /** Returns whether [groupIdHex] is currently an eligible retained Direct Share target. */
+    fun isEligibleShareTarget(
+        activeAccountRef: String?,
+        runtimeGeneration: Int,
+        groupIdHex: String,
+    ): Boolean = areEligibleShareTargets(activeAccountRef, runtimeGeneration, listOf(groupIdHex))
 
     private fun eligibleShareTargetGroupIds(
         activeAccountRef: String?,

@@ -3,11 +3,13 @@ package dev.ipf.whitenoise.android.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
+import dev.ipf.whitenoise.android.state.loadAccountWideForwardTargets
 
 /** Opens a staged share immediately or leaves an account-switch handoff for the shell to consume. */
 @Composable
@@ -24,7 +26,10 @@ internal fun stagedShareChatOpener(
         val otherCount = groupIds.size - 1
         if (accountRef == appState.activeAccountRef) {
             val allChats = chatsController.items + chatsController.archivedItems
-            if (!openChatForShare(allChats, groupIds.first())) {
+            val opened =
+                openChatForShare(allChats, groupIds.first()) ||
+                    openChatForShare(chatsController.forwardTargets(), groupIds.first())
+            if (!opened) {
                 appState.present(R.string.toast_notification_conversation_unavailable)
                 return@openStagedShare
             }
@@ -52,6 +57,49 @@ internal fun stagedShareChatOpener(
         }
     }
 }
+
+/**
+ * Builds a live eligibility predicate for explicit picker selections on [accountRef], checking
+ * retained chats against [ChatsController.forwardTargets] and off-window chats against the
+ * account-wide forward-target snapshot so eligible off-window conversations remain shareable.
+ */
+internal suspend fun ChatsController.explicitShareTargetEligibility(
+    accountRef: String,
+    groupIds: List<String>,
+): (() -> Boolean)? {
+    if (groupIds.isEmpty()) return null
+    val check: () -> Boolean =
+        if (boundAccountRef != accountRef) {
+            { true }
+        } else {
+            val offWindowIds = groupIds.filterNot(::containsGroup)
+            val accountWide = if (offWindowIds.isEmpty()) null else loadAccountWideForwardTargets()
+            buildExplicitShareTargetCheck(accountRef, groupIds, accountWide)
+        }
+    return check.takeIf { it() }
+}
+
+private fun ChatsController.buildExplicitShareTargetCheck(
+    accountRef: String,
+    groupIds: List<String>,
+    accountWide: AccountWideForwardTargets?,
+): () -> Boolean =
+    {
+        if (boundAccountRef != accountRef) {
+            false
+        } else {
+            val retainedEligible = forwardTargets().mapTo(hashSetOf()) { it.group.groupIdHex }
+            val accountWideEligible =
+                accountWide
+                    ?.takeIf { it.hasCurrentMembership }
+                    ?.items()
+                    ?.mapTo(hashSetOf()) { it.group.groupIdHex }
+                    .orEmpty()
+            groupIds.all { id ->
+                if (containsGroup(id)) id in retainedEligible else id in accountWideEligible
+            }
+        }
+    }
 
 /** Consumes the matching handoff once its account's chat list is ready. */
 @Suppress("FunctionNaming")
@@ -91,7 +139,10 @@ private fun StagedShareOpenEffect(
         if (!chatListReady) return@LaunchedEffect
         val allChats = chatsController.items + chatsController.archivedItems
         pendingStagedShareOpen = null
-        if (!openChatForShare(allChats, pending.groupIdHex)) {
+        val opened =
+            openChatForShare(allChats, pending.groupIdHex) ||
+                openChatForShare(chatsController.forwardTargets(), pending.groupIdHex)
+        if (!opened) {
             appState.present(R.string.toast_notification_conversation_unavailable)
             return@LaunchedEffect
         }

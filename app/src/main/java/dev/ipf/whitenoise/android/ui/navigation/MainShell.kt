@@ -709,11 +709,11 @@ internal fun MainShell(
         suspend (ShareRequest, String, List<String>) -> Boolean =
         stageShare@{ request, accountRef, groupIds ->
             if (groupIds.isEmpty() || !ownsShare(request.requestId)) return@stageShare false
+            val targetsEligible = chatsController.explicitShareTargetEligibility(accountRef, groupIds)
             val staged =
                 runCatchingCancellable {
                     appState.stageInboundShareForFirstFrame(accountRef, groupIds, request.payload) {
-                        ownsShare(request.requestId) &&
-                            shellStateHolder.canCommitShareTargets(appState, accountRef, groupIds)
+                        ownsShare(request.requestId) && targetsEligible?.invoke() == true
                     }
                 }.getOrElse {
                     if (ownsShare(request.requestId)) appState.present(R.string.share_import_storage)
@@ -763,9 +763,6 @@ internal fun MainShell(
         chatsController.boundAccountRef,
         chatsController.isLoading,
         chatsController.hasLoadedLocalSnapshot,
-        chatsController.items,
-        chatsController.archivedItems,
-        chatsController.forwardTargetsRevision,
         inboundDirectGroupId,
         shellStateHolder.pendingShareRequestId,
     ) {
@@ -799,7 +796,9 @@ internal fun MainShell(
                         accountRef = accountRef,
                         targetGroupIds = listOf(directGroupId),
                         payload = request.payload,
-                        isDestinationEligible = { shellStateHolder.canCommitShareTargets(appState, accountRef, it) },
+                        isDestinationEligible = {
+                            shellStateHolder.areEligibleShareTargets(accountRef, appState.runtimeGeneration, it)
+                        },
                         shouldCommit = { ownsShare(request.requestId) },
                     )
                 }
@@ -810,7 +809,7 @@ internal fun MainShell(
                 if (shellStateHolder.promoteInboundShareRequest(request, persisted)) onShareRequestHandled(request)
                 when {
                     stagingResult.isFailure -> appState.present(R.string.share_import_storage)
-                    shellStateHolder.canCommitShareTargets(appState, accountRef, listOf(directGroupId)) ->
+                    shellStateHolder.isEligibleShareTarget(accountRef, appState.runtimeGeneration, directGroupId) ->
                         appState.present(R.string.toast_notification_account_unavailable)
                 }
             }

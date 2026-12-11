@@ -138,11 +138,12 @@ jobs:
           EXPECTED_VERSION: ${{ needs.resolve-play-candidate.outputs.version }}
           MANIFEST_SHA256: ${{ needs.resolve-play-candidate.outputs.manifest_sha256 }}
           EXPECTED_SOURCE: ${{ needs.resolve-play-candidate.outputs.source }}
+          EXPECTED_REPRO_RUN_ID: ${{ needs.resolve-play-candidate.outputs.repro_run_id }}
         run: >-
           python3 scripts/release_bundle.py fetch
           --run-id "$BUILD_RUN_ID" --version "$EXPECTED_VERSION"
           --manifest-sha256 "$MANIFEST_SHA256" --expected-source "$EXPECTED_SOURCE"
-          --require-repro
+          --expected-repro-run-id "$EXPECTED_REPRO_RUN_ID" --require-repro
       - name: Upload reviewed AAB to Play internal testing
         uses: ./.github/actions/upload-play-internal
         with:
