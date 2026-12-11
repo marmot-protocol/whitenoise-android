@@ -143,61 +143,17 @@ private fun ConversationMediaShowcaseContent() {
     var transcriptOpen by remember { mutableStateOf(false) }
 
     MediaViewerThumbnailHost(registry) {
-        Column(
-            modifier = Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp, vertical = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            Text("Media Viewer & Conversation", style = MaterialTheme.typography.headlineSmall)
-            Box(
-                modifier =
-                    Modifier
-                        .size(168.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .mediaViewerThumbnail(mediaId.messageIdHex, mediaId.attachmentIndex, 1uL)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFF1E3A8A), Color(0xFF0F766E), Color(0xFF312E81)),
-                            ),
-                        ).clickable {
-                            viewerClosing = false
-                            viewerOpen = true
-                        },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Tap photo", color = Color.White, style = MaterialTheme.typography.titleMedium)
-            }
-            PlaybackStrip(
-                progress = { if (playing) 0.48f else 0.15f },
-                leading = {
-                    PlaybackStripPlayButton(
-                        playing = playing,
-                        contentDescription = "Toggle playback",
-                        onClick = { playing = !playing },
-                    )
-                },
-                info = { PlaybackStripInfo(title = "Voice note · 0:42") },
-                actions = {},
-            )
-            Button(onClick = { transcriptOpen = !transcriptOpen }) {
-                Text("Toggle transcript")
-            }
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                AudioTranscriptBody(
-                    state =
-                        if (transcriptOpen) {
-                            AudioTranscriptUi(
-                                phase = AudioTranscriptPhase.COMPLETE,
-                                text = "Smooth transcript reveal and collapse synchronized to conversation motion.",
-                            )
-                        } else {
-                            null
-                        },
-                    onRetry = {},
-                    onGetProvider = {},
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                )
-            }
-        }
+        ConversationMediaShowcaseBody(
+            mediaId = mediaId,
+            playing = playing,
+            transcriptOpen = transcriptOpen,
+            onOpenViewer = {
+                viewerClosing = false
+                viewerOpen = true
+            },
+            onTogglePlay = { playing = !playing },
+            onToggleTranscript = { transcriptOpen = !transcriptOpen },
+        )
     }
     if (viewerOpen) {
         MediaViewerShowcaseDialog(
@@ -210,6 +166,68 @@ private fun ConversationMediaShowcaseContent() {
                 viewerClosing = false
             },
         )
+    }
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun ConversationMediaShowcaseBody(
+    mediaId: ConversationMediaViewerAttachmentId,
+    playing: Boolean,
+    transcriptOpen: Boolean,
+    onOpenViewer: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onToggleTranscript: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Text("Media Viewer & Conversation", style = MaterialTheme.typography.headlineSmall)
+        Box(
+            modifier =
+                Modifier
+                    .size(168.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .mediaViewerThumbnail(mediaId.messageIdHex, mediaId.attachmentIndex, 1uL)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF1E3A8A), Color(0xFF0F766E), Color(0xFF312E81)),
+                        ),
+                    ).clickable(onClick = onOpenViewer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Tap photo", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        }
+        PlaybackStrip(
+            progress = { if (playing) 0.48f else 0.15f },
+            leading = {
+                PlaybackStripPlayButton(
+                    playing = playing,
+                    contentDescription = "Toggle playback",
+                    onClick = onTogglePlay,
+                )
+            },
+            info = { PlaybackStripInfo(title = "Voice note · 0:42") },
+            actions = {},
+        )
+        Button(onClick = onToggleTranscript) { Text("Toggle transcript") }
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            AudioTranscriptBody(
+                state =
+                    if (transcriptOpen) {
+                        AudioTranscriptUi(
+                            phase = AudioTranscriptPhase.COMPLETE,
+                            text = "Smooth transcript reveal and collapse synchronized to conversation motion.",
+                        )
+                    } else {
+                        null
+                    },
+                onRetry = {},
+                onGetProvider = {},
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+            )
+        }
     }
 }
 
