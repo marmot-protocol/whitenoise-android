@@ -89,4 +89,5 @@
     </plurals>
     <string name="agent_needs_you_review">查看</string>
     <string name="agent_needs_you_review_description">查看 %1$s 的請求</string>
+    <string name="agent_selector_description_several">%1$d 個代理在此聊天中。代理選項</string>
 </resources>

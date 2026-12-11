@@ -93,4 +93,5 @@
     </plurals>
     <string name="agent_needs_you_review">Revisar</string>
     <string name="agent_needs_you_review_description">Revisar o pedido de %1$s</string>
+    <string name="agent_selector_description_several">%1$d agentes nesta conversa. Opções do agente</string>
 </resources>

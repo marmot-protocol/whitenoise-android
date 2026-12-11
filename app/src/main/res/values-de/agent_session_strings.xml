@@ -91,4 +91,5 @@
     </plurals>
     <string name="agent_needs_you_review">Ansehen</string>
     <string name="agent_needs_you_review_description">Anfrage von %1$s ansehen</string>
+    <string name="agent_selector_description_several">%1$d Agenten in diesem Chat. Agent-Optionen</string>
 </resources>

@@ -9,6 +9,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -33,6 +37,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
 import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
+import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures.VIEWER_ID
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
@@ -117,6 +122,74 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
     @Test fun entryLight() = recordEntry(dark = false, "agent_entry_light")
 
     @Test fun entryDark() = recordEntry(dark = true, "agent_entry_dark")
+
+    /** Multi-agent overview renders a compact chip switcher at the top instead of stacking every agent's section. */
+    @Test fun overviewMultiAgentLight() {
+        val codexOverview = overview(AgentStatus.Working, rights = PROMPT_ONLY)
+        val all = listOf(codexOverview, claudeOverviewFor(codexOverview))
+        var selected = codexOverview.agentPubkeyHex
+        setContent(dark = false, rtlLarge = false) {
+            var currentHex by remember { mutableStateOf(selected) }
+            val shown = all.first { it.agentPubkeyHex == currentHex }
+            WhiteNoiseSheetHeader("Agents in this chat", onClose = {})
+            AgentOverviewLayout(onOpenActivity = {}) {
+                AgentOverviewSwitcher(
+                    overviews = all,
+                    selectedHex = currentHex,
+                    nameOf = { if (it == CLAUDE_HEX) "Claude Code" else "Codex" },
+                    pictureOf = { null },
+                    onSelect = {
+                        currentHex = it
+                        selected = it
+                    },
+                )
+                AgentOverviewSection(
+                    overview = shown,
+                    people =
+                        AgentOverviewPeople(
+                            VIEWER_ID,
+                            if (shown.agentPubkeyHex == CLAUDE_HEX) "Claude Code" else "Codex",
+                            null,
+                        ) { if (it == ALICE) "Alice" else it },
+                    actions = AgentItemActions("Codex", enabled = true, onSend = {}),
+                )
+            }
+        }
+        composeRule.onNodeWithTag(AGENT_OVERVIEW_SWITCHER_TAG).assertExists()
+        composeRule.onNodeWithText("Fix the greeting").assertExists()
+        composeRule.onNodeWithText("Review pull request").assertDoesNotExist()
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_overview_multi_light.png")
+        composeRule.onNodeWithText("Claude Code").performClick()
+        composeRule.onNodeWithText("Review pull request").assertExists()
+        composeRule.onNodeWithText("Fix the greeting").assertDoesNotExist()
+        assertEquals(CLAUDE_HEX, selected)
+    }
+
+    private fun claudeOverviewFor(codex: AgentOverview): AgentOverview =
+        AgentOverview(
+            session =
+                codex.session.copy(
+                    rowId = "session-claude",
+                    agentPubkeyHex = CLAUDE_HEX,
+                    harness = "claude-code",
+                ),
+            body =
+                codex.body.copy(
+                    title = "Review pull request",
+                    harnessVersion = "2.1.0",
+                    settings =
+                        listOf(
+                            AgentSessionSetting(
+                                "model",
+                                "Model",
+                                "claude-sonnet-4-5",
+                                listOf("claude-sonnet-4-5", "claude-opus-4-6"),
+                            ),
+                        ),
+                    commands = emptyList(),
+                ),
+            status = AgentStatus.Idle,
+        )
 
     /** Renders [overview] in the sheet's layout below its header and returns the requests its controls send. */
     private fun record(
@@ -232,6 +305,7 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
         const val TAG = "agent-overview"
         const val LARGE_FONT = 1.3f
         val ALICE = "33".repeat(32)
+        val CLAUDE_HEX = "cc".repeat(32)
         val PROMPT_ONLY =
             AgentSessionRights(
                 prompt = AgentRightHolders.Members(listOf(ALICE, VIEWER_ID)),

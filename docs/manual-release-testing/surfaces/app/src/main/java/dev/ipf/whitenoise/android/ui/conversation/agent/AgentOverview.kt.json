@@ -56,6 +56,14 @@
         ]
       },
       {
+        "surface": "AgentOverviewSwitcher",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
+        "anchor": "fun AgentOverviewSwitcher(",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
         "surface": "AgentSettingsGroup",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
         "anchor": "fun AgentSettingsGroup(",

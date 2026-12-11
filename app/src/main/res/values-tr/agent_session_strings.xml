@@ -91,4 +91,5 @@
     </plurals>
     <string name="agent_needs_you_review">İncele</string>
     <string name="agent_needs_you_review_description">%1$s ajanının isteğini incele</string>
+    <string name="agent_selector_description_several">Bu sohbette %1$d ajan var. Ajan seçenekleri</string>
 </resources>

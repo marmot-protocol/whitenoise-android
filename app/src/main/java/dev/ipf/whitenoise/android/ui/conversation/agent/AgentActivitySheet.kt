@@ -58,17 +58,29 @@ internal fun rememberConversationAgentActivity(controller: ConversationControlle
     val open = remember(controller) { mutableStateOf(false) }
     val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
+    val initialAgent = remember(controller) { mutableStateOf<String?>(null) }
     val progress = rememberAgentRequestProgress(controller)
     val target = remember(controller) { AgentMessageTarget() }
     val projected = remember(timeline) { timeline.mapNotNull { it.projected } }
     ObserveAgentSettlements(controller, progress, projected)
     ObserveAgentSettlementEvents(controller, progress)
     return remember(controller, showShortcut) {
-        ConversationAgentActivity(controller, showShortcut, agents, open, logOpen, threadPath, progress, target)
+        ConversationAgentActivity(
+            controller = controller,
+            showShortcut = showShortcut,
+            agents = agents,
+            open = open,
+            logOpen = logOpen,
+            threadPath = threadPath,
+            initialAgent = initialAgent,
+            requestProgress = progress,
+            messageTarget = target,
+        )
     }
 }
 
 @Stable
+@Suppress("LongParameterList")
 internal class ConversationAgentActivity(
     private val controller: ConversationController,
     private val showShortcut: Boolean,
@@ -76,6 +88,7 @@ internal class ConversationAgentActivity(
     private val open: MutableState<Boolean>,
     private val logOpen: MutableState<Boolean>,
     private val threadPath: MutableState<List<String>>,
+    private val initialAgent: MutableState<String?> = mutableStateOf(null),
     val requestProgress: AgentRequestProgress,
     /** The agent the viewer's messages go to, picked in the composer's agent menu. */
     val messageTarget: AgentMessageTarget = AgentMessageTarget(),
@@ -85,12 +98,28 @@ internal class ConversationAgentActivity(
     /** The agents last seen sending items in the loaded timeline. */
     val knownAgents: List<String> get() = agents.value
 
-    /** Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview. */
-    fun show() {
+    /**
+     * Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview,
+     * optionally pre-selecting [agentPubkeyHex] when several agents share the chat.
+     */
+    fun show(agentPubkeyHex: String? = null) {
+        initialAgent.value = agentPubkeyHex
         threadPath.value = emptyList()
         logOpen.value = false
         open.value = true
     }
+
+    /** Optional Chat header shortcut label and callback; null until the chat has agent activity. */
+    @Composable
+    fun headerShortcut(onOpen: () -> Unit): Pair<String, () -> Unit>? =
+        if (showShortcut) {
+            entryLabel() to {
+                onOpen()
+                show()
+            }
+        } else {
+            null
+        }
 
     /**
      * Opens the sheet on the task's thread, pushing it onto the thread path or popping back to it when it is already on
@@ -153,7 +182,16 @@ internal class ConversationAgentActivity(
                 CompositionLocalProvider(
                     LocalAgentDraftInsert provides closingAfterInsert(LocalAgentDraftInsert.current, close),
                 ) {
-                    AgentSheetBody(load, showLog, taskId, appState, controller, sheetReadOnly) { logOpen.value = true }
+                    AgentSheetBody(
+                        load = load,
+                        showLog = showLog,
+                        taskId = taskId,
+                        initialAgentPubkeyHex = initialAgent.value,
+                        appState = appState,
+                        controller = controller,
+                        readOnly = sheetReadOnly,
+                        onOpenLog = { logOpen.value = true },
+                    )
                 }
             }
         }
@@ -175,10 +213,12 @@ internal class ConversationAgentActivity(
 
 /** The thread or log when [showLog], the loading state until the overviews are read, otherwise the overview. */
 @Composable
+@Suppress("LongParameterList")
 private fun AgentSheetBody(
     load: AgentOverviewLoad,
     showLog: Boolean,
     taskId: String?,
+    initialAgentPubkeyHex: String?,
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     readOnly: Boolean,
@@ -189,7 +229,7 @@ private fun AgentSheetBody(
         showLog -> AgentActivityHistory(appState, controller, readOnly, taskId)
         overviews == null ->
             AgentActivityHistoryState(load.disconnected, !load.disconnected, empty = false, load.onRetry)
-        else -> AgentOverviews(overviews, appState, controller, readOnly, onOpenLog)
+        else -> AgentOverviews(overviews, appState, controller, readOnly, onOpenLog, initialAgentPubkeyHex)
     }
 }
 

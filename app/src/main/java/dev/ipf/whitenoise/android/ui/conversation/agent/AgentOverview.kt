@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -9,13 +10,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -74,19 +83,38 @@ internal fun AgentOverviewLayout(
     }
 }
 
-/** Every agent's section in the chat's account, each with its own request sender. */
+/** Every agent's section in the chat's account; several agents share a top chip switcher instead of stacking. */
 @Composable
+@Suppress("LongParameterList")
 internal fun AgentOverviews(
     overviews: List<AgentOverview>,
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     readOnly: Boolean,
     onOpenActivity: () -> Unit,
+    initialAgentPubkeyHex: String? = null,
 ) {
     val account = controller.conversationAccountRef
     val canRename = !controller.isDm && controller.canEditGroupSettings
+    var selectedHex by remember(overviews.map { it.agentPubkeyHex }, initialAgentPubkeyHex) {
+        mutableStateOf(
+            overviews
+                .firstOrNull { initialAgentPubkeyHex != null && it.agentPubkeyHex.equals(initialAgentPubkeyHex, true) }
+                ?.agentPubkeyHex ?: overviews.firstOrNull()?.agentPubkeyHex,
+        )
+    }
+    val shown = visibleAgentOverviews(overviews, selectedHex)
     AgentOverviewLayout(onOpenActivity) {
-        overviews.forEach { overview ->
+        if (overviews.size > 1) {
+            AgentOverviewSwitcher(
+                overviews = overviews,
+                selectedHex = shown.firstOrNull()?.agentPubkeyHex,
+                nameOf = { appState.displayNameForAccount(account, it) },
+                pictureOf = { appState.contactAvatarSource(it, accountRef = account) },
+                onSelect = { selectedHex = it },
+            )
+        }
+        shown.forEach { overview ->
             key(overview.agentPubkeyHex) {
                 val hex = overview.agentPubkeyHex
                 val agentName = appState.displayNameForAccount(account, hex)
@@ -119,6 +147,61 @@ internal fun AgentOverviews(
                             },
                 )
             }
+        }
+    }
+}
+
+private fun visibleAgentOverviews(
+    overviews: List<AgentOverview>,
+    selectedHex: String?,
+): List<AgentOverview> =
+    if (overviews.size > 1) {
+        listOfNotNull(
+            overviews.firstOrNull { it.agentPubkeyHex.equals(selectedHex, ignoreCase = true) }
+                ?: overviews.firstOrNull(),
+        )
+    } else {
+        overviews
+    }
+
+/** Compact horizontal chip switcher shown in Agent details when several agents share the chat. */
+@Composable
+internal fun AgentOverviewSwitcher(
+    overviews: List<AgentOverview>,
+    selectedHex: String?,
+    nameOf: (String) -> String,
+    pictureOf: (String) -> String?,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset)
+                .testTag(AGENT_OVERVIEW_SWITCHER_TAG),
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        overviews.forEach { overview ->
+            val hex = overview.agentPubkeyHex
+            val name = nameOf(hex)
+            val entry =
+                AgentSelectorEntry(
+                    pubkeyHex = hex,
+                    name = name,
+                    pictureUrl = pictureOf(hex),
+                    status = overview.status,
+                    lab = agentLabFor(overview.session.harness, overview.body.settings),
+                    settings = emptyList(),
+                )
+            FilterChip(
+                selected = hex.equals(selectedHex, ignoreCase = true),
+                onClick = { onSelect(hex) },
+                label = { EmojiLabel(name, style = MaterialTheme.typography.labelLarge, maxLines = 1) },
+                leadingIcon = {
+                    AgentLabAvatar(entry, AgentSwitcherAvatarSize, Modifier.size(AgentSwitcherAvatarSize))
+                },
+            )
         }
     }
 }
@@ -336,7 +419,9 @@ private val AgentStatus.label: Int
             AgentStatus.Idle -> R.string.agent_status_idle
         }
 
+internal const val AGENT_OVERVIEW_SWITCHER_TAG = "agent.overview.switcher"
 private val AgentOverviewAvatarSize = 48.dp
+private val AgentSwitcherAvatarSize = 18.dp
 
 private const val LEFT_TO_RIGHT_ISOLATE = "\u2066"
 private const val POP_DIRECTIONAL_ISOLATE = "\u2069"
