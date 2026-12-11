@@ -182,7 +182,7 @@ class SignedOutStartupTest {
                 ) { fixture ->
                     assertEquals(AppPhase.Ready, fixture.appState.phase)
                     val completion = fixture.runWithMainLooperPumping { fixture.appState.signOutActiveAccount() }
-                    assertEquals(SignOutCompletion.Completed, completion)
+                    assertEquals(SignOutCompletion.Complete, completion)
                     assertEquals(AppPhase.Onboarding, fixture.appState.phase)
                     assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, "retained"))
 

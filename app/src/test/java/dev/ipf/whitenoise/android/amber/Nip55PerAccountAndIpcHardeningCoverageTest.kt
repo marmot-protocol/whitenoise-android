@@ -271,7 +271,7 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
         val nullDataReq = startProvider()
         deliverDictationProviderActivityResult(fixture.controller, Activity.RESULT_OK, null, nullDataReq)
         val failed = fixture.controller.state as ConversationDictationState.Failed
-        assertEquals(ConversationDictationFailure.NoSpeech, failed.failure)
+        assertEquals(ConversationDictationFailure.NoSpeech, failed.reason)
         fixture.controller.dismissFailure()
 
         val okReq = startProvider()
