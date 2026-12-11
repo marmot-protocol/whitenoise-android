@@ -123,12 +123,12 @@ class ComposerEmojiInsertionTest {
     @Test fun reversedSingleSpaceSelectionAfterMentionPreservesTheChip() {
         val npub = "npub1" + "a".repeat(58)
         val chipText = "hello @$npub"
-        val oldText = "$chipText world"
+        val oldText = "$chipText bio"
         // Reversed 1-char selection covering only the trailing space after the mention chip.
         val oldValue = TextFieldValue(text = oldText, selection = TextRange(chipText.length + 1, chipText.length))
-        val proposedValue = TextFieldValue(text = "${chipText}world", selection = TextRange(chipText.length))
+        val proposedValue = TextFieldValue(text = "${chipText}bio", selection = TextRange(chipText.length))
         val result = repairComposerMentionEdit(oldValue, proposedValue, clampMentionSelection = true)
-        assertEquals("${chipText}world", result.text)
+        assertEquals("${chipText}bio", result.text)
         assertEquals(TextRange(chipText.length), result.selection)
     }
 
@@ -172,7 +172,8 @@ class ComposerEmojiInsertionTest {
         val oldText = "hi @$npub :marmot: end"
         val cutStart = "hi @npub1aaa".length
         val cutEnd = "hi @$npub :mar".length
-        val oldValue = TextFieldValue(text = oldText, selection = TextRange(cutEnd, cutStart))
+        // Caret sits outside both rendered chips; a swipe-delete cuts across the mention into :marmot:.
+        val oldValue = TextFieldValue(text = oldText, selection = TextRange(oldText.length))
         val proposedValue =
             TextFieldValue(text = oldText.removeRange(cutStart, cutEnd), selection = TextRange(cutStart))
         val result =
