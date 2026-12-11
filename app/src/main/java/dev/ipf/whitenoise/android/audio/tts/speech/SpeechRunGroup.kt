@@ -104,12 +104,17 @@ internal class SpeechRunGroup(
     fun indentAfterSkipped(
         sentence: SpeechSentence,
         previousIndent: Int,
-    ): Int {
-        if (!announceCodeIndent) return previousIndent
-        val lex = findLexLine(sentence.source.start)
-        if (CodeBlockLexer.isBlockCommentContinuation(lex.segments)) return previousIndent
-        return CodeSpeech.indentWidth(source, lex.lineStart, sentence.source.start)
-    }
+    ): Int =
+        if (!announceCodeIndent) {
+            previousIndent
+        } else {
+            val lex = findLexLine(sentence.source.start)
+            if (CodeBlockLexer.isBlockCommentContinuation(lex.segments)) {
+                previousIndent
+            } else {
+                CodeSpeech.indentWidth(source, lex.lineStart, sentence.source.start)
+            }
+        }
 
     /** Narrates one segmented line of a code block using pre-lexed block state, framing, and optional indents. */
     private fun narrateCodeBlockSentence(
