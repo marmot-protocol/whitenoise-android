@@ -231,9 +231,9 @@ internal class TtsPlaybackQueue(
 
     /**
      * Applies changed enqueue-time parameters (speech rate) at the next chunk
-     * boundary. The engine pre-buffers every remaining utterance at enqueue
-     * time, so without a re-queue a mid-playback change would never land;
-     * re-queueing only at the boundary keeps the current sentence unbroken.
+     * boundary. The queue pre-buffers up to [TTS_ENQUEUE_LOOKAHEAD_CHUNKS]
+     * upcoming utterances, so without a re-queue a mid-playback change would
+     * miss those buffered chunks; re-queueing at the boundary keeps speech unbroken.
      */
     fun refreshPendingChunksAtNextBoundary() {
         if (_state.value is TtsState.Speaking) refreshAtNextBoundary = true
@@ -284,11 +284,10 @@ internal class TtsPlaybackQueue(
     }
 
     /**
-     * Extends an active queue with more messages (auto-read live
-     * continuation). No-op when idle or errored — appending must never
-     * resurrect a finished session. While speaking, the new chunks enqueue
-     * immediately behind the engine's pending utterances; while paused,
-     * resume() re-enqueues everything from the current index anyway.
+     * Extends an active queue with more messages (auto-read live continuation).
+     * No-op when idle or errored — appending must never resurrect a finished
+     * session. While speaking, appended chunks top up the bounded lookahead
+     * window only as needed; while paused, resume() re-enqueues from [currentIndex].
      */
     fun append(moreMessages: List<TtsQueuedMessage>): Boolean {
         val current = _state.value

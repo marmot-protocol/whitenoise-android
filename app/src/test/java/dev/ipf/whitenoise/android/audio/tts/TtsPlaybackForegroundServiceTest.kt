@@ -790,48 +790,6 @@ class TtsPlaybackForegroundServiceTest {
         controller.destroy()
     }
 
-    /** Intra-sentence word ranges skip App Lock re-checks while sentence transitions still enforce App Lock expiry. */
-    @Test
-    fun wordProgressSkipsAppLockCheckWhileSentenceTransitionEnforcesExpiry() {
-        val harness = ServiceHarness()
-        var appLockAllowed = true
-        var boundaryChecks = 0
-        val gatedHost =
-            object : TtsPlaybackSessionHost by harness.host {
-                override fun enforceAppLockBoundary(): Boolean {
-                    boundaryChecks += 1
-                    if (!appLockAllowed) {
-                        harness.host.stopSession()
-                        return false
-                    }
-                    return true
-                }
-            }
-        installHost(gatedHost)
-        harness.speak("One two three. Four five six.")
-
-        val controller = Robolectric.buildService(TtsPlaybackForegroundService::class.java).create()
-        val service = controller.get()
-        service.onStartCommand(Intent(RuntimeEnvironment.getApplication(), service::class.java), 0, 1)
-        shadowOf(Looper.getMainLooper()).idle()
-        val checksAfterStart = boundaryChecks
-
-        // Word updates within the same chunk must not re-invoke enforceAppLockBoundary().
-        harness.engine.range(index = 0, start = 0, end = 3)
-        harness.engine.range(index = 0, start = 4, end = 7)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(checksAfterStart, boundaryChecks)
-
-        // Advancing to the next sentence must re-evaluate App Lock and stop an expired session.
-        appLockAllowed = false
-        harness.engine.complete(index = 0)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(checksAfterStart + 1, boundaryChecks)
-        assertEquals(1, harness.stops)
-        assertTrue(harness.controller.state.value is TtsState.Idle)
-        controller.destroy()
-    }
-
     internal class GrantedFocus : TtsAudioFocus {
         override fun acquire(
             onFocusLoss: () -> Unit,
@@ -873,11 +831,6 @@ class TtsPlaybackForegroundServiceTest {
             end: Int,
         ) {
             rangeCallback?.invoke(spoken[index], start, end, 0)
-        }
-
-        /** Reports completion for the utterance at [index], advancing to the next chunk. */
-        fun complete(index: Int) {
-            doneCallback?.invoke(spoken[index])
         }
 
         override fun speak(

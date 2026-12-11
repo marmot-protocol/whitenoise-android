@@ -260,7 +260,7 @@ internal object TtsWordTimingEstimate {
     internal fun clampRate(rate: Float): Float = rate.coerceIn(MIN_RATE, MAX_RATE)
 
     private const val MIN_RATE = 0.25f
-    private const val MAX_RATE = 10.0f
+    private const val MAX_RATE = 4.0f
 
     /**
      * The fixed per-word cost on top of its syllables: articulation onsets and

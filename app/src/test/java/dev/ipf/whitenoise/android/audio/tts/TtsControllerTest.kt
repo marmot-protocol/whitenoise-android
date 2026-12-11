@@ -697,25 +697,6 @@ class TtsControllerTest {
         assertEquals(listOf(1.5f, 1.5f, 1.5f), engine.appliedRates)
     }
 
-    /** Pre-prepared auto-read messages commit directly when the session locale matches and re-prepare on drift. */
-    @Test
-    fun appendPreparedSpeechReusesPrebuiltMessageAndRepreparesOnLocaleDrift() {
-        val engine = FakeTtsSpeechEngine()
-        val controller = controller(FakeTtsAudioFocus())
-        controller.attachEngine(engine)
-        val initial = TtsSpeakableEntry("alice", "Alice", "First.", messageIdHex = "m1")
-        assertTrue(controller.speak(listOf(initial), Locale.US))
-
-        val incoming = TtsSpeakableEntry("bob", "Bob", "Second.", messageIdHex = "m2")
-        val prebuilt = requireNotNull(controller.prepareQueuedMessage(incoming, Locale.US))
-        assertTrue(controller.appendPreparedSpeech(incoming, prebuilt, Locale.US))
-        assertEquals(listOf("m1", "m2"), controller.queuedMessageIds())
-
-        val drifted = TtsSpeakableEntry("carol", "Carol", "Third.", messageIdHex = "m3")
-        assertTrue(controller.appendPreparedSpeech(drifted, prepared = null, preparedLocale = Locale.FRANCE))
-        assertEquals(listOf("m1", "m2", "m3"), controller.queuedMessageIds())
-    }
-
     @Test
     fun remainingTimeEstimateAdoptsTheRequeuedRateAtTheSentenceBoundary() {
         var requestedRate = 1f

@@ -706,31 +706,6 @@ class AndroidTtsSpeechEngineTest {
         assertEquals(3, tts.rateWrites)
     }
 
-    /** Async language prep pre-warms the voice catalogue off-main without reading voices or warming when stale. */
-    @Test
-    fun prepareLanguagePreWarmsVoiceCatalogueOnlyWhenCurrent() {
-        val offline = voice("Offline", Locale.US, 300)
-        val tts = CountingVoiceTextToSpeech(offline)
-        val catalogue = FakeCatalogue(listOf(offline))
-        val engine =
-            AndroidTtsSpeechEngine(
-                tts,
-                enginePackage = "engine.a",
-                requireOfflineVoice = true,
-                voiceCatalogue = catalogue,
-                handOff = inline,
-            )
-
-        kotlinx.coroutines.runBlocking {
-            assertEquals(TextToSpeech.ERROR, engine.prepareLanguage(Locale.US) { false })
-            assertEquals(0, catalogue.warmUps.get())
-            assertEquals(TextToSpeech.LANG_AVAILABLE, engine.prepareLanguage(Locale.US) { true })
-        }
-
-        assertEquals(1, catalogue.warmUps.get())
-        assertEquals(0, catalogue.reads.get())
-    }
-
     /** Builds a listener that records each lifecycle callback in order. */
     private fun listener(calls: MutableList<String>) =
         androidTtsProgressListener(

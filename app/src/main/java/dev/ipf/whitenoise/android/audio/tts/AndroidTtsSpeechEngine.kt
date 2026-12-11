@@ -39,7 +39,7 @@ internal class AndroidTtsSpeechEngine(
     private val requireOfflineVoice: Boolean = false,
     private val onConnectionUncertain: () -> Unit = {},
     private val voiceCatalogue: TtsVoiceCatalogue? = null,
-    handOff: Executor = newHandOffWorker(),
+    private val handOff: Executor = newHandOffWorker(),
     private val connectionHealth: TtsConnectionHealth = TtsConnectionHealth(),
     private val providerRouteIsCurrent: () -> Boolean = { true },
 ) : TtsSpeechEngine {
@@ -110,7 +110,9 @@ internal class AndroidTtsSpeechEngine(
             }
         val canWarm = status >= TextToSpeech.LANG_AVAILABLE && enforceOfflineVoice
         if (canWarm && !retired.get() && isCurrent()) {
-            withContext(Dispatchers.IO) { voiceCatalogue?.warmUp() }
+            handOff.execute {
+                if (enforceOfflineVoice && !retired.get() && isCurrent()) voiceCatalogue?.warmUp()
+            }
         }
         return status
     }
