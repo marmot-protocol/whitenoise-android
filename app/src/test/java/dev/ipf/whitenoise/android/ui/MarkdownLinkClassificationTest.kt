@@ -35,8 +35,10 @@ class MarkdownLinkClassificationTest {
     private val codeStyle = SpanStyle(fontFamily = FontFamily.Monospace)
     private val linkStyle = SpanStyle(textDecoration = TextDecoration.Underline)
 
-    private fun build(inline: MarkdownInlineFfi): AnnotatedString =
-        markdownInlinesToAnnotatedString(listOf(inline), codeStyle, linkStyle)
+    private fun build(inline: MarkdownInlineFfi): AnnotatedString {
+        val inlines = listOf(inline)
+        return markdownInlinesToAnnotatedString(inlines, codeStyle, linkStyle)
+    }
 
     private fun AnnotatedString.links() = getLinkAnnotations(0, length)
 
@@ -146,6 +148,7 @@ class MarkdownLinkClassificationTest {
     /** An automatic JPEG preview never fetches a destination MDK did not label `Web`. */
     @Test fun jpegPreviewsFetchOnlyWebLabelledDestinations() {
         val url = "https://blossom.example/" + "a".repeat(64) + ".jpg"
+
         fun document(inline: MarkdownInlineFfi) =
             MarkdownDocumentFfi(
                 truncated = false,

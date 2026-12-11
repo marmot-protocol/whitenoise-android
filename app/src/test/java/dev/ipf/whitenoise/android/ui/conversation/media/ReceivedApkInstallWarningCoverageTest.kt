@@ -22,8 +22,7 @@ class ReceivedApkInstallWarningCoverageTest {
                     file.readText().lines().any { line ->
                         HANDOFF_CALL in line && "fun ConversationController.$HANDOFF_CALL" !in line
                     }
-                }
-                .map { it.relativeTo(appModuleFile(MAIN)).invariantSeparatorsPath }
+                }.map { it.relativeTo(appModuleFile(MAIN)).invariantSeparatorsPath }
                 .toSortedSet()
         assertEquals(sortedSetOf(WARNING), callers)
     }

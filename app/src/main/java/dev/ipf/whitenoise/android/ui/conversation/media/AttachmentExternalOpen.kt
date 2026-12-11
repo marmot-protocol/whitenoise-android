@@ -183,7 +183,11 @@ private fun documentAttachmentExtension(
 internal fun documentHandoffExtension(
     fileName: String,
     mediaType: String,
-    extensionForMime: (String) -> String? = { android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(it) },
+    extensionForMime: (String) -> String? = {
+        android.webkit.MimeTypeMap
+            .getSingleton()
+            .getExtensionFromMimeType(it)
+    },
     mimeForExtension: (String) -> String? = ::platformMimeForExtension,
 ): String {
     val declaredMime = normalizeDocumentMime(mediaType)
@@ -198,16 +202,23 @@ internal fun documentHandoffExtension(
         }
     val nameMime = fromName?.let(mimeForExtension)?.let(::normalizeDocumentMime)
     val nameDisagrees =
-        fromName != null && fromType != null && nameMime != null && nameMime != declaredMime &&
-            declaredMime != GENERIC_DOCUMENT_MIME && fromName != ANDROID_PACKAGE_EXTENSION &&
-            fromName !in SPLIT_ANDROID_PACKAGE_EXTENSIONS && !isActiveContentExtension(fromName, mimeForExtension)
+        fromName != null &&
+            fromType != null &&
+            nameMime != null &&
+            nameMime != declaredMime &&
+            declaredMime != GENERIC_DOCUMENT_MIME &&
+            fromName != ANDROID_PACKAGE_EXTENSION &&
+            fromName !in SPLIT_ANDROID_PACKAGE_EXTENSIONS &&
+            !isActiveContentExtension(fromName, mimeForExtension)
     return (if (nameDisagrees) fromType else fromName ?: fromType) ?: "bin"
 }
 
 private const val GENERIC_DOCUMENT_MIME = "application/octet-stream"
 
-private fun isDocumentExtension(candidate: String): Boolean =
-    candidate.length in 1..MAX_DOCUMENT_EXTENSION_LENGTH && candidate.all(Char::isLetterOrDigit)
+private fun isDocumentExtension(candidate: String): Boolean {
+    val bounded = candidate.length in 1..MAX_DOCUMENT_EXTENSION_LENGTH
+    return bounded && candidate.all(Char::isLetterOrDigit)
+}
 
 /**
  * FileProvider reports a cached document's type from its extension, so the cached copy must agree with the

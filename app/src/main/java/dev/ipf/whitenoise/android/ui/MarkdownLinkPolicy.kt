@@ -1,3 +1,6 @@
+// Link destination policy: scheme allowlist, authority checks and MDK classification, one owner for every opener.
+@file:Suppress("TooManyFunctions", "MatchingDeclarationName")
+
 package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
@@ -78,8 +81,10 @@ internal fun markdownDestinationClassificationAllows(
 internal fun classifiedOpenableMarkdownLink(
     dest: String,
     classification: MarkdownLinkDestinationKindFfi,
-): ParsedOpenableMarkdownLink? =
-    parsedOpenableMarkdownLink(dest)?.takeIf { markdownDestinationClassificationAllows(classification, it.destination) }
+): ParsedOpenableMarkdownLink? {
+    val parsed = parsedOpenableMarkdownLink(dest)
+    return parsed?.takeIf { markdownDestinationClassificationAllows(classification, it.destination) }
+}
 
 /** [inAppMarkdownLink] for an MDK destination, refused unless its classification agrees. */
 internal fun classifiedInAppMarkdownLink(
@@ -105,7 +110,7 @@ internal fun parsedOpenableMarkdownLink(dest: String): ParsedOpenableMarkdownLin
 internal fun isOpenableMarkdownLink(dest: String): Boolean = parsedOpenableMarkdownLink(dest) != null
 
 /** Security-relevant authority shown separately from the truncated full URL. */
-internal fun markdownLinkEffectiveAuthority(dest: String): String? = parsedOpenableMarkdownLink(dest)?.effectiveAuthority
+internal fun markdownLinkEffectiveAuthority(dest: String) = parsedOpenableMarkdownLink(dest)?.effectiveAuthority
 
 private fun parsedHttpMarkdownLink(uri: URI): ParsedOpenableMarkdownLink? {
     val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null

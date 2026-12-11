@@ -52,26 +52,53 @@ class InstallWarningAttachmentOpenerTest {
         assertEquals(OpenAttachmentResult.InvalidPackage, await(result))
     }
 
+    @Test fun theWarningNamesTheSenderWhenTheCallerKnowsIt() {
+        assumeTrue(BuildConfig.SELF_UPDATE_ENABLED)
+        open("wallet.apk", "application/vnd.android.package-archive", sender = "Alice")
+        composeRule.onNodeWithText("Alice sent this Android app.", substring = true).assertExists()
+    }
+
+    @Test fun aSecondPackageOpenDeclinesTheUnansweredFirst() {
+        assumeTrue(BuildConfig.SELF_UPDATE_ENABLED)
+        val first = open("first.apk", "application/vnd.android.package-archive")
+        val second = start("second.apk", "application/vnd.android.package-archive")
+        assertEquals(OpenAttachmentResult.DestinationNotVisible, await(first))
+        assertFalse(second.isCompleted)
+
+        composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CANCEL_TAG).performClick()
+        assertEquals(OpenAttachmentResult.DestinationNotVisible, await(second))
+        composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CANCEL_TAG).assertDoesNotExist()
+    }
+
     @Test fun ordinaryFilesOpenWithoutTheWarning() {
         val result = open("notes.txt", "text/plain")
         await(result)
         composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CONFIRM_TAG).assertDoesNotExist()
     }
 
+    private lateinit var opener: AttachmentOpener
+    private lateinit var scope: CoroutineScope
+
     private fun open(
         fileName: String,
         mediaType: String,
+        sender: String? = null,
     ): Deferred<OpenAttachmentResult> {
-        val source = folder.newFile("source.bin").apply { writeText("not a package") }
-        lateinit var opener: AttachmentOpener
-        lateinit var scope: CoroutineScope
         composeRule.setContent {
             WhiteNoiseTheme {
                 scope = rememberCoroutineScope()
-                opener = rememberInstallWarningAttachmentOpener()
+                opener = rememberInstallWarningAttachmentOpener(sender)
             }
         }
         composeRule.waitForIdle()
+        return start(fileName, mediaType)
+    }
+
+    private fun start(
+        fileName: String,
+        mediaType: String,
+    ): Deferred<OpenAttachmentResult> {
+        val source = folder.newFile().apply { writeText("not a package") }
         val result = scope.async { opener(source, mediaType, fileName, null, null) }
         composeRule.waitForIdle()
         return result

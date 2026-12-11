@@ -43,6 +43,7 @@ internal fun rememberNostrEventExternalOpen(): NostrEventExternalOpen {
                 state.clear()
                 openNostrEvent(context, uri)
             },
+            showWholeDestination = true,
         )
     }
     return state

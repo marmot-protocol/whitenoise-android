@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -9,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,6 +27,7 @@ internal fun WebLinkConfirmation(
     url: String,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    showWholeDestination: Boolean = false,
 ) {
     val parsedLink = remember(url) { parsedOpenableMarkdownLink(url) }
     val currentOnConfirm by rememberUpdatedState(onConfirm)
@@ -35,12 +40,21 @@ internal fun WebLinkConfirmation(
                 parsedLink?.effectiveAuthority?.let { authority ->
                     Text(authority, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 }
-                Text(
-                    markdownSafeDisplayText(parsedLink?.destination ?: url),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 6,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (showWholeDestination) {
+                    // Nothing the reader approves is hidden: the whole destination scrolls instead of clipping.
+                    Text(
+                        markdownSafeDisplayText(parsedLink?.destination ?: url, Int.MAX_VALUE),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+                    )
+                } else {
+                    Text(
+                        markdownSafeDisplayText(parsedLink?.destination ?: url),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         },
         confirmButton = {

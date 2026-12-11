@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventExternalOpen.kt",
         "anchor": "fun rememberNostrEventExternalOpen(",
         "test_ids": [
-          "RDR-001"
+          "RDR-008"
         ]
       }
     ]

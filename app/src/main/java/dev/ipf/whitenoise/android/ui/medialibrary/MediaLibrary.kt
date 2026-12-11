@@ -669,7 +669,7 @@ internal fun FileLibraryRow(
             resolveAttachmentPresentation(row.reference.mediaType, row.reference.fileName)
         }
 
-    val openAttachment = rememberInstallWarningAttachmentOpener()
+    val openAttachment = rememberInstallWarningAttachmentOpener(appState.displayName(row.sender))
 
     // The tap is the user-initiated download trigger — files never auto-fetch
     // in the library. A file that is not on the device yet is only downloaded,

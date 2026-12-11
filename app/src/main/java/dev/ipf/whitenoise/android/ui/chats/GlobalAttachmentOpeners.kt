@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
+import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentDispatchGuard
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerGallery
@@ -181,8 +182,10 @@ internal class GlobalAttachmentOpener(
                 }
         // A closed opener belongs to an account or runtime that is gone, so its file never reaches another app.
         if (closed) return
+        // Rechecked at dispatch: an install warning can stay open while this opener closes.
+        val guard = AttachmentDispatchGuard({ !closed })
         val outcome =
-            runCatchingCancellable { openFile(file, reference.mediaType, reference.fileName, null, null) }
+            runCatchingCancellable { openFile(file, reference.mediaType, reference.fileName, null, guard) }
                 .getOrElse { error ->
                     appState.presentFailure(R.string.media_couldnt_open, "GLOBAL_LIBRARY_FILE_OPEN", error)
                     return

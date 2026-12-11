@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // The warning owns its small state holder type.
+
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.material3.Icon
@@ -8,6 +10,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -81,14 +84,15 @@ internal fun ReceivedApkInstallConfirmation(
  * received APK takes the durable handoff behind [ReceivedApkInstallConfirmation] instead.
  */
 @Composable
-internal fun rememberInstallWarningAttachmentOpener(): AttachmentOpener {
+internal fun rememberInstallWarningAttachmentOpener(senderDisplayName: String? = null): AttachmentOpener {
     val open = rememberAttachmentOpener()
+    val sender by rememberUpdatedState(senderDisplayName)
     var pending by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
     pending?.let { (fileName, answer) ->
         ReceivedApkInstallWarningDialog(
             ownerKey = fileName,
             fileName = fileName,
-            senderDisplayName = null,
+            senderDisplayName = sender,
             onConfirm = { answer.complete(true) },
             onDismiss = { answer.complete(false) },
         )
@@ -99,6 +103,8 @@ internal fun rememberInstallWarningAttachmentOpener(): AttachmentOpener {
                 open(source, mediaType, fileName, persistence, dispatchGuard)
             } else {
                 val answer = CompletableDeferred<Boolean>()
+                // One warning at a time: an unanswered earlier open is declined rather than left waiting.
+                pending?.second?.complete(false)
                 pending = fileName to answer
                 val confirmed =
                     try {
