@@ -44,26 +44,24 @@ internal interface AppProfilePresentationHost {
 }
 
 /** Wires [AppProfilePresentations] against [WhiteNoiseAppState]'s live caches, mirrors, and refresh hooks. */
-internal fun WhiteNoiseAppState.newAppProfilePresentationHost(): AppProfilePresentationHost =
-    object : AppProfilePresentationHost {
-        override val accounts: List<AccountSummaryFfi> get() = this@newAppProfilePresentationHost.accounts
-        override val activeAccountRef: String? get() = this@newAppProfilePresentationHost.activeAccountRef
-        override val profileScope: CoroutineScope get() = this@newAppProfilePresentationHost.profileScope
-        override val profileCacheLifetime: StalenessGuard
-            get() = this@newAppProfilePresentationHost.profileCacheLifetime
+internal fun WhiteNoiseAppState.newAppProfilePresentationHost(): AppProfilePresentationHost {
+    val state = this
+    return object : AppProfilePresentationHost {
+        override val accounts: List<AccountSummaryFfi> get() = state.accounts
+        override val activeAccountRef: String? get() = state.activeAccountRef
+        override val profileScope: CoroutineScope get() = state.profileScope
+        override val profileCacheLifetime: StalenessGuard get() = state.profileCacheLifetime
 
-        override fun marmot(): MarmotInterface = this@newAppProfilePresentationHost.marmot()
+        override fun marmot(): MarmotInterface = state.marmot()
 
-        override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T =
-            this@newAppProfilePresentationHost.marmotIo(block)
+        override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = state.marmotIo(block)
 
         override suspend fun <T> marmotIo(
             traceSection: String,
             block: suspend MarmotInterface.() -> T,
-        ): T = this@newAppProfilePresentationHost.marmotIo(traceSection, block)
+        ): T = state.marmotIo(traceSection, block)
 
-        override fun beginHostPerformance(operation: HostPerformanceOperationFfi): HostPerformanceAttempt =
-            this@newAppProfilePresentationHost.beginHostPerformance(operation)
+        override fun beginHostPerformance(op: HostPerformanceOperationFfi) = state.beginHostPerformance(op)
 
         override fun isProfileAvatarPreWarmBlocked(
             accountRef: String?,
@@ -85,3 +83,4 @@ internal fun WhiteNoiseAppState.newAppProfilePresentationHost(): AppProfilePrese
             }
         }
     }
+}

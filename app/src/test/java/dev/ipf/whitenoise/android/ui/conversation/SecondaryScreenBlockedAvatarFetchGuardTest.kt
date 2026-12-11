@@ -233,9 +233,9 @@ class SecondaryScreenBlockedAvatarFetchGuardTest {
                 profileReader = { accountIdHex ->
                     when {
                         accountIdHex.equals(SENDER_HEX, ignoreCase = true) ->
-                            UserProfileMetadataFfi("mallory", "Mallory", null, SENDER_PICTURE_URL, null, null)
+                            profileMetadata("mallory", "Mallory", SENDER_PICTURE_URL)
                         accountIdHex.equals(SECOND_MEMBER_HEX, ignoreCase = true) ->
-                            UserProfileMetadataFfi("bob", "Bob", null, ELIGIBLE_PICTURE_URL, null, null)
+                            profileMetadata("bob", "Bob", ELIGIBLE_PICTURE_URL)
                         else -> null
                     }
                 },
@@ -254,6 +254,19 @@ class SecondaryScreenBlockedAvatarFetchGuardTest {
         fetchedAvatarUrls.clear()
         return fixture
     }
+
+    private fun profileMetadata(
+        name: String,
+        displayName: String,
+        picture: String,
+    ) = UserProfileMetadataFfi(
+        name = name,
+        displayName = displayName,
+        about = null,
+        picture = picture,
+        nip05 = null,
+        lud16 = null,
+    )
 
     private fun missingPrivateContactHandle(
         contactHex: String,

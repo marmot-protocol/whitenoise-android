@@ -219,8 +219,7 @@ object AvatarImageLoader {
         domain: MediaTrustDomain = declaredOrUnique(),
         allowPreWarm: (() -> Boolean)? = null,
     ) {
-        val key = url?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        if (allowPreWarm?.invoke() == false) return
+        val key = url?.trim()?.takeIf { it.isNotEmpty() && allowPreWarm?.invoke() != false } ?: return
         val scheduledGeneration =
             synchronized(lock) {
                 val nowMillis = System.currentTimeMillis()

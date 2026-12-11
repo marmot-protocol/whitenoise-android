@@ -158,7 +158,7 @@ private fun MessageBubbleSheets(
         reportAudience?.let { MessageReportSheetHost(appState, controller, record, it, surfaces) }
     }
     if (surfaces.infoSheetOpen && !deleted) {
-        MessageBubbleInfoSheet(controller, appState, surfaces, actionInputs, inputs)
+        MessageBubbleInfoHost(controller, appState, surfaces, actionInputs, inputs)
     }
     if (inputs.forwardPickerVisible && openForwardPayload != null) {
         val onActionMenuOpenChange = actionInputs.onActionMenuOpenChange
@@ -189,7 +189,7 @@ private fun MessageBubbleSheets(
 /** Message details sheet for a bubble, loading reports and enforcing live sender avatar eligibility. */
 @Composable
 @Suppress("FunctionNaming")
-private fun MessageBubbleInfoSheet(
+private fun MessageBubbleInfoHost(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     surfaces: MessageBubbleSurfaceState,

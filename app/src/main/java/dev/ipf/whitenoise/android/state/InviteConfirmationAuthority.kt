@@ -89,7 +89,8 @@ internal class InviteConfirmationAuthority(
 
     /** Whether [group] displays an unconfirmed optimistic Join whose native outcome has not settled. */
     fun hasUnconfirmedOptimisticAcceptance(group: AppGroupRecordFfi): Boolean =
-        optimistic?.matches(group) == true && !isConfirmed(group)
+        optimistic?.matches(group) == true &&
+            !isConfirmed(group)
 }
 
 /** Terminal or frozen observations must invalidate a late native Join result. */

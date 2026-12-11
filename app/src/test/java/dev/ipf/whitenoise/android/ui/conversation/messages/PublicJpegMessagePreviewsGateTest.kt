@@ -40,10 +40,16 @@ class PublicJpegMessagePreviewsGateTest {
     private val disclosureJpegUrl = "https://images.example/${"ef".repeat(32)}.jpg"
 
     private fun document(vararg inlines: MarkdownInlineFfi) =
-        blocksDocument(listOf(MarkdownBlockFfi.Paragraph(inlines.toList())))
+        blocksDocument(
+            listOf(MarkdownBlockFfi.Paragraph(inlines.toList())),
+        )
 
     private fun blocksDocument(blocks: List<MarkdownBlockFfi>) =
-        MarkdownDocumentFfi(blocks, false, ByteArray(blocks.size))
+        MarkdownDocumentFfi(
+            blocks = blocks,
+            truncated = false,
+            blankLinesBefore = ByteArray(blocks.size),
+        )
 
     private fun autolink(url: String) =
         MarkdownInlineFfi.Autolink(
