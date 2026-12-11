@@ -43,27 +43,37 @@ import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
 
 /** Keeps the sheet and action progress bound to the account's current conversation. */
 @Composable
-internal fun rememberConversationAgentActivity(controller: ConversationController): ConversationAgentActivity {
+internal fun rememberConversationAgentActivity(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+): ConversationAgentActivity {
     val timeline = controller.timeline
     val hasActivity = remember(controller) { mutableStateOf(false) }
     val windowHasActivity = remember(timeline) { timeline.any { it.projected?.agentItem != null } }
     if (windowHasActivity) SideEffect { hasActivity.value = true }
     val showShortcut = windowHasActivity || hasActivity.value
-    // The entry keeps every agent it has seen while the viewport moves past their rows, so a picked agent stays known.
+    val target = rememberAgentMessageTarget(appState, controller)
+    val memberIds = remember(controller.presentedMembers) { controller.presentedMembers.map { it.memberIdHex } }
+    val activeTargetHex =
+        target.agent?.pubkeyHex?.takeUnless { shouldClearDepartedTarget(it, controller.membersLoaded, memberIds) }
+    // The entry keeps every agent it has seen (plus any active persisted target) while the viewport moves past rows.
     val agents = remember(controller) { mutableStateOf(emptyList<String>()) }
     val windowAgents =
         remember(timeline) { timeline.mapNotNull { row -> row.projected?.takeIf { it.agentItem != null }?.sender } }
-    val seen = remember(windowAgents, agents.value) { seenAgents(agents.value, windowAgents) }
+    val seen =
+        remember(windowAgents, activeTargetHex, agents.value) {
+            val next = if (activeTargetHex != null) seenAgents(windowAgents, listOf(activeTargetHex)) else windowAgents
+            seenAgents(agents.value, next)
+        }
     if (seen != agents.value) SideEffect { agents.value = seen }
     val open = remember(controller) { mutableStateOf(false) }
     val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
     val progress = rememberAgentRequestProgress(controller)
-    val target = remember(controller) { AgentMessageTarget() }
     val projected = remember(timeline) { timeline.mapNotNull { it.projected } }
     ObserveAgentSettlements(controller, progress, projected)
     ObserveAgentSettlementEvents(controller, progress)
-    return remember(controller, showShortcut) {
+    return remember(controller, showShortcut, target) {
         ConversationAgentActivity(controller, showShortcut, agents, open, logOpen, threadPath, progress, target)
     }
 }

@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
+import dev.ipf.whitenoise.android.ui.conversation.agent.addressed
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalPickMediaDomains
 import dev.ipf.whitenoise.android.ui.conversation.media.aggregateMessageAttachmentSaveSummaries
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
@@ -240,7 +241,7 @@ internal fun ConversationBottomBarSlot(
                 },
             onSendAttachments = { caption, onResult ->
                 actions.confirmAndSend(
-                    caption,
+                    input.agentActivity.addressed(controller, caption),
                     onResult,
                     input.textState.captureCaptionSettlement(),
                 )

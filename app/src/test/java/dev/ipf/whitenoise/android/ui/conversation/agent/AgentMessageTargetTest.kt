@@ -39,6 +39,31 @@ class AgentMessageTargetTest {
         assertTrue(seen.any { target.targets(it) })
     }
 
+    /** Restoring an initial target keeps it active across changes and notifies on toggle, switch and clear. */
+    @Test
+    fun persistsChangesAndRestoresInitialTarget() {
+        val changes = mutableListOf<TargetAgent?>()
+        val initial = TargetAgent(AGENT, "npub1agent")
+        val target = AgentMessageTarget(initial = initial, onChange = changes::add)
+        assertEquals(initial, target.agent)
+        assertTrue(changes.isEmpty())
+
+        target.toggle(OTHER, "npub1other")
+        target.toggle(OTHER, "npub1other")
+        target.clear() // already null: no duplicate write
+        assertEquals(listOf(TargetAgent(OTHER, "npub1other"), null), changes)
+    }
+
+    /** Departed agents are cleared only once a non-empty group roster has loaded without them. */
+    @Test
+    fun departedTargetClearsOnlyAfterLoadedRosterExcludesIt() {
+        assertFalse(shouldClearDepartedTarget(AGENT, membersLoaded = false, memberIdsHex = listOf(OTHER)))
+        assertFalse(shouldClearDepartedTarget(AGENT, membersLoaded = true, memberIdsHex = emptyList()))
+        assertFalse(shouldClearDepartedTarget(AGENT, membersLoaded = true, memberIdsHex = listOf(AGENT.uppercase())))
+        assertTrue(shouldClearDepartedTarget(AGENT, membersLoaded = true, memberIdsHex = listOf(OTHER)))
+        assertFalse(shouldClearDepartedTarget(null, membersLoaded = true, memberIdsHex = listOf(OTHER)))
+    }
+
     private companion object {
         val AGENT = "aa".repeat(32)
         val OTHER = "cc".repeat(32)

@@ -140,6 +140,7 @@ class AccountResidueCoverageTest {
             "account." to Decision.OwnFile("pinned_conversation_tokens"),
             "action_color:" to Decision.MainKey,
             "action|" to Decision.OwnFile("notification_tap_tokens"),
+            "agent_message_target_chat:" to Decision.MainKey,
             "attachment_download_" to Decision.Device("WorkManager unique name, not a preference key"),
             "attachment_download_account_" to Decision.Registry("attachmentAccountTag(accountRef)"),
             "attachment_download_auto_account_" to Decision.Registry("attachmentAutomaticAccountTag(accountRef)"),
