@@ -26,6 +26,30 @@
         "test_ids": [
           "FLD-016"
         ]
+      },
+      {
+        "surface": "smart_folder_always_include",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderPickerSheet.kt",
+        "anchor": "R.string.smart_folder_always_include",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "Folder content hierarchy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderPickerSheet.kt",
+        "anchor": "\"folder.includedChats\"",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "FolderChatsGroups",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderPickerSheet.kt",
+        "anchor": "fun FolderChatsGroups(",
+        "test_ids": [
+          "FLD-016"
+        ]
       }
     ],
     "settings_controls": [
@@ -83,6 +107,16 @@
         "anchor": "R.string.folder_excluded_hint",
         "test_ids": [
           "FLD-016"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.explanation_organize_folder_included_chats",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderPickerSheet.kt",
+        "anchor": "R.string.explanation_organize_folder_included_chats",
+        "test_ids": [
+          "SET-057"
         ]
       }
     ]

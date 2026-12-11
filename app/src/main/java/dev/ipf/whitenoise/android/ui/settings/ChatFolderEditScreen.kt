@@ -607,27 +607,7 @@ internal fun ChatFolderEditContent(
                 }
             }
             item {
-                SettingsGroup {
-                    row("chats") { context ->
-                        SettingsLink(
-                            context = context,
-                            title =
-                                stringResource(
-                                    if (rulesContent != null) {
-                                        R.string.smart_folder_always_include
-                                    } else {
-                                        R.string.folder_included_chats
-                                    },
-                                ),
-                            onClick = onOpenManualChats,
-                            value = state.manualChatCount.toString(),
-                            modifier = Modifier.testTag("folder.includedChats"),
-                            explanation = stringResource(R.string.explanation_organize_folder_included_chats),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_playlist_add_check) },
-                        )
-                    }
-                }
-                ExcludedChatsGroup(state.excludedChatCount, onOpenExcluded)
+                FolderChatsGroups(state, rulesContent != null, onOpenManualChats, onOpenExcluded)
                 if (rulesContent == null) SettingsExplainer(stringResource(R.string.folder_manual_hint))
             }
             if (rulesContent != null) {

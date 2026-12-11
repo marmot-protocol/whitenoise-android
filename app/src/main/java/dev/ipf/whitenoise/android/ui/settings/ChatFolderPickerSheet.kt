@@ -122,3 +122,31 @@ internal fun ExcludedChatsGroup(
         }
     }
 }
+
+/** The included-chats link plus the excluded-chats link of the folder editor. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun FolderChatsGroups(
+    state: ChatFolderEditFormState,
+    smart: Boolean,
+    onOpenManualChats: () -> Unit,
+    onOpenExcluded: () -> Unit,
+) {
+    SettingsGroup {
+        row("chats") { context ->
+            SettingsLink(
+                context = context,
+                title =
+                    stringResource(
+                        if (smart) R.string.smart_folder_always_include else R.string.folder_included_chats,
+                    ),
+                onClick = onOpenManualChats,
+                value = state.manualChatCount.toString(),
+                modifier = Modifier.testTag("folder.includedChats"),
+                explanation = stringResource(R.string.explanation_organize_folder_included_chats),
+                leading = { SettingsLeadingIcon(R.drawable.ic_playlist_add_check) },
+            )
+        }
+    }
+    ExcludedChatsGroup(state.excludedChatCount, onOpenExcluded)
+}
