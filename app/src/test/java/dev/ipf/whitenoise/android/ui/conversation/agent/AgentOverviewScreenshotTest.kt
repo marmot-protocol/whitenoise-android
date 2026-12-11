@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -165,7 +166,7 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
         assertEquals(CLAUDE_HEX, selected)
     }
 
-    /** Selected agent persists when another agent publishes its first session and falls back only when removed. */
+    /** Selected agent persists across reordering, new sessions, and latches fallback when removed. */
     @Test fun selectedAgentPersistsAcrossNewAgentAndFallsBackWhenRemoved() {
         val codex = overview(AgentStatus.Working, rights = PROMPT_ONLY)
         val claude = claudeOverviewFor(codex)
@@ -174,9 +175,32 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
                 session = claude.session.copy(rowId = "session-3", agentPubkeyHex = "dd".repeat(32)),
                 body = claude.body.copy(title = "Triage bugs", label = "server"),
             )
-        assertEquals(listOf(claude), visibleAgentOverviews(listOf(codex, claude), CLAUDE_HEX))
-        assertEquals(listOf(claude), visibleAgentOverviews(listOf(codex, claude, third), CLAUDE_HEX))
-        assertEquals(listOf(codex), visibleAgentOverviews(listOf(codex, third), CLAUDE_HEX))
+        var overviews by mutableStateOf(listOf(codex, claude))
+        var selectedHex by mutableStateOf<String?>(null)
+        composeRule.setContent {
+            val shown = visibleAgentOverviews(overviews, selectedHex)
+            val displayed = shown.firstOrNull()?.agentPubkeyHex
+            if (displayed != null && !displayed.equals(selectedHex, ignoreCase = true)) {
+                SideEffect { selectedHex = displayed }
+            }
+        }
+        composeRule.waitForIdle()
+        // Initial display without preselection latches Codex, so reordering Claude first keeps Codex selected.
+        assertEquals(codex.agentPubkeyHex, selectedHex)
+        overviews = listOf(claude, codex)
+        composeRule.waitForIdle()
+        assertEquals(listOf(codex), visibleAgentOverviews(overviews, selectedHex))
+        // Explicit switch to Claude survives a third agent joining, and removing Claude latches fallback (Codex).
+        selectedHex = CLAUDE_HEX
+        overviews = listOf(codex, claude, third)
+        composeRule.waitForIdle()
+        assertEquals(listOf(claude), visibleAgentOverviews(overviews, selectedHex))
+        overviews = listOf(codex, third)
+        composeRule.waitForIdle()
+        assertEquals(codex.agentPubkeyHex, selectedHex)
+        overviews = listOf(third, codex)
+        composeRule.waitForIdle()
+        assertEquals(listOf(codex), visibleAgentOverviews(overviews, selectedHex))
     }
 
     private fun claudeOverviewFor(codex: AgentOverview): AgentOverview =

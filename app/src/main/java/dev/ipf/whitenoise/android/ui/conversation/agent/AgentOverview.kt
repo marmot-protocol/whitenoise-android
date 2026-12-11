@@ -16,6 +16,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,11 +95,15 @@ internal fun AgentOverviews(
     val account = controller.conversationAccountRef
     val canRename = !controller.isDm && controller.canEditGroupSettings
     val shown = visibleAgentOverviews(overviews, selectedAgentHex)
+    val displayedHex = shown.firstOrNull()?.agentPubkeyHex
+    if (displayedHex != null && !displayedHex.equals(selectedAgentHex, ignoreCase = true)) {
+        SideEffect { onSelectAgent(displayedHex) }
+    }
     AgentOverviewLayout(onOpenActivity) {
         if (overviews.size > 1) {
             AgentOverviewSwitcher(
                 overviews = overviews,
-                selectedHex = shown.firstOrNull()?.agentPubkeyHex,
+                selectedHex = displayedHex,
                 nameOf = { appState.displayNameForAccount(account, it) },
                 pictureOf = { appState.contactAvatarSource(it, accountRef = account) },
                 onSelect = onSelectAgent,
@@ -175,7 +180,11 @@ internal fun AgentOverviewSwitcher(
         overviews.forEach { overview ->
             val hex = overview.agentPubkeyHex
             val name = nameOf(hex)
-            val chipLabel = overview.body.label?.takeIf { it.isNotBlank() }?.let { "$name · $it" } ?: name
+            val chipLabel =
+                overview.body.label
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { "$name · $it" }
+                    ?: name
             val entry =
                 AgentSelectorEntry(
                     pubkeyHex = hex,
