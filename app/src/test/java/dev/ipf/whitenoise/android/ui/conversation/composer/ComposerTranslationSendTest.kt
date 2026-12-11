@@ -407,8 +407,8 @@ class ComposerTranslationSendTest {
                 editor.contentGeneration
             }
         },
-        disclosureAccepted = { true },
-        markDisclosureAccepted = {},
+        providerDisclosureAccepted = { true },
+        markProviderDisclosureAccepted = {},
         targetValidationScope = scope,
         sendTranscriptIfOriginUnchanged = sendTranscript,
     )

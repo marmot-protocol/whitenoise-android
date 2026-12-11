@@ -47,8 +47,12 @@ class AmberExternalSignerTest {
     fun setUp() {
         AmberActivityCoordinator.resetForTest()
         launcher = CapturingLauncher()
-        AmberActivityCoordinator.attach(launcher)
-        context.installSigner(SIGNER_PACKAGE, AMBER_CERT)
+        AmberActivityCoordinator.attach(context, launcher)
+        context.installSigner(
+            SIGNER_PACKAGE,
+            AMBER_CERT,
+            providers = arrayOf(testProviderInfo(SIGNER_PACKAGE, AUTHORITY)),
+        )
         Nip55.saveSignerPackage(context, SIGNER_PACKAGE)
         shadowOf(context.packageManager).addResolveInfoForIntent(
             Intent(Intent.ACTION_VIEW, Uri.parse("${Nip55.SCHEME}:")).setPackage(SIGNER_PACKAGE),

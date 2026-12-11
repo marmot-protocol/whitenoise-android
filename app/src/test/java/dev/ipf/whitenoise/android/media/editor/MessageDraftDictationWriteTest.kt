@@ -585,8 +585,8 @@ class MessageDraftDictationWriteTest {
             )
         },
         writeDraft = bridge::writeDraftIfCurrent,
-        disclosureAccepted = { true },
-        markDisclosureAccepted = {},
+        providerDisclosureAccepted = { true },
+        markProviderDisclosureAccepted = {},
         scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
         targetValidationScope = this,
         targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
@@ -624,8 +624,8 @@ class MessageDraftDictationWriteTest {
                     it.value
                 }
         },
-        disclosureAccepted = { true },
-        markDisclosureAccepted = {},
+        providerDisclosureAccepted = { true },
+        markProviderDisclosureAccepted = {},
         scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
     )
 

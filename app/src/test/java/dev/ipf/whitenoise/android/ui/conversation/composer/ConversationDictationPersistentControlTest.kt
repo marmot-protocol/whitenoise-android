@@ -768,8 +768,8 @@ private fun fixture(
                     revision
                 }
             },
-            disclosureAccepted = { true },
-            markDisclosureAccepted = {},
+            providerDisclosureAccepted = { true },
+            markProviderDisclosureAccepted = {},
             targetValidationScope = deliveryScope,
             sendTranscriptIfOriginUnchanged = send,
             scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
