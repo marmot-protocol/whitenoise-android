@@ -18,8 +18,10 @@ import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.SignerOp
 import dev.ipf.whitenoise.android.amber.installSigner
 import dev.ipf.whitenoise.android.amber.testProviderInfo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -181,13 +183,18 @@ class SignedOutStartupTest {
                     },
                 ) { fixture ->
                     assertEquals(AppPhase.Ready, fixture.appState.phase)
-                    val completion = fixture.runWithMainLooperPumping { fixture.appState.signOutActiveAccount() }
+                    val completion =
+                        fixture.runWithMainLooperPumping {
+                            withContext(Dispatchers.Main.immediate) { fixture.appState.signOutActiveAccount() }
+                        }
                     assertEquals(SignOutCompletion.Complete, completion)
                     assertEquals(AppPhase.Onboarding, fixture.appState.phase)
                     assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, "retained"))
 
                     fixture.runWithMainLooperPumping {
-                        fixture.appState.reactivateRetainedAccount("retained")
+                        withContext(Dispatchers.Main.immediate) {
+                            fixture.appState.reactivateRetainedAccount("retained")
+                        }
                         awaitReactivationFinished(fixture)
                     }
                     assertEquals(AppPhase.Ready, fixture.appState.phase)
