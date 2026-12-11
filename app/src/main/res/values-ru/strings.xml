@@ -3068,4 +3068,10 @@
     <string name="first_run_contact_field">Ссылка или ключ контакта</string>
     <string name="first_run_contact_invalid">Это не контакт White Noise. Проверьте, что вы скопировали, и попробуйте снова.</string>
     <string name="first_run_search_by_name">Искать по имени</string>
+    <string name="low_data_mode_title">Режим экономии трафика</string>
+    <string name="low_data_mode_subtitle">Приостановить автозагрузку, отправлять компактные медиа и отключить фоновую предзагрузку</string>
+    <string name="low_data_mode_downloads_paused">Приостановлено при включённой экономии трафика</string>
+    <string name="low_data_mode_quality_capped">Ограничено до «Низкое» при экономии трафика</string>
+    <string name="explanation_privacy_data_low_data_mode">Снижает расход трафика: приостанавливает автоматическую загрузку медиа, ограничивает качество отправляемых фото, голосовых и видео с камеры до низкого, отключает фоновую предзагрузку аватаров и откладывает автоматические проверки обновлений. Сохранённые настройки вернутся после отключения.</string>
 </resources>
+

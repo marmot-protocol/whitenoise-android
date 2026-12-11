@@ -3034,4 +3034,10 @@
     <string name="first_run_contact_field">Yhteystiedon linkki tai avain</string>
     <string name="first_run_contact_invalid">Tämä ei ole White Noise -yhteystieto. Tarkista kopioimasi teksti ja yritä uudelleen.</string>
     <string name="first_run_search_by_name">Hae nimellä</string>
+    <string name="low_data_mode_title">Vähäisen datan tila</string>
+    <string name="low_data_mode_subtitle">Keskeytä automaattiset lataukset, lähetä pienempää mediaa ja ohita taustaesilataus</string>
+    <string name="low_data_mode_downloads_paused">Keskeytetty vähäisen datan tilan ollessa päällä</string>
+    <string name="low_data_mode_quality_capped">Rajoitettu tasoon Matala vähäisen datan tilan ollessa päällä</string>
+    <string name="explanation_privacy_data_low_data_mode">Vähentää tiedonsiirtoa keskeyttämällä automaattiset medialataukset, rajoittamalla lähetettävien kuvien, ääniviestien ja kameravideoiden laadun matalaksi, poistamalla taustalla tapahtuvan profiilikuvien esilatauksen ja lykkäämällä automaattisia päivitystarkistuksia. Tallennetut asetuksesi palautuvat, kun tila poistetaan käytöstä.</string>
 </resources>
+

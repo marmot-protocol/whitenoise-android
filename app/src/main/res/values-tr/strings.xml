@@ -2942,4 +2942,10 @@
     <string name="first_run_contact_field">Kişi bağlantısı veya anahtarı</string>
     <string name="first_run_contact_invalid">Bu bir White Noise kişisi değil. Kopyaladığınız şeyi kontrol edip tekrar deneyin.</string>
     <string name="first_run_search_by_name">Ada göre ara</string>
+    <string name="low_data_mode_title">Düşük veri modu</string>
+    <string name="low_data_mode_subtitle">Otomatik indirmeleri duraklat, daha küçük medya gönder ve arka plan ön yüklemeyi atla</string>
+    <string name="low_data_mode_downloads_paused">Düşük veri modu açıkken duraklatıldı</string>
+    <string name="low_data_mode_quality_capped">Düşük veri modu açıkken Düşük ile sınırlı</string>
+    <string name="explanation_privacy_data_low_data_mode">Otomatik medya indirmelerini duraklatarak, gönderilen fotoğraf, sesli mesaj ve kamera videosu kalitesini Düşük ile sınırlayarak, arka planda avatar ön yüklemeyi kapatarak ve otomatik güncelleme kontrollerini erteleyerek veri kullanımını azaltır. Kapatıldığında kayıtlı ayarlarınız geri döner.</string>
 </resources>
+
