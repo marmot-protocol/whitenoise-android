@@ -19,6 +19,40 @@
           "MED-018"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Received APK install warning title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ReceivedApkInstallConfirmation.kt",
+        "anchor": "R.string.media_apk_install_confirm_title",
+        "test_ids": [
+          "MED-018"
+        ]
+      },
+      {
+        "surface": "Received APK install warning naming the sender",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ReceivedApkInstallConfirmation.kt",
+        "anchor": "R.string.media_apk_install_confirm_message",
+        "test_ids": [
+          "MED-018"
+        ]
+      },
+      {
+        "surface": "Received APK install warning Continue",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ReceivedApkInstallConfirmation.kt",
+        "anchor": "R.string.media_apk_install_confirm_action",
+        "test_ids": [
+          "MED-018"
+        ]
+      },
+      {
+        "surface": "Received APK installer handoff persistence failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ReceivedApkInstallConfirmation.kt",
+        "anchor": "R.string.media_couldnt_open",
+        "test_ids": [
+          "MED-018"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
