@@ -21,6 +21,8 @@ import kotlinx.coroutines.delay
 
 private const val MENU_KEYBOARD_HIDE_TIMEOUT_MILLIS = 1_500L
 private const val FOCUSED_CHROME_INITIAL_SCALE = 0.92f
+private const val FOCUSED_CHROME_COMPACT_REVEAL_START = 0.50f
+private const val FOCUSED_CHROME_COMPACT_REVEAL_SPAN = 0.50f
 private const val FOCUSED_CHROME_PIVOT_START = 0.15f
 private const val FOCUSED_CHROME_PIVOT_END = 0.85f
 private val FocusedChromeTravel = 8.dp
@@ -85,10 +87,17 @@ internal fun Modifier.focusedChromeMotion(
     presence: State<Float>,
     mine: Boolean,
     aboveBubble: Boolean,
-    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    layoutDirection: LayoutDirection,
+    compacting: () -> Boolean = { false },
 ): Modifier =
     graphicsLayer {
-        val p = presence.value
+        val raw = presence.value
+        val p =
+            if (compacting()) {
+                ((raw - FOCUSED_CHROME_COMPACT_REVEAL_START) / FOCUSED_CHROME_COMPACT_REVEAL_SPAN).coerceIn(0f, 1f)
+            } else {
+                raw
+            }
         alpha = p
         val scale = FOCUSED_CHROME_INITIAL_SCALE + (1f - FOCUSED_CHROME_INITIAL_SCALE) * p
         scaleX = scale

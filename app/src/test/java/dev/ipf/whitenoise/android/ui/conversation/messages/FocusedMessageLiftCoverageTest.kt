@@ -306,11 +306,18 @@ class FocusedMessageLiftCoverageTest {
         assertTrue("compacting text lift enables rounded clipping", early.roundClip)
         assertFalse("travel frame still draws transcript source inside one shell", early.showPreview)
         assertEquals("travel frame keeps source at full opacity without blinking", 1f, early.opacity, 0.01f)
-        assertEquals("preview does not draw before bounds reach target size", 0f, early.previewBlend, 0.01f)
+        assertEquals("preview does not draw before bounds approach target size", 0f, early.previewBlend, 0.01f)
         assertTrue("travel frame compacts smoothly toward target height", early.bounds.height in 81f..159f)
+        assertTrue("travel frame engages bottom feather during compaction", early.compactTravel > 0f)
 
-        val handoff = measuredLift.frame(destination, 0.9f)
-        assertEquals("bounds match target size before blending preview", destination, handoff.bounds)
+        val stillMoving = measuredLift.frame(destination, 0.8f)
+        assertTrue(
+            "compaction continues smoothly at p=0.8 instead of slamming shut early (${stillMoving.bounds.height})",
+            stillMoving.bounds.height > destination.height + 5f,
+        )
+
+        val handoff = measuredLift.frame(destination, 0.94f)
+        assertEquals("bounds reach target size before finishing preview blend", destination, handoff.bounds)
         assertEquals("shell stays at full opacity during handoff", 1f, handoff.opacity, 0.01f)
         assertTrue("handoff blends preview in smoothly (${handoff.previewBlend})", handoff.previewBlend in 0.2f..0.8f)
 
@@ -318,7 +325,7 @@ class FocusedMessageLiftCoverageTest {
         assertTrue("settled frame shows preview at full opacity", settled.showPreview && settled.opacity == 1f)
 
         measuredLift.dismiss(1f)
-        val exitBlend = measuredLift.frame(destination, 0.9f)
+        val exitBlend = measuredLift.frame(destination, 0.94f)
         assertEquals("exit blends preview out at exact target bounds", destination, exitBlend.bounds)
         assertTrue(
             "exit blends preview out smoothly (${exitBlend.previewBlend})",

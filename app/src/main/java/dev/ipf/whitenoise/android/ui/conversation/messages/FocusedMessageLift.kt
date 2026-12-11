@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
@@ -35,11 +36,20 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 private const val FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS = 180L
 private const val FOCUSED_SIZE_MATCH_TOLERANCE_PX = 2f
-private const val FOCUSED_COMPACT_TRAVEL_END = 0.80f
+private const val FOCUSED_COMPACT_TRAVEL_END = 0.94f
+private const val FOCUSED_COMPACT_BLEND_START = 0.88f
+private const val FOCUSED_COMPACT_FEATHER_SETTLE_START = 0.65f
+private const val FOCUSED_COMPACT_FEATHER_ENTRY_END = 0.15f
+private const val FOCUSED_COMPACT_FEATHER_MAX_RATIO = 0.45f
+private const val FOCUSED_COMPACT_FEATHER_MID_ALPHA = 0.92f
+private const val FOCUSED_COMPACT_FEATHER_MID_STOP = 0.55f
 private val DefaultFocusedBubbleCornerRadius = 16.dp
+private val FocusedCompactFeatherTravelHeight = 36.dp
+private val FocusedCompactFeatherHandoffHeight = 48.dp
 
 /** Bubble container paint kept opaque while a compacted text bubble morphs height. */
 @Immutable
@@ -136,6 +146,14 @@ internal class FocusedMessageLift(
         landingPictureCleared = true
     }
 
+    /** True while a tall text bubble compacts into its capped focused preview height. */
+    val compacting: Boolean
+        get() {
+            val start = origin ?: return false
+            val destination = target ?: return false
+            return source?.isMedia != true && boundsSizeDiffers(start.full, destination)
+        }
+
     /** Keep ownership through the aligned return, or until the bubble fades when the row is gone. */
     fun ownsSource(
         frame: FocusedLiftFrame,
@@ -184,10 +202,10 @@ private fun openingFrame(
             previewBlend = if (progress >= 1f) 1f else 0f,
         )
     }
-    val travel = (progress / FOCUSED_COMPACT_TRAVEL_END).coerceIn(0f, 1f)
+    val travel = compactTravelCurve(progress)
     val bounds = lerp(start.full, destination, travel)
     val clip = lerp(start.visible, destination, travel)
-    val previewBlend = focusedRamp(progress, FOCUSED_COMPACT_TRAVEL_END, 1f)
+    val previewBlend = focusedRamp(progress, FOCUSED_COMPACT_BLEND_START, 1f)
     return FocusedLiftFrame(
         bounds = bounds,
         clip = clip,
@@ -195,6 +213,7 @@ private fun openingFrame(
         opacity = 1f,
         roundClip = true,
         previewBlend = previewBlend,
+        compactTravel = travel,
     )
 }
 
@@ -228,11 +247,11 @@ private data class FocusedLiftExit(
                     previewBlend = if (showingPreview) 1f else 0f,
                 )
             } else {
-                val travel = (remaining / FOCUSED_COMPACT_TRAVEL_END).coerceIn(0f, 1f)
+                val travel = compactTravelCurve(remaining)
                 val bounds = lerp(end.full, start.bounds, travel)
                 val clip = lerp(end.visible, start.clip, travel)
                 val previewBlend =
-                    start.previewBlend * focusedRamp(remaining, FOCUSED_COMPACT_TRAVEL_END, 1f)
+                    start.previewBlend * focusedRamp(remaining, FOCUSED_COMPACT_BLEND_START, 1f)
                 FocusedLiftFrame(
                     bounds = bounds,
                     clip = clip,
@@ -240,6 +259,7 @@ private data class FocusedLiftExit(
                     opacity = 1f,
                     roundClip = true,
                     previewBlend = previewBlend,
+                    compactTravel = travel,
                 )
             }
         }
@@ -254,7 +274,14 @@ internal data class FocusedLiftFrame(
     val opacity: Float,
     val roundClip: Boolean = false,
     val previewBlend: Float = if (showPreview) 1f else 0f,
+    val compactTravel: Float = 0f,
 )
+
+/** Spreads tall-bubble height compaction across the full popup curve instead of slamming shut early. */
+private fun compactTravelCurve(progress: Float): Float {
+    val linear = (progress / FOCUSED_COMPACT_TRAVEL_END).coerceIn(0f, 1f)
+    return linear * sqrt(linear)
+}
 
 private fun boundsSizeDiffers(
     first: Rect,
@@ -335,7 +362,7 @@ private fun ContentDrawScope.drawCompactingRoundedBubble(
         drawPath(shapePath, containerStyle.fillColor)
     }
     clipPath(shapePath) {
-        this@drawCompactingRoundedBubble.drawLiftContent(source, bounds, frame)
+        this@drawCompactingRoundedBubble.drawLiftContent(source, bounds, frame, containerStyle?.fillColor)
     }
     if (containerStyle != null && containerStyle.borderColor.isSpecified && containerStyle.borderWidth > 0.dp) {
         val strokePx = containerStyle.borderWidth.toPx()
@@ -351,20 +378,23 @@ private fun ContentDrawScope.drawCompactingRoundedBubble(
     }
 }
 
-/** Draws either the recorded transcript bubble, the compact preview, or an exact-size cross-fade between them. */
+/** Draws either the recorded transcript bubble, the compact preview, or a feathered handoff between them. */
 private fun ContentDrawScope.drawLiftContent(
     source: FocusedMessageSource?,
     bounds: Rect,
     frame: FocusedLiftFrame,
+    featherColor: Color? = null,
 ) {
     drawLiftLayer(bounds, frame.opacity) {
         val hasSource = source != null && source.drawingWidth > 0
         when {
             hasSource && !frame.showPreview && frame.previewBlend <= 0f -> {
                 source.drawTravelPicture(this, bounds)
+                drawCompactBottomFeather(bounds, frame.compactTravel, featherColor)
             }
             hasSource && !frame.showPreview && frame.previewBlend < 1f -> {
                 source.drawTravelPicture(this, bounds)
+                drawCompactBottomFeather(bounds, frame.compactTravel, featherColor)
                 drawLiftLayer(bounds, frame.previewBlend) {
                     withTransform({ translate(bounds.left, bounds.top) }) {
                         this@drawLiftContent.drawContent()
@@ -380,6 +410,39 @@ private fun ContentDrawScope.drawLiftContent(
             }
         }
     }
+}
+
+/**
+ * Feathers the bottom edge of a compacting text bubble into [featherColor] so outgoing lines dissolve
+ * softly instead of clipping mid-glyph and the source's bottom line clears before the ellipsized footer fades in.
+ */
+private fun DrawScope.drawCompactBottomFeather(
+    bounds: Rect,
+    compactTravel: Float,
+    featherColor: Color?,
+) {
+    if (featherColor == null || !featherColor.isSpecified || compactTravel <= 0f || bounds.height <= 0f) return
+    val baseHeightPx = FocusedCompactFeatherTravelHeight.toPx()
+    val handoffHeightPx = FocusedCompactFeatherHandoffHeight.toPx()
+    val handoffRamp = focusedRamp(compactTravel, FOCUSED_COMPACT_FEATHER_SETTLE_START, 1f)
+    val entryRamp = (compactTravel / FOCUSED_COMPACT_FEATHER_ENTRY_END).coerceIn(0f, 1f)
+    val featherHeight =
+        ((baseHeightPx + (handoffHeightPx - baseHeightPx) * handoffRamp) * entryRamp)
+            .coerceAtMost(bounds.height * FOCUSED_COMPACT_FEATHER_MAX_RATIO)
+    if (featherHeight <= 0f) return
+    val top = bounds.bottom - featherHeight
+    drawRect(
+        brush =
+            Brush.verticalGradient(
+                0f to Color.Transparent,
+                FOCUSED_COMPACT_FEATHER_MID_STOP to featherColor.copy(alpha = FOCUSED_COMPACT_FEATHER_MID_ALPHA),
+                1f to featherColor,
+                startY = top,
+                endY = bounds.bottom,
+            ),
+        topLeft = Offset(bounds.left, top),
+        size = Size(bounds.width, featherHeight),
+    )
 }
 
 /** Groups fractional opacity so text and backgrounds fade together. */

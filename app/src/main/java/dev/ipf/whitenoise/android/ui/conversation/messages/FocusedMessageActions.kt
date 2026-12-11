@@ -298,6 +298,7 @@ internal fun FocusedMessageActions(
                         modifier = Modifier.focusedColumnSlot(railWidth, railWidth, mine),
                         motion = popupMotion,
                         mine = mine,
+                        compacting = { lift.compacting },
                         quickReactions = quickReactions,
                         sizing = reactionSizing,
                         selectedReactions = selectedReactions,
@@ -331,6 +332,7 @@ internal fun FocusedMessageActions(
                                 mine = mine,
                                 aboveBubble = false,
                                 layoutDirection = LocalLayoutDirection.current,
+                                compacting = { lift.compacting },
                             ).testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
                     actions = terminalActions,
                     showingAll = showingAllActions.value,
@@ -368,6 +370,7 @@ private fun FocusedMenuReactions(
     modifier: Modifier,
     motion: PopupSurfaceMotion,
     mine: Boolean,
+    compacting: () -> Boolean,
     quickReactions: List<String>,
     sizing: FocusedReactionSizing,
     selectedReactions: Set<String>,
@@ -381,6 +384,7 @@ private fun FocusedMenuReactions(
             mine = mine,
             aboveBubble = true,
             layoutDirection = LocalLayoutDirection.current,
+            compacting = compacting,
         ),
     ) {
         FocusedReactionRail(
