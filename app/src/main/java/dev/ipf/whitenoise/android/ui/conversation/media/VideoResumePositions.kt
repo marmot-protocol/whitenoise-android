@@ -28,7 +28,13 @@ internal class VideoResumePositions(
 
     private val entries = LinkedHashMap<VideoAttachmentContentKey, Entry>(capacity, LOAD_FACTOR, true)
     private var lastWriter = 0L
-    private var removedMessageIds: Set<String> = emptySet()
+    private var lastRemoved: Set<String> = emptySet()
+
+    /** Newest writer admitted before each recent removal; only players admitted before it are refused. */
+    private val removalFences = LinkedHashMap<String, Long>()
+
+    /** Whether a message's row is deleted or expired, including deletions by other members. */
+    var isMessageGone: (String) -> Boolean = { false }
 
     /** Newest admitted content and writer per attachment, so a replaced player's late save cannot restore it. */
     private val admitted = LinkedHashMap<Pair<String, Int>, Pair<VideoAttachmentContentKey, Long>>()
@@ -50,14 +56,17 @@ internal class VideoResumePositions(
         return VideoResumeHandle(this, key, writer)
     }
 
-    /** The position to resume [key] from, or null to start at the beginning. */
-    fun positionFor(key: VideoAttachmentContentKey): Long? = entries[key]?.positionMs
+    /** The position to resume [key] from, or null to start at the beginning. A gone message's entry is dropped. */
+    fun positionFor(key: VideoAttachmentContentKey): Long? {
+        if (isMessageGone(key.messageIdHex)) entries.keys.removeAll { it.messageIdHex == key.messageIdHex }
+        return entries[key]?.positionMs
+    }
 
     /**
      * Records where [writer]'s player of [key] stopped, unless a later player of the same attachment, for any
-     * content, already recorded one or the message was removed. A position at or past the end, or at the start, is
-     * stored as finished so the next open starts from the beginning. Recording new content for an attachment drops
-     * the position of the content it replaced.
+     * content, already recorded one, or the message is gone or was removed before this player was admitted. A
+     * position at or past the end, or at the start, is stored as finished so the next open starts from the
+     * beginning. Recording new content for an attachment drops the position of the content it replaced.
      */
     fun record(
         writer: Long,
@@ -66,7 +75,9 @@ internal class VideoResumePositions(
         durationMs: Long,
         ended: Boolean,
     ): Boolean {
-        val accepted = key.messageIdHex !in removedMessageIds && !superseded(writer, key)
+        val fence = removalFences[key.messageIdHex]
+        val removed = (fence != null && writer <= fence) || isMessageGone(key.messageIdHex)
+        val accepted = !removed && !superseded(writer, key)
         if (accepted) {
             val finished = ended || positionMs <= 0L || (durationMs != C.TIME_UNSET && positionMs >= durationMs)
             entries.keys.removeAll { other -> other != key && other.attachment == key.attachment }
@@ -87,14 +98,19 @@ internal class VideoResumePositions(
     }
 
     /**
-     * Drops the positions of attachments whose messages were deleted or removed from the conversation, and refuses
-     * later records for them from players that are still open. Removed ids are kept even after the conversation
-     * acknowledges the removal, since a page of that message may still be releasing its player.
+     * Drops the positions of messages newly in [messageIdsHex], the conversation's current deleted or removed ids,
+     * and refuses records from players admitted before the removal, which may still be releasing. A player admitted
+     * after a removal is taken back (a failed delete, a returning row) records again. Fences are bounded.
      */
     fun forgetMessages(messageIdsHex: Set<String>) {
-        if (messageIdsHex.isEmpty()) return
-        removedMessageIds = removedMessageIds + messageIdsHex
-        entries.keys.removeAll { it.messageIdHex in messageIdsHex }
+        val newlyRemoved = messageIdsHex - lastRemoved
+        lastRemoved = messageIdsHex
+        for (id in newlyRemoved) {
+            removalFences.remove(id)
+            removalFences[id] = lastWriter
+        }
+        while (removalFences.size > capacity) removalFences.remove(removalFences.keys.first())
+        entries.keys.removeAll { it.messageIdHex in newlyRemoved }
     }
 
     private val VideoAttachmentContentKey.attachment

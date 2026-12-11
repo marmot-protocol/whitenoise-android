@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Bounded video resume positions with stale-writer and completion rules",
+        "surface": "Bounded video resume positions with stale-writer, removal-fence, gone-row and completion rules",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoResumePositions.kt",
         "anchor": "class VideoResumePositions(",
         "test_ids": [

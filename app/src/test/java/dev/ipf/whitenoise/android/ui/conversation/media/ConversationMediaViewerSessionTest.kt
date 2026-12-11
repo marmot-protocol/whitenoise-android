@@ -385,6 +385,37 @@ class ConversationMediaViewerSessionTest {
         positions.forgetMessages(setOf("message-z"))
         assertFalse(open.save(2_000L, 6_000L, ended = false))
         assertNull(positions.positionFor(clip))
+
+        val afterRetraction = positions.handle(clip).also { it.takeRestorePosition() }
+        assertTrue(
+            "a player opened after the removal was taken back records",
+            afterRetraction.save(2_000L, 6_000L, ended = false),
+        )
+        assertEquals(2_000L, positions.positionFor(clip))
+    }
+
+    /** Rows deleted by another member or expired locally never reach the removal sets; the gone check covers them. */
+    @Test
+    fun goneMessagesAreRefusedAndDropped() {
+        val positions = VideoResumePositions()
+        val clip = videoKey("message-a", 0)
+        positions.played(clip, 2_000L)
+        val open = positions.handle(clip).also { it.takeRestorePosition()?.let(it::observe) }
+        positions.isMessageGone = { it == "message-a" }
+        assertFalse(open.save(3_000L, 6_000L, ended = false))
+        assertNull(positions.positionFor(clip))
+        assertEquals(0, positions.size)
+    }
+
+    /** Removal fences are bounded like the positions themselves. */
+    @Test
+    fun removalFencesStayBounded() {
+        val positions = VideoResumePositions(capacity = 2)
+        val first = videoKey("message-a", 0)
+        val open = positions.handle(first).also { it.takeRestorePosition() }
+        positions.forgetMessages(setOf("message-a"))
+        positions.forgetMessages(setOf("message-a", "message-b", "message-c"))
+        assertTrue("the oldest fence is evicted", open.save(2_000L, 6_000L, ended = false))
     }
 
     /** Positions are bounded, dropped with removed messages and never cross owner generations. */
