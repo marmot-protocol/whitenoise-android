@@ -95,34 +95,38 @@ class GlobalSearchResultRowTest {
         assertTrue(highlightedSnippet(SnippetHighlight("plain", 0, 0), Color.Red).spanStyles.all { it.start == it.end })
     }
 
-    /** Global search rows resolve mention tokens in snippets and swap names cleanly across account switches. */
+    /** Global search rows resolve mention labels for the bound account and update cleanly on account switch. */
     @Test fun searchRowResolvesMentionLabelsInSnippet() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val otherAccount = UiOtherFixtures.account("other-search-owner", "b".repeat(64))
         val state = ChatRowPortFixtures.draftMentionState(context, otherAccount)
         val contact = ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX
+        state.setContactNickname(contact, "Mo")
+        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(contact, null, "Morgan", null))
         val raw = "Hi @${ChatRowPortFixtures.DRAFT_MENTION_NPUB} meet soon"
         val matchStart = raw.indexOf("meet")
         val row = presentation(snippet = SnippetHighlight(raw, matchStart, matchStart + 4))
         val account = mutableStateOf(ChatRowPortFixtures.ACCOUNT_REF)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GlobalSearchResultRow(row, onOpen = {}, appState = state, accountRef = account.value)
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    GlobalSearchResultRow(row, onOpen = {}, appState = state, accountRef = account.value)
+                }
             }
+            composeRule.onNodeWithText("Hi @npub1yqs... meet soon", useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
         }
         composeRule.waitUntil(5_000) {
             composeRule
-                .onAllNodes(hasText("Hi @npub1yqs... meet soon"), useUnmergedTree = true)
+                .onAllNodes(hasText("Hi @Mo meet soon"), useUnmergedTree = true)
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
-        composeRule.runOnIdle {
-            state.setContactNickname(contact, "Mo")
-            state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(contact, null, "Morgan", null))
-        }
-        composeRule.onNodeWithText("Hi @Mo meet soon", useUnmergedTree = true).assertIsDisplayed()
         composeRule.runOnIdle { account.value = otherAccount.label }
         composeRule.onNodeWithText("Hi @Morgan meet soon", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Hi @Mo meet soon", useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** A failed batch keeps its rows and offers a retry at the boundary that calls back. */
