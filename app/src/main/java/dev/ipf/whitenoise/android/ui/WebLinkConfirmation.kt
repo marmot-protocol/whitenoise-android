@@ -3,8 +3,6 @@ package dev.ipf.whitenoise.android.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
+import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 
 /** Shared confirmation preserves the Markdown destination display and authority emphasis. */
 @Composable
@@ -45,7 +44,7 @@ internal fun WebLinkConfirmation(
                     Text(
                         markdownSafeDisplayText(parsedLink?.destination ?: url, Int.MAX_VALUE),
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+                        modifier = Modifier.heightIn(max = 240.dp).fadingVerticalScroll(),
                     )
                 } else {
                     Text(

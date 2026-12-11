@@ -90,7 +90,8 @@ internal fun rememberInstallWarningAttachmentOpener(senderDisplayName: String? =
     var pending by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
     pending?.let { (fileName, answer) ->
         ReceivedApkInstallWarningDialog(
-            ownerKey = fileName,
+            // Each request gets its own dialog, even when two files share a name.
+            ownerKey = "$fileName#${System.identityHashCode(answer)}",
             fileName = fileName,
             senderDisplayName = sender,
             onConfirm = { answer.complete(true) },

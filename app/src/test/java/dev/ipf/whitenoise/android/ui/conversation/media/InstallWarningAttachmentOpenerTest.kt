@@ -1,15 +1,17 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.os.Looper
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -77,7 +79,10 @@ class InstallWarningAttachmentOpenerTest {
     }
 
     private lateinit var opener: AttachmentOpener
-    private lateinit var scope: CoroutineScope
+
+    // Unconfined: the opener resumes right where the dialog answers it, with no dependence on which
+    // dispatcher other tests in the same JVM left behind.
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
 
     private fun open(
         fileName: String,
@@ -86,8 +91,11 @@ class InstallWarningAttachmentOpenerTest {
     ): Deferred<OpenAttachmentResult> {
         composeRule.setContent {
             WhiteNoiseTheme {
-                scope = rememberCoroutineScope()
-                opener = rememberInstallWarningAttachmentOpener(sender)
+                // Without motion the dialog accepts a tap and answers at once, whatever animation state earlier tests
+                // in this JVM left behind.
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides false) {
+                    opener = rememberInstallWarningAttachmentOpener(sender)
+                }
             }
         }
         composeRule.waitForIdle()
