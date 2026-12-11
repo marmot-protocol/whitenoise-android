@@ -323,7 +323,7 @@ private class PreparationTraversal(
     private fun prepareSentences(run: SpeechSourceRun): SpeechPreparationResult? {
         val group =
             if (isInlineRole(run.role)) {
-                request.runs.drop(runIndex).takeWhile { sameInlineGroup(run, it, request.context.mode) }
+                collectInlineGroup(request.runs, runIndex, request.context.mode)
             } else {
                 listOf(run)
             }
@@ -364,9 +364,24 @@ private class PreparationTraversal(
 /** Returns true for roles that flow inline inside a prose paragraph. */
 private fun isInlineRole(role: SpeechRole): Boolean = role == SpeechRole.Prose || role == SpeechRole.InlineCode
 
-/** Returns true when [candidate] continues the same prose/inline-code paragraph group as [first]. */
+/** Collects contiguous Prose/InlineCode runs sharing one logical flow, comparing adjacent runs. */
+private fun collectInlineGroup(
+    runs: List<SpeechSourceRun>,
+    startIndex: Int,
+    mode: SpeechMode,
+): List<SpeechSourceRun> {
+    val result = mutableListOf(runs[startIndex])
+    var index = startIndex + 1
+    while (index < runs.size && sameInlineGroup(result.last(), runs[index], mode)) {
+        result += runs[index]
+        index++
+    }
+    return result
+}
+
+/** Returns true when [candidate] continues the same prose/inline-code paragraph group as [previous]. */
 private fun sameInlineGroup(
-    first: SpeechSourceRun,
+    previous: SpeechSourceRun,
     candidate: SpeechSourceRun,
     mode: SpeechMode,
 ): Boolean {
@@ -374,10 +389,10 @@ private fun sameInlineGroup(
         candidate.role == SpeechRole.Prose ||
             (candidate.role == SpeechRole.InlineCode && mode != SpeechMode.LiteralCode)
     if (!roleAllowed || candidate.structure != null) return false
-    val firstRoot = first.leafId.substringBefore('/')
+    val previousRoot = previous.leafId.substringBefore('/')
     val candidateRoot = candidate.leafId.substringBefore('/')
-    return firstRoot == candidateRoot ||
-        first.leafId.startsWith("projection:") ||
+    return previousRoot == candidateRoot ||
+        previous.leafId.startsWith("projection:") ||
         candidate.leafId.startsWith("projection:")
 }
 

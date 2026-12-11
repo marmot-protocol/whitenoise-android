@@ -15,10 +15,15 @@ class WaveBCodeAndTokenSpeechTest {
         assertEquals("fifty milliseconds", spoken("50ms"))
         assertEquals("sixteen gigabytes", spoken("16GB"))
         assertEquals("4K", spoken("4K"))
+        assertEquals("10am", spoken("10am"))
+        assertEquals("64bit", spoken("64bit"))
+        assertEquals("1080p", spoken("1080p"))
+        assertEquals("\$50bn", spoken("\$50bn"))
         assertEquals("0x1A", spoken("0x1A"))
         assertEquals("fifty thousand dollars", spoken("\$50k"))
         assertEquals("two point five million dollars", spoken("\$2.5M"))
         assertEquals("v two point zero", spoken("v2.0"))
+        assertEquals("one nine two point one six eight point one point one", spoken("192.168.1.1"))
         assertEquals("one hundred microseconds", spoken("100µs"))
         assertEquals("two hundred fifty nanoseconds", spoken("250ns"))
         assertEquals("five hundred twelve kibibytes", spoken("512KiB"))
@@ -37,6 +42,7 @@ class WaveBCodeAndTokenSpeechTest {
         assertEquals("five P M", spoken("5:00 PM"))
         assertEquals("nine A M", spoken("9:00 AM"))
         assertEquals("five P M", spoken("5:00 p.m."))
+        assertEquals("five o'clock", spoken("5:00"))
         assertEquals("fourteen hundred", spoken("14:00"))
         assertEquals("noon", spoken("12:00 p.m."))
         assertEquals("midnight", spoken("12:00 a.m."))
@@ -267,6 +273,10 @@ class WaveBCodeAndTokenSpeechTest {
 
         val pyHex = narrateCode("color = 0 #ffffff", "py")
         assertTrue(pyHex.text.contains("comment, ffffff"))
+
+        val shellGlob = narrateCode("cp build/* dist/\nnpm publish", null)
+        assertFalse("unterminated /* glob must not enter BlockComment", shellGlob.text.contains("comment"))
+        assertTrue(shellGlob.text.contains("npm publish"))
     }
 
     /** Verifies segmenter handles parenthesized abbreviations, closing parens, ellipses, and protected inline code. */

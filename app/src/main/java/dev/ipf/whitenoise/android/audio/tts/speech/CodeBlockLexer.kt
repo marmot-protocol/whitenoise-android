@@ -89,7 +89,7 @@ internal object CodeBlockLexer {
         source: String,
         languageTag: String?,
     ): List<CodeLineLex> {
-        val scanner = BlockScanner(languageTag)
+        val scanner = BlockScanner(languageTag, lastBlockCommentClose = source.lastIndexOf("*/"))
         val lines = source.split('\n')
         val result = ArrayList<CodeLineLex>(lines.size)
         var offset = 0
@@ -174,6 +174,7 @@ private enum class CodeLexerState {
 
 private class BlockScanner(
     languageTag: String?,
+    private val lastBlockCommentClose: Int,
 ) {
     private val lang = languageTag?.trim()?.lowercase(Locale.ROOT)
     private val allowSlash = lang !in CodeSyntaxRules.noSlashCommentLanguages
@@ -183,6 +184,7 @@ private class BlockScanner(
     private val isDiff = lang in CodeSyntaxRules.diffLanguages
     private val isPython = lang in CodeSyntaxRules.pythonLanguages
     private var state = CodeLexerState.Normal
+    private var currentLineStart = 0
 
     /** Lexes a single line starting at [lineStart], updating multi-line lexer state as it goes. */
     fun lexLine(
@@ -190,6 +192,7 @@ private class BlockScanner(
         lineIndex: Int,
         lineStart: Int,
     ): CodeLineLex {
+        currentLineStart = lineStart
         val segments = mutableListOf<CodeSegment>()
         when {
             state == CodeLexerState.BlockComment -> scanBlockComment(line, 0, segments)
@@ -234,40 +237,20 @@ private class BlockScanner(
         }
     }
 
-    /** Handles `/* ... */` and `/** ... */` block comment openings, both single-line and multi-line. */
+    /** Handles `/* ... */` and `/** ... */` block comment openings, ignoring unterminated shell globs. */
     private fun tryBlockCommentOpen(
         line: String,
         index: Int,
         codeStart: Int,
         segments: MutableList<CodeSegment>,
     ): Int? {
-        if (!allowSlash || !line.startsWith("/*", index)) return null
+        val opensBlock = allowSlash && line.startsWith("/*", index)
+        val close = if (opensBlock) line.indexOf("*/", index + BLOCK_MARKER_LEN) else -1
+        val hasClosing = close >= 0 || currentLineStart + index + BLOCK_MARKER_LEN <= lastBlockCommentClose
+        if (!opensBlock || !hasClosing) return null
         if (codeStart < index) segments += CodeSegment(CodeSegmentKind.Code, codeStart, index)
-        val close = line.indexOf("*/", index + BLOCK_MARKER_LEN)
-        val isDocOpen = line.startsWith("/**", index) && (close < 0 || close >= index + DOC_MARKER_LEN)
-        val markerLen = if (isDocOpen) DOC_MARKER_LEN else BLOCK_MARKER_LEN
-        return if (close >= 0) {
-            segments +=
-                CodeSegment(
-                    CodeSegmentKind.CommentMarker,
-                    index,
-                    index + markerLen,
-                    label = "comment",
-                    closeStart = close,
-                    closeEnd = close + BLOCK_MARKER_LEN,
-                )
-            if (index + markerLen < close) {
-                segments += CodeSegment(CodeSegmentKind.CommentBody, index + markerLen, close)
-            }
-            close + BLOCK_MARKER_LEN
-        } else {
-            state = CodeLexerState.BlockComment
-            segments += CodeSegment(CodeSegmentKind.CommentMarker, index, index + markerLen, label = "comment")
-            if (index + markerLen < line.length) {
-                segments += CodeSegment(CodeSegmentKind.CommentBody, index + markerLen, line.length)
-            }
-            line.length
-        }
+        if (close < 0) state = CodeLexerState.BlockComment
+        return appendOpenedBlockComment(line, index, close, segments)
     }
 
     /** Handles Python `"""..."""` and `'''...'''` docstring openings, both single-line and multi-line. */
@@ -448,6 +431,36 @@ private class BlockScanner(
 }
 
 private const val BLOCK_CLOSE_LEN = 2
+private const val BLOCK_DOC_OPEN_LEN = 3
+
+/** Appends comment marker and optional body for a block-comment opening at [index] and returns the next offset. */
+private fun appendOpenedBlockComment(
+    line: String,
+    index: Int,
+    close: Int,
+    segments: MutableList<CodeSegment>,
+): Int {
+    val isDocOpen = line.startsWith("/**", index) && (close < 0 || close >= index + BLOCK_DOC_OPEN_LEN)
+    val markerLen = if (isDocOpen) BLOCK_DOC_OPEN_LEN else BLOCK_CLOSE_LEN
+    val bodyStart = index + markerLen
+    return if (close >= 0) {
+        segments +=
+            CodeSegment(
+                CodeSegmentKind.CommentMarker,
+                index,
+                bodyStart,
+                label = "comment",
+                closeStart = close,
+                closeEnd = close + BLOCK_CLOSE_LEN,
+            )
+        if (bodyStart < close) segments += CodeSegment(CodeSegmentKind.CommentBody, bodyStart, close)
+        close + BLOCK_CLOSE_LEN
+    } else {
+        segments += CodeSegment(CodeSegmentKind.CommentMarker, index, bodyStart, label = "comment")
+        if (bodyStart < line.length) segments += CodeSegment(CodeSegmentKind.CommentBody, bodyStart, line.length)
+        line.length
+    }
+}
 
 /** Skips leading whitespace and one optional decorative `*` margin inside a block comment line. */
 private fun stripBlockCommentMargin(

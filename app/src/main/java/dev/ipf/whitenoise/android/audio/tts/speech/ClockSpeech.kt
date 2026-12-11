@@ -100,6 +100,7 @@ internal object ClockSpeech {
         val minutePart =
             when {
                 minute == 0 && seconds == null && meridiem.isNotEmpty() -> ""
+                minute == 0 && seconds == null && hour <= HALF_DAY_HOURS -> " o'clock"
                 minute == 0 && seconds == null -> " hundred"
                 minute == 0 -> " zero zero"
                 minute < TWO_DIGIT_MINUTE -> " oh ${EnglishNumbers.cardinal(minute.toLong())}"

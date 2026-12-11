@@ -54,6 +54,33 @@ class InlineCodeAndTablePreparationTest {
         assertTrue(utterance.originRuns.none { it.kind != SpeechMappingKind.Synthetic && it.sources.isEmpty() })
         assertEquals(listOf(SpeechSourceSpan("b0/n7", 0, 6)), utterance.spansFor("config"))
         assertEquals(listOf(SpeechSourceSpan("b0/n1", 0, 4)), utterance.spansFor("host"))
+
+        val twoParaText = "npm is a tool. Run npm install now."
+        val twoParaEntry =
+            TtsSpeakableEntry(
+                senderKey = "",
+                senderDisplayName = "",
+                text = twoParaText,
+                messageIdHex = "m1",
+                projectionId = "p1b",
+                spokenTextSpans =
+                    listOf(
+                        span(0, 3, "b0/n0", 0, 3),
+                        span(3, 14, "b0/n1", 0, 11),
+                        span(15, 19, "b1/n0", 0, 4),
+                        span(19, 30, "b1/n1", 0, 11),
+                        span(30, 35, "b1/n2", 0, 5),
+                    ),
+                speechRoles =
+                    mapOf(
+                        "b0/n0" to SpeechSourceRun("b0/n0", "npm", SpeechRole.InlineCode),
+                        "b1/n1" to SpeechSourceRun("b1/n1", "npm install", SpeechRole.InlineCode),
+                    ),
+            )
+        val twoParaPrepared = requireNotNull(twoParaEntry.prepareSpeech(SpeechContext(Locale.US)))
+        assertEquals(2, twoParaPrepared.sentences.size)
+        assertEquals("npm is a tool.", twoParaPrepared.sentences[0].utterance.engineText)
+        assertEquals("Run npm install now.", twoParaPrepared.sentences[1].utterance.engineText)
     }
 
     /** Verifies inline code inside table cells stays inside the table and preserves both cell and code provenance. */
