@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /** Keep the existing five-candidate presentation limit; the viewport scrolls when those rows cannot fit. */
@@ -37,11 +38,13 @@ internal fun MentionPicker(
     onPick: (MentionComposer.Candidate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motionEnabled = rememberSystemAnimationsEnabled()
     Surface(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .composerSuggestionFilterSize(motionEnabled),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = amoledOutlineBorder(),

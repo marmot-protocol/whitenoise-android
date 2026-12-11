@@ -287,16 +287,17 @@ class TtsPlaybackForegroundService : Service() {
         observeJob =
             serviceScope.launch {
                 host.controller.state
-                    .onEach { state ->
-                        if (TtsPlaybackSessionModel.from(state).isActive) host.enforceAppLockBoundary()
-                    }.map { state -> state.sessionId to TtsPlaybackSessionModel.from(state) }
-                    // Speaking is republished for every word: the progress
-                    // fraction and the highlighted passage both change. The
-                    // surface here shows none of that, only play/pause, so
-                    // without this the notification is rebuilt and re-posted
-                    // several times a second on the main thread, each rebuild
-                    // allocating four actions, five PendingIntents and four
-                    // Icons for an identical result.
+                    // Skip intra-sentence word highlights so 7-10 Hz range callbacks do not
+                    // wake Main to allocate session models or re-run App Lock checks per word.
+                    // Every session, playback-state, and sentence/chunk transition still runs
+                    // enforceAppLockBoundary() below.
+                    .distinctUntilChanged(::isSamePlaybackBoundary)
+                    .map { state -> state.sessionId to TtsPlaybackSessionModel.from(state) }
+                    .onEach { (_, model) ->
+                        if (model.isActive) host.enforceAppLockBoundary()
+                    }
+                    // Sentence transitions do not alter the notification's generic controls, so
+                    // collapse identical transport models before reposting.
                     .distinctUntilChanged()
                     .takeWhile { (_, model) ->
                         if (!model.isActive) {
@@ -318,6 +319,20 @@ class TtsPlaybackForegroundService : Service() {
                         updateNotification(model)
                     }
             }
+    }
+
+    /** True when [old] and [new] share session, slot, progress generation, and transport state. */
+    private fun isSamePlaybackBoundary(
+        old: TtsState,
+        new: TtsState,
+    ): Boolean {
+        val sameSlot =
+            old.sessionId == new.sessionId &&
+                old.chunkIndex == new.chunkIndex &&
+                old.messageIndex == new.messageIndex
+        val sameVersion = old::class == new::class && old.messageProgressGeneration == new.messageProgressGeneration
+        val samePreparing = old !is TtsState.Preparing || (old.chunkCount > 0) == (new.chunkCount > 0)
+        return sameSlot && sameVersion && samePreparing
     }
 
     /** Removes foreground only when [startId] actually stops the service, returning whether it did. */

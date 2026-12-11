@@ -2594,7 +2594,7 @@ internal fun ConversationScreen(
                 ),
         )
     ComposerSendMotionMediaGate(composerSendMotion, mediaViewerSessionState, sendMotionEnabled)
-    ComposerSendMotionHost(composerSendMotion, surfaceMotionEnabled, settingsMotion) {
+    ComposerMotionHost(composerSendMotion, controller.editingMessageId, surfaceMotionEnabled, settingsMotion, chrome) {
         FocusedMessageScaffold(
             modifier =
                 Modifier

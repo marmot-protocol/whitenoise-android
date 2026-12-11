@@ -26,13 +26,12 @@ internal fun AppProfilePresentations.networkDisplayNameOrNull(accountIdHex: Stri
     return networkDisplayNameFallback(accountLabel, accountIdHex) { "" }.takeIf(String::isNotEmpty)
 }
 
-// Pure read for use inside remember{}: returns the cached display name or the
-// short npub. Reads the presentation map directly (not profilePresentation(),
-// whose lazy ensureProfileMaterialized is a side effect); touches
-// profileRevision only for Compose invalidation. Callers drive the prefetch
-// from a LaunchedEffect (e.g. requestProfiles over the roster).
+// Pure read for use inside remember{}: returns the cached display name or null.
+// Reads the presentation map directly (not profilePresentation(), whose lazy
+// ensureProfileMaterialized is a side effect) and observes only this account's
+// revision so unrelated profile updates never recompose this row.
 internal fun AppProfilePresentations.chatMemberNameCached(accountIdHex: String): String? {
-    profileRevision
+    profileAccountRevisionForCompose(accountIdHex)
     return cachedChatMemberName(accountIdHex)
 }
 

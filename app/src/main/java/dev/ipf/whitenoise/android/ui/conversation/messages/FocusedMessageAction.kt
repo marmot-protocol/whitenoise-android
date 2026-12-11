@@ -15,6 +15,8 @@ internal data class FocusedMessageAction(
     val onClickAt: ((Rect?) -> Unit)? = null,
     val explanation: Explanation? = null,
     val dismissBeforeActivation: Boolean = true,
+    /** Optional synchronous handoff (e.g. edit bubble flight) that runs immediately while the menu fades out. */
+    val handoffBeforeDismiss: ((Rect?) -> Boolean)? = null,
     /** False puts the action behind the menu's More actions disclosure (#4077). */
     val firstLevel: Boolean = true,
 )

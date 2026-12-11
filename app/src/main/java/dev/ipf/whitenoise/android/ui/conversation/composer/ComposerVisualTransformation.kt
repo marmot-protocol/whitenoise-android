@@ -61,6 +61,9 @@ internal class ComposerVisualTransformation(
     private val composition: TextRange?,
     private val emoji: List<AnnotatedString.Range<String>>,
 ) : VisualTransformation {
+    @Volatile
+    private var lastFilter: Pair<AnnotatedString, TransformedText>? = null
+
     // #607: the chip renderer must never crash the composer. The
     // primary fix (MentionComposer.repairChipDeletion in
     // onValueChange) makes a partial `@npub1…` chip state
@@ -69,8 +72,12 @@ internal class ComposerVisualTransformation(
     // state still drives buildAnnotatedString / the offset
     // mapping out of bounds, rather than letting it throw.
     override fun filter(text: AnnotatedString): TransformedText {
-        val transformed = runCatching { transform(text) }
-        return transformed.getOrElse { TransformedText(text, OffsetMapping.Identity) }
+        lastFilter?.let { (cachedInput, cachedOutput) ->
+            if (cachedInput == text) return cachedOutput
+        }
+        return runCatching { transform(text) }
+            .onSuccess { lastFilter = text to it }
+            .getOrElse { TransformedText(text, OffsetMapping.Identity) }
     }
 
     private fun transform(text: AnnotatedString): TransformedText {

@@ -22,6 +22,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -326,7 +327,8 @@ internal class TtsAutoReadContinuation(
                 TtsLiveAppendResult.Stopped
             }
             else -> {
-                val entry = withContext(io) { host.project(record) }
+                val (locale, prepared) = prepareLiveRecord(host, io, record, run.locale)
+                val entry = prepared?.first
                 when {
                     host.appendDeferred -> TtsLiveAppendResult.Deferred
                     !host.allowsAppend() -> TtsLiveAppendResult.Detached
@@ -336,7 +338,7 @@ internal class TtsAutoReadContinuation(
                         TtsLiveAppendResult.Stopped
                     }
                     else -> {
-                        host.controller.appendSpeech(entry, run.locale)
+                        host.controller.appendPreparedSpeech(entry, prepared.second, locale)
                         TtsLiveAppendResult.Accepted
                     }
                 }
@@ -389,6 +391,24 @@ internal class TtsAutoReadContinuation(
         if (owns(run, host.controller.state.value)) host.controller.stop()
         return false
     }
+}
+
+/** Projects and prepares one live timeline record off the Main thread and off the controller lock. */
+private suspend fun prepareLiveRecord(
+    host: TtsAutoReadContinuationHost,
+    io: CoroutineDispatcher,
+    record: TimelineMessageRecordFfi,
+    fallbackLocale: Locale,
+): Pair<Locale, Pair<TtsSpeakableEntry, TtsQueuedMessage?>?> {
+    val locale = synchronized(host.controller) { host.controller.effectiveSpeechLocale } ?: fallbackLocale
+    val prepared =
+        withContext(io) {
+            val context = currentCoroutineContext()
+            host.project(record)?.let { entry ->
+                entry to host.controller.prepareQueuedMessage(entry, locale) { !context.isActive }
+            }
+        }
+    return locale to prepared
 }
 
 /** Keep native revocation live while history owns a detached speech window. */

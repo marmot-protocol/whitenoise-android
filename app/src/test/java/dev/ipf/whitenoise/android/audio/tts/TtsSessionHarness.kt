@@ -49,7 +49,9 @@ internal class SessionHarness(
         TtsHistorySession(
             controller = controller,
             scope = CoroutineScope(dispatcher + SupervisorJob()),
-        ) { _, _ -> pager.takeIf { pagerAvailable } }
+            resolvePager = { _, _ -> pager.takeIf { pagerAvailable } },
+            preparationDispatcher = dispatcher,
+        )
 
     init {
         controller.attachEngine(engine)

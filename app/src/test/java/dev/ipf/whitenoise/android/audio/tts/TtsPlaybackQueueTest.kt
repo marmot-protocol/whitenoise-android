@@ -583,6 +583,56 @@ class TtsPlaybackQueueTest {
         )
     }
 
+    /** Bounded lookahead submits three chunks on start, tops up on completion, and avoids rate-change storms. */
+    @Test
+    fun boundedLookaheadSubmitsThreeChunksInitiallyAndTopsUpWithoutRateStorms() {
+        val harness = TtsQueueHarness()
+        val queue = harness.queue
+        val tenSentences = Array(10) { "Sentence $it." }
+        queue.start(ttsMessages(ttsMessage("alice", "Alice", *tenSentences)))
+
+        assertEquals(listOf(0, 1, 2), harness.enqueued.map { it.first.index })
+
+        // onStarted on chunk 0 keeps the 3-chunk window intact without over-submitting.
+        queue.onStarted(harness.utteranceId(0))
+        assertEquals(listOf(0, 1, 2), harness.enqueued.map { it.first.index })
+
+        // Completing chunk 0 advances to chunk 1 and tops up chunk 3.
+        queue.onDone(harness.utteranceId(0))
+        assertEquals(listOf(0, 1, 2, 3), harness.enqueued.map { it.first.index })
+
+        // A mid-playback rate refresh only re-submits the 3-chunk lookahead window, not all remaining chunks.
+        val countBeforeRefresh = harness.enqueued.size
+        queue.refreshPendingChunksAtNextBoundary()
+        queue.onDone(harness.utteranceId(1))
+        val requeued = harness.enqueued.drop(countBeforeRefresh).map { it.first.index }
+        assertEquals(listOf(2, 3, 4), requeued)
+
+        // Appending more messages behind a full lookahead window defers submission until playback approaches the tail.
+        val countBeforeAppend = harness.enqueued.size
+        assertTrue(queue.append(ttsMessages(ttsMessageWithId("m2", "bob", "Bob", "Tail."))))
+        assertEquals(countBeforeAppend, harness.enqueued.size)
+    }
+
+    /** Zero-allocation utterance ID parsing accepts valid IDs and rejects malformed, stale, or overflowing inputs. */
+    @Test
+    fun parseTtsUtteranceIndexValidatesFormatGenerationAndBounds() {
+        assertEquals(0, parseTtsUtteranceIndex("whitenoise.tts.1.0", expectedGeneration = 1L, chunkCount = 5))
+        assertEquals(4, parseTtsUtteranceIndex("whitenoise.tts.42.4", expectedGeneration = 42L, chunkCount = 5))
+        assertNull(parseTtsUtteranceIndex(null, expectedGeneration = 1L, chunkCount = 5))
+        assertNull(parseTtsUtteranceIndex("", expectedGeneration = 1L, chunkCount = 5))
+        assertNull(parseTtsUtteranceIndex("other.tts.1.0", expectedGeneration = 1L, chunkCount = 5))
+        assertNull(parseTtsUtteranceIndex("whitenoise.tts.2.0", expectedGeneration = 1L, chunkCount = 5))
+        assertNull(parseTtsUtteranceIndex("whitenoise.tts.1.5", expectedGeneration = 1L, chunkCount = 5))
+        assertNull(parseTtsUtteranceIndex("whitenoise.tts.1.-1", expectedGeneration = 1L, chunkCount = 5))
+        assertNull(parseTtsUtteranceIndex("whitenoise.tts.1.", expectedGeneration = 1L, chunkCount = 5))
+        assertNull(parseTtsUtteranceIndex("whitenoise.tts..0", expectedGeneration = 1L, chunkCount = 5))
+        assertNull(parseTtsUtteranceIndex("whitenoise.tts.1.0.2", expectedGeneration = 1L, chunkCount = 5))
+        val longOverflow = "whitenoise.tts.99999999999999999999.0"
+        assertNull(parseTtsUtteranceIndex(longOverflow, expectedGeneration = 1L, chunkCount = 5))
+        assertNull(parseTtsUtteranceIndex("whitenoise.tts.1.99999999999", expectedGeneration = 1L, chunkCount = 5))
+    }
+
     private fun mappedMessage(
         id: String,
         sender: String,
