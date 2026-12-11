@@ -86,23 +86,31 @@ class NotificationActionDeviceLockDeviceTest {
         action: NotificationAction,
         deviceLocked: Boolean,
     ) {
+        val tokens = NotificationTapTokens.create(context)
+        val target = NotificationActionTarget(action.target, action.notificationTag, action.notificationId)
+        val signature = tokens.actionSignatureFor(action.kind, target)
         val intent =
             Intent(context, NotificationActionReceiver::class.java).apply {
                 NotificationActions.applyToIntent(
                     this,
                     action.kind,
-                    NotificationActionTarget(action.target, action.notificationTag, action.notificationId),
+                    target,
+                    signature = signature,
                 )
             }
-        val finished = CountDownLatch(1)
-        NotificationActionReceiver().launchActionOrchestration(
-            appContext = context,
-            action = NotificationActions.parse(intent) ?: error("action intent must parse"),
-            intent = intent,
-            finish = finished::countDown,
-            deviceLocked = { deviceLocked },
-        )
-        assertTrue(finished.await(10, TimeUnit.SECONDS))
+        try {
+            val finished = CountDownLatch(1)
+            NotificationActionReceiver().launchActionOrchestration(
+                appContext = context,
+                action = NotificationActions.parse(intent, tokens::isValidAction) ?: error("action intent must parse"),
+                intent = intent,
+                finish = finished::countDown,
+                deviceLocked = { deviceLocked },
+            )
+            assertTrue(finished.await(10, TimeUnit.SECONDS))
+        } finally {
+            tokens.removeAction(action.notificationTag)
+        }
     }
 
     private fun queuedWorkCount(workName: String): Int =

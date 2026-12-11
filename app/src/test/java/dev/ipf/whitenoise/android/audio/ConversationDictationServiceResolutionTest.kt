@@ -2,11 +2,14 @@ package dev.ipf.whitenoise.android.audio
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
+import android.content.pm.Signature
+import android.content.pm.SigningInfo
 import android.provider.Settings
 import android.speech.RecognitionService
 import androidx.test.core.app.ApplicationProvider
@@ -230,6 +233,121 @@ class ConversationDictationServiceResolutionTest {
         assertEquals("org.window", platform.speechProviderPackage())
     }
 
+    /** An unverified package occupying `app.offlinespeechtotext` is excluded from discovery choices. */
+    @Test
+    fun unverifiedOfflineSpeechToTextPackageIsExcludedFromDiscovery() {
+        installService(
+            packageName = OFFLINE_SPEECH_TO_TEXT_PACKAGE,
+            name = "dev.notune.transcribe.VoiceRecognitionService",
+            signature = Signature(byteArrayOf(9, 9, 9)),
+        )
+        installService(packageName = "org.thirdparty", signature = Signature(byteArrayOf(2, 2, 2)))
+
+        val discovered = discoverConversationDictationProviders(context)
+        assertEquals(listOf("org.thirdparty"), discovered.map { it.packageName })
+        assertTrue(discovered.none { it.packageName == OFFLINE_SPEECH_TO_TEXT_PACKAGE })
+        assertTrue(platform.prepareProviderSelection())
+        assertEquals("org.thirdparty", platform.speechProviderPackage())
+    }
+
+    /** A third-party speech provider signed by multiple keys has no single digest and is excluded from discovery. */
+    @Test
+    fun multiSignerThirdPartyProviderIsExcludedFromDiscovery() {
+        installService(packageName = "org.multisigner")
+        val multiSigned =
+            context.packageManager.getPackageInfo("org.multisigner", 0).apply {
+                signingInfo =
+                    SigningInfo().also {
+                        shadowOf(it).setSignatures(
+                            arrayOf(
+                                Signature(byteArrayOf(1, 1, 1)),
+                                Signature(byteArrayOf(2, 2, 2)),
+                            ),
+                        )
+                    }
+            }
+        shadowOf(context.packageManager).installPackage(multiSigned)
+        installService(packageName = "org.single", signature = Signature(byteArrayOf(3, 3, 3)))
+
+        assertNull(context.packageManager.speechProviderInstallation("org.multisigner")?.signer)
+        val discovered = discoverConversationDictationProviders(context)
+        assertEquals(listOf("org.single"), discovered.map { it.packageName })
+        assertTrue(discovered.none { it.packageName == "org.multisigner" })
+        assertTrue(platform.prepareProviderSelection())
+        assertEquals("org.single", platform.speechProviderPackage())
+    }
+
+    /** Replacing a saved dictation provider with a differently signed package fails closed and clears it. */
+    @Test
+    fun resignedSavedProviderFailsClosedAndClearsSavedPreference() {
+        val first = installService(packageName = "org.first", signature = Signature(byteArrayOf(1, 1, 1)))
+        installService(packageName = "org.second", signature = Signature(byteArrayOf(2, 2, 2)))
+        val preferences = ConversationDictationPreferences(context)
+        preferences.setRecognitionServiceOverride(first.componentName)
+        assertTrue(platform.prepareProviderSelection())
+        assertEquals("org.first", platform.speechProviderPackage())
+
+        // Reinstall org.first with a different signing key.
+        val resigned =
+            context.packageManager.getPackageInfo("org.first", 0).apply {
+                longVersionCode = 8
+                signingInfo =
+                    SigningInfo().also {
+                        shadowOf(it).setSignatures(arrayOf(Signature(byteArrayOf(7, 7, 7))))
+                    }
+            }
+        shadowOf(context.packageManager).installPackage(resigned)
+
+        assertFalse(platform.recognitionAvailable())
+        assertFalse(platform.prepareProviderSelection())
+        assertNull(preferences.current().providerSelection)
+    }
+
+    /**
+     * An upgraded install with a pre-digest saved third-party provider keeps that provider,
+     * pins its installed signing certificate, and does not switch to Android's system recognizer.
+     */
+    @Test
+    fun legacySavedThirdPartyProviderStaysSelectedAndPinsSignerOnUpgrade() {
+        val providerA = installService(packageName = "org.alpha", signature = Signature(byteArrayOf(1, 1, 1)))
+        val providerB = installService(packageName = "org.beta", signature = Signature(byteArrayOf(2, 2, 2)))
+        val expectedSignerA = checkNotNull(context.packageManager.speechProviderInstallation("org.alpha")?.signer)
+        Settings.Secure.putString(
+            context.contentResolver,
+            VOICE_RECOGNITION_SERVICE_SETTING,
+            providerB.componentName.flattenToString(),
+        )
+        val preDigestJson =
+            """{"package":"org.alpha","version":7,"appName":"Alpha","engineName":"Alpha","service":"${providerA.componentName.flattenToString()}"}"""
+        context
+            .getSharedPreferences("whitenoise.composer_dictation", Context.MODE_PRIVATE)
+            .edit()
+            .putString("providerSelection", preDigestJson)
+            .commit()
+
+        assertTrue(platform.prepareProviderSelection())
+        assertEquals("org.alpha", platform.speechProviderPackage())
+        assertEquals(expectedSignerA, platform.speechProviderSignerSha256())
+        val persisted = ConversationDictationPreferences(context).current().providerSelection
+        assertEquals("org.alpha", persisted?.packageName)
+        assertEquals(expectedSignerA, persisted?.signerSha256)
+
+        // Once pinned on upgrade, a later re-signing of provider A fails closed and clears the preference.
+        val resignedA =
+            context.packageManager.getPackageInfo("org.alpha", 0).apply {
+                longVersionCode = 8
+                signingInfo =
+                    SigningInfo().also {
+                        shadowOf(it).setSignatures(arrayOf(Signature(byteArrayOf(9, 9, 9))))
+                    }
+            }
+        shadowOf(context.packageManager).installPackage(resignedA)
+        assertFalse(platform.recognitionAvailable())
+        assertTrue(platform.prepareProviderSelection())
+        assertEquals("org.beta", platform.speechProviderPackage())
+        assertNull(ConversationDictationPreferences(context).current().providerSelection)
+    }
+
     @Suppress("DEPRECATION")
     private fun installService(
         name: String = "Recognition",
@@ -238,6 +356,7 @@ class ConversationDictationServiceResolutionTest {
         exported: Boolean = true,
         appEnabled: Boolean = true,
         bindingPermission: String? = "android.permission.BIND_RECOGNITION_SERVICE",
+        signature: Signature? = Signature(byteArrayOf(1, 2, 3)),
     ): ServiceInfo {
         shadowOf(context.packageManager).installPackage(
             PackageInfo().apply {
@@ -248,6 +367,9 @@ class ConversationDictationServiceResolutionTest {
                         this.packageName = packageName
                         this.enabled = appEnabled
                     }
+                if (signature != null) {
+                    signingInfo = SigningInfo().also { shadowOf(it).setSignatures(arrayOf(signature)) }
+                }
             },
         )
         val service =

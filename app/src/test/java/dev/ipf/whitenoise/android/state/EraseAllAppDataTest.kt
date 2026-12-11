@@ -3,12 +3,15 @@ package dev.ipf.whitenoise.android.state
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
@@ -16,6 +19,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayFailureFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.copySensitiveToClipboard
 import dev.ipf.whitenoise.android.ui.settings.RawKeyExportAuthentication
 import dev.ipf.whitenoise.android.ui.settings.launchEraseAllAppData
 import dev.ipf.whitenoise.android.ui.settings.launchFinishEraseAllCleanup
@@ -515,7 +519,11 @@ class EraseAllAppDataTest {
     }
 
     @Test
-    fun theAndroidClearRemovesNotificationsChannelsAndShortcutsBeforeClearingStorage() {
+    fun theAndroidClearRemovesClipboardNotificationsChannelsAndShortcutsBeforeClearingStorage() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        copySensitiveToClipboard(context, "Private key", "nsec1testsecret")
+        assertTrue(clipboard.hasPrimaryClip())
         val notifications = context.getSystemService(NotificationManager::class.java)
         notifications.createNotificationChannel(
             NotificationChannel("messages", "Messages", NotificationManager.IMPORTANCE_DEFAULT),
@@ -538,9 +546,32 @@ class EraseAllAppDataTest {
         var storageCleared = false
         val accepted =
             clearAndroidAppData(context) {
+                assertFalse(clipboard.hasPrimaryClip())
                 assertTrue(shadowOf(notifications).allNotifications.isEmpty())
                 assertTrue(notifications.notificationChannels.isEmpty())
                 assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).isEmpty())
+                storageCleared = true
+                true
+            }
+        assertTrue(accepted)
+        assertTrue(storageCleared)
+    }
+
+    /** Erase all app data clears owned sensitive copies and leaves an unmarked public or third-party clip alone. */
+    @Test
+    fun theAndroidClearLeavesUnmarkedClipboardUntouched() {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("Public key", "npub1publickeyexample"))
+        var storageCleared = false
+        val accepted =
+            clearAndroidAppData(context) {
+                assertEquals(
+                    "npub1publickeyexample",
+                    clipboard.primaryClip
+                        ?.getItemAt(0)
+                        ?.text
+                        ?.toString(),
+                )
                 storageCleared = true
                 true
             }

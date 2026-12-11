@@ -62,6 +62,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.awaitingDelivery
 import dev.ipf.whitenoise.android.state.isDurableFailedSend
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
@@ -91,12 +92,13 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberVoicePresentatio
 import dev.ipf.whitenoise.android.ui.conversation.nostr.MAX_CARDS_PER_MESSAGE
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardResolver
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCards
+import dev.ipf.whitenoise.android.ui.conversation.nostr.enabledForMessage
+import dev.ipf.whitenoise.android.ui.conversation.share.ConversationSharedUserCard
 import dev.ipf.whitenoise.android.ui.conversation.share.LocationMessageBubble
 import dev.ipf.whitenoise.android.ui.conversation.share.ReceivedContactActions
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedLocation
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedUser
-import dev.ipf.whitenoise.android.ui.conversation.share.UserMessageBubble
 import dev.ipf.whitenoise.android.ui.conversation.share.UserShareViewAction
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.formatCoordinate
@@ -206,17 +208,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
         )
     }
     if (sharedUser != null) {
-        // Resolve the shared npub the same way a mention of that person resolves, so a shared
-        // contact arrives as a name and a face instead of a key the reader has to look up.
-        val sharedUserAccountIdHex = remember(sharedUser.npub) { appState.accountIdHexForMention(sharedUser.npub) }
-        UserMessageBubble(
-            user = sharedUser,
-            onOpen = { appState.presentProfile(sharedUser.npub) },
-            displayName = sharedUserAccountIdHex?.let { appState.displayName(it) },
-            pictureUrl = sharedUserAccountIdHex?.let { appState.contactAvatarSource(it) },
-            followedAccount = sharedUserAccountIdHex,
-            showViewAction = !sharedUserActionInFooter,
-        )
+        ConversationSharedUserCard(sharedUser, record.sender, controller, appState, !sharedUserActionInFooter)
     }
     if (remoteGiphyMedia != null) {
         RemoteGiphyMediaBubble(
@@ -232,6 +224,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
                     onEditedClick = onGiphyEditedClick,
                 ),
             onLongPress = onMediaLongPress,
+            senderPubkeyHex = record.sender,
         )
     }
     if (!deleted && bubbleMedia.visuals.isNotEmpty()) {
@@ -317,6 +310,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
                     onLongPress = onMediaLongPress,
                     audioTranscription = audioTranscription,
                     completedTranscriptInFooter = entry.index == transcriptFooterAttachment,
+                    sender = record.sender,
                 )
             }
         }
@@ -470,7 +464,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
 
 /** Body, inline footer and the retry affordance of a bubble. */
 @Composable
-@Suppress("CyclomaticComplexMethod", "FunctionNaming", "LongMethod")
+@Suppress("CyclomaticComplexMethod", "FunctionNaming", "LongMethod", "MissingUseCall")
 internal fun ColumnScope.BubbleBodyFooterAndRetry(
     item: TimelineMessage,
     record: AppMessageRecordFfi,
@@ -578,10 +572,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     val hasInlineFooter = showTimestamp || showStatus || editedLabel != null || invalidationWarning != null
     val allowInlineFooter = invalidationWarning == null && !(mine && item.status == MessageStatus.Failed)
     val layoutDirection = LocalLayoutDirection.current
-    var lastLineLayout by
-        remember(record.messageIdHex, bodyText) {
-            mutableStateOf<TextLayoutResult?>(null)
-        }
+    var lastLineLayout by remember(record.messageIdHex, bodyText) { mutableStateOf<TextLayoutResult?>(null) }
     val readMoreLabel = stringResource(R.string.message_read_more)
     val readMoreStyle = SpanStyle(color = bubbleContentColor, fontWeight = FontWeight.Bold)
     if (bodyText != null) {
@@ -601,16 +592,15 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                 record.messageIdHex,
                 markdownDocument,
                 controller.mediaTrustDomain,
+                controller,
+                record.sender,
             )
         }
         val renderMarkdownBody = markdownDocument != null
+        val activeEventCardResolver = eventCardResolver.enabledForMessage(controller, record.sender)
         val eventReferences =
-            remember(renderMarkdownBody, markdownDocument, eventCardResolver) {
-                if (renderMarkdownBody && eventCardResolver != null) {
-                    nostrEventReferences(markdownDocument)
-                } else {
-                    emptyList()
-                }
+            remember(renderMarkdownBody, markdownDocument, activeEventCardResolver) {
+                resolveMessageEventReferences(renderMarkdownBody, markdownDocument, activeEventCardResolver)
             }
         // The cards represent these events, so the prose leaves out references
         // that only repeat them, and a body of nothing else is hidden (#3317).
@@ -801,15 +791,16 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
         val movableMessageTextBody =
             remember(controller, record.messageIdHex, bodyText) { movableContentOf { latestMessageTextBody() } }
         val eventCards: @Composable () -> Unit = {
-            if (eventCardResolver != null && eventReferences.isNotEmpty()) {
+            if (activeEventCardResolver != null && eventReferences.isNotEmpty()) {
                 NostrEventCards(
                     references = eventReferences,
-                    resolver = eventCardResolver,
+                    resolver = activeEventCardResolver,
                     authorDisplayName = appState::contactDisplayNameCached,
                     mentionDisplayName = appState::mentionDisplayName,
                     onNostrProfileTap = appState::presentNostrProfile,
                     parseMarkdown = appState::parseMarkdownOrEmpty,
                     contentColor = bubbleContentColor,
+                    allowAutomaticNetwork = { !controller.automaticMediaBlockedFor(record.sender) },
                 )
             }
         }
@@ -923,6 +914,13 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     // A dedicated file/media clock keeps recovery in the existing parent-level row.
     if (!recoveryInFooter) failedSendActions()
 }
+
+/** Extracts Nostr event references only when markdown rendering and an enabled resolver are both active. */
+private fun resolveMessageEventReferences(
+    renderMarkdownBody: Boolean,
+    document: MarkdownDocumentFfi?,
+    resolver: NostrEventCardResolver?,
+) = if (renderMarkdownBody && resolver != null && document != null) nostrEventReferences(document) else emptyList()
 
 /** Footer content of an npub-only bubble: "View profile" beside the time, opening [user]'s profile. */
 internal fun sharedUserFooterAction(

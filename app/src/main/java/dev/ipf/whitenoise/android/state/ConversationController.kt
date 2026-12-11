@@ -906,11 +906,11 @@ class ConversationController(
     internal val inviteStreamScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val attachmentPresentation =
         ConversationAttachmentPresentation(
-            appState = appState,
-            accountRef = conversationAccountRef,
-            groupIdHex = initialGroup.groupIdHex,
-            sourceMessageId = { nativeAttachmentSourceId(it) },
-        )
+            appState,
+            conversationAccountRef,
+            initialGroup.groupIdHex,
+            ::nativeAttachmentSourceId,
+        ) { automaticAttachmentHoldForMessage(it) }
     internal val attachmentTransfers: AttachmentTransferCoordinator get() = attachmentPresentation.transfers
 
     /**
@@ -992,18 +992,18 @@ class ConversationController(
     internal var inboundVisibleHostGeneration by mutableLongStateOf(0L)
         private set
     private val outboundVisibleHostAttempts = HostPerformanceAttemptRegistry()
+    internal val conversationHostStarted = kotlinx.coroutines.flow.MutableStateFlow(ConversationHostStartState())
     internal val foregroundSweepScheduleSignals = Channel<Unit>(Channel.CONFLATED)
+
+    internal fun setConversationHostStarted(started: Boolean) = updateConversationHostStarted(started)
+
     internal var lastForegroundSweepStartedAtMillis = 0L
     internal var hasLoadedOlderPages = false
 
-    // Snapshot of message ids in the deliberately-loaded history window after the
-    // last successful loadOlderPage(). Live Upserts after that are capped separately
-    // so indexes and messageById cannot grow without bound (#1163).
+    // Snapshot of message ids in the loaded history window after loadOlderPage(); live upserts stay bounded (#1163).
     internal val protectedTimelineMessageIds = mutableSetOf<String>()
 
-    // Read watermark seeded from MDK, then updated by visible read requests.
-    // Compose-observable so the jump-to-mention chip follows the engine
-    // watermark rather than the scroll position.
+    // Read watermark seeded from MDK and updated by visible reads so the jump-to-mention chip tracks MDK.
     var lastReadMessageId: String? by
         mutableStateOf(initialChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() })
         internal set
@@ -1092,7 +1092,7 @@ class ConversationController(
      * chat-list row instead of showing a blank/initials placeholder (#837).
      */
     val avatarUrl: String?
-        get() = group.avatarUrl ?: avatarAccount?.let { appState.contactAvatarSource(it, boundAccountRef) }
+        get() = safeConversationAvatarUrl()
 
     // Deduped case-insensitively like the projector, so hex-casing drift cannot inflate the headcount. Every
     // visible bubble asks for its DM chrome, so the roster is deduped once per change rather than once per read.
@@ -1714,6 +1714,7 @@ class ConversationController(
         replyTarget: String? = replyingTo?.messageIdHex,
         replyVersion: Long = replySelectionVersion,
         beforeQueue: () -> Boolean = { true },
+        stageReplyInDraft: Boolean = true,
     ): QueuedAttachmentSend? {
         if (!canQueue()) return null
         val account =
@@ -1766,18 +1767,14 @@ class ConversationController(
             outboundVisibleAttempt.cancel()
             return null
         }
-        val reply = target?.let { prepareQueuedMediaReply(account, it, trimmedCaption, attachments) }
-        val replyStagingFailed = target != null && reply == null
-        if (replyStagingFailed || !commitQueuedMediaSource(account, reply, canQueue, beforeQueue)) {
-            outboundVisibleAttempt.cancel()
-            if (replyStagingFailed) appState.present(R.string.media_reply_draft_conflict)
-            return null
-        }
+        val source =
+            admitMediaSource(account, target, trimmedCaption, attachments, canQueue, beforeQueue, stageReplyInDraft)
+                ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()
         retainedMediaUploads.put(
             key,
-            RetainedMediaUpload(attachments, trimmedCaption, target, reply?.revision, replyVersion),
+            RetainedMediaUpload(attachments, trimmedCaption, target, source.reply?.revision, replyVersion),
         )
         // Mark this slot as "still needed by a pending send" so the screen
         // dispose hook's `clearRetainedUploads` won't wipe bytes for slots

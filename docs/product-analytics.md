@@ -2,7 +2,10 @@
 
 Android uses MDK's product analytics collector and stock self-hosted Aptabase. The
 host configures both exporters before native startup, supplies a finite event
-catalogue, and never persists its own consent receipt or delivery queue.
+catalogue, and never persists its own consent receipt or delivery queue. Android
+never gates host performance recording on the usage-sharing decision; MDK owns
+OTLP export consent while keeping local performance snapshots available for
+diagnostics and audit logs.
 
 ## Configuration
 

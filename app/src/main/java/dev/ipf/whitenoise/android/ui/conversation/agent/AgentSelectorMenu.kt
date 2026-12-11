@@ -3,6 +3,17 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -50,8 +61,10 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentMenuPositionProvider
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
@@ -90,51 +103,114 @@ internal fun AgentSelectorPopup(
                 edgePx = with(density) { 8.dp.roundToPx() },
             )
         }
-    var choice by remember(expanded) { mutableStateOf<AgentSelectorChoice?>(null) }
+    var choice by remember { mutableStateOf<AgentSelectorChoice?>(null) }
+    var wasExpanded by remember { mutableStateOf(expanded) }
+    if (expanded && !wasExpanded) {
+        choice = null
+    }
+    wasExpanded = expanded
     val current by rememberUpdatedState(entries)
 
     fun AgentSelectorChoice.resolve() = current.resolveSetting(agent, session, setting)
     // An options page whose session changed or whose setting may no longer change goes back to the agents.
     val picked = choice?.let { it to it.resolve() }
-    if (picked != null && picked.second == null) SideEffect { choice = null }
-    KeyboardSafePopup(expanded, onDismiss, position) {
+    if (expanded && picked != null && picked.second == null) SideEffect { choice = null }
+    KeyboardSafePopup(expanded, onDismiss, position, bottomAnchored = position.placedAbove) {
         val popup = this
         BoxWithConstraints {
             val menuMaxHeight = with(density) { position.maxHeight(maxHeight.roundToPx(), 48.dp.roundToPx()).toDp() }
             val scrollModifier = Modifier.heightIn(max = menuMaxHeight)
             val shown = picked?.let { (key, resolved) -> resolved?.let { key to it } }
-            if (shown == null) {
-                AgentSelectorMenuContent(
-                    entries = entries,
-                    onSetting = { entry, setting ->
-                        if (popup.acceptsInput) choice = AgentSelectorChoice(entry.pubkeyHex, entry.session, setting.id)
-                    },
-                    onDetails = { popup.closeIfAccepting(onDismiss, onDetails) },
-                    modifier = scrollModifier,
-                    onTarget = popup.closingTarget(onDismiss, onTarget),
-                )
-            } else {
-                val (key, resolved) = shown
-                AgentSelectorOptionsContent(
-                    agentName = resolved.first.name,
-                    setting = resolved.second,
-                    onBack = { choice = null },
-                    onChoose = { value ->
-                        // The entries may have changed since this page drew, so the tap is checked against them again.
-                        val latest = key.resolve()?.takeIf { (_, setting) -> value in setting.options }
-                        if (latest == null) {
-                            choice = null
-                        } else {
-                            popup.closeIfAccepting(onDismiss) {
-                                if (value != latest.second.value) onSet(latest.first, latest.second, value)
-                            }
-                        }
-                    },
-                    modifier = scrollModifier,
-                )
-            }
+            AgentSelectorPopupBody(
+                entries = entries,
+                shown = shown,
+                popup = popup,
+                scrollModifier = scrollModifier,
+                onDismiss = onDismiss,
+                onSelectChoice = { choice = it },
+                resolveChoice = { it.resolve() },
+                onSet = onSet,
+                onDetails = onDetails,
+                onTarget = onTarget,
+            )
         }
     }
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun AgentSelectorPopupBody(
+    entries: List<AgentSelectorEntry>,
+    shown: Pair<AgentSelectorChoice, Pair<AgentSelectorEntry, AgentSessionSetting>>?,
+    popup: PopupSurfaceMotion,
+    scrollModifier: Modifier,
+    onDismiss: () -> Unit,
+    onSelectChoice: (AgentSelectorChoice?) -> Unit,
+    resolveChoice: (AgentSelectorChoice) -> Pair<AgentSelectorEntry, AgentSessionSetting>?,
+    onSet: (AgentSelectorEntry, AgentSessionSetting, String) -> Unit,
+    onDetails: () -> Unit,
+    onTarget: ((AgentSelectorEntry) -> Unit)?,
+) {
+    val motion = rememberSystemAnimationsEnabled()
+    val retained = remember { arrayOf(shown) }
+    val effectiveShown = if (popup.acceptsInput) shown else retained[0]
+    SideEffect { if (popup.acceptsInput) retained[0] = shown }
+    AnimatedContent(
+        targetState = effectiveShown,
+        contentKey = { it?.first },
+        transitionSpec = { agentSelectorPageTransition(motion, targetState != null) },
+        label = "agent-selector-page",
+    ) { target ->
+        if (target == null) {
+            AgentSelectorMenuContent(
+                entries = entries,
+                onSetting = { entry, setting ->
+                    if (popup.acceptsInput) {
+                        onSelectChoice(AgentSelectorChoice(entry.pubkeyHex, entry.session, setting.id))
+                    }
+                },
+                onDetails = { popup.closeIfAccepting(onDismiss, onDetails) },
+                modifier = scrollModifier,
+                onTarget = popup.closingTarget(onDismiss, onTarget),
+            )
+        } else {
+            val (key, resolved) = target
+            AgentSelectorOptionsContent(
+                agentName = resolved.first.name,
+                setting = resolved.second,
+                onBack = { if (popup.acceptsInput && effectiveShown?.first == key) onSelectChoice(null) },
+                onChoose = { value ->
+                    if (!popup.acceptsInput || effectiveShown?.first != key) return@AgentSelectorOptionsContent
+                    val latest = resolveChoice(key)?.takeIf { (_, setting) -> value in setting.options }
+                    if (latest == null) {
+                        onSelectChoice(null)
+                    } else {
+                        popup.closeIfAccepting(onDismiss) {
+                            if (value != latest.second.value) onSet(latest.first, latest.second, value)
+                        }
+                    }
+                },
+                modifier = scrollModifier,
+            )
+        }
+    }
+}
+
+private fun AnimatedContentTransitionScope<*>.agentSelectorPageTransition(
+    motion: Boolean,
+    enteringOptions: Boolean,
+) = if (!motion) {
+    (EnterTransition.None togetherWith ExitTransition.None)
+        .using(SizeTransform(clip = true) { _, _ -> snap() })
+} else {
+    val sign = if (enteringOptions) 1 else -1
+    val enter =
+        slideInHorizontally(SurfaceMotion.Open.spec()) { width -> sign * width / AGENT_PAGE_SLIDE_DIVISOR } +
+            fadeIn(SurfaceMotion.Open.spec())
+    val exit =
+        slideOutHorizontally(SurfaceMotion.Close.spec()) { width -> -sign * width / AGENT_PAGE_SLIDE_DIVISOR } +
+            fadeOut(SurfaceMotion.Close.spec())
+    (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
 }
 
 private fun PopupSurfaceMotion.closeIfAccepting(
@@ -414,3 +490,4 @@ private val AgentMenuMinWidth = 248.dp
 private val AgentMenuMaxWidth = 320.dp
 private val AgentValueMaxWidth = 140.dp
 private val AgentHeaderAvatarSize = 32.dp
+private const val AGENT_PAGE_SLIDE_DIVISOR = 4

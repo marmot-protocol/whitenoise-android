@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
-import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -46,7 +45,6 @@ internal interface AppContactDetailsHost {
 @Suppress("TooManyFunctions") // AppState delegates each contact detail entry point here so callers are unchanged.
 internal class AppContactDetails(
     private val appContext: Context,
-    private val preferences: SharedPreferences,
     private val contactPictureStore: ContactPictureStore,
     private val notificationContactRowPictures: NotificationContactRowPictures,
     private val host: AppContactDetailsHost,
@@ -69,7 +67,9 @@ internal class AppContactDetails(
         // Reject instead of racing an in-flight sign-out clear: a write landing
         // after the clearing commit would resurrect the account's contact data.
         if (host.isContactRefBeingCleared(account)) return
-        if (ContactNicknamePreferences.writeNickname(preferences, account, accountIdHex, nickname)) {
+        val updated =
+            ContactNicknamePreferences.writeNickname(contactPictureStore.detailsStore, account, accountIdHex, nickname)
+        if (updated) {
             publishContactDetails()
             contactNicknameRevision += 1
             host.profiles.revisions.bumpAccount(accountIdHex)
@@ -91,7 +91,9 @@ internal class AppContactDetails(
     ) {
         val account = contactNicknameAccountRefForAccess(host.activeAccountRef, host.accounts, accountIdHex) ?: return
         if (host.isContactRefBeingCleared(account)) return
-        if (ContactNotesPreferences.writeNotes(preferences, account, accountIdHex, notes)) publishContactDetails()
+        if (ContactNotesPreferences.writeNotes(contactPictureStore.detailsStore, account, accountIdHex, notes)) {
+            publishContactDetails()
+        }
     }
 
     /** Lets composition readers see a nickname or notes write that bypassed the picture store's own commit. */

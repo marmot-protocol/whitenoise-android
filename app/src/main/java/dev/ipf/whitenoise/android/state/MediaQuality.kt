@@ -24,29 +24,37 @@ package dev.ipf.whitenoise.android.state
  * regardless of this setting — the quality levels apply to images and voice
  * notes only in v1.
  */
+private const val CAMERA_VIDEO_BITRATE_LOW_BPS = 1_000_000
+private const val CAMERA_VIDEO_BITRATE_STANDARD_BPS = 2_500_000
+private const val CAMERA_VIDEO_BITRATE_HIGH_BPS = 5_000_000
+
 enum class MediaQuality(
     val preferenceValue: String,
     val imageMaxEdgePx: Int,
     val imageJpegQuality: Int,
     val audioBitrateBps: Int,
+    val cameraVideoBitrateBps: Int?,
 ) {
     Low(
         preferenceValue = "low",
         imageMaxEdgePx = 1024,
         imageJpegQuality = 70,
         audioBitrateBps = 32_000,
+        cameraVideoBitrateBps = CAMERA_VIDEO_BITRATE_LOW_BPS,
     ),
     Standard(
         preferenceValue = "standard",
         imageMaxEdgePx = 2048,
         imageJpegQuality = 85,
         audioBitrateBps = 64_000,
+        cameraVideoBitrateBps = CAMERA_VIDEO_BITRATE_STANDARD_BPS,
     ),
     High(
         preferenceValue = "high",
         imageMaxEdgePx = 4096,
         imageJpegQuality = 92,
         audioBitrateBps = 96_000,
+        cameraVideoBitrateBps = CAMERA_VIDEO_BITRATE_HIGH_BPS,
     ),
 
     /**
@@ -60,6 +68,7 @@ enum class MediaQuality(
         imageMaxEdgePx = Int.MAX_VALUE,
         imageJpegQuality = 100,
         audioBitrateBps = 96_000,
+        cameraVideoBitrateBps = null,
     ),
     ;
 

@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
+import dev.ipf.whitenoise.android.notifications.isNotificationDeviceLocked
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -103,6 +104,7 @@ internal class ConversationDictationForegroundService(
                 return Service.START_NOT_STICKY
             }
             if (isStaleCompletionCommand(intent, controller)) return Service.START_NOT_STICKY
+            if (isDictationCommandBlockedByDeviceLock(this, intent)) return Service.START_NOT_STICKY
             when (intent.action) {
                 ACTION_CANCEL -> controller.cancel()
                 ACTION_PASTE -> controller.paste()
@@ -429,6 +431,19 @@ internal class ConversationDictationForegroundService(
         }
     }
 }
+
+/** Rejects transcript-mutating dictation commands while the device keyguard is locked. */
+private fun isDictationCommandBlockedByDeviceLock(
+    context: Context,
+    intent: Intent,
+): Boolean =
+    isNotificationDeviceLocked(context) &&
+        intent.action in
+        setOf(
+            ConversationDictationForegroundService.ACTION_PASTE,
+            ConversationDictationForegroundService.ACTION_SEND,
+            ConversationDictationForegroundService.ACTION_RETRY_AUDIO,
+        )
 
 /** Rechecks a drawer action's audio and closure prerequisites at the moment it is handled. */
 private fun ConversationDictationController.retryRetainedAudioIfAvailable() {

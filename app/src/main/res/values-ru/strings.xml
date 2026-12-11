@@ -2336,7 +2336,7 @@
     <string name="group_recovery_automatic_failed">Не удалось восстановить синхронизацию группы.</string>
     <string name="group_recovery_pending_reinvites">Некоторые приглашения повторяются автоматически.</string>
     <string name="group_recovery_failed_reinvites">Некоторые приглашения не удалось восстановить. Пригласите этих людей снова в разделе сведений о группе.</string>
-    <string name="group_recovery_review_invitation_from">Проверить приглашение от %1$s · эпоха %2$s</string>
+    <string name="group_recovery_review_invitation_from">Предложение восстановления от %1$s</string>
     <string name="group_recovery_check_failed">Не удалось проверить восстановление группы. Повторите попытку.</string>
     <string name="group_convergence_parked">Этот чат перестал синхронизироваться. Отправленные вами сообщения будут ждать, пока он не обновится.</string>
     <string name="group_sync_delayed">Этот чат отстаёт. Новые сообщения могут приходить с задержкой.</string>
@@ -2349,14 +2349,15 @@
     <string name="group_history_before_rejoin">Вы снова присоединились к этому чату. Сообщения до повторного вступления могут отсутствовать.</string>
     <string name="account_history_may_be_incomplete">В этом аккаунте могут отсутствовать некоторые сообщения. White Noise не удалось подтвердить, что все сообщения были получены.</string>
     <string name="history_notice_dismiss_failed">Не удалось закрыть уведомление об истории. Попробуйте ещё раз.</string>
-    <string name="group_rejoin_title">Вернуться в группу?</string>
-    <string name="group_rejoin_invited_by">Приглашение от %1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">При возвращении в группу данные шифрования группы на этом устройстве будут заменены. История сообщений сохранится.</string>
-    <string name="group_rejoin_trust_warning">Возвращайтесь, только если доверяете этому приглашению. Более новая версия группы сама по себе не делает его надёжным.</string>
-    <string name="group_rejoin_confirm">Вернуться в группу</string>
-    <string name="group_rejoin_decline">Отклонить приглашение</string>
-    <string name="group_rejoin_success">Вы вернулись в группу.</string>
-    <string name="group_rejoin_failed">Не удалось применить это приглашение</string>
+    <string name="group_rejoin_title">Восстановить эту группу?</string>
+    <string name="group_rejoin_invited_by">От %1$s\n%2$s</string>
+    <string name="group_rejoin_replaces_state">Заменяет данные шифрования группы на этом устройстве. Ваши сообщения сохранятся.</string>
+    <string name="group_rejoin_trust_warning">Восстанавливайте, только если доверяете этому человеку. Более новая версия группы сама по себе ничего не доказывает.</string>
+    <string name="group_rejoin_confirm">Восстановить группу</string>
+    <string name="group_rejoin_decline">Отклонить предложение</string>
+    <string name="group_rejoin_success">Группа восстановлена.</string>
+    <string name="group_rejoin_failed">Не удалось завершить восстановление. Сначала проверьте чат, а если предложения больше нет, попросите пригласившего прислать новое.</string>
+    <string name="group_rejoin_decline_failed">Не удалось отклонить предложение. Попробуйте ещё раз.</string>
     <string name="usage_diagnostics_title">Делиться данными об использовании и телеметрией</string>
     <string name="usage_diagnostics_subtitle">Передаёт данные об использовании функций и производительности всех профилей здесь.</string>
     <string name="usage_diagnostics_prompt_title">Помогите улучшить White Noise</string>
@@ -2459,6 +2460,9 @@
     <string name="folder_move_down">Вниз</string>
     <string name="folder_restore_defaults">Восстановить папки по умолчанию</string>
     <string name="folder_included_chats">Включенные чаты</string>
+    <string name="folder_excluded_chats">Исключенные чаты</string>
+    <string name="folder_excluded_unavailable_chat">Недоступный чат</string>
+    <string name="folder_excluded_hint">Чаты, убранные из этой папки. Снимите отметку, чтобы вернуть чат.</string>
     <string name="chats">Чаты</string>
     <string name="manage_folders">Управление папками</string>
     <string name="new_message_name_or_npub">Имя или npub</string>
@@ -3067,4 +3071,10 @@
     <string name="first_run_contact_field">Ссылка или ключ контакта</string>
     <string name="first_run_contact_invalid">Это не контакт White Noise. Проверьте, что вы скопировали, и попробуйте снова.</string>
     <string name="first_run_search_by_name">Искать по имени</string>
+    <string name="low_data_mode_title">Режим экономии трафика</string>
+    <string name="low_data_mode_subtitle">Приостановить автозагрузку, отправлять компактные медиа и отключить фоновую предзагрузку</string>
+    <string name="low_data_mode_downloads_paused">Приостановлено при включённой экономии трафика</string>
+    <string name="low_data_mode_quality_capped">Ограничено до «Низкое» при экономии трафика</string>
+    <string name="explanation_privacy_data_low_data_mode">Снижает расход трафика: приостанавливает автоматическую загрузку медиа, ограничивает качество отправляемых фото, голосовых и видео с камеры до низкого, отключает фоновую предзагрузку аватаров и откладывает автоматические проверки обновлений. Сохранённые настройки вернутся после отключения.</string>
 </resources>
+

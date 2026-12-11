@@ -5,16 +5,19 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.ui.common.clearSecretText
 
 /**
  * Sends [request] for [question]. A secret answer goes through [AgentItemActions.onSendSecret], and its typed text is
@@ -32,13 +35,14 @@ private fun sendQuestionAnswers(
         return true
     }
     return actions.onSendSecret(request) { admitted ->
-        if (admitted) question.questions.filter { it.secret }.forEach { typing.getValue(it.id).clearText() }
+        if (admitted) question.questions.filter { it.secret }.forEach { typing[it.id]?.clearSecretText() }
     }
 }
 
 /**
  * One field per question for as long as the row lives; a later version may add questions. A field starts over when
  * its question turns secret or ordinary, so a masked answer never lands in a plain one that every member reads.
+ * Secret field buffers are overwritten and cleared on backgrounding (`ON_STOP`), on disposal, and when replaced.
  */
 @Composable
 internal fun rememberQuestionFields(
@@ -46,10 +50,38 @@ internal fun rememberQuestionFields(
     question: AgentItemBody.Question,
 ): Map<String, TextFieldState> {
     val typing = remember(rowId) { HashMap<String, Pair<Boolean, TextFieldState>>() }
+    val activeIds = question.questions.mapTo(HashSet()) { it.id }
+    val removedIterator = typing.entries.iterator()
+    while (removedIterator.hasNext()) {
+        val (id, entry) = removedIterator.next()
+        if (id !in activeIds) {
+            if (entry.first) entry.second.clearSecretText()
+            removedIterator.remove()
+        }
+    }
     question.questions.forEach { asked ->
-        if (typing[asked.id]?.first != asked.secret) typing[asked.id] = asked.secret to TextFieldState()
+        val existing = typing[asked.id]
+        if (existing?.first != asked.secret) {
+            if (existing?.first == true) existing.second.clearSecretText()
+            typing[asked.id] = asked.secret to TextFieldState()
+        }
+    }
+    if (question.questions.any { it.secret }) {
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+            clearSecretQuestionFields(typing)
+        }
+    }
+    DisposableEffect(rowId, typing) {
+        onDispose { clearSecretQuestionFields(typing) }
     }
     return question.questions.associate { it.id to typing.getValue(it.id).second }
+}
+
+/** Overwrites and clears every secret [TextFieldState] currently tracked for a question card. */
+private fun clearSecretQuestionFields(typing: Map<String, Pair<Boolean, TextFieldState>>) {
+    typing.values.forEach { (secret, state) ->
+        if (secret) state.clearSecretText()
+    }
 }
 
 /** The primary Send answer button at the card's end. */

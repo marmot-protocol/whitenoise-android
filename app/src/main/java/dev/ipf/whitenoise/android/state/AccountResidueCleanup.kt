@@ -2,29 +2,47 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.work.WorkManager
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
+import dev.ipf.whitenoise.android.media.ImageSearchCache
+import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.cancelAccountNotificationActions
 import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
+import dev.ipf.whitenoise.android.notifications.removeAccount
+import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Plain sign-out: stops the account's queued notification actions and retires session media. */
+/** Clears process-wide image and web image-search caches at account boundaries. */
+internal fun clearProcessImageCaches() {
+    AvatarImageLoader.clearStoredAvatars()
+    GroupAvatarImageLoader.clear()
+    ImageSearchCache.shared.clear()
+}
+
+/** Plain sign-out: clears owned sensitive clipboard copies, stops queued actions and retires session media. */
 internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef: String) {
+    ImageSearchCache.shared.clear()
+    attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     cancelNotificationActionsFor(accountRef)
     wipeSignedOutMedia(accountRef)
 }
 
 /**
- * Sign Out & Wipe: after the account's notification channels are deleted, drops its per-chat choices, notification
- * routing, queued attachment transfers and notification actions, and staged diagnostic exports, then prunes finished
- * work so no cancelled row keeps the account's identifiers. One failing store never stops the others.
+ * Sign Out & Wipe: after the account's notification channels are deleted, clears any owned sensitive clipboard, drops
+ * its kept-unlinked safety marker, per-chat choices, notification routing, queued attachment transfers and notification
+ * actions, and staged diagnostic exports, then prunes finished work so no cancelled row keeps the account's
+ * identifiers. One failing store never stops the others.
  */
 internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     wipedRef: String,
     wipedShareAccount: String?,
     knownGroupIds: Set<String>,
 ) {
+    ImageSearchCache.shared.clear()
+    attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     purgeWipedAccountSources(wipedRef, wipedShareAccount)
     withContext(NonCancellable + Dispatchers.IO) {
         attemptResidueCleanup("notification routing") {
@@ -34,6 +52,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
         attemptResidueCleanup("attachment work") { cancelAccountAttachmentWork(appContext, wipedRef) }
         attemptResidueCleanup("notification action") { cancelAccountNotificationActions(appContext, wipedRef) }
         val departing = AccountResidueMatch.departing(wipedRef, wipedShareAccount)
+        attemptResidueCleanup("kept unlinked account") { removeKeptUnlinkedAccounts(departing) }
         accountResidueStores().forEach { store ->
             attemptResidueCleanup("account choice") { store.removeAccounts(departing) }
         }
@@ -75,6 +94,9 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
 private suspend fun WhiteNoiseAppState.cancelNotificationActionsFor(accountRef: String) {
     withContext(NonCancellable + Dispatchers.IO) {
         attemptResidueCleanup("notification action") { cancelAccountNotificationActions(appContext, accountRef) }
+        attemptResidueCleanup("notification tokens") {
+            NotificationTapTokens.create(appContext).removeAccount(accountRef)
+        }
     }
 }
 

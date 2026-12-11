@@ -103,7 +103,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerTextS
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberConversationMentionPickerState
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerSendMotionMediaGate
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewer
-import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOwner
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerSessionHost
 import dev.ipf.whitenoise.android.ui.conversation.media.conversationImagePriorityEffect
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationCameraCapture
@@ -120,10 +119,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.dismissTextSelectionO
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsRecipients
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberKeptMessagesController
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsQuickTransportViewportLock
-import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardResolver
-import dev.ipf.whitenoise.android.ui.conversation.nostr.readCachedPublicEventCards
-import dev.ipf.whitenoise.android.ui.conversation.nostr.refreshPublicEventCard
-import dev.ipf.whitenoise.android.ui.conversation.nostr.refreshPublicEventCardAuthor
+import dev.ipf.whitenoise.android.ui.conversation.nostr.rememberConversationEventCardResolver
 import dev.ipf.whitenoise.android.ui.conversation.share.ContactPreviewScreen
 import dev.ipf.whitenoise.android.ui.conversation.share.LocationPickerScreen
 import dev.ipf.whitenoise.android.ui.conversation.share.PickContactPhoneRow
@@ -1055,20 +1051,10 @@ internal fun ConversationScreen(
             routeToChatList = onBack,
         )
 
+    // Closed by DisposableEffect inside rememberConversationEventCardResolver.
+    @Suppress("MissingUseCall")
     val eventCardResolver =
-        remember(controller, appState, conversationAccountRef, appState.runtimeGeneration) {
-            // Seeded from the controller's snapshots, so a recreated resolver never flashes cards back to Loading.
-            NostrEventCardResolver(
-                parentScope = scope,
-                readCached = { references -> appState.readCachedPublicEventCards(conversationAccountRef, references) },
-                refresh = { reference -> appState.refreshPublicEventCard(conversationAccountRef, reference) },
-                refreshAuthor = { loaded -> appState.refreshPublicEventCardAuthor(loaded) },
-                snapshots = controller.eventCardSnapshots,
-            )
-        }
-    DisposableEffect(eventCardResolver) {
-        onDispose(eventCardResolver::close)
-    }
+        rememberConversationEventCardResolver(controller, appState, conversationAccountRef, scope)
 
     /** Reveals the optimistic row using controller state published before the acceptance callback. */
     fun revealSentMessage() {
@@ -2226,14 +2212,7 @@ internal fun ConversationScreen(
 
     val mediaViewerForwardActions = rememberMediaViewerForwardActions(controller, appState)
     val mediaViewerSessionState =
-        rememberConversationMediaViewerSessionState(
-            owner =
-                ConversationMediaViewerOwner(
-                    accountRef = conversationAccountRef,
-                    conversationId = controller.group.groupIdHex,
-                    runtimeGeneration = appState.runtimeGeneration,
-                ),
-        )
+        rememberConversationMediaViewerSessionState(controller, conversationAccountRef, appState.runtimeGeneration)
     val mediaViewerOpen = mediaViewerSessionState.active != null
     DisposableEffect(mediaViewerSessionState, mediaViewerOpen) {
         mediaViewerCoversTranscript = mediaViewerOpen

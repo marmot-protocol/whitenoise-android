@@ -2232,7 +2232,7 @@
     <string name="group_recovery_automatic_failed">Grup eşitlemesi geri yüklenemedi.</string>
     <string name="group_recovery_pending_reinvites">Bazı davetler otomatik olarak yeniden deneniyor.</string>
     <string name="group_recovery_failed_reinvites">Bazı davetler geri yüklenemedi. Bu kişileri Grup Ayrıntıları’ndan yeniden davet edin.</string>
-    <string name="group_recovery_review_invitation_from">%1$s kişisinin davetini incele · dönem %2$s</string>
+    <string name="group_recovery_review_invitation_from">%1$s kişisinin kurtarma teklifi</string>
     <string name="group_recovery_check_failed">Grup kurtarma denetlenemedi. Tekrar deneyin.</string>
     <string name="group_convergence_parked">Bu sohbetin eşitlenmesi durdu. Gönderdiğiniz mesajlar sohbet güncellenene kadar bekleyecek.</string>
     <string name="group_sync_delayed">Bu sohbet geride kaldı. Yeni mesajlar gecikebilir.</string>
@@ -2245,14 +2245,15 @@
     <string name="group_history_before_rejoin">Bu sohbete yeniden katıldınız. Yeniden katılmanızdan önceki mesajlar eksik olabilir.</string>
     <string name="account_history_may_be_incomplete">Bu hesapta bazı mesajlar eksik olabilir. White Noise tüm mesajların ulaştığını doğrulayamadı.</string>
     <string name="history_notice_dismiss_failed">Geçmiş bildirimi kapatılamadı. Yeniden deneyin.</string>
-    <string name="group_rejoin_title">Gruba yeniden katılınsın mı?</string>
-    <string name="group_rejoin_invited_by">Davet eden: %1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">Yeniden katılmak, bu cihazdaki grup şifreleme verilerini değiştirir. Mesaj geçmişiniz korunur.</string>
-    <string name="group_rejoin_trust_warning">Yalnızca bu davete güveniyorsanız yeniden katılın. Grup sürümünün daha yeni olması tek başına daveti güvenilir yapmaz.</string>
-    <string name="group_rejoin_confirm">Gruba yeniden katıl</string>
-    <string name="group_rejoin_decline">Daveti reddet</string>
-    <string name="group_rejoin_success">Gruba yeniden katıldınız.</string>
-    <string name="group_rejoin_failed">Bu davet uygulanamadı</string>
+    <string name="group_rejoin_title">Bu grup kurtarılsın mı?</string>
+    <string name="group_rejoin_invited_by">Gönderen: %1$s\n%2$s</string>
+    <string name="group_rejoin_replaces_state">Bu cihazdaki grup şifreleme verilerini değiştirir. Mesajlarınız korunur.</string>
+    <string name="group_rejoin_trust_warning">Yalnızca o kişiye güveniyorsanız kurtarın. Daha yeni bir grup sürümü tek başına kanıt değildir.</string>
+    <string name="group_rejoin_confirm">Grubu kurtar</string>
+    <string name="group_rejoin_decline">Teklifi reddet</string>
+    <string name="group_rejoin_success">Grup kurtarıldı.</string>
+    <string name="group_rejoin_failed">Kurtarma tamamlanamadı. Önce sohbeti kontrol edin; teklif kaybolduysa davet edenden yenisini isteyin.</string>
+    <string name="group_rejoin_decline_failed">Teklif reddedilemedi. Yeniden deneyin.</string>
     <string name="usage_diagnostics_title">Kullanım ve telemetri verilerini paylaş</string>
     <string name="usage_diagnostics_subtitle">Buradaki tüm profiller için özellik kullanımını ve performansı paylaşır.</string>
     <string name="usage_diagnostics_prompt_title">White Noise’u İyileştirmeye Yardım Et</string>
@@ -2355,6 +2356,9 @@
     <string name="folder_move_down">Aşağı taşı</string>
     <string name="folder_restore_defaults">Varsayılan klasörleri geri yükle</string>
     <string name="folder_included_chats">Dahil edilen sohbetler</string>
+    <string name="folder_excluded_chats">Hariç tutulan sohbetler</string>
+    <string name="folder_excluded_unavailable_chat">Kullanılamayan sohbet</string>
+    <string name="folder_excluded_hint">Bu klasörden çıkarılan sohbetler. Geri getirmek için işareti kaldırın.</string>
     <string name="chats">Sohbetler</string>
     <string name="manage_folders">Klasörleri yönet</string>
     <string name="new_message_name_or_npub">Ad veya npub</string>
@@ -2941,4 +2945,10 @@
     <string name="first_run_contact_field">Kişi bağlantısı veya anahtarı</string>
     <string name="first_run_contact_invalid">Bu bir White Noise kişisi değil. Kopyaladığınız şeyi kontrol edip tekrar deneyin.</string>
     <string name="first_run_search_by_name">Ada göre ara</string>
+    <string name="low_data_mode_title">Düşük veri modu</string>
+    <string name="low_data_mode_subtitle">Otomatik indirmeleri duraklat, daha küçük medya gönder ve arka plan ön yüklemeyi atla</string>
+    <string name="low_data_mode_downloads_paused">Düşük veri modu açıkken duraklatıldı</string>
+    <string name="low_data_mode_quality_capped">Düşük veri modu açıkken Düşük ile sınırlı</string>
+    <string name="explanation_privacy_data_low_data_mode">Otomatik medya indirmelerini duraklatarak, gönderilen fotoğraf, sesli mesaj ve kamera videosu kalitesini Düşük ile sınırlayarak, arka planda avatar ön yüklemeyi kapatarak ve otomatik güncelleme kontrollerini erteleyerek veri kullanımını azaltır. Kapatıldığında kayıtlı ayarlarınız geri döner.</string>
 </resources>
+

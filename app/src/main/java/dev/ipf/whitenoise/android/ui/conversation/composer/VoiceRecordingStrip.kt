@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -66,6 +67,7 @@ private const val VOICE_HINT_ALPHA = 0.7f
 /**
  * The recording strip drawn over the composer pill: status on the leading side, the gesture hint trailing.
  * Its content follows the finger toward the cancel side; [exit] (0 to 1) slides and fades it out after a cancel.
+ * A [settled] (locked) take sits in the pill without a panel; the slot passes it so the look holds while closing.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -73,6 +75,7 @@ internal fun RecordingStripLeading(
     controller: VoiceRecordingController,
     modifier: Modifier = Modifier,
     exit: () -> Float = { 0f },
+    settled: Boolean = controller.locked || controller.isPaused,
 ) {
     val enter by rememberVoiceEnterProgress()
     val micSide = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
@@ -86,8 +89,21 @@ internal fun RecordingStripLeading(
                     translationX =
                         ((1f - enter) * micSide + leaving * controller.hold.cancelDirection) * VoiceStripSlide.toPx()
                 }.clip(RoundedCornerShape(Radii.xl))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(horizontal = Dimens.spaceMd, vertical = Dimens.spaceSm),
+                // A locked or paused take sits in the pill beside its actions; a separate panel would end in a seam.
+                .background(
+                    if (settled) {
+                        Color.Transparent
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                )
+                // Pause is a full target, so it ends flush and keeps the actions' pitch to the trash beside it.
+                .padding(
+                    start = Dimens.spaceMd,
+                    end = if (settled) 0.dp else Dimens.spaceMd,
+                    top = Dimens.spaceSm,
+                    bottom = Dimens.spaceSm,
+                ),
     ) {
         Row(
             modifier =
@@ -129,9 +145,18 @@ private fun rememberStripSettle(controller: VoiceRecordingController): State<Flo
 private fun RecordingStripStatus(controller: VoiceRecordingController) {
     val canceling = controller.hold.willCancel
     val cancelTint = MaterialTheme.colorScheme.error
-    val nearLimit = controller.isNearLimit
-    val remainingForDisplay = ((controller.remainingMs + 999L) / 1000L) * 1000L
-    val timing = formatRecordingDuration(if (nearLimit) remainingForDisplay else controller.elapsedMs)
+    val nearLimit = remember(controller) { androidx.compose.runtime.derivedStateOf { controller.isNearLimit } }.value
+    val displayedMs =
+        remember(controller) {
+            androidx.compose.runtime.derivedStateOf {
+                if (controller.isNearLimit) {
+                    ((controller.remainingMs + 999L) / 1000L) * 1000L
+                } else {
+                    (controller.elapsedMs / 1000L) * 1000L
+                }
+            }
+        }.value
+    val timing = formatRecordingDuration(displayedMs)
     val timerLabel = stringResource(R.string.voice_recording_stops_in, timing)
     // A locked take has a real trash button on the trailing row, so the strip's decorative one leaves.
     if (controller.isRecording && !controller.locked && !controller.isPaused) RecordingStripTrash(canceling)
@@ -142,6 +167,14 @@ private fun RecordingStripStatus(controller: VoiceRecordingController) {
         color = if (canceling || nearLimit) cancelTint else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = if (nearLimit) Modifier.clearAndSetSemantics { contentDescription = timerLabel } else Modifier,
     )
+    if (controller.isRecording && controller.locked && !nearLimit) {
+        Icon(
+            painterResource(R.drawable.ic_lock),
+            contentDescription = stringResource(R.string.voice_message_locked),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = VOICE_HINT_ALPHA),
+            modifier = Modifier.size(16.dp),
+        )
+    }
 }
 
 /** The cancel target: it grows and turns to the error colour once release would discard the take. */
@@ -178,8 +211,9 @@ private fun RecordingStripTrash(armed: Boolean) {
 @Composable
 @Suppress("FunctionNaming")
 private fun RecordingStripDot(controller: VoiceRecordingController) {
-    val pulseScale by rememberInfiniteRecordingPulse()
     val paused = controller.isPaused
+    val activelyRecording = controller.isRecording && !paused
+    val pulseScale = if (activelyRecording) rememberInfiniteRecordingPulse().value else 1f
     val closing = !controller.isRecording && controller.isClosing
     val dotColor by animateColorAsState(
         targetValue = if (paused) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
@@ -226,7 +260,7 @@ private enum class StripTrailing { Hint, Controls, None }
 @Composable
 @Suppress("FunctionNaming")
 private fun RecordingStripTrailing(controller: VoiceRecordingController) {
-    val nearLimit = controller.isNearLimit
+    val nearLimit = remember(controller) { androidx.compose.runtime.derivedStateOf { controller.isNearLimit } }.value
     val mode =
         when {
             !controller.isRecording -> StripTrailing.None
@@ -241,8 +275,7 @@ private fun RecordingStripTrailing(controller: VoiceRecordingController) {
         ) {
             when (it) {
                 StripTrailing.Hint -> RecordingStripHint(controller)
-                StripTrailing.Controls ->
-                    RecordingStripLockedControls(controller, showLock = controller.locked && !nearLimit)
+                StripTrailing.Controls -> RecordingStripLockedControls(controller)
                 StripTrailing.None -> Unit
             }
         }
@@ -282,21 +315,10 @@ private fun RecordingStripHint(controller: VoiceRecordingController) {
     }
 }
 
-/** A locked take: a quiet lock glyph and the Pause control. Stop and trash sit on the trailing row. */
+/** A locked take: the Pause control at full target size. Stop and trash sit on the trailing row. */
 @Composable
 @Suppress("FunctionNaming")
-private fun RecordingStripLockedControls(
-    controller: VoiceRecordingController,
-    showLock: Boolean,
-) {
-    if (showLock) {
-        Icon(
-            painterResource(R.drawable.ic_lock),
-            contentDescription = stringResource(R.string.voice_message_locked),
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(16.dp),
-        )
-    }
+private fun RecordingStripLockedControls(controller: VoiceRecordingController) {
     val paused = controller.isPaused
     IconButton(
         onClick = { if (paused) controller.resume() else controller.pauseCapture() },
@@ -307,7 +329,7 @@ private fun RecordingStripLockedControls(
             contentDescription =
                 stringResource(if (paused) R.string.voice_recording_resume else R.string.voice_recording_pause),
             tint = if (paused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(24.dp),
         )
     }
 }

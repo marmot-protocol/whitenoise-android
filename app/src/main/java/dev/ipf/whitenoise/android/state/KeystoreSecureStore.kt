@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -65,6 +66,10 @@ internal class AndroidKeystoreSecretKeyProvider(
         return generator.generateKey()
     }
 
+    override fun equals(other: Any?): Boolean = other is AndroidKeystoreSecretKeyProvider && alias == other.alias
+
+    override fun hashCode(): Int = alias.hashCode()
+
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val AES_KEY_BITS = 256
@@ -108,14 +113,24 @@ internal class AndroidKeystoreSecretKeyProvider(
  */
 @Suppress("TooManyFunctions") // Each public operation is one atomic, sealed-payload boundary.
 internal class KeystoreSecureStore(
-    private val context: Context,
+    private val context: Context?,
     private val fileName: String,
     private val keyProvider: SecureStoreKeyProvider,
     private val cacheReads: Boolean = false,
+    private val backingPreferences: SharedPreferences? = null,
+    private val rollbackOnFailedCommit: Boolean = false,
 ) {
+    constructor(
+        context: Context,
+        fileName: String,
+        keyProvider: SecureStoreKeyProvider,
+        cacheReads: Boolean = false,
+    ) : this(context, fileName, keyProvider, cacheReads, backingPreferences = null, rollbackOnFailedCommit = false)
+
     private val lock = Any()
-    private val prefs by lazy {
-        context.applicationContext.getSharedPreferences(fileName, Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences by lazy {
+        backingPreferences
+            ?: requireNotNull(context).applicationContext.getSharedPreferences(fileName, Context.MODE_PRIVATE)
     }
 
     private val cacheKey = fileName to keyProvider
@@ -157,7 +172,11 @@ internal class KeystoreSecureStore(
                         if (value == null) merged - key else merged + (key to value)
                     }
                 if (updated != current) {
-                    prefs.edit().putString(PAYLOAD_KEY, encrypt(updated)).apply()
+                    val (sealed, decoded) = encryptWithDecoded(updated)
+                    val editor = prefs.edit()
+                    editor.putString(PAYLOAD_KEY, sealed)
+                    editor.apply()
+                    if (cacheReads) opened = sealed to decoded
                 }
             }
         }
@@ -172,7 +191,23 @@ internal class KeystoreSecureStore(
         asSecurityFailure {
             synchronized(lock) {
                 val current = prefs.getString(PAYLOAD_KEY, null)?.let(::open) ?: emptyMap()
-                prefs.edit().putString(PAYLOAD_KEY, encrypt(current + values)).commit()
+                commitSealedLocked(current + values)
+            }
+        }
+
+    /**
+     * Merges [entries], removes [removeKeys], and commits synchronously, returning whether the
+     * write is durable. Used by migrations that retire legacy keys only after the sealed write lands.
+     */
+    fun writeAllDurably(
+        entries: Map<String, String>,
+        removeKeys: Set<String> = emptySet(),
+    ): Boolean =
+        asSecurityFailure {
+            synchronized(lock) {
+                val current = prefs.getString(PAYLOAD_KEY, null)?.let(::open) ?: emptyMap()
+                val updated = (current - removeKeys) + entries
+                if (updated == current) true else commitSealedLocked(updated)
             }
         }
 
@@ -183,24 +218,55 @@ internal class KeystoreSecureStore(
     fun replaceAllDurably(values: Map<String, String>): Boolean =
         asSecurityFailure {
             synchronized(lock) {
-                prefs.edit().putString(PAYLOAD_KEY, encrypt(values)).commit()
+                commitSealedLocked(values)
             }
         }
+
+    /** Commits a sealed map synchronously and updates the read cache only after disk commit succeeds. */
+    private fun commitSealedLocked(values: Map<String, String>): Boolean {
+        val previous = if (rollbackOnFailedCommit) prefs.getString(PAYLOAD_KEY, null) else null
+        val (sealed, decoded) = encryptWithDecoded(values)
+        val editor = prefs.edit()
+        editor.putString(PAYLOAD_KEY, sealed)
+        val committed = editor.commit()
+        if (committed) {
+            if (cacheReads) opened = sealed to decoded
+        } else if (rollbackOnFailedCommit && prefs.getString(PAYLOAD_KEY, null) != previous) {
+            rollbackPayloadLocked(previous)
+        }
+        return committed
+    }
 
     /** Removes the stored payload and the cached copy of it. */
     fun clear() {
         synchronized(lock) {
             opened = null
-            prefs.edit().clear().apply()
+            val editor = prefs.edit()
+            editor.clear()
+            editor.apply()
         }
     }
 
     /** Clears a workflow receipt before its owner starts a fresh attempt. */
     fun clearDurably(): Boolean =
         synchronized(lock) {
-            opened = null
-            prefs.edit().clear().commit()
+            val previous = if (rollbackOnFailedCommit) prefs.getString(PAYLOAD_KEY, null) else null
+            val editor = prefs.edit()
+            editor.clear()
+            val committed = editor.commit()
+            if (committed) {
+                opened = null
+            } else if (rollbackOnFailedCommit && prefs.getString(PAYLOAD_KEY, null) != previous) {
+                rollbackPayloadLocked(previous)
+            }
+            committed
         }
+
+    private fun rollbackPayloadLocked(previous: String?) {
+        val rollback = prefs.edit()
+        if (previous == null) rollback.remove(PAYLOAD_KEY) else rollback.putString(PAYLOAD_KEY, previous)
+        rollback.commit()
+    }
 
     // Anything the Keystore/Base64/JSON layers raise becomes the one exception
     // type callers are documented to handle. Errors (OOM and friends) are not
@@ -217,8 +283,8 @@ internal class KeystoreSecureStore(
             throw GeneralSecurityException("secure store operation failed", error)
         }
 
-    /** Seals [values] and, for a caching store, remembers what opening the result will return. */
-    private fun encrypt(values: Map<String, String>): String {
+    /** Seals [values] without updating the read cache until the caller confirms the write landed. */
+    private fun encryptWithDecoded(values: Map<String, String>): Pair<String, Map<String, String>> {
         val plaintext = JSONObject(values.toMap()).toString().toByteArray(Charsets.UTF_8)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, keyProvider.secretKey())
@@ -227,8 +293,7 @@ internal class KeystoreSecureStore(
         val sealed = Base64.encodeToString(iv + ciphertext, Base64.NO_WRAP)
         // Remember what opening these exact bytes yields, never the caller's map — the two differ
         // for text that does not survive UTF-8, and the cache must match a real open.
-        if (cacheReads) opened = sealed to decode(plaintext)
-        return sealed
+        return sealed to (if (cacheReads) decode(plaintext) else emptyMap())
     }
 
     /**

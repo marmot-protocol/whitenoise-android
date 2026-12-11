@@ -109,7 +109,9 @@ class PushTokenStore(
         synchronized(LOCK) {
             if (!ownerIsCurrent()) return@synchronized false
             if (token != null && (!registrationAllowed() || lastToken() != token)) return@synchronized false
-            preferences.edit().remove(KEY_PENDING_NATIVE_PUSH_REGISTRATION_SYNC).apply()
+            if (nativePushRegistrationSyncPending()) {
+                preferences.edit().remove(KEY_PENDING_NATIVE_PUSH_REGISTRATION_SYNC).apply()
+            }
             true
         }
 
@@ -448,26 +450,19 @@ class PushTokenStore(
         @Volatile
         private var keyProvider: SecureStoreKeyProvider = AndroidKeystoreSecretKeyProvider(KEYSTORE_ALIAS)
 
-        // commit=false may still expose an import receipt in SharedPreferences memory. Every store
-        // instance shares this uncertainty fence under LOCK until import positively commits again.
-        // After process death only the disk payload survives; no protocol data is cached here.
+        // Shared uncertainty fence under LOCK until import positively commits again.
         private val unconfirmedImports = mutableSetOf<Pair<String, String>>()
+        private val completedImportDirs = mutableSetOf<String>()
+        private val forceLegacyRetryDirs = mutableSetOf<String>()
 
         /** JVM fixtures supply an AES key; null restores the production Keystore boundary. */
         @VisibleForTesting
         internal fun installKeyProvider(provider: SecureStoreKeyProvider?) {
             synchronized(LOCK) {
                 keyProvider = provider ?: AndroidKeystoreSecretKeyProvider(KEYSTORE_ALIAS)
+                completedImportDirs.clear()
+                forceLegacyRetryDirs.clear()
             }
-        }
-
-        private enum class LegacyImportResult(
-            val quarantined: Boolean = false,
-        ) {
-            IMPORTED,
-            PENDING,
-            QUARANTINED(true),
-            BLOCKED(true),
         }
 
         /** Quarantine never writes a receipt or removes source keys; target failures remain retryable. */
@@ -475,11 +470,11 @@ class PushTokenStore(
             context: Context,
             source: String,
             secure: PushTokenPreferences,
-        ): LegacyImportResult {
+        ): PushLegacyImportOutcome {
             val sourceKey = context.dataDir.absolutePath to source
             if (secure.hasImported(source) && sourceKey !in unconfirmedImports) {
                 retireImportedSource(context, source)
-                return LegacyImportResult.IMPORTED
+                return PushLegacyImportOutcome.IMPORTED
             }
             val legacy =
                 runCatching {
@@ -490,7 +485,7 @@ class PushTokenStore(
                     }
                 }
             return when {
-                legacy.isFailure -> LegacyImportResult.BLOCKED
+                legacy.isFailure -> PushLegacyImportOutcome.BLOCKED
                 else ->
                     try {
                         legacy.getOrNull()?.let {
@@ -499,9 +494,13 @@ class PushTokenStore(
                             unconfirmedImports -= sourceKey
                             retireImportedSource(context, source)
                         }
-                        LegacyImportResult.IMPORTED
+                        PushLegacyImportOutcome.IMPORTED
                     } catch (malformed: MalformedLegacyPushSource) {
-                        if (malformed.cleanupRequired) LegacyImportResult.BLOCKED else LegacyImportResult.QUARANTINED
+                        if (malformed.cleanupRequired) {
+                            PushLegacyImportOutcome.BLOCKED
+                        } else {
+                            PushLegacyImportOutcome.QUARANTINED
+                        }
                     }
             }
         }
@@ -515,84 +514,50 @@ class PushTokenStore(
         }
 
         /** Builds without [LOCK] so a locked Keystore cannot crash AppState; first use imports under [LOCK]. */
-        @Suppress("LongMethod") // One serialized import and registration-safety boundary for three legacy sources.
         fun create(context: Context): PushTokenStore =
             run {
                 val appContext = context.applicationContext
+                val dataDirKey = appContext.dataDir.absolutePath
                 val safety = appContext.getSharedPreferences("whitenoise.push.safety", Context.MODE_PRIVATE)
-                var initialized = false
-                var forceLegacyRetry = false
                 var nextImportAttemptMs = 0L
                 lateinit var secure: PushTokenPreferences
+                val store =
+                    KeystoreSecureStore(
+                        appContext,
+                        "whitenoise.push.tokens.keystore",
+                        keyProvider,
+                        cacheReads = true,
+                    )
                 secure =
                     PushTokenPreferences(
-                        // Every getter reads the whole store and a push wake makes dozens of them, so
-                        // the decrypted push state (token, pending account sets, wake counters, import
-                        // receipts) stays in process memory for the life of the process.
-                        KeystoreSecureStore(
-                            appContext,
-                            "whitenoise.push.tokens.keystore",
-                            keyProvider,
-                            cacheReads = true,
-                        ),
+                        store,
                         LOCK,
                         prepare = {
-                            if (!initialized && android.os.SystemClock.elapsedRealtime() >= nextImportAttemptMs) {
-                                val retainedQuarantine =
-                                    if (!forceLegacyRetry && !safety.getBoolean("quarantine_cleanup_unknown", false)) {
-                                        safety.getStringSet("quarantined_sources", emptySet()).orEmpty()
-                                    } else {
-                                        emptySet()
-                                    }
-                                val results =
-                                    listOf(SECURE_PREFS_NAME, FALLBACK_PREFS_NAME, PREFS_NAME)
-                                        .associateWith { source ->
-                                            if (source in retainedQuarantine) {
-                                                LegacyImportResult.QUARANTINED
-                                            } else {
-                                                runCatching { importSource(appContext, source, secure) }
-                                                    .getOrDefault(LegacyImportResult.PENDING)
-                                            }
-                                        }
-                                val pending = results.containsValue(LegacyImportResult.PENDING)
-                                val quarantined = results.filterValues { it.quarantined }.keys
-                                check(
-                                    safety
-                                        .edit()
-                                        .putBoolean("migration_unknown", pending)
-                                        .putStringSet("quarantined_sources", quarantined)
-                                        .putBoolean(
-                                            "quarantine_cleanup_unknown",
-                                            results.containsValue(LegacyImportResult.BLOCKED),
-                                        ).commit(),
+                            nextImportAttemptMs =
+                                runLegacyPushImportIfNeeded(
+                                    appContext = appContext,
+                                    safety = safety,
+                                    dataDirKey = dataDirKey,
+                                    nextImportAttemptMs = nextImportAttemptMs,
+                                    legacySources = listOf(SECURE_PREFS_NAME, FALLBACK_PREFS_NAME, PREFS_NAME),
+                                    completedImportDirs = completedImportDirs,
+                                    forceLegacyRetryDirs = forceLegacyRetryDirs,
+                                    unconfirmedImports = unconfirmedImports,
+                                    importSource = { source -> importSource(appContext, source, secure) },
                                 )
-                                forceLegacyRetry = false
-                                initialized = !pending && !results.containsValue(LegacyImportResult.BLOCKED)
-                                if (!initialized) {
-                                    android.util.Log.w("PushTokenStorage", "legacy_import_deferred")
-                                    nextImportAttemptMs = android.os.SystemClock.elapsedRealtime() + 30_000L
-                                }
-                            }
                         },
                     )
-                // Initialization happens at the first operation, under LOCK. Any unread legacy
-                // cleanup or unavailable Keystore fails closed instead of appearing empty.
+                // First operation runs under LOCK; unreadable cleanup or unavailable Keystore fails closed.
                 PushTokenStore(
                     secure,
                     proveKey = { secure.openFresh() },
-                    recoveryStatus = {
-                        when {
-                            safety.getBoolean("cleanup_unknown", false) ||
-                                safety.getBoolean("quarantine_cleanup_unknown", false) ->
-                                PushStorageRecovery.CleanupReconciliationRequired
-                            safety.getBoolean("migration_unknown", true) -> PushStorageRecovery.LegacyImportPending
-                            else -> PushStorageRecovery.Ready
-                        }
-                    },
+                    recoveryStatus = { pushStorageRecoveryStatus(safety) },
                     retryImport = {
-                        forceLegacyRetry = true
-                        initialized = false
-                        nextImportAttemptMs = 0L
+                        synchronized(LOCK) {
+                            forceLegacyRetryDirs += dataDirKey
+                            completedImportDirs -= dataDirKey
+                            nextImportAttemptMs = 0L
+                        }
                     },
                 )
             }

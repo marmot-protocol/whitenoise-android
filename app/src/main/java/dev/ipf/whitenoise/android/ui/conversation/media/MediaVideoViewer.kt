@@ -98,10 +98,7 @@ internal fun VideoViewerPage(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    val playbackRecoveryJob =
-        remember(contentKey) {
-            mutableStateOf<Job?>(null)
-        }
+    val playbackRecoveryJob = remember(contentKey) { mutableStateOf<Job?>(null) }
     DisposableEffect(playbackRecoveryJob) {
         onDispose { playbackRecoveryJob.value?.cancel() }
     }
@@ -244,6 +241,8 @@ internal fun VideoViewerPage(
             exo.release()
         }
     }
+    // Where the conversation left this video; disposed before the release above, so it records the position first.
+    val resume = rememberVideoResumeHandle(exo, playerKey)
     // Pause the mounted player on Home or screen lock. START intentionally does not resume it:
     // only the user's play action may resume after a stop or a disconnected audio route.
     DisposableEffect(exo, lifecycle, autoplayAllowed) {
@@ -282,6 +281,7 @@ internal fun VideoViewerPage(
             // Publish current autoplay intent before preparation so explicit video avoids an optional poster probe.
             exo.playWhenReady = autoplayAllowed.value && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             exo.prepare()
+            resume?.restoreInto(exo)
         } else {
             exo.playWhenReady = false
             exo.stop()

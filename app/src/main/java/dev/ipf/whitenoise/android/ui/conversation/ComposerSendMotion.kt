@@ -39,7 +39,6 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
@@ -686,6 +685,5 @@ private fun DrawScope.drawFlightText(
         layout.layoutInput.style.color
             .takeOrElse { sourceColor }
     val foreground = composerMotionForeground(sourceColor, targetColor, fill)
-    if (blend < 1f) drawText(source.layout, color = foreground, topLeft = sourceOrigin, alpha = 1f - blend)
-    if (blend > 0f) drawText(layout, color = foreground, topLeft = targetOrigin, alpha = blend)
+    drawFlightTextLayouts(source.layout, layout, sourceOrigin, targetOrigin, foreground, blend)
 }

@@ -171,13 +171,13 @@ internal fun sharedClockFor(owner: LifecycleOwner?): SharedRelativeTimeClock =
 internal fun rememberRelativeTimeNow(): Instant {
     val owner = LocalContext.current.lifecycleOwner()
     val clock = remember(owner) { sharedClockFor(owner) }
+    val composedAt = remember(clock) { clock.current() }
     DisposableEffect(clock) {
         clock.acquire()
         onDispose { clock.release() }
     }
     // A row formats against its own first composition until the shared clock passes it. The shared time can be up
     // to a minute old, and a peer timestamp a little ahead of it would otherwise read as "future" until the tick.
-    val composedAt = remember(clock) { clock.current() }
     return relativeLabelTime(composedAt, clock.read())
 }
 

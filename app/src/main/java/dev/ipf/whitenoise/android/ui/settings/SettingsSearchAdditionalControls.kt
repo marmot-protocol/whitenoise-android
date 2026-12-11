@@ -476,6 +476,15 @@ private fun settingsSearchOtherStableActions(): List<SettingsSearchEntry> =
             itemKey = "search.SupportScreen.5",
             accountRequired = true,
         ),
+        SettingsSearchEntry(
+            id = "Data.low_data_mode",
+            titleRes = R.string.low_data_mode_title,
+            categoryRes = R.string.data_usage_title,
+            destination = SettingsDetail.Data,
+            itemKey = "search.DataUsage.12",
+            rowKey = "low_data_mode",
+            summaryRes = R.string.low_data_mode_subtitle,
+        ),
     )
 
 /** The AI agents screen's setup prompt and agent key review. */

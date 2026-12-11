@@ -41,7 +41,7 @@ class NotificationProfileTileService : TileService() {
         listening =
             CoroutineScope(Dispatchers.Main.immediate).launch {
                 store.state.collect { profiles ->
-                    if (!notificationProfileTileAppLockRequired(this@NotificationProfileTileService)) {
+                    if (!isLocked && !notificationProfileTileAppLockRequired(this@NotificationProfileTileService)) {
                         prepareEmojiLabels(profiles.profiles.map { it.label })
                     }
                     updateTile()
@@ -174,7 +174,7 @@ class NotificationProfileTileService : TileService() {
         notificationProfileTileModel(
             state = store.state.value,
             signedIn = notificationProfileTileSignedIn(this),
-            hideNames = notificationProfileTileAppLockRequired(this),
+            hideNames = isLocked || notificationProfileTileAppLockRequired(this),
             nowMs = System.currentTimeMillis(),
             zone = ZoneId.systemDefault(),
         )
@@ -202,7 +202,7 @@ class NotificationProfileTileService : TileService() {
         }
         tile.updateTile()
         val now = System.currentTimeMillis()
-        val next = nextNotificationProfileTransitionMs(store.state.value, now, ZoneId.systemDefault())
-        handler.postDelayed(refresh, ((next ?: Long.MAX_VALUE) - now).coerceIn(1L, TILE_REFRESH_MAX_MS))
+        val next = nextNotificationProfileTransitionMs(store.state.value, now, ZoneId.systemDefault()) ?: return
+        handler.postDelayed(refresh, (next - now).coerceIn(1L, TILE_REFRESH_MAX_MS))
     }
 }

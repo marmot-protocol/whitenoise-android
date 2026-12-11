@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.notifications.PushWakeAttemptBudget
 import dev.ipf.whitenoise.android.notifications.PushWakeAttemptClaim
 import dev.ipf.whitenoise.android.notifications.PushWakeDiagnostics
 import dev.ipf.whitenoise.android.notifications.PushWakeEvent
+import dev.ipf.whitenoise.android.notifications.hasExplicitPushRegistrationObligation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +60,8 @@ internal interface PushWakeRecoveryHost {
     suspend fun ensureNotificationRuntimeStarted(): Boolean
 
     suspend fun syncNativePushRegistrationIfEnabled(): Boolean
+
+    suspend fun isNativePushAlreadySyncedForCurrentToken(token: String): Boolean = false
 }
 
 /**
@@ -81,6 +84,7 @@ internal class PushWakeRecoveryController(
     private val accountCatchUpCoordinator = AccountCatchUpCoordinator(notificationScope, catchUpWindow)
     private val pushWakeCatchUpDrainJob = NotificationJobSlot()
     private val notificationPushWakeRecoveryCircuit = NotificationPushWakeRecoveryCircuit()
+    private val foregroundCatchUpCooldown = ForegroundCatchUpCooldown()
 
     @Volatile
     private var isForegroundCatchUpRunning = false
@@ -130,25 +134,9 @@ internal class PushWakeRecoveryController(
     }
 
     /**
-     * Drive Marmot's per-account catch-up so every signed-in account on this
-     * device processes the events its worker has pending — most importantly
-     * the MLS commits / kind-1210 group-system rows that peers (including the
-     * device's *other* local accounts) published while it was inactive.
-     *
-     * The engine owns one SQLite store per account-device identity, so an
-     * inactive account never sees a sibling account's group rename, avatar
-     * change, or membership commit until its own worker ingests that event.
-     * `catchUpAccounts` pumps all running workers, so calling it before we
-     * read an account's projection makes that account's source-of-truth store
-     * current first — rather than caching the change Android-side (which the
-     * repo's source-of-truth rule forbids). See issue #252 (group rename not
-     * propagating to a second same-device account) and the adjacent
-     * convergence cases #107 / #116 / #151.
-     *
-     * Best-effort: catch-up is a relay round-trip that can be slow or fail
-     * offline, and a read surface must still render its last-known projection
-     * in that case. Failures are swallowed (cancellation re-thrown) so a
-     * caller can always `await` this without it becoming a hard gate.
+     * Drives Marmot's per-account catch-up so every signed-in account on this device processes
+     * pending MLS commits and projections before read surfaces consult local storage (#252).
+     * Best-effort: failures are swallowed while cancellation propagates.
      */
     internal suspend fun catchUpAccounts() {
         launchAccountCatchUp(
@@ -246,6 +234,7 @@ internal class PushWakeRecoveryController(
                 } == true
         }
         val succeeded = settlementSucceeded && isCatchUpKeyCurrent(key)
+        if (succeeded) foregroundCatchUpCooldown.recordSuccess(key)
         if (claim != null) {
             PushWakeDiagnostics.event(if (succeeded) PushWakeEvent.AttemptSucceeded else PushWakeEvent.AttemptFailed)
         }
@@ -334,10 +323,20 @@ internal class PushWakeRecoveryController(
             return
         }
         admitPushWakeEpisodeFromLifecycle()
-        val pendingGeneration =
+        val observedPendingGeneration =
             withContext(pushWakeStorageDispatcher) {
                 observePushState { pushTokenStore.pendingPushWakeCatchUpGeneration() }
-            } ?: 0L // Unknown storage must not acknowledge a saved generation.
+            }
+        val currentKey =
+            AccountCatchUpKey(
+                accountRef = host.activeAccountRef,
+                runtimeGeneration = host.runtimeGeneration,
+                networkGeneration = host.captureNetworkGeneration(),
+            )
+        // Skip only when storage affirmatively reports zero pending wakes; unknown (null) never skips.
+        if (foregroundCatchUpCooldown.shouldSkip(currentKey, observedPendingGeneration)) return
+        // Unknown storage must not acknowledge a saved generation.
+        val pendingGeneration = observedPendingGeneration ?: 0L
         isForegroundCatchUpRunning = true
         try {
             catchUpAfterObservedPushWake(
@@ -470,15 +469,16 @@ internal class PushWakeRecoveryController(
 
     /** Retries a persisted token-registration obligation when notification startup reaches a usable runtime. */
     internal suspend fun drainPendingNativePushRegistrationSyncIfNeeded() {
-        val pending =
+        val state =
             withContext(pushWakeStorageDispatcher) {
                 observePushState {
-                    pushTokenStore.nativePushRegistrationSyncPending() || pushTokenStore.lastToken() != null
+                    pushTokenStore.hasExplicitPushRegistrationObligation() to pushTokenStore.lastToken()
                 }
             } ?: return
-        if (pending) {
-            host.syncNativePushRegistrationIfEnabled()
-        }
+        val token = state.second
+        val needsSync =
+            state.first || (token != null && !host.isNativePushAlreadySyncedForCurrentToken(token))
+        if (needsSync) host.syncNativePushRegistrationIfEnabled()
     }
 
     /** Returns fetch success, acknowledging only the matching durable wake after fresh work. */

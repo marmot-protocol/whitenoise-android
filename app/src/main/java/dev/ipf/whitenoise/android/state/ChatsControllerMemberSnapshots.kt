@@ -148,7 +148,7 @@ internal fun ChatsController.applyFetchedMemberSnapshot(
         return
     }
     if (requestProfileRefresh) {
-        members.map { it.memberIdHex }.filter { it.isNotBlank() }.forEach(appState::requestProfile)
+        requestChatListRosterProfiles(groupIdHex, members, activeAccountIdHex)
     }
     memberCacheByGroup = memberCacheByGroup + (groupIdHex to members)
     presentationMembersByGroup = presentationMembersByGroup - groupIdHex

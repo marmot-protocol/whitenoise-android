@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
@@ -20,6 +21,7 @@ import dev.ipf.whitenoise.android.state.DeviceLinkOfferStage
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.start
+import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 
 internal const val DEVICE_LINK_OFFER_TAG = "device_link.offer"
@@ -85,9 +87,16 @@ private fun DeviceLinkOfferSteps(
     }
     Dialog(
         onDismissRequest = offers::closeLinking,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        properties =
+            DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+                securePolicy = SecureFlagPolicy.SecureOn,
+            ),
     ) {
-        LinkThisDeviceRoute(controller, onClose = offers::closeLinking, failureMessage = failureMessage)
+        ProtectDialogInput {
+            LinkThisDeviceRoute(controller, onClose = offers::closeLinking, failureMessage = failureMessage)
+        }
     }
 }
 

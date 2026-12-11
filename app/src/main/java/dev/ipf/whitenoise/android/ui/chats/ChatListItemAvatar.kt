@@ -23,6 +23,23 @@ internal fun ChatListItemAvatar(
     followedAccount: String? = null,
 ) {
     val avatarAccount = chatListItemAvatarAccount(item)
+    val pendingInvite = item.group.pendingConfirmation || item.inviteConfirmationUnresolved
+    val peerBlocked =
+        item.isDm() &&
+            avatarAccount != null &&
+            appState.runtimeMirrors.blocks.isBlockedOrUnresolved(accountRef, avatarAccount)
+    val blockRemoteFetch = pendingInvite || peerBlocked
+    val fallbackPictureUrl =
+        avatarAccount?.let {
+            val privateSource = appState.privateContactAvatarSource(it, accountRef)
+            if (blockRemoteFetch) {
+                privateSource
+            } else {
+                privateSource
+                    ?: item.selectedAvatarUrl
+                    ?: appState.avatarUrl(it)
+            }
+        }
     GroupAvatar(
         appState = appState,
         group = item.group,
@@ -33,19 +50,16 @@ internal fun ChatListItemAvatar(
         // member's photo; only direct chats borrow the peer's picture.
         // Only the account the projector names (the peer of an unnamed pair, an inviter)
         // lends its picture; MDK's selected avatar for a named group is ignored, as the
-        // conversation header does.
+        // conversation header does. Pending/unresolved invites and blocked DMs never fetch remotely.
         accountRef = accountRef,
-        fallbackPictureUrl =
-            avatarAccount?.let {
-                appState.privateContactAvatarSource(it, accountRef)
-                    ?: item.selectedAvatarUrl
-                    ?: appState.avatarUrl(it)
-            },
-        firstFrameAvatar = item.firstFrameAvatar,
-        durableAvatar = item.selectedAvatarAsset,
-        durableAvatarIsPersonPicture = item.selectedPresentation?.avatarSource?.isPeerSourced() == true,
+        fallbackPictureUrl = fallbackPictureUrl,
+        firstFrameAvatar = item.firstFrameAvatar.takeUnless { pendingInvite },
+        durableAvatar = item.selectedAvatarAsset.takeUnless { pendingInvite },
+        durableAvatarIsPersonPicture =
+            !pendingInvite && item.selectedPresentation?.avatarSource?.isPeerSourced() == true,
         retainCompatibility = true,
         followedAccount = followedAccount,
+        allowRemoteFetch = !blockRemoteFetch,
     )
 }
 

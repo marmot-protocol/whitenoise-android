@@ -154,7 +154,7 @@ internal fun SignUpPhotoControls(
         shape = IdentityImageCropShape.Circle,
         onDismiss = { pendingCropUri = null },
         onUnreadable = { picked ->
-            prepare { GroupImageDraftProcessor.fromContentUri(context.contentResolver, picked) }
+            prepare { GroupImageDraftProcessor.fromAvatarContentUri(context.contentResolver, picked) }
         },
         onCropped = { bytes, crop ->
             pendingCropUri = null
@@ -280,7 +280,7 @@ internal fun SignUpPhotoControls(
                         currentPhoto(null)
                         webTerminal.close { if (webSession == session) webSession = null }
                     } else {
-                        prepare { GroupImageDraftProcessor.fromRemoteUrl(url) }
+                        prepare { GroupImageDraftProcessor.fromAvatarRemoteUrl(url) }
                     }
                 }
             },

@@ -307,6 +307,47 @@ class ComposerToolbarScreenshotTest : ShotsComposeTest() {
 
     @Test fun denseSixLeftVoiceLive() = capture("dense_six_left_voice_live", denseVoice(6))
 
+    /** Seven actions across both sides tighten spacing to stay cleanly on a single bottom row. */
+    @Test fun denseSevenBothSidesSingleRowLight() =
+        capture(
+            "dense_seven_both_sides_single_row_light",
+            ComposerToolbarSettings(
+                listOf(
+                    ComposerShortcut.More,
+                    ComposerShortcut.Camera,
+                    ComposerShortcut.Gallery,
+                    ComposerShortcut.Files,
+                    ComposerShortcut.Emoji,
+                    ComposerShortcut.Paste,
+                    ComposerShortcut.VoiceNote,
+                ),
+                rightShortcuts = setOf(ComposerShortcut.Emoji, ComposerShortcut.Paste, ComposerShortcut.VoiceNote),
+            ),
+        )
+
+    /** Nine actions genuinely overflow: primary actions remain anchored on the bottom row beside Send. */
+    @Test fun denseNineOverflowBottomAnchoredDark() =
+        capture(
+            "dense_nine_overflow_bottom_anchored_dark",
+            ComposerToolbarSettings(
+                listOf(
+                    ComposerShortcut.More,
+                    ComposerShortcut.Camera,
+                    ComposerShortcut.Gallery,
+                    ComposerShortcut.Files,
+                    ComposerShortcut.Location,
+                    ComposerShortcut.Person,
+                    ComposerShortcut.Contact,
+                    ComposerShortcut.Emoji,
+                    ComposerShortcut.Paste,
+                ),
+                ComposerToolbarLayout.AlwaysExpanded,
+                rightShortcuts = setOf(ComposerShortcut.Emoji, ComposerShortcut.Paste),
+            ),
+            dark = true,
+            amoled = true,
+        )
+
     /** Builds a dense left-side toolbar of [count] shortcuts that includes the voice launcher. */
     private fun denseVoice(count: Int) =
         ComposerToolbarSettings(

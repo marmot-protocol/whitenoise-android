@@ -379,6 +379,7 @@ class NotificationReplyWorker(
         }
     }
 
+    /** Clears Android's direct-reply lifetime extension via same-generation re-post, then cancels matching cards. */
     private suspend fun dismissSentReplyNotification(
         appContext: Context,
         action: NotificationAction,
@@ -393,7 +394,13 @@ class NotificationReplyWorker(
                 var resolved = false
                 repeat(REPLY_DISMISS_RETRIES) {
                     if (!resolved) {
-                        resolved = presenter.markDirectReplyHandled(action.notificationTag, action.notificationId, reply)
+                        resolved =
+                            presenter.markDirectReplyHandled(
+                                notificationTag = action.notificationTag,
+                                notificationId = action.notificationId,
+                                replyText = reply,
+                                repliedMessageIdHex = action.target.messageIdHex,
+                            )
                         if (!resolved) delay(NotificationReplyDismissTiming.retryDelayMillis)
                     }
                 }

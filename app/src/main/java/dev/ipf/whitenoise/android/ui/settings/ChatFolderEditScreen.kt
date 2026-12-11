@@ -41,9 +41,9 @@ import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.allLoadedFolderChats
 import dev.ipf.whitenoise.android.state.chatFolderSource
+import dev.ipf.whitenoise.android.state.restoreExcludedChat
 import dev.ipf.whitenoise.android.ui.chats.chatPickerItem
 import dev.ipf.whitenoise.android.ui.chats.newchat.deriveRecipientCandidates
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
@@ -357,6 +357,9 @@ private fun ChatFolderEditSession(
                 )
             }
         }
+    val excludedIds = remember(folderId, storeState) { folderId?.let { store.excludedChats(accountRef, it) }.orEmpty() }
+    val unavailable = stringResource(R.string.folder_excluded_unavailable_chat)
+    val excludedRows = excludedPickerRows(chatRows, excludedIds, unavailable)
     val previewRows =
         remember(source, manualChatIds, rule, activeHex, profileRevision, groupTitleCopy, sort, storeState) {
             val ids =
@@ -396,6 +399,7 @@ private fun ChatFolderEditSession(
                 directChatsOnly = directChatsOnly,
                 pinnedOnly = pinnedOnly,
                 manualChatCount = manualChatIds.size,
+                excludedChatCount = excludedRows.size,
                 peopleCount = memberHexes.size,
                 previewCount = previewRows.size,
                 advancedRules = smartPayload != null,
@@ -478,6 +482,7 @@ private fun ChatFolderEditSession(
         onOpenManualChats = { picker = FolderPicker.Chats },
         onOpenPeople = { picker = FolderPicker.People },
         onOpenPreview = { picker = FolderPicker.Preview },
+        onOpenExcluded = { picker = FolderPicker.Excluded },
         onSave = ::save,
         onDelete = { if (canMutate()) confirmDelete = true },
         onBack = ::back,
@@ -506,34 +511,25 @@ private fun ChatFolderEditSession(
         )
     }
     picker?.let { mode ->
-        WhiteNoiseEntityPickerSheet(
-            title =
-                stringResource(
-                    when (mode) {
-                        FolderPicker.People -> R.string.chat_folder_people
-                        FolderPicker.Preview -> R.string.folder_preview
-                        FolderPicker.Chats -> R.string.folder_included_chats
-                    },
-                ),
-            description = if (mode == FolderPicker.Chats) stringResource(R.string.folder_manual_hint) else null,
-            items =
-                when (mode) {
-                    FolderPicker.People -> memberRows
-                    FolderPicker.Preview -> previewRows
-                    FolderPicker.Chats -> chatRows
-                },
+        ChatFolderChatSelection(
+            mode = mode,
+            rows = ChatFolderPickerRows(memberRows, previewRows, chatRows, excludedRows),
+            selection = ChatFolderPickerSelection(memberHexes, manualChatIds, excludedRows),
+            onToggle = { id ->
+                if (mode == FolderPicker.People) {
+                    memberHexes = memberHexes.toggled(id)
+                } else {
+                    manualChatIds = manualChatIds.toggled(id)
+                }
+            },
+            onRestore = { id ->
+                if (canMutate() && folderId != null && store.restoreExcludedChat(accountRef, folderId, id)) {
+                    // The store keeps a member's claim; mirror it so the next autosave does not drop it.
+                    val chat = id.lowercase(Locale.ROOT)
+                    if (chat in store.membershipFor(accountRef, folderId)) manualChatIds = manualChatIds + chat
+                }
+            },
             onDismiss = { picker = null },
-            onSelect =
-                when (mode) {
-                    FolderPicker.Preview -> null
-                    FolderPicker.People -> { hex -> memberHexes = memberHexes.toggled(hex) }
-                    FolderPicker.Chats -> { id -> manualChatIds = manualChatIds.toggled(id) }
-                },
-            selectedIds = if (mode == FolderPicker.People) memberHexes else manualChatIds,
-            multiple = true,
-            onDone = { picker = null },
-            searchTag = "folder.pickerSearch",
-            rowTagPrefix = "folder.choice",
             appState = appState,
         )
     }
@@ -561,6 +557,7 @@ internal fun ChatFolderEditContent(
     onShowWhenEmptyChange: (Boolean) -> Unit = {},
     onSortChange: (ChatFolderSort) -> Unit = {},
     onIncludeAllChange: (Boolean) -> Unit = {},
+    onOpenExcluded: () -> Unit = {},
 ) {
     SettingsScaffold(
         title = stringResource(if (state.isNew) R.string.folder_new_title else R.string.folder_edit),
@@ -614,26 +611,7 @@ internal fun ChatFolderEditContent(
                 }
             }
             item {
-                SettingsGroup {
-                    row("chats") { context ->
-                        SettingsLink(
-                            context = context,
-                            title =
-                                stringResource(
-                                    if (rulesContent != null) {
-                                        R.string.smart_folder_always_include
-                                    } else {
-                                        R.string.folder_included_chats
-                                    },
-                                ),
-                            onClick = onOpenManualChats,
-                            value = state.manualChatCount.toString(),
-                            modifier = Modifier.testTag("folder.includedChats"),
-                            explanation = stringResource(R.string.explanation_organize_folder_included_chats),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_playlist_add_check) },
-                        )
-                    }
-                }
+                FolderChatsGroups(state, rulesContent != null, onOpenManualChats, onOpenExcluded)
                 if (rulesContent == null) SettingsExplainer(stringResource(R.string.folder_manual_hint))
             }
             if (rulesContent != null) {

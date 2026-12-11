@@ -96,8 +96,8 @@ class ContextEdgesPairedDeviceTest {
                     draft = newDraft
                     ++revision
                 },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
                 offlineDisclosureAccepted = { true },
                 sendTranscriptIfOriginUnchanged = { error("Fixture must never send a message") },
             )

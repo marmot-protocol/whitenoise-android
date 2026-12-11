@@ -243,7 +243,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
     ) {
         setThemed(dark) {
             Row(Modifier.padding(8.dp).testTag(TAG)) {
-                listOf(codex, claude, gemini, local).forEach { entry ->
+                listOf(codex, claude, gemini, antigravity, local).forEach { entry ->
                     AgentSelectorButton(entry.copy(status = status), expanded = false, onClick = {})
                 }
             }
@@ -329,6 +329,15 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
                 lab = AgentLab.Google,
                 settings =
                     listOf(setting("model", "Model", "gemini-2.5-pro", listOf("gemini-2.5-pro", "gemini-2.5-flash"))),
+            )
+        val antigravity =
+            AgentSelectorEntry(
+                pubkeyHex = "e5".repeat(32),
+                name = "Antigravity",
+                pictureUrl = null,
+                status = AgentStatus.Idle,
+                lab = AgentLab.Antigravity,
+                settings = listOf(setting("model", "Model", "gemini-2.5-pro")),
             )
         val local =
             AgentSelectorEntry(

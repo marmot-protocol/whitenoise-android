@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.app.Application
 import android.os.Looper
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
@@ -12,8 +13,10 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -359,6 +362,44 @@ class UnlinkedDeviceWipeTest {
                 appModuleSource(APP_STATE_PATH).functionBody("refreshAccountSnapshot"),
         )
     }
+
+    /**
+     * Reconciling an accepted account list that omits a kept unlinked account preserves its safety marker and prevents
+     * automatic wipe, while explicit Sign Out & Wipe removes the marker.
+     */
+    @Test
+    fun listAbsenceReconciliationKeepsUnlinkedSafetyMarkerWhileExplicitWipeRemovesIt() =
+        runBlocking {
+            WorkManagerTestInitHelper.initializeTestWorkManager(context)
+            val state = appState(active = OTHER, unlinkedAtStart = true)
+            state.wipeWhenUnlinked = true
+            state.preferences
+                .edit()
+                .putString("${ActionColorPreferences.PREFIX}$UNLINKED:dark", "1")
+                .commit()
+            assertTrue(UNLINKED in state.preferences.getStringSet("wipe_when_unlinked_kept_accounts", null).orEmpty())
+
+            val token = state.accountListLifetime.advance()
+            state.scheduleAccountResidueReconciliation(listOf(account(OTHER)), token)
+            withTimeout(5_000) {
+                while ("${ActionColorPreferences.PREFIX}$UNLINKED:dark" in state.preferences.all) delay(10)
+            }
+            state.removeKeptUnlinkedAccounts(AccountResidueMatch.absentFrom(listOf(account(OTHER))))
+            assertTrue(
+                "transient omission must preserve the kept-unlinked safety marker",
+                UNLINKED in state.preferences.getStringSet("wipe_when_unlinked_kept_accounts", null).orEmpty(),
+            )
+            val reopened = appState(active = OTHER, unlinkedAtStart = true)
+            reopened.wipeAccountsUnlinkedWhileAway()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNull("a kept account omitted from an earlier list must not be auto-wiped", wipeTarget)
+
+            state.clearWipedAccountResidue(UNLINKED, wipedShareAccount = null, knownGroupIds = emptySet())
+            assertFalse(
+                "explicit Sign Out & Wipe removes the kept-unlinked marker",
+                UNLINKED in state.preferences.getStringSet("wipe_when_unlinked_kept_accounts", null).orEmpty(),
+            )
+        }
 
     @Test
     fun aWipeThatThrowsAfterTheCopyLeftTheListCountsAsWipedWithUnfinishedCleanup() {

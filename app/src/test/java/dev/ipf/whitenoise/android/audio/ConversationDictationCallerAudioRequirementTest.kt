@@ -6,8 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
+import android.content.pm.Signature
+import android.content.pm.SigningInfo
 import android.os.Build
 import android.provider.Settings
 import android.speech.RecognitionService
@@ -203,7 +206,7 @@ class ConversationDictationCallerAudioRequirementTest {
         shadowOf(context.mainLooper).idle()
         val recognizer = checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
         shadowOf(recognizer).triggerOnError(SpeechRecognizer.ERROR_CLIENT)
-        val packageInfo = context.packageManager.getPackageInfo(PROVIDER, 0)
+        val packageInfo = context.packageManager.getPackageInfo(PROVIDER, PackageManager.GET_SIGNING_CERTIFICATES)
         packageInfo.longVersionCode = VERSION_CODE + 1
         shadowOf(context.packageManager).installPackage(packageInfo)
         shadowOf(context.mainLooper).idle()
@@ -271,6 +274,10 @@ class ConversationDictationCallerAudioRequirementTest {
                     ApplicationInfo().apply {
                         packageName = PROVIDER
                         if (system) flags = flags or ApplicationInfo.FLAG_SYSTEM
+                    }
+                signingInfo =
+                    SigningInfo().also {
+                        shadowOf(it).setSignatures(arrayOf(Signature(byteArrayOf(1, 2, 3))))
                     }
             },
         )

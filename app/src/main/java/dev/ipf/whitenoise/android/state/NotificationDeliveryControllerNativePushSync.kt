@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.ipf.whitenoise.android.state
 
 import android.util.Log
@@ -46,6 +48,24 @@ internal suspend fun NotificationDeliveryController.pauseNotificationDeliveryRec
 
 internal suspend fun NotificationDeliveryController.hasConfirmedNativePushRegistration(account: String): Boolean =
     nativePushSyncMutex.withLock { perAccountSyncedFingerprints.containsKey(account) }
+
+/** True when all signed-in accounts match [token] and the active push server config in this process. */
+internal suspend fun NotificationDeliveryController.isAlreadySyncedForCurrentToken(token: String): Boolean =
+    nativePushSyncMutex.withLock {
+        if (!localNotificationPermissionGranted || fcmAutoInitWriteFailed.get()) return@withLock false
+        val accountRefs = host.nativePushAccountRefs()
+        if (accountRefs.isEmpty()) return@withLock false
+        val config = pushServerConfigProvider() ?: return@withLock false
+        if (!nativePushCapability(config).isAvailable) return@withLock false
+        val expected =
+            PushFingerprint(
+                platform = PushPlatformFfi.FCM,
+                token = token,
+                serverPubkeyHex = config.serverPubkeyHex,
+                relayHint = config.relayHint,
+            )
+        accountRefs.all { account -> perAccountSyncedFingerprints[account] == expected }
+    }
 
 /** Replays pending cleanup before registration and gates token acquisition on capability. */
 @Suppress("ReturnCount")

@@ -30,7 +30,7 @@ class Nip55SignerCertificateTest {
 
     @After
     fun tearDown() {
-        Nip55.clearSignerPackage(context)
+        Nip55.clearAllSignerPackages(context)
     }
 
     private fun handleScheme(packageName: String) {
@@ -46,8 +46,8 @@ class Nip55SignerCertificateTest {
         )
     }
 
-    private fun request() {
-        AmberExternalSigner(context, "account-pubkey", approvalTimeoutMs = 100)
+    private fun request(accountPubkey: String = ACCOUNT_A) {
+        AmberExternalSigner(context, accountPubkey, approvalTimeoutMs = 100)
             .nip44Encrypt("counterparty-pubkey", "plaintext")
     }
 
@@ -55,39 +55,39 @@ class Nip55SignerCertificateTest {
     fun savingTheSignerRecordsItsCertificateDigest() {
         context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
 
-        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+        assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_A, Nip55.AMBER_PACKAGE))
 
-        assertEquals(certificateHash(AMBER_CERT), Nip55.savedSignerCertificate(context))
+        assertEquals(certificateHash(AMBER_CERT), Nip55.savedSignerCertificate(context, ACCOUNT_A))
     }
 
     @Test
     fun matchingCertificateKeepsTheSignerUsable() {
         context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
-        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+        Nip55.saveSignerPackage(context, ACCOUNT_A, Nip55.AMBER_PACKAGE)
 
-        assertTrue(Nip55.verifySignerCertificate(context, Nip55.AMBER_PACKAGE))
-        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context))
+        assertTrue(Nip55.verifySignerCertificate(context, ACCOUNT_A, Nip55.AMBER_PACKAGE))
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_A))
     }
 
     @Test
     fun replacementPackageWithAnotherCertificateIsRefusedBeforeAnyRequest() {
         context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
         handleScheme(Nip55.AMBER_PACKAGE)
-        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+        Nip55.saveSignerPackage(context, ACCOUNT_A, Nip55.AMBER_PACKAGE)
         context.installSigner(Nip55.AMBER_PACKAGE, otherCert)
 
         assertThrows(MarmotKitException.ExternalSignerUnavailable::class.java) { request() }
 
-        assertNull(Nip55.savedSignerPackage(context))
-        assertNull(Nip55.savedSignerCertificate(context))
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertNull(Nip55.savedSignerCertificate(context, ACCOUNT_A))
     }
 
     @Test
     fun unreadableCertificateIsRefused() {
-        Nip55.saveSignerPackage(context, "com.missing.signer")
+        Nip55.saveSignerPackage(context, ACCOUNT_A, "com.missing.signer")
 
-        assertFalse(Nip55.verifySignerCertificate(context, "com.missing.signer"))
-        assertNull(Nip55.savedSignerPackage(context))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_A, "com.missing.signer"))
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_A))
     }
 
     @Test
@@ -98,59 +98,60 @@ class Nip55SignerCertificateTest {
             .edit()
             .putString(Nip55.PREFS_KEY_PACKAGE, Nip55.AMBER_PACKAGE)
             .commit()
-        assertNull(Nip55.savedSignerCertificate(context))
+        assertNull(Nip55.savedSignerCertificate(context, ACCOUNT_A))
 
-        assertTrue(Nip55.verifySignerCertificate(context, Nip55.AMBER_PACKAGE))
+        assertTrue(Nip55.verifySignerCertificate(context, ACCOUNT_A, Nip55.AMBER_PACKAGE))
 
-        assertEquals(certificateHash(AMBER_CERT), Nip55.savedSignerCertificate(context))
+        assertEquals(certificateHash(AMBER_CERT), Nip55.savedSignerCertificate(context, ACCOUNT_A))
         context.installSigner(Nip55.AMBER_PACKAGE, otherCert)
-        assertFalse(Nip55.verifySignerCertificate(context, Nip55.AMBER_PACKAGE))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_A, Nip55.AMBER_PACKAGE))
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_A))
     }
 
     @Test
     fun requestThatReadTheSignerBeforeARefusalCannotPinItAgain() {
         context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
-        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+        Nip55.saveSignerPackage(context, ACCOUNT_A, Nip55.AMBER_PACKAGE)
         context.installSigner(Nip55.AMBER_PACKAGE, otherCert)
 
         // First request refuses and clears; a second one still holding the old package name follows.
-        assertFalse(Nip55.verifySignerCertificate(context, Nip55.AMBER_PACKAGE))
-        assertFalse(Nip55.verifySignerCertificate(context, Nip55.AMBER_PACKAGE))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_A, Nip55.AMBER_PACKAGE))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_A, Nip55.AMBER_PACKAGE))
 
-        assertNull(Nip55.savedSignerPackage(context))
-        assertNull(Nip55.savedSignerCertificate(context))
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertNull(Nip55.savedSignerCertificate(context, ACCOUNT_A))
     }
 
     @Test
     fun signingInWithAnUnreadableCertificateSavesNothing() {
-        assertFalse(Nip55.saveSignerPackage(context, "com.missing.signer"))
+        assertFalse(Nip55.saveSignerPackage(context, ACCOUNT_A, "com.missing.signer"))
 
-        assertNull(Nip55.savedSignerPackage(context))
-        assertNull(Nip55.savedSignerCertificate(context))
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertNull(Nip55.savedSignerCertificate(context, ACCOUNT_A))
     }
 
     @Test
     fun delayedLaunchRechecksThePinnedSigner() {
         context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
-        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
-        assertTrue(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE, signingIn = false))
+        Nip55.saveSignerPackage(context, ACCOUNT_A, Nip55.AMBER_PACKAGE)
+        assertTrue(Nip55.launchMatchesPinnedSigner(context, ACCOUNT_A, Nip55.AMBER_PACKAGE, signingIn = false))
 
         context.installSigner(Nip55.AMBER_PACKAGE, otherCert)
 
-        assertFalse(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE, signingIn = false))
-        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context))
+        assertFalse(Nip55.launchMatchesPinnedSigner(context, ACCOUNT_A, Nip55.AMBER_PACKAGE, signingIn = false))
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_A))
     }
 
     @Test
     fun pendingRequestCannotLaunchAfterAnotherRequestClearedTheSigner() {
         context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
         handleScheme(Nip55.AMBER_PACKAGE)
-        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
-        val pending = Nip55.buildSignEventIntent(Nip55.AMBER_PACKAGE, "{}", "pending", "account")
+        Nip55.saveSignerPackage(context, ACCOUNT_A, Nip55.AMBER_PACKAGE)
+        val pending = Nip55.buildSignEventIntent(Nip55.AMBER_PACKAGE, "{}", "pending", ACCOUNT_A)
 
-        Nip55.clearSignerPackage(context)
+        Nip55.clearSignerPackage(context, ACCOUNT_A)
 
-        assertFalse(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE, signingIn = false))
+        assertFalse(Nip55.launchMatchesPinnedSigner(context, ACCOUNT_A, Nip55.AMBER_PACKAGE, signingIn = false))
         assertNull(AmberSignerRelay.prepareSignerLaunch(context, "pending-request", pending))
     }
 
@@ -158,30 +159,130 @@ class Nip55SignerCertificateTest {
     fun launchForSigningInIsNotBlockedByThePin() {
         context.installSigner(Nip55.AMBER_PACKAGE, otherCert)
 
-        assertTrue(Nip55.launchMatchesPinnedSigner(context, Nip55.AMBER_PACKAGE, signingIn = true))
+        assertTrue(Nip55.launchMatchesPinnedSigner(context, null, Nip55.AMBER_PACKAGE, signingIn = true))
     }
 
     @Test
     fun staleRequestCannotClearANewerSigner() {
         context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
-        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+        Nip55.saveSignerPackage(context, ACCOUNT_A, Nip55.AMBER_PACKAGE)
 
-        Nip55.clearSignerPackage(context, "com.example.previous")
-        assertFalse(Nip55.verifySignerCertificate(context, "com.example.previous"))
+        Nip55.clearSignerPackage(context, ACCOUNT_A, "com.example.previous")
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_A, "com.example.previous"))
 
-        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context))
-        assertTrue(Nip55.verifySignerCertificate(context, Nip55.AMBER_PACKAGE))
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertTrue(Nip55.verifySignerCertificate(context, ACCOUNT_A, Nip55.AMBER_PACKAGE))
     }
 
     @Test
     fun multipleSignersMustAllMatch() {
         context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT, otherCert)
-        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
-        assertTrue(Nip55.verifySignerCertificate(context, Nip55.AMBER_PACKAGE))
+        Nip55.saveSignerPackage(context, ACCOUNT_A, Nip55.AMBER_PACKAGE)
+        assertTrue(Nip55.verifySignerCertificate(context, ACCOUNT_A, Nip55.AMBER_PACKAGE))
 
         context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
 
-        assertFalse(Nip55.verifySignerCertificate(context, Nip55.AMBER_PACKAGE))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_A, Nip55.AMBER_PACKAGE))
+    }
+
+    @Test
+    fun separateAccountsKeepIndependentSignersAndPins() {
+        val secondSigner = "com.example.second.signer"
+        context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+        context.installSigner(secondSigner, otherCert)
+
+        assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_A.uppercase(), Nip55.AMBER_PACKAGE))
+        assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_B, secondSigner))
+
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertEquals(secondSigner, Nip55.savedSignerPackage(context, ACCOUNT_B))
+        assertTrue(Nip55.verifySignerCertificate(context, ACCOUNT_A, Nip55.AMBER_PACKAGE))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_A, secondSigner))
+        assertTrue(Nip55.verifySignerCertificate(context, ACCOUNT_B, secondSigner))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_B, Nip55.AMBER_PACKAGE))
+        assertFalse(Nip55.launchMatchesPinnedSigner(context, ACCOUNT_A, secondSigner, signingIn = false))
+        assertFalse(Nip55.launchMatchesPinnedSigner(context, ACCOUNT_B, Nip55.AMBER_PACKAGE, signingIn = false))
+
+        Nip55.clearSignerPackage(context, ACCOUNT_B)
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_B))
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertTrue(Nip55.verifySignerCertificate(context, ACCOUNT_A, Nip55.AMBER_PACKAGE))
+    }
+
+    @Test
+    fun savingSecondAccountNeverOverwritesLegacyFallbackForExistingAccount() {
+        val secondSigner = "com.example.second.signer"
+        context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+        context.installSigner(secondSigner, otherCert)
+        context
+            .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+            .edit()
+            .putString(Nip55.PREFS_KEY_PACKAGE, Nip55.AMBER_PACKAGE)
+            .putString(Nip55.PREFS_KEY_CERTIFICATE, certificateHash(AMBER_CERT))
+            .commit()
+
+        assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_B, secondSigner))
+
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertEquals(secondSigner, Nip55.savedSignerPackage(context, ACCOUNT_B))
+        Nip55.migrateLegacySignerBindings(context, listOf(ACCOUNT_A, ACCOUNT_B))
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertEquals(secondSigner, Nip55.savedSignerPackage(context, ACCOUNT_B))
+        val raw = context.getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE).all
+        assertFalse(Nip55.PREFS_KEY_PACKAGE in raw)
+        assertFalse(Nip55.PREFS_KEY_CERTIFICATE in raw)
+    }
+
+    @Test
+    fun clearedAccountBindingDoesNotFallBackToSurvivingLegacyEntry() {
+        val secondSigner = "com.example.second.signer"
+        context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+        context.installSigner(secondSigner, otherCert)
+        context
+            .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+            .edit()
+            .putString(Nip55.PREFS_KEY_PACKAGE, Nip55.AMBER_PACKAGE)
+            .putString(Nip55.PREFS_KEY_CERTIFICATE, certificateHash(AMBER_CERT))
+            .commit()
+        assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_B, secondSigner))
+
+        Nip55.clearSignerPackage(context, ACCOUNT_B)
+
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_B))
+        assertNull(Nip55.savedSignerCertificate(context, ACCOUNT_B))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_B, Nip55.AMBER_PACKAGE))
+        assertFalse(Nip55.launchMatchesPinnedSigner(context, ACCOUNT_B, Nip55.AMBER_PACKAGE, signingIn = false))
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_A))
+
+        Nip55.migrateLegacySignerBindings(context, listOf(ACCOUNT_A, ACCOUNT_B))
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_B))
+        val raw = context.getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE).all
+        assertFalse(Nip55.PREFS_KEY_PACKAGE in raw)
+        assertFalse(Nip55.PREFS_KEY_CERTIFICATE in raw)
+        assertFalse("${Nip55.PREFS_KEY_PACKAGE_PREFIX}$ACCOUNT_B" in raw)
+    }
+
+    @Test
+    fun migratingWithNoAmberAccountsClearsStaleLegacyKeys() {
+        context
+            .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+            .edit()
+            .putString(Nip55.PREFS_KEY_PACKAGE, Nip55.AMBER_PACKAGE)
+            .putString(Nip55.PREFS_KEY_CERTIFICATE, certificateHash(AMBER_CERT))
+            .commit()
+
+        Nip55.migrateLegacySignerBindings(context, emptyList())
+
+        val raw = context.getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE).all
+        assertFalse(Nip55.PREFS_KEY_PACKAGE in raw)
+        assertFalse(Nip55.PREFS_KEY_CERTIFICATE in raw)
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_A))
+    }
+
+    private companion object {
+        const val ACCOUNT_A = "aa000000000000000000000000000000000000000000000000000000000000aa"
+        const val ACCOUNT_B = "bb000000000000000000000000000000000000000000000000000000000000bb"
     }
 
     private fun certificates(

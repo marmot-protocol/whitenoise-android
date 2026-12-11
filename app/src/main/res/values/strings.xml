@@ -1316,7 +1316,7 @@
     <string name="group_recovery_automatic_failed">Unable to restore group synchronization.</string>
     <string name="group_recovery_pending_reinvites">Some invitations are being retried automatically.</string>
     <string name="group_recovery_failed_reinvites">Some invitations could not be restored. Invite those people again from Group Details.</string>
-    <string name="group_recovery_review_invitation_from">Review invitation from %1$s · epoch %2$s</string>
+    <string name="group_recovery_review_invitation_from">Restore offer from %1$s</string>
     <string name="group_recovery_check_failed">Couldn’t check group recovery. Try again.</string>
     <string name="group_convergence_parked">This chat stopped syncing. Messages you send will wait until it catches up.</string>
     <string name="group_sync_delayed">This chat is behind. New messages may be delayed.</string>
@@ -1337,14 +1337,15 @@
     <string name="diagnostics_invitation_review">Review &amp; share</string>
     <string name="diagnostics_invitation_decline">No thanks</string>
     <string name="history_notice_dismiss_failed">Couldn\'t dismiss the history notice. Try again.</string>
-    <string name="group_rejoin_title">Rejoin group?</string>
-    <string name="group_rejoin_invited_by">Invited by %1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">Rejoining replaces this device’s encryption data for the group. Your message history stays.</string>
-    <string name="group_rejoin_trust_warning">Only rejoin if you trust this invitation. A newer group version alone does not make it trustworthy.</string>
-    <string name="group_rejoin_confirm">Rejoin group</string>
-    <string name="group_rejoin_decline">Decline invitation</string>
-    <string name="group_rejoin_success">Group rejoined.</string>
-    <string name="group_rejoin_failed">Couldn’t apply this invitation</string>
+    <string name="group_rejoin_title">Restore this group?</string>
+    <string name="group_rejoin_invited_by">From %1$s\n%2$s</string>
+    <string name="group_rejoin_replaces_state">Replaces this device’s group encryption data. Your messages stay.</string>
+    <string name="group_rejoin_trust_warning">Only restore if you trust them. A newer group version alone isn’t proof.</string>
+    <string name="group_rejoin_confirm">Restore group</string>
+    <string name="group_rejoin_decline">Decline offer</string>
+    <string name="group_rejoin_success">Group restored.</string>
+    <string name="group_rejoin_failed">Couldn’t finish restoring. Check the chat first, then ask the inviter for a new offer if it’s gone.</string>
+    <string name="group_rejoin_decline_failed">Couldn’t decline the offer. Try again.</string>
     <string name="one_member">1 member</string>
     <plurals name="members_count">
         <item quantity="one">%1$d member</item>
@@ -2562,6 +2563,9 @@
     <string name="folder_move_down">Move down</string>
     <string name="folder_restore_defaults">Restore default folders</string>
     <string name="folder_included_chats">Included chats</string>
+    <string name="folder_excluded_chats">Excluded chats</string>
+    <string name="folder_excluded_unavailable_chat">Unavailable chat</string>
+    <string name="folder_excluded_hint">Chats removed from this folder. Uncheck one to bring it back.</string>
     <string name="chats">Chats</string>
     <string name="manage_folders">Manage folders</string>
     <string name="new_message_name_or_npub">Name or npub</string>
@@ -3150,4 +3154,10 @@
     <string name="first_run_contact_field">Contact link or key</string>
     <string name="first_run_contact_invalid">That isn’t a White Noise contact. Check what you copied and try again.</string>
     <string name="first_run_search_by_name">Search by name</string>
+    <string name="low_data_mode_title">Low-data mode</string>
+    <string name="low_data_mode_subtitle">Pause auto-downloads, send smaller media, and skip background pre-loading</string>
+    <string name="low_data_mode_downloads_paused">Paused while low-data mode is on</string>
+    <string name="low_data_mode_quality_capped">Capped to low quality while low-data mode is on</string>
+    <string name="explanation_privacy_data_low_data_mode">Reduces data usage by pausing automatic media downloads, capping sent photo, voice, and camera video quality to low, disabling background avatar pre-loading, and deferring automatic app update checks. Your saved download and quality settings return when turned off.</string>
 </resources>
+

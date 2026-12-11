@@ -211,11 +211,10 @@ object AvatarImageLoader {
     )
 
     /**
-     * Queue an avatar fetch without delaying the caller. Chat/profile projection
-     * uses this ahead of notification delivery so the first shortcut/person icon
-     * can take the synchronous cache path. Work is URL-deduplicated, bounded to a
-     * small network fan-out, and generation-guarded so account teardown cannot be
-     * followed by an old queued warm repopulating the cache. The decode serves only [domain].
+     * Queue an avatar fetch without delaying the caller. Chat/profile projection uses this ahead of notification
+     * delivery so the first shortcut/person icon takes the synchronous cache path. Work is URL-deduplicated,
+     * bounded, and generation-guarded; under Battery Saver or restricted metered data, uncached avatars skip
+     * pre-warm and fall back to late notification refresh. The decode serves only [domain].
      */
     fun preWarm(
         url: String?,
@@ -237,6 +236,7 @@ object AvatarImageLoader {
             }
         scope.launch {
             try {
+                if (!AvatarPreWarmPolicy.allowed()) return@launch
                 // Admit speculative work before it is registered in `inFlight`.
                 // A demand for a URL behind this queue can therefore start its
                 // own fetch through the reserved lane instead of joining a

@@ -18,6 +18,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.ConversationOpenModeFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
@@ -130,15 +133,20 @@ private fun activeAgentSessions(
     val group = controller.group.groupIdHex
     val changes = remember(controller, account, group) { Channel<Unit>(Channel.CONFLATED) }
     var selected by remember(changes, visible) { mutableStateOf(emptyMap<String, String>()) }
-    LaunchedEffect(changes) {
-        observeAgentSessionChanges(controller, account, group, changes)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(changes, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            observeAgentSessionChanges(controller, account, group, changes)
+        }
     }
-    LaunchedEffect(changes, visible) {
-        val senders = visible.map { it.first }.toSet()
-        selected = appState.readActiveAgentSessions(account, group, senders)
-        for (ignored in changes) {
-            delay(AGENT_SESSION_REFRESH_MS)
+    LaunchedEffect(changes, visible, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val senders = visible.map { it.first }.toSet()
             selected = appState.readActiveAgentSessions(account, group, senders)
+            for (ignored in changes) {
+                delay(AGENT_SESSION_REFRESH_MS)
+                selected = appState.readActiveAgentSessions(account, group, senders)
+            }
         }
     }
     return selected

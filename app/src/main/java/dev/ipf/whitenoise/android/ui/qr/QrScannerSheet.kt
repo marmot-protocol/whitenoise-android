@@ -321,6 +321,9 @@ internal fun createQrAnalysis(
 ): ImageAnalysis {
     val decoder = QrFrameDecoder()
     val didScan = AtomicBoolean(false)
+    var scratchLuminance: ByteArray? = null
+    var lastDecodeElapsedMs = 0L
+    var decodeAttempts = 0
     val analysis =
         ImageAnalysis
             .Builder()
@@ -336,6 +339,9 @@ internal fun createQrAnalysis(
     analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
         try {
             if (disposedRef.get() || didScan.get()) return@setAnalyzer
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            if (lastDecodeElapsedMs != 0L && nowMs - lastDecodeElapsedMs < QR_DECODE_MIN_INTERVAL_MS) return@setAnalyzer
+            lastDecodeElapsedMs = nowMs
             val plane = imageProxy.planes.firstOrNull() ?: return@setAnalyzer
             val crop = imageProxy.cropRect
             val pixels =
@@ -344,13 +350,16 @@ internal fun createQrAnalysis(
                     plane.rowStride,
                     plane.pixelStride,
                     QrLuminanceCrop(crop.left, crop.top, crop.width(), crop.height()),
+                    reuse = scratchLuminance,
                 )
+            scratchLuminance = pixels
             val raw =
                 decoder.decode(
                     pixels,
                     crop.width(),
                     crop.height(),
                     imageProxy.imageInfo.rotationDegrees,
+                    tryInverted = (decodeAttempts++ % 2 == 1),
                 )
             if (raw != null) {
                 resultExecutor.execute {
@@ -365,3 +374,5 @@ internal fun createQrAnalysis(
     }
     return analysis
 }
+
+private const val QR_DECODE_MIN_INTERVAL_MS = 125L

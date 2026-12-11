@@ -84,6 +84,7 @@ private val giphyByteCache = RemoteGiphyByteCache(GIPHY_MEMORY_CACHE_MAX_BYTES)
 /** Trims encoded presentation bytes without creating or retiring the shared acquisition controller. */
 internal fun trimRemoteGiphyMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
     giphyByteCache.trimToSize(trim.targetBytes(GIPHY_MEMORY_CACHE_MAX_BYTES))
+    GiphyPreviewLoader.trimSharedCache(trim)
 }
 
 /** Creates the supervised transport only for an actual row; pure policy/cache reads need no Android dispatcher. */
@@ -152,9 +153,10 @@ internal fun shouldLoadRemoteGiphyMedia(
 internal fun remoteGiphyNetworkAllowed(
     controller: ConversationController,
     manualRequest: Boolean,
+    senderPubkeyHex: String? = null,
 ): Boolean =
     shouldLoadRemoteGiphyMedia(
-        automaticDownloadsPaused = controller.appState.automaticAttachmentDownloadsPaused(),
+        automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(senderPubkeyHex),
         automaticAllowed = controller.appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image),
         manualRequest = manualRequest,
         ownerEligible = controller.ownsRetainedForegroundPresentation,
@@ -169,6 +171,7 @@ internal fun RemoteGiphyMediaBubble(
     controller: ConversationController,
     messageIdHex: String,
     onLongPress: () -> Unit,
+    senderPubkeyHex: String? = null,
 ) {
     val appState = controller.appState
     val identity = remember(controller, messageIdHex, media.url) { Any() }
@@ -181,10 +184,10 @@ internal fun RemoteGiphyMediaBubble(
     var viewerOpen by remember(identity) { mutableStateOf(false) }
     val imageRequest = remember(identity) { media.imageRequest() }
     val cachedBytes = remember(imageRequest?.url, retryToken) { imageRequest?.url?.let(giphyByteCache::get) }
-    val automaticDownloadsPaused = appState.automaticAttachmentDownloadsPaused()
+    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(senderPubkeyHex)
     val automaticAllowed = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
     val ownerEligible = controller.ownsRetainedForegroundPresentation
-    val networkAllowed = remoteGiphyNetworkAllowed(controller, manualRequest)
+    val networkAllowed = remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex)
     val shouldLoad =
         shouldLoadRemoteGiphyMedia(
             automaticDownloadsPaused = automaticDownloadsPaused,
@@ -207,7 +210,7 @@ internal fun RemoteGiphyMediaBubble(
                 giphyAcquisition.useBytes(
                     controller,
                     request,
-                    mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest) },
+                    mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex) },
                 ) { bytes ->
                     decodeOwnedGiphyPresentation(controller, request, bytes)
                 }

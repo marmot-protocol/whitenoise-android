@@ -6,7 +6,9 @@ import android.app.KeyguardManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -20,6 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.readableInboundIntent
 import dev.ipf.whitenoise.android.state.AppFont
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -27,11 +30,26 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class ConversationWidgetConfigureActivity : ComponentActivity() {
+    /** Applies `FLAG_SECURE` and overlay hiding, validates the widget launch intent, and mounts configuration UI. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                window.setHideOverlayWindows(true)
+            } catch (_: SecurityException) {
+                // Robolectric unit tests may not grant HIDE_OVERLAY_WINDOWS; real installs declare it.
+            }
+        }
         enableEdgeToEdge()
         setResult(RESULT_CANCELED)
-        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val launch = readableInboundIntent(intent)
+        if (launch == null) {
+            setIntent(Intent())
+            finish()
+            return
+        }
+        val id = launch.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         val manager = AppWidgetManager.getInstance(this)
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID ||
             manager.getAppWidgetInfo(id)?.provider != ComponentName(this, ConversationWidgetProvider::class.java)

@@ -185,25 +185,165 @@ class ReceivedApkAttachmentOpenIntegrationTest {
             assertNull(context.startedIntent)
         }
 
-    /** Preserves a specific non-APK MIME type even when the remote filename ends in APK. */
+    /** Conflicting peer MIME on an `.apk` filename still routes through APK validation and flavor policy. */
     @Test
-    fun conflictingNonGenericMimeNeverUsesFilenameInference() =
+    fun conflictingMimeOnApkFilenameCannotBypassPackageValidationOrPlayBlock() =
         runTest {
-            val source = artifact("misleading.bin").apply { writeText("ordinary document") }
-            val context = RecordingContext(applicationContext())
+            val invalidPayload = artifact("misleading.bin").apply { writeText("ordinary document") }
+            val validPayload = validApkArtifact("disguised-valid.apk")
+            val invalidContext = RecordingContext(applicationContext())
+            val zapstoreContext = RecordingContext(applicationContext())
+            val playContext = RecordingContext(applicationContext())
 
-            val result =
+            val invalidResult =
                 openAttachmentExternally(
-                    context = context,
-                    source = source,
-                    mediaType = "application/pdf",
-                    fileName = "release.apk",
+                    context = invalidContext,
+                    source = invalidPayload,
+                    mediaType = "image/png",
+                    fileName = "evil.apk",
                     selfUpdateEnabled = true,
                     canRequestPackageInstalls = { true },
                 )
+            val zapstoreResult =
+                openAttachmentExternally(
+                    context = zapstoreContext,
+                    source = validPayload,
+                    mediaType = "image/png",
+                    fileName = "evil.apk",
+                    selfUpdateEnabled = true,
+                    canRequestPackageInstalls = { true },
+                )
+            val playResult =
+                openAttachmentExternally(
+                    context = playContext,
+                    source = validPayload,
+                    mediaType = "image/png",
+                    fileName = "evil.apk",
+                    selfUpdateEnabled = false,
+                    canRequestPackageInstalls = { false },
+                )
 
-            assertEquals(OpenAttachmentResult.Opened, result)
-            assertEquals("application/pdf", context.startedIntent?.type)
+            assertEquals(OpenAttachmentResult.InvalidPackage, invalidResult)
+            assertNull(invalidContext.startedIntent)
+            assertEquals(OpenAttachmentResult.Opened, zapstoreResult)
+            assertEquals(Intent.ACTION_INSTALL_PACKAGE, zapstoreContext.startedIntent?.action)
+            assertEquals(ANDROID_PACKAGE_MIME, zapstoreContext.startedIntent?.type)
+            assertEquals(OpenAttachmentResult.InstallUnsupported, playResult)
+            assertNull(playContext.startedIntent)
+        }
+
+    /** Play builds never invoke ZipFile/archive inspection on untrusted peer APK attachments. */
+    @Test
+    fun playBuildsRefuseValidAndMalformedPeerApksBeforeArchiveParsing() =
+        runTest {
+            val validPayload = validApkArtifact("play-valid.apk")
+            val malformedPayload = artifact("play-malformed.apk").apply { writeText("not a zip") }
+            var archiveChecks = 0
+            val cases =
+                listOf(
+                    Triple(validPayload, ANDROID_PACKAGE_MIME, "play-valid.apk"),
+                    Triple(malformedPayload, ANDROID_PACKAGE_MIME, "play-malformed.apk"),
+                    Triple(malformedPayload, "image/png", "disguised.apk"),
+                    Triple(malformedPayload, "application/x-apk", "payload.bin"),
+                )
+            cases.forEach { (source, mime, name) ->
+                val context = RecordingContext(applicationContext())
+                val result =
+                    openAttachmentExternally(
+                        context = context,
+                        source = source,
+                        mediaType = mime,
+                        fileName = name,
+                        selfUpdateEnabled = false,
+                        canRequestPackageInstalls = { false },
+                        isValidAndroidPackage = {
+                            archiveChecks += 1
+                            true
+                        },
+                    )
+                assertEquals(OpenAttachmentResult.InstallUnsupported, result)
+                assertNull(context.startedIntent)
+            }
+            assertEquals(0, archiveChecks)
+        }
+
+    /** Non-standard APK MIME aliases normalize to the installer contract on Zapstore and block on Play. */
+    @Test
+    fun apkMimeAliasesEnforceValidationAndFlavorPolicy() =
+        runTest {
+            val validPayload = validApkArtifact("alias-valid.apk")
+            val invalidPayload = artifact("alias-invalid.bin").apply { writeText("not an apk") }
+            listOf("application/x-apk", "application/apk", "application/vnd.android.package").forEach { alias ->
+                val zapstoreContext = RecordingContext(applicationContext())
+                val playContext = RecordingContext(applicationContext())
+                val invalidContext = RecordingContext(applicationContext())
+
+                assertEquals(
+                    OpenAttachmentResult.Opened,
+                    openAttachmentExternally(
+                        context = zapstoreContext,
+                        source = validPayload,
+                        mediaType = alias,
+                        fileName = "payload.bin",
+                        selfUpdateEnabled = true,
+                        canRequestPackageInstalls = { true },
+                    ),
+                )
+                assertEquals(Intent.ACTION_INSTALL_PACKAGE, zapstoreContext.startedIntent?.action)
+                assertEquals(ANDROID_PACKAGE_MIME, zapstoreContext.startedIntent?.type)
+
+                assertEquals(
+                    OpenAttachmentResult.InstallUnsupported,
+                    openAttachmentExternally(
+                        context = playContext,
+                        source = validPayload,
+                        mediaType = alias,
+                        fileName = "payload.bin",
+                        selfUpdateEnabled = false,
+                        canRequestPackageInstalls = { false },
+                    ),
+                )
+                assertNull(playContext.startedIntent)
+
+                assertEquals(
+                    OpenAttachmentResult.InvalidPackage,
+                    openAttachmentExternally(
+                        context = invalidContext,
+                        source = invalidPayload,
+                        mediaType = alias,
+                        fileName = "evil.apk",
+                        selfUpdateEnabled = true,
+                        canRequestPackageInstalls = { true },
+                    ),
+                )
+                assertNull(invalidContext.startedIntent)
+            }
+        }
+
+    /** Split-APK bundle extensions report InstallUnsupported and never launch external handlers on either flavor. */
+    @Test
+    fun splitApkBundlesNeverLaunchExternalHandlers() =
+        runTest {
+            val payload = validApkArtifact("bundle-payload.bin")
+            val missingPayload = artifact("missing-bundle.bin")
+            listOf("bundle.apks", "bundle.xapk", "bundle.apkm").forEach { fileName ->
+                listOf(payload, missingPayload).forEach { source ->
+                    listOf(true, false).forEach { selfUpdateEnabled ->
+                        val context = RecordingContext(applicationContext())
+                        val result =
+                            openAttachmentExternally(
+                                context = context,
+                                source = source,
+                                mediaType = "application/zip",
+                                fileName = fileName,
+                                selfUpdateEnabled = selfUpdateEnabled,
+                                canRequestPackageInstalls = { true },
+                            )
+                        assertEquals(OpenAttachmentResult.InstallUnsupported, result)
+                        assertNull(context.startedIntent)
+                    }
+                }
+            }
         }
 
     @Test

@@ -449,7 +449,7 @@ class ChatsController private constructor(
 
     /** Complete observable forward-picker revision; staleness-exempt: it is a Compose version. */
     var forwardTargetsRevision by mutableLongStateOf(0L)
-        private set
+        internal set
 
     // staleness-exempt: observable member projection version consumed by derived UI.
     var memberSnapshotsRevision by mutableLongStateOf(0L)
@@ -1452,17 +1452,16 @@ class ChatsController private constructor(
         }
     }
 
-    /** Requests the profile of the row's last-message sender. */
+    /** Requests the row's last-message sender and pending-invite profiles while the host is started. */
     internal fun requestChatRowProfiles(row: ChatListRowFfi) {
-        row.lastMessage?.sender?.let(appState::requestProfile)
-        groupRecordsById[row.groupIdHex]?.let(::requestGroupProfiles)
+        requestChatRowProfilesIfHostStarted(row) { groupRecordsById[row.groupIdHex]?.let(::requestGroupProfiles) }
     }
 
     /** Navigation input: list or conversation shown; when hidden the recompute pauses and flushes on return (#6). */
     fun setChatListVisible(visible: Boolean) = presentationLifetime.setVisible(visible)
 
     /** Host input: with no shell Activity started, the list skips publication and enrichment, then flushes on start. */
-    fun setChatListHostStarted(started: Boolean) = presentationLifetime.setHostStarted(started)
+    fun setChatListHostStarted(started: Boolean) = updateChatListHostStarted(started)
 
     /**
      * A draft started, cleared, or received a newer coalesced MDK updatedAtMs,
@@ -1523,7 +1522,10 @@ class ChatsController private constructor(
             memberSnapshotLoader = memberSnapshotLoader,
             memberSnapshotRetryDelay = memberSnapshotRetryDelay,
         )
-    private val presentationLifetime = ChatListPresentationLifetime(recomputeScope) { recompute() }
+    internal var pendingStoppedProfileRefresh = false
+    internal var pendingStoppedRecompute = false
+    internal var pendingStoppedAvatarDecode = false
+    internal val presentationLifetime = ChatListPresentationLifetime(recomputeScope) { recompute() }
 
     /** Keeps folded native updates synchronous while coalescing only their visible publication. */
     internal fun scheduleRecompute() = presentationLifetime.schedule()
@@ -1635,19 +1637,18 @@ class ChatsController private constructor(
     }
 
     /** Refreshes account unread state and publishes the visible projection when its presentation lifetime permits. */
+    @Suppress("ReturnCount")
     internal fun recompute(scheduleBackgroundEnrichment: Boolean = true) {
         if (isCleared) return
-        // currentProjectedItems() reads backing maps that remain warm while the
-        // visible chat-list projection is intentionally frozen. On-demand UI
-        // consumers key on this revision so those hidden updates stay live.
-        forwardTargetsRevision += 1L
         val unreadAccountRef = accountRef
-        // Project once and reuse for both the per-account aggregate and the
-        // visible list, so the aggregate sees the same removed-group
-        // suppression the row badge does (#625). The projection is cheap
-        // relative to the FFI fan-out it gates, and is needed even while hidden
-        // so a removed group's frozen unread can't keep lighting the
-        // cross-account dot behind an open conversation.
+        val attentionReady = unreadAccountRef == null || appState.hasReadyAccountAttentionTotal(unreadAccountRef)
+        if (!presentationLifetime.isHostStarted && attentionReady) {
+            pendingStoppedRecompute = true
+            presentationLifetime.beginVisiblePublication()
+            return
+        }
+        pendingStoppedRecompute = false
+        forwardTargetsRevision += 1L
         val unreadAccountIdHex = boundAccountIdHex()
         val projected = currentProjectedItems(unreadAccountIdHex)
         if (unreadAccountRef != null) {
@@ -1657,9 +1658,7 @@ class ChatsController private constructor(
                 hasManualUnread = accountHasManualUnread(projected, unreadAccountIdHex),
             )
         }
-        // Hidden behind an open conversation: keep folding updates into the
-        // backing maps (done by the caller) but defer the projection rebuild +
-        // member/preview fan-out until the list returns, then run once. See #6.
+        // Hidden behind an open chat: defer projection rebuild and enrichment until the list returns (#6).
         if (!presentationLifetime.beginVisiblePublication()) return
         val (visible, archived) =
             partitionProjectedChatListItems(projected, unreadAccountRef, CHAT_LIST_AVATAR_WARM_ROWS)

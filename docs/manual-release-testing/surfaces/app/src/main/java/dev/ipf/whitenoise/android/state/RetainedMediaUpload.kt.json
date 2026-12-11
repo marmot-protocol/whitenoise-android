@@ -10,6 +10,14 @@
         "test_ids": [
           "MED-087"
         ]
+      },
+      {
+        "surface": "A send dropped before admission gives back its upload's MDK staging",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/RetainedMediaUpload.kt",
+        "anchor": "fun holdUploadedReferences(",
+        "test_ids": [
+          "MSG-019"
+        ]
       }
     ]
   },

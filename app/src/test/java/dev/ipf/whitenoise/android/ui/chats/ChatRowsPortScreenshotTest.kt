@@ -22,6 +22,7 @@ import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -222,13 +223,22 @@ class ChatRowsPortScreenshotTest : ShotsComposeV2Test() {
     }
 
     /** Production rows render native draft, invitation, and empty preview variants. */
-    @Test fun nativePreviewStates() {
-        val state = ChatRowPortFixtures.state(context)
+    @Test fun nativePreviewStates() = captureNativePreviewStates(largeRtl = false)
+
+    /** The draft name remains legible in an AMOLED row with a large font and RTL layout. */
+    @Test fun nativePreviewStatesAmoledLargeRtl() = captureNativePreviewStates(largeRtl = true)
+
+    private fun captureNativePreviewStates(largeRtl: Boolean) {
+        val state = ChatRowPortFixtures.draftMentionState(context)
+        state.profiles.seedPresentationForTest(
+            ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX,
+            ProfilePresentation("Morgan", avatarUrl = null),
+        )
         val draft =
             ChatRowPortFixtures.item().copy(
                 selectedPreview =
                     SelectedChatPreviewFfi.Draft(
-                        ChatListDraftPreviewFfi("Native draft", false, 0uL, null),
+                        ChatListDraftPreviewFfi("Hi @${ChatRowPortFixtures.DRAFT_MENTION_NPUB}!", false, 0uL, null),
                     ),
             )
         val attachmentDraft =
@@ -242,7 +252,7 @@ class ChatRowsPortScreenshotTest : ShotsComposeV2Test() {
             ChatRowPortFixtures.item(pending = true).copy(selectedPreview = SelectedChatPreviewFfi.Invitation)
         val empty = ChatRowPortFixtures.item().copy(selectedPreview = SelectedChatPreviewFfi.Empty)
         composeRule.setContent {
-            WhiteNoiseTheme {
+            ShotsTheme(darkTheme = largeRtl, amoled = largeRtl, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                     Column {
                         listOf(draft, attachmentDraft, invitation, empty).forEach { row ->
@@ -252,7 +262,11 @@ class ChatRowsPortScreenshotTest : ShotsComposeV2Test() {
                 }
             }
         }
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_rows_native_preview_states.png")
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Draft: Hi @Morgan!").fetchSemanticsNodes().isNotEmpty()
+        }
+        val suffix = if (largeRtl) "_amoled_large_rtl" else ""
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_rows_native_preview_states$suffix.png")
     }
 
     /** The five materially different real-row states share the same native ListItem text/gesture surface. */

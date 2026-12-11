@@ -26,16 +26,24 @@ private val UNNAMED_LEFT_OUT = setOf("native")
 private const val CUT_VALUE_COUNT = 3
 private const val CUT_AMOUNT_INDEX = 2
 
-/** Every `cut` and `left_out` mark on this record except `output` and `diffs`, in tag order. */
+/** Every `cut` and `left_out` mark on this record except `output` and `diffs`, sanitized and bounded in tag order. */
 internal fun AppMessageRecordFfi.otherCuts(): List<AgentItemCut> =
-    tags.mapNotNull { tag ->
-        val values = tag.values
-        val amount = values.getOrNull(CUT_AMOUNT_INDEX)?.toLongOrNull()
-        when {
-            values.firstOrNull() == "cut" && values.size >= CUT_VALUE_COUNT && values[1] !in HANDLED_CUT_FIELDS ->
-                amount?.let { AgentItemCut(values[1], it) }
-            values.firstOrNull() == "left_out" && values.size >= CUT_VALUE_COUNT && values[1] !in UNNAMED_LEFT_OUT ->
-                amount?.let { AgentItemCut(values[1], it, leftOut = true) }
-            else -> null
-        }
-    }
+    tags
+        .asSequence()
+        .mapNotNull { tag ->
+            val values = tag.values
+            val field =
+                values
+                    .getOrNull(1)
+                    ?.let { AgentItemSanitizer.singleLineOrNull(it, MAX_AGENT_SHORT_TEXT_LENGTH) }
+                    ?: return@mapNotNull null
+            val amount = values.getOrNull(CUT_AMOUNT_INDEX)?.toLongOrNull()
+            when {
+                values.firstOrNull() == "cut" && values.size >= CUT_VALUE_COUNT && field !in HANDLED_CUT_FIELDS ->
+                    amount?.let { AgentItemCut(field, it) }
+                values.firstOrNull() == "left_out" && values.size >= CUT_VALUE_COUNT && field !in UNNAMED_LEFT_OUT ->
+                    amount?.let { AgentItemCut(field, it, leftOut = true) }
+                else -> null
+            }
+        }.take(MAX_AGENT_ITEM_CUTS)
+        .toList()

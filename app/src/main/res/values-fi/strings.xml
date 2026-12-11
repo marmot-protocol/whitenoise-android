@@ -1243,7 +1243,7 @@
     <string name="group_recovery_automatic_failed">Ryhmän synkronointia ei voitu palauttaa.</string>
     <string name="group_recovery_pending_reinvites">Joitakin kutsuja yritetään uudelleen automaattisesti.</string>
     <string name="group_recovery_failed_reinvites">Joitakin kutsuja ei voitu palauttaa. Kutsu kyseiset henkilöt uudelleen ryhmän tiedoista.</string>
-    <string name="group_recovery_review_invitation_from">Tarkista kutsu käyttäjältä %1$s · epoch %2$s</string>
+    <string name="group_recovery_review_invitation_from">Palautustarjous käyttäjältä %1$s</string>
     <string name="group_recovery_check_failed">Ryhmän palautusta ei voitu tarkistaa. Yritä uudelleen.</string>
     <string name="group_convergence_parked">Tämän keskustelun synkronointi pysähtyi. Lähettämäsi viestit odottavat, kunnes se on ajan tasalla.</string>
     <string name="group_sync_delayed">Tämä keskustelu on jäljessä. Uudet viestit voivat viivästyä.</string>
@@ -1264,14 +1264,15 @@
     <string name="diagnostics_invitation_review">Tarkista ja jaa</string>
     <string name="diagnostics_invitation_decline">Ei kiitos</string>
     <string name="history_notice_dismiss_failed">Historiailmoitusta ei voitu sulkea. Yritä uudelleen.</string>
-    <string name="group_rejoin_title">Liitytäänkö ryhmään uudelleen?</string>
-    <string name="group_rejoin_invited_by">Kutsuja: %1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">Uudelleen liittyminen korvaa tämän laitteen salaustiedot ryhmässä. Viestihistoriasi säilyy.</string>
-    <string name="group_rejoin_trust_warning">Liity uudelleen vain, jos luotat tähän kutsuun. Pelkkä uudempi ryhmäversio ei tee siitä luotettavaa.</string>
-    <string name="group_rejoin_confirm">Liity ryhmään uudelleen</string>
-    <string name="group_rejoin_decline">Hylkää kutsu</string>
-    <string name="group_rejoin_success">Liityit ryhmään uudelleen.</string>
-    <string name="group_rejoin_failed">Kutsua ei voitu ottaa käyttöön</string>
+    <string name="group_rejoin_title">Palautetaanko tämä ryhmä?</string>
+    <string name="group_rejoin_invited_by">Lähettäjä: %1$s\n%2$s</string>
+    <string name="group_rejoin_replaces_state">Korvaa tämän laitteen salaustiedot ryhmässä. Viestisi säilyvät.</string>
+    <string name="group_rejoin_trust_warning">Palauta vain, jos luotat häneen. Uudempi ryhmäversio ei yksin todista mitään.</string>
+    <string name="group_rejoin_confirm">Palauta ryhmä</string>
+    <string name="group_rejoin_decline">Hylkää tarjous</string>
+    <string name="group_rejoin_success">Ryhmä palautettu.</string>
+    <string name="group_rejoin_failed">Palautusta ei voitu viimeistellä. Tarkista ensin keskustelu ja pyydä kutsujalta uusi tarjous, jos tarjous on poissa.</string>
+    <string name="group_rejoin_decline_failed">Tarjousta ei voitu hylätä. Yritä uudelleen.</string>
     <string name="one_member">1 jäsen</string>
     <plurals name="members_count">
         <item quantity="one">%1$d jäsen</item>
@@ -2457,6 +2458,9 @@
     <string name="folder_move_down">Siirrä alas</string>
     <string name="folder_restore_defaults">Palauta oletuskansiot</string>
     <string name="folder_included_chats">Mukana olevat keskustelut</string>
+    <string name="folder_excluded_chats">Pois jätetyt keskustelut</string>
+    <string name="folder_excluded_unavailable_chat">Keskustelu ei ole saatavilla</string>
+    <string name="folder_excluded_hint">Tästä kansiosta poistetut keskustelut. Poista valinta palauttaaksesi keskustelun.</string>
     <string name="chats">Keskustelut</string>
     <string name="manage_folders">Hallitse kansioita</string>
     <string name="new_message_name_or_npub">Nimi tai npub</string>
@@ -3033,4 +3037,10 @@
     <string name="first_run_contact_field">Yhteystiedon linkki tai avain</string>
     <string name="first_run_contact_invalid">Tämä ei ole White Noise -yhteystieto. Tarkista kopioimasi teksti ja yritä uudelleen.</string>
     <string name="first_run_search_by_name">Hae nimellä</string>
+    <string name="low_data_mode_title">Vähäisen datan tila</string>
+    <string name="low_data_mode_subtitle">Keskeytä automaattiset lataukset, lähetä pienempää mediaa ja ohita taustaesilataus</string>
+    <string name="low_data_mode_downloads_paused">Keskeytetty vähäisen datan tilan ollessa päällä</string>
+    <string name="low_data_mode_quality_capped">Rajoitettu tasoon Matala vähäisen datan tilan ollessa päällä</string>
+    <string name="explanation_privacy_data_low_data_mode">Vähentää tiedonsiirtoa keskeyttämällä automaattiset medialataukset, rajoittamalla lähetettävien kuvien, ääniviestien ja kameravideoiden laadun matalaksi, poistamalla taustalla tapahtuvan profiilikuvien esilatauksen ja lykkäämällä automaattisia päivitystarkistuksia. Tallennetut asetuksesi palautuvat, kun tila poistetaan käytöstä.</string>
 </resources>
+

@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.rememberOfflineSpeechReady
 
+/** Voice note settings: send on release, and automatic transcription, which follows readiness until it is set. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun VoiceNoteSettingsScreen(
@@ -37,14 +38,17 @@ internal fun VoiceNoteSettingsScreen(
                         )
                     }
                     row("voice_transcribe_automatically") { context ->
+                        // Unset follows readiness; until that is known the row shows progress, not a guessed Off.
+                        val automatic = dictation.transcribeVoiceMessages ?: rememberOfflineSpeechReady()
                         SettingsSwitch(
                             context = context,
                             title = stringResource(R.string.voice_transcribe_automatically),
                             subtitle = stringResource(R.string.dictation_transcribe_voice_messages_subtitle),
                             explanation =
                                 stringResource(R.string.explanation_appearance_dictation_transcribe_voice_messages),
-                            checked = dictation.transcribeVoiceMessages ?: rememberOfflineSpeechReady(),
+                            checked = automatic == true,
                             onCheckedChange = appState.conversationDictationPreferences::setTranscribeVoiceMessages,
+                            busy = automatic == null,
                             leading = { SettingsLeadingIcon(R.drawable.ic_mic) },
                         )
                     }

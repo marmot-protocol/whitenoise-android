@@ -1,10 +1,7 @@
 package dev.ipf.whitenoise.android.ui.group
 
-import android.content.ActivityNotFoundException
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,17 +38,14 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.LeaveAction
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cancelBlockedLeave
 import dev.ipf.whitenoise.android.state.conversationNotifyMode
 import dev.ipf.whitenoise.android.state.conversationVibrationPattern
-import dev.ipf.whitenoise.android.state.exportConversationTranscriptFile
 import dev.ipf.whitenoise.android.state.inviteProfileToGroups
 import dev.ipf.whitenoise.android.state.offersLocalAbandonment
-import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.profileAddableGroupsState
 import dev.ipf.whitenoise.android.ui.chats.newchat.DangerActionRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
@@ -72,7 +66,6 @@ import dev.ipf.whitenoise.android.ui.profile.ProfileAddToGroupsScreen
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileGroupPickerState
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -277,14 +270,6 @@ internal fun GroupDetailsScreen(
         val transcriptSave = rememberConversationTranscriptSave(appState, controller)
         val transcriptExportInFlightState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var transcriptExportInFlight by transcriptExportInFlightState
-        val pendingTranscriptShareFileState =
-            remember(controller.group.groupIdHex) { mutableStateOf<java.io.File?>(null) }
-        var pendingTranscriptShareFile by pendingTranscriptShareFileState
-        val transcriptShareLauncher =
-            rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-                pendingTranscriptShareFile?.delete()
-                pendingTranscriptShareFile = null
-            }
         val clipboard = rememberClipboardCopier()
         val readOnlyInvite = controller.group.pendingConfirmation
         val isDm = controller.isDm
@@ -338,7 +323,6 @@ internal fun GroupDetailsScreen(
                 addAdminSelection.clear()
             }
         }
-        val noShareTargetText = stringResource(R.string.no_share_target_available)
         val groupTitleCopy = rememberGroupTitleCopy()
         appState.profileRevisionForCompose
         val conversationTitle = controller.title(groupTitleCopy)
@@ -598,44 +582,13 @@ internal fun GroupDetailsScreen(
             )
         }
 
+        /** Prevents another export while the requested transcript is staged and handed to Android. */
         fun exportGroupTranscript() {
             if (transcriptExportInFlight || transcriptSave.busy) return
             transcriptExportInFlight = true
             appState.launchMutation {
-                var shareSheetLaunched = false
                 try {
-                    val file = controller.exportConversationTranscriptFile(context.cacheDir) ?: return@launchMutation
-                    pendingTranscriptShareFile = file
-                    try {
-                        if (!controller.ownsRetainedForegroundPresentation) {
-                            throw CancellationException("transcript owner changed")
-                        }
-                        transcriptShareLauncher.launch(conversationTranscriptShareIntent(context, file))
-                        shareSheetLaunched = true
-                    } catch (_: ActivityNotFoundException) {
-                        pendingTranscriptShareFile = null
-                        file.delete()
-                        appState.present(
-                            R.string.toast_couldnt_export_transcript,
-                            AppText.Plain(noShareTargetText),
-                            copyable = true,
-                        )
-                    }
-                } catch (error: Throwable) {
-                    if (error is CancellationException) {
-                        if (!shareSheetLaunched) {
-                            pendingTranscriptShareFile?.delete()
-                            pendingTranscriptShareFile = null
-                        }
-                        throw error
-                    }
-                    pendingTranscriptShareFile?.delete()
-                    pendingTranscriptShareFile = null
-                    appState.presentFailure(
-                        R.string.toast_couldnt_export_transcript,
-                        "CONVERSATION_TRANSCRIPT_SHARE",
-                        error,
-                    )
+                    controller.shareConversationTranscript(context)
                 } finally {
                     transcriptExportInFlight = false
                 }
@@ -872,7 +825,6 @@ internal fun GroupDetailsScreen(
                     GroupDetailsDeveloperInputs(
                         transcriptSave = transcriptSave,
                         transcriptExportInFlightState = transcriptExportInFlightState,
-                        pendingTranscriptShareFileState = pendingTranscriptShareFileState,
                         mlsStateState = mlsStateState,
                         mlsLoadingState = mlsLoadingState,
                         pushDebugInfoState = pushDebugInfoState,

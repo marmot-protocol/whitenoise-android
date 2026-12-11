@@ -2240,7 +2240,7 @@
     <string name="group_recovery_automatic_failed">Não foi possível restaurar a sincronização do grupo.</string>
     <string name="group_recovery_pending_reinvites">Alguns convites estão sendo repetidos automaticamente.</string>
     <string name="group_recovery_failed_reinvites">Não foi possível restaurar alguns convites. Volte a convidar essas pessoas nos Detalhes do grupo.</string>
-    <string name="group_recovery_review_invitation_from">Revisar convite de %1$s · época %2$s</string>
+    <string name="group_recovery_review_invitation_from">Oferta de recuperação de %1$s</string>
     <string name="group_recovery_check_failed">Não foi possível verificar a recuperação do grupo. Tente novamente.</string>
     <string name="group_convergence_parked">Esta conversa parou de sincronizar. As mensagens que você enviar vão aguardar até ela se atualizar.</string>
     <string name="group_sync_delayed">Esta conversa está atrasada. Novas mensagens podem demorar a chegar.</string>
@@ -2253,14 +2253,15 @@
     <string name="group_history_before_rejoin">Você entrou novamente nesta conversa. Mensagens de antes do seu retorno podem estar faltando.</string>
     <string name="account_history_may_be_incomplete">Algumas mensagens desta conta podem estar faltando. O White Noise não conseguiu confirmar que todas as mensagens chegaram.</string>
     <string name="history_notice_dismiss_failed">Não foi possível dispensar o aviso do histórico. Tente novamente.</string>
-    <string name="group_rejoin_title">Voltar a entrar no grupo?</string>
-    <string name="group_rejoin_invited_by">Convite de %1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">Voltar a entrar substitui os dados de criptografia deste dispositivo para o grupo. Seu histórico de mensagens é mantido.</string>
-    <string name="group_rejoin_trust_warning">Volte a entrar apenas se confiar neste convite. Uma versão mais recente do grupo, por si só, não o torna fiável.</string>
-    <string name="group_rejoin_confirm">Voltar a entrar no grupo</string>
-    <string name="group_rejoin_decline">Recusar convite</string>
-    <string name="group_rejoin_success">Voltou a entrar no grupo.</string>
-    <string name="group_rejoin_failed">Não foi possível aplicar este convite</string>
+    <string name="group_rejoin_title">Recuperar este grupo?</string>
+    <string name="group_rejoin_invited_by">De %1$s\n%2$s</string>
+    <string name="group_rejoin_replaces_state">Substitui os dados de criptografia deste dispositivo para o grupo. Suas mensagens são mantidas.</string>
+    <string name="group_rejoin_trust_warning">Recupere apenas se confiar nessa pessoa. Uma versão mais recente do grupo, por si só, não é prova.</string>
+    <string name="group_rejoin_confirm">Recuperar grupo</string>
+    <string name="group_rejoin_decline">Recusar oferta</string>
+    <string name="group_rejoin_success">Grupo recuperado.</string>
+    <string name="group_rejoin_failed">Não foi possível concluir a recuperação. Verifique primeiro o chat e, se a oferta sumiu, peça uma nova a quem convidou você.</string>
+    <string name="group_rejoin_decline_failed">Não foi possível recusar a oferta. Tente de novo.</string>
     <string name="usage_diagnostics_title">Compartilhar uso e telemetria</string>
     <string name="usage_diagnostics_subtitle">Compartilha uso de recursos e desempenho de todos os perfis aqui.</string>
     <string name="usage_diagnostics_prompt_title">Ajude a melhorar o White Noise</string>
@@ -2363,6 +2364,9 @@
     <string name="folder_move_down">Mover para baixo</string>
     <string name="folder_restore_defaults">Restaurar pastas padrão</string>
     <string name="folder_included_chats">Conversas incluídas</string>
+    <string name="folder_excluded_chats">Conversas excluídas</string>
+    <string name="folder_excluded_unavailable_chat">Conversa indisponível</string>
+    <string name="folder_excluded_hint">Conversas removidas desta pasta. Desmarque uma para trazê-la de volta.</string>
     <string name="chats">Conversas</string>
     <string name="manage_folders">Gerir pastas</string>
     <string name="new_message_name_or_npub">Nome ou npub</string>
@@ -2949,4 +2953,10 @@
     <string name="first_run_contact_field">Link ou chave do contato</string>
     <string name="first_run_contact_invalid">Isso não é um contato do White Noise. Confira o que você copiou e tente novamente.</string>
     <string name="first_run_search_by_name">Pesquisar por nome</string>
+    <string name="low_data_mode_title">Modo de economia de dados</string>
+    <string name="low_data_mode_subtitle">Pausar downloads automáticos, enviar mídia menor e ignorar pré-carregamento em segundo plano</string>
+    <string name="low_data_mode_downloads_paused">Pausado enquanto o modo de economia de dados está ativado</string>
+    <string name="low_data_mode_quality_capped">Limitado a Baixa enquanto o modo de economia de dados está ativado</string>
+    <string name="explanation_privacy_data_low_data_mode">Reduz o uso de dados pausando downloads automáticos de mídia, limitando a qualidade de fotos, áudios e vídeos da câmera enviados para Baixa, desativando o pré-carregamento de avatares em segundo plano e adiando verificações automáticas de atualização. Suas configurações salvas retornam ao desativar.</string>
 </resources>
+

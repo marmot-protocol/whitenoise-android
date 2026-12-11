@@ -2,12 +2,14 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private const val COMPOSER_ACTION_CENTER_BIAS = 0.5f
@@ -88,3 +90,36 @@ internal fun interpolateDp(
     end: Dp,
     fraction: Float,
 ): Dp = start + (end - start) * fraction
+
+/**
+ * Pixel offset that centers a pinned voice launcher overlay over its toolbar slot [target] inside
+ * [parentBounds]/[parentSize], compensating for the overlay's own [alignment].
+ */
+internal fun composerVoiceOverlayOffset(
+    target: Rect?,
+    parentBounds: Rect,
+    parentSize: IntSize,
+    overlaySize: IntSize,
+    alignment: Alignment,
+    layoutDirection: LayoutDirection,
+): IntOffset {
+    if (target == null) return IntOffset.Zero
+    val original = alignment.align(overlaySize, parentSize, layoutDirection)
+    val centeredLeft = target.left + (target.width - overlaySize.width) / 2f
+    return IntOffset(
+        (centeredLeft - parentBounds.left).roundToInt() - original.x,
+        (target.top - parentBounds.top).roundToInt() - original.y,
+    )
+}
+
+/** Height of [rows] wrapped target rows with full 48 dp vertical touch separation. */
+internal fun composerToolbarStackHeight(rows: Int): Dp {
+    val extraRows = (rows - 1).coerceAtLeast(0)
+    return ComposerShortcutTarget + ComposerShortcutTarget * extraRows
+}
+
+/** Complete wrapped rows that fit within [limit], so a scrolled toolbar always ends on a whole row. */
+internal fun composerToolbarFittingRows(limit: Dp): Int {
+    val extraRows = ((limit - ComposerShortcutTarget) / ComposerShortcutTarget).coerceAtLeast(0f)
+    return 1 + floor(extraRows).toInt()
+}

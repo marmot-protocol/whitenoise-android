@@ -48,7 +48,7 @@ import dev.ipf.whitenoise.android.state.exportActiveAccountNsec
 import dev.ipf.whitenoise.android.state.exportEncryptedSecretKeyBackup
 import dev.ipf.whitenoise.android.ui.common.COPIED_FEEDBACK_MILLIS
 import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
+import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.copySensitiveToClipboard
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
@@ -167,7 +167,7 @@ internal fun AccountKeysScreen(
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
     rawExportAuthenticator: RawKeyExportAuthentication? = null,
 ) {
-    WindowSecureFlag()
+    SecureSecretSurface()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle

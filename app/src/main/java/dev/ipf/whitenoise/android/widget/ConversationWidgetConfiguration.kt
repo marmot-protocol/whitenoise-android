@@ -9,6 +9,8 @@ import dev.ipf.whitenoise.android.state.SecureStoreKeyProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 internal data class ConversationWidgetChoice(
     val account: String,
@@ -27,13 +29,19 @@ internal class ConversationWidgetConfiguration(
     private val store by lazy {
         // This unreleased configuration had no encrypted migration source. Reconfigure safely
         // rather than retain account selectors or revive a legacy preview preference in plaintext.
-        context
-            .getSharedPreferences("conversation_widget_choices", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .apply()
+        if (legacyCleared.compareAndSet(false, true)) {
+            val legacy =
+                context.applicationContext.getSharedPreferences(
+                    "conversation_widget_choices",
+                    Context.MODE_PRIVATE,
+                )
+            if (legacy.all.isNotEmpty()) legacy.edit().clear().apply()
+        }
         KeystoreSecureStore(context, STORE_NAME, keyProvider)
     }
+
+    /** Monotonic process-wide mutation counter so one refresh skips 2nd/3rd Keystore re-reads when unchanged. */
+    fun currentMutationVersion(): Long = mutationVersion.get()
 
     /** Widget [id]'s saved choice, or null when it has none or the store cannot be opened. */
     suspend fun read(id: Int): ConversationWidgetChoice? = offMain { storedChoice(id) }
@@ -50,12 +58,12 @@ internal class ConversationWidgetConfiguration(
                 .put("all", choice.allAccounts)
                 .put("unread", choice.unreadOnly)
                 .toString()
-        return offMain { store.putAllDurably(mapOf(id.toString() to value)) }
+        return offMain { withMutationSeqlock { store.putAllDurably(mapOf(id.toString() to value)) } }
     }
 
     /** Forgets widget [id]'s choice. */
     suspend fun remove(id: Int) {
-        offMain { store.write(id.toString(), null) }
+        offMain { withMutationSeqlock { store.write(id.toString(), null) } }
     }
 
     /** Forgets widget [id]'s choice only while it is still [choice], so a newer saved choice survives. */
@@ -63,7 +71,11 @@ internal class ConversationWidgetConfiguration(
         id: Int,
         choice: ConversationWidgetChoice,
     ) {
-        offMain { if (storedChoice(id) == choice) store.write(id.toString(), null) }
+        offMain {
+            if (storedChoice(id) == choice) {
+                withMutationSeqlock { store.write(id.toString(), null) }
+            }
+        }
     }
 
     /**
@@ -78,7 +90,19 @@ internal class ConversationWidgetConfiguration(
                 current.filterValues { value ->
                     !runCatching { removeAccount(JSONObject(value).getString("account")) }.getOrDefault(false)
                 }
-            if (kept.size != current.size) check(store.replaceAllDurably(kept)) { "widget cleanup not saved" }
+            if (kept.size != current.size) {
+                withMutationSeqlock { check(store.replaceAllDurably(kept)) { "widget cleanup not saved" } }
+            }
+        }
+    }
+
+    /** Seqlock guard: odd version while a write is in flight, even once settled. */
+    private inline fun <T> withMutationSeqlock(block: () -> T): T {
+        mutationVersion.incrementAndGet()
+        return try {
+            block()
+        } finally {
+            mutationVersion.incrementAndGet()
         }
     }
 
@@ -102,6 +126,8 @@ internal class ConversationWidgetConfiguration(
     companion object {
         // Each configuration instance wraps its own store; all updates share one encrypted map.
         private val mutationLock = Any()
+        private val legacyCleared = AtomicBoolean(false)
+        private val mutationVersion = AtomicLong(0L)
         private const val STORE_NAME = "conversation_widget_choices.keystore"
         private const val KEY_ALIAS = "whitenoise_conversation_widget_choices"
         private var keyProvider: SecureStoreKeyProvider = AndroidKeystoreSecretKeyProvider(KEY_ALIAS)

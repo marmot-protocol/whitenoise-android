@@ -11,6 +11,7 @@ import androidx.core.app.RemoteInput
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
+import dev.ipf.whitenoise.android.readableInboundIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,14 +24,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 class NotificationActionReceiver : BroadcastReceiver() {
+    /** Verifies inbound intent readability and live action signature before calling [goAsync]. */
     override fun onReceive(
         context: Context,
         intent: Intent,
     ) {
-        val action = NotificationActions.parse(intent) ?: return
+        val safeIntent = readableInboundIntent(intent) ?: return
         val appContext = context.applicationContext
+        val tokens = NotificationTapTokens.create(appContext)
+        val action = NotificationActions.parse(safeIntent, tokens::isValidAction) ?: return
         val pending = goAsync()
-        launchActionOrchestration(appContext, action, intent, finish = pending::finish)
+        launchActionOrchestration(appContext, action, safeIntent, finish = pending::finish)
     }
 
     /**
@@ -52,13 +56,26 @@ class NotificationActionReceiver : BroadcastReceiver() {
         deviceLocked: () -> Boolean = { isNotificationDeviceLocked(appContext) },
         dispatchAction: suspend () -> Unit = {
             when {
-                action.kind != NotificationActionKind.REPLY && deviceLocked() -> {
-                    withContext(Dispatchers.Main.immediate) {
-                        Toast
-                            .makeText(appContext, R.string.notification_action_unlock_required, Toast.LENGTH_LONG)
-                            .show()
+                deviceLocked() ->
+                    when (action.kind) {
+                        NotificationActionKind.REPLY ->
+                            surfaceNotificationReplyFailure(
+                                appContext,
+                                action,
+                                R.string.notification_action_unlock_required,
+                            )
+                        NotificationActionKind.REACT,
+                        NotificationActionKind.MARK_READ,
+                        ->
+                            withContext(Dispatchers.Main.immediate) {
+                                Toast
+                                    .makeText(
+                                        appContext,
+                                        R.string.notification_action_unlock_required,
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                            }
                     }
-                }
                 action.kind == NotificationActionKind.REPLY -> enqueueReplyAction(appContext, action, intent)
                 action.kind == NotificationActionKind.REACT -> enqueueReactionAction(appContext, action, intent)
                 else -> enqueueMarkReadAction(appContext, action)
@@ -185,10 +202,22 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }
     }
 
+    /** Checks App Lock admission before queueing the background mark-read worker. */
     private suspend fun enqueueMarkReadAction(
         appContext: Context,
         action: NotificationAction,
     ) {
+        val application = appContext as? WhiteNoiseApplication ?: return
+        val notificationActionsAllowed =
+            withContext(Dispatchers.Main.immediate) {
+                application.appState.appLock.notificationActionsAllowed
+            }
+        if (!notificationActionsAllowed) {
+            withContext(Dispatchers.Main.immediate) {
+                Toast.makeText(appContext, R.string.notification_action_unlock_required, Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         val enqueued =
             withContext(Dispatchers.IO) {
                 NotificationMarkReadWorker.enqueue(appContext, action)

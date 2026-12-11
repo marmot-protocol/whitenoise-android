@@ -2240,7 +2240,7 @@
     <string name="group_recovery_automatic_failed">Impossibile ripristinare la sincronizzazione del gruppo.</string>
     <string name="group_recovery_pending_reinvites">Alcuni inviti vengono ritentati automaticamente.</string>
     <string name="group_recovery_failed_reinvites">Non è stato possibile ripristinare alcuni inviti. Invita di nuovo queste persone da Dettagli gruppo.</string>
-    <string name="group_recovery_review_invitation_from">Esamina l’invito di %1$s · epoca %2$s</string>
+    <string name="group_recovery_review_invitation_from">Offerta di recupero da %1$s</string>
     <string name="group_recovery_check_failed">Impossibile verificare il recupero del gruppo. Riprova.</string>
     <string name="group_convergence_parked">Questa chat ha smesso di sincronizzarsi. I messaggi che invii resteranno in attesa finché non si aggiorna.</string>
     <string name="group_sync_delayed">Questa chat è in ritardo. I nuovi messaggi potrebbero arrivare in ritardo.</string>
@@ -2253,14 +2253,15 @@
     <string name="group_history_before_rejoin">Sei rientrato in questa chat. I messaggi precedenti al tuo rientro potrebbero mancare.</string>
     <string name="account_history_may_be_incomplete">Alcuni messaggi di questo account potrebbero mancare. White Noise non è riuscito a confermare che tutti i messaggi siano arrivati.</string>
     <string name="history_notice_dismiss_failed">Impossibile ignorare l’avviso sulla cronologia. Riprova.</string>
-    <string name="group_rejoin_title">Rientrare nel gruppo?</string>
-    <string name="group_rejoin_invited_by">Invito di %1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">Rientrare sostituisce i dati di crittografia di questo dispositivo per il gruppo. La cronologia dei messaggi resta.</string>
-    <string name="group_rejoin_trust_warning">Rientra solo se ritieni attendibile questo invito. Una versione più recente del gruppo non basta a renderlo affidabile.</string>
-    <string name="group_rejoin_confirm">Rientra nel gruppo</string>
-    <string name="group_rejoin_decline">Rifiuta invito</string>
-    <string name="group_rejoin_success">Sei rientrato nel gruppo.</string>
-    <string name="group_rejoin_failed">Impossibile applicare questo invito</string>
+    <string name="group_rejoin_title">Recuperare questo gruppo?</string>
+    <string name="group_rejoin_invited_by">Da %1$s\n%2$s</string>
+    <string name="group_rejoin_replaces_state">Sostituisce i dati di crittografia di questo dispositivo per il gruppo. I tuoi messaggi restano.</string>
+    <string name="group_rejoin_trust_warning">Recupera solo se ti fidi di questa persona. Una versione più recente del gruppo da sola non è una prova.</string>
+    <string name="group_rejoin_confirm">Recupera gruppo</string>
+    <string name="group_rejoin_decline">Rifiuta offerta</string>
+    <string name="group_rejoin_success">Gruppo recuperato.</string>
+    <string name="group_rejoin_failed">Impossibile completare il recupero. Controlla prima la chat, poi chiedi un’altra offerta a chi ti ha invitato se questa non c’è più.</string>
+    <string name="group_rejoin_decline_failed">Impossibile rifiutare l’offerta. Riprova.</string>
     <string name="usage_diagnostics_title">Condividi utilizzo e telemetria</string>
     <string name="usage_diagnostics_subtitle">Condivide uso delle funzioni e prestazioni di tutti i profili qui.</string>
     <string name="usage_diagnostics_prompt_title">Aiuta a migliorare White Noise</string>
@@ -2363,6 +2364,9 @@
     <string name="folder_move_down">Sposta giù</string>
     <string name="folder_restore_defaults">Ripristina le cartelle predefinite</string>
     <string name="folder_included_chats">Chat incluse</string>
+    <string name="folder_excluded_chats">Chat escluse</string>
+    <string name="folder_excluded_unavailable_chat">Chat non disponibile</string>
+    <string name="folder_excluded_hint">Chat rimosse da questa cartella. Deseleziona una chat per ripristinarla.</string>
     <string name="chats">Conversazioni</string>
     <string name="manage_folders">Gestisci cartelle</string>
     <string name="new_message_name_or_npub">Nome o npub</string>
@@ -2949,4 +2953,10 @@
     <string name="first_run_contact_field">Link o chiave del contatto</string>
     <string name="first_run_contact_invalid">Questo non è un contatto White Noise. Controlla cosa hai copiato e riprova.</string>
     <string name="first_run_search_by_name">Cerca per nome</string>
+    <string name="low_data_mode_title">Modalità risparmio dati</string>
+    <string name="low_data_mode_subtitle">Metti in pausa i download automatici, invia media più leggeri e salta il precaricamento in background</string>
+    <string name="low_data_mode_downloads_paused">In pausa mentre la modalità risparmio dati è attiva</string>
+    <string name="low_data_mode_quality_capped">Limitata a Bassa mentre la modalità risparmio dati è attiva</string>
+    <string name="explanation_privacy_data_low_data_mode">Riduce il consumo di dati mettendo in pausa i download automatici, limitando a Bassa la qualità di foto, messaggi vocali e video della fotocamera inviati, disattivando il precaricamento degli avatar in background e rimandando i controlli automatici degli aggiornamenti. Le impostazioni salvate tornano attive alla disattivazione.</string>
 </resources>
+

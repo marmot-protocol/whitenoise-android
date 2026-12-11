@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -35,6 +36,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMe
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private const val MAX_REGISTERED_MEDIA_THUMBNAILS = 128
 private const val MEDIA_OPEN_MILLIS = APP_MOTION_OPEN_MILLIS
@@ -75,6 +78,15 @@ internal class MediaViewerThumbnailRegistry {
         androidx.compose.runtime.mutableStateMapOf<ConversationMediaViewerAttachmentId, List<Thumbnail>>()
 
     private var overflowed by mutableStateOf(false)
+    private var activeTravelOwner by mutableStateOf<(() -> ConversationMediaViewerAttachmentId?)?>(null)
+
+    /** Publishes the currently travelling attachment id for draw-phase hiding without triggering recomposition. */
+    internal fun bindActiveTravel(owner: (() -> ConversationMediaViewerAttachmentId?)?) {
+        activeTravelOwner = owner
+    }
+
+    /** True during draw when the viewer owns [id]'s pixels so the underlying tile does not ghost behind the scrim. */
+    internal fun isTraveling(id: ConversationMediaViewerAttachmentId): Boolean = activeTravelOwner?.invoke() == id
 
     /**
      * Adds a drawn thumbnail for [id], keeping duplicates so resolution can refuse ambiguous origins. Reaching the
@@ -143,6 +155,9 @@ private val LocalMediaReadingViewport = staticCompositionLocalOf<(() -> Rect?)?>
 
 /** The current motion-eligible thumbnail host also scopes its controls' press feedback. */
 internal val LocalMediaViewerThumbnails = staticCompositionLocalOf<MediaViewerThumbnailRegistry?> { null }
+
+/** Travel progress (`0f..1f`) shared with the viewer frame so background and chrome fade in sync with the thumbnail. */
+internal val LocalMediaViewerTravelProgress = staticCompositionLocalOf<() -> Float> { { 1f } }
 
 /**
  * Publishes [registry] to thumbnails below only while [enabled] and conversation motion is on, so disabled motion
@@ -213,13 +228,13 @@ internal fun Modifier.mediaViewerThumbnail(
         .drawWithContent {
             layer.record { this@drawWithContent.drawContent() }
             if (!thumbnail.ready) thumbnail.ready = true
-            drawLayer(layer)
+            if (!registry.isTraveling(id)) drawLayer(layer)
         }
 }
 
 /** Keeps the real viewer, playback and controls mounted throughout; only a non-interactive visual travels. */
 @Composable
-@Suppress("LongParameterList", "LongMethod") // Existing viewer/session inputs and one bounded draw-layer transition.
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod") // Viewer inputs and one draw-layer transition.
 internal fun MediaViewerMotion(
     registry: MediaViewerThumbnailRegistry?,
     opening: ConversationMediaViewerAttachmentId,
@@ -244,34 +259,85 @@ internal fun MediaViewerMotion(
             Snapshot.withoutReadObservation { registry?.resolve(opening)?.thumbnail?.token }
         }
     val initialAvailable = openingToken != null
-    val awaitEntryFrame = rememberMediaViewerEntryFrame(enabled, initialAvailable)
+    val awaitEntryFrame =
+        rememberMediaViewerEntryFrame(
+            enabled = enabled,
+            sourceAvailable = initialAvailable,
+            ownsExitMotion = closing && (enabled || (motionEnabled && fallbackCloseAllowed)),
+        )
     val progress = remember { Animatable(if (enabled && initialAvailable) 0f else 1f) }
     var entrySettled by remember { mutableStateOf(!enabled || !initialAvailable) }
+    var entryAdmitted by remember { mutableStateOf(!enabled || !initialAvailable) }
     val readThumbnail =
         remember(registry, opening, selected, closing, selectedSourceEpoch, openingToken) {
             { registry?.motionThumbnail(opening, selected, closing, selectedSourceEpoch, openingToken) }
         }
-    val latestClosed by androidx.compose.runtime.rememberUpdatedState(onClosed)
+    val latestEnabled by rememberUpdatedState(enabled)
+    val latestReadThumbnail by rememberUpdatedState(readThumbnail)
+    val latestMotionEnabled by rememberUpdatedState(motionEnabled)
+    val latestFallbackCloseAllowed by rememberUpdatedState(fallbackCloseAllowed)
+    val latestClosed by rememberUpdatedState(onClosed)
     LaunchedEffect(closing, enabled, readThumbnail, awaitEntryFrame) {
+        if (closing) return@LaunchedEffect
+        if (fallbackProgress.value < 1f) fallbackProgress.snapTo(1f)
         if (!enabled || readThumbnail() == null) {
             entrySettled = true
             progress.snapTo(1f)
-            if (closing) closeWithoutTravel(fallbackProgress, motionEnabled, fallbackCloseAllowed, latestClosed)
-        } else if (closing || !entrySettled) {
+        } else if (!entrySettled) {
+            animateMediaViewerMotion(
+                progress,
+                closing = false,
+                sourceAvailable = { readThumbnail() != null },
+                awaitEntryFrame = {
+                    awaitEntryFrame()
+                    entryAdmitted = true
+                },
+                onSettled = {
+                    entryAdmitted = true
+                    entrySettled = true
+                },
+            )
+        }
+    }
+    LaunchedEffect(closing) {
+        if (!closing) return@LaunchedEffect
+        if (!latestEnabled || latestReadThumbnail() == null) {
+            entrySettled = true
+            closeWithoutTravel(fallbackProgress, latestMotionEnabled, latestFallbackCloseAllowed, latestClosed)
+        } else {
             val sourceLost =
                 animateMediaViewerMotion(
                     progress,
-                    closing,
-                    sourceAvailable = { readThumbnail() != null },
+                    closing = true,
+                    sourceAvailable = { latestEnabled && latestReadThumbnail() != null },
                     awaitEntryFrame = awaitEntryFrame,
                     onSettled = { entrySettled = true },
                 )
-            // Motion is enabled here. A thumbnail lost mid-travel snaps the viewer back,
-            // so it then leaves like one that never had a thumbnail.
-            if (closing) closeWithoutTravel(fallbackProgress, sourceLost, fallbackCloseAllowed, latestClosed)
+            closeWithoutTravel(
+                fallbackProgress,
+                sourceLost && latestMotionEnabled,
+                latestFallbackCloseAllowed,
+                latestClosed,
+            )
         }
     }
     val motionDraw = remember(hasVideoSurface) { MediaViewerMotionDraw(hasVideoSurface) }
+    val travelProgress = remember(enabled, closing, progress) { { if (enabled || closing) progress.value else 1f } }
+    val currentTravelId =
+        remember(enabled, closing, opening, selected, progress, readThumbnail) {
+            {
+                val active = enabled && (closing || entryAdmitted)
+                if (active && progress.value < 1f && readThumbnail() != null) {
+                    if (closing) selected else opening
+                } else {
+                    null
+                }
+            }
+        }
+    DisposableEffect(registry, currentTravelId) {
+        registry?.bindActiveTravel(currentTravelId)
+        onDispose { registry?.bindActiveTravel(null) }
+    }
     val bodyModifier =
         remember(motionDraw, enabled, readThumbnail) {
             motionDraw.body(Modifier) {
@@ -283,11 +349,14 @@ internal fun MediaViewerMotion(
             Modifier.fillMaxSize().mediaViewerFallbackClose { fallbackProgress.value },
             knownAspect,
             readThumbnail,
-        ) {
-            if (enabled) progress.value else 1f
-        },
+            travelProgress,
+            retainLastOnClose = { closing },
+        ),
     ) {
-        CompositionLocalProvider(LocalMediaViewerPressFeedback provides enabled) {
+        CompositionLocalProvider(
+            LocalMediaViewerPressFeedback provides enabled,
+            LocalMediaViewerTravelProgress provides travelProgress,
+        ) {
             content(bodyModifier)
         }
     }
@@ -295,7 +364,8 @@ internal fun MediaViewerMotion(
 
 /**
  * Monitors source eligibility during window admission and travel, cancelling either before direct fallback.
- * Returns whether the source was lost, leaving the viewer at full size.
+ * Returns whether the source was lost; opening snaps to full size, while closing stays at its current progress
+ * so fallback close can fade out cleanly without flashing back to fullscreen.
  */
 internal suspend fun animateMediaViewerMotion(
     progress: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
@@ -310,25 +380,36 @@ internal suspend fun animateMediaViewerMotion(
             launch {
                 if (!closing) awaitEntryFrame()
                 if (sourceAvailable()) {
+                    val target = if (closing) 0f else 1f
+                    val remaining = abs(target - progress.value).coerceIn(0f, 1f)
+                    val baseMillis = if (closing) MEDIA_CLOSE_MILLIS else MEDIA_OPEN_MILLIS
+                    val durationMillis = (baseMillis * remaining).roundToInt()
                     // The return lands in its thumbnail, so it settles like an opening instead of arriving at speed.
                     progress.animateTo(
-                        if (closing) 0f else 1f,
-                        tween(if (closing) MEDIA_CLOSE_MILLIS else MEDIA_OPEN_MILLIS, easing = AppMotionOpenEasing),
+                        target,
+                        tween(durationMillis, easing = AppMotionOpenEasing),
                     )
                 } else {
                     sourceLost = true
                 }
             }
-        while (animation.isActive) {
-            withFrameNanos { }
-            if (!sourceAvailable()) {
-                sourceLost = true
-                animation.cancel()
+        val monitor =
+            launch {
+                while (animation.isActive && sourceAvailable()) {
+                    withFrameNanos { }
+                }
+                if (animation.isActive && !sourceAvailable()) {
+                    sourceLost = true
+                    animation.cancel()
+                }
             }
+        try {
+            animation.join()
+        } finally {
+            monitor.cancel()
         }
-        animation.join()
     }
-    if (sourceLost) progress.snapTo(1f)
+    if (sourceLost && !closing) progress.snapTo(1f)
     onSettled()
     return sourceLost
 }

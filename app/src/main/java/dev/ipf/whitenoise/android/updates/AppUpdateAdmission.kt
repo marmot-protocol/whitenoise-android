@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.updates
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.os.PowerManager
 import kotlinx.coroutines.CompletableDeferred
 
 /** Shares a single fetch across the worker and lifecycle repositories without creating an unowned scope. */
@@ -49,13 +50,20 @@ internal object AppUpdateAdmission {
     }
 }
 
-/** Matches the worker's connected constraint and metered Data Saver restriction for every automatic caller. */
+/** Matches the worker's connected, Battery Saver, metered Data Saver, and Low-data mode rules. */
 internal fun automaticUpdateNetworkAllowed(context: Context): Boolean {
-    val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+    if (dev.ipf.whitenoise.android.state.BandwidthSaverPolicy
+            .isLowDataModeEnabled(context)
+    ) {
+        return false
+    }
+    val powerSave = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+    val manager = context.getSystemService(ConnectivityManager::class.java)
     val restricted =
-        manager.isActiveNetworkMetered &&
+        manager != null &&
+            manager.isActiveNetworkMetered &&
             manager.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
-    return manager.activeNetwork != null && !restricted
+    return !powerSave && manager?.activeNetwork != null && !restricted
 }
 
 /** A wall-clock correction must not strand a persisted check in the future indefinitely. */

@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -31,6 +32,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
 /** A drag previews movement locally; only dropping a surviving folder commits a reorder. */
@@ -163,22 +166,33 @@ internal class FolderDragState(
         if (generation == releaseGeneration) cancel()
     }
 
-    /** Bounds auto-scroll to the current viewport; release never keeps scrolling the list. */
-    fun edgeScroll(edge: Float): Float {
-        if (releasing) return 0f
+    /** Auto-scroll direction (-1 up, +1 down, 0 parked); release never keeps scrolling the list. */
+    fun edgeScrollDirection(edge: Float): Int {
+        if (folderId == null || releasing) return 0
         val info = list.layoutInfo
         return when {
-            center < info.viewportStartOffset + edge -> -SCROLL_PER_FRAME
-            center > info.viewportEndOffset - edge -> SCROLL_PER_FRAME
-            else -> 0f
+            center < info.viewportStartOffset + edge && list.canScrollBackward -> -1
+            center > info.viewportEndOffset - edge && list.canScrollForward -> 1
+            else -> 0
         }
     }
 
     private companion object {
-        const val SCROLL_PER_FRAME = 12f
         const val RELEASE_MILLIS = 180
     }
 }
+
+private val EDGE_SCROLL_ZONE = 48.dp
+private val EDGE_SCROLL_SPEED = 480.dp
+private const val MAX_EDGE_SCROLL_DT_SECONDS = 0.05f
+private const val NANOS_PER_SECOND = 1_000_000_000f
+
+/** Density- and frame-rate-independent scroll distance for one edge auto-scroll frame. */
+internal fun folderEdgeScrollStep(
+    direction: Int,
+    speedPxPerSecond: Float,
+    dtSeconds: Float,
+): Float = direction * speedPxPerSecond * dtSeconds.coerceIn(0f, MAX_EDGE_SCROLL_DT_SECONDS)
 
 /** Stop stale gestures if folders change; edge scrolling reaches folders outside the first viewport. */
 @Composable
@@ -188,16 +202,26 @@ internal fun rememberFolderDrag(
 ): FolderDragState {
     val latestIds by rememberUpdatedState(ids)
     val drag = remember(list) { FolderDragState(list) { latestIds } }
-    val edge = with(LocalDensity.current) { 48.dp.toPx() }
+    val density = LocalDensity.current
+    val edge = with(density) { EDGE_SCROLL_ZONE.toPx() }
+    val speedPxPerSecond = with(density) { EDGE_SCROLL_SPEED.toPx() }
     val enabled = rememberSystemAnimationsEnabled()
     LaunchedEffect(ids) { drag.orderChanged(ids) }
     LaunchedEffect(drag.releaseGeneration, enabled) { drag.settle(enabled) }
-    LaunchedEffect(drag.folderId) {
-        while (drag.folderId != null) {
-            withFrameNanos { }
-            val distance = drag.edgeScroll(edge)
-            if (distance != 0f) list.scrollBy(distance)
-        }
+    LaunchedEffect(drag, edge, speedPxPerSecond) {
+        snapshotFlow { drag.edgeScrollDirection(edge) }
+            .distinctUntilChanged()
+            .collectLatest { direction ->
+                if (direction == 0) return@collectLatest
+                var lastNanos = withFrameNanos { it }
+                while (drag.edgeScrollDirection(edge) == direction) {
+                    val now = withFrameNanos { it }
+                    val dt = (now - lastNanos) / NANOS_PER_SECOND
+                    lastNanos = now
+                    val step = folderEdgeScrollStep(direction, speedPxPerSecond, dt)
+                    if (step != 0f && list.scrollBy(step) == 0f) break
+                }
+            }
     }
     return drag
 }

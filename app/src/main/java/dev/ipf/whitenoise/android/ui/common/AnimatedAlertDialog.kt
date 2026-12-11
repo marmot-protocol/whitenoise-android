@@ -75,6 +75,7 @@ internal fun AnimatedAlertDialog(
     ownerKey: Any? = LocalSettingsCardMorph.current,
     source: PopupSourceActivation? = null,
     border: BorderStroke? = null,
+    presentationReady: Boolean = true,
 ) {
     val density = LocalDensity.current
     val appWindowWidth = LocalWindowInfo.current.containerDpSize.width
@@ -84,7 +85,7 @@ internal fun AnimatedAlertDialog(
     var dialogView by remember(source) { mutableStateOf<View?>(null) }
     var windowReady by remember(source) { mutableStateOf(false) }
     var sourceCurrent by remember(source) { mutableStateOf(true) }
-    val presentationReady = !measured || !sourceCurrent || windowReady
+    val ready = (!measured || !sourceCurrent || windowReady) && presentationReady
     val surface =
         rememberPopupSurfaceMotion(
             true,
@@ -92,8 +93,7 @@ internal fun AnimatedAlertDialog(
             ownerKey = source?.ownerKey ?: ownerKey,
             dismissEnabled = dismissEnabled,
             onDismissStart = onDismissStart,
-            presentationReady = presentationReady,
-            animate = !measured || sourceCurrent,
+            presentationReady = ready,
             inputDuringEntry = !measured,
         )
     if (!surface.visible) return
@@ -152,8 +152,8 @@ internal fun AnimatedAlertDialog(
             Modifier
                 .dialogWidthBounds(appWindowWidth)
                 .then(
-                    if (measured) {
-                        Modifier.graphicsLayer { alpha = if (presentationReady) 1f else 0f }
+                    if (measured && sourceCurrent) {
+                        Modifier.graphicsLayer { alpha = if (ready) 1f else 0f }
                     } else {
                         surface.modifier()
                     },
@@ -349,9 +349,12 @@ private fun Modifier.popupSourceReveal(
         val path = Path().apply { addRoundRect(contour) }
         drawPath(path, lerpColor(source.endpoint.fill, fill, p))
         val content = this
-        clipPath(path) {
-            // No scale or relocated final hit boxes. The input gate remains closed until settlement.
-            content.drawContent()
+        val contentAlpha = surfaceMorphCardAlpha(p)
+        if (contentAlpha > 0f) {
+            clipPath(path) {
+                // No scale or relocated final hit boxes. The input gate remains closed until settlement.
+                drawAtAlpha(bounds, contentAlpha) { content.drawContent() }
+            }
         }
         val targetColor = (border?.brush as? SolidColor)?.value ?: Color.Transparent
         val stroke = lerpColor(source.endpoint.outline, targetColor, p)

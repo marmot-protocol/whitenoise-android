@@ -34,6 +34,11 @@ internal data class PhotoEditorSourceInfo(
     val mayHaveAlpha: Boolean,
 )
 
+internal data class PhotoEditorOutputCeiling(
+    val maxEdgePx: Int,
+    val jpegQuality: Int,
+)
+
 internal data class PhotoEditorOutputPlan(
     val quality: MediaQuality,
     val geometry: PhotoEditGeometry,
@@ -137,6 +142,7 @@ internal class PhotoEditorRenderer(
         recipe: PhotoEditRecipe,
         quality: MediaQuality,
         domain: MediaTrustDomain = MediaTrustDomain.Unique,
+        outputCeiling: PhotoEditorOutputCeiling? = null,
     ): PhotoEditorRenderResult =
         withContext(renderContext(domain)) {
             processRenderMutex.withLock {
@@ -146,7 +152,9 @@ internal class PhotoEditorRenderer(
                     return@withLock PhotoEditorRenderResult.InvalidSource(inspected.reason)
                 }
                 val source = (inspected as PhotoEditorInspectResult.Success).source
-                val plan = outputPlan(source, recipe, quality) ?: return@withLock PhotoEditorRenderResult.InvalidRecipe
+                val plan =
+                    outputPlan(source, recipe, quality, outputCeiling)
+                        ?: return@withLock PhotoEditorRenderResult.InvalidRecipe
                 val spec =
                     PhotoEditorDecoder.plan(source, plan.geometry)
                         ?: return@withLock PhotoEditorRenderResult.MemoryLimit
@@ -179,9 +187,14 @@ internal class PhotoEditorRenderer(
         source: PhotoEditorSourceInfo,
         recipe: PhotoEditRecipe,
         quality: MediaQuality,
+        outputCeiling: PhotoEditorOutputCeiling? = null,
     ): PhotoEditorOutputPlan? {
         if (!recipeMeetsMinimumCrop(source.orientedSize, recipe)) return null
-        val maxEdge = min(quality.imageMaxEdgePx, MediaPipeline.EDITED_MAX_EDGE_PX)
+        val qualityEdge = min(quality.imageMaxEdgePx, MediaPipeline.EDITED_MAX_EDGE_PX)
+        val maxEdge = outputCeiling?.let { min(qualityEdge, it.maxEdgePx) } ?: qualityEdge
+        val jpegQuality =
+            outputCeiling?.let { min(quality.imageJpegQuality, it.jpegQuality) }
+                ?: quality.imageJpegQuality
         val geometry =
             runCatching {
                 PhotoEditGeometry.create(
@@ -215,7 +228,7 @@ internal class PhotoEditorRenderer(
                     maxEdgePx = maxEdge,
                     maxPixels = MediaPipeline.EDITED_MAX_PIXELS,
                     format = format,
-                    jpegQuality = quality.imageJpegQuality,
+                    jpegQuality = jpegQuality,
                 ),
             effectiveLabel = "$profileName · ${geometry.outputSize.width} × ${geometry.outputSize.height}",
         )

@@ -319,7 +319,7 @@ internal fun ChatsController.applyInitialMemberIdProjections(
                 updatedRemovedGroupIds - groupIdHex
             }
         if (requestProfileRefresh) {
-            members.map { it.memberIdHex }.forEach(appState::requestProfile)
+            requestChatListRosterProfiles(groupIdHex, members, activeAccountIdHex)
         }
         presentationMembersByGroup = presentationMembersByGroup - groupIdHex
         memberFetches.forget(groupIdHex)

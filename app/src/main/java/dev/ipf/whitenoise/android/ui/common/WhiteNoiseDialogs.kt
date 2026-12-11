@@ -26,14 +26,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -48,14 +48,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
-import kotlin.math.roundToInt
 
 private object ChoiceDialogDefaults {
     /** AlertDialog owns a 24 dp content inset; rows extend 16 dp into it and keep an 8 dp gutter. */
@@ -350,6 +348,7 @@ internal fun WhiteNoiseAlertDialog(
     ownerKey: Any? = LocalSettingsCardMorph.current,
     source: PopupSourceActivation? = null,
     properties: DialogProperties = DialogProperties(),
+    presentationReady: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
     val outline = amoledOutlineBorder()
@@ -361,6 +360,7 @@ internal fun WhiteNoiseAlertDialog(
             ownerKey = ownerKey,
             source = source,
             border = outline,
+            presentationReady = presentationReady,
             confirmButton = confirmButton,
             modifier = modifier.exposePerformanceTestTags(),
             dismissButton = dismissButton,
@@ -439,47 +439,26 @@ internal fun SpeechChoiceDialog(
     val peek = with(density) { SpeechChoicePeek.roundToPx() }
     val listHeight =
         with(density) { choiceListHeightCap(rows.bounds.filterKeys { it < choices.size }.values, budget, peek).toDp() }
+    val hasPlacedRows = editor != null || choices.isEmpty() || rows.placed(choices.size) != null
+    var listMeasured by remember { mutableStateOf(hasPlacedRows) }
+    if (!listMeasured && hasPlacedRows) listMeasured = true
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
         // With the editor open, Back returns to the rows rather than closing the dialog.
         dismissEnabled = { currentEditor == null },
+        presentationReady = listMeasured,
         title = { Text(editor?.title ?: title) },
         text = {
-            if (editor != null) {
-                BackHandler(onBack = editor.onBack)
-                editor.content(this)
-            } else {
-                val selectedIndex = choices.indexOfFirst { it.selected }
-                RevealSelectedRowOnce(rows, choices.size, selectedIndex, choicesScroll, budget, peek)
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = listHeight)
-                        .fadingVerticalScroll(choicesScroll)
-                        .selectableGroup(),
-                ) {
-                    choices.forEachIndexed { index, choice ->
-                        // The box's parent is the list content, so its position is the row's place in the list.
-                        Box(
-                            Modifier.onPlaced { placed ->
-                                val top = placed.positionInParent().y.roundToInt()
-                                val bounds = top until top + placed.size.height
-                                if (rows.bounds[index] != bounds) rows.bounds[index] = bounds
-                            },
-                        ) {
-                            WhiteNoiseDialogChoiceRow(
-                                title = choice.title,
-                                selected = choice.selected,
-                                onClick = { if (choice.keepOpen) choice.onClick() else close(choice.onClick) },
-                                modifier = Modifier.testTag("speech.choice.$index"),
-                                subtitle = choice.subtitle,
-                                enabled = choice.enabled && acceptsInput,
-                                accessibilityLabel = choice.accessibilityLabel,
-                            )
-                        }
-                    }
-                }
-            }
+            if (editor != null) BackHandler(onBack = editor.onBack)
+            SpeechChoiceDialogBody(
+                choices = choices,
+                editor = editor,
+                choicesScroll = choicesScroll,
+                rows = rows,
+                budget = budget,
+                peek = peek,
+                listHeight = listHeight,
+            )
         },
         confirmButton = {
             if (editor != null) {

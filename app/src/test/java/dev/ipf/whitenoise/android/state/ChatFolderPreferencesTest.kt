@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,19 +28,23 @@ class ChatFolderPreferencesTest {
             .edit()
             .clear()
             .commit()
+        context
+            .getSharedPreferences(ChatFolderSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
         store = ChatFolderPreferences(context)
     }
 
     /** Upgrade preserves all old definitions and seeds Chats once, including after deliberate deletion. */
     @Test fun chatsMigrationPreservesEditedRulesMembershipAndRelativeOrder() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val preferences = context.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
         val custom = store.createFolder("acct-a", "Edited")!!
         store.setFolderRule("acct-a", custom.id, ChatFolderRule(keyword = "work"))
         store.setChatInFolder("acct-a", custom.id, "g1", true)
         store.deleteFolder("acct-a", ChatFolderPreferences.SYSTEM_FOLDER_CHATS_ID)
         val oldOrder = store.foldersFor("acct-a").map { it.id }
-        preferences.edit().putInt("cf:acct-a:v", 2).commit()
+        store.secureStore.writeAllLocked(mapOf("cf:acct-a:v" to "2"))
         val migrated = ChatFolderPreferences(context)
         val folders = migrated.foldersFor("acct-a")
         assertEquals(ChatFolderPreferences.SYSTEM_FOLDER_CHATS_ID, folders.first().id)
@@ -75,6 +81,47 @@ class ChatFolderPreferencesTest {
         assertEquals(emptySet<String>(), ChatFolderPreferences(context).excludedChats("acct-a", folder.id))
     }
 
+    /** Restore lifts the exclusion: a former manual member returns, a rule-matched chat is not made a member. */
+    @Test fun restoreExcludedChatReturnsOnlyFormerManualMembers() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val plain = store.createFolder("acct-a", "Work")!!
+        store.setChatInFolder("acct-a", plain.id, "g1", true)
+        store.setChatInFolder("acct-a", plain.id, "g3", true)
+        store.excludeChat("acct-a", plain.id, "g1")
+        assertFalse(store.restoreExcludedChat("acct-a", plain.id, "g2"))
+        store.excludeChat("acct-a", plain.id, "g3")
+        assertEquals(emptySet<String>(), store.membershipFor("acct-a", plain.id))
+        assertTrue(store.restoreExcludedChat("acct-a", plain.id, " G1 "))
+        assertEquals(setOf("g3"), store.excludedChats("acct-a", plain.id))
+        assertTrue(store.restoreExcludedChat("acct-a", plain.id, "g3"))
+        val reloaded = ChatFolderPreferences(context)
+        assertEquals(emptySet<String>(), reloaded.excludedChats("acct-a", plain.id))
+        assertEquals(setOf("g1", "g3"), reloaded.membershipFor("acct-a", plain.id))
+
+        val unread = store.createFolder("acct-a", "Unread")!!
+        store.setFolderRule("acct-a", unread.id, ChatFolderRule(unreadOnly = true))
+        store.setChatInFolder("acct-a", unread.id, "hand-added", true)
+        store.excludeChat("acct-a", unread.id, "hand-added")
+        store.excludeChat("acct-a", unread.id, "rule-matched")
+        assertTrue(store.restoreExcludedChat("acct-a", unread.id, "hand-added"))
+        assertTrue(store.restoreExcludedChat("acct-a", unread.id, "rule-matched"))
+        assertEquals(setOf("hand-added"), store.membershipFor("acct-a", unread.id))
+    }
+
+    /** An editor draft saved after a restore keeps the restored member; before it, the hidden claim survives. */
+    @Test fun draftSavesKeepAnExcludedMembersClaimAndRestoreSurvivesThem() {
+        val folder = store.createFolder("acct-a", "Work")!!
+        store.setChatInFolder("acct-a", folder.id, "g1", true)
+        store.excludeChat("acct-a", folder.id, "g1")
+        val draft = store.membershipFor("acct-a", folder.id)
+        store.commitFolderDraft("acct-a", folder.id, "Renamed", "", draft, null)
+        assertEquals(setOf("g1"), store.excludedChats("acct-a", folder.id))
+        store.restoreExcludedChat("acct-a", folder.id, "g1")
+        store.commitFolderDraft("acct-a", folder.id, "Again", "", store.membershipFor("acct-a", folder.id), null)
+        assertEquals(setOf("g1"), store.membershipFor("acct-a", folder.id))
+        assertEquals(emptySet<String>(), store.excludedChats("acct-a", folder.id))
+    }
+
     /** Sort is persisted with the draft and unknown future values retain safe recent ordering. */
     @Test fun sortRoundTripsWithDraftAndIsAccountLocal() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -83,9 +130,9 @@ class ChatFolderPreferencesTest {
         val reloaded = ChatFolderPreferences(context)
         assertEquals(ChatFolderSort.NAME, reloaded.foldersFor("acct-a").first { it.id == folder.id }.sort)
         assertTrue(reloaded.foldersFor("acct-b").all { it.sort == ChatFolderSort.RECENT })
-        val preferences = context.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
-        val key = preferences.all.keys.single { it.startsWith("cf:acct-a:") && it.endsWith("folders") }
-        preferences.edit().putString(key, preferences.getString(key, "")!!.replace("NAME", "FUTURE")).commit()
+        val stored = reloaded.secureStore.readAllLocked()
+        val key = stored.keys.single { it.startsWith("cf:acct-a:") && it.endsWith("folders") }
+        reloaded.secureStore.writeAllLocked(mapOf(key to stored.getValue(key).replace("NAME", "FUTURE")))
         val loadedFolder = ChatFolderPreferences(context).foldersFor("acct-a").first { it.id == folder.id }
         assertEquals(ChatFolderSort.RECENT, loadedFolder.sort)
     }
@@ -143,7 +190,9 @@ class ChatFolderPreferencesTest {
         store.setFolderRule("acct-a", folder.id, ChatFolderRule(setOf("aa"), unreadOnly = false, includeMuted = true))
         assertTrue(store.deleteFolder("acct-a", folder.id))
         val raw = context.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
-        assertTrue(raw.all.keys.none { it.contains(folder.id) })
+        assertTrue(raw.all.isEmpty())
+        val storedKeys = store.secureStore.readAllLocked().keys
+        assertTrue(storedKeys.none { it.contains(folder.id) })
     }
 
     @Test
@@ -263,11 +312,7 @@ class ChatFolderPreferencesTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val folder = store.createFolder("acct-a", "VIPs")!!
         // A rule persisted with only the member list — newer fields absent.
-        context
-            .getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
-            .edit()
-            .putString("cf:acct-a:r:${folder.id}", """{"includeMemberPubkeys":["aa"]}""")
-            .commit()
+        store.secureStore.writeAllLocked(mapOf("cf:acct-a:r:${folder.id}" to """{"includeMemberPubkeys":["aa"]}"""))
         val reloaded = ChatFolderPreferences(context)
         assertEquals(
             ChatFolderRule(includeMemberPubkeys = setOf("aa"), unreadOnly = false, includeMuted = false),
@@ -298,5 +343,79 @@ class ChatFolderPreferencesTest {
         // acct-b is untouched.
         assertTrue(store.foldersFor("acct-a").all { it.systemKind != null })
         assertTrue(store.foldersFor("acct-b").any { it.name == "Theirs" })
+    }
+
+    /** Clearing one account commits synchronously, preserves colon-suffixed siblings, and surfaces commit failure. */
+    @Test
+    fun clearAllForAccountCommitsDurablyAndIsolatesColonBearingAccounts() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backing = context.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE)
+        val recorder = CommitRecordingPreferences(backing)
+        val durableStore = ChatFolderPreferences(context, preferences = recorder)
+        val base = durableStore.createFolder("a", "Base")!!
+        val sibling = durableStore.createFolder("a:b", "Sibling")!!
+        durableStore.setChatInFolder("a", base.id, "g1", included = true)
+        durableStore.setChatInFolder("a:b", sibling.id, "g2", included = true)
+
+        recorder.resetCounts()
+        recorder.failCommit = true
+        assertFalse(durableStore.clearAllForAccount("a"))
+        assertEquals(1, recorder.commits)
+        assertEquals(0, recorder.applies)
+        assertTrue("a" in durableStore.state.value)
+        assertThrows(IllegalStateException::class.java) { durableStore.removeAccounts { it == "a" } }
+
+        recorder.resetCounts()
+        recorder.failCommit = false
+        assertTrue(durableStore.clearAllForAccount("a"))
+        assertEquals(1, recorder.commits)
+        assertEquals(0, recorder.applies)
+        assertFalse("a" in durableStore.state.value)
+        assertTrue(backing.all.keys.none { chatFolderAccountFromKey(it) == "a" })
+        assertTrue(durableStore.foldersFor("a:b").any { it.name == "Sibling" })
+        assertEquals(setOf("g2"), durableStore.membershipFor("a:b", sibling.id))
+    }
+
+    /** Key parsing recovers exact account identifiers across every stored key shape, including colons. */
+    @Test
+    fun chatFolderAccountFromKeyHandlesAllKeyShapes() {
+        assertEquals("acct-a", chatFolderAccountFromKey("cf:acct-a:folders"))
+        assertEquals("acct-a", chatFolderAccountFromKey("cf:acct-a:v"))
+        assertEquals("acct-a", chatFolderAccountFromKey("cf:acct-a:m:system:chats"))
+        assertEquals("acct-a", chatFolderAccountFromKey("cf:acct-a:x:system:unread"))
+        assertEquals("acct-a", chatFolderAccountFromKey("cf:acct-a:r:1234-5678"))
+        assertEquals("a:b", chatFolderAccountFromKey("cf:a:b:folders"))
+        assertEquals("a:b", chatFolderAccountFromKey("cf:a:b:m:system:groups"))
+        assertEquals("a:m:c", chatFolderAccountFromKey("cf:a:m:c:r:uuid"))
+        assertNull(chatFolderAccountFromKey("cf::folders"))
+        assertNull(chatFolderAccountFromKey("other:acct-a:folders"))
+    }
+
+    private class CommitRecordingPreferences(
+        private val delegate: SharedPreferences,
+    ) : SharedPreferences by delegate {
+        var commits = 0
+        var applies = 0
+        var failCommit = false
+
+        fun resetCounts() {
+            commits = 0
+            applies = 0
+        }
+
+        override fun edit(): SharedPreferences.Editor {
+            val inner = delegate.edit()
+            return object : SharedPreferences.Editor by inner {
+                override fun commit(): Boolean {
+                    commits++
+                    return if (failCommit) false else inner.commit()
+                }
+
+                override fun apply() {
+                    applies++
+                    inner.apply()
+                }
+            }
+        }
     }
 }

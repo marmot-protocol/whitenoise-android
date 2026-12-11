@@ -30,8 +30,10 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.publicJpegDigest
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
+import dev.ipf.whitenoise.android.ui.conversation.media.automaticAttachmentDownloadsPaused
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
@@ -59,8 +61,9 @@ private fun cachedPublicJpegPreviews(
     accountRef: String?,
     accountId: String,
     urls: List<String>,
+    automaticDownloadsPaused: Boolean,
 ): List<Bitmap> {
-    if (accountRef == null) return emptyList()
+    if (accountRef == null || automaticDownloadsPaused) return emptyList()
     val generation = appState.runtimeGeneration
     val allowed = {
         appState.publicJpegPreviewPreferences.enabled(accountId) &&
@@ -111,6 +114,7 @@ internal fun publicJpegPreviewUrls(document: MarkdownDocumentFfi?): List<String>
  * linked images decode in a worker serving only [domain], the message's conversation.
  */
 @Composable
+@Suppress("LongParameterList")
 internal fun PublicJpegMessagePreviews(
     appState: WhiteNoiseAppState,
     accountRef: String?,
@@ -118,13 +122,43 @@ internal fun PublicJpegMessagePreviews(
     document: MarkdownDocumentFfi?,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain =
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
+    controller: ConversationController? = null,
+    senderPubkeyHex: String? = null,
 ) {
     // Most bubbles link no JPEG: they skip the preference and connectivity subscriptions entirely.
     val urls = remember(document) { publicJpegPreviewUrls(document) }
-    if (urls.isNotEmpty()) PublicJpegLinkedPreviews(appState, accountRef, messageId, urls, domain)
+    if (urls.isNotEmpty()) {
+        PublicJpegLinkedPreviews(appState, accountRef, messageId, urls, domain, controller, senderPubkeyHex)
+    }
 }
 
-@Suppress("LongMethod") // One lifecycle-owned acquisition and render pass.
+/** Checks conversation-aware download pause when a controller is present, else falls back to account pause state. */
+private fun publicJpegAutomaticDownloadsPaused(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController?,
+    senderPubkeyHex: String?,
+): Boolean =
+    controller?.automaticAttachmentDownloadsPaused(senderPubkeyHex)
+        ?: appState.automaticAttachmentDownloadsPaused()
+
+/** Evaluates live consent, owner currency, network allowance, and conversation/sender pause before fetching. */
+@Suppress("LongParameterList")
+private fun canFetchPublicJpegPreview(
+    active: Boolean,
+    appState: WhiteNoiseAppState,
+    controller: ConversationController?,
+    senderPubkeyHex: String?,
+    accountRef: String,
+    accountId: String,
+    generation: Int,
+): Boolean {
+    if (!active || publicJpegAutomaticDownloadsPaused(appState, controller, senderPubkeyHex)) return false
+    return appState.publicJpegPreviewPreferences.enabled(accountId) &&
+        publicJpegPreviewOwnerCurrent(appState, accountRef, accountId, generation) &&
+        appState.publicJpegPreviewNetworkAllowed()
+}
+
+@Suppress("LongMethod", "LongParameterList") // One lifecycle-owned acquisition and render pass.
 @Composable
 private fun PublicJpegLinkedPreviews(
     appState: WhiteNoiseAppState,
@@ -132,17 +166,20 @@ private fun PublicJpegLinkedPreviews(
     messageId: String,
     urls: List<String>,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+    controller: ConversationController?,
+    senderPubkeyHex: String?,
 ) {
     val preferences = appState.publicJpegPreviewPreferences
     val choices by preferences.state.collectAsStateWithLifecycle()
     val networkTypes by appState.publicJpegPreviewNetworkTypes.collectAsStateWithLifecycle()
     val connectivity by appState.connectivitySignals.collectAsStateWithLifecycle()
+    val automaticDownloadsPaused = publicJpegAutomaticDownloadsPaused(appState, controller, senderPubkeyHex)
     val policy =
         listOf(
             networkTypes,
             connectivity.hasValidatedInternet,
             appState.mediaAutoDownloadMatrix,
-            appState.automaticAttachmentDownloadsPaused(),
+            automaticDownloadsPaused,
         )
     val accountId = appState.accounts.firstOrNull { it.label == accountRef && !it.signedOut }?.accountIdHex
     val enabled = accountId != null && choices[accountId] == true
@@ -151,17 +188,29 @@ private fun PublicJpegLinkedPreviews(
     // A preview already decoded in memory is in the first frame, behind the same gate the loader applies; only
     // a miss waits for the effect below.
     var images by remember(accountRef, messageId, urls, enabled, generation, accountId, policy) {
-        mutableStateOf(if (enabled) cachedPublicJpegPreviews(appState, accountRef, accountId, urls) else emptyList())
+        val initial =
+            if (enabled) {
+                cachedPublicJpegPreviews(appState, accountRef, accountId, urls, automaticDownloadsPaused)
+            } else {
+                emptyList()
+            }
+        mutableStateOf(initial)
     }
+    val canStartEffect = enabled && !automaticDownloadsPaused && urls.isNotEmpty()
     LaunchedEffect(accountRef, messageId, urls, enabled, generation, accountId, lifecycle, policy) {
-        if (!enabled || accountRef == null || urls.isEmpty()) return@LaunchedEffect
+        if (!canStartEffect || accountRef == null || accountId == null) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val jobContext = currentCoroutineContext()
             val allowed = {
-                jobContext.isActive &&
-                    preferences.enabled(accountId) &&
-                    publicJpegPreviewOwnerCurrent(appState, accountRef, accountId, generation) &&
-                    appState.publicJpegPreviewNetworkAllowed()
+                canFetchPublicJpegPreview(
+                    active = jobContext.isActive,
+                    appState = appState,
+                    controller = controller,
+                    senderPubkeyHex = senderPubkeyHex,
+                    accountRef = accountRef,
+                    accountId = accountId,
+                    generation = generation,
+                )
             }
             if (allowed()) {
                 val loaded =

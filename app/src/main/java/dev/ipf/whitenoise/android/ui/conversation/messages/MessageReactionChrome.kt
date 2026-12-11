@@ -36,16 +36,64 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReactionTally
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
+import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import kotlin.math.roundToInt
 
 internal val MessageBubbleBottomAlignmentLine = HorizontalAlignmentLine { old, new -> minOf(old, new) }
 
+/** Resolves sender avatar sources while suppressing remote fetches on pending invites and blocked senders. */
+@Composable
+@Suppress("LongParameterList")
+internal fun RowScope.ConversationMessageSenderAvatarSlot(
+    showSenderAvatar: Boolean,
+    sender: String,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    enabled: Boolean,
+    alignToBubbleBottom: Boolean,
+    rowOwnsSemantics: Boolean,
+    onClick: () -> Unit,
+) {
+    val allowRemoteFetch = !controller.automaticMediaBlockedFor(sender)
+    MessageSenderAvatarSlot(
+        showSenderAvatar = showSenderAvatar,
+        title = appState.displayName(sender),
+        seed = sender,
+        pictureUrl = appState.contactAvatarSource(sender),
+        picture =
+            if (showSenderAvatar) {
+                rememberDurableAvatar(
+                    appState,
+                    controller.window.frame
+                        ?.identities
+                        ?.get(sender)
+                        ?.avatarAsset,
+                    domain =
+                        dev.ipf.whitenoise.android.media.MediaTrustDomain
+                            .publicProfiles(controller.boundAccountRef),
+                    acquireMissing = allowRemoteFetch,
+                )
+            } else {
+                null
+            },
+        enabled = enabled,
+        alignToBubbleBottom = alignToBubbleBottom,
+        rowOwnsSemantics = rowOwnsSemantics,
+        allowRemoteFetch = allowRemoteFetch,
+        onClick = onClick,
+    )
+}
+
 /** Sender avatar slot beside incoming bubbles, shown at the end of a sender run. */
 @Composable
+@Suppress("LongParameterList")
 internal fun RowScope.MessageSenderAvatarSlot(
     showSenderAvatar: Boolean,
     title: String,
@@ -58,6 +106,7 @@ internal fun RowScope.MessageSenderAvatarSlot(
     picture: ImageBitmap? = null,
     // The merged message row offers Open profile instead of a separate avatar stop (#3603).
     rowOwnsSemantics: Boolean = false,
+    allowRemoteFetch: Boolean = true,
 ) {
     val avatarAlignment =
         if (alignToBubbleBottom) {
@@ -93,6 +142,7 @@ internal fun RowScope.MessageSenderAvatarSlot(
                             },
                         picture = picture,
                         pictureDomain = AvatarImageLoader.publicProfiles(),
+                        allowRemoteFetch = allowRemoteFetch,
                     )
                 }
             }

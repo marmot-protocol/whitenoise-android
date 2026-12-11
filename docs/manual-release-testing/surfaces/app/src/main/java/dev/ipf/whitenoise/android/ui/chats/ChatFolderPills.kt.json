@@ -52,6 +52,14 @@
         "test_ids": [
           "FLD-001"
         ]
+      },
+      {
+        "surface": "AllChatsPill",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPills.kt",
+        "anchor": "fun AllChatsPill(",
+        "test_ids": [
+          "FLD-016"
+        ]
       }
     ],
     "settings_controls": [

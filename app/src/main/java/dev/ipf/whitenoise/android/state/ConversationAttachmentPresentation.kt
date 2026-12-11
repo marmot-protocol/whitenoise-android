@@ -23,6 +23,10 @@ internal class ConversationAttachmentPresentation(
     private val accountRef: String?,
     private val groupIdHex: String,
     private val sourceMessageId: (String) -> String?,
+    private val allowAutomaticNetwork: () -> Boolean = { true },
+    private val automaticNetworkHold: (String) -> AutomaticAttachmentHold? = {
+        if (allowAutomaticNetwork()) null else AutomaticAttachmentHold.PendingInvite
+    },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val transfers = AttachmentTransferCoordinator(scope)
@@ -121,7 +125,10 @@ internal class ConversationAttachmentPresentation(
     ): Deferred<ByteArray> {
         val account = accountRef
         val key = attachmentTransferSlotKey(messageIdHex, attachmentIndex)
-        if (retainedPlaintext == null && reference.sourceEpoch != 0uL && account != null) {
+        val canEnqueueDurable = retainedPlaintext == null && reference.sourceEpoch != 0uL && account != null
+        val automaticAllowed =
+            priority != AttachmentDownloadPriority.Automatic || automaticNetworkHold(messageIdHex) == null
+        if (canEnqueueDurable && automaticAllowed) {
             appState.enqueueAttachmentDownload(
                 attachmentRequest(account, messageIdHex, attachmentIndex),
                 priority,
@@ -267,6 +274,7 @@ internal class ConversationAttachmentPresentation(
                 reference = reference,
                 priority = priority,
                 maxBytes = maxBytes,
+                automaticNetworkHold = { automaticNetworkHold(messageIdHex) },
                 onCacheMiss = {
                     if (priority == AttachmentDownloadPriority.Interactive) {
                         appState.enqueueAttachmentDownload(request, priority)

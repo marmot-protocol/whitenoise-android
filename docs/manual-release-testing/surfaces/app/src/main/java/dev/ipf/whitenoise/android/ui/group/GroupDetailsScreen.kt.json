@@ -112,22 +112,6 @@
         "test_ids": [
           "GRP-001"
         ]
-      },
-      {
-        "surface": "string:no_share_target_available",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
-        "anchor": "R.string.no_share_target_available",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "string:toast_couldnt_export_transcript",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
-        "anchor": "R.string.toast_couldnt_export_transcript",
-        "test_ids": [
-          "GRP-001"
-        ]
       }
     ],
     "source_coverage": [
@@ -145,6 +129,14 @@
         "anchor": "observeGroupAccountDevicesReadiness(controller)",
         "test_ids": [
           "GRP-044"
+        ]
+      },
+      {
+        "surface": "Share transcript from conversation details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
+        "anchor": "controller.shareConversationTranscript(context)",
+        "test_ids": [
+          "GRP-056"
         ]
       }
     ]

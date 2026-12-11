@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
+import dev.ipf.whitenoise.android.state.ComposerShortcut
+import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 
 /** What the previous composition showed, read in the next one to tell a cancel or discard from a hand-off. */
@@ -133,13 +135,15 @@ internal fun rememberVoiceRecordingSlot(
         {
             RecordingStripPlacement(
                 reservedStart = if (atStart) actionsWidth + 4.dp else 0.dp,
-                reservedEnd = if (atStart) 0.dp else actionsWidth + if (expandedControlLayout) 4.dp else 12.dp,
+                reservedEnd =
+                    voiceStripReservedEnd(atStart, aboveActions, expandedControlLayout, actionsWidth),
                 actionRow = actionRow.takeIf { aboveActions },
                 shield = Modifier.swallowPointers(recordingController),
             ) {
                 RecordingStripLeading(
                     controller = recordingController,
                     exit = { if (phase.showsStrip) 0f else exit?.progress?.value ?: 1f },
+                    settled = aboveActions,
                     modifier = Modifier.swallowPointers(recordingController),
                 )
             }
@@ -209,4 +213,39 @@ private fun Modifier.swallowPointers(key: Any): Modifier =
                 event.changes.forEach { it.consume() }
             }
         }
+    }
+
+/**
+ * Adds the Plus menu's Voice note row while voice is unpinned, the mic is offered and no take is running.
+ * A tap starts a locked take. The menu runs it after its exit animation, so it rechecks that [draft] is
+ * still blank, and text typed meanwhile is never hidden behind a recording.
+ */
+internal fun Map<ComposerShortcut, () -> Unit>.withUnpinnedVoiceNote(
+    recorder: VoiceRecordingController?,
+    micShown: Boolean,
+    settings: ComposerToolbarSettings,
+    draft: ComposerTextState,
+): Map<ComposerShortcut, () -> Unit> {
+    val idle = micShown && recorder?.isRecording == false
+    if (recorder == null || !idle || settings.voiceEnabled) return this
+    val start = {
+        val draftBlank =
+            draft.valueState.value.text
+                .isBlank()
+        if (draftBlank && recorder.start()) recorder.lock()
+    }
+    return this + (ComposerShortcut.VoiceNote to start)
+}
+
+/** The gap kept for the actions at the strip's end; a locked or stacked strip sits closer to them. */
+private fun voiceStripReservedEnd(
+    atStart: Boolean,
+    locked: Boolean,
+    expanded: Boolean,
+    actionsWidth: Dp,
+): Dp =
+    when {
+        atStart -> 0.dp
+        locked || expanded -> actionsWidth + 4.dp
+        else -> actionsWidth + 12.dp
     }

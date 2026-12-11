@@ -242,7 +242,7 @@ internal class PersistentDisplayAvatars(
     fun clearAccount(accountRef: String): Boolean =
         synchronized(lock) {
             retirePending(accountRef)
-            accountDir(accountRef).deleteRecursively()
+            accountDir(accountRef).deleteRecursively().also { estimatedResidentBytes = -1L }
         }
 
     /** Removes obsolete files before a newer producer can replace them. */
@@ -251,6 +251,7 @@ internal class PersistentDisplayAvatars(
             val keys = synchronized(generationLock) { retiredSelections.remove(accountRef) } ?: return
             pack(accountRef).delete()
             keys.forEach { entry(it, it.canonical()).delete() }
+            estimatedResidentBytes = -1L
         }
     }
 
@@ -262,6 +263,7 @@ internal class PersistentDisplayAvatars(
             retirePending(accountRef)
             val startupPack = pack(accountRef)
             startupPack.delete()
+            estimatedResidentBytes = -1L
             groupDir(accountRef, groupIdHex).deleteRecursively() && !startupPack.baseFile.exists()
         }
 
@@ -269,6 +271,7 @@ internal class PersistentDisplayAvatars(
         synchronized(lock) {
             retireAllPending()
             keyProvider.clear()
+            estimatedResidentBytes = -1L
         }
     }
 
@@ -298,24 +301,47 @@ internal class PersistentDisplayAvatars(
                         accountGenerations.keys.filterNot(accountRefs::contains).forEach(::retirePending)
                     }
                 }
-            if (accepted) orphaned.forEach { if (runIfCurrent {}) check(it.deleteRecursively()) }
+            if (accepted) {
+                orphaned.forEach { if (runIfCurrent {}) check(it.deleteRecursively()) }
+                estimatedResidentBytes = -1L
+            }
         }
     }
 
-    fun residentBytes(): Long = synchronized(lock) { cacheFiles().sumOf(File::length) }
+    private var estimatedResidentBytes: Long = -1L
 
-    /** Runs after publication. Point reads never scan the cache directory. */
+    fun residentBytes(): Long =
+        synchronized(lock) {
+            cacheFiles().sumOf(File::length).also { estimatedResidentBytes = it }
+        }
+
+    /** Fast-path write-side pruning: skips recursive filesystem walks while tracked bytes stay within budget. */
+    fun pruneIfOverBudget() {
+        synchronized(lock) {
+            if (estimatedResidentBytes in 0L..MAX_BYTES) return
+            prune()
+        }
+    }
+
+    /** Authoritative budget sweep. Point reads never scan the cache directory. */
     fun prune() {
         synchronized(lock) {
             val sizes = cacheFiles().associateWith(File::length)
             var total = sizes.values.sum()
-            if (total <= MAX_BYTES) return
+            if (total <= MAX_BYTES) {
+                estimatedResidentBytes = total
+                return
+            }
             // Read each modification time once. A comparator that reads it per comparison stats
             // files O(n log n) times and can see a time change in the middle of the sort.
             sizes.keys.associateWith(File::lastModified).entries.sortedBy { it.value }.forEach { (file, _) ->
-                if (total <= MAX_BYTES) return
+                if (total <= MAX_BYTES) {
+                    estimatedResidentBytes = total
+                    return
+                }
                 if (file.delete()) total -= sizes.getValue(file)
             }
+            estimatedResidentBytes = total
         }
     }
 
@@ -399,10 +425,14 @@ internal class PersistentDisplayAvatars(
                     .put(iv)
                     .put(cipher.doFinal(payload))
                     .array()
+            val previousSize = if (estimatedResidentBytes >= 0L) file.baseFile.length() else 0L
             val out = file.startWrite()
             try {
                 out.write(encoded)
                 file.finishWrite(out)
+                if (estimatedResidentBytes >= 0L) {
+                    estimatedResidentBytes = (estimatedResidentBytes - previousSize + encoded.size).coerceAtLeast(0L)
+                }
             } catch (failure: IOException) {
                 file.failWrite(out)
                 throw failure

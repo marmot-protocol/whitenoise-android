@@ -32,6 +32,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -493,14 +495,15 @@ internal fun PersonProfileBottomAction(
     val scrolled by remember(headerScrollState) {
         derivedStateOf { (headerScrollState?.overlappedFraction ?: 0f) > 0f }
     }
-    val color by animateColorAsState(
-        if (scrolled) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        label = "PersonProfileBottomAction",
-    )
+    val color =
+        animateColorAsState(
+            if (scrolled) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+            label = "PersonProfileBottomAction",
+        )
     val (originModifier, routeClick) =
         dev.ipf.whitenoise.android.ui.settings
             .rememberSettingsRouteClick(onClick)
-    SettingsBottomAction(modifier, color, elevated = false) {
+    SettingsBottomAction(modifier.drawBehind { drawRect(color.value) }, Color.Transparent, elevated = false) {
         WhiteNoiseButton(
             routeClick,
             Modifier

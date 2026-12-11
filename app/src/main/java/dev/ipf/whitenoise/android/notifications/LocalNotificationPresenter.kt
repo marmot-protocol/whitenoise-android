@@ -606,7 +606,7 @@ class LocalNotificationPresenter(
 
                     builder.addExtras(contactPictureAccountExtras(update.accountRef))
                     var messagingPost: MessagingPostContext? = null
-                    var textReactionChoices: (() -> Unit)? = null
+                    var messageActions: NotificationMessageActions? = null
                     var reactorIdentity: NotificationIdentityImage? = null
                     when (val style = decision.style) {
                         // Reactions get their own self-contained card (own tag/id on the
@@ -698,7 +698,7 @@ class LocalNotificationPresenter(
                                 NotificationActions
                                     .targetFromUpdate(update, notificationContent.notificationTag, notificationContent.notificationId)
                                     ?.let { actionTarget ->
-                                        textReactionChoices =
+                                        messageActions =
                                             interactions.addMessageActions(
                                                 builder,
                                                 actionTarget,
@@ -791,10 +791,7 @@ class LocalNotificationPresenter(
                                         notificationContent.notificationId,
                                         ConversationCardOp.SHOW_NOTIFY,
                                     ) {
-                                        if (
-                                            !profileAllowsPost() ||
-                                            !showGenerationAllowsPost()
-                                        ) {
+                                        if (!profileAllowsPost() || !showGenerationAllowsPost()) {
                                             return@withLock false
                                         }
                                         val carried =
@@ -838,19 +835,17 @@ class LocalNotificationPresenter(
                                                 update.messageIdHex,
                                             ),
                                         )
-                                        val notification = buildSettled(false)
                                         ConversationCardPostSynchronizer.awaitTestBarrier(
                                             ConversationCardOp.SHOW_NOTIFY,
                                             ConversationCardBarrier.BEFORE_WRITE,
                                             notificationContent.notificationTag,
                                             notificationContent.notificationId,
                                         )
-                                        if (
-                                            !profileAllowsPost() ||
-                                            !showGenerationAllowsPost()
-                                        ) {
+                                        if (!profileAllowsPost() || !showGenerationAllowsPost()) {
                                             return@withLock false
                                         }
+                                        messageActions?.refreshInLock?.invoke()
+                                        val notification = buildSettled(false)
                                         val firstPostResult =
                                             publisher.postNotificationSafely(
                                                 notificationManager,
@@ -888,7 +883,7 @@ class LocalNotificationPresenter(
                                             )
                                             if (carried.isNullOrEmpty() &&
                                                 emojiArtifact == null &&
-                                                textReactionChoices == null
+                                                messageActions?.fallbackToTextChoices == null
                                             ) {
                                                 false
                                             } else {
@@ -906,7 +901,7 @@ class LocalNotificationPresenter(
                                                         messageIdHex = update.messageIdHex,
                                                     ),
                                                 )
-                                                textReactionChoices?.invoke()
+                                                messageActions?.fallbackToTextChoices?.invoke()
                                                 val cleanNotification = buildSettled(true)
                                                 val retryResult =
                                                     publisher.postNotificationSafely(
@@ -987,10 +982,7 @@ class LocalNotificationPresenter(
                                             notificationContent.notificationTag,
                                             notificationContent.notificationId,
                                         )
-                                        if (
-                                            !profileAllowsPost() ||
-                                            !showGenerationAllowsPost()
-                                        ) {
+                                        if (!profileAllowsPost() || !showGenerationAllowsPost()) {
                                             return@withLock false
                                         }
                                         var postResult =
@@ -1258,27 +1250,17 @@ class LocalNotificationPresenter(
     ) = retirement.cancelConversationCardIfSameGeneration(notificationTag, notificationId, actedMessageIdHex)
 
     /**
-     * Re-post the (tag, id) notification carrying a RemoteInput history entry —
-     * the documented "reply handled" signal that clears the system's
-     * FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY. A direct-reply notification is
-     * lifetime-extended by the system (API 34+) and a bare [cancel] is ignored
-     * while that flag is set, so the caller must do this (and let it settle)
-     * before cancelling. Returns true once the live notification was found and
-     * re-posted; false if it isn't in the active set yet (caller should retry —
-     * the extension is applied a beat after the reply broadcast fires).
-     *
-     * The re-post is rebuilt FROM the live notification (recovering its content
-     * intent, MessagingStyle, category, and reply/mark-read actions) with only
-     * the RemoteInput history added on top — so if the follow-up cancel is
-     * dropped or delayed, the card that survives is still the functional
-     * conversation card, not a blank tap-dead one.
+     * Re-posts the (tag, id) notification carrying a RemoteInput history entry to clear
+     * FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY before cancelling. Rebuilt from the live card so a
+     * surviving card stays functional. Skipped when [repliedMessageIdHex] no longer matches.
      */
     @SuppressLint("MissingPermission")
     fun markDirectReplyHandled(
         notificationTag: String,
         notificationId: Int,
         replyText: String,
-    ): Boolean = replyCompletion.markDirectReplyHandled(notificationTag, notificationId, replyText)
+        repliedMessageIdHex: String? = null,
+    ): Boolean = replyCompletion.markDirectReplyHandled(notificationTag, notificationId, replyText, repliedMessageIdHex)
 
     /**
      * Clear a reaction chip's direct-reply lifetime extension only while the

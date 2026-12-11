@@ -172,7 +172,7 @@ internal class AppProfilePresentations(
     // Bounds lazy local reads so a bind over hundreds of groups cannot park hundreds of FFI calls at once.
     internal val profileMaterializationGate = Semaphore(PROFILE_MATERIALIZATION_FANOUT)
 
-    private val profileRefreshGate = ProfileRefreshGate(PROFILE_REFRESH_RETRY_COOLDOWN_MILLIS)
+    private val profileRefreshGate = ProfileRefreshPolicy.createGate()
 
     suspend fun loadUserProfile(accountIdHex: String): UserProfileMetadataFfi? {
         val hostAttempt = beginHostPerformance(HostPerformanceOperationFfi.PROFILE_READ)
@@ -297,6 +297,8 @@ internal class AppProfilePresentations(
         accountIdHex: String,
         epoch: Long = profileCacheLifetime.capture(),
     ) {
+        var hydrated = false
+        var completedNormally = false
         val profile =
             try {
                 val result =
@@ -320,13 +322,18 @@ internal class AppProfilePresentations(
                             }
                         }
                     }
-                // Don't let runCatching swallow cancellation: rethrow so the
-                // profileScope job actually stops. finish() still runs in finally,
-                // so the refresh gate is released either way (no stuck in-flight).
                 result.exceptionOrNull()?.let(::rethrowIfCancellation)
-                result.getOrNull()
+                completedNormally = result.isSuccess
+                result.getOrNull().also { loaded ->
+                    hydrated = loaded != null || cached(accountIdHex)?.displayName != null
+                }
             } finally {
-                profileRefreshGate.finish(accountIdHex, System.currentTimeMillis())
+                profileRefreshGate.finish(
+                    accountIdHex = accountIdHex,
+                    nowMillis = System.currentTimeMillis(),
+                    hydrated = hydrated,
+                    failed = !completedNormally,
+                )
             }
         val rawDisplayName = readRefreshedProfileDisplayName(accountIdHex, profile)
         val canonicalNpub = readNpubPresentation(accountIdHex)
@@ -581,7 +588,6 @@ internal class AppProfilePresentations(
     }
 }
 
-private const val PROFILE_REFRESH_RETRY_COOLDOWN_MILLIS = 60_000L
 private const val PROFILE_REFRESH_FANOUT = 6
 internal const val PROFILE_MATERIALIZATION_FANOUT = 4
 private const val MAX_PROFILE_PRESENTATION_CACHE_ENTRIES = 4096

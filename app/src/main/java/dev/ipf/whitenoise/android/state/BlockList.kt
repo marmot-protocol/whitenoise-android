@@ -59,7 +59,7 @@ internal class BlockListMirror {
     private var job: Job? = null
 
     /** Account whose list is mirrored, or null when no account is bound. */
-    var accountRef: String? = null
+    var accountRef: String? by mutableStateOf(null)
         private set
 
     /** Blocked users of the bound account, in MDK's order; empty until the first replacement arrives. */
@@ -88,6 +88,41 @@ internal class BlockListMirror {
         val bound = accountRef != null && accountRef == this.accountRef && revision != null
         return if (bound && userAccountIdHex != null) isBlocked(userAccountIdHex) else null
     }
+
+    /**
+     * Classifies [userAccountIdHex]'s live block-list state for [accountRef] into an [AutomaticAttachmentHold],
+     * returning [AutomaticAttachmentHold.BlockStateUnavailable] when the mirror is unavailable or unresolved,
+     * [AutomaticAttachmentHold.BlockedSender] when [userAccountIdHex] is blocked, or null when permitted.
+     * Reads Compose state (`accountRef`, `revision`, `available`) so UI surfaces recompose when state settles.
+     */
+    fun automaticHoldFor(
+        accountRef: String?,
+        userAccountIdHex: String?,
+    ): AutomaticAttachmentHold? {
+        val currentRevision = revision
+        val isAvailable = available
+        val boundAccount = this.accountRef
+        val candidate = userAccountIdHex?.trim()?.takeIf { it.isNotEmpty() }
+        val mismatch = boundAccount != null && (accountRef == null || boundAccount != accountRef)
+        val pendingSnapshot = boundAccount != null && currentRevision == null
+        return when {
+            !isAvailable || mismatch || pendingSnapshot -> AutomaticAttachmentHold.BlockStateUnavailable
+            candidate != null && isBlocked(candidate) -> AutomaticAttachmentHold.BlockedSender
+            else -> null
+        }
+    }
+
+    /**
+     * Whether [userAccountIdHex] should be treated as blocked for [accountRef] from this live mirror alone.
+     *
+     * Fails closed (`true`) when the mirror is unavailable, or when it is bound to an account without a loaded
+     * revision (or bound to a different account), so cold-start and account-switch races never initiate
+     * unconsented remote fetches before the authoritative block list lands.
+     */
+    fun isBlockedOrUnresolved(
+        accountRef: String?,
+        userAccountIdHex: String?,
+    ): Boolean = automaticHoldFor(accountRef, userAccountIdHex) != null
 
     /** Replaces any running mirror with one bound to [accountRef]; a null account only stops the current one. */
     fun bind(

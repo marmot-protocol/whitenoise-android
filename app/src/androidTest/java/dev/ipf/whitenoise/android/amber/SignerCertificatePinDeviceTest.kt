@@ -25,30 +25,49 @@ class SignerCertificatePinDeviceTest {
     private val ownPackage = context.packageName
 
     @Before
-    fun clearBinding() = Nip55.clearSignerPackage(context)
+    fun clearBinding() = Nip55.clearAllSignerPackages(context)
 
     @After
-    fun clearBindingAfter() = Nip55.clearSignerPackage(context)
+    fun clearBindingAfter() = Nip55.clearAllSignerPackages(context)
 
     @Test
     fun savedPinMatchesIndependentPackageManagerDigestAndIsStable() {
         val expected = independentPin(ownPackage)
         assertTrue("Expected a non-empty signing certificate pin", expected.isNotEmpty())
 
-        assertTrue(Nip55.saveSignerPackage(context, ownPackage))
-        assertEquals(ownPackage, Nip55.savedSignerPackage(context))
-        assertEquals(expected, Nip55.savedSignerCertificate(context))
+        assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_A, ownPackage))
+        assertEquals(ownPackage, Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertEquals(expected, Nip55.savedSignerCertificate(context, ACCOUNT_A))
 
-        assertTrue(Nip55.verifySignerCertificate(context, ownPackage))
-        assertTrue(Nip55.verifySignerCertificate(context, ownPackage))
-        assertEquals(expected, Nip55.savedSignerCertificate(context))
-        assertTrue(Nip55.launchMatchesPinnedSigner(context, ownPackage, signingIn = false))
+        assertTrue(Nip55.verifySignerCertificate(context, ACCOUNT_A, ownPackage))
+        assertTrue(Nip55.verifySignerCertificate(context, ACCOUNT_A, ownPackage))
+        assertEquals(expected, Nip55.savedSignerCertificate(context, ACCOUNT_A))
+        assertTrue(Nip55.launchMatchesPinnedSigner(context, ACCOUNT_A, ownPackage, signingIn = false))
+    }
+
+    @Test
+    fun separateAccountsKeepIndependentRealCertificatePins() {
+        assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_A, ownPackage))
+        assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_B, PLATFORM_PACKAGE))
+
+        assertEquals(ownPackage, Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertEquals(PLATFORM_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_B))
+        assertTrue(Nip55.verifySignerCertificate(context, ACCOUNT_A, ownPackage))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_A, PLATFORM_PACKAGE))
+        assertTrue(Nip55.verifySignerCertificate(context, ACCOUNT_B, PLATFORM_PACKAGE))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_B, ownPackage))
+        assertFalse(Nip55.launchMatchesPinnedSigner(context, ACCOUNT_A, PLATFORM_PACKAGE, signingIn = false))
+
+        Nip55.clearSignerPackage(context, ACCOUNT_B)
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_B))
+        assertEquals(ownPackage, Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertTrue(Nip55.verifySignerCertificate(context, ACCOUNT_A, ownPackage))
     }
 
     @Test
     fun bindingRecordedForAnotherPackagesCertificateIsRefused() {
-        assertTrue(Nip55.saveSignerPackage(context, PLATFORM_PACKAGE))
-        val platformPin = checkNotNull(Nip55.savedSignerCertificate(context))
+        assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_B, PLATFORM_PACKAGE))
+        val platformPin = checkNotNull(Nip55.savedSignerCertificate(context, ACCOUNT_B))
         assertEquals(independentPin(PLATFORM_PACKAGE), platformPin)
         assertNotEquals(independentPin(ownPackage), platformPin)
 
@@ -56,32 +75,33 @@ class SignerCertificatePinDeviceTest {
         context
             .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
             .edit()
-            .putString(Nip55.PREFS_KEY_PACKAGE, ownPackage)
-            .putString(Nip55.PREFS_KEY_CERTIFICATE, platformPin)
+            .putString("${Nip55.PREFS_KEY_PACKAGE_PREFIX}$ACCOUNT_A", ownPackage)
+            .putString("${Nip55.PREFS_KEY_CERTIFICATE_PREFIX}$ACCOUNT_A", platformPin)
             .commit()
 
-        assertFalse(Nip55.launchMatchesPinnedSigner(context, ownPackage, signingIn = false))
-        assertFalse(Nip55.verifySignerCertificate(context, ownPackage))
-        assertNull(Nip55.savedSignerPackage(context))
-        assertNull(Nip55.savedSignerCertificate(context))
+        assertFalse(Nip55.launchMatchesPinnedSigner(context, ACCOUNT_A, ownPackage, signingIn = false))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_A, ownPackage))
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertNull(Nip55.savedSignerCertificate(context, ACCOUNT_A))
+        assertEquals(PLATFORM_PACKAGE, Nip55.savedSignerPackage(context, ACCOUNT_B))
     }
 
     @Test
     fun missingPackageFailsClosed() {
-        assertFalse(Nip55.saveSignerPackage(context, MISSING_PACKAGE))
-        assertNull(Nip55.savedSignerPackage(context))
-        assertNull(Nip55.savedSignerCertificate(context))
+        assertFalse(Nip55.saveSignerPackage(context, ACCOUNT_A, MISSING_PACKAGE))
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_A))
+        assertNull(Nip55.savedSignerCertificate(context, ACCOUNT_A))
 
         context
             .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
             .edit()
-            .putString(Nip55.PREFS_KEY_PACKAGE, MISSING_PACKAGE)
-            .putString(Nip55.PREFS_KEY_CERTIFICATE, independentPin(ownPackage))
+            .putString("${Nip55.PREFS_KEY_PACKAGE_PREFIX}$ACCOUNT_A", MISSING_PACKAGE)
+            .putString("${Nip55.PREFS_KEY_CERTIFICATE_PREFIX}$ACCOUNT_A", independentPin(ownPackage))
             .commit()
 
-        assertFalse(Nip55.launchMatchesPinnedSigner(context, MISSING_PACKAGE, signingIn = false))
-        assertFalse(Nip55.verifySignerCertificate(context, MISSING_PACKAGE))
-        assertNull(Nip55.savedSignerPackage(context))
+        assertFalse(Nip55.launchMatchesPinnedSigner(context, ACCOUNT_A, MISSING_PACKAGE, signingIn = false))
+        assertFalse(Nip55.verifySignerCertificate(context, ACCOUNT_A, MISSING_PACKAGE))
+        assertNull(Nip55.savedSignerPackage(context, ACCOUNT_A))
     }
 
     /** SHA-256 of each current signer certificate, sorted and comma-joined, read straight from PackageManager. */
@@ -106,6 +126,8 @@ class SignerCertificatePinDeviceTest {
     }
 
     private companion object {
+        const val ACCOUNT_A = "aa000000000000000000000000000000000000000000000000000000000000aa"
+        const val ACCOUNT_B = "bb000000000000000000000000000000000000000000000000000000000000bb"
         const val PLATFORM_PACKAGE = "android"
         const val MISSING_PACKAGE = "dev.ipf.whitenoise.missing.signer"
     }

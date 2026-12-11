@@ -434,7 +434,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
         val receiverState = requireNotNull(state)
         val diagnostics = backgroundReceiptProcessStopDiagnostics(receiverState, receiver.label)
         diagnostics.trace(BackgroundReceiptProcessStopStage.ReceiptProcessing) {
-            receiverState.processNotificationUpdateForTest(receipt(receiver, group, request))
+            receiverState.processNotificationUpdateForTest(receipt(sender, receiver, group, request))
         }
         val manager = WorkManager.getInstance(context)
         val name = attachmentDownloadWorkName(request)

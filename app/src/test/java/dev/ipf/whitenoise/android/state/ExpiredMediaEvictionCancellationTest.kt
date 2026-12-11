@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
@@ -17,18 +18,23 @@ import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostedRegistry
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowSystem
 import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
@@ -37,11 +43,13 @@ import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** Expiry eviction runs through the playback purge even when the sweep that started it is cancelled. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@LooperMode(LooperMode.Mode.PAUSED)
 class ExpiredMediaEvictionCancellationTest {
     private val context: Context by lazy { ApplicationProvider.getApplicationContext() }
     private val card =
@@ -85,14 +93,9 @@ class ExpiredMediaEvictionCancellationTest {
             try {
                 awaitConversationCondition { controller.timeline.size == 1 }
 
-                // Undispatched, eviction runs to its IO disk eviction; the cancel lands before the playback purge.
-                val sweep =
-                    launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.evictExpiredMediaCaches(ConversationTimelineTestIds.ACCOUNT_REF, setOf(HASH))
-                    }
-                sweep.cancel()
-                sweep.join()
-                assertTrue(sweep.isCancelled)
+                cancelQueuedEviction {
+                    controller.evictExpiredMediaCaches(ConversationTimelineTestIds.ACCOUNT_REF, setOf(HASH))
+                }
                 assertFalse("the expired message's playback copy is purged despite cancellation", copy.exists())
             } finally {
                 copy.delete()
@@ -181,17 +184,13 @@ class ExpiredMediaEvictionCancellationTest {
             val secondGroupCopy = playbackCopy(cacheDir, MediaCacheDirs.VOICE, "e2e2", "m4a", secondHash)
             val keptCopy = playbackCopy(cacheDir, MediaCacheDirs.VOICE, PLAYING, "m4a", OTHER_HASH)
             try {
-                // Undispatched, the first group runs until its disk eviction on IO; the cancellation lands there.
-                val sweep =
-                    launch(start = CoroutineStart.UNDISPATCHED) {
-                        appState.applyRetentionSweepOutcomes(
-                            ConversationTimelineTestIds.ACCOUNT_REF,
-                            listOf(prunedOutcome("g1", HASH), prunedOutcome("g2", secondHash)),
-                            handledGroupIdHex = null,
-                        )
-                    }
-                sweep.cancel()
-                sweep.join()
+                cancelQueuedEviction {
+                    appState.applyRetentionSweepOutcomes(
+                        ConversationTimelineTestIds.ACCOUNT_REF,
+                        listOf(prunedOutcome("g1", HASH), prunedOutcome("g2", secondHash)),
+                        handledGroupIdHex = null,
+                    )
+                }
                 assertFalse("the first pruned group's copy is purged despite cancellation", firstGroupCopy.exists())
                 assertFalse("a later pruned group is not abandoned", secondGroupCopy.exists())
                 assertTrue("a copy of an attachment that did not expire stays", keptCopy.exists())
@@ -246,6 +245,117 @@ class ExpiredMediaEvictionCancellationTest {
     fun cleanupFinishedAfterTheChatClosedKeepsACardPostedAfterClosing() {
         closeTheChatWhileItsSweepReportIsHeld(freshCardAfterClose = true)
     }
+
+    /** Stopping pauses foreground sweeps; restarting past a deadline runs one sweep with dismissal and eviction. */
+    @Test
+    fun restartingAStoppedHostPastADeadlineRunsOneSweepWithDismissalAndEviction() =
+        runBlocking {
+            val sweeps = AtomicInteger(0)
+            val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+            val nowMillis = AtomicLong(NOW_MILLIS)
+            val scripted = expiringVoiceNoteSubscriptions()
+            val controller =
+                ConversationController(
+                    appState =
+                        conversationTimelineTestAppState(
+                            scripted.subscriptions,
+                            marmotRuntime = AppMarmotRuntime("test", resumeSweepingMarmot(sweeps, nowMillis)),
+                            marmotIoDispatcher = io,
+                        ),
+                    initialGroup = conversationTimelineTestGroup(),
+                    initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+                    groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+                    clockMillis = nowMillis::get,
+                    startOnConstruction = true,
+                )
+            val notifications = context.getSystemService(NotificationManager::class.java)
+            val prunedCopy = playbackCopy(context.cacheDir, MediaCacheDirs.VOICE, EXPIRED, "m4a", HASH)
+            try {
+                awaitConversationCondition { controller.timeline.size == 1 && sweeps.get() == 1 }
+                pumpMainLooper(steps = 10)
+                postConversationCard(notifications)
+                controller.setConversationHostStarted(false)
+                pumpMainLooper(steps = 5)
+                nowMillis.set(NOW_MILLIS + 5_000L)
+                controller.signalForegroundSweepScheduleChanged()
+                pumpMainLooper(steps = 15)
+                assertEquals("stopped host must not run foreground sweeps", 1, sweeps.get())
+                assertTrue("stopped host must leave playback copy untouched until sweep", prunedCopy.exists())
+
+                controller.setConversationHostStarted(true)
+                awaitConversationCondition {
+                    sweeps.get() == 2 &&
+                        !prunedCopy.exists() &&
+                        (card.tag to card.id) !in notifications.activeNotifications.map { it.tag to it.id }
+                }
+                pumpMainLooper(steps = 15)
+                assertEquals("restarting host must trigger exactly one resume sweep", 2, sweeps.get())
+            } finally {
+                prunedCopy.delete()
+                ConversationCardPostedRegistry.clearPosted(card.tag, card.id)
+                notifications.cancelAll()
+                controller.onCleared()
+                awaitOpenedTimelineSubscriptionsClosed(scripted)
+                io.close()
+            }
+        }
+
+    /** Queues eviction on the paused main looper, cancels its caller, then lets cleanup finish. */
+    private suspend fun CoroutineScope.cancelQueuedEviction(evict: suspend () -> Unit) {
+        val sweep =
+            withContext(Dispatchers.Default) {
+                val started =
+                    this@cancelQueuedEviction.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                        evict()
+                    }
+                started.cancel()
+                started
+            }
+        awaitConversationCondition { sweep.isCompleted }
+        assertTrue("the sweep was cancelled before playback eviction completed", sweep.isCancelled)
+    }
+
+    /** Pumps Robolectric's main looper across brief pauses so asynchronous coroutines settle. */
+    private fun pumpMainLooper(steps: Int) {
+        repeat(steps) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10L)
+        }
+    }
+
+    /** Counts retention sweeps and prunes once [nowMillis] crosses the test row's expiry boundary. */
+    private fun resumeSweepingMarmot(
+        sweeps: AtomicInteger,
+        nowMillis: AtomicLong,
+    ): MarmotInterface =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { proxy, method, arguments ->
+            when {
+                method.name.startsWith("sweepExpiredRetention") -> {
+                    sweeps.incrementAndGet()
+                    val outcome =
+                        if (nowMillis.get() >= NOW_MILLIS + 1_000L) {
+                            prunedOutcome(ConversationTimelineTestIds.GROUP_ID, HASH)
+                        } else {
+                            RetentionSweepGroupOutcomeFfi(
+                                groupIdHex = ConversationTimelineTestIds.GROUP_ID,
+                                status = RetentionSweepStatusFfi.NO_EXPIRED_MESSAGES,
+                                prunedMessages = 0uL,
+                                secretsDeleted = 0uL,
+                                mediaCiphertextSha256 = emptyList(),
+                                failureKind = null,
+                            )
+                        }
+                    RetentionSweepReportFfi(groups = listOf(outcome))
+                }
+                method.name == "toString" -> "ResumeSweepingMarmotFake"
+                method.name == "hashCode" -> System.identityHashCode(proxy)
+                method.name == "equals" -> proxy === arguments?.firstOrNull()
+                else -> error("Unexpected Marmot call: ${method.name}")
+            }
+        } as MarmotInterface
 
     private fun closeTheChatWhileItsSweepReportIsHeld(freshCardAfterClose: Boolean) =
         runBlocking {

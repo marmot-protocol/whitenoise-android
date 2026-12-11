@@ -2,11 +2,13 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Looper
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.json.JSONArray
 import org.json.JSONObject
+import java.security.GeneralSecurityException
 import java.util.UUID
 
 /** Standard chat views, seeded as editable default folders. */
@@ -62,22 +64,104 @@ data class ChatFolderAccountState(
 )
 
 /**
- * Device-local chat folders, per account. Same local UI-state pattern as the
- * contact nickname/notes and mute stores: plain SharedPreferences, no engine
- * or protocol involvement — folders are private organization, never shared
- * group state. The three legacy filter chips are migrated to system folders
- * on an account's first read, so ordering and hide-when-empty become uniform
- * across system and custom folders with no user-visible behavior change.
+ * Device-local chat folders, per account. Stored encrypted at rest via [ChatFolderSecureStore]
+ * (Keystore-backed AES-256-GCM) with one-way migration from legacy plaintext preferences.
  */
 @Suppress("TooManyFunctions")
 class ChatFolderPreferences(
     context: Context,
-    private val preferences: SharedPreferences =
+    internal val preferences: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+    private val asyncOnMain: Boolean = false,
 ) {
-    private val mutationLock = Any()
+    private val appContext = context.applicationContext
+    internal val secureStore: ChatFolderSecureStore by lazy {
+        ChatFolderSecureStore.create(appContext, preferences)
+    }
+    internal val mutationLock = Any()
+    internal val diskWriteLock = Any()
+    internal val activeWarms = mutableListOf<ChatFolderWarmFence>()
+
+    @VisibleForTesting
+    internal var onWarmSnapshotReadForTest: (() -> Unit)? = null
     private val _state = MutableStateFlow<Map<String, ChatFolderAccountState>>(emptyMap())
     val state: StateFlow<Map<String, ChatFolderAccountState>> = _state.asStateFlow()
+
+    /** Records an account-scoped wipe predicate for in-flight warm-ups; caller must hold [mutationLock]. */
+    internal fun recordActiveAccountWipeLocked(removeAccount: (String) -> Boolean) {
+        activeWarms.forEach { it.wipePredicates += removeAccount }
+    }
+
+    /** Pre-opens the encrypted store and warms [accounts] off Main, fenced per account against concurrent wipes. */
+    internal fun warm(accounts: Collection<String>) {
+        val normalized = accounts.mapNotNull(::normalizedAccount).distinct()
+        val fence = ChatFolderWarmFence()
+        synchronized(mutationLock) { activeWarms += fence }
+        try {
+            val snapshot = secureStore.readSnapshotOffLock() ?: return
+            val plans = normalized.associateWith { account -> computeAccountPlan(account, snapshot.entries) }
+            onWarmSnapshotReadForTest?.invoke()
+            commitWarmPlans(fence, snapshot, plans)
+        } finally {
+            synchronized(mutationLock) { activeWarms -= fence }
+        }
+    }
+
+    private fun commitWarmPlans(
+        fence: ChatFolderWarmFence,
+        snapshot: FolderDiskSnapshot,
+        plans: Map<String, Pair<ChatFolderAccountState, Map<String, String?>>>,
+    ) {
+        synchronized(diskWriteLock) {
+            val wipes = synchronized(mutationLock) { fence.wipePredicates.toList() }
+            val (allChanges, survivingRemovals, survivingPlans) = filterSurvivingWarmPlans(wipes, snapshot, plans)
+            val committed =
+                try {
+                    secureStore.commitSnapshotMigrationLocked(allChanges, survivingRemovals)
+                } catch (_: GeneralSecurityException) {
+                    false
+                }
+            if (!committed) return
+            synchronized(mutationLock) {
+                val latestWipes = fence.wipePredicates.toList()
+                val updated = _state.value.toMutableMap()
+                survivingPlans.forEach { (account, plan) ->
+                    if (account !in updated && latestWipes.none { it(account) }) {
+                        updated[account] = plan.first
+                    }
+                }
+                _state.value = updated
+            }
+        }
+    }
+
+    private fun publishLoadedAccount(account: String) {
+        if (account in _state.value) return
+        warm(listOf(account))
+    }
+
+    @VisibleForTesting
+    internal fun awaitPendingWrites() = secureStore.drainPendingWrites()
+
+    private fun isAsyncMainThread(): Boolean = asyncOnMain && Looper.myLooper() == Looper.getMainLooper()
+
+    private fun writeChangesLocked(changes: Map<String, String?>) {
+        if (changes.isEmpty()) return
+        if (isAsyncMainThread()) {
+            enqueueFencedWriteLocked(changes)
+        } else {
+            try {
+                secureStore.writeAllLocked(changes)
+            } catch (_: GeneralSecurityException) {
+                // Keep UI click handlers from crashing on transient Keystore faults.
+            }
+        }
+    }
+
+    /** Evicts cached in-memory folder state for [accounts]; caller must hold [mutationLock]. */
+    internal fun dropCachedAccountsLocked(accounts: Set<String>) {
+        _state.value = _state.value - accounts
+    }
 
     /** Ordered folders for [accountRef], seeding the system folders on first read. */
     fun foldersFor(accountRef: String): List<ChatFolder> {
@@ -90,7 +174,7 @@ class ChatFolderPreferences(
         folderId: String,
     ): Set<String> {
         val account = normalizedAccount(accountRef) ?: return emptySet()
-        return synchronized(mutationLock) { loadAccount(account).membership[folderId].orEmpty() }
+        return synchronized(mutationLock) { loadAccount(account).visibleMembers(folderId) }
     }
 
     fun createFolder(
@@ -102,7 +186,8 @@ class ChatFolderPreferences(
         val trimmedName = name.trim().takeIf { it.isNotEmpty() }
         if (account == null || trimmedName == null) return null
         return synchronized(mutationLock) {
-            val current = loadAccount(account)
+            loadAccount(account)
+            val current = _state.value[account] ?: return@synchronized null
             val folder =
                 ChatFolder(
                     id = UUID.randomUUID().toString(),
@@ -197,33 +282,24 @@ class ChatFolderPreferences(
                     if (it.id == folder.id) folder else it
                 }
             }
-        val deliberatelyAdded = chats - current.membership[folder.id].orEmpty()
+        val deliberatelyAdded = chats - current.visibleMembers(folder.id)
         val remainingExclusions = current.exclusions[folder.id].orEmpty() - deliberatelyAdded
+        val kept = current.keptMembers(folder.id, chats, remainingExclusions)
         val updated =
             current.copy(
                 folders = folders.sortedBy { it.order },
                 exclusions = current.exclusions + (folder.id to remainingExclusions),
-                membership = current.membership + (folder.id to chats),
+                membership = current.membership + (folder.id to kept),
                 rules = if (rule == null) current.rules - folder.id else current.rules + (folder.id to rule),
             )
-        val edit = preferences.edit()
-        if (remainingExclusions.isEmpty()) {
-            edit.remove(exclusionKey(account, folder.id))
-        } else {
-            edit.putStringSet(exclusionKey(account, folder.id), remainingExclusions)
-        }
-        edit.putString(foldersKey(account), folderListJson(updated.folders))
-        if (chats.isEmpty()) {
-            edit.remove(membershipKey(account, folder.id))
-        } else {
-            edit.putStringSet(membershipKey(account, folder.id), chats)
-        }
-        if (rule == null) {
-            edit.remove(ruleKey(account, folder.id))
-        } else {
-            edit.putString(ruleKey(account, folder.id), ruleJson(rule).toString())
-        }
-        edit.apply()
+        writeChangesLocked(
+            mapOf(
+                exclusionKey(account, folder.id) to secureStore.encodeStringSet(remainingExclusions),
+                foldersKey(account) to folderListJson(updated.folders),
+                membershipKey(account, folder.id) to secureStore.encodeStringSet(kept),
+                ruleKey(account, folder.id) to rule?.let { ruleJson(it).toString() },
+            ),
+        )
         _state.value = _state.value + (account to updated)
     }
 
@@ -254,12 +330,13 @@ class ChatFolderPreferences(
             // Purge the folder's own keys directly: persistFolders only visits
             // memberships still present in the map, so a deleted folder's
             // membership key would otherwise stay on disk forever.
-            preferences
-                .edit()
-                .remove(ruleKey(account, folderId))
-                .remove(membershipKey(account, folderId))
-                .remove(exclusionKey(account, folderId))
-                .apply()
+            writeChangesLocked(
+                mapOf(
+                    ruleKey(account, folderId) to null,
+                    membershipKey(account, folderId) to null,
+                    exclusionKey(account, folderId) to null,
+                ),
+            )
             persistFolders(
                 account,
                 ChatFolderAccountState(
@@ -348,7 +425,6 @@ class ChatFolderPreferences(
                 account,
                 current.copy(
                     exclusions = current.exclusions + (folderId to (excluded + chat)),
-                    membership = current.membership + (folderId to (current.membership[folderId].orEmpty() - chat)),
                 ),
             )
             true
@@ -372,32 +448,17 @@ class ChatFolderPreferences(
         return synchronized(mutationLock) {
             val current = loadAccount(account)
             if (current.folders.none { it.id == folderId }) return@synchronized false
-            val edit = preferences.edit()
-            if (rule == null) {
-                edit.remove(ruleKey(account, folderId))
-            } else {
-                edit.putString(ruleKey(account, folderId), ruleJson(rule).toString())
-            }
-            edit.apply()
+            writeChangesLocked(mapOf(ruleKey(account, folderId) to rule?.let { ruleJson(it).toString() }))
             val rules = if (rule == null) current.rules - folderId else current.rules + (folderId to rule)
             _state.value = _state.value + (account to current.copy(rules = rules))
             true
         }
     }
 
-    /** Sign-out/wipe hook: drops every folder key the account owns. */
+    /** Sign-out/wipe hook: durably drops every folder key the account owns. */
     fun clearAllForAccount(accountRef: String): Boolean {
         val account = normalizedAccount(accountRef) ?: return false
-        return synchronized(mutationLock) {
-            val prefix = accountKeyPrefix(account)
-            val keys = preferences.all.keys.filter { it.startsWith(prefix) }
-            if (keys.isEmpty() && account !in _state.value) return@synchronized false
-            val edit = preferences.edit()
-            keys.forEach { edit.remove(it) }
-            edit.apply()
-            _state.value = _state.value - account
-            true
-        }
+        return removeMatchingAccounts(throwOnCommitFailure = false) { it == account }
     }
 
     private fun updateFolder(
@@ -428,20 +489,21 @@ class ChatFolderPreferences(
     fun restoreDefaultFolders(accountRef: String): Boolean {
         val account = normalizedAccount(accountRef) ?: return false
         return synchronized(mutationLock) {
-            val current = loadAccount(account)
+            loadAccount(account)
+            val current = _state.value[account] ?: return@synchronized false
             val presentIds = current.folders.mapTo(HashSet()) { it.id }
             val missing = systemFolders().filterNot { it.id in presentIds }
             if (missing.isEmpty()) return@synchronized false
             val nextOrder = (current.folders.maxOfOrNull { it.order } ?: -1) + 1
             val restored = missing.mapIndexed { index, seed -> seed.copy(order = nextOrder + index) }
-            val edit = preferences.edit()
+            val ruleChanges = mutableMapOf<String, String?>()
             val restoredRules =
                 restored.associate { folder ->
                     val rule = defaultRuleFor(folder.systemKind!!)
-                    edit.putString(ruleKey(account, folder.id), ruleJson(rule).toString())
+                    ruleChanges[ruleKey(account, folder.id)] = ruleJson(rule).toString()
                     folder.id to rule
                 }
-            edit.apply()
+            writeChangesLocked(ruleChanges)
             persistFolders(
                 account,
                 current.copy(folders = current.folders + restored, rules = current.rules + restoredRules),
@@ -451,46 +513,82 @@ class ChatFolderPreferences(
     }
 
     // Loads (and lazily migrates) one account's state into the flow snapshot.
-    private fun loadAccount(account: String): ChatFolderAccountState {
-        _state.value[account]?.let { return it }
-        val storedFolders = preferences.getString(foldersKey(account), null)
-        // A stored empty list is a real user state (every folder deleted) and
-        // must survive reloads — only a never-seeded account (no key) or an
-        // unparseable blob seeds the defaults.
+    internal fun loadAccount(account: String): ChatFolderAccountState {
+        val cached = _state.value[account]
+        return when {
+            cached != null -> cached
+            isAsyncMainThread() -> {
+                secureStore.enqueueRead { publishLoadedAccount(account) }
+                ChatFolderAccountState()
+            }
+            else ->
+                readAccountFromDisk(account)?.also { _state.value = _state.value + (account to it) }
+                    ?: ChatFolderAccountState()
+        }
+    }
+
+    // Fails closed when Keystore is unreadable: returns null without seeding or overwriting.
+    @Suppress("ReturnCount")
+    private fun readAccountFromDisk(account: String): ChatFolderAccountState? {
+        val snapshot = secureStore.readSnapshotOffLock() ?: return null
+        val (accountState, changes) = computeAccountPlan(account, snapshot.entries)
+        val allChanges = LinkedHashMap<String, String?>(snapshot.legacyMissing)
+        allChanges.putAll(changes)
+        val committed =
+            try {
+                secureStore.commitSnapshotMigrationLocked(allChanges, snapshot.legacyKeysToRemove)
+            } catch (_: GeneralSecurityException) {
+                false
+            }
+        return if (committed) accountState else null
+    }
+
+    private fun computeAccountPlan(
+        account: String,
+        stored: Map<String, String>,
+    ): Pair<ChatFolderAccountState, Map<String, String?>> {
+        val changes = LinkedHashMap<String, String?>()
+        val parsed = stored[foldersKey(account)]?.let(::parseFolders)
         val folders =
-            (storedFolders?.let(::parseFolders) ?: seedDefaults(account))
-                .also { migrateSeededRules(account, it) }
-                .let { migrateChatsFolder(account, it) }
+            if (parsed == null) {
+                seedDefaultChanges(account, changes)
+            } else {
+                collectSeededRuleChanges(account, parsed, stored, changes)
+                collectChatsFolderChanges(account, parsed, stored, changes)
+            }
+        val effective =
+            if (changes.isEmpty()) {
+                stored
+            } else {
+                stored.toMutableMap().apply {
+                    changes.forEach { (key, value) -> if (value == null) remove(key) else put(key, value) }
+                }
+            }
         val membership =
             folders.associate { folder ->
-                folder.id to
-                    preferences
-                        .getStringSet(membershipKey(account, folder.id), emptySet())
-                        .orEmpty()
-                        .toSet()
+                folder.id to secureStore.decodeStringSet(effective[membershipKey(account, folder.id)])
             }
         val rules =
             folders
-                .mapNotNull { folder -> readRule(account, folder.id)?.let { folder.id to it } }
+                .mapNotNull { folder -> readRule(effective[ruleKey(account, folder.id)])?.let { folder.id to it } }
                 .toMap()
         val exclusions =
             folders.associate { folder ->
-                folder.id to preferences.getStringSet(exclusionKey(account, folder.id), emptySet()).orEmpty().toSet()
+                folder.id to secureStore.decodeStringSet(effective[exclusionKey(account, folder.id)])
             }
-        val loaded =
-            ChatFolderAccountState(folders = folders, membership = membership, rules = rules, exclusions = exclusions)
-        _state.value = _state.value + (account to loaded)
-        return loaded
+        return ChatFolderAccountState(folders, membership, rules, exclusions) to changes
     }
 
-    private fun seedDefaults(account: String): List<ChatFolder> {
+    private fun seedDefaultChanges(
+        account: String,
+        changes: MutableMap<String, String?>,
+    ): List<ChatFolder> {
         val seeded = systemFolders()
-        persistFolderList(account, seeded)
-        val edit = preferences.edit()
+        changes[foldersKey(account)] = folderListJson(seeded)
         seeded.forEach { folder ->
-            edit.putString(ruleKey(account, folder.id), ruleJson(defaultRuleFor(folder.systemKind!!)).toString())
+            changes[ruleKey(account, folder.id)] = ruleJson(defaultRuleFor(folder.systemKind!!)).toString()
         }
-        edit.putInt(versionKey(account), STORE_VERSION).apply()
+        changes[versionKey(account)] = STORE_VERSION.toString()
         return seeded
     }
 
@@ -501,181 +599,78 @@ class ChatFolderPreferences(
      * version stamp — a user later clearing a seeded folder's rule must not
      * see this resurrect it.
      */
-    private fun migrateSeededRules(
+    private fun collectSeededRuleChanges(
         account: String,
         folders: List<ChatFolder>,
+        stored: Map<String, String>,
+        changes: MutableMap<String, String?>,
     ) {
-        if (preferences.getInt(versionKey(account), 1) >= RULE_STORE_VERSION) return
-        val edit = preferences.edit()
+        if ((stored[versionKey(account)]?.toIntOrNull() ?: 1) >= RULE_STORE_VERSION) return
         folders
-            .filter { it.systemKind != null && !preferences.contains(ruleKey(account, it.id)) }
+            .filter { it.systemKind != null && ruleKey(account, it.id) !in stored }
             .forEach { folder ->
-                edit.putString(ruleKey(account, folder.id), ruleJson(defaultRuleFor(folder.systemKind!!)).toString())
+                changes[ruleKey(account, folder.id)] = ruleJson(defaultRuleFor(folder.systemKind!!)).toString()
             }
-        edit.putInt(versionKey(account), RULE_STORE_VERSION).apply()
+        changes[versionKey(account)] = RULE_STORE_VERSION.toString()
     }
 
-    private fun migrateChatsFolder(
+    private fun collectChatsFolderChanges(
         account: String,
         folders: List<ChatFolder>,
+        stored: Map<String, String>,
+        changes: MutableMap<String, String?>,
     ): List<ChatFolder> {
-        if (preferences.getInt(versionKey(account), 1) >= STORE_VERSION) return folders
+        if ((stored[versionKey(account)]?.toIntOrNull() ?: 1) >= STORE_VERSION) return folders
         val updated =
             if (folders.any { it.id == SYSTEM_FOLDER_CHATS_ID }) {
                 folders
             } else {
                 listOf(systemFolders().first()) + folders.mapIndexed { index, folder -> folder.copy(order = index + 1) }
             }
-        val edit = preferences.edit().putString(foldersKey(account), folderListJson(updated))
+        changes[foldersKey(account)] = folderListJson(updated)
         if (folders.none { it.id == SYSTEM_FOLDER_CHATS_ID }) {
-            edit.putString(
-                ruleKey(account, SYSTEM_FOLDER_CHATS_ID),
-                ruleJson(defaultRuleFor(SystemFolderKind.CHATS)).toString(),
-            )
+            changes[ruleKey(account, SYSTEM_FOLDER_CHATS_ID)] =
+                ruleJson(defaultRuleFor(SystemFolderKind.CHATS)).toString()
         }
-        edit.putInt(versionKey(account), STORE_VERSION).apply()
+        changes[versionKey(account)] = STORE_VERSION.toString()
         return updated
     }
 
-    private fun readRule(
-        account: String,
-        folderId: String,
-    ): ChatFolderRule? {
-        val raw = preferences.getString(ruleKey(account, folderId), null) ?: return null
-        return runCatching {
-            val json = JSONObject(raw)
-            ChatFolderRule(
-                includeMemberPubkeys = json.optJSONArray(RULE_MEMBERS).toStringSet(),
-                unreadOnly = json.optBoolean(RULE_UNREAD_ONLY, false),
-                includeMuted = json.optBoolean(RULE_INCLUDE_MUTED, false),
-                keyword = json.optString(RULE_KEYWORD).takeIf { it.isNotBlank() },
-                groupsOnly = json.optBoolean(RULE_GROUPS_ONLY, false),
-                archivedOnly = json.optBoolean(RULE_ARCHIVED_ONLY, false),
-                unreadMentionsOnly = json.optBoolean(RULE_UNREAD_MENTIONS_ONLY, false),
-                directChatsOnly = json.optBoolean(RULE_DIRECT_CHATS_ONLY, false),
-                pinnedOnly = json.optBoolean(RULE_PINNED_ONLY, false),
-                smartFilter = if (json.has("smartFilter")) json.getString("smartFilter") else null,
-                includeAll = json.optBoolean("includeAll", false),
-            )
-        }.getOrNull()
-    }
+    private fun readRule(raw: String?): ChatFolderRule? = decodeChatFolderRule(raw)
 
-    private fun ruleJson(rule: ChatFolderRule): JSONObject {
-        val json =
-            JSONObject()
-                .put(RULE_MEMBERS, JSONArray(rule.includeMemberPubkeys.toList()))
-                .put(RULE_UNREAD_ONLY, rule.unreadOnly)
-                .put(RULE_INCLUDE_MUTED, rule.includeMuted)
-                .put(RULE_GROUPS_ONLY, rule.groupsOnly)
-                .put(RULE_ARCHIVED_ONLY, rule.archivedOnly)
-                .put(RULE_UNREAD_MENTIONS_ONLY, rule.unreadMentionsOnly)
-                .put(RULE_DIRECT_CHATS_ONLY, rule.directChatsOnly)
-                .put(RULE_PINNED_ONLY, rule.pinnedOnly)
-                .put("includeAll", rule.includeAll)
-        rule.smartFilter?.let { json.put("smartFilter", it) }
-        rule.keyword?.takeIf { it.isNotBlank() }?.let { json.put(RULE_KEYWORD, it.trim()) }
-        return json
-    }
+    private fun ruleJson(rule: ChatFolderRule): JSONObject = encodeChatFolderRule(rule)
 
-    private fun persistFolders(
+    internal fun persistFolders(
         account: String,
         updated: ChatFolderAccountState,
     ) {
         val normalized = updated.copy(folders = updated.folders.sortedBy { it.order })
-        persistFolderList(account, normalized.folders)
-        val edit = preferences.edit()
-        normalized.membership.forEach { (folderId, chats) ->
-            if (chats.isEmpty()) {
-                edit.remove(membershipKey(account, folderId))
-            } else {
-                edit.putStringSet(membershipKey(account, folderId), chats)
+        val changes =
+            buildMap<String, String?> {
+                put(foldersKey(account), folderListJson(normalized.folders))
+                normalized.membership.forEach { (folderId, chats) ->
+                    put(membershipKey(account, folderId), secureStore.encodeStringSet(chats))
+                }
+                normalized.exclusions.forEach { (folderId, chats) ->
+                    put(exclusionKey(account, folderId), secureStore.encodeStringSet(chats))
+                }
             }
-        }
-        normalized.exclusions.forEach { (folderId, chats) ->
-            if (chats.isEmpty()) {
-                edit.remove(exclusionKey(account, folderId))
-            } else {
-                edit.putStringSet(exclusionKey(account, folderId), chats)
-            }
-        }
-        edit.apply()
+        writeChangesLocked(changes)
         _state.value = _state.value + (account to normalized)
     }
 
-    /** Keep existing single-field callers on their original asynchronous persistence policy. */
-    private fun persistFolderList(
-        account: String,
-        folders: List<ChatFolder>,
-    ) {
-        preferences.edit().putString(foldersKey(account), folderListJson(folders)).apply()
-    }
-
     /** Shared serialization ensures atomic editor saves retain the existing on-disk folder schema. */
-    private fun folderListJson(folders: List<ChatFolder>): String =
-        JSONArray()
-            .apply {
-                folders.forEach { folder ->
-                    put(
-                        JSONObject()
-                            .put(FIELD_ID, folder.id)
-                            .put(FIELD_NAME, folder.name)
-                            .put(FIELD_DESCRIPTION, folder.description)
-                            .put(FIELD_SHOW_WHEN_EMPTY, folder.showWhenEmpty)
-                            .put(FIELD_ORDER, folder.order)
-                            .put(FIELD_SYSTEM_KIND, folder.systemKind?.name)
-                            .put("sort", folder.sort.name),
-                    )
-                }
-            }.toString()
+    private fun folderListJson(folders: List<ChatFolder>): String = encodeChatFolderList(folders)
 
     // Null only when the blob is unparseable JSON — the caller then reseeds.
     // A parsed empty list is respected: deleting every folder is a valid
     // state, not corruption to repair.
-    private fun parseFolders(raw: String): List<ChatFolder>? =
-        runCatching {
-            val array = JSONArray(raw)
-            (0 until array.length()).mapNotNull { index ->
-                val json = array.optJSONObject(index) ?: return@mapNotNull null
-                val id = json.optString(FIELD_ID).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                val kind =
-                    json
-                        .optString(FIELD_SYSTEM_KIND)
-                        .takeIf { it.isNotEmpty() }
-                        ?.let { name -> SystemFolderKind.entries.firstOrNull { it.name == name } }
-                ChatFolder(
-                    id = id,
-                    name = json.optString(FIELD_NAME),
-                    description = json.optString(FIELD_DESCRIPTION),
-                    order = json.optInt(FIELD_ORDER, 0),
-                    systemKind = kind,
-                    showWhenEmpty = json.optBoolean(FIELD_SHOW_WHEN_EMPTY, false),
-                    sort =
-                        ChatFolderSort.entries.firstOrNull { it.name == json.optString("sort") }
-                            ?: ChatFolderSort.RECENT,
-                )
-            }
-        }.getOrNull()
-            ?.sortedBy { it.order }
+    private fun parseFolders(raw: String): List<ChatFolder>? = decodeChatFolderList(raw)
 
     private fun normalizedAccount(accountRef: String): String? = accountRef.trim().takeIf { it.isNotEmpty() }
 
     companion object {
         private const val PREFERENCES_NAME = "whitenoise.chat_folders"
-        private const val FIELD_ID = "id"
-        private const val FIELD_NAME = "name"
-        private const val FIELD_SHOW_WHEN_EMPTY = "showWhenEmpty"
-        private const val FIELD_DESCRIPTION = "description"
-        private const val FIELD_ORDER = "order"
-        private const val FIELD_SYSTEM_KIND = "systemKind"
-        private const val RULE_MEMBERS = "includeMemberPubkeys"
-        private const val RULE_UNREAD_ONLY = "unreadOnly"
-        private const val RULE_INCLUDE_MUTED = "includeMuted"
-        private const val RULE_KEYWORD = "keyword"
-        private const val RULE_GROUPS_ONLY = "groupsOnly"
-        private const val RULE_ARCHIVED_ONLY = "archivedOnly"
-        private const val RULE_UNREAD_MENTIONS_ONLY = "unreadMentionsOnly"
-        private const val RULE_DIRECT_CHATS_ONLY = "directChatsOnly"
-        private const val RULE_PINNED_ONLY = "pinnedOnly"
 
         // Bumped when defaults became first-class folders carrying real rules,
         // so the rule backfill for older accounts runs exactly once.
@@ -733,10 +728,5 @@ class ChatFolderPreferences(
             account: String,
             folderId: String,
         ): String = "${accountKeyPrefix(account)}r:$folderId"
-
-        private fun JSONArray?.toStringSet(): Set<String> {
-            if (this == null) return emptySet()
-            return (0 until length()).mapNotNull { optString(it).takeIf { s -> s.isNotEmpty() } }.toSet()
-        }
     }
 }

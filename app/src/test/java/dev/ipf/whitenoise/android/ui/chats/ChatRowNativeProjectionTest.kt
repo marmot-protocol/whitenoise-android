@@ -68,4 +68,17 @@ class ChatRowNativeProjectionTest {
         assertEquals("Draft: Photo", chatRowDraftText("Draft:", "Photo"))
         assertEquals("草稿：照片", chatRowDraftText("草稿：", "照片"))
     }
+
+    /** Projects only the selected draft's mention ranges, including an abbreviated cut-off token. */
+    @Test fun draftMentionsOnlyDecodeCompleteReferencesAndPreserveSurroundingText() {
+        val npub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
+        val cutNpub = "npub1zyg3zyg3zyg3zyg3"
+        val text = "@$npub, ask @$npub about @$cutNpub"
+        val mentions =
+            chatDraftMentions(text) { reference ->
+                check(reference == npub) { "Decoded an incomplete or unrelated reference: $reference" }
+                "contact"
+            }
+        assertEquals("@Sam, ask @Sam about @npub1zyg...", chatDraftMentionText(text, mentions) { "Sam" })
+    }
 }

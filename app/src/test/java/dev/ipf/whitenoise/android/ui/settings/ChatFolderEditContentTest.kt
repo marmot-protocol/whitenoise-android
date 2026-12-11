@@ -131,6 +131,24 @@ class ChatFolderEditContentTest {
         assertEquals(true, opened)
     }
 
+    /** Excluded chats appears only while the folder has exclusions, then opens its list. */
+    @Test fun excludedChatsRowShowsOnlyWithExclusionsAndOpens() {
+        render(state = editState(name = "Work", isNew = false))
+        composeRule.onAllNodesWithText(app.getString(R.string.folder_excluded_chats)).assertCountEquals(0)
+    }
+
+    @Test fun excludedChatsRowOpensList() {
+        var opened = false
+        render(
+            state = editState(name = "Work", isNew = false, excludedChatCount = 2),
+            onOpenExcluded = { opened = true },
+        )
+        composeRule
+            .onAllNodes(hasText(app.getString(R.string.folder_excluded_chats)) and hasText("2") and hasClickAction())[0]
+            .performClick()
+        assertEquals(true, opened)
+    }
+
     /** People shows its count and opens the people picker. */
     @Test fun peopleRowOpensPicker() {
         var opened = false
@@ -193,6 +211,7 @@ class ChatFolderEditContentTest {
         groupsOnly: Boolean = false,
         archivedOnly: Boolean = false,
         manualChatCount: Int = 0,
+        excludedChatCount: Int = 0,
         peopleCount: Int = 0,
         previewCount: Int = 0,
         isNew: Boolean = true,
@@ -207,6 +226,7 @@ class ChatFolderEditContentTest {
         groupsOnly = groupsOnly,
         archivedOnly = archivedOnly,
         manualChatCount = manualChatCount,
+        excludedChatCount = excludedChatCount,
         peopleCount = peopleCount,
         previewCount = previewCount,
         canSave = name.isNotBlank(),
@@ -224,6 +244,7 @@ class ChatFolderEditContentTest {
         onBack: () -> Unit = {},
         onSort: (ChatFolderSort) -> Unit = {},
         onIncludeAll: (Boolean) -> Unit = {},
+        onOpenExcluded: () -> Unit = {},
     ) {
         composeRule.setUiOtherContent {
             Surface {
@@ -239,6 +260,7 @@ class ChatFolderEditContentTest {
                     onOpenManualChats = onOpenManualChats,
                     onOpenPeople = onOpenPeople,
                     onOpenPreview = onOpenPreview,
+                    onOpenExcluded = onOpenExcluded,
                     onSave = onSave,
                     onDelete = onDelete,
                     onBack = onBack,

@@ -23,7 +23,6 @@ import dev.ipf.whitenoise.android.ui.common.GroupAvatarPresentation
 import dev.ipf.whitenoise.android.ui.common.PopupSourceActivation
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategory
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaTiles
-import java.io.File
 
 // The overview page reads the details screen's state through these holders where it uses it. Mutable state stays a
 // State handle so each read and write still happens where the value is used.
@@ -89,7 +88,6 @@ internal data class GroupDetailsPickerInputs(
 internal data class GroupDetailsDeveloperInputs(
     val transcriptSave: ConversationTranscriptSaveAction,
     val transcriptExportInFlightState: State<Boolean>,
-    val pendingTranscriptShareFileState: State<File?>,
     val mlsStateState: State<AppGroupMlsStateFfi?>,
     val mlsLoadingState: State<Boolean>,
     val pushDebugInfoState: State<GroupPushDebugInfoFfi?>,

@@ -234,6 +234,7 @@ class VoiceRecordingController internal constructor(
             if (isRecording) {
                 abandonRecordingFocus()
                 isRecording = false
+                resetRecordingUiState()
             }
             releaseMicrophoneLease()
             if (reportError) onError(t)
@@ -271,7 +272,12 @@ class VoiceRecordingController internal constructor(
         } else if (!isPaused) {
             tickJob?.cancel()
             tickJob = null
-            if (runCatching { r.pause() }.isSuccess) isPaused = true else interrupt()
+            if (runCatching { r.pause() }.isSuccess) {
+                isPaused = true
+                abandonRecordingFocus()
+            } else {
+                interrupt()
+            }
         }
     }
 

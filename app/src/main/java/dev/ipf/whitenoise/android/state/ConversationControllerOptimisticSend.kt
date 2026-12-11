@@ -164,10 +164,15 @@ internal fun ConversationController.requireOptimisticSendNotCancelled(optimistic
     }
 }
 
+/**
+ * Records that MDK admitted [optimisticKey]'s send, as pending or settled. Its message owns the send's upload from now
+ * on, so removing the send gives none of the upload's staging back.
+ */
 internal fun ConversationController.recordOptimisticSendAcceptance(
     optimisticKey: String,
     summary: dev.ipf.marmotkit.SendSummaryFfi,
 ) {
+    retainedMediaUploads.get(optimisticKey)?.markUploadAdmitted()
     optimisticSendPhases[optimisticKey] =
         if (summary.acceptDisposition == SendAcceptDispositionFfi.ACCEPTED_PENDING) {
             OptimisticSendPhase.ACCEPTED_PENDING

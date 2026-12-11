@@ -99,6 +99,30 @@ class HostSafetyTest {
     @Test
     fun publicIpv6IsAllowed() {
         assertFalse(HostSafety.isPrivateOrLoopbackHost("2001:4860:4860::8888"))
+        assertFalse(HostSafety.isPrivateOrLoopbackHost("[2001:4860:4860::8888]"))
+        assertFalse(HostSafety.isPrivateOrLoopbackHost("2606:4700:4700::1111"))
+    }
+
+    /** Fails closed when a colon-bearing IPv6 literal cannot be parsed cleanly. */
+    @Test
+    fun malformedIpv6LiteralsFailClosedAsUnsafe() {
+        listOf(
+            ":",
+            ":::1",
+            "2001::1::1",
+            "[::1::2]",
+            "2001:4860:4860:0:0:0:0:0:8888",
+            "2001:4860:8888",
+            "2001:db8::1:2:3:4:5:6:7",
+            "zzzz::1",
+            "10000::1",
+            "::ffff:256.0.0.1",
+            "::ffff:127.1",
+            "::ffff:0x7f000001",
+            "example.com:8080",
+        ).forEach { malformed ->
+            assertTrue("expected fail-closed for $malformed", HostSafety.isPrivateOrLoopbackHost(malformed))
+        }
     }
 
     /** Rejects non-global, multicast, special-purpose, and documentation IPv6 literals. */

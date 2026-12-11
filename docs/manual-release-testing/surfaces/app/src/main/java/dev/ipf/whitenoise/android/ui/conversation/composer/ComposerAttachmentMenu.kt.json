@@ -135,6 +135,14 @@
         "test_ids": [
           "MED-057"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerAttachmentMenu.kt",
+        "surface": "string:composer_voice_placement",
+        "anchor": "R.string.composer_voice_placement",
+        "test_ids": [
+          "MED-060"
+        ]
       }
     ],
     "source_coverage": [

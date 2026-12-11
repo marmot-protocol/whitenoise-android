@@ -33,11 +33,37 @@ class BackgroundPresentationPollingCoverageTest {
         poll.assertStartedWork("controller.awaitWatchedPollExpiry(")
     }
 
-    /** Requires a single timer call inside the STARTED block and catches a second call outside it. */
-    private fun String.assertStartedWork(work: String) {
+    /** Background-retained sheets, previews, seek bars, and forward timers suspend while the host is stopped. */
+    @Test
+    fun retainedSheetsAndMediaTimersAreInsideTheirStartedScope() {
+        val agentSessions =
+            source("ui/conversation/agent/AgentActivityHistory.kt").functionBody("activeAgentSessions")
+        val giphy = source("ui/conversation/media/GiphySearchSheet.kt").functionBody("GiphyPreviewImage")
+        val pollWatch = source("ui/conversation/PollVotesSheet.kt").functionBody("PollProjectionWatch")
+        val videoSeek = source("ui/conversation/media/VideoViewerControls.kt").functionBody("VideoSeekSlider")
+        val forwardClock =
+            source("ui/conversation/ForwardEligibilityClock.kt").functionBody("rememberForwardEligibilityNowSeconds")
+        agentSessions.assertStartedWork("observeAgentSessionChanges(", occurrence = 0)
+        agentSessions.assertStartedWork("delay(AGENT_SESSION_REFRESH_MS)", occurrence = 1)
+        giphy.assertStartedWork("delay(preview.frames[index].durationMs)")
+        pollWatch.assertStartedWork("observePollProjection(")
+        videoSeek.assertStartedWork("delay(VIDEO_PROGRESS_POLL_MILLIS)")
+        forwardClock.assertStartedWork("forwardEligibilityRefreshDelayMillis(")
+    }
+
+    /** Requires a single timer call inside the matching STARTED block and catches a second call outside it. */
+    private fun String.assertStartedWork(
+        work: String,
+        occurrence: Int = 0,
+    ) {
         val marker = "lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {"
-        val start = indexOf(marker)
-        require(start >= 0) { "Missing STARTED lifecycle block" }
+        var searchFrom = 0
+        var start = -1
+        repeat(occurrence + 1) {
+            start = indexOf(marker, searchFrom)
+            require(start >= 0) { "Missing STARTED lifecycle block #$occurrence" }
+            searchFrom = start + marker.length
+        }
         val block = kotlinBlockFrom(start + marker.lastIndex, "STARTED lifecycle block")
         assertTrue("$work must be owned by STARTED", work in block)
         assertEquals("$work must occur only once", indexOf(work), lastIndexOf(work))

@@ -203,7 +203,10 @@ class ContractShellTestApplication : WhiteNoiseApplication() {
         get() = requireNotNull(fixtureAppState) { "the test must supply the app state before launch" }
 
     /** No background work or native bootstrap belongs to a route contract. */
-    override fun onCreate() = Unit
+    override fun onCreate() {
+        dev.ipf.whitenoise.android.media.sandbox
+            .installLocalStoreTestKeys()
+    }
 
     companion object {
         /** The fixture state the next launched Activity reads. */
