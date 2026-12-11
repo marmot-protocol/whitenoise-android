@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Labelled links whose text mismatches destination scheme, host, or port or uses Unicode dot confusables confirm their destination; labels over 512 characters confirm without a backtracking scan",
+        "surface": "Labelled links whose text mismatches destination scheme, host, or port or uses underscore boundaries, alphanumeric final labels, single-label scheme hosts, zero-width-split schemes, or Unicode dot confusables confirm their destination; labels over 512 characters confirm without a backtracking scan",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownLinkSafety.kt",
         "anchor": "internal fun shouldConfirmMarkdownLink(",
         "test_ids": [

@@ -258,6 +258,7 @@ private fun platformMimeForExtension(extension: String): String? =
  * publication and by the age-based startup janitor. It is not deleted on
  * screen exit because the external reader may still hold the FileProvider URI.
  */
+@Suppress("LongParameterList") // Flavor, SDK, permission, and archive-validation hooks stay explicit for testing.
 internal suspend fun openAttachmentExternally(
     context: android.content.Context,
     source: java.io.File,
@@ -269,8 +270,11 @@ internal suspend fun openAttachmentExternally(
         runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
     },
     dispatchGuard: AttachmentDispatchGuard? = null,
+    isValidAndroidPackage: (java.io.File) -> Boolean = ::isValidAndroidPackageArchive,
 ): OpenAttachmentResult {
-    if (isSplitAndroidPackageFileName(fileName)) {
+    if (isSplitAndroidPackageFileName(fileName) ||
+        (!selfUpdateEnabled && isAndroidPackageOpenCandidate(mediaType, fileName))
+    ) {
         return OpenAttachmentResult.InstallUnsupported
     }
     return withContext(Dispatchers.IO) { validatedAttachmentCacheFile(source) }
@@ -280,7 +284,8 @@ internal suspend fun openAttachmentExternally(
                     classifyAttachmentOpen(
                         mediaType = mediaType,
                         fileName = fileName,
-                        isValidAndroidPackage = { isValidAndroidPackageArchive(completeSource) },
+                        selfUpdateEnabled = selfUpdateEnabled,
+                        isValidAndroidPackage = { isValidAndroidPackage(completeSource) },
                     )
                 }
             when (classification) {
@@ -436,6 +441,7 @@ internal fun isAndroidPackageOpenCandidate(
 internal fun classifyAttachmentOpen(
     mediaType: String,
     fileName: String,
+    selfUpdateEnabled: Boolean = true,
     isValidAndroidPackage: () -> Boolean,
 ): AttachmentOpenClassification {
     val normalizedMime =
@@ -449,10 +455,10 @@ internal fun classifyAttachmentOpen(
         extension in SPLIT_ANDROID_PACKAGE_EXTENSIONS ->
             AttachmentOpenClassification.UnsupportedAndroidPackage
         isAndroidPackageMime(normalizedMime) || extension == ANDROID_PACKAGE_EXTENSION ->
-            if (isValidAndroidPackage()) {
-                AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME)
-            } else {
-                AttachmentOpenClassification.InvalidAndroidPackage
+            when {
+                !selfUpdateEnabled -> AttachmentOpenClassification.UnsupportedAndroidPackage
+                isValidAndroidPackage() -> AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME)
+                else -> AttachmentOpenClassification.InvalidAndroidPackage
             }
         // The cached copy is named from the sanitized name, so classify that name: an invisible character in the raw
         // name must not separate the checked extension from the one the opening app sees.
