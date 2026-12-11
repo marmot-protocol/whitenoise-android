@@ -729,8 +729,9 @@ class LocalizationResourceTest {
                         "conversation_search_messages",
                         // Source is also the standard French provenance label.
                         "developer_package_source",
-                        // "Agent" is the French word for the composer's agent shortcut.
+                        // "Agent" / "Agents" are the French words for the agent shortcuts.
                         "agent_composer_shortcut",
+                        "header_shortcut_agent",
                         // "Version" is spelled identically in French.
                         "about_version",
                         "disappearing_unit_minutes",

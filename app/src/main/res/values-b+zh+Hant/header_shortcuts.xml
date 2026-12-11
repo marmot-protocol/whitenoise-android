@@ -9,4 +9,6 @@
     <string name="header_shortcut_members">成員</string>
     <string name="explanation_header_shortcut_members">在群組聊天標題列中顯示成員按鈕。它會開啟成員清單。僅適用於此裝置。</string>
     <string name="explanation_header_shortcut_add_members">在你可以新增成員的群組聊天中顯示新增成員按鈕。僅適用於此裝置。</string>
+    <string name="header_shortcut_agent">代理</string>
+    <string name="explanation_header_shortcut_agent">當聊天包含 AI 代理時，在聊天標題列中顯示代理按鈕。它會開啟與聊天詳情相同的代理總覽與活動。僅適用於此裝置。</string>
 </resources>

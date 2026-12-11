@@ -9,4 +9,6 @@
     <string name="header_shortcut_members">Membri</string>
     <string name="explanation_header_shortcut_members">Mostra un pulsante Membri nell’intestazione delle chat di gruppo. Apre l’elenco dei membri. Vale solo su questo dispositivo.</string>
     <string name="explanation_header_shortcut_add_members">Mostra un pulsante per aggiungere membri nelle chat di gruppo in cui puoi aggiungere persone. Vale solo su questo dispositivo.</string>
+    <string name="header_shortcut_agent">Agenti</string>
+    <string name="explanation_header_shortcut_agent">Mostra un pulsante Agenti nell’intestazione quando la chat ha un agente IA. Apre la stessa panoramica e attività dell’agente dei dettagli della chat. Vale solo su questo dispositivo.</string>
 </resources>

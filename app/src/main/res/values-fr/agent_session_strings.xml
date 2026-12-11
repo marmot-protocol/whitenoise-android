@@ -93,4 +93,7 @@
     </plurals>
     <string name="agent_needs_you_review">Examiner</string>
     <string name="agent_needs_you_review_description">Examiner la demande de %1$s</string>
+    <string name="agent_selector_description_several">%1$d agents dans cette discussion. Options de l’agent</string>
+    <string name="agent_overview_no_session_status">Aucune session active</string>
+    <string name="agent_overview_no_session_message">Les commandes de session ne sont pas encore disponibles pour cet agent. Ouvrez Activité ci-dessous pour voir l’activité de la discussion.</string>
 </resources>

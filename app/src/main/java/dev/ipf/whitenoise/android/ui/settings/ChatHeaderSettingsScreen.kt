@@ -115,4 +115,11 @@ internal fun headerShortcutRow(shortcut: HeaderShortcut): HeaderShortcutRow =
                 R.string.explanation_header_shortcut_add_members,
                 R.drawable.ic_group_add,
             )
+        HeaderShortcut.Agent ->
+            HeaderShortcutRow(
+                "agent",
+                R.string.header_shortcut_agent,
+                R.string.explanation_header_shortcut_agent,
+                R.drawable.ic_ai_agents,
+            )
     }

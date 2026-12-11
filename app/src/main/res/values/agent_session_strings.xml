@@ -138,6 +138,10 @@
     <string name="agent_overview_commands">Commands</string>
     <!-- Opens the log of an AI agent's activity in the chat. -->
     <string name="agent_overview_activity">Activity</string>
+    <!-- Status shown in Agent details when a specifically opened agent has no active session item yet. -->
+    <string name="agent_overview_no_session_status">No active session</string>
+    <!-- Explanation shown in Agent details when a specifically opened agent has no session controls available yet. -->
+    <string name="agent_overview_no_session_message">Session controls aren\'t available for this agent yet. Open Activity below to view chat activity.</string>
     <!-- Renames the group chat to the title the AI agent gave its session; the title shows beneath. -->
     <string name="agent_session_title_as_group_name">Use as group name</string>
     <!-- Names the composer button that shows the chat's AI agent, in the composer toolbar settings. -->
@@ -160,6 +164,8 @@
     <string name="agent_selector_loading">Loading…</string>
     <!-- TalkBack label of the composer's agent button before the agent's status is known. %1$s is the agent's name. -->
     <string name="agent_selector_description_unknown">%1$s. Agent options</string>
+    <!-- Spoken description of the composer's agent button when several agents share the chat and none is targeted; %1$d is the count. -->
+    <string name="agent_selector_description_several">%1$d agents in this chat. Agent options</string>
     <!-- Composer toolbar shortcut that lists the slash commands of the AI agents in this chat. -->
     <string name="composer_agent_commands">Agent commands</string>
     <!-- Click action on a row of the agent command list; puts that command at the start of the message. -->

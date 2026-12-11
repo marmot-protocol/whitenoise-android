@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
@@ -18,10 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +26,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -42,25 +37,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
-import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
@@ -71,27 +58,19 @@ import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /**
- * The setting whose options the menu shows in place of the agents, by key: the page reads the setting from the current
- * entries, so it never offers or sends a value from a session that has since changed.
- */
-private data class AgentSelectorChoice(
-    val agent: String,
-    val session: String?,
-    val setting: String,
-)
-
-/**
- * The menu above the agent button, placed like the Plus menu and closed by an outside tap or Back. It lists each agent
- * in its own group, or one setting's options after a setting row is chosen.
+ * The popup above the composer's agent button, placed like the Plus menu and closed by an outside tap or Back. A
+ * single agent opens directly on its quick controls; several agents open on a compact one-row-per-agent list that
+ * drills smoothly into any agent's quick controls and setting options.
  */
 @Composable
+@Suppress("LongParameterList")
 internal fun AgentSelectorPopup(
     entries: List<AgentSelectorEntry>,
     expanded: Boolean,
     anchor: () -> IntRect,
     onDismiss: () -> Unit,
     onSet: (AgentSelectorEntry, AgentSessionSetting, String) -> Unit,
-    onDetails: () -> Unit,
+    onDetails: (String?) -> Unit,
     onTarget: ((AgentSelectorEntry) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
@@ -103,32 +82,31 @@ internal fun AgentSelectorPopup(
                 edgePx = with(density) { 8.dp.roundToPx() },
             )
         }
-    var choice by remember { mutableStateOf<AgentSelectorChoice?>(null) }
+    var page by remember { mutableStateOf<AgentSelectorPage>(AgentSelectorPage.Root) }
     var wasExpanded by remember { mutableStateOf(expanded) }
     if (expanded && !wasExpanded) {
-        choice = null
+        page = AgentSelectorPage.Root
     }
     wasExpanded = expanded
     val current by rememberUpdatedState(entries)
-
-    fun AgentSelectorChoice.resolve() = current.resolveSetting(agent, session, setting)
-    // An options page whose session changed or whose setting may no longer change goes back to the agents.
-    val picked = choice?.let { it to it.resolve() }
-    if (expanded && picked != null && picked.second == null) SideEffect { choice = null }
+    val resolved = current.resolvePage(page)
+    if (expanded && resolved == null) {
+        val fallback = current.fallbackPage(page)
+        SideEffect { page = fallback }
+    }
     KeyboardSafePopup(expanded, onDismiss, position, bottomAnchored = position.placedAbove) {
         val popup = this
         BoxWithConstraints {
             val menuMaxHeight = with(density) { position.maxHeight(maxHeight.roundToPx(), 48.dp.roundToPx()).toDp() }
             val scrollModifier = Modifier.heightIn(max = menuMaxHeight)
-            val shown = picked?.let { (key, resolved) -> resolved?.let { key to it } }
             AgentSelectorPopupBody(
                 entries = entries,
-                shown = shown,
+                shown = resolved ?: ResolvedAgentPage.Root,
                 popup = popup,
                 scrollModifier = scrollModifier,
                 onDismiss = onDismiss,
-                onSelectChoice = { choice = it },
-                resolveChoice = { it.resolve() },
+                onNavigate = { page = it },
+                resolveSetting = { opt -> current.resolveSetting(opt.agent, opt.session, opt.setting) },
                 onSet = onSet,
                 onDetails = onDetails,
                 onTarget = onTarget,
@@ -141,69 +119,97 @@ internal fun AgentSelectorPopup(
 @Suppress("LongParameterList")
 private fun AgentSelectorPopupBody(
     entries: List<AgentSelectorEntry>,
-    shown: Pair<AgentSelectorChoice, Pair<AgentSelectorEntry, AgentSessionSetting>>?,
+    shown: ResolvedAgentPage,
     popup: PopupSurfaceMotion,
     scrollModifier: Modifier,
     onDismiss: () -> Unit,
-    onSelectChoice: (AgentSelectorChoice?) -> Unit,
-    resolveChoice: (AgentSelectorChoice) -> Pair<AgentSelectorEntry, AgentSessionSetting>?,
+    onNavigate: (AgentSelectorPage) -> Unit,
+    resolveSetting: (AgentSelectorPage.Options) -> Pair<AgentSelectorEntry, AgentSessionSetting>?,
     onSet: (AgentSelectorEntry, AgentSessionSetting, String) -> Unit,
-    onDetails: () -> Unit,
+    onDetails: (String?) -> Unit,
     onTarget: ((AgentSelectorEntry) -> Unit)?,
 ) {
     val motion = rememberSystemAnimationsEnabled()
     val retained = remember { arrayOf(shown) }
     val effectiveShown = if (popup.acceptsInput) shown else retained[0]
     SideEffect { if (popup.acceptsInput) retained[0] = shown }
+    val go: (AgentSelectorPage) -> Unit = { next -> if (popup.acceptsInput) onNavigate(next) }
+    val openOptions: (AgentSelectorEntry, AgentSessionSetting) -> Unit = { e, s ->
+        go(AgentSelectorPage.Options(e.pubkeyHex, e.session, s.id))
+    }
     AnimatedContent(
         targetState = effectiveShown,
-        contentKey = { it?.first },
-        transitionSpec = { agentSelectorPageTransition(motion, targetState != null) },
+        contentKey = { it.key },
+        transitionSpec = { agentSelectorPageTransition(motion, targetState.key.depth >= initialState.key.depth) },
         label = "agent-selector-page",
     ) { target ->
-        if (target == null) {
-            AgentSelectorMenuContent(
-                entries = entries,
-                onSetting = { entry, setting ->
-                    if (popup.acceptsInput) {
-                        onSelectChoice(AgentSelectorChoice(entry.pubkeyHex, entry.session, setting.id))
-                    }
-                },
-                onDetails = { popup.closeIfAccepting(onDismiss, onDetails) },
-                modifier = scrollModifier,
-                onTarget = popup.closingTarget(onDismiss, onTarget),
-            )
-        } else {
-            val (key, resolved) = target
-            AgentSelectorOptionsContent(
-                agentName = resolved.first.name,
-                setting = resolved.second,
-                onBack = { if (popup.acceptsInput && effectiveShown?.first == key) onSelectChoice(null) },
-                onChoose = { value ->
-                    if (!popup.acceptsInput || effectiveShown?.first != key) return@AgentSelectorOptionsContent
-                    val latest = resolveChoice(key)?.takeIf { (_, setting) -> value in setting.options }
-                    if (latest == null) {
-                        onSelectChoice(null)
-                    } else {
-                        popup.closeIfAccepting(onDismiss) {
-                            if (value != latest.second.value) onSet(latest.first, latest.second, value)
+        when (target) {
+            ResolvedAgentPage.Root ->
+                AgentSelectorMenuContent(
+                    entries = entries,
+                    onSetting = openOptions,
+                    onOpenAgent = { e -> go(AgentSelectorPage.Agent(e.pubkeyHex)) },
+                    onDetails = { popup.closeIfAccepting(onDismiss) { onDetails(entries.singleOrNull()?.pubkeyHex) } },
+                    modifier = scrollModifier,
+                    onTarget = popup.closingTarget(onDismiss, onTarget),
+                )
+            is ResolvedAgentPage.Agent ->
+                AgentSelectorAgentPageContent(
+                    entry = target.entry,
+                    onBack = { go(AgentSelectorPage.Root) },
+                    onSetting = { s -> openOptions(target.entry, s) },
+                    onDetails = { popup.closeIfAccepting(onDismiss) { onDetails(target.entry.pubkeyHex) } },
+                    modifier = scrollModifier,
+                    onTarget = popup.closingTarget(onDismiss, onTarget)?.let { run -> { run(target.entry) } },
+                )
+            is ResolvedAgentPage.Options -> {
+                val parent = parentPageFor(entries, target.entry.pubkeyHex)
+                val active = effectiveShown.key == target.key
+                AgentSelectorOptionsContent(
+                    agentName = target.entry.name,
+                    setting = target.setting,
+                    onBack = { if (popup.acceptsInput && active) onNavigate(parent) },
+                    onChoose = { value ->
+                        if (popup.acceptsInput && active) {
+                            val latest = resolveSetting(target.key)
+                            chooseAgentOption(popup, value, latest, parent, onNavigate, onDismiss, onSet)
                         }
-                    }
-                },
-                modifier = scrollModifier,
-            )
+                    },
+                    modifier = scrollModifier,
+                )
+            }
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+private fun chooseAgentOption(
+    popup: PopupSurfaceMotion,
+    value: String,
+    latest: Pair<AgentSelectorEntry, AgentSessionSetting>?,
+    parentPage: AgentSelectorPage,
+    onNavigate: (AgentSelectorPage) -> Unit,
+    onDismiss: () -> Unit,
+    onSet: (AgentSelectorEntry, AgentSessionSetting, String) -> Unit,
+) {
+    val valid = latest?.takeIf { (_, setting) -> value in setting.options }
+    if (valid == null) {
+        onNavigate(parentPage)
+    } else {
+        popup.closeIfAccepting(onDismiss) {
+            if (value != valid.second.value) onSet(valid.first, valid.second, value)
         }
     }
 }
 
 private fun AnimatedContentTransitionScope<*>.agentSelectorPageTransition(
     motion: Boolean,
-    enteringOptions: Boolean,
+    enteringForward: Boolean,
 ) = if (!motion) {
     (EnterTransition.None togetherWith ExitTransition.None)
         .using(SizeTransform(clip = true) { _, _ -> snap() })
 } else {
-    val sign = if (enteringOptions) 1 else -1
+    val sign = if (enteringForward) 1 else -1
     val enter =
         slideInHorizontally(SurfaceMotion.Open.spec()) { width -> sign * width / AGENT_PAGE_SLIDE_DIVISOR } +
             fadeIn(SurfaceMotion.Open.spec())
@@ -218,14 +224,12 @@ private fun PopupSurfaceMotion.closeIfAccepting(
     action: () -> Unit,
 ) {
     if (!acceptsInput) return
-    // The menu stays composed through its exit, so the action starts on the tap.
     closeNow {
         onDismiss()
         action()
     }
 }
 
-/** [onTarget] for a chosen agent, run as the menu closes; null when the menu offers no target. */
 private fun PopupSurfaceMotion.closingTarget(
     onDismiss: () -> Unit,
     onTarget: ((AgentSelectorEntry) -> Unit)?,
@@ -235,19 +239,33 @@ private fun PopupSurfaceMotion.closingTarget(
 }
 
 /**
- * Every agent's group, with who it is, how it is doing, whether the viewer's messages go to it and its session
- * settings, then a final group linking to the chat's agent details, which cover every agent. The message row shows only
- * with [onTarget].
+ * Root popup content: for a single agent, shows its compact header, optional group target toggle, actionable quick
+ * settings (max 2, no dead read-only rows) and Agent details; for several agents, shows a compact one-row-per-agent
+ * list that drills into any agent on tap, keeping multi-agent chats uncluttered.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+@Suppress("LongParameterList")
 internal fun AgentSelectorMenuContent(
     entries: List<AgentSelectorEntry>,
     onSetting: (AgentSelectorEntry, AgentSessionSetting) -> Unit,
     onDetails: () -> Unit,
     modifier: Modifier = Modifier,
     onTarget: ((AgentSelectorEntry) -> Unit)? = null,
+    onOpenAgent: (AgentSelectorEntry) -> Unit = {},
 ) {
+    if (entries.size == 1) {
+        val entry = entries.single()
+        AgentSelectorSingleAgentBody(
+            entry = entry,
+            onBack = null,
+            onSetting = { setting -> onSetting(entry, setting) },
+            onDetails = onDetails,
+            onTarget = onTarget?.let { target -> { target(entry) } },
+            modifier = modifier,
+        )
+        return
+    }
     Column(
         modifier
             .boundedIntrinsicWidth(IntrinsicSize.Max)
@@ -256,166 +274,111 @@ internal fun AgentSelectorMenuContent(
             .testTag(AGENT_SELECTOR_MENU_TAG),
         verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
     ) {
-        val groups = entries.size + 1
-        entries.forEachIndexed { index, entry ->
+        if (entries.isNotEmpty()) {
             DropdownMenuGroup(
-                shapes = MenuDefaults.groupShape(index, groups),
+                shapes = MenuDefaults.groupShape(0, 2),
                 border = amoledOutlineBorder(),
                 shadowElevation = MenuDefaults.ShadowElevation,
             ) {
-                AgentSelectorHeader(entry)
-                val first = if (onTarget != null) 1 else 0
-                val rows = entry.settings.size + first
-                if (onTarget != null) AgentSelectorTargetRow(entry.targeted, rows) { onTarget(entry) }
-                entry.settings.forEachIndexed { row, setting ->
-                    AgentSelectorRow(
-                        icon = setting.setting.icon,
-                        label = setting.setting.label,
-                        value = setting.setting.value,
-                        position = row + first to rows,
-                        enabled = setting.enabled,
-                        onClick = if (setting.opensOptions) ({ onSetting(entry, setting.setting) }) else null,
+                entries.forEachIndexed { index, entry ->
+                    AgentSelectorSummaryRow(
+                        entry = entry,
+                        position = index to entries.size,
+                        onClick = { onOpenAgent(entry) },
                     )
                 }
             }
         }
+        val groupCount = if (entries.isNotEmpty()) 2 else 1
+        AgentSelectorDetailsGroup(
+            groupIndex = groupCount - 1,
+            groupCount = groupCount,
+            onDetails = onDetails,
+            leadingSlotSize = if (entries.isNotEmpty()) AgentHeaderAvatarSize else AgentRowIconSize,
+        )
+    }
+}
+
+/** Drill-in page for one agent inside a multi-agent popup, with Back returning to the agent list. */
+@Composable
+@Suppress("LongParameterList")
+internal fun AgentSelectorAgentPageContent(
+    entry: AgentSelectorEntry,
+    onBack: () -> Unit,
+    onSetting: (AgentSessionSetting) -> Unit,
+    onDetails: () -> Unit,
+    modifier: Modifier = Modifier,
+    onTarget: (() -> Unit)? = null,
+) {
+    AgentSelectorSingleAgentBody(
+        entry = entry,
+        onBack = onBack,
+        onSetting = onSetting,
+        onDetails = onDetails,
+        onTarget = onTarget,
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+@Suppress("LongParameterList")
+private fun AgentSelectorSingleAgentBody(
+    entry: AgentSelectorEntry,
+    onBack: (() -> Unit)?,
+    onSetting: (AgentSessionSetting) -> Unit,
+    onDetails: () -> Unit,
+    onTarget: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val quick = entry.quickSettings
+    val hasModelRow = quick.any { it.setting.id == AGENT_MODEL_SETTING_ID }
+    Column(
+        modifier
+            .boundedIntrinsicWidth(IntrinsicSize.Max)
+            .widthIn(min = AgentMenuMinWidth, max = AgentMenuMaxWidth)
+            .fadingVerticalScroll(rememberScrollState())
+            .testTag(AGENT_SELECTOR_MENU_TAG),
+        verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
+    ) {
         DropdownMenuGroup(
-            shapes = MenuDefaults.groupShape(entries.size, groups),
+            shapes = MenuDefaults.groupShape(0, 2),
             border = amoledOutlineBorder(),
             shadowElevation = MenuDefaults.ShadowElevation,
         ) {
-            AgentSelectorRow(
-                icon = R.drawable.ic_info,
-                label = stringResource(R.string.agent_selector_details),
-                value = null,
-                position = 0 to 1,
-                enabled = true,
-                onClick = onDetails,
-            )
-        }
-    }
-}
-
-/** The agent's avatar, name and status at the top of its group; a loading line until its session is read. */
-@Composable
-private fun AgentSelectorHeader(entry: AgentSelectorEntry) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        AgentLabAvatar(entry, AgentHeaderAvatarSize)
-        Column {
-            EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-            entry.label?.let { label ->
-                EmojiLabel(
-                    label,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            val line =
-                entry.status?.selectorLabel ?: R.string.agent_selector_loading.takeIf { entry.loading }
-            line?.let {
-                Text(
-                    stringResource(it),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (entry.promptHolders.isNotEmpty()) {
-                Text(
-                    pluralStringResource(
-                        R.plurals.agent_prompt_restricted,
-                        entry.promptHolders.size,
-                        listNames(entry.promptHolders),
-                        entry.name,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-/**
- * One menu row: icon, label, and the current value with a chevron when the row opens something. A row without
- * [onClick] only shows its value in the ordinary colours; a disabled row keeps Material's disabled colours.
- */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-@Suppress("LongParameterList") // One row's presentation and its single action.
-private fun AgentSelectorRow(
-    @DrawableRes icon: Int,
-    label: String,
-    value: String?,
-    position: Pair<Int, Int>,
-    enabled: Boolean,
-    onClick: (() -> Unit)?,
-) {
-    val colors = MenuDefaults.selectableItemColors()
-    val valueOnly = enabled && onClick == null
-    DropdownMenuItem(
-        text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        onClick = { onClick?.invoke() },
-        leadingIcon = { Icon(painterResource(icon), null, Modifier.size(24.dp)) },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                value?.let {
-                    Text(
-                        it,
-                        // Values such as paths and model names read in their own direction in a right-to-left menu.
-                        style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
-                        color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = AgentValueMaxWidth),
-                    )
-                }
-                if (onClick != null) Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(18.dp))
-            }
-        },
-        enabled = enabled && onClick != null,
-        shape = MenuDefaults.itemShape(position.first, position.second).shape,
-        colors =
-            if (valueOnly) {
-                colors.copy(
-                    disabledTextColor = colors.textColor,
-                    disabledLeadingIconColor = colors.leadingIconColor,
+            val backCount = if (onBack != null) 1 else 0
+            val targetCount = if (onTarget != null) 1 else 0
+            val totalRows = backCount + targetCount + quick.size
+            if (onBack != null) {
+                AgentSelectorBackHeader(
+                    entry = entry,
+                    showModelInSubtitle = !hasModelRow,
+                    totalRows = totalRows,
+                    onBack = onBack,
                 )
             } else {
-                colors
-            },
-    )
-}
-
-/**
- * The agent's first row: picks it to receive the viewer's messages, each sent with its mention first, or clears that
- * choice when it is picked. A check replaces the @ while it is picked.
- */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun AgentSelectorTargetRow(
-    targeted: Boolean,
-    rows: Int,
-    onClick: () -> Unit,
-) {
-    DropdownMenuItem(
-        selected = targeted,
-        onClick = onClick,
-        text = { Text(stringResource(R.string.agent_selector_target), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        shapes = MenuDefaults.itemShape(0, rows),
-        // An on/off setting, read as a checked or unchecked checkbox rather than a selected option.
-        modifier =
-            Modifier.testTag(AGENT_SELECTOR_TARGET_ROW_TAG).semantics {
-                role = Role.Checkbox
-                toggleableState = ToggleableState(targeted)
-            },
-        leadingIcon = { Icon(painterResource(R.drawable.ic_alternate_email), null, Modifier.size(24.dp)) },
-        selectedLeadingIcon = { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(24.dp)) },
-        colors = MenuDefaults.selectableItemColors(),
-    )
+                AgentSelectorHeader(entry, showModelInSubtitle = !hasModelRow)
+            }
+            if (onTarget != null) {
+                AgentSelectorTargetRow(
+                    targeted = entry.targeted,
+                    position = backCount to totalRows,
+                    onClick = onTarget,
+                )
+            }
+            quick.forEachIndexed { row, setting ->
+                AgentSelectorRow(
+                    icon = setting.setting.icon,
+                    label = setting.setting.label,
+                    value = setting.setting.value,
+                    position = (backCount + targetCount + row) to totalRows,
+                    enabled = setting.enabled,
+                    onClick = { onSetting(setting.setting) },
+                )
+            }
+        }
+        AgentSelectorDetailsGroup(1, 2, onDetails)
+    }
 }
 
 /**
@@ -480,14 +443,9 @@ internal fun AgentSelectorOptionsContent(
     }
 }
 
-private val AgentSessionSetting.icon: Int
-    get() = if (id == AGENT_MODEL_SETTING_ID) R.drawable.ic_memory else R.drawable.ic_tune
-
 internal const val AGENT_SELECTOR_MENU_TAG = "composer.agent.menu"
 internal const val AGENT_SELECTOR_OPTIONS_TAG = "composer.agent.options"
 internal const val AGENT_SELECTOR_TARGET_ROW_TAG = "composer.agent.menu.target"
 private val AgentMenuMinWidth = 248.dp
 private val AgentMenuMaxWidth = 320.dp
-private val AgentValueMaxWidth = 140.dp
-private val AgentHeaderAvatarSize = 32.dp
 private const val AGENT_PAGE_SLIDE_DIVISOR = 4
