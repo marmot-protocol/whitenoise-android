@@ -87,30 +87,34 @@ internal fun ComposerSuggestions(
         if (agentCommandState.listOpen != nextOpen) agentCommandState.listOpen = nextOpen
     }
     val suggestionSlot = Modifier.layoutId(COMPOSER_SUGGESTIONS_SLOT)
-    if (commandList != null) {
-        AgentCommandSuggestions(
-            commandList.matches,
-            commandList.grouped,
-            { set, command ->
-                val mentions = if (mentionPickerEnabled) mentionCandidates else emptyList()
-                agentCommandState.close()
-                onValuePick(commandList.pick(textState.valueState.value.text, set, command, mentions))
-                onDismissOtherInput()
-            },
-            suggestionSlot.floatingDictationAnchor(),
-            alreadySanitized = true,
-        )
-    } else if (openQuery != null) {
-        MentionPicker(
-            modifier = suggestionSlot.floatingDictationAnchor(),
-            candidates = mentionMatches,
-            onPick = { candidate ->
-                val insertion = MentionComposer.insertMention(textState.valueState.value.text, openQuery, candidate)
-                onValuePick(TextFieldValue(text = insertion.text, selection = TextRange(insertion.selection)))
-                onDismissOtherInput()
-            },
-        )
-    } else {
+    val panelPresent = commandList != null || openQuery != null
+    ComposerSuggestionReveal(present = panelPresent, modifier = suggestionSlot) {
+        if (commandList != null) {
+            AgentCommandSuggestions(
+                commandList.matches,
+                commandList.grouped,
+                { set, command ->
+                    val mentions = if (mentionPickerEnabled) mentionCandidates else emptyList()
+                    agentCommandState.close()
+                    onValuePick(commandList.pick(textState.valueState.value.text, set, command, mentions))
+                    onDismissOtherInput()
+                },
+                Modifier.floatingDictationAnchor(),
+                alreadySanitized = true,
+            )
+        } else if (openQuery != null) {
+            MentionPicker(
+                modifier = Modifier.floatingDictationAnchor(),
+                candidates = mentionMatches,
+                onPick = { candidate ->
+                    val insertion = MentionComposer.insertMention(textState.valueState.value.text, openQuery, candidate)
+                    onValuePick(TextFieldValue(text = insertion.text, selection = TextRange(insertion.selection)))
+                    onDismissOtherInput()
+                },
+            )
+        }
+    }
+    if (!panelPresent) {
         ComposerEmojiLibrary(installedEmoji, conversationEmoji) {
             EmojiShortcodeSuggestions(modifier = suggestionSlot, field = field, onPick = onValuePick)
         }
