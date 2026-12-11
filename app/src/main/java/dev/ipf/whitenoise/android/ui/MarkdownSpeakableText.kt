@@ -445,13 +445,14 @@ private class SpeakableCollector {
 
     private val speechRoles = linkedMapOf<String, SpeechSourceRun>()
 
+    /** Records a sanitized inline code/math leaf and its matching speech role within [maxChars]. */
     fun visibleCodeLeaf(
         content: String,
         leafId: String,
         maxChars: Int,
         role: SpeechRole,
     ): MappedText {
-        val visible = markdownSafeDisplayText(content, maxChars)
+        val visible = markdownSafeDisplayText(content, maxChars).safeUtf16Prefix(maxChars)
         if (visible.isNotEmpty()) {
             recordVisible(visible, leafId)
             speechRoles[leafId] = SpeechSourceRun(leafId, visible, role)
@@ -459,6 +460,7 @@ private class SpeakableCollector {
         return MappedText.visibleLeaf(content, leafId, maxChars)
     }
 
+    /** Records a fenced or indented code block, classifying untagged diagrams before clipping. */
     fun addCodeSegment(
         content: String,
         leafId: String,
@@ -494,7 +496,7 @@ private class SpeakableCollector {
         val separatorBudget = if (output.length > 0) 1 else 0
         val contentBudget = remainingChars - separatorBudget
         if (contentBudget <= 0) return
-        val visible = markdownSafeDisplayText(content, contentBudget).trimEnd('\n')
+        val visible = markdownSafeDisplayText(content, contentBudget).trimEnd('\n').safeUtf16Prefix(contentBudget)
         val normalized =
             if (visible.isEmpty()) {
                 MappedText.EMPTY
@@ -502,8 +504,14 @@ private class SpeakableCollector {
                 MappedText.direct(visible, leafId).asVerbatimSpeakableSentence()
             }
         if (normalized.text.isEmpty()) return
+        val fullTrimmed =
+            if (role == SpeechRole.CodeBlock && languageTag == null) {
+                markdownSafeDisplayText(content, MARKDOWN_SPEAKABLE_MAX_LENGTH).trimEnd('\n')
+            } else {
+                visible
+            }
         val resolvedRole =
-            if (role == SpeechRole.CodeBlock && languageTag == null && DiagramSpeech.recognizes(visible)) {
+            if (role == SpeechRole.CodeBlock && languageTag == null && DiagramSpeech.recognizes(fullTrimmed)) {
                 SpeechRole.Diagram
             } else {
                 role

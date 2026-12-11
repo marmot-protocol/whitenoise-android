@@ -131,6 +131,7 @@ internal fun MappedText.asSpeakableSentence(): MappedText {
         }.build()
 }
 
+/** Normalizes code/math text without stripping URLs or delimiters, keeping collapsed runs synthetic. */
 internal fun MappedText.asVerbatimSpeakableSentence(): MappedText {
     val normalized =
         trimWhitespace()
@@ -144,8 +145,10 @@ internal fun MappedText.asVerbatimSpeakableSentence(): MappedText {
         }.build()
 }
 
+/** Keeps an authored single space mapped and turns newlines, tabs, and multi-space runs synthetic. */
 private fun MappedText.normalizedVerbatimSpace(): MappedText = if (text == " ") this else MappedText.synthetic(" ")
 
+/** Collapses prose whitespace onto the first sourced literal space, or synthetic when none exists. */
 private fun MappedText.normalizedSpace(): MappedText {
     val visibleSpaceSource =
         text.indices

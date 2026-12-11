@@ -7,6 +7,8 @@ import dev.ipf.marmotkit.MarkdownListItemFfi
 import dev.ipf.marmotkit.MarkdownListKindFfi
 import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
+import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
+import dev.ipf.whitenoise.android.ui.MARKDOWN_SPEAKABLE_MAX_LENGTH
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.markdownDocumentOf
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.renderedHighlight
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.ttsPassage
@@ -231,6 +233,41 @@ class TtsPassageHighlightMappingTest {
             1,
             resolver.sentenceIndexAtRenderedOffset(RenderedTextHit("b0/code", rendered, line1Start)),
         )
+    }
+
+    /** Verifies supplementary chars near the speech cap stay UTF-16 bounded and clipping never invents a diagram. */
+    @Test
+    fun clippedCodeBlockKeepsUtf16BudgetAlignmentAndDoesNotFlipIntoDiagram() {
+        val diagramClipFiller = "a".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH - 8)
+        val nonDiagramDoc =
+            markdownDocumentOf(
+                MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(diagramClipFiller))),
+                MarkdownBlockFfi.CodeBlock(
+                    kind = MarkdownCodeBlockKindFfi.FENCED,
+                    info = null,
+                    content = "A -> B\nnot_a_diagram()",
+                ),
+            )
+        val nonDiagramProjection = markdownDocumentToSpeakableProjection(nonDiagramDoc)
+        assertEquals(SpeechRole.CodeBlock, nonDiagramProjection.speechRoles["b1/code"]?.role)
+
+        val emojiFiller = "a".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH - 22)
+        val emojiDoc =
+            markdownDocumentOf(
+                MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(emojiFiller))),
+                MarkdownBlockFfi.CodeBlock(
+                    kind = MarkdownCodeBlockKindFfi.FENCED,
+                    info = "kotlin",
+                    content = "\uD83D\uDE00".repeat(30),
+                ),
+            )
+        val emojiProjection = markdownDocumentToSpeakableProjection(emojiDoc)
+        val role = requireNotNull(emojiProjection.speechRoles["b1/code"])
+        val maxProjectedVisibleEnd =
+            emojiProjection.spans
+                .filter { it.leafId == "b1/code" }
+                .maxOf { it.visibleEnd }
+        assertEquals(maxProjectedVisibleEnd, role.text.length)
     }
 
     private fun paragraph(vararg lines: String): MarkdownBlockFfi.Paragraph {

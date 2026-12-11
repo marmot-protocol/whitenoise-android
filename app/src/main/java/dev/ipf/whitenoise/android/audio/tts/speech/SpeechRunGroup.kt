@@ -8,6 +8,7 @@ internal class SpeechRunGroup(
     val source = group.joinToString("") { it.text }
     private val starts = group.runningFold(0) { offset, run -> offset + run.text.length }.dropLast(1)
 
+    /** Narrates [sentence] within this contiguous run group and returns its updated code indent width. */
     fun narrate(
         sentence: SpeechSentence,
         previousIndent: Int,
@@ -63,6 +64,7 @@ internal class SpeechRunGroup(
                 },
         )
 
+    /** Maps group-local offsets `[first, last)` back onto individual member leaf spans via binary search. */
     private fun mapSpan(
         first: Int,
         last: Int,

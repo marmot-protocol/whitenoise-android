@@ -90,6 +90,7 @@ object CodeSpeech {
         val context: SpeechContext,
     )
 
+    /** Narrates code tokens, comments, and indent changes with full source-offset provenance. */
     fun narrate(
         source: String,
         leafId: String,
@@ -121,6 +122,7 @@ object CodeSpeech {
         return state.builder.build()
     }
 
+    /** Computes visual leading indentation width with tabs expanded to [TAB_WIDTH]-column stops. */
     internal fun indentWidth(
         text: String,
         start: Int = 0,
@@ -139,6 +141,7 @@ object CodeSpeech {
         return width
     }
 
+    /** Emits Indent/Dedent announcements when visual indentation changes and returns the new width. */
     private fun emitIndentDelta(
         builder: NarrationBuilder,
         line: String,
@@ -150,6 +153,7 @@ object CodeSpeech {
         return indent
     }
 
+    /** Narrates a single code line in literal or default mode, separating trailing comments. */
     private fun narrateLine(
         state: LineState,
         line: String,
@@ -174,6 +178,7 @@ object CodeSpeech {
         return hadCode || comment != null
     }
 
+    /** Emits matched tokens while absorbing trailing statement semicolons in Default CodeBlock mode. */
     private fun narrateMatches(
         state: LineState,
         line: String,
@@ -202,6 +207,7 @@ object CodeSpeech {
         return emitted
     }
 
+    /** Attaches a suppressed trailing semicolon's provenance without spanning non-single-space gaps. */
     private fun semicolonAbsorbedSpans(
         leafId: String,
         line: String,
@@ -224,6 +230,7 @@ object CodeSpeech {
         }
     }
 
+    /** Narrates a detected line or trailing block comment while preserving marker and closing provenance. */
     private fun narrateComment(
         state: LineState,
         line: String,
@@ -273,6 +280,7 @@ object CodeSpeech {
             else -> splitIdentifier(token)
         }
 
+    /** Splits camelCase, digit boundaries, and underscores into natural spoken identifier words. */
     private fun splitIdentifier(token: String): String =
         token
             .replace(camelLowerUpper, "$1 $2")
@@ -298,6 +306,7 @@ private object CodeCommentScanner {
         setOf("py", "python", "python3", "sh", "bash", "zsh", "fish", "rb", "ruby", "yaml", "yml", "toml", "make")
     private val rawBacktickLanguages = setOf("go", "golang", "sql")
 
+    /** Finds the first trailing comment outside string/template/char literals on [line]. */
     fun findLineComment(
         line: String,
         languageTag: String?,
