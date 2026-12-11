@@ -9,6 +9,7 @@ import android.provider.ContactsContract
 import android.util.Log
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.saveable.listSaver
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.state.PendingAttachment
 
 private const val TAG = "WNContactShare"
@@ -61,7 +62,15 @@ internal fun formatContactShareText(contact: SharedContact): String = listOfNotN
  * `Please call 555-0100` is not a phone line, so it stays the sender's caption.
  */
 internal fun parseSharedContactFromText(text: String): SharedContact? {
-    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val lines =
+        text
+            .lines()
+            .map { line ->
+                ProfileSanitizer.safeTake(
+                    ProfileSanitizer.stripUnsafe(line).trim(),
+                    MAX_VCARD_FIELD_LENGTH,
+                )
+            }.filter { it.isNotEmpty() }
     if (lines.isEmpty()) return null
     val email = lines.firstOrNull { it.contains('@') && !it.contains(' ') }
     val phone =
@@ -107,7 +116,10 @@ internal fun attachedVCardContact(attachment: PendingAttachment): SharedContact?
 }
 
 private fun vcardEscape(value: String): String =
-    value
+    ProfileSanitizer
+        .stripUnsafe(value)
+        .replace("\r\n", "\n")
+        .replace("\r", "")
         .replace("\\", "\\\\")
         .replace("\n", "\\n")
         .replace(",", "\\,")
@@ -179,13 +191,13 @@ internal fun readSharedContact(
                 null,
             )?.use { cursor ->
                 if (cursor.moveToFirst()) {
-                    name = cursor.getString(0)?.takeIf { it.isNotBlank() }
-                    phone = cursor.getString(1)?.takeIf { it.isNotBlank() }
+                    name = sanitizeSingleLineContactField(cursor.getString(0))
+                    phone = sanitizeSingleLineContactField(cursor.getString(1))
                     contactId = if (cursor.isNull(2)) null else cursor.getLong(2)
                 }
             }
     }.onFailure { Log.w(TAG, "contact_phone_query_failed") }
-    val email = contactId?.let { readPrimaryEmail(resolver, it) }
+    val email = contactId?.let { sanitizeSingleLineContactField(readPrimaryEmail(resolver, it)) }
     return SharedContact(name = name, phone = phone, email = email).takeUnless { it.isEmpty }
 }
 

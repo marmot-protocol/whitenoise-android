@@ -3551,8 +3551,7 @@ class WhiteNoiseAppState private constructor(
         inviteNameRefresh.clear()
         accountScopedCaches.clearAll()
         chatMuteOwner.clear()
-        AvatarImageLoader.clearStoredAvatars()
-        GroupAvatarImageLoader.clear()
+        clearProcessImageCaches()
         pruneIdleGroupCommitLocks()
         profiles.revisions.invalidateAll()
     }
@@ -3839,6 +3838,7 @@ class WhiteNoiseAppState private constructor(
         notificationReplyDraftHandoff.removeAccount(account)
         draftWriter.removeAccount(account)
         stickers.forget(account)
+        dev.ipf.whitenoise.android.media.ImageSearchCache.shared.clear()
         releaseCaptureOwners(account)
         stopTtsForRemovedAccount(account)
     }

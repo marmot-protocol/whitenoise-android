@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +39,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
+import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSecureTextField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
@@ -59,6 +61,7 @@ internal fun AgentQuestionCard(
     val fields = rememberQuestionFields(item.rowId, question)
     val typed = fields.mapValues { (_, field) -> field.text.toString() }
     val anySecret = question.questions.any { it.secret }
+    if (anySecret) SecureSecretSurface()
     val secretBlocked = anySecret && !actions.secretAnswers
     // Set when the roster stopped qualifying as a secret answer left; the typed answer stays for a later try.
     var secretRefused by remember(item.rowId) { mutableStateOf(false) }
@@ -233,6 +236,7 @@ private fun AgentAskedTextField(
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.agent_question_secret_hint)) },
             textStyle = MaterialTheme.typography.bodyMedium,
+            textObfuscationMode = TextObfuscationMode.Hidden,
             keyboardOptions =
                 KeyboardOptions(
                     keyboardType = KeyboardType.Password,

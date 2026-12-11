@@ -232,6 +232,41 @@ class ReceivedApkAttachmentOpenIntegrationTest {
             assertNull(playContext.startedIntent)
         }
 
+    /** Play builds never invoke ZipFile/archive inspection on untrusted peer APK attachments. */
+    @Test
+    fun playBuildsRefuseValidAndMalformedPeerApksBeforeArchiveParsing() =
+        runTest {
+            val validPayload = validApkArtifact("play-valid.apk")
+            val malformedPayload = artifact("play-malformed.apk").apply { writeText("not a zip") }
+            var archiveChecks = 0
+            val cases =
+                listOf(
+                    Triple(validPayload, ANDROID_PACKAGE_MIME, "play-valid.apk"),
+                    Triple(malformedPayload, ANDROID_PACKAGE_MIME, "play-malformed.apk"),
+                    Triple(malformedPayload, "image/png", "disguised.apk"),
+                    Triple(malformedPayload, "application/x-apk", "payload.bin"),
+                )
+            cases.forEach { (source, mime, name) ->
+                val context = RecordingContext(applicationContext())
+                val result =
+                    openAttachmentExternally(
+                        context = context,
+                        source = source,
+                        mediaType = mime,
+                        fileName = name,
+                        selfUpdateEnabled = false,
+                        canRequestPackageInstalls = { false },
+                        isValidAndroidPackage = {
+                            archiveChecks += 1
+                            true
+                        },
+                    )
+                assertEquals(OpenAttachmentResult.InstallUnsupported, result)
+                assertNull(context.startedIntent)
+            }
+            assertEquals(0, archiveChecks)
+        }
+
     /** Non-standard APK MIME aliases normalize to the installer contract on Zapstore and block on Play. */
     @Test
     fun apkMimeAliasesEnforceValidationAndFlavorPolicy() =

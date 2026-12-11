@@ -239,6 +239,42 @@ class MarkdownInlineTextTest {
         assertTrue(shouldConfirmMarkdownLink("support", "mailto:evil@evil.example"))
     }
 
+    /** Underscore boundaries, alphanumeric TLDs, single-label scheme hosts, and ZWNJ/ZWJ-split schemes confirm. */
+    @Test fun spoofPredicateClosesBoundarySingleLabelAndZeroWidthBypasses() {
+        // Underscore boundaries around host tokens or scheme authorities must confirm.
+        assertTrue(shouldConfirmMarkdownLink("https://apple.com_", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("https://apple.com_", "https://apple.com"))
+        assertTrue(shouldConfirmMarkdownLink("_apple.com", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("apple.com_", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("_192.168.1.1", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("192.168.1.1_", "https://evil.example"))
+        // Alphanumeric final labels (lookalike TLDs, punycode) must confirm on host mismatch.
+        assertTrue(shouldConfirmMarkdownLink("https://apple.com1/login", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("apple.com1/login", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("https://apple.xn--p1ai/login", "https://evil.example"))
+        // Single-label hosts after scheme:// (e.g. localhost) must confirm when destination differs.
+        assertTrue(shouldConfirmMarkdownLink("https://localhost/admin", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("https://intranet/login", "https://evil.example"))
+        assertFalse(shouldConfirmMarkdownLink("https://localhost/admin", "https://localhost/admin"))
+        // Embedded userinfo or empty authority in a scheme-bearing label must confirm.
+        assertTrue(shouldConfirmMarkdownLink("https://apple.com@evil.example", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("https://", "https://evil.example"))
+        // Zero-width and format-character-split schemes must confirm (including ZWNJ/ZWJ/VS).
+        assertTrue(shouldConfirmMarkdownLink("http\u200C://localhost", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("https\u200C://localhost", "https://localhost"))
+        assertTrue(shouldConfirmMarkdownLink("https\u200B://localhost", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("http\u200D://localhost", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("https\uFE0F://localhost", "https://localhost"))
+        assertTrue(shouldConfirmMarkdownLink("https://local\u200Chost", "https://evil.example"))
+        // Legitimate prose, ZWJ emoji prose, and matching same-host URLs keep skipping confirmation.
+        assertFalse(shouldConfirmMarkdownLink("Click here", "https://example.com"))
+        assertFalse(shouldConfirmMarkdownLink("Read docs", "https://example.com/docs"))
+        val familyEmoji = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"
+        assertFalse(shouldConfirmMarkdownLink("Click $familyEmoji here", "https://example.com"))
+        assertFalse(shouldConfirmMarkdownLink("https://example.com/a", "https://example.com/b"))
+        assertFalse(shouldConfirmMarkdownLink("https://www.example.com/a", "https://example.com/b"))
+    }
+
     private fun assertNonWhitespaceFlankedDotConfusablesConfirm() {
         val dotLikeChars = listOf('.', '\u2024', '\uFE52', '\u2027', '\u00B7', '\u22C5', '\u3002', '\uFF0E', '\uFF61')
         val nonAlnumFlanks = listOf("-", "_", "!", "$", "/", "@", "=", "\u200D", "\u00A0")

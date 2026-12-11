@@ -37,6 +37,7 @@ internal class ImageSearchCache(
     private val lock = Any()
     private val entries = LinkedHashMap<String, Entry>(INITIAL_CAPACITY, LOAD_FACTOR, true)
     private val inFlight = mutableMapOf<String, CompletableDeferred<FlightOutcome>>()
+    private var generation: Long = 0L
 
     fun get(query: String): List<ImageSearchResult>? {
         val key = normalizeKey(query)
@@ -73,7 +74,7 @@ internal class ImageSearchCache(
             val resolved =
                 when (step) {
                     is SlotStep.Cached -> step.results
-                    is SlotStep.Owner -> executeOwnerFetch(key, step.deferred, fetch)
+                    is SlotStep.Owner -> executeOwnerFetch(key, step.deferred, step.generation, fetch)
                     is SlotStep.Waiter -> awaitFlight(step.deferred)
                 }
             if (resolved != null) return resolved
@@ -87,6 +88,7 @@ internal class ImageSearchCache(
 
         data class Owner(
             val deferred: CompletableDeferred<FlightOutcome>,
+            val generation: Long,
         ) : SlotStep
 
         data class Waiter(
@@ -105,7 +107,7 @@ internal class ImageSearchCache(
                 else ->
                     CompletableDeferred<FlightOutcome>()
                         .also { inFlight[key] = it }
-                        .let(SlotStep::Owner)
+                        .let { deferred -> SlotStep.Owner(deferred, generation) }
             }
         }
     }
@@ -121,12 +123,17 @@ internal class ImageSearchCache(
     private suspend fun executeOwnerFetch(
         key: String,
         deferred: CompletableDeferred<FlightOutcome>,
+        ownerGeneration: Long,
         fetch: suspend () -> List<ImageSearchResult>,
     ): List<ImageSearchResult> {
         var settled = false
         return try {
             val loaded = fetch()
-            synchronized(lock) { putLocked(key, loaded, nowMillis()) }
+            synchronized(lock) {
+                if (generation == ownerGeneration) {
+                    putLocked(key, loaded, nowMillis())
+                }
+            }
             settled = true
             deferred.complete(FlightOutcome.Value(loaded))
             loaded
@@ -146,6 +153,7 @@ internal class ImageSearchCache(
 
     fun clear() {
         synchronized(lock) {
+            generation++
             entries.clear()
             inFlight.clear()
         }

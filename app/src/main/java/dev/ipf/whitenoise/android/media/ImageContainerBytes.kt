@@ -92,7 +92,9 @@ internal fun stripJpegMetadata(bytes: ByteArray): ByteArray? {
             pos = nextMarkerStart
             continue
         }
-        if (!isJpegMetadataMarker(marker)) {
+        val payloadStart = pos + 2
+        val payloadLength = length - 2
+        if (!shouldDropJpegSegment(bytes, marker, payloadStart, payloadLength)) {
             out.write(bytes, markerStart, segmentEnd - markerStart)
         }
         pos = segmentEnd
@@ -100,13 +102,30 @@ internal fun stripJpegMetadata(bytes: ByteArray): ByteArray? {
     return null
 }
 
-/** Identifies JPEG marker classes that can carry private metadata. */
-private fun isJpegMetadataMarker(marker: Int): Boolean =
-    marker == 0xe1 ||
-        // EXIF and XMP APP1 payloads.
-        marker == 0xed ||
-        // Photoshop/IPTC APP13 payloads.
-        marker == 0xfe // User comments can carry device/location notes.
+/**
+ * Strips untrusted JPEG application and comment segments that can carry private metadata:
+ * APP1..APP13 (EXIF, XMP, ICC/MPF, Meta, JUMBF/C2PA, Ducky, Photoshop/IPTC), APP15, COM, and
+ * non-Adobe APP14 payloads. Preserves APP0 (JFIF) and standard 12-byte Adobe APP14 color-transform
+ * headers so RGB/CMYK/YCCK JPEGs decode without color corruption.
+ */
+private fun shouldDropJpegSegment(
+    bytes: ByteArray,
+    marker: Int,
+    payloadStart: Int,
+    payloadLength: Int,
+): Boolean =
+    when {
+        marker in 0xe1..0xed || marker == 0xef || marker == 0xfe -> true
+        marker == 0xee -> !isAdobeApp14ColorTransform(bytes, payloadStart, payloadLength)
+        else -> false
+    }
+
+/** True when an APP14 payload matches the fixed 12-byte Adobe color-transform header. */
+private fun isAdobeApp14ColorTransform(
+    bytes: ByteArray,
+    payloadStart: Int,
+    payloadLength: Int,
+): Boolean = payloadLength == JPEG_ADOBE_APP14_PAYLOAD_BYTES && asciiEquals(bytes, payloadStart, "Adobe")
 
 /** Walks PNG chunks and drops textual, timestamp, and EXIF metadata chunks. */
 @Suppress("ReturnCount") // Each malformed chunk must fail closed before copying bytes.
@@ -362,6 +381,7 @@ internal const val PNG_CHUNK_TYPE_OFFSET = 4
 internal const val PNG_CHUNK_TYPE_BYTES = 4
 
 private val PNG_METADATA_CHUNKS = setOf("eXIf", "tEXt", "zTXt", "iTXt", "tIME")
+private const val JPEG_ADOBE_APP14_PAYLOAD_BYTES = 12
 private const val GIF_FIXED_HEADER_BYTES = 13
 private const val GIF_LOGICAL_SCREEN_PACKED_OFFSET = 10
 private const val GIF_COLOR_TABLE_FLAG = 0x80

@@ -160,6 +160,39 @@ class AttachmentPresentationTest {
         assertEquals(12, archiveChecks)
     }
 
+    /** Play builds reject APK candidates before invoking native ZipFile archive validation. */
+    @Test
+    fun playBuildsRefuseApkCandidatesWithoutInvokingArchiveValidation() {
+        var archiveChecks = 0
+        val unexpectedArchiveCheck = {
+            archiveChecks += 1
+            true
+        }
+        val candidates =
+            listOf(
+                ANDROID_PACKAGE_MIME to "release.apk",
+                GENERIC_BINARY_MIME to "release.apk",
+                "image/png" to "evil.apk",
+                "image/png" to "evil.a\u200Bpk",
+                "application/x-apk" to "payload.bin",
+                "application/apk" to "payload.bin",
+                "application/vnd.android.package" to "payload.bin",
+            )
+        candidates.forEach { (mime, name) ->
+            assertEquals(
+                "$mime / $name",
+                AttachmentOpenClassification.UnsupportedAndroidPackage,
+                classifyAttachmentOpen(
+                    mime,
+                    name,
+                    selfUpdateEnabled = false,
+                    isValidAndroidPackage = unexpectedArchiveCheck,
+                ),
+            )
+        }
+        assertEquals(0, archiveChecks)
+    }
+
     /** Split-APK bundle extensions are classified as unsupported regardless of peer MIME or archive contents. */
     @Test
     fun splitApkBundleExtensionsAreRejectedAcrossAllMimes() {

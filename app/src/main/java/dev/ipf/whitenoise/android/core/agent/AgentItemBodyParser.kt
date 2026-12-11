@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.core.agent
 
-import org.json.JSONArray
 import org.json.JSONObject
 
 /** Parses an agent item's fields JSON: `{"type": ..., "body": {...}}`. Unknown fields are ignored. */
@@ -19,22 +18,30 @@ internal object AgentItemBodyParser {
             "approval" -> approval(body)
             "question" -> question(body)
             "plan" -> plan(body)
-            "task" -> AgentItemBody.Task(body.stringOrNull("description"), body.stringOrNull("kind"))
+            "task" ->
+                AgentItemBody.Task(
+                    description =
+                        AgentItemSanitizer.multilineOrNull(
+                            body.stringOrNull("description"),
+                            MAX_AGENT_BODY_TEXT_LENGTH,
+                        ),
+                    kind = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("kind"), MAX_AGENT_SHORT_TEXT_LENGTH),
+                )
             "notice" ->
                 AgentItemBody.Notice(
                     kind = AgentNoticeKind.parse(body.stringOrNull("kind")),
                     durationMs = body.longOrNull("duration_ms"),
-                    reason = body.stringOrNull("reason"),
+                    reason = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("reason"), MAX_AGENT_PATH_LENGTH),
                 )
             "error" ->
                 AgentItemBody.Error(
                     code = body.longOrNull("code"),
-                    request = body.stringOrNull("request"),
+                    request = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("request"), MAX_AGENT_LABEL_LENGTH),
                     willRetry =
                         body.optBoolean("will_retry").takeIf { body.has("will_retry") && !body.isNull("will_retry") },
                 )
             "session" -> session(body)
-            else -> AgentItemBody.Unknown(type)
+            else -> AgentItemBody.Unknown(AgentItemSanitizer.singleLine(type, MAX_AGENT_SHORT_TEXT_LENGTH))
         }
     }
 
@@ -43,35 +50,53 @@ internal object AgentItemBodyParser {
         val usage = body.optJSONObject("usage")
         return AgentItemBody.Turn(
             durationMs = body.longOrNull("duration_ms"),
-            startedBy = body.stringOrNull("started_by"),
+            startedBy =
+                AgentItemSanitizer.singleLineOrNull(
+                    body.stringOrNull("started_by"),
+                    MAX_AGENT_SHORT_TEXT_LENGTH,
+                ),
             inputTokens = usage?.longOrNull("input_tokens"),
             outputTokens = usage?.longOrNull("output_tokens"),
         )
     }
 
     /**
-     * Reads a tool call body, keeping raw `input` as JSON text and every file change even when its fields are blank.
+     * Reads a tool call body, keeping raw `input` as sanitized JSON text and bounded file changes even when their
+     * fields are blank.
      */
     private fun tool(body: JSONObject): AgentItemBody.Tool =
         AgentItemBody.Tool(
             kind = AgentToolKind.parse(body.stringOrNull("kind")),
-            command = body.stringOrNull("command"),
-            cwd = body.stringOrNull("cwd"),
+            command = AgentItemSanitizer.multilineOrNull(body.stringOrNull("command"), MAX_AGENT_BODY_TEXT_LENGTH),
+            cwd = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("cwd"), MAX_AGENT_PATH_LENGTH),
             exitCode = body.longOrNull("exit_code"),
             durationMs = body.longOrNull("duration_ms"),
-            output = body.stringOrNull("output"),
+            output = AgentItemSanitizer.multilineOrNull(body.stringOrNull("output"), MAX_AGENT_OUTPUT_TEXT_LENGTH),
             changes =
-                body.optJSONArray("changes").objects().map { change ->
-                    AgentFileChange(
-                        path = change.optString("path"),
-                        diff = change.optString("diff"),
-                        kind = change.stringOrNull("change"),
-                    )
-                },
-            query = body.stringOrNull("query"),
-            path = body.stringOrNull("path"),
-            inputJson = body.opt("input")?.takeUnless { it == JSONObject.NULL }?.toString(),
-            error = body.stringOrNull("error"),
+                body
+                    .optJSONArray("changes")
+                    .objectSequence()
+                    .take(MAX_AGENT_TOOL_CHANGES)
+                    .map { change ->
+                        AgentFileChange(
+                            path = AgentItemSanitizer.singleLine(change.optString("path"), MAX_AGENT_PATH_LENGTH),
+                            diff = AgentItemSanitizer.multiline(change.optString("diff"), MAX_AGENT_LARGE_TEXT_LENGTH),
+                            kind =
+                                AgentItemSanitizer.singleLineOrNull(
+                                    change.stringOrNull("change"),
+                                    MAX_AGENT_SHORT_TEXT_LENGTH,
+                                ),
+                        )
+                    }.toList(),
+            query = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("query"), MAX_AGENT_PATH_LENGTH),
+            path = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("path"), MAX_AGENT_PATH_LENGTH),
+            inputJson =
+                body
+                    .opt("input")
+                    ?.takeUnless { it == JSONObject.NULL }
+                    ?.toString()
+                    ?.let { AgentItemSanitizer.multilineOrNull(it, MAX_AGENT_LARGE_TEXT_LENGTH) },
+            error = AgentItemSanitizer.multilineOrNull(body.stringOrNull("error"), MAX_AGENT_BODY_TEXT_LENGTH),
         )
 
     /**
@@ -81,15 +106,27 @@ internal object AgentItemBodyParser {
     private fun approval(body: JSONObject): AgentItemBody.Approval =
         AgentItemBody.Approval(
             choices =
-                body.optJSONArray("choices").objects().mapNotNull { choice ->
-                    val id = choice.stringOrNull("id") ?: return@mapNotNull null
-                    AgentApprovalChoice(
-                        id = id,
-                        label = choice.stringOrNull("label") ?: id,
-                        allows = choice.optString("effect") == "allow",
-                    )
-                },
-            answeredChoiceId = body.optJSONObject("answer")?.stringOrNull("choice"),
+                body
+                    .optJSONArray("choices")
+                    .objectSequence()
+                    .mapNotNull { choice ->
+                        val id =
+                            AgentItemSanitizer.identifierOrNull(choice.stringOrNull("id"))
+                                ?: return@mapNotNull null
+                        val label =
+                            AgentItemSanitizer.singleLineOrNull(
+                                choice.stringOrNull("label"),
+                                MAX_AGENT_LABEL_LENGTH,
+                            ) ?: AgentItemSanitizer.singleLine(id, MAX_AGENT_LABEL_LENGTH)
+                        AgentApprovalChoice(
+                            id = id,
+                            label = label,
+                            allows = choice.optString("effect") == "allow",
+                        )
+                    }.take(MAX_AGENT_APPROVAL_CHOICES)
+                    .toList(),
+            answeredChoiceId =
+                AgentItemSanitizer.identifierOrNull(body.optJSONObject("answer")?.stringOrNull("choice")),
         )
 
     /**
@@ -100,51 +137,94 @@ internal object AgentItemBodyParser {
         AgentItemBody.Question(
             answerViaMessage = body.optString("answer_via") == "message",
             questions =
-                body.optJSONArray("questions").objects().mapNotNull { asked ->
-                    AgentQuestion(
-                        id = asked.stringOrNull("id") ?: return@mapNotNull null,
-                        header = asked.stringOrNull("header"),
-                        text = asked.optString("text"),
-                        options =
-                            asked.optJSONArray("options").objects().mapNotNull { option ->
-                                val id = option.stringOrNull("id") ?: return@mapNotNull null
-                                AgentQuestionOption(
-                                    id = id,
-                                    label = option.stringOrNull("label") ?: id,
-                                    description = option.stringOrNull("description"),
-                                )
-                            },
-                        multiple = asked.optBoolean("multiple"),
-                        allowText = asked.optBoolean("allow_text"),
-                        secret = asked.optBoolean("secret"),
-                    )
-                },
+                body
+                    .optJSONArray("questions")
+                    .objectSequence()
+                    .mapNotNull(::parseAskedQuestion)
+                    .take(MAX_AGENT_QUESTIONS)
+                    .toList(),
             answers =
-                body.optJSONArray("answer")?.objects()?.map { answer ->
-                    AgentQuestionAnswer(
-                        questionId = answer.optString("question"),
-                        optionIds = answer.optJSONArray("options").strings(),
-                        text = answer.stringOrNull("text"),
-                    )
+                body.optJSONArray("answer")?.let { array ->
+                    array
+                        .objectSequence()
+                        .take(MAX_AGENT_QUESTIONS)
+                        .map { answer ->
+                            AgentQuestionAnswer(
+                                questionId =
+                                    AgentItemSanitizer.identifierOrNull(answer.optString("question")).orEmpty(),
+                                optionIds =
+                                    answer
+                                        .optJSONArray("options")
+                                        .stringSequence()
+                                        .mapNotNull(AgentItemSanitizer::identifierOrNull)
+                                        .take(MAX_AGENT_QUESTION_OPTIONS)
+                                        .toList(),
+                                text =
+                                    AgentItemSanitizer.multilineOrNull(
+                                        answer.stringOrNull("text"),
+                                        MAX_AGENT_BODY_TEXT_LENGTH,
+                                    ),
+                            )
+                        }.toList()
                 },
         )
+
+    private fun parseAskedQuestion(asked: JSONObject): AgentQuestion? {
+        val id = AgentItemSanitizer.identifierOrNull(asked.stringOrNull("id")) ?: return null
+        return AgentQuestion(
+            id = id,
+            header = AgentItemSanitizer.singleLineOrNull(asked.stringOrNull("header"), MAX_AGENT_LABEL_LENGTH),
+            text = AgentItemSanitizer.multiline(asked.optString("text"), MAX_AGENT_BODY_TEXT_LENGTH),
+            options =
+                asked
+                    .optJSONArray("options")
+                    .objectSequence()
+                    .mapNotNull { option ->
+                        val optionId =
+                            AgentItemSanitizer.identifierOrNull(option.stringOrNull("id"))
+                                ?: return@mapNotNull null
+                        val label =
+                            AgentItemSanitizer.singleLineOrNull(
+                                option.stringOrNull("label"),
+                                MAX_AGENT_LABEL_LENGTH,
+                            ) ?: AgentItemSanitizer.singleLine(optionId, MAX_AGENT_LABEL_LENGTH)
+                        AgentQuestionOption(
+                            id = optionId,
+                            label = label,
+                            description =
+                                AgentItemSanitizer.multilineOrNull(
+                                    option.stringOrNull("description"),
+                                    MAX_AGENT_PATH_LENGTH,
+                                ),
+                        )
+                    }.take(MAX_AGENT_QUESTION_OPTIONS)
+                    .toList(),
+            multiple = asked.optBoolean("multiple"),
+            allowText = asked.optBoolean("allow_text"),
+            secret = asked.optBoolean("secret"),
+        )
+    }
 
     /** Reads plan entries, treating any state other than `running` or `done` as pending. */
     private fun plan(body: JSONObject): AgentItemBody.Plan =
         AgentItemBody.Plan(
-            text = body.stringOrNull("text"),
+            text = AgentItemSanitizer.multilineOrNull(body.stringOrNull("text"), MAX_AGENT_LARGE_TEXT_LENGTH),
             entries =
-                body.optJSONArray("entries").objects().map { entry ->
-                    AgentPlanEntry(
-                        text = entry.optString("text"),
-                        state =
-                            when (entry.optString("state")) {
-                                "running" -> AgentPlanEntryState.Running
-                                "done" -> AgentPlanEntryState.Done
-                                else -> AgentPlanEntryState.Pending
-                            },
-                    )
-                },
+                body
+                    .optJSONArray("entries")
+                    .objectSequence()
+                    .take(MAX_AGENT_PLAN_ENTRIES)
+                    .map { entry ->
+                        AgentPlanEntry(
+                            text = AgentItemSanitizer.multiline(entry.optString("text"), MAX_AGENT_PATH_LENGTH),
+                            state =
+                                when (entry.optString("state")) {
+                                    "running" -> AgentPlanEntryState.Running
+                                    "done" -> AgentPlanEntryState.Done
+                                    else -> AgentPlanEntryState.Pending
+                                },
+                        )
+                    }.toList(),
         )
 
     /**
@@ -154,69 +234,75 @@ internal object AgentItemBodyParser {
     private fun session(body: JSONObject): AgentItemBody.Session =
         AgentItemBody.Session(
             settings =
-                body.optJSONArray("settings").objects().mapNotNull { setting ->
-                    AgentSessionSetting(
-                        id = setting.stringOrNull("id") ?: return@mapNotNull null,
-                        label = setting.optString("label"),
-                        value = setting.stringOrNull("value"),
-                        options = setting.optJSONArray("options").strings(),
-                        approve = setting.optBoolean("approve"),
-                    )
-                },
+                body
+                    .optJSONArray("settings")
+                    .objectSequence()
+                    .mapNotNull(::parseSessionSetting)
+                    .take(MAX_AGENT_SESSION_SETTINGS)
+                    .toList(),
             actions =
-                body.optJSONArray("actions").objects().mapNotNull { action ->
-                    val id = action.stringOrNull("id") ?: return@mapNotNull null
-                    AgentSessionAction(id, action.stringOrNull("label") ?: id, action.stringOrNull("description"))
-                },
+                body
+                    .optJSONArray("actions")
+                    .objectSequence()
+                    .mapNotNull(::parseSessionAction)
+                    .take(MAX_AGENT_SESSION_ACTIONS)
+                    .toList(),
             commands =
                 body
                     .optJSONArray("commands")
-                    ?.let { array ->
-                        (0 until array.length())
-                            .asSequence()
-                            .mapNotNull(array::optJSONObject)
-                            .mapNotNull { command ->
-                                val name =
-                                    command
-                                        .stringOrNull("name")
-                                        ?.takeIf(AgentCommandComposer::isValidCommandName)
-                                        ?: return@mapNotNull null
-                                AgentSessionCommand(
-                                    name = name,
-                                    hint = AgentCommandComposer.sanitizeHint(command.stringOrNull("hint")),
-                                    description =
-                                        AgentCommandComposer.sanitizeDescription(command.stringOrNull("description")),
-                                )
-                            }.take(MAX_AGENT_SESSION_COMMANDS)
-                            .toList()
-                    }.orEmpty(),
-            harnessVersion = body.stringOrNull("harness_version"),
-            title = body.stringOrNull("title"),
+                    .objectSequence()
+                    .mapNotNull(::parseSessionCommand)
+                    .take(MAX_AGENT_SESSION_COMMANDS)
+                    .toList(),
+            harnessVersion =
+                AgentItemSanitizer.singleLineOrNull(
+                    body.stringOrNull("harness_version"),
+                    MAX_AGENT_SHORT_TEXT_LENGTH,
+                ),
+            title = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("title"), MAX_AGENT_LABEL_LENGTH),
             rights = AgentRightsParser.parse(body.optJSONObject("rights")),
-            label = body.stringOrNull("label"),
+            label = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("label"), MAX_AGENT_SHORT_TEXT_LENGTH),
         )
 
-    /** Returns the array's object elements, skipping non-objects, or an empty list for a missing array. */
-    private fun JSONArray?.objects(): List<JSONObject> {
-        val array = this ?: return emptyList()
-        return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+    private fun parseSessionSetting(setting: JSONObject): AgentSessionSetting? {
+        val id = AgentItemSanitizer.identifierOrNull(setting.stringOrNull("id")) ?: return null
+        return AgentSessionSetting(
+            id = id,
+            label = AgentItemSanitizer.singleLine(setting.optString("label"), MAX_AGENT_LABEL_LENGTH),
+            value = AgentItemSanitizer.singleLineOrNull(setting.stringOrNull("value"), MAX_AGENT_PATH_LENGTH),
+            options =
+                setting
+                    .optJSONArray("options")
+                    .stringSequence()
+                    .mapNotNull { option -> AgentItemSanitizer.singleLineOrNull(option, MAX_AGENT_PATH_LENGTH) }
+                    .take(MAX_AGENT_SETTING_OPTIONS)
+                    .toList(),
+            approve = setting.optBoolean("approve"),
+        )
     }
 
-    /** Returns the array's non-empty string elements, or an empty list for a missing array. */
-    private fun JSONArray?.strings(): List<String> {
-        val array = this ?: return emptyList()
-        return (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotEmpty) }
+    private fun parseSessionAction(action: JSONObject): AgentSessionAction? {
+        val id = AgentItemSanitizer.identifierOrNull(action.stringOrNull("id")) ?: return null
+        val label =
+            AgentItemSanitizer.singleLineOrNull(action.stringOrNull("label"), MAX_AGENT_LABEL_LENGTH)
+                ?: AgentItemSanitizer.singleLine(id, MAX_AGENT_LABEL_LENGTH)
+        return AgentSessionAction(
+            id = id,
+            label = label,
+            description = AgentItemSanitizer.multilineOrNull(action.stringOrNull("description"), MAX_AGENT_PATH_LENGTH),
+        )
     }
 
-    /** Returns the field's string value, or null when it is absent, JSON null or empty. */
-    private fun JSONObject.stringOrNull(name: String): String? {
-        val present = has(name) && !isNull(name)
-        return optString(name).takeIf { present && it.isNotEmpty() }
-    }
-
-    /** Returns the field as a Long when it is a JSON number, otherwise null. */
-    private fun JSONObject.longOrNull(name: String): Long? {
-        val present = has(name) && !isNull(name)
-        return (opt(name) as? Number)?.toLong()?.takeIf { present }
+    private fun parseSessionCommand(command: JSONObject): AgentSessionCommand? {
+        val name =
+            command
+                .stringOrNull("name")
+                ?.takeIf(AgentCommandComposer::isValidCommandName)
+                ?: return null
+        return AgentSessionCommand(
+            name = name,
+            hint = AgentCommandComposer.sanitizeHint(command.stringOrNull("hint")),
+            description = AgentCommandComposer.sanitizeDescription(command.stringOrNull("description")),
+        )
     }
 }

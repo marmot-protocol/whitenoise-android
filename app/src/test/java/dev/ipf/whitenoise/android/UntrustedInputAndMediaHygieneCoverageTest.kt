@@ -1,0 +1,206 @@
+package dev.ipf.whitenoise.android
+
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentItemBodyParser
+import dev.ipf.whitenoise.android.core.agent.MAX_AGENT_APPROVAL_CHOICES
+import dev.ipf.whitenoise.android.core.agent.MAX_AGENT_QUESTIONS
+import dev.ipf.whitenoise.android.media.ImageSearchCache
+import dev.ipf.whitenoise.android.media.ImageSearchResult
+import dev.ipf.whitenoise.android.media.OutgoingMediaNames
+import dev.ipf.whitenoise.android.media.stripJpegMetadata
+import dev.ipf.whitenoise.android.ui.conversation.media.ANDROID_PACKAGE_MIME
+import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentOpenClassification
+import dev.ipf.whitenoise.android.ui.conversation.media.classifyAttachmentOpen
+import dev.ipf.whitenoise.android.ui.conversation.nostr.safeExcerpt
+import dev.ipf.whitenoise.android.ui.conversation.nostr.safeField
+import dev.ipf.whitenoise.android.ui.conversation.share.parseSharedContactFromText
+import dev.ipf.whitenoise.android.ui.conversation.share.parseSingleVCard
+import dev.ipf.whitenoise.android.ui.shouldConfirmMarkdownLink
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Invariant gate for Issue #5055 untrusted-input, secret-surface, Play-build APK, cache-hygiene,
+ * and JPEG metadata boundaries. Every assertion fails if its corresponding remediation is reverted.
+ */
+class UntrustedInputAndMediaHygieneCoverageTest {
+    @Test
+    fun markdownLinkSafetyClosesBoundarySingleLabelAndZeroWidthBypasses() {
+        assertTrue(shouldConfirmMarkdownLink("https://apple.com_", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("_apple.com", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("https://apple.com1/login", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("https://localhost/admin", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("http\u200C://localhost", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("https\u200B://localhost", "https://evil.example"))
+        assertFalse(shouldConfirmMarkdownLink("Click here", "https://example.com"))
+        assertFalse(shouldConfirmMarkdownLink("https://example.com/a", "https://example.com/b"))
+    }
+
+    @Test
+    fun kind1201AgentItemsSanitizeAllUntrustedTextAndCapArrays() {
+        val readerBody = appModuleSource(AGENT_ITEM_READER).functionBody("read")
+        assertTrue("AgentItemSanitizer.singleLine" in readerBody)
+        assertTrue("AgentItemSanitizer.multiline" in readerBody)
+
+        val parserSource = appModuleSource(AGENT_ITEM_BODY_PARSER)
+        assertTrue("AgentItemSanitizer" in parserSource)
+
+        val choices = JSONArray()
+        repeat(MAX_AGENT_APPROVAL_CHOICES + 10) { i ->
+            choices.put(JSONObject().put("id", "c$i").put("label", "Allow\u202E\u200B$i").put("effect", "allow"))
+        }
+        val approval =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "approval").put("body", JSONObject().put("choices", choices)),
+            ) as AgentItemBody.Approval
+        assertEquals(MAX_AGENT_APPROVAL_CHOICES, approval.choices.size)
+        assertEquals("Allow0", approval.choices.first().label)
+
+        val questions = JSONArray()
+        repeat(MAX_AGENT_QUESTIONS + 5) { i ->
+            questions.put(JSONObject().put("id", "q$i").put("text", "Prompt\u202E\n$i"))
+        }
+        val question =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "question").put("body", JSONObject().put("questions", questions)),
+            ) as AgentItemBody.Question
+        assertEquals(MAX_AGENT_QUESTIONS, question.questions.size)
+        assertEquals("Prompt\n0", question.questions.first().text)
+    }
+
+    @Test
+    fun secretAgentQuestionInputRetainsSecureSurfaceHiddenMaskAndLifecycleClearing() {
+        val cardSource = appModuleSource(AGENT_QUESTION_CARD)
+        assertTrue("SecureSecretSurface()" in cardSource.functionBody("AgentQuestionCard"))
+        assertTrue("TextObfuscationMode.Hidden" in cardSource.functionBody("AgentAskedTextField"))
+
+        val sendSource = appModuleSource(AGENT_QUESTION_SEND)
+        val rememberBody = sendSource.functionBody("rememberQuestionFields")
+        assertTrue("Lifecycle.Event.ON_STOP" in rememberBody)
+        assertTrue("onDispose" in rememberBody)
+        assertTrue("clearSecretText()" in sendSource)
+    }
+
+    @Test
+    fun nostrTextSanitizerAndContactParsersStripUnsafeBidiAndControls() {
+        val nostrSanitizer = appModuleSource(NOSTR_EVENT_TEXT_SANITIZER).functionBody("sanitizedText")
+        assertTrue("ProfileSanitizer.stripUnsafe" in nostrSanitizer)
+
+        val poisoned = "Ada\u202E\u200B\u0007\uDB40\uDC01" + "\u0301".repeat(12)
+        val expected = "Ada" + "\u0301".repeat(4)
+        assertEquals(expected, poisoned.safeField())
+        assertEquals("$expected\nline2", "$poisoned\nline2".safeExcerpt())
+
+        val vcard = "BEGIN:VCARD\nVERSION:4.0\nFN:$poisoned\nTEL:+1 555 0100\nEND:VCARD\n"
+        assertEquals(expected, parseSingleVCard(vcard.toByteArray())?.name)
+        assertEquals(expected, parseSharedContactFromText("$poisoned\n+1 555 0100")?.name)
+    }
+
+    @Test
+    fun playBuildsGateZipFileParsingBeforeApkValidation() {
+        var archiveChecks = 0
+        val result =
+            classifyAttachmentOpen(
+                mediaType = ANDROID_PACKAGE_MIME,
+                fileName = "untrusted.apk",
+                selfUpdateEnabled = false,
+                isValidAndroidPackage = {
+                    archiveChecks += 1
+                    true
+                },
+            )
+        assertEquals(AttachmentOpenClassification.UnsupportedAndroidPackage, result)
+        assertEquals(0, archiveChecks)
+
+        val openBody = appModuleSource(ATTACHMENT_EXTERNAL_OPEN).functionBody("openAttachmentExternally")
+        val selfUpdateGateIndex = openBody.indexOf("!selfUpdateEnabled")
+        val archiveCheckIndex = openBody.indexOf("isValidAndroidPackage(")
+        assertTrue("Play selfUpdateEnabled gate missing", selfUpdateGateIndex >= 0)
+        assertTrue("Archive check call missing", archiveCheckIndex > selfUpdateGateIndex)
+    }
+
+    @Test
+    fun outgoingMediaFilenamesImageSearchCacheAndJpegMetadataStayHardened() {
+        val recompressBody =
+            appModuleSource(CONVERSATION_ATTACHMENT_READER).functionBody("readRecompressedImageAttachment")
+        assertTrue("safeRecompressedJpegFileName" in recompressBody)
+        assertEquals("photo.jpg", OutgoingMediaNames.safeRecompressedJpegFileName("../../\u202E\nphoto.png"))
+
+        val appStateSource = appModuleSource(APP_STATE)
+        assertTrue("clearProcessImageCaches()" in appStateSource.functionBody("clearCrossAccountCaches"))
+        assertTrue("ImageSearchCache.shared.clear()" in appStateSource.functionBody("clearSignedOutAccountMemory"))
+        val residueSource = appModuleSource(ACCOUNT_RESIDUE_CLEANUP)
+        assertTrue("ImageSearchCache.shared.clear()" in residueSource.functionBody("clearProcessImageCaches"))
+        assertTrue("ImageSearchCache.shared.clear()" in residueSource.functionBody("clearSignedOutAccountResidue"))
+        assertTrue("ImageSearchCache.shared.clear()" in residueSource.functionBody("clearWipedAccountResidue"))
+
+        val sample =
+            listOf(
+                ImageSearchResult(
+                    imageUrl = "https://example.com/1.png",
+                    thumbnailUrl = "https://example.com/1t.png",
+                    sourceHost = "example.com",
+                    dimensionsLabel = null,
+                    title = "One",
+                ),
+            )
+        val cache = ImageSearchCache(nowMillis = { 1_000L })
+        cache.put("account-a-query", sample)
+        cache.clear()
+        assertNull(cache.get("account-a-query"))
+
+        val scan = byteArrayOf(0x11, 0x22, 0xff.toByte(), 0xd9.toByte())
+        val validAdobe = "Adobe".encodeToByteArray() + byteArrayOf(0, 100, 0, 0, 0, 0, 1)
+        val jpeg =
+            byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
+                jpegSegment(0xe0, "JFIF".encodeToByteArray()) +
+                jpegSegment(0xe2, "APP2-ICC".encodeToByteArray()) +
+                jpegSegment(0xeb, "APP11-C2PA".encodeToByteArray()) +
+                jpegSegment(0xee, validAdobe) +
+                jpegSegment(0xef, "APP15-VENDOR".encodeToByteArray()) +
+                jpegSegment(0xda, byteArrayOf(0, 1, 2, 3)) +
+                scan
+        val stripped = requireNotNull(stripJpegMetadata(jpeg))
+        val ascii = String(stripped, Charsets.ISO_8859_1)
+        assertTrue("JFIF" in ascii)
+        assertTrue("Adobe" in ascii)
+        assertFalse("APP2-ICC" in ascii)
+        assertFalse("APP11-C2PA" in ascii)
+        assertFalse("APP15-VENDOR" in ascii)
+    }
+
+    private fun jpegSegment(
+        marker: Int,
+        payload: ByteArray,
+    ): ByteArray {
+        val length = payload.size + 2
+        return byteArrayOf(
+            0xff.toByte(),
+            marker.toByte(),
+            ((length ushr 8) and 0xff).toByte(),
+            (length and 0xff).toByte(),
+        ) + payload
+    }
+
+    private companion object {
+        const val AGENT_ITEM_READER = "src/main/java/dev/ipf/whitenoise/android/core/agent/AgentItemReader.kt"
+        const val AGENT_ITEM_BODY_PARSER = "src/main/java/dev/ipf/whitenoise/android/core/agent/AgentItemBodyParser.kt"
+        const val AGENT_QUESTION_CARD =
+            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt"
+        const val AGENT_QUESTION_SEND =
+            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionSend.kt"
+        const val NOSTR_EVENT_TEXT_SANITIZER =
+            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventTextSanitizer.kt"
+        const val ATTACHMENT_EXTERNAL_OPEN =
+            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentExternalOpen.kt"
+        const val CONVERSATION_ATTACHMENT_READER =
+            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationAttachmentReader.kt"
+        const val APP_STATE = "src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"
+        const val ACCOUNT_RESIDUE_CLEANUP = "src/main/java/dev/ipf/whitenoise/android/state/AccountResidueCleanup.kt"
+    }
+}

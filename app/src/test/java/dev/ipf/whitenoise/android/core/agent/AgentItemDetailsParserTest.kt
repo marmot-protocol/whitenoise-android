@@ -1,12 +1,20 @@
 package dev.ipf.whitenoise.android.core.agent
 
+import dev.ipf.marmotkit.AgentItemFfi
+import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Turn usage, who started a turn, error retries and cut marks are read from the item without losing older fields. */
@@ -130,6 +138,320 @@ class AgentItemDetailsParserTest {
         assertEquals(MAX_AGENT_SESSION_COMMANDS, capped.commands.size)
         assertEquals("cmd0", capped.commands.first().name)
         assertEquals("cmd${MAX_AGENT_SESSION_COMMANDS - 1}", capped.commands.last().name)
+    }
+
+    /** Approval and question Kind-1201 fields strip bidi/format/control/zalgo chars while keeping safe newlines. */
+    @Test
+    fun untrustedApprovalAndQuestionFieldsSanitizeUnsafeChars() {
+        val zalgo = "A" + "\u0301".repeat(20)
+        val expectedZalgo = "A" + "\u0301".repeat(4)
+        val poison = "\u202E\u200B\u0007\uDB40\uDC01"
+
+        val approval =
+            AgentItemBodyParser.parse(
+                JSONObject()
+                    .put("type", "approval")
+                    .put(
+                        "body",
+                        JSONObject()
+                            .put(
+                                "choices",
+                                JSONArray()
+                                    .put(
+                                        JSONObject()
+                                            .put("id", "allow${poison}1")
+                                            .put("label", "Allow${poison}\nonce $zalgo")
+                                            .put("effect", "allow"),
+                                    ).put(JSONObject().put("id", "deny${poison}2")),
+                            ).put("answer", JSONObject().put("choice", "allow${poison}1")),
+                    ),
+            ) as AgentItemBody.Approval
+        assertEquals("allow1", approval.choices[0].id)
+        assertEquals("Allow once $expectedZalgo", approval.choices[0].label)
+        assertEquals("deny2", approval.choices[1].label)
+        assertEquals("allow1", approval.answeredChoiceId)
+
+        val question =
+            AgentItemBodyParser.parse(
+                JSONObject()
+                    .put("type", "question")
+                    .put(
+                        "body",
+                        JSONObject()
+                            .put(
+                                "questions",
+                                JSONArray().put(
+                                    JSONObject()
+                                        .put("id", "q${poison}1")
+                                        .put("header", "Secret${poison}\nHeader")
+                                        .put("text", "Line 1${poison}\r\nLine 2\t$zalgo")
+                                        .put(
+                                            "options",
+                                            JSONArray().put(
+                                                JSONObject()
+                                                    .put("id", "opt${poison}1")
+                                                    .put("label", "Yes${poison}\nplease")
+                                                    .put("description", "Desc 1${poison}\nDesc 2"),
+                                            ),
+                                        ),
+                                ),
+                            ).put(
+                                "answer",
+                                JSONArray().put(
+                                    JSONObject()
+                                        .put("question", "q${poison}1")
+                                        .put("options", JSONArray().put("opt${poison}1"))
+                                        .put("text", "Ans${poison}\nline2"),
+                                ),
+                            ),
+                    ),
+            ) as AgentItemBody.Question
+        assertEquals("Secret Header", question.questions[0].header)
+        assertEquals("Line 1\nLine 2\t$expectedZalgo", question.questions[0].text)
+        assertEquals("Yes please", question.questions[0].options[0].label)
+        assertEquals("Desc 1\nDesc 2", question.questions[0].options[0].description)
+        assertEquals("Ans\nline2", question.answers?.single()?.text)
+    }
+
+    /** Tool and session Kind-1201 fields strip unsafe bidi/format/control chars while preserving safe newlines. */
+    @Test
+    fun untrustedToolAndSessionFieldsSanitizeUnsafeChars() {
+        val poison = "\u202E\u200B\u0007\uDB40\uDC01"
+        val tool =
+            AgentItemBodyParser.parse(
+                JSONObject()
+                    .put("type", "tool")
+                    .put(
+                        "body",
+                        JSONObject()
+                            .put("kind", "command")
+                            .put("command", "echo hi${poison}\nline2")
+                            .put("cwd", "/tmp/${poison}\nwork")
+                            .put("output", "out1${poison}\r\nout2")
+                            .put("path", "src/${poison}Main.kt")
+                            .put("query", "find${poison}me")
+                            .put("error", "boom${poison}\ndetail")
+                            .put("input", JSONObject().put("cmd", "ls${poison}"))
+                            .put(
+                                "changes",
+                                JSONArray().put(
+                                    JSONObject()
+                                        .put("path", "a/${poison}\nb.kt")
+                                        .put("diff", "+ok${poison}\n-bad")
+                                        .put("change", "edit${poison}"),
+                                ),
+                            ),
+                    ),
+            ) as AgentItemBody.Tool
+        assertEquals("echo hi\nline2", tool.command)
+        assertEquals("/tmp/ work", tool.cwd)
+        assertEquals("out1\nout2", tool.output)
+        assertEquals("src/Main.kt", tool.path)
+        assertEquals("findme", tool.query)
+        assertEquals("boom\ndetail", tool.error)
+        assertFalse(tool.inputJson!!.contains('\u202E'))
+        assertEquals("a/ b.kt", tool.changes.single().path)
+        assertEquals("+ok\n-bad", tool.changes.single().diff)
+        assertEquals("edit", tool.changes.single().kind)
+
+        val session =
+            AgentItemBodyParser.parse(
+                JSONObject()
+                    .put("type", "session")
+                    .put(
+                        "body",
+                        JSONObject()
+                            .put("title", "Session${poison}\nTitle")
+                            .put("label", "Laptop${poison}")
+                            .put("harness_version", "1.0${poison}")
+                            .put(
+                                "settings",
+                                JSONArray().put(
+                                    JSONObject()
+                                        .put("id", "model${poison}")
+                                        .put("label", "Model${poison}\nChoice")
+                                        .put("value", "gpt${poison}")
+                                        .put("options", JSONArray().put("gpt${poison}")),
+                                ),
+                            ).put(
+                                "actions",
+                                JSONArray().put(
+                                    JSONObject()
+                                        .put("id", "act${poison}")
+                                        .put("label", "Reset${poison}\nNow")
+                                        .put("description", "Help${poison}\nLine 2"),
+                                ),
+                            ),
+                    ),
+            ) as AgentItemBody.Session
+        assertEquals("Session Title", session.title)
+        assertEquals("Laptop", session.label)
+        assertEquals("1.0", session.harnessVersion)
+        assertEquals("Model Choice", session.settings.single().label)
+        assertEquals("gpt", session.settings.single().value)
+        assertEquals(listOf("gpt"), session.settings.single().options)
+        assertEquals("Reset Now", session.actions.single().label)
+        assertEquals("Help\nLine 2", session.actions.single().description)
+    }
+
+    /** Oversized approval, question, and tool arrays/strings are capped before eager Compose rendering. */
+    @Test
+    fun untrustedApprovalQuestionAndToolArraysAreBounded() {
+        val manyChoices = JSONArray()
+        repeat(MAX_AGENT_APPROVAL_CHOICES + 20) { i ->
+            manyChoices.put(JSONObject().put("id", "c$i").put("label", "L".repeat(MAX_AGENT_LABEL_LENGTH + 50)))
+        }
+        val approval =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "approval").put("body", JSONObject().put("choices", manyChoices)),
+            ) as AgentItemBody.Approval
+        assertEquals(MAX_AGENT_APPROVAL_CHOICES, approval.choices.size)
+        assertEquals(MAX_AGENT_LABEL_LENGTH, approval.choices.first().label.length)
+
+        val manyOptions = JSONArray()
+        repeat(MAX_AGENT_QUESTION_OPTIONS + 15) { i ->
+            manyOptions.put(JSONObject().put("id", "o$i").put("label", "O".repeat(MAX_AGENT_LABEL_LENGTH + 20)))
+        }
+        val manyQuestions = JSONArray()
+        repeat(MAX_AGENT_QUESTIONS + 10) { i ->
+            manyQuestions.put(
+                JSONObject()
+                    .put("id", "q$i")
+                    .put("text", "T".repeat(MAX_AGENT_BODY_TEXT_LENGTH + 100))
+                    .put("options", manyOptions),
+            )
+        }
+        val question =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "question").put("body", JSONObject().put("questions", manyQuestions)),
+            ) as AgentItemBody.Question
+        assertEquals(MAX_AGENT_QUESTIONS, question.questions.size)
+        assertEquals(MAX_AGENT_QUESTION_OPTIONS, question.questions.first().options.size)
+        assertEquals(MAX_AGENT_BODY_TEXT_LENGTH, question.questions.first().text.length)
+
+        val manyChanges = JSONArray()
+        repeat(MAX_AGENT_TOOL_CHANGES + 30) { i ->
+            val diff = "D".repeat(MAX_AGENT_LARGE_TEXT_LENGTH + 50)
+            manyChanges.put(JSONObject().put("path", "f$i.kt").put("diff", diff))
+        }
+        val tool =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "tool").put("body", JSONObject().put("changes", manyChanges)),
+            ) as AgentItemBody.Tool
+        assertEquals(MAX_AGENT_TOOL_CHANGES, tool.changes.size)
+        assertEquals(MAX_AGENT_LARGE_TEXT_LENGTH, tool.changes.first().diff.length)
+    }
+
+    /** Oversized plan, session, and rights arrays are capped before eager Compose rendering. */
+    @Test
+    fun untrustedPlanAndSessionArraysAreBounded() {
+        val manyEntries = JSONArray()
+        repeat(MAX_AGENT_PLAN_ENTRIES + 40) { i -> manyEntries.put(JSONObject().put("text", "step $i")) }
+        val plan =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "plan").put("body", JSONObject().put("entries", manyEntries)),
+            ) as AgentItemBody.Plan
+        assertEquals(MAX_AGENT_PLAN_ENTRIES, plan.entries.size)
+
+        val manySettingOptions = JSONArray()
+        repeat(MAX_AGENT_SETTING_OPTIONS + 10) { i -> manySettingOptions.put("opt-$i") }
+        val manySettings = JSONArray()
+        repeat(MAX_AGENT_SESSION_SETTINGS + 10) { i ->
+            manySettings.put(JSONObject().put("id", "s$i").put("label", "S$i").put("options", manySettingOptions))
+        }
+        val manyActions = JSONArray()
+        repeat(MAX_AGENT_SESSION_ACTIONS + 10) { i -> manyActions.put(JSONObject().put("id", "a$i")) }
+        val manyMembers = JSONArray()
+        repeat(MAX_AGENT_RIGHT_MEMBERS + 20) { i -> manyMembers.put("pk$i") }
+        val session =
+            AgentItemBodyParser.parse(
+                JSONObject()
+                    .put("type", "session")
+                    .put(
+                        "body",
+                        JSONObject()
+                            .put("settings", manySettings)
+                            .put("actions", manyActions)
+                            .put("rights", JSONObject().put("prompt", manyMembers).put("approve", manyMembers)),
+                    ),
+            ) as AgentItemBody.Session
+        assertEquals(MAX_AGENT_SESSION_SETTINGS, session.settings.size)
+        assertEquals(MAX_AGENT_SETTING_OPTIONS, session.settings.first().options.size)
+        assertEquals(MAX_AGENT_SESSION_ACTIONS, session.actions.size)
+        assertEquals(MAX_AGENT_RIGHT_MEMBERS, (session.rights?.prompt as AgentRightHolders.Members).keys.size)
+    }
+
+    /** AgentItemReader sanitizes top-level title, plaintext, harness, and cut marks and caps cut count. */
+    @Test
+    fun agentItemReaderSanitizesTopLevelTextAndCapsCuts() {
+        val cutTags =
+            (0 until MAX_AGENT_ITEM_CUTS + 10)
+                .map { i -> listOf("cut", "field_\u202E$i", "100") }
+                .toTypedArray()
+        val rawRecord = record(*cutTags).copy(plaintext = "Line 1\u202E\u0007\r\nLine 2\u200B")
+        val approvalFieldsJson =
+            """{"type":"approval","body":{"choices":[{"id":"ok","label":"Allow\u202E","effect":"allow"}]}}"""
+        val projected =
+            TimelineMessageRecordFfi(
+                agentItem =
+                    AgentItemFfi(
+                        version = 1uL,
+                        state = AgentItemStateFfi.WAITING,
+                        title = "Run\u202E\ncommand\u0007",
+                        harness = "codex\u202E\u0007",
+                        itemId = "item-1",
+                        seq = 1uL,
+                        itemType = "approval",
+                        fieldsJson = approvalFieldsJson,
+                        session = "sess-1",
+                        turn = "turn-1",
+                        startedByMessageIdHex = null,
+                        settles = emptyList(),
+                        alerts = false,
+                    ),
+                agentItemFirstEventMissing = false,
+                clientToken = null,
+                hasReports = false,
+                poll = null,
+                messageIdHex = rawRecord.messageIdHex,
+                sourceMessageIdHex = null,
+                sourceEpoch = null,
+                retentionSeconds = null,
+                retentionExpiresAt = null,
+                direction = rawRecord.direction,
+                groupIdHex = rawRecord.groupIdHex,
+                sender = rawRecord.sender,
+                plaintext = rawRecord.plaintext,
+                contentTokens = rawRecord.contentTokens,
+                kind = rawRecord.kind,
+                tags = rawRecord.tags,
+                sticker = null,
+                timelineAt = 1uL,
+                receivedAt = 1uL,
+                replyToMessageIdHex = null,
+                replyPreview = null,
+                mediaJson = null,
+                media = emptyList(),
+                thread = null,
+                groupSystem = null,
+                reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
+                edit = null,
+                deleted = false,
+                deletionSource = DeletionSourceFfi.UNKNOWN,
+                deletedByMessageIdHex = null,
+                invalidationStatus = null,
+                recipientConfirmed = false,
+                importedFrom = null,
+                historyImportProvenance = null,
+            )
+        val item = AgentItemReader.read(rawRecord, projected)
+        assertNotNull(item)
+        assertEquals("Run command", item!!.title)
+        assertEquals("Line 1\nLine 2", item.text)
+        assertEquals("codex", item.harness)
+        assertEquals(MAX_AGENT_ITEM_CUTS, item.cuts.size)
+        assertTrue(item.cuts.all { '\u202E' !in it.field })
+        assertEquals("Allow", (item.body as AgentItemBody.Approval).choices.single().label)
     }
 
     private fun commandJson(

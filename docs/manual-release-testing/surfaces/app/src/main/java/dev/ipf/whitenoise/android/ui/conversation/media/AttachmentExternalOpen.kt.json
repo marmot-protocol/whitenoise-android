@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "APK MIME aliases and `.apk` filenames require package archive validation regardless of conflicting peer MIME; split-APK bundle extensions are rejected",
+        "surface": "Play builds refuse APK candidates before archive parsing; self-update builds require package archive validation across APK MIME aliases and `.apk` filenames regardless of conflicting peer MIME; split-APK bundle extensions are rejected",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentExternalOpen.kt",
         "anchor": "isAndroidPackageMime(normalizedMime) || extension == ANDROID_PACKAGE_EXTENSION ->",
         "test_ids": [
