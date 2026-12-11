@@ -495,8 +495,12 @@ private class SpeakableCollector {
         val contentBudget = remainingChars - separatorBudget
         if (contentBudget <= 0) return
         val visible = markdownSafeDisplayText(content, contentBudget).trimEnd('\n')
-        if (visible.isEmpty()) return
-        val normalized = MappedText.direct(visible, leafId).asVerbatimSpeakableSentence()
+        val normalized =
+            if (visible.isEmpty()) {
+                MappedText.EMPTY
+            } else {
+                MappedText.direct(visible, leafId).asVerbatimSpeakableSentence()
+            }
         if (normalized.text.isEmpty()) return
         val resolvedRole =
             if (role == SpeechRole.CodeBlock && languageTag == null && DiagramSpeech.recognizes(visible)) {

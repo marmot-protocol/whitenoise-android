@@ -144,12 +144,13 @@ internal fun MappedText.asVerbatimSpeakableSentence(): MappedText {
         }.build()
 }
 
-private fun MappedText.normalizedSpace(): MappedText =
-    if (text == " ") {
-        this
-    } else {
-        MappedText.synthetic(" ")
-    }
+private fun MappedText.normalizedSpace(): MappedText {
+    val visibleSpaceSource =
+        text.indices
+            .firstOrNull { index -> text[index] == ' ' && sources[index] != null }
+            ?.let(sources::get)
+    return MappedText(" ", listOf(visibleSpaceSource))
+}
 
 internal fun MappedText.withoutSpeakableUrls(): MappedText {
     val omissions = speakableUrlOmissions(text)

@@ -311,7 +311,7 @@ private object CodeCommentScanner {
                 val (nextQuote, step) = stepInsideQuote(line, i, quoteChar)
                 quoteChar = nextQuote
                 i += step
-            } else if (c == '"' || c == '`' || (c == '\'' && hasClosingSingleQuote(line, i))) {
+            } else if (startsQuote(line, i)) {
                 quoteChar = c
                 i++
             } else if (line.startsWith("/*", i)) {
@@ -325,6 +325,16 @@ private object CodeCommentScanner {
         }
         return found
     }
+
+    private fun startsQuote(
+        line: String,
+        index: Int,
+    ): Boolean =
+        when (line[index]) {
+            '"', '`' -> true
+            '\'' -> hasClosingSingleQuote(line, index)
+            else -> false
+        }
 
     private fun stepInsideQuote(
         line: String,
