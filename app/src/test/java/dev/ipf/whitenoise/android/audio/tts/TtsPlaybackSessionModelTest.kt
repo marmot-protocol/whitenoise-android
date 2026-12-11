@@ -42,4 +42,35 @@ class TtsPlaybackSessionModelTest {
             ),
         )
     }
+
+    /** Speaking publishes applied positive speed; paused and preparing always report 0f per Android spec. */
+    @Test
+    fun playbackSpeedAndMessageNavigationReflectTransportState() {
+        val speaking =
+            TtsPlaybackSessionModel.from(
+                speakingTts(chunkIndex = 0, chunkCount = 2),
+                messageNavigationEnabled = true,
+                playbackSpeed = 1.75f,
+            )
+        assertEquals(1.75f, speaking.playbackSpeed)
+        assertEquals(true, speaking.messageNavigationEnabled)
+
+        val paused =
+            TtsPlaybackSessionModel.from(
+                pausedTts(chunkIndex = 0, chunkCount = 2),
+                messageNavigationEnabled = true,
+                playbackSpeed = 1.75f,
+            )
+        assertEquals(0f, paused.playbackSpeed)
+        assertEquals(true, paused.messageNavigationEnabled)
+
+        val preparing =
+            TtsPlaybackSessionModel.from(
+                TtsState.Preparing(TtsState.Idle(sessionId = 1)),
+                messageNavigationEnabled = true,
+                playbackSpeed = 1.75f,
+            )
+        assertEquals(0f, preparing.playbackSpeed)
+        assertEquals(false, preparing.messageNavigationEnabled)
+    }
 }

@@ -80,7 +80,6 @@ internal fun MessageBubbleActionMenuHost(
     val audioTranscription = inputs.audioTranscription
     val voiceTranscription = inputs.voiceTranscription
     val canSpeakAloud = inputs.canSpeakAloud
-    val speakableProjection = inputs.ttsPresentation.speakableProjection
     val ttsBodyExpanded = inputs.ttsPresentation.ttsBodyExpanded
     val keptMessages = inputs.keptMessages
     val keptMessageKey = inputs.keptMessageKey
@@ -93,10 +92,11 @@ internal fun MessageBubbleActionMenuHost(
     val showOutgoingStatus = focused.showOutgoingStatus
     val editPreviewCapture = rememberComposerEditPreviewCapture()
     val editHandoff = rememberMessageEditHandoff(editPreviewCapture, record.messageIdHex, displayedBody, messageActions)
+    val menuExpanded = isActionMenuOpen && !selectionMode && !textSelectionMode
     MessageActionMenu(
         // A placeholder offers local removal and selection. Batch or partial
         // text selection still owns the row interaction completely.
-        expanded = isActionMenuOpen && !selectionMode && !textSelectionMode,
+        expanded = menuExpanded,
         initiatingHoldActive = pressState.initiatingMenuHoldActive,
         anchorBoundsInWindow = pressState.actionMenuAnchorBounds,
         anchorWindowYPx = pressState.longPressWindowPosition?.y,
@@ -152,7 +152,7 @@ internal fun MessageBubbleActionMenuHost(
         },
         onTranscribe = audioTranscription?.takeUnless { deleted }?.menuAction(voiceTranscription),
         canSpeak = !deleted && canSpeakAloud,
-        canSpeakCodeLiterally = !deleted && speakableProjection?.speechRoles?.isNotEmpty() == true,
+        canSpeakCodeLiterally = menuExpanded && messageBubbleCanSpeakCodeLiterally(deleted, inputs, focused, record),
         canSelectText = !isPollRecord && !deleted && !bodyTextToRender.isNullOrBlank(),
         canKeepOnScreen =
             !isPollRecord &&
@@ -193,7 +193,7 @@ internal fun MessageBubbleActionMenuHost(
             onActionMenuOpenChange(false)
         },
         onSpeakCodeLiterally = {
-            readAloud.startSpeakAloud(literalCode = true)
+            readAloud.speakFromHere(literalCode = true)
             onActionMenuOpenChange(false)
         },
         onShare = inputs.onShare,

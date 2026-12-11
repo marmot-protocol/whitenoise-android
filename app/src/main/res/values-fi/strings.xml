@@ -2030,6 +2030,7 @@
     <string name="read_code_literally">Lue koodi kirjaimellisesti</string>
     <string name="tts_bar_pause">Keskeytä lukeminen</string>
     <string name="tts_bar_play">Jatka lukemista</string>
+    <string name="tts_bar_retry">Yritä lukemista uudelleen</string>
     <string name="tts_bar_skip_previous">Edellinen lause</string>
     <string name="tts_bar_skip_next">Seuraava lause</string>
     <string name="tts_bar_previous_message">Edellinen viesti</string>
@@ -2060,6 +2061,9 @@
     <string name="tts_returning_to_passage">Palataan luettavaan kohtaan…</string>
     <string name="tts_resume_follow">Jatka ääneen luetun seuraamista</string>
     <string name="tts_bar_error">Ääneen lukeminen epäonnistui</string>
+    <string name="tts_bar_error_retry">Ääneen lukeminen epäonnistui. Yritä uudelleen napauttamalla.</string>
+    <string name="tts_bar_network_error_retry">Verkkopuhe ei ole käytettävissä. Yritä uudelleen napauttamalla.</string>
+    <string name="tts_bar_focus_error_retry">Toinen sovellus käyttää ääntä. Yritä uudelleen napauttamalla.</string>
     <string name="tts_bar_history_loading">Ladataan lisää viestejä…</string>
     <string name="tts_bar_history_error">Lisää viestejä ei voitu ladata. Yritä uudelleen napauttamalla.</string>
     <string name="tts_auto_read_title">Lue viestit ääneen</string>

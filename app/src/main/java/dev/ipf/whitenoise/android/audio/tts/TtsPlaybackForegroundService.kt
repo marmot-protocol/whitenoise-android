@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.audio.tts
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -20,7 +19,6 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.BuildConfig
-import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.isNotificationDeviceLocked
@@ -29,8 +27,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
@@ -69,6 +68,10 @@ class TtsPlaybackForegroundService : Service() {
     private var promoted = false
     private var screenStateReceiver: BroadcastReceiver? = null
 
+    /** Last [PlaybackState] handed to [mediaSession], exposed for deterministic Robolectric verification. */
+    internal var lastPublishedPlaybackState: PlaybackState? = null
+        private set
+
     /** Registers a screen off/on receiver so monotonic App Lock expiry is re-checked on wake. */
     override fun onCreate() {
         super.onCreate()
@@ -105,47 +108,73 @@ class TtsPlaybackForegroundService : Service() {
         startId: Int,
     ): Int {
         latestStartId = startId
-        val host = hostResolver(this)
-        val startState = host?.controller?.state?.value
-        val model = TtsPlaybackSessionModel.from(startState ?: TtsState.Idle())
         val isActionStart = intent?.action != null
-        // Create the media session first, so the promotion notification already
-        // carries its token. Android posts a foreground notification asynchronously,
-        // so a tokenless one could otherwise land after the observer's first notify.
-        if (host != null && (model.isActive || isActionStart)) ensureSession(host)
-        // Playback starts enter through startForegroundService(), so promote before
-        // any early stop to satisfy Android's foreground-service deadline even
-        // when the host is unavailable or the session ended during startup.
-        // Notification actions arrive through startService() and carry no deadline,
-        // so an already-promoted service skips promotion for them — a promotion built
-        // from the pre-action state could land after the observer's notify and
-        // restore stale controls. An unpromoted service still promotes, guarded.
-        if (needsPromotion(isActionStart) && !promoteForeground(model)) {
-            // Without a foreground notification the private speech has no visible
-            // stop control, so end it — the same policy AppReadAloud applies when
-            // the service cannot start at all. Only when this start actually stops
-            // the service, though — a declined stop means a newer start is queued
-            // and owns whatever session is now playing.
+        val (host, staleAction) = resolveStartHost(intent)
+        val startState = host?.controller?.state?.value
+        val model = startModelFor(host, startState)
+        val wasPromoted = promoted
+        ensureSessionIfNeeded(host, model, isActionStart)
+        if (needsPromotion(isActionStart) && !promoteForeground(model, activeStartToken(host, startState, model))) {
             if (stopForegroundIfStopped(startId)) host?.let { stopSessionIfCurrent(it, startState?.sessionId) }
             return START_NOT_STICKY
         }
-        if (host == null) {
-            stopForegroundIfStopped(startId)
+        if (isUnownedStart(host, model, isActionStart)) {
+            if (!staleAction || !wasPromoted) stopForegroundIfStopped(startId)
             return START_NOT_STICKY
         }
-        if (intent?.action == null && !model.isActive) {
-            // Started for a session that already ended before the service came
-            // up — do not park a stale notification.
-            stopForegroundIfStopped(startId)
-            return START_NOT_STICKY
+        adoptAndObserve(host!!, model, intent)
+        return START_NOT_STICKY
+    }
+
+    private fun resolveStartHost(intent: Intent?): Pair<TtsPlaybackSessionHost?, Boolean> {
+        val resolved = hostResolver(this)
+        val stale =
+            intent?.action != null &&
+                (
+                    resolved == null ||
+                        synchronized(resolved.controller) {
+                            !TtsPlaybackNotificationTokens.matches(resolved.controller, intent)
+                        }
+                )
+        return (if (stale) null else resolved) to stale
+    }
+
+    private fun ensureSessionIfNeeded(
+        host: TtsPlaybackSessionHost?,
+        model: TtsPlaybackSessionModel,
+        isActionStart: Boolean,
+    ) {
+        if (host != null && (model.isActive || isActionStart)) ensureSession(host)
+    }
+
+    private fun isUnownedStart(
+        host: TtsPlaybackSessionHost?,
+        model: TtsPlaybackSessionModel,
+        isActionStart: Boolean,
+    ): Boolean = host == null || (!isActionStart && !model.isActive)
+
+    private fun activeStartToken(
+        host: TtsPlaybackSessionHost?,
+        state: TtsState?,
+        model: TtsPlaybackSessionModel,
+    ): String? =
+        if (host != null && state != null && model.isActive) {
+            TtsPlaybackNotificationTokens.tokenFor(host.controller, state.sessionId)
+        } else {
+            null
         }
+
+    private fun adoptAndObserve(
+        host: TtsPlaybackSessionHost,
+        model: TtsPlaybackSessionModel,
+        intent: Intent?,
+    ) {
         if (model.isActive) {
             playbackOwner = host
             playbackSessionId = host.controller.state.value.sessionId
         }
         observe(host)
-        intent?.action?.let { dispatchAction(host, it) }
-        return START_NOT_STICKY
+        if (intent?.action != null) dispatchAction(host, intent)
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -162,7 +191,10 @@ class TtsPlaybackForegroundService : Service() {
         screenStateReceiver = null
         observeJob?.cancel()
         serviceScope.cancel()
-        playbackOwner?.let { stopSessionIfCurrent(it, playbackSessionId) }
+        playbackOwner?.let { owner ->
+            playbackSessionId?.let { TtsPlaybackNotificationTokens.revoke(owner.controller, it) }
+            stopSessionIfCurrent(owner, playbackSessionId)
+        }
         playbackOwner = null
         playbackSessionId = null
         observedController = null
@@ -187,15 +219,28 @@ class TtsPlaybackForegroundService : Service() {
         }
     }
 
+    private fun startModelFor(
+        host: TtsPlaybackSessionHost?,
+        state: TtsState?,
+    ): TtsPlaybackSessionModel {
+        val current = state ?: TtsState.Idle()
+        val messageNav = host?.supportsMessageNavigation() == true
+        val speed = host?.controller?.appliedPlaybackSpeed?.value ?: 0f
+        return TtsPlaybackSessionModel.from(current, messageNav, speed)
+    }
+
     /**
      * Promotes as a typed `mediaPlayback` foreground service, returning false when the platform
      * rejects it: a background start throws ForegroundServiceStartNotAllowedException (an
      * IllegalStateException) and a missing grant throws SecurityException. Either one would crash
      * Main if it escaped onStartCommand. Records the outcome in [promoted].
      */
-    private fun promoteForeground(model: TtsPlaybackSessionModel): Boolean {
+    private fun promoteForeground(
+        model: TtsPlaybackSessionModel,
+        sessionToken: String?,
+    ): Boolean {
         // Built outside the try so only the platform's promotion rejections are contained.
-        val notification = buildNotification(model)
+        val notification = buildNotification(model, sessionToken)
         return try {
             ServiceCompat.startForeground(
                 this,
@@ -222,28 +267,36 @@ class TtsPlaybackForegroundService : Service() {
     }
 
     /** Reposts the already-promoted notification for [model] without re-entering startForeground. */
-    private fun updateNotification(model: TtsPlaybackSessionModel) {
-        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(model))
+    private fun updateNotification(
+        model: TtsPlaybackSessionModel,
+        sessionToken: String,
+    ) {
+        getSystemService(NotificationManager::class.java)
+            ?.notify(NOTIFICATION_ID, buildNotification(model, sessionToken))
     }
 
-    /** Routes notification intents through the same sentence-level host as MediaSession. */
+    /** Routes session-validated notification intents through the same sentence-level host as MediaSession. */
     private fun dispatchAction(
         host: TtsPlaybackSessionHost,
-        action: String,
+        intent: Intent,
     ) {
-        when (action) {
-            ACTION_PLAY -> if (isPlaybackControlAllowed(host)) host.controller.resume()
-            ACTION_PAUSE -> host.controller.pause()
-            ACTION_STOP, ACTION_DISMISS -> host.stopSessionByReader()
-            ACTION_NEXT_SENTENCE -> if (isPlaybackControlAllowed(host)) host.nextSentence()
-            ACTION_PREVIOUS_SENTENCE -> if (isPlaybackControlAllowed(host)) host.previousSentence()
+        val action = intent.action ?: return
+        synchronized(host.controller) {
+            if (!TtsPlaybackNotificationTokens.matches(host.controller, intent)) return
+            when (action) {
+                ACTION_PLAY -> if (isPlaybackControlAllowed(host)) host.controller.resume()
+                ACTION_PAUSE -> host.controller.pause()
+                ACTION_STOP, ACTION_DISMISS -> host.stopSessionByReader()
+                ACTION_NEXT_SENTENCE -> if (isPlaybackControlAllowed(host)) host.nextSentence()
+                ACTION_PREVIOUS_SENTENCE -> if (isPlaybackControlAllowed(host)) host.previousSentence()
+            }
         }
     }
 
     /** Re-evaluates monotonic App Lock expiry first (stopping if expired), then gates on device lock. */
     private fun isPlaybackControlAllowed(host: TtsPlaybackSessionHost): Boolean {
         val appLockAllowed = host.enforceAppLockBoundary()
-        return appLockAllowed && !isNotificationDeviceLocked(this) && host.playbackNavigationAllowed()
+        return appLockAllowed && !isNotificationDeviceLocked(this)
     }
 
     /** Creates the single platform session that mirrors the app-owned controller. */
@@ -286,25 +339,31 @@ class TtsPlaybackForegroundService : Service() {
         observedController = host.controller
         observeJob =
             serviceScope.launch {
-                host.controller.state
-                    // Skip intra-sentence word highlights so 7-10 Hz range callbacks do not
-                    // wake Main to allocate session models or re-run App Lock checks per word.
-                    // Every session, playback-state, and sentence/chunk transition still runs
-                    // enforceAppLockBoundary() below.
-                    .distinctUntilChanged(::isSamePlaybackBoundary)
-                    .map { state -> state.sessionId to TtsPlaybackSessionModel.from(state) }
-                    .onEach { (_, model) ->
-                        if (model.isActive) host.enforceAppLockBoundary()
-                    }
-                    // Sentence transitions do not alter the notification's generic controls, so
-                    // collapse identical transport models before reposting.
+                val boundaryStates =
+                    host.controller.state
+                        // Skip intra-sentence word highlights so 7-10 Hz range callbacks do not
+                        // wake Main to allocate session models or re-run App Lock checks per word.
+                        // Every session, playback-state, and sentence/chunk transition still runs
+                        // enforceAppLockBoundary() below.
+                        .distinctUntilChanged(::isSamePlaybackBoundary)
+                        .onEach { state ->
+                            if (TtsPlaybackSessionModel.from(state).isActive) host.enforceAppLockBoundary()
+                        }
+                val sourceFlow = host.conversationSource ?: MutableStateFlow<TtsConversationSource?>(null)
+                combine(boundaryStates, host.controller.appliedPlaybackSpeed, sourceFlow) { state, speed, source ->
+                    val messageNav = (source != null && source.sessionId == state.sessionId) || state.messageCount > 1
+                    state.sessionId to TtsPlaybackSessionModel.from(state, messageNav, speed)
+                }
+                    // Sentence transitions with unchanged transport state, speed, and capabilities
+                    // collapse before reposting.
                     .distinctUntilChanged()
-                    .takeWhile { (_, model) ->
+                    .takeWhile { (sessionId, model) ->
                         if (!model.isActive) {
                             // Terminal: completion, explicit stop, or error —
                             // the queue is already cleared, so tear everything
                             // down exactly once and unsubscribe. A replacement
                             // session must enter through a new service start.
+                            TtsPlaybackNotificationTokens.revoke(host.controller, sessionId)
                             stopForegroundIfStopped(latestStartId)
                         }
                         model.isActive
@@ -314,9 +373,10 @@ class TtsPlaybackForegroundService : Service() {
                         // Stop pressed in between ends the new session rather than being dropped.
                         if (sessionId != callbackSessionId) bindCallback(host)
                         publishPlaybackState(model)
+                        val token = TtsPlaybackNotificationTokens.tokenFor(host.controller, sessionId)
                         // Promotion happens once per service start, so a state change only
                         // reposts — re-entering startForeground from the background can throw.
-                        updateNotification(model)
+                        updateNotification(model, token)
                     }
             }
     }
@@ -346,34 +406,17 @@ class TtsPlaybackForegroundService : Service() {
     }
 
     private fun publishPlaybackState(model: TtsPlaybackSessionModel) {
-        val state =
-            PlaybackState
-                .Builder()
-                .setActions(
-                    if (model.isPreparing) {
-                        PlaybackState.ACTION_STOP
-                    } else {
-                        PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
-                            PlaybackState.ACTION_STOP or PlaybackState.ACTION_SKIP_TO_NEXT or
-                            PlaybackState.ACTION_SKIP_TO_PREVIOUS
-                    },
-                ).setState(
-                    if (model.isPreparing) {
-                        PlaybackState.STATE_BUFFERING
-                    } else if (model.isPlaying) {
-                        PlaybackState.STATE_PLAYING
-                    } else {
-                        PlaybackState.STATE_PAUSED
-                    },
-                    PlaybackState.PLAYBACK_POSITION_UNKNOWN,
-                    1f,
-                ).build()
+        val state = model.toPlatformPlaybackState()
+        lastPublishedPlaybackState = state
         mediaSession?.setPlaybackState(state)
     }
 
     /** Builds the privacy-safe system transport with sentence-level previous and next actions. */
-    private fun buildNotification(model: TtsPlaybackSessionModel): Notification {
-        val builder = baseNotificationBuilder(model)
+    private fun buildNotification(
+        model: TtsPlaybackSessionModel,
+        sessionToken: String?,
+    ): Notification {
+        val builder = baseNotificationBuilder(model, sessionToken)
         if (model.isPreparing) {
             return builder
                 .addAction(
@@ -381,6 +424,7 @@ class TtsPlaybackForegroundService : Service() {
                         android.R.drawable.ic_menu_close_clear_cancel,
                         R.string.tts_playback_action_stop,
                         ACTION_STOP,
+                        sessionToken = sessionToken,
                     ),
                 ).build()
         }
@@ -391,16 +435,23 @@ class TtsPlaybackForegroundService : Service() {
                     R.string.tts_playback_action_previous_sentence,
                     ACTION_PREVIOUS_SENTENCE,
                     authenticationRequired = true,
+                    sessionToken = sessionToken,
                 ),
             ).addAction(
                 if (model.isPlaying) {
-                    action(android.R.drawable.ic_media_pause, R.string.tts_playback_action_pause, ACTION_PAUSE)
+                    action(
+                        android.R.drawable.ic_media_pause,
+                        R.string.tts_playback_action_pause,
+                        ACTION_PAUSE,
+                        sessionToken = sessionToken,
+                    )
                 } else {
                     action(
                         android.R.drawable.ic_media_play,
                         R.string.tts_playback_action_play,
                         ACTION_PLAY,
                         authenticationRequired = true,
+                        sessionToken = sessionToken,
                     )
                 },
             ).addAction(
@@ -409,17 +460,22 @@ class TtsPlaybackForegroundService : Service() {
                     R.string.tts_playback_action_next_sentence,
                     ACTION_NEXT_SENTENCE,
                     authenticationRequired = true,
+                    sessionToken = sessionToken,
                 ),
             ).addAction(
                 action(
                     android.R.drawable.ic_menu_close_clear_cancel,
                     R.string.tts_playback_action_stop,
                     ACTION_STOP,
+                    sessionToken = sessionToken,
                 ),
             ).build()
     }
 
-    private fun baseNotificationBuilder(model: TtsPlaybackSessionModel): Notification.Builder {
+    private fun baseNotificationBuilder(
+        model: TtsPlaybackSessionModel,
+        sessionToken: String?,
+    ): Notification.Builder {
         ensureChannel(this)
         val style =
             Notification.MediaStyle().apply {
@@ -431,8 +487,8 @@ class TtsPlaybackForegroundService : Service() {
             .setSmallIcon(R.drawable.ic_stat_whitenoise)
             .setContentTitle(getString(R.string.tts_playback_notification_title))
             .setContentText(getString(R.string.tts_playback_notification_text))
-            .setContentIntent(openAppIntent())
-            .setDeleteIntent(actionIntent(ACTION_DISMISS))
+            .setContentIntent(TtsPlaybackNotificationTokens.openAppPendingIntent(this))
+            .setDeleteIntent(TtsPlaybackNotificationTokens.actionPendingIntent(this, ACTION_DISMISS, sessionToken))
             .setStyle(style)
             // The text is generic by design, so lock-screen transport controls
             // can show without exposing anything private.
@@ -446,35 +502,18 @@ class TtsPlaybackForegroundService : Service() {
         labelRes: Int,
         action: String,
         authenticationRequired: Boolean = false,
+        sessionToken: String? = null,
     ): Notification.Action =
         Notification.Action
             .Builder(
                 Icon.createWithResource(this, icon),
                 getString(labelRes),
-                actionIntent(action),
+                TtsPlaybackNotificationTokens.actionPendingIntent(this, action, sessionToken),
             ).apply {
                 if (authenticationRequired && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     setAuthenticationRequired(true)
                 }
             }.build()
-
-    private fun actionIntent(action: String): PendingIntent =
-        PendingIntent.getService(
-            this,
-            action.hashCode(),
-            Intent(this, TtsPlaybackForegroundService::class.java).setAction(action),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-    private fun openAppIntent(): PendingIntent =
-        PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
 
     companion object {
         private const val SESSION_TAG = "whitenoise-read-aloud"
@@ -498,12 +537,18 @@ class TtsPlaybackForegroundService : Service() {
                 object : TtsPlaybackSessionHost {
                     override val controller: TtsController get() = appState.ttsController
 
-                    override fun nextSentence() {
-                        appState.ttsHistorySession.nextSentence()
+                    override val conversationSource get() = appState.ttsHistorySession.conversationSource
+
+                    override fun nextSentence() = appState.ttsHistorySession.nextSentence()
+
+                    override fun previousSentence() = appState.ttsHistorySession.previousSentence()
+
+                    override fun nextMessage() {
+                        appState.ttsHistorySession.nextMessage(TtsMessageCursor.of(controller.state.value))
                     }
 
-                    override fun previousSentence() {
-                        appState.ttsHistorySession.previousSentence()
+                    override fun previousMessage() {
+                        appState.ttsHistorySession.previousMessage(TtsMessageCursor.of(controller.state.value))
                     }
 
                     override fun stopSession() {
@@ -515,9 +560,6 @@ class TtsPlaybackForegroundService : Service() {
                     }
 
                     override fun enforceAppLockBoundary(): Boolean = appLock.enforceBackgroundAudioLockBoundary()
-
-                    override fun playbackNavigationAllowed(): Boolean =
-                        appState.appLock.enforceBackgroundAudioLockBoundary() && !isNotificationDeviceLocked(service)
                 }
             }
         }
