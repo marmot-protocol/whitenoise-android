@@ -84,7 +84,7 @@ internal fun GlobalSearchResultRow(
     val highlight = MaterialTheme.colorScheme.primary
     val resolvedSnippet =
         if (appState != null) {
-            rememberSearchSnippetMentionHighlight(result.snippet, appState, accountRef)
+            rememberSearchSnippetMentionHighlight(result.snippet, appState, accountRef, result.mentionBech32s)
         } else {
             result.snippet
         }

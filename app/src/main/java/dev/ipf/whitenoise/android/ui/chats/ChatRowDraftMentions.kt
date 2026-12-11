@@ -81,9 +81,10 @@ internal fun rememberDecodedPreviewMentions(
     text: String,
     appState: WhiteNoiseAppState,
     accountRef: String?,
+    cacheKey: Any? = null,
     extract: (String, (String) -> String?) -> List<ChatDraftMention> = ::chatDraftMentions,
 ): List<ChatDraftMention>? {
-    val mentions = remember(appState, text) { mutableStateOf<List<ChatDraftMention>?>(null) }
+    val mentions = remember(appState, text, cacheKey) { mutableStateOf<List<ChatDraftMention>?>(null) }
     LaunchedEffect(mentions) {
         mentions.value = withContext(Dispatchers.Default) { extract(text, appState::accountIdHexForMention) }
     }

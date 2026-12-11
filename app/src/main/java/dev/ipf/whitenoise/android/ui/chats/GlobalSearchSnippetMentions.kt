@@ -9,15 +9,31 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
 /**
  * Extracts mentions from a global search snippet, recognizing a leading-ellipsis boundary (`…@npub1…`) produced
- * when the snippet window clips directly before a mention token. Cut references never reach [decodeNpub].
+ * when the snippet window clips directly before a mention token. When [allowedMentionBech32s] is provided from
+ * MDK's parsed `contentTokens`, only mentions present in that set (or right-clipped prefixes of them) are
+ * relabeled, so mentions inside fenced code blocks stay raw. Cut references never reach [decodeNpub].
  */
 internal fun searchSnippetMentions(
     text: String,
     decodeNpub: (String) -> String?,
+    allowedMentionBech32s: Set<String>? = null,
 ): List<ChatDraftMention> {
+    if (allowedMentionBech32s?.isEmpty() == true) return emptyList()
     val scanText = if (text.startsWith('\u2026')) " " + text.substring(1) else text
-    return chatDraftMentions(scanText, decodeNpub)
+    val parsed = chatDraftMentions(scanText, decodeNpub)
+    return if (allowedMentionBech32s == null) {
+        parsed
+    } else {
+        parsed.filter { mention -> isAllowedSnippetMention(mention, allowedMentionBech32s) }
+    }
 }
+
+private fun isAllowedSnippetMention(
+    mention: ChatDraftMention,
+    allowedMentionBech32s: Set<String>,
+): Boolean =
+    mention.npub in allowedMentionBech32s ||
+        (mention.accountIdHex == null && allowedMentionBech32s.any { it.startsWith(mention.npub) })
 
 /**
  * Replaces mention tokens in [snippet] with resolved display names (or short public-key fallbacks) while
@@ -45,7 +61,7 @@ internal fun resolveSearchSnippetMentions(
                 val origEnd = mention.range.last + 1
                 append(text, offset, origStart)
                 val labelStart = length
-                val label = MentionComposer.chipDisplayLabel(mention.npub, mention.accountIdHex?.let(displayName))
+                val label = snippetMentionLabel(mention, text, origEnd, displayName)
                 append(label)
                 val labelEnd = length
                 if (mappedStart == null) {
@@ -62,6 +78,18 @@ internal fun resolveSearchSnippetMentions(
     val finalStart = if (hasHighlight) (mappedStart ?: (origHlStart + delta)).coerceIn(0, rewritten.length) else 0
     val finalEnd = if (hasHighlight) (mappedEnd ?: (origHlEnd + delta)).coerceIn(finalStart, rewritten.length) else 0
     return SnippetHighlight(text = rewritten, highlightStart = finalStart, highlightEnd = finalEnd)
+}
+
+private fun snippetMentionLabel(
+    mention: ChatDraftMention,
+    text: String,
+    origEnd: Int,
+    displayName: (String) -> String?,
+): String {
+    val label = MentionComposer.chipDisplayLabel(mention.npub, mention.accountIdHex?.let(displayName))
+    val clippedBySnippetEllipsis =
+        mention.accountIdHex == null && origEnd < text.length && text[origEnd] == '\u2026'
+    return if (clippedBySnippetEllipsis) label.removeSuffix("...") else label
 }
 
 private fun mapHighlightBoundary(
@@ -83,30 +111,35 @@ internal fun rememberSearchSnippetMentionHighlight(
     snippet: SnippetHighlight,
     appState: WhiteNoiseAppState,
     accountRef: String?,
+    allowedMentionBech32s: Set<String>? = null,
 ): SnippetHighlight {
     val firstMention = firstPickerMentionStart(snippet.text, allowLeadingEllipsis = true)
-    if (firstMention < 0) return snippet
+    if (firstMention < 0 || allowedMentionBech32s?.isEmpty() == true) return snippet
 
     val parsed =
         rememberDecodedPreviewMentions(
             text = snippet.text,
             appState = appState,
             accountRef = accountRef,
-            extract = ::searchSnippetMentions,
+            cacheKey = allowedMentionBech32s,
+            extract = { text, decode -> searchSnippetMentions(text, decode, allowedMentionBech32s) },
         )
-    return remember(appState, accountRef, snippet, parsed) {
+    return remember(appState, accountRef, snippet, parsed, allowedMentionBech32s) {
         derivedStateOf {
             parsed?.let { mentions ->
                 resolveSearchSnippetMentions(snippet, mentions) {
                     appState.contactDisplayNameCachedOrNull(accountRef, it)
                 }
-            } ?: abbreviatedPendingSnippet(snippet)
+            } ?: abbreviatedPendingSnippet(snippet, allowedMentionBech32s)
         }
     }.value
 }
 
 /** Abbreviates only the mention tokens before off-main decoding finishes, keeping matched prose visible. */
-internal fun abbreviatedPendingSnippet(snippet: SnippetHighlight): SnippetHighlight {
-    val pendingMentions = searchSnippetMentions(snippet.text) { null }
+internal fun abbreviatedPendingSnippet(
+    snippet: SnippetHighlight,
+    allowedMentionBech32s: Set<String>? = null,
+): SnippetHighlight {
+    val pendingMentions = searchSnippetMentions(snippet.text, { null }, allowedMentionBech32s)
     return resolveSearchSnippetMentions(snippet, pendingMentions) { null }
 }

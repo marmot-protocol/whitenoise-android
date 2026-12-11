@@ -2,10 +2,15 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.marmotkit.ChatListAttachmentKindFfi
 import dev.ipf.marmotkit.ChatListDraftPreviewFfi
+import dev.ipf.marmotkit.MarkdownBlockFfi
+import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
+import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
+import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.SnippetHighlight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatRowNativeProjectionTest {
@@ -165,5 +170,71 @@ class ChatRowNativeProjectionTest {
         val pending = abbreviatedPendingSnippet(SnippetHighlight(afterText, afterStart, afterStart + 4))
         assertEquals("hi @npub180c... meet soon", pending.text)
         assertEquals("meet", pending.text.substring(pending.highlightStart, pending.highlightEnd))
+
+        // Right-clipped mention before a snippet ellipsis keeps one ellipsis instead of "...…".
+        val rightClipped = "\u2026 @$cutNpub\u2026"
+        val rightClippedResolved =
+            resolveSearchSnippetMentions(
+                SnippetHighlight(rightClipped, 0, 0),
+                searchSnippetMentions(rightClipped) { null },
+            ) { "Sam" }
+        assertEquals("\u2026 @npub1zyg\u2026", rightClippedResolved.text)
+        assertTrue(
+            "right-clipped mention must not show double ellipsis",
+            !rightClippedResolved.text.endsWith("...\u2026"),
+        )
+    }
+
+    /** Mentions inside fenced code blocks stay raw in search snippets because MDK emits no mention tokens there. */
+    @Test fun searchSnippetLeavesCodeBlockMentionRaw() {
+        val npub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
+        val source = "```\n@$npub\n```"
+        val tokens =
+            MarkdownDocumentFfi(
+                blocks = listOf(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", "@$npub")),
+                truncated = false,
+                blankLinesBefore = ByteArray(1),
+            )
+        val record =
+            GlobalSearchTestFixtures
+                .record(group = "group-1", id = "code-mention", at = 1_700_000_000uL, text = source)
+                .copy(contentTokens = tokens)
+        val result = checkNotNull(GlobalSearchResultsQuery(needle = "npub1").admit(record, nowMillis = 0L))
+        assertEquals(emptySet<String>(), result.mentionBech32s)
+        val mentions = searchSnippetMentions(result.snippet.text, { "sam-hex" }, result.mentionBech32s)
+        assertTrue("code-block mention must not be extracted for relabeling", mentions.isEmpty())
+    }
+
+    /** Synchronous preview gating agrees with MentionComposer.chipRanges across boundaries and Bech32 edge cases. */
+    @Test fun firstPickerMentionStartMatchesChipRangesAcrossBoundariesAndAlphabet() {
+        val cases =
+            listOf(
+                "",
+                "plain text",
+                "@npub1",
+                "email@npub1qqqq",
+                "(@npub1qqqq)",
+                "hi.@npub1qqqq",
+                "@npub11",
+                "@npub1b",
+                "@npub1i",
+                "@npub1o",
+                "@npub1Q",
+                "@NPUB1qqqq",
+                "@npub1q",
+                "hi @npub1qqqq",
+                "hi\n@npub1qqqq",
+                "hi\t@npub1qqqq",
+                "\u2026@npub1qqqq",
+            )
+        for (sample in cases) {
+            assertEquals(
+                "firstPickerMentionStart disagreed with chipRanges for '$sample'",
+                MentionComposer.chipRanges(sample).isNotEmpty(),
+                firstPickerMentionStart(sample) >= 0,
+            )
+        }
+        assertEquals(1, firstPickerMentionStart("\u2026@npub1qqqq", allowLeadingEllipsis = true))
+        assertEquals(-1, firstPickerMentionStart("\u2026@npub1qqqq", allowLeadingEllipsis = false))
     }
 }
