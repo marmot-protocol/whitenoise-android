@@ -273,29 +273,7 @@ class FocusedMessageLiftCoverageTest {
     /** A height-compacting text lift fades through cleanly with rounded clipping and zero overlap. */
     @Test
     fun compactingHeightLiftFadesThroughWithoutHardSnap() {
-        var openCapture: FocusedMessageSource? = null
-        var openLift: FocusedMessageLift? = null
-        composeRule.setContent {
-            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                val press = remember { MessageBubblePressState() }
-                val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = false, mine = false)
-                openCapture = capture.source
-                openLift = remember(capture.source) { FocusedMessageLift(capture.source, motionEnabled = true) }
-                Box(Modifier.size(300.dp, 400.dp).testTag("compacting-source-box")) {
-                    Box(
-                        Modifier
-                            .offset(x = 20.dp, y = 180.dp)
-                            .size(200.dp, 160.dp)
-                            .then(capture.anchorModifier)
-                            .background(Color.Magenta),
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("compacting-source-box").captureToImage()
-        val measuredLift = checkNotNull(openLift)
-        checkNotNull(openCapture)
+        val measuredLift = mountCompactingSourceLift()
         val destination =
             androidx.compose.ui.geometry
                 .Rect(16f, 120f, 216f, 200f)
@@ -324,22 +302,10 @@ class FocusedMessageLiftCoverageTest {
 
         val settled = measuredLift.frame(destination, 1f)
         assertTrue("settled frame shows preview at full opacity", settled.showPreview && settled.opacity == 1f)
-        for (step in 0..100) {
-            val frame = measuredLift.frame(destination, step / 100f)
-            assertTrue(
-                "entry preview must not blend before bounds reach target (p=${step / 100f})",
-                frame.previewBlend == 0f || frame.bounds == destination,
-            )
-        }
+        assertNoCompactionOverlap(measuredLift, destination, "entry")
 
         measuredLift.dismiss(1f)
-        for (step in 0..100) {
-            val frame = measuredLift.frame(destination, step / 100f)
-            assertTrue(
-                "exit preview must clear before bounds expand (p=${step / 100f})",
-                frame.previewBlend == 0f || frame.bounds == destination,
-            )
-        }
+        assertNoCompactionOverlap(measuredLift, destination, "exit")
         val exitBlend = measuredLift.frame(destination, 0.95f)
         assertEquals("exit blends preview out at exact target bounds", destination, exitBlend.bounds)
         assertTrue(
@@ -350,6 +316,48 @@ class FocusedMessageLiftCoverageTest {
         assertEquals("exit expansion drops preview before growing bounds", 0f, exitExpand.previewBlend, 0.01f)
         assertEquals("exit expansion keeps source at full opacity", 1f, exitExpand.opacity, 0.01f)
         assertTrue("exit expands smoothly back toward tall source", exitExpand.bounds.height in 81f..159f)
+    }
+
+    /** Mounts a tall text source fixture and captures its screen bounds for compaction assertions. */
+    private fun mountCompactingSourceLift(): FocusedMessageLift {
+        var openCapture: FocusedMessageSource? = null
+        var openLift: FocusedMessageLift? = null
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                val press = remember { MessageBubblePressState() }
+                val capture = rememberFocusedMessageCapture(press, active = true, hasMedia = false, mine = false)
+                openCapture = capture.source
+                openLift = remember(capture.source) { FocusedMessageLift(capture.source, motionEnabled = true) }
+                Box(Modifier.size(300.dp, 400.dp).testTag("compacting-source-box")) {
+                    Box(
+                        Modifier
+                            .offset(x = 20.dp, y = 180.dp)
+                            .size(200.dp, 160.dp)
+                            .then(capture.anchorModifier)
+                            .background(Color.Magenta),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("compacting-source-box").captureToImage()
+        checkNotNull(openCapture)
+        return checkNotNull(openLift)
+    }
+
+    /** Sweeps 0..1 progress to prove preview blend never overlaps while shell bounds are still changing. */
+    private fun assertNoCompactionOverlap(
+        lift: FocusedMessageLift,
+        destination: androidx.compose.ui.geometry.Rect,
+        phase: String,
+    ) {
+        for (step in 0..100) {
+            val frame = lift.frame(destination, step / 100f)
+            assertTrue(
+                "$phase preview must not blend while bounds differ from target (p=${step / 100f})",
+                frame.previewBlend == 0f || frame.bounds == destination,
+            )
+        }
     }
 
     /** Let the popup's first real draw hand off ownership before sampling a settled menu. */
