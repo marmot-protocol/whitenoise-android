@@ -46,10 +46,11 @@ internal class ComposerImeSelection(
         val requested = dispatchedSelection?.takeIf { highlightMentionChips }
         val current = readAcceptedValue()
         val selection = proposed.selection
+        val selectionOnly = proposed.text == current.text && current.composition == null && proposed.composition == null
         val canProject =
             requested != null &&
-                matchesBoundedRequest(requested, selection, proposed.text.length) &&
-                isSelectionOnly(current, proposed)
+                selectionOnly &&
+                matchesBoundedRequest(requested, selection, proposed.text.length)
         if (!canProject) {
             clearCollapsedCaretHistory()
             return proposed
@@ -78,11 +79,6 @@ internal class ComposerImeSelection(
         return bounded.min == selection.min && bounded.max == selection.max
     }
 
-    private fun isSelectionOnly(
-        current: TextFieldValue,
-        proposed: TextFieldValue,
-    ): Boolean = proposed.text == current.text && current.composition == null && proposed.composition == null
-
     private fun clearCollapsedCaretHistory() {
         lastCollapsedText = null
         lastCollapsedChip = null
@@ -107,7 +103,12 @@ internal class ComposerImeSelection(
         proposed: TextRange,
     ): TextRange {
         val offset = proposed.min
-        val chip = collapsedMentionChip(text, current, offset)
+        val chip =
+            if (current.collapsed) {
+                MentionComposer.chipRanges(text).firstOrNull { offset > it.first && offset <= it.last }
+            } else {
+                null
+            }
         if (chip == null) {
             clearCollapsedCaretHistory()
             return proposed
@@ -125,17 +126,6 @@ internal class ComposerImeSelection(
         lastCollapsedStaleDrag = continuingFromPriorRequest
         return projected
     }
-
-    private fun collapsedMentionChip(
-        text: String,
-        current: TextRange,
-        offset: Int,
-    ): IntRange? =
-        if (current.collapsed) {
-            MentionComposer.chipRanges(text).firstOrNull { offset > it.first && offset <= it.last }
-        } else {
-            null
-        }
 
     private fun matchingCollapsedRequest(
         text: String,
