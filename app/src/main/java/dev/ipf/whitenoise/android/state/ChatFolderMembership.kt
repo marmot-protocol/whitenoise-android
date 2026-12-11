@@ -343,8 +343,8 @@ internal fun departedFolderMatches(
 }
 
 /**
- * Drops one exact exclusion and returns the chat to the folder. [excludeChat] removed its manual claim, so
- * without re-adding it a chat held only by manual membership would end up in neither list.
+ * Drops one exact exclusion. [ChatFolderPreferences.excludeChat] keeps a manual member's claim, so a chat that
+ * was a member returns to the folder and one a rule matched stays rule-driven; nothing new is made a member.
  */
 internal fun ChatFolderPreferences.restoreExcludedChat(
     accountRef: String,
@@ -358,13 +358,18 @@ internal fun ChatFolderPreferences.restoreExcludedChat(
         val current = loadAccount(account)
         val excluded = current.exclusions[folderId].orEmpty()
         if (current.folders.none { it.id == folderId } || chat !in excluded) return@synchronized false
-        persistFolders(
-            account,
-            current.copy(
-                exclusions = current.exclusions + (folderId to (excluded - chat)),
-                membership = current.membership + (folderId to (current.membership[folderId].orEmpty() + chat)),
-            ),
-        )
+        persistFolders(account, current.copy(exclusions = current.exclusions + (folderId to (excluded - chat))))
         true
     }
 }
+
+/** Manual members that count: an excluded chat keeps its stored claim but is not shown or counted as included. */
+internal fun ChatFolderAccountState.visibleMembers(folderId: String): Set<String> =
+    membership[folderId].orEmpty() - exclusions[folderId].orEmpty()
+
+/** A saved draft's members plus the stored claims of chats that stay excluded, which the draft never listed. */
+internal fun ChatFolderAccountState.keptMembers(
+    folderId: String,
+    draft: Set<String>,
+    stillExcluded: Set<String>,
+): Set<String> = draft + membership[folderId].orEmpty().intersect(stillExcluded)

@@ -77,8 +77,8 @@ class ChatFolderPreferencesTest {
         assertEquals(emptySet<String>(), ChatFolderPreferences(context).excludedChats("acct-a", folder.id))
     }
 
-    /** Restoring an excluded manual member brings it back, in a rule-less folder and in a rule folder it misses. */
-    @Test fun restoreExcludedChatReturnsTheManualMemberToTheFolder() {
+    /** Restore lifts the exclusion: a former manual member returns, a rule-matched chat is not made a member. */
+    @Test fun restoreExcludedChatReturnsOnlyFormerManualMembers() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val plain = store.createFolder("acct-a", "Work")!!
         store.setChatInFolder("acct-a", plain.id, "g1", true)
@@ -96,11 +96,26 @@ class ChatFolderPreferencesTest {
 
         val unread = store.createFolder("acct-a", "Unread")!!
         store.setFolderRule("acct-a", unread.id, ChatFolderRule(unreadOnly = true))
-        store.setChatInFolder("acct-a", unread.id, "read-chat", true)
-        store.excludeChat("acct-a", unread.id, "read-chat")
-        assertEquals(emptySet<String>(), store.membershipFor("acct-a", unread.id))
-        assertTrue(store.restoreExcludedChat("acct-a", unread.id, "read-chat"))
-        assertEquals(setOf("read-chat"), store.membershipFor("acct-a", unread.id))
+        store.setChatInFolder("acct-a", unread.id, "hand-added", true)
+        store.excludeChat("acct-a", unread.id, "hand-added")
+        store.excludeChat("acct-a", unread.id, "rule-matched")
+        assertTrue(store.restoreExcludedChat("acct-a", unread.id, "hand-added"))
+        assertTrue(store.restoreExcludedChat("acct-a", unread.id, "rule-matched"))
+        assertEquals(setOf("hand-added"), store.membershipFor("acct-a", unread.id))
+    }
+
+    /** An editor draft saved after a restore keeps the restored member; before it, the hidden claim survives. */
+    @Test fun draftSavesKeepAnExcludedMembersClaimAndRestoreSurvivesThem() {
+        val folder = store.createFolder("acct-a", "Work")!!
+        store.setChatInFolder("acct-a", folder.id, "g1", true)
+        store.excludeChat("acct-a", folder.id, "g1")
+        val draft = store.membershipFor("acct-a", folder.id)
+        store.commitFolderDraft("acct-a", folder.id, "Renamed", "", draft, null)
+        assertEquals(setOf("g1"), store.excludedChats("acct-a", folder.id))
+        store.restoreExcludedChat("acct-a", folder.id, "g1")
+        store.commitFolderDraft("acct-a", folder.id, "Again", "", store.membershipFor("acct-a", folder.id), null)
+        assertEquals(setOf("g1"), store.membershipFor("acct-a", folder.id))
+        assertEquals(emptySet<String>(), store.excludedChats("acct-a", folder.id))
     }
 
     /** Sort is persisted with the draft and unknown future values retain safe recent ordering. */

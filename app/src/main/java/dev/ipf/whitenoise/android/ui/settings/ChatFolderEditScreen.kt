@@ -523,7 +523,11 @@ private fun ChatFolderEditSession(
                 }
             },
             onRestore = { id ->
-                if (canMutate() && folderId != null) store.restoreExcludedChat(accountRef, folderId, id)
+                if (canMutate() && folderId != null && store.restoreExcludedChat(accountRef, folderId, id)) {
+                    // The store keeps a member's claim; mirror it so the next autosave does not drop it.
+                    val chat = id.lowercase(Locale.ROOT)
+                    if (chat in store.membershipFor(accountRef, folderId)) manualChatIds = manualChatIds + chat
+                }
             },
             onDismiss = { picker = null },
             appState = appState,

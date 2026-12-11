@@ -95,7 +95,7 @@ class ChatFolderPreferences(
         folderId: String,
     ): Set<String> {
         val account = normalizedAccount(accountRef) ?: return emptySet()
-        return synchronized(mutationLock) { loadAccount(account).membership[folderId].orEmpty() }
+        return synchronized(mutationLock) { loadAccount(account).visibleMembers(folderId) }
     }
 
     fun createFolder(
@@ -202,13 +202,14 @@ class ChatFolderPreferences(
                     if (it.id == folder.id) folder else it
                 }
             }
-        val deliberatelyAdded = chats - current.membership[folder.id].orEmpty()
+        val deliberatelyAdded = chats - current.visibleMembers(folder.id)
         val remainingExclusions = current.exclusions[folder.id].orEmpty() - deliberatelyAdded
+        val kept = current.keptMembers(folder.id, chats, remainingExclusions)
         val updated =
             current.copy(
                 folders = folders.sortedBy { it.order },
                 exclusions = current.exclusions + (folder.id to remainingExclusions),
-                membership = current.membership + (folder.id to chats),
+                membership = current.membership + (folder.id to kept),
                 rules = if (rule == null) current.rules - folder.id else current.rules + (folder.id to rule),
             )
         val edit = preferences.edit()
@@ -218,10 +219,10 @@ class ChatFolderPreferences(
             edit.putStringSet(exclusionKey(account, folder.id), remainingExclusions)
         }
         edit.putString(foldersKey(account), folderListJson(updated.folders))
-        if (chats.isEmpty()) {
+        if (kept.isEmpty()) {
             edit.remove(membershipKey(account, folder.id))
         } else {
-            edit.putStringSet(membershipKey(account, folder.id), chats)
+            edit.putStringSet(membershipKey(account, folder.id), kept)
         }
         if (rule == null) {
             edit.remove(ruleKey(account, folder.id))
@@ -353,7 +354,6 @@ class ChatFolderPreferences(
                 account,
                 current.copy(
                     exclusions = current.exclusions + (folderId to (excluded + chat)),
-                    membership = current.membership + (folderId to (current.membership[folderId].orEmpty() - chat)),
                 ),
             )
             true
