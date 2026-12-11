@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import androidx.media3.common.C
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import org.junit.Assert.assertEquals
@@ -242,7 +243,9 @@ class ConversationMediaViewerSessionTest {
         assertTrue("reopening is a new viewer session", reopened.sessionId != first.sessionId)
         val reopenedPlayer = state.videoPositions.handle(clip)
         assertEquals(3_600L, reopenedPlayer.takeRestorePosition())
-        assertNull("a player restores only once", reopenedPlayer.takeRestorePosition())
+        assertEquals("a page left before its seek landed seeks again", 3_600L, reopenedPlayer.takeRestorePosition())
+        reopenedPlayer.observe(3_600L)
+        assertNull("once the seek lands the player keeps its own position", reopenedPlayer.takeRestorePosition())
     }
 
     /** A completed or rewound video replays from the start instead of resuming at its end. */
@@ -277,10 +280,14 @@ class ConversationMediaViewerSessionTest {
         assertEquals(2_000L, positions.positionFor(sibling))
         assertNull(positions.positionFor(other))
 
+        val replacedPlayer = positions.handle(first).also { it.takeRestorePosition() }
         val replaced = videoKey("message-a", 0, plaintextSha256 = "dd".repeat(32))
-        assertNull("new content does not inherit a position", positions.handle(replaced).takeRestorePosition())
-        positions.handle(replaced).run { takeRestorePosition(); save(500L, 6_000L, ended = false) }
-        assertNull("the replaced content's position is dropped", positions.positionFor(first))
+        val replacement = positions.handle(replaced)
+        assertNull("new content does not inherit a position", replacement.takeRestorePosition())
+        assertNull("the replaced content's position is dropped before it plays", positions.positionFor(first))
+        assertTrue(replacement.save(500L, 6_000L, ended = false))
+        assertFalse("a late save of the replaced content is refused", replacedPlayer.save(4_000L, 6_000L, false))
+        assertNull(positions.positionFor(first))
         assertEquals(500L, positions.positionFor(replaced))
         assertEquals(2_000L, positions.positionFor(sibling))
     }
@@ -302,6 +309,30 @@ class ConversationMediaViewerSessionTest {
         assertEquals(4_000L, positions.positionFor(clip))
     }
 
+    /** Closing a reopened video before its resume seek lands keeps the saved position instead of resetting it. */
+    @Test
+    fun closingBeforeTheResumeSeekLandsKeepsThePosition() {
+        val positions = VideoResumePositions()
+        val clip = videoKey("message-a", 0)
+        positions.handle(clip).run { takeRestorePosition(); save(3_600L, 6_000L, ended = false) }
+
+        val unconfirmed = positions.handle(clip)
+        assertEquals(3_600L, unconfirmed.takeRestorePosition())
+        assertFalse(unconfirmed.save(positionMs = 0L, durationMs = C.TIME_UNSET, ended = false))
+        assertEquals(3_600L, positions.positionFor(clip))
+
+        val landed = positions.handle(clip)
+        assertEquals(3_600L, landed.takeRestorePosition())
+        landed.observe(3_600L)
+        assertTrue("after the seek lands, rewinding to the start is recorded", landed.save(0L, 6_000L, ended = false))
+        assertNull(positions.positionFor(clip))
+
+        positions.handle(clip).run { takeRestorePosition(); save(3_600L, 6_000L, ended = false) }
+        val finishedBeforeConfirming = positions.handle(clip).also { it.takeRestorePosition() }
+        assertTrue(finishedBeforeConfirming.save(6_000L, 6_000L, ended = true))
+        assertNull("a finished clip replays from the start", positions.positionFor(clip))
+    }
+
     /** Positions are bounded, dropped with removed messages and never cross owner generations. */
     @Test
     fun positionsAreBoundedForgottenOnRemovalAndScopedToTheOwner() {
@@ -314,7 +345,10 @@ class ConversationMediaViewerSessionTest {
         }
         assertEquals(2, positions.size)
         assertNull("the least recently used position is evicted", positions.positionFor(oldest))
+        val openOnRemoval = positions.handle(middle).also { it.takeRestorePosition() }
         positions.forgetMessages(setOf("message-b"))
+        assertNull(positions.positionFor(middle))
+        assertFalse("a removed message's open player cannot record", openOnRemoval.save(2_000L, 6_000L, false))
         assertNull(positions.positionFor(middle))
         assertEquals(1_000L, positions.positionFor(newest))
 

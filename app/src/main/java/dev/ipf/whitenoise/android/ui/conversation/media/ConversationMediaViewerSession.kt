@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.conversation.ComposerSendMotion
 
 /** Identity boundary that prevents a viewer session from crossing account or conversation generations. */
@@ -139,6 +140,18 @@ internal fun rememberConversationMediaViewerSessionState(
     }
     return state
 }
+
+/** Session state for [controller]'s conversation, which forgets video positions of its deleted or removed messages. */
+@Composable
+internal fun rememberConversationMediaViewerSessionState(
+    controller: ConversationController,
+    accountRef: String?,
+    runtimeGeneration: Int,
+): ConversationMediaViewerSessionState =
+    rememberConversationMediaViewerSessionState(
+        owner = ConversationMediaViewerOwner(accountRef, controller.group.groupIdHex, runtimeGeneration),
+        removedMessageIds = { controller.deletedMessageIds + controller.pendingTimelineRemovedMessageIds },
+    )
 
 /**
  * Mounts the active viewer outside the lazy row and keys its playback subtree only to a deliberate new open. The
