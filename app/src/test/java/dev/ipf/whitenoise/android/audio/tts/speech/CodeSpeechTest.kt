@@ -193,16 +193,28 @@ class CodeSpeechTest {
 
     @Test
     fun unicodeTokensAndCommentsWorkWithoutJvmOnlyRegexFlags() {
+        val speechHolders =
+            listOf<Any>(
+                CodeSpeech,
+                CodeSegmentNarrator,
+                CodeBlockLexer,
+                CodeSyntaxRules,
+                SpokenForms,
+                TokenSpeechSummarizer,
+                ClockSpeech,
+            )
         val regexPatterns =
-            CodeSpeech::class.java.declaredFields
-                .filter { Regex::class.java.isAssignableFrom(it.type) }
-                .map { field ->
-                    field.isAccessible = true
-                    (field.get(CodeSpeech) as Regex).pattern
-                }
+            speechHolders.flatMap { holder ->
+                holder::class.java.declaredFields
+                    .filter { Regex::class.java.isAssignableFrom(it.type) }
+                    .map { field ->
+                        field.isAccessible = true
+                        (field.get(holder) as Regex).pattern
+                    }
+            }
         assertTrue(regexPatterns.isNotEmpty())
         assertTrue(
-            "CodeSpeech regexes must avoid JVM-only (?U) flag unsupported by Android ICU",
+            "TTS speech regexes must avoid JVM-only (?U) flag unsupported by Android ICU",
             regexPatterns.none { Regex("\\(\\?[a-zA-Z]*U").containsMatchIn(it) },
         )
 
