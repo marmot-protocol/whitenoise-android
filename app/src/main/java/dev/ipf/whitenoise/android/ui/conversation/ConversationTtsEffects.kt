@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.annotation.SuppressLint
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -10,6 +11,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
@@ -28,11 +30,12 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureTtsAccountOwner
 import dev.ipf.whitenoise.android.state.captureTtsAutoReadPolicy
 import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
-import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 /**
@@ -232,9 +235,20 @@ internal fun ConversationTtsFollowEffects(
                     .conversationFollowSignal(),
         )
     val ownsSession = appState.ownsTtsAutoReadSession(controller.group.groupIdHex)
+    val latestTimelineListIndex = rememberUpdatedState(currentTimelineListIndex)
+    val latestScrollAnchor = rememberUpdatedState(currentScrollAnchor)
 
     LaunchedEffect(handle.sentenceLayouts.viewportBoundsInWindow, ownsSession) {
-        handle.recheckViewport(appState.ttsController.state.value, ownsSession)
+        val viewportBounds = handle.sentenceLayouts.viewportBoundsInWindow ?: return@LaunchedEffect
+        val activeTarget = handle.policy.currentTarget ?: return@LaunchedEffect
+        val revealed =
+            ttsSentenceWasRevealed(
+                handle.sentenceLayouts.completeSentenceBounds(activeTarget),
+                viewportBounds,
+            )
+        if (!revealed) {
+            handle.recheckViewport(appState.ttsController.state.value, ownsSession)
+        }
     }
 
     LaunchedEffect(explicitRevealRequestId, ownsSession) {
@@ -274,31 +288,18 @@ internal fun ConversationTtsFollowEffects(
         val request = handle.policy.claimPendingRequest() ?: return@LaunchedEffect
         val target = request.target
         var followSucceeded = false
+        var retryable = false
         try {
             if (!isCurrentTarget(target)) return@LaunchedEffect
 
-            var row = renderedTimeline.firstOrNull { it.record.messageIdHex == target.messageIdHex }
-            if (row == null) {
-                if (target.timelineAt == 0uL ||
-                    !controller.loadTimelineMessageAvailable(target.messageIdHex, target.timelineAt)
-                ) {
-                    return@LaunchedEffect
-                }
-                if (!isCurrentTarget(target)) return@LaunchedEffect
-                withFrameNanos { }
-                if (!isCurrentTarget(target)) return@LaunchedEffect
-                row =
-                    controller.timeline
-                        .firstOrNull { it.record.messageIdHex == target.messageIdHex }
-                        ?: return@LaunchedEffect
-            }
-            if (
-                target.messageIdHex in controller.deletedMessageIds ||
-                row.projected?.deleted == true ||
-                row.projected?.invalidationStatus != null
-            ) {
-                return@LaunchedEffect
-            }
+            val row =
+                resolveFollowTargetRow(
+                    target = target,
+                    renderedTimeline = renderedTimeline,
+                    controller = controller,
+                    isCurrentTarget = { isCurrentTarget(target) },
+                ) ?: return@LaunchedEffect
+            if (isFollowRowIneligible(target.messageIdHex, row, controller)) return@LaunchedEffect
             val source = resolveTtsSpeakableSource(row.record, targetEdit?.latestText)
             val presentation =
                 appState.ttsController.presentationEntryFor(
@@ -311,29 +312,25 @@ internal fun ConversationTtsFollowEffects(
                 return@LaunchedEffect
             }
 
-            val targetIndex = currentTimelineListIndex(target.messageIdHex) ?: return@LaunchedEffect
-            val layoutInfo = (timelineViewport?.readingLayoutInfo() ?: listState.layoutInfo)
-            val visibleTarget = layoutInfo.visibleItemsInfo.firstOrNull { it.key == row.presentationId }
-            val renderedForHeightSample = controller.timeline.filter(::conversationTimelineRowVisible)
-            val visibleTimelineHeights =
-                layoutInfo.visibleItemsInfo.mapNotNull { visible ->
-                    val liveOlderHeaderCount = if (controller.hasMoreBefore || controller.isLoadingOlder) 1 else 0
-                    val timelineIndex = visible.index - 1 - liveOlderHeaderCount
-                    renderedForHeightSample
-                        .getOrNull(timelineIndex)
-                        ?.takeIf {
-                            timelineRowKind(it.record, appState.streamingDebugEnabled) == TimelineRowKind.Bubble
-                        }?.let { visible.size }
-                }
+            retryable = true
+            val targetIndex =
+                latestTimelineListIndex.value(target.messageIdHex)
+                    ?: awaitTimelineListIndex(
+                        resolveIndex = { latestTimelineListIndex.value(target.messageIdHex) },
+                        isCurrent = { isCurrentTarget(target) },
+                    )
+                    ?: return@LaunchedEffect
             val itemHeight =
-                ReplyNavigation.itemHeightForScrollPx(
+                estimateFollowItemHeightPx(
                     targetMessageId = target.messageIdHex,
-                    measuredItemHeightsByMessageId = timelineItemHeightsPx,
-                    visibleTargetHeightPx = visibleTarget?.size,
-                    visibleTimelineItemHeightsPx = visibleTimelineHeights,
+                    rowPresentationId = row.presentationId,
+                    layoutInfo = timelineViewport?.readingLayoutInfo() ?: listState.layoutInfo,
+                    controller = controller,
+                    timelineItemHeightsPx = timelineItemHeightsPx,
+                    streamingDebugEnabled = appState.streamingDebugEnabled,
                 )
             if (scrollCoordinator.isFollowingTail) {
-                scrollCoordinator.settleReadingAt(currentScrollAnchor())
+                scrollCoordinator.settleReadingAt(latestScrollAnchor.value())
             }
             followSucceeded =
                 followTtsTargetInViewport(
@@ -349,19 +346,103 @@ internal fun ConversationTtsFollowEffects(
                     sentenceLayouts = handle.sentenceLayouts,
                     claimPreposition = { handle.policy.claimPreposition(target) },
                     claimCorrectiveScroll = { handle.policy.claimCorrectiveScroll(target) },
-                    resolveTargetIndex = { currentTimelineListIndex(target.messageIdHex) },
+                    resolveTargetIndex = { latestTimelineListIndex.value(target.messageIdHex) },
                     isCurrentTarget = { isCurrentTarget(target) },
-                    currentScrollAnchor = currentScrollAnchor,
+                    currentScrollAnchor = { latestScrollAnchor.value() },
                 )
         } finally {
             if (followSucceeded) {
                 handle.policy.onFollowSucceeded(target)
-            } else if (isCurrentTarget(target)) {
+            } else if (!isActive) {
+                handle.policy.restoreInterruptedRequest(target)
+            } else if (retryable && isCurrentTarget(target)) {
                 handle.retryFailedFollowAttempt(target)
             }
         }
     }
 }
+
+private const val TTS_TIMELINE_INDEX_WAIT_MS = 250L
+
+/** Resolves the target message row from the rendered timeline, paging history on demand when absent. */
+@Suppress("ReturnCount")
+private suspend fun resolveFollowTargetRow(
+    target: ConversationTtsFollowTarget,
+    renderedTimeline: List<TimelineMessage>,
+    controller: ConversationController,
+    isCurrentTarget: () -> Boolean,
+): TimelineMessage? {
+    renderedTimeline.firstOrNull { it.record.messageIdHex == target.messageIdHex }?.let { return it }
+    if (target.timelineAt == 0uL || !controller.loadTimelineMessageAvailable(target.messageIdHex, target.timelineAt)) {
+        return null
+    }
+    if (!isCurrentTarget()) return null
+    withFrameNanos { }
+    if (!isCurrentTarget()) return null
+    return controller.timeline
+        .asSequence()
+        .filter(::conversationTimelineRowVisible)
+        .firstOrNull { it.record.messageIdHex == target.messageIdHex }
+}
+
+/** True when a resolved row has been deleted or invalidated and cannot be followed. */
+private fun isFollowRowIneligible(
+    messageIdHex: String,
+    row: TimelineMessage,
+    controller: ConversationController,
+): Boolean =
+    messageIdHex in controller.deletedMessageIds ||
+        row.projected?.deleted == true ||
+        row.projected?.invalidationStatus != null
+
+/** Estimates the target message row height using reverse-layout timeline indexing for visible bubbles. */
+@Suppress("LongParameterList")
+private fun estimateFollowItemHeightPx(
+    targetMessageId: String,
+    rowPresentationId: Any,
+    layoutInfo: LazyListLayoutInfo,
+    controller: ConversationController,
+    timelineItemHeightsPx: Map<String, Int>,
+    streamingDebugEnabled: Boolean,
+): Int? {
+    val visibleTarget = layoutInfo.visibleItemsInfo.firstOrNull { it.key == rowPresentationId }
+    val renderedForHeightSample = controller.timeline.filter(::conversationTimelineRowVisible)
+    val trailingRowCount = controller.conversationTrailingRowCount(renderedForHeightSample.size)
+    val visibleTimelineHeights =
+        layoutInfo.visibleItemsInfo.mapNotNull { visible ->
+            val timelineIndex =
+                conversationTimelineIndexForListIndex(
+                    listIndex = visible.index,
+                    timelineSize = renderedForHeightSample.size,
+                    trailingRowCount = trailingRowCount,
+                )
+            renderedForHeightSample
+                .getOrNull(timelineIndex)
+                ?.takeIf {
+                    timelineRowKind(it.record, streamingDebugEnabled) == TimelineRowKind.Bubble
+                }?.let { visible.size }
+        }
+    return ReplyNavigation.itemHeightForScrollPx(
+        targetMessageId = targetMessageId,
+        measuredItemHeightsByMessageId = timelineItemHeightsPx,
+        visibleTargetHeightPx = visibleTarget?.size,
+        visibleTimelineItemHeightsPx = visibleTimelineHeights,
+    )
+}
+
+/** Waits up to [TTS_TIMELINE_INDEX_WAIT_MS] across animation frames for a newly loaded row to get a list index. */
+private suspend fun awaitTimelineListIndex(
+    resolveIndex: () -> Int?,
+    isCurrent: () -> Boolean,
+): Int? =
+    withTimeoutOrNull(TTS_TIMELINE_INDEX_WAIT_MS) {
+        var resolved: Int? = null
+        while (resolved == null && isCurrent()) {
+            withFrameNanos { }
+            resolved = resolveIndex()
+        }
+        resolved
+    }
 
 /** Uses the actual loaded roster for foreground/backlog narration, with conservative unresolved fallback. */
 private suspend fun projectConversationTtsEntry(
