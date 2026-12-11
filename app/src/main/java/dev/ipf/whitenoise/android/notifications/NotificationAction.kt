@@ -30,6 +30,7 @@ object NotificationActions {
     private const val EXTRA_NOTIFICATION_TAG = "dev.ipf.whitenoise.android.extra.NOTIFICATION_TAG"
     private const val EXTRA_NOTIFICATION_ID = "dev.ipf.whitenoise.android.extra.NOTIFICATION_ID"
     private const val EXTRA_INLINE_REACTION_CHOICES = "dev.ipf.whitenoise.android.extra.INLINE_REACTION_CHOICES"
+    private const val EXTRA_ACTION_SIGNATURE = "dev.ipf.whitenoise.android.extra.ACTION_SIGNATURE"
     private const val LEGACY_EXTRA_REACTION = "dev.ipf.whitenoise.android.extra.REACTION"
     private const val URI_SCHEME = "whitenoise-notify"
 
@@ -55,53 +56,105 @@ object NotificationActions {
         notificationTag: String,
     ): Int = 31 * notificationTag.hashCode() + kind.name.hashCode()
 
+    fun expectedActionUri(
+        kind: NotificationActionKind,
+        actionTarget: NotificationActionTarget,
+        directReaction: String? = null,
+    ): Uri {
+        val base = Uri.parse(actionUriString(kind, actionTarget.notificationTag))
+        return if (directReaction != null) {
+            base
+                .buildUpon()
+                .appendPath(requireNotNull(actionTarget.target.messageIdHex))
+                .appendPath(directReaction)
+                .build()
+        } else {
+            base
+        }
+    }
+
+    @Suppress("LongParameterList") // Mirrors the full signed action tuple applied to the broadcast intent.
     fun applyToIntent(
         intent: Intent,
         kind: NotificationActionKind,
         actionTarget: NotificationActionTarget,
         acceptsInlineReactionChoices: Boolean = false,
         directReaction: String? = null,
+        signature: String? = null,
     ) {
         intent.action = actionName(kind)
-        intent.data = Uri.parse(actionUriString(kind, actionTarget.notificationTag))
+        // The URI binds the PendingIntent to the original action, card tag, and direct reaction choice.
+        intent.data = expectedActionUri(kind, actionTarget, directReaction)
         NotificationNavigation.applyTargetExtras(intent, actionTarget.target)
         intent.putExtra(EXTRA_NOTIFICATION_TAG, actionTarget.notificationTag)
         intent.putExtra(EXTRA_NOTIFICATION_ID, actionTarget.notificationId)
         if (acceptsInlineReactionChoices) intent.putExtra(EXTRA_INLINE_REACTION_CHOICES, true)
         if (directReaction != null) {
-            // The URI binds the PendingIntent to the original message and choice. Extras do not affect identity.
-            intent.data =
-                requireNotNull(intent.data)
-                    .buildUpon()
-                    .appendPath(requireNotNull(actionTarget.target.messageIdHex))
-                    .appendPath(directReaction)
-                    .build()
             intent.putExtra(LEGACY_EXTRA_REACTION, directReaction)
+        }
+        if (signature != null) {
+            intent.putExtra(EXTRA_ACTION_SIGNATURE, signature)
         }
     }
 
-    /** The action an intent carries, reading a Reply that returned a chosen chip as a reaction. */
-    fun parse(intent: Intent?): NotificationAction? {
+    /**
+     * The action an intent carries, verified against its expected data URI and bound HMAC signature,
+     * reading a Reply that returned a chosen chip as a reaction. Fails closed when unverified.
+     */
+    @Suppress("ReturnCount") // Each structural and cryptographic gate fails closed independently.
+    fun parse(
+        intent: Intent?,
+        isTrustedActionSignature: (
+            kind: NotificationActionKind,
+            actionTarget: NotificationActionTarget,
+            acceptsInlineReactionChoices: Boolean,
+            directReaction: String?,
+            signature: String?,
+        ) -> Boolean = { _, _, _, _, _ -> false },
+    ): NotificationAction? {
         intent ?: return null
         val parsedKind = kindForAction(intent.action) ?: return null
-        val actionKind =
+        val target = NotificationNavigation.parseTarget(intent) ?: return null
+        val baseAction =
+            parseFields(
+                actionKind = parsedKind,
+                target = target,
+                notificationTag = intent.getStringExtra(EXTRA_NOTIFICATION_TAG),
+                notificationId =
+                    if (intent.hasExtra(EXTRA_NOTIFICATION_ID)) {
+                        intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
+                    } else {
+                        null
+                    },
+            ) ?: return null
+        val actionTarget =
+            NotificationActionTarget(
+                target = baseAction.target,
+                notificationTag = baseAction.notificationTag,
+                notificationId = baseAction.notificationId,
+            )
+        val acceptsInlineReactionChoices = intent.getBooleanExtra(EXTRA_INLINE_REACTION_CHOICES, false)
+        val directReaction = intent.getStringExtra(LEGACY_EXTRA_REACTION)
+        if (intent.data != expectedActionUri(parsedKind, actionTarget, directReaction)) return null
+        val signature = intent.getStringExtra(EXTRA_ACTION_SIGNATURE)
+        if (
+            !isTrustedActionSignature(
+                parsedKind,
+                actionTarget,
+                acceptsInlineReactionChoices,
+                directReaction,
+                signature,
+            )
+        ) {
+            return null
+        }
+        val effectiveKind =
             if (parsedKind == NotificationActionKind.REPLY && isInlineReactionChoice(intent)) {
                 NotificationActionKind.REACT
             } else {
                 parsedKind
             }
-        val target = NotificationNavigation.parseTarget(intent) ?: return null
-        return parseFields(
-            actionKind = actionKind,
-            target = target,
-            notificationTag = intent.getStringExtra(EXTRA_NOTIFICATION_TAG),
-            notificationId =
-                if (intent.hasExtra(EXTRA_NOTIFICATION_ID)) {
-                    intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
-                } else {
-                    null
-                },
-        )
+        return baseAction.copy(kind = effectiveKind)
     }
 
     /**

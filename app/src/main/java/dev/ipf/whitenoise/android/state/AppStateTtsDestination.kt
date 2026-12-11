@@ -41,9 +41,7 @@ internal fun useVoiceTransport(
 internal fun WhiteNoiseAppState.currentPlaybackConversationDestination(): PlaybackConversationDestination? {
     val voice = VoicePlaybackController.state.value
     return if (useVoiceTransport(voice, ttsController.state.value)) {
-        voice.source?.takeIf { voice.ready && voice.sessionId > 0L }?.let {
-            VoiceConversationDestination(it, voice.sessionId)
-        }
+        voice.navigableDestinationFor(activeAccountRef)
     } else {
         currentTtsConversationDestination()
             ?: attachmentSpeechDestination.value?.current(ttsController.state.value)
@@ -53,8 +51,9 @@ internal fun WhiteNoiseAppState.currentPlaybackConversationDestination(): Playba
 /** Observes source changes without recomposing the full shell for every audio-position tick. */
 @Composable
 internal fun WhiteNoiseAppState.observePlaybackConversationDestination(): PlaybackConversationDestination? {
+    val activeAccount = activeAccountRef
     val destinations =
-        remember(this) {
+        remember(this, activeAccount) {
             combine(
                 VoicePlaybackController.state,
                 ttsHistorySession.conversationSource,
@@ -62,9 +61,7 @@ internal fun WhiteNoiseAppState.observePlaybackConversationDestination(): Playba
                 attachmentSpeechDestination,
             ) { voice, source, speech, attachment ->
                 if (useVoiceTransport(voice, speech)) {
-                    voice.source?.takeIf { voice.ready && voice.sessionId > 0L }?.let {
-                        VoiceConversationDestination(it, voice.sessionId)
-                    }
+                    voice.navigableDestinationFor(activeAccount)
                 } else {
                     ttsConversationDestination(source, speech) ?: attachment?.current(speech)
                 }
@@ -72,6 +69,17 @@ internal fun WhiteNoiseAppState.observePlaybackConversationDestination(): Playba
         }
     val destination by destinations.collectAsState(initial = currentPlaybackConversationDestination())
     return destination
+}
+
+private fun VoicePlaybackController.PlaybackState.navigableDestinationFor(
+    activeAccountRef: String?,
+): VoiceConversationDestination? {
+    val ownedSource = source?.takeIf { it.navigable && it.accountRef == activeAccountRef }
+    return if (ready && sessionId > 0L && ownedSource != null) {
+        VoiceConversationDestination(ownedSource, sessionId)
+    } else {
+        null
+    }
 }
 
 /** Shell/modal layout changes only when transport presence changes; position ticks belong to the strip. */

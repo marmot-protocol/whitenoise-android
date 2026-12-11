@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.media.ImageSearchCache
+import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.cancelAccountNotificationActions
 import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
 import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
@@ -92,6 +93,9 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
 private suspend fun WhiteNoiseAppState.cancelNotificationActionsFor(accountRef: String) {
     withContext(NonCancellable + Dispatchers.IO) {
         attemptResidueCleanup("notification action") { cancelAccountNotificationActions(appContext, accountRef) }
+        attemptResidueCleanup("notification tokens") {
+            NotificationTapTokens.create(appContext).removeAccount(accountRef)
+        }
     }
 }
 

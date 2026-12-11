@@ -11,6 +11,7 @@ import androidx.core.app.RemoteInput
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
+import dev.ipf.whitenoise.android.readableInboundIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,10 +28,12 @@ class NotificationActionReceiver : BroadcastReceiver() {
         context: Context,
         intent: Intent,
     ) {
-        val action = NotificationActions.parse(intent) ?: return
+        val safeIntent = readableInboundIntent(intent) ?: return
         val appContext = context.applicationContext
+        val tokens = NotificationTapTokens.create(appContext)
+        val action = NotificationActions.parse(safeIntent, tokens::isValidAction) ?: return
         val pending = goAsync()
-        launchActionOrchestration(appContext, action, intent, finish = pending::finish)
+        launchActionOrchestration(appContext, action, safeIntent, finish = pending::finish)
     }
 
     /**

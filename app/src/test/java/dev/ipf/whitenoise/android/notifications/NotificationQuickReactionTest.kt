@@ -73,6 +73,7 @@ class NotificationQuickReactionTest {
     /** A built-in shortcode chip reacts with its exact code, while the same text typed into Reply stays a reply. */
     @Test
     fun builtInShortcodeChipRoutesToItsExactReaction() {
+        val tokens = NotificationTapTokens.create(context)
         val remoteInput = RemoteInput.Builder(NotificationActions.KEY_TEXT_REPLY).build()
         val allowed = listOf(":marmot:", ":wn:", "👍")
 
@@ -81,11 +82,18 @@ class NotificationQuickReactionTest {
             value: String,
             source: Int,
         ) = Intent().also { intent ->
+            val target = actionTarget()
             NotificationActions.applyToIntent(
                 intent,
                 NotificationActionKind.REPLY,
-                actionTarget(),
+                target,
                 acceptsInlineReactionChoices = true,
+                signature =
+                    tokens.actionSignatureFor(
+                        NotificationActionKind.REPLY,
+                        target,
+                        acceptsInlineReactionChoices = true,
+                    ),
             )
             RemoteInput.addResultsToIntent(
                 arrayOf(remoteInput),
@@ -98,10 +106,10 @@ class NotificationQuickReactionTest {
         val marmot = delivered(":marmot:", RemoteInput.SOURCE_CHOICE)
         val typed = delivered(":marmot:", RemoteInput.SOURCE_FREE_FORM_INPUT)
 
-        assertEquals(NotificationActionKind.REACT, NotificationActions.parse(marmot)?.kind)
+        assertEquals(NotificationActionKind.REACT, NotificationActions.parse(marmot, tokens::isValidAction)?.kind)
         assertEquals(":marmot:", notificationReactionChoice(marmot, allowed))
         assertEquals(":wn:", notificationReactionChoice(delivered(":wn:", RemoteInput.SOURCE_CHOICE), allowed))
-        assertEquals(NotificationActionKind.REPLY, NotificationActions.parse(typed)?.kind)
+        assertEquals(NotificationActionKind.REPLY, NotificationActions.parse(typed, tokens::isValidAction)?.kind)
         assertNull(notificationReactionChoice(typed, allowed))
         assertNull(notificationReactionChoice(delivered(":party_parrot:", RemoteInput.SOURCE_CHOICE), allowed))
     }
@@ -115,10 +123,16 @@ class NotificationQuickReactionTest {
 
     @Test
     fun reactIntentRoundTripsTheTargetAndNeverCarriesAnEmoji() {
+        val tokens = NotificationTapTokens.create(context)
         val actionTarget = actionTarget()
         val intent = Intent()
 
-        NotificationActions.applyToIntent(intent, NotificationActionKind.REACT, actionTarget)
+        NotificationActions.applyToIntent(
+            intent,
+            NotificationActionKind.REACT,
+            actionTarget,
+            signature = tokens.actionSignatureFor(NotificationActionKind.REACT, actionTarget),
+        )
 
         assertEquals(
             NotificationAction(
@@ -127,7 +141,7 @@ class NotificationQuickReactionTest {
                 notificationTag = actionTarget.notificationTag,
                 notificationId = actionTarget.notificationId,
             ),
-            NotificationActions.parse(intent),
+            NotificationActions.parse(intent, tokens::isValidAction),
         )
         assertNull(notificationReactionChoice(intent, allowedChoices = listOf("🔥")))
     }
@@ -153,6 +167,7 @@ class NotificationQuickReactionTest {
     /** A chosen chip routes to a reaction, while typed text on the same Reply stays a reply. */
     @Test
     fun replyActionChoiceRoutesToReactionWhileFreeFormStillRoutesToReply() {
+        val tokens = NotificationTapTokens.create(context)
         val remoteInput = RemoteInput.Builder(NotificationActions.KEY_TEXT_REPLY).build()
 
         /** A Reply intent carrying [value] as if SystemUI returned it from [source]. */
@@ -160,11 +175,18 @@ class NotificationQuickReactionTest {
             value: String,
             source: Int,
         ) = Intent().also { intent ->
+            val target = actionTarget()
             NotificationActions.applyToIntent(
                 intent,
                 NotificationActionKind.REPLY,
-                actionTarget(),
+                target,
                 acceptsInlineReactionChoices = true,
+                signature =
+                    tokens.actionSignatureFor(
+                        NotificationActionKind.REPLY,
+                        target,
+                        acceptsInlineReactionChoices = true,
+                    ),
             )
             RemoteInput.addResultsToIntent(
                 arrayOf(remoteInput),
@@ -177,9 +199,9 @@ class NotificationQuickReactionTest {
         val choice = delivered("🔥", RemoteInput.SOURCE_CHOICE)
         val freeForm = delivered("🔥", RemoteInput.SOURCE_FREE_FORM_INPUT)
 
-        assertEquals(NotificationActionKind.REACT, NotificationActions.parse(choice)?.kind)
+        assertEquals(NotificationActionKind.REACT, NotificationActions.parse(choice, tokens::isValidAction)?.kind)
         assertEquals("🔥", notificationReactionChoice(choice, listOf("🥳", "🔥")))
-        assertEquals(NotificationActionKind.REPLY, NotificationActions.parse(freeForm)?.kind)
+        assertEquals(NotificationActionKind.REPLY, NotificationActions.parse(freeForm, tokens::isValidAction)?.kind)
         assertNull(notificationReactionChoice(freeForm, listOf("🥳", "🔥")))
     }
 
@@ -207,20 +229,30 @@ class NotificationQuickReactionTest {
         assertEquals("party parrot", EmojiShortcodes.plainLabel(":party_parrot:", resources))
     }
 
-    /** An image choice on a card posted by the earlier expanded-choice build still sends its exact reaction. */
+    /** Unsigned or mismatched-URI legacy reaction intents fail closed; only signed bound intents parse. */
     @Test
-    fun imageChoiceFromAnEarlierExpandedCardStillReacts() {
+    fun unsignedOrMismatchedUriReactionIntentIsRejected() {
+        val tokens = NotificationTapTokens.create(context)
+        val target = actionTarget()
         val earlier =
             Intent(context, NotificationActionReceiver::class.java).also { intent ->
-                NotificationActions.applyToIntent(intent, NotificationActionKind.REACT, actionTarget())
-                // The data URI the earlier build gave each image choice, so no two targets shared an identity.
+                NotificationActions.applyToIntent(
+                    intent,
+                    NotificationActionKind.REACT,
+                    target,
+                    directReaction = ":marmot:",
+                    signature =
+                        tokens.actionSignatureFor(
+                            NotificationActionKind.REACT,
+                            target,
+                            directReaction = ":marmot:",
+                        ),
+                )
                 val uri = "whitenoise-notify://fixed-reaction/account-a/group-a/message-a/MESSAGE/17/marmot"
                 intent.data = Uri.parse(uri)
-                intent.putExtra("dev.ipf.whitenoise.android.extra.REACTION", ":marmot:")
             }
 
-        assertEquals(NotificationActionKind.REACT, NotificationActions.parse(earlier)?.kind)
-        assertEquals(actionTarget().target, NotificationActions.parse(earlier)?.target)
+        assertNull(NotificationActions.parse(earlier, tokens::isValidAction))
         assertEquals(":marmot:", notificationReactionChoice(earlier, listOf(":marmot:", ":wn:")))
         assertNull(notificationReactionChoice(earlier, listOf(":wn:")))
     }

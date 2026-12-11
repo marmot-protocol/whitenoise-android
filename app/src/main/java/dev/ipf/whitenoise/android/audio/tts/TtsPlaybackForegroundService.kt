@@ -5,20 +5,25 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.notifications.isNotificationDeviceLocked
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,77 +31,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
-
-/**
- * What the playback service needs from the app: the controller it mirrors and
- * the sentence-level system transport it forwards. An interface so service behavior is
- * testable with a real [TtsController] and no application singleton.
- */
-internal interface TtsPlaybackSessionHost {
-    val controller: TtsController
-
-    /** Advances the system-media cursor by one logical sentence. */
-    fun nextSentence()
-
-    /** Moves the system-media cursor to the previous logical sentence. */
-    fun previousSentence()
-
-    /** Ends playback and clears the shared history session. */
-    fun stopSession()
-
-    /** Ends playback because the reader pressed Stop; automatic cleanup uses [stopSession]. */
-    fun stopSessionByReader() = stopSession()
-}
-
-/** Platform transport callback that forwards every action to the shared app session. */
-internal class TtsPlaybackMediaSessionCallback(
-    private val host: TtsPlaybackSessionHost,
-) : MediaSession.Callback() {
-    private val controller = host.controller
-
-    /** The playback session this callback operates, fixed when it is created. */
-    internal val sessionId = controller.state.value.sessionId
-
-    /** Platform callbacks may arrive after a new queue has replaced their session. */
-    private fun ownsSession(): Boolean =
-        host.controller === controller &&
-            controller.state.value.sessionId == sessionId &&
-            TtsPlaybackSessionModel.from(controller.state.value).isActive
-
-    /** Validate and operate under the controller's queue-replacement lock. */
-    private inline fun withOwnedSession(action: () -> Unit) {
-        synchronized(controller) {
-            if (ownsSession()) action()
-        }
-    }
-
-    /** Resumes the paused controller without rebuilding its queue. */
-    override fun onPlay() {
-        withOwnedSession { controller.resume() }
-    }
-
-    /** Pauses the shared controller while retaining its sentence cursor. */
-    override fun onPause() {
-        withOwnedSession { controller.pause() }
-    }
-
-    /** Ends both platform playback and the app-owned history session. */
-    override fun onStop() {
-        withOwnedSession { host.stopSessionByReader() }
-    }
-
-    /** Advances one logical sentence, paging history at a message edge when needed. */
-    override fun onSkipToNext() {
-        withOwnedSession { host.nextSentence() }
-    }
-
-    /** Moves back one logical sentence, paging history at a message edge when needed. */
-    override fun onSkipToPrevious() {
-        withOwnedSession { host.previousSentence() }
-    }
-}
 
 /**
  * `mediaPlayback` foreground service that keeps a read-aloud session alive
@@ -130,6 +67,29 @@ class TtsPlaybackForegroundService : Service() {
 
     /** True only between a successful promotion and the stop or rejection that ends it. */
     private var promoted = false
+    private var screenStateReceiver: BroadcastReceiver? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(
+                    context: Context,
+                    intent: Intent,
+                ) {
+                    (playbackOwner ?: hostResolver(this@TtsPlaybackForegroundService))?.enforceAppLockBoundary()
+                }
+            }
+        val filter =
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
+        runCatching {
+            ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            screenStateReceiver = receiver
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -196,6 +156,8 @@ class TtsPlaybackForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        screenStateReceiver?.let { receiver -> runCatching { unregisterReceiver(receiver) } }
+        screenStateReceiver = null
         observeJob?.cancel()
         serviceScope.cancel()
         playbackOwner?.let { stopSessionIfCurrent(it, playbackSessionId) }
@@ -268,12 +230,18 @@ class TtsPlaybackForegroundService : Service() {
         action: String,
     ) {
         when (action) {
-            ACTION_PLAY -> host.controller.resume()
+            ACTION_PLAY -> if (isPlaybackControlAllowed(host)) host.controller.resume()
             ACTION_PAUSE -> host.controller.pause()
             ACTION_STOP, ACTION_DISMISS -> host.stopSessionByReader()
-            ACTION_NEXT_SENTENCE -> host.nextSentence()
-            ACTION_PREVIOUS_SENTENCE -> host.previousSentence()
+            ACTION_NEXT_SENTENCE -> if (isPlaybackControlAllowed(host)) host.nextSentence()
+            ACTION_PREVIOUS_SENTENCE -> if (isPlaybackControlAllowed(host)) host.previousSentence()
         }
+    }
+
+    /** Re-evaluates monotonic App Lock expiry first (stopping if expired), then gates on device lock. */
+    private fun isPlaybackControlAllowed(host: TtsPlaybackSessionHost): Boolean {
+        val appLockAllowed = host.enforceAppLockBoundary()
+        return appLockAllowed && !isNotificationDeviceLocked(this) && host.playbackNavigationAllowed()
     }
 
     /** Creates the single platform session that mirrors the app-owned controller. */
@@ -304,7 +272,7 @@ class TtsPlaybackForegroundService : Service() {
 
     /** Points the platform transport at [host]'s current playback session. */
     private fun bindCallback(host: TtsPlaybackSessionHost) {
-        val callback = TtsPlaybackMediaSessionCallback(host)
+        val callback = TtsPlaybackMediaSessionCallback(host) { isNotificationDeviceLocked(this) }
         mediaSession?.setCallback(callback)
         callbackSessionId = callback.sessionId
     }
@@ -317,7 +285,9 @@ class TtsPlaybackForegroundService : Service() {
         observeJob =
             serviceScope.launch {
                 host.controller.state
-                    .map { state -> state.sessionId to TtsPlaybackSessionModel.from(state) }
+                    .onEach { state ->
+                        if (TtsPlaybackSessionModel.from(state).isActive) host.enforceAppLockBoundary()
+                    }.map { state -> state.sessionId to TtsPlaybackSessionModel.from(state) }
                     // Speaking is republished for every word: the progress
                     // fraction and the highlighted passage both change. The
                     // surface here shows none of that, only play/pause, so
@@ -422,18 +392,25 @@ class TtsPlaybackForegroundService : Service() {
                     android.R.drawable.ic_media_previous,
                     R.string.tts_playback_action_previous_sentence,
                     ACTION_PREVIOUS_SENTENCE,
+                    authenticationRequired = true,
                 ),
             ).addAction(
                 if (model.isPlaying) {
                     action(android.R.drawable.ic_media_pause, R.string.tts_playback_action_pause, ACTION_PAUSE)
                 } else {
-                    action(android.R.drawable.ic_media_play, R.string.tts_playback_action_play, ACTION_PLAY)
+                    action(
+                        android.R.drawable.ic_media_play,
+                        R.string.tts_playback_action_play,
+                        ACTION_PLAY,
+                        authenticationRequired = true,
+                    )
                 },
             ).addAction(
                 action(
                     android.R.drawable.ic_media_next,
                     R.string.tts_playback_action_next_sentence,
                     ACTION_NEXT_SENTENCE,
+                    authenticationRequired = true,
                 ),
             ).addAction(
                 action(
@@ -448,13 +425,18 @@ class TtsPlaybackForegroundService : Service() {
         icon: Int,
         labelRes: Int,
         action: String,
+        authenticationRequired: Boolean = false,
     ): Notification.Action =
         Notification.Action
             .Builder(
                 Icon.createWithResource(this, icon),
                 getString(labelRes),
                 actionIntent(action),
-            ).build()
+            ).apply {
+                if (authenticationRequired && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setAuthenticationRequired(true)
+                }
+            }.build()
 
     private fun actionIntent(action: String): PendingIntent =
         PendingIntent.getService(
@@ -510,6 +492,12 @@ class TtsPlaybackForegroundService : Service() {
                     override fun stopSessionByReader() {
                         appState.stopSpeaking(byReader = true)
                     }
+
+                    override fun enforceAppLockBoundary(): Boolean =
+                        appState.appLock.enforceBackgroundAudioLockBoundary()
+
+                    override fun playbackNavigationAllowed(): Boolean =
+                        appState.appLock.enforceBackgroundAudioLockBoundary() && !isNotificationDeviceLocked(service)
                 }
             }
         }

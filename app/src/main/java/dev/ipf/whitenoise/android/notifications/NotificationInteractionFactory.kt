@@ -131,6 +131,13 @@ internal class NotificationInteractionFactory(
         actionTarget: NotificationActionTarget,
         reaction: String,
     ): PendingIntent {
+        val signature =
+            tapTokens.actionSignatureFor(
+                kind = NotificationActionKind.REACT,
+                actionTarget = actionTarget,
+                acceptsInlineReactionChoices = false,
+                directReaction = reaction,
+            )
         val intent =
             Intent(context, NotificationActionReceiver::class.java).apply {
                 NotificationActions.applyToIntent(
@@ -138,9 +145,15 @@ internal class NotificationInteractionFactory(
                     NotificationActionKind.REACT,
                     actionTarget,
                     directReaction = reaction,
+                    signature = signature,
                 )
             }
-        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+        return PendingIntent.getBroadcast(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     /**
@@ -165,6 +178,12 @@ internal class NotificationInteractionFactory(
         kind: NotificationActionKind,
         acceptsInlineReactionChoices: Boolean = false,
     ): PendingIntent {
+        val signature =
+            tapTokens.actionSignatureFor(
+                kind = kind,
+                actionTarget = actionTarget,
+                acceptsInlineReactionChoices = acceptsInlineReactionChoices,
+            )
         val actionIntent =
             Intent(context, NotificationActionReceiver::class.java).apply {
                 NotificationActions.applyToIntent(
@@ -172,10 +191,12 @@ internal class NotificationInteractionFactory(
                     kind,
                     actionTarget,
                     acceptsInlineReactionChoices,
+                    signature = signature,
                 )
             }
+        // Only REPLY accepts SystemUI RemoteInput fill-in, and only when cryptographically bound.
         val mutableFlag =
-            if (kind == NotificationActionKind.REPLY || kind == NotificationActionKind.REACT) {
+            if (kind == NotificationActionKind.REPLY && signature != null) {
                 PendingIntent.FLAG_MUTABLE
             } else {
                 PendingIntent.FLAG_IMMUTABLE

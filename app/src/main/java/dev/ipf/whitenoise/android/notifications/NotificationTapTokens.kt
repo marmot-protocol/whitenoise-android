@@ -43,6 +43,47 @@ class NotificationTapTokens internal constructor(
         return boundTap.matches(notificationKey, token, target, signature)
     }
 
+    /** Signs a notification action tuple against a live revocable action token for its card tag. */
+    internal fun actionSignatureFor(
+        kind: NotificationActionKind,
+        actionTarget: NotificationActionTarget,
+        acceptsInlineReactionChoices: Boolean = false,
+        directReaction: String? = null,
+    ): String? =
+        runCatching {
+            val token = tokenFor(actionTokenKey(actionTarget.notificationTag), actionTarget.target.accountRef)
+            boundTap.signAction(kind, actionTarget, token, acceptsInlineReactionChoices, directReaction)
+        }.getOrNull()
+
+    /** Require a live action token owned by the target account and a valid HMAC over the full action tuple. */
+    internal fun isValidAction(
+        kind: NotificationActionKind,
+        actionTarget: NotificationActionTarget,
+        acceptsInlineReactionChoices: Boolean,
+        directReaction: String?,
+        signature: String?,
+    ): Boolean {
+        val key = storageKey(actionTokenKey(actionTarget.notificationTag))
+        val token = preferences.getString(key, null)?.takeIf(::isPlausibleToken)
+        val owner = preferences.getString(ownerKeyFor(key), null)
+        val ownerMatches =
+            owner != null &&
+                MessageDigest.isEqual(
+                    owner.toByteArray(Charsets.UTF_8),
+                    attachmentIdentityDigest(actionTarget.target.accountRef).toByteArray(Charsets.UTF_8),
+                )
+        return token != null &&
+            ownerMatches &&
+            boundTap.matchesAction(
+                kind,
+                actionTarget,
+                token,
+                acceptsInlineReactionChoices,
+                directReaction,
+                signature,
+            )
+    }
+
     fun tokenFor(
         notificationKey: String,
         accountRef: String,
@@ -64,7 +105,42 @@ class NotificationTapTokens internal constructor(
 
     fun remove(notificationKey: String) {
         synchronized(tokenMutationLock) {
-            preferences.edit().apply { removeToken(storageKey(notificationKey)) }.apply()
+            preferences
+                .edit()
+                .apply {
+                    removeToken(storageKey(notificationKey))
+                    removeToken(storageKey(actionTokenKey(notificationKey)))
+                }.apply()
+        }
+    }
+
+    /** Revokes only the action token for [notificationTag], leaving any long-lived shortcut tap token intact. */
+    internal fun removeAction(notificationTag: String) {
+        if (notificationTag.isBlank()) return
+        synchronized(tokenMutationLock) {
+            preferences.edit().apply { removeToken(storageKey(actionTokenKey(notificationTag))) }.apply()
+        }
+    }
+
+    /** Drops tokens explicitly owned by [accountRef] (used on plain sign-out without touching other accounts). */
+    internal fun removeAccount(accountRef: String) {
+        if (accountRef.isBlank()) return
+        val targetOwner = attachmentIdentityDigest(accountRef)
+        synchronized(tokenMutationLock) {
+            val stored = preferences.all
+            val gone =
+                stored.keys.filter(::isTokenStorageKey).filter { key ->
+                    val owner = stored[ownerKeyFor(key)] as? String
+                    owner != null &&
+                        MessageDigest.isEqual(
+                            owner.toByteArray(Charsets.UTF_8),
+                            targetOwner.toByteArray(Charsets.UTF_8),
+                        )
+                }
+            if (gone.isEmpty()) return
+            val editor = preferences.edit()
+            gone.forEach { editor.removeToken(it) }
+            check(editor.commit()) { "signed-out tap token cleanup not saved" }
         }
     }
 
@@ -151,6 +227,7 @@ class NotificationTapTokens internal constructor(
 
         // Not under `tap_`, which marks a token key.
         private const val OWNER_KEY_PREFIX = "owner_"
+        private const val ACTION_TOKEN_KEY_PREFIX = "action|"
         private const val TOKEN_BYTES = 24
         private const val TOKEN_ENCODED_LENGTH = 32
         internal const val MAX_STORED_TOKENS = 512
@@ -163,6 +240,8 @@ class NotificationTapTokens internal constructor(
             val appContext = context.applicationContext
             return NotificationTapTokens({ appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE) })
         }
+
+        internal fun actionTokenKey(notificationTag: String): String = ACTION_TOKEN_KEY_PREFIX + notificationTag
 
         internal fun storageKey(notificationKey: String): String = TOKEN_KEY_PREFIX + sha256Hex(notificationKey)
 

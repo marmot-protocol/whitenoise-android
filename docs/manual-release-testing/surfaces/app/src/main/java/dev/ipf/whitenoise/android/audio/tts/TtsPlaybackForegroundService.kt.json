@@ -2,6 +2,15 @@
   "categories": {
     "notification_content_contracts": [
       {
+        "surface": "TTS playback play notification action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsPlaybackForegroundService.kt",
+        "anchor": "R.string.tts_playback_action_play",
+        "test_ids": [
+          "TTS-001",
+          "TTS-004"
+        ]
+      },
+      {
         "surface": "TTS playback stop notification action",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsPlaybackForegroundService.kt",
         "anchor": "R.string.tts_playback_action_stop",
@@ -30,14 +39,6 @@
       }
     ],
     "source_coverage": [
-      {
-        "surface": "Session-bound platform read-aloud callbacks",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsPlaybackForegroundService.kt",
-        "anchor": "private fun ownsSession(): Boolean",
-        "test_ids": [
-          "TTS-001"
-        ]
-      },
       {
         "surface": "TTS foreground service stops via startId-scoped stopSelfResult",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsPlaybackForegroundService.kt",
