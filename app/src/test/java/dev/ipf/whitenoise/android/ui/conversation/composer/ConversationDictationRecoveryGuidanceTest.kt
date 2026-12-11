@@ -14,9 +14,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
+import dev.ipf.whitenoise.android.audio.DictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_SIGNER
 import dev.ipf.whitenoise.android.audio.SpeechProviderInstallation
+import dev.ipf.whitenoise.android.audio.dictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -43,24 +45,24 @@ class ConversationDictationRecoveryGuidanceTest {
         val verifiedInstallation = SpeechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_SIGNER, 1L, 2L, 1L)
 
         assertEquals(
-            R.string.dictation_provider_missing,
-            dictationProviderUnavailableStringRes(chosenPackage = null, offlineInstallation = null),
+            DictationProviderRecoveryGuidance.MissingOfflineProvider,
+            dictationProviderRecoveryGuidance(chosenPackage = null, offlineInstallation = null),
         )
         assertEquals(
-            R.string.dictation_provider_unavailable,
-            dictationProviderUnavailableStringRes(chosenPackage = null, offlineInstallation = unsignedInstallation),
+            DictationProviderRecoveryGuidance.GenericUnavailable,
+            dictationProviderRecoveryGuidance(chosenPackage = null, offlineInstallation = unsignedInstallation),
         )
         assertEquals(
-            R.string.dictation_provider_unavailable,
-            dictationProviderUnavailableStringRes(chosenPackage = null, offlineInstallation = wrongSignerInstallation),
+            DictationProviderRecoveryGuidance.GenericUnavailable,
+            dictationProviderRecoveryGuidance(chosenPackage = null, offlineInstallation = wrongSignerInstallation),
         )
         assertEquals(
-            R.string.dictation_provider_setup_needed,
-            dictationProviderUnavailableStringRes(chosenPackage = null, offlineInstallation = verifiedInstallation),
+            DictationProviderRecoveryGuidance.VerifiedOfflineSetupNeeded,
+            dictationProviderRecoveryGuidance(chosenPackage = null, offlineInstallation = verifiedInstallation),
         )
         assertEquals(
-            R.string.dictation_provider_unavailable,
-            dictationProviderUnavailableStringRes(
+            DictationProviderRecoveryGuidance.GenericUnavailable,
+            dictationProviderRecoveryGuidance(
                 chosenPackage = "com.example.other",
                 offlineInstallation = verifiedInstallation,
             ),

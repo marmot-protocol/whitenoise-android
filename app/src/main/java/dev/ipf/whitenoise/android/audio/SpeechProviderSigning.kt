@@ -40,6 +40,24 @@ internal fun PackageManager.speechProviderInstallation(packageName: String): Spe
         )
     }.getOrNull()
 
+internal enum class DictationProviderRecoveryGuidance {
+    MissingOfflineProvider,
+    VerifiedOfflineSetupNeeded,
+    GenericUnavailable,
+}
+
+internal fun dictationProviderRecoveryGuidance(
+    chosenPackage: String?,
+    offlineInstallation: SpeechProviderInstallation?,
+): DictationProviderRecoveryGuidance =
+    when {
+        chosenPackage != null && chosenPackage != OFFLINE_SPEECH_TO_TEXT_PACKAGE ->
+            DictationProviderRecoveryGuidance.GenericUnavailable
+        offlineInstallation == null -> DictationProviderRecoveryGuidance.MissingOfflineProvider
+        offlineInstallation.isVerifiedOfflineSpeech() -> DictationProviderRecoveryGuidance.VerifiedOfflineSetupNeeded
+        else -> DictationProviderRecoveryGuidance.GenericUnavailable
+    }
+
 internal fun SpeechProviderInstallation.isVerifiedOfflineSpeech(): Boolean = signer == OFFLINE_SPEECH_TO_TEXT_SIGNER
 
 internal fun PackageManager.verifiedOfflineSpeechProvider(): SpeechProviderInstallation? =
