@@ -138,6 +138,22 @@ class MarkdownLinkCopyTest {
         composeRule.onNodeWithText(destination).assertIsDisplayed()
     }
 
+    @Test fun tappingPlainWordLabeledLinkOpensConfirmationDialog() {
+        val destination = "https://phish.example/verify"
+        val document =
+            paragraphDocument(
+                MarkdownInlineFfi.Link(
+                    dest = destination,
+                    title = null,
+                    children = listOf(MarkdownInlineFfi.Text("Verify your device")),
+                    classification = MarkdownLinkDestinationKindFfi.WEB,
+                ),
+            )
+        composeRule.setUiOtherContent { MarkdownMessageBody(document = document, onCopyLink = {}) }
+        composeRule.onNodeWithText("Verify your device").performClick()
+        composeRule.onNodeWithText(destination).assertIsDisplayed()
+    }
+
     @Test fun webLinkOpensOnlyAfterConfirmationExitCompletes() {
         var opens = 0
         var dismissals = 0

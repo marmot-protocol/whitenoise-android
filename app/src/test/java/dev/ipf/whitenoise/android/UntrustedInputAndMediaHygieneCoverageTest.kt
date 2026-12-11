@@ -48,8 +48,11 @@ class UntrustedInputAndMediaHygieneCoverageTest {
             assertTrue(shouldConfirmMarkdownLink("${ch}apple.com", "https://evil.example"))
             assertTrue(shouldConfirmMarkdownLink("apple.com$ch", "https://evil.example"))
         }
-        assertFalse(shouldConfirmMarkdownLink("Click here", "https://example.com"))
-        assertFalse(shouldConfirmMarkdownLink("https://example.com/a", "https://example.com/b"))
+        assertTrue(shouldConfirmMarkdownLink("Verify your device", "https://phish.example"))
+        assertTrue(shouldConfirmMarkdownLink("Click here", "https://example.com"))
+        assertTrue(shouldConfirmMarkdownLink("https://example.com/a", "https://example.com/b"))
+        assertFalse(shouldConfirmMarkdownLink("https://example.com/a", "https://example.com/a"))
+        assertFalse(shouldConfirmMarkdownLink("HTTPS://EXAMPLE.COM/Path", "https://example.com/Path"))
     }
 
     @Test

@@ -135,10 +135,10 @@ class MarkdownInlineTextTest {
                 ),
             )
         assertEquals("example", annotated.text)
-        // A plain-word label spoofs nothing (#1477): it opens directly like an
-        // autolink instead of paying the #273 confirmation dialog.
+        // Any labeled link whose visible text is not the URL itself routes
+        // through the destination confirmation dialog (#5074).
         val link = annotated.getLinkAnnotations(0, annotated.length).single()
-        assertEquals("https://example.com/page", (link.item as LinkAnnotation.Url).url)
+        assertEquals(CONFIRM_LINK_TAG_PREFIX + "https://example.com/page", (link.item as LinkAnnotation.Clickable).tag)
         assertEquals(0, link.start)
         assertEquals(7, link.end)
     }
@@ -167,7 +167,7 @@ class MarkdownInlineTextTest {
                     MarkdownInlineFfi.Link(
                         dest = "https://myblog.example/post",
                         title = null,
-                        children = listOf(MarkdownInlineFfi.Text("myblog.example")),
+                        children = listOf(MarkdownInlineFfi.Text("https://myblog.example/post")),
                         classification = MarkdownLinkDestinationKindFfi.WEB,
                     ),
                 ),
@@ -182,41 +182,45 @@ class MarkdownInlineTextTest {
         for (label in listOf(":".repeat(60_000), "a-".repeat(30_000), "word ".repeat(12_000))) {
             assertTrue(shouldConfirmMarkdownLink(label, "https://example.com"))
         }
-        assertFalse(shouldConfirmMarkdownLink("a-".repeat(256), "https://example.com"))
+        val exact512 = "https://example.com/" + "a".repeat(512 - "https://example.com/".length)
+        assertFalse(shouldConfirmMarkdownLink(exact512, exact512))
+        assertTrue(shouldConfirmMarkdownLink(exact512 + "a", exact512 + "a"))
     }
 
     @Test fun spoofPredicateCoversTheLabelShapes() {
-        // Plain words and non-host punctuation skip the dialog, including spaced middle-dot separators.
-        assertFalse(shouldConfirmMarkdownLink("my blog", "https://myblog.example"))
-        assertFalse(shouldConfirmMarkdownLink("see e.g. the docs, v1.2.3", "https://docs.example"))
-        assertFalse(shouldConfirmMarkdownLink("Docs · API", "https://docs.example"))
-        assertFalse(shouldConfirmMarkdownLink("Docs\t·\tAPI", "https://docs.example"))
-        assertFalse(shouldConfirmMarkdownLink("News · Docs · API", "https://docs.example"))
-        assertFalse(shouldConfirmMarkdownLink("Read our café.", "https://cafe.example"))
-        assertFalse(shouldConfirmMarkdownLink("Read our café. More", "https://cafe.example"))
-        // Host-shaped labels require an exact normalized host match (only `www.` equivalence is allowed).
-        assertFalse(shouldConfirmMarkdownLink("bank.example", "https://bank.example/2fa"))
-        assertFalse(shouldConfirmMarkdownLink("bank.example", "https://www.bank.example/2fa"))
-        assertFalse(shouldConfirmMarkdownLink("www.bank.example", "https://bank.example/2fa"))
-        // Arbitrary subdomains of the label host must confirm to block tenant/phishing spoofing.
+        // Plain-word labels hide the real destination and must confirm (#5074).
+        assertTrue(shouldConfirmMarkdownLink("Verify your device", "https://phish.example"))
+        assertTrue(shouldConfirmMarkdownLink("my blog", "https://myblog.example"))
+        assertTrue(shouldConfirmMarkdownLink("see e.g. the docs, v1.2.3", "https://docs.example"))
+        assertTrue(shouldConfirmMarkdownLink("Docs · API", "https://docs.example"))
+        assertTrue(shouldConfirmMarkdownLink("Docs\t·\tAPI", "https://docs.example"))
+        assertTrue(shouldConfirmMarkdownLink("News · Docs · API", "https://docs.example"))
+        assertTrue(shouldConfirmMarkdownLink("Read our café.", "https://cafe.example"))
+        assertTrue(shouldConfirmMarkdownLink("Read our café. More", "https://cafe.example"))
+        // Host-only or path-omitting labels do not show the full URL and must confirm.
+        assertTrue(shouldConfirmMarkdownLink("bank.example", "https://bank.example/2fa"))
+        assertTrue(shouldConfirmMarkdownLink("bank.example", "https://www.bank.example/2fa"))
+        assertTrue(shouldConfirmMarkdownLink("www.bank.example", "https://bank.example/2fa"))
         assertTrue(shouldConfirmMarkdownLink("bank.example", "https://login.bank.example/2fa"))
         assertTrue(shouldConfirmMarkdownLink("github.io", "https://evil.github.io/phish"))
         assertTrue(shouldConfirmMarkdownLink("example.com", "https://phish.example.com"))
         assertTrue(shouldConfirmMarkdownLink("bank.example", "https://evil-bank.example/2fa"))
         assertTrue(shouldConfirmMarkdownLink("192.168.1.1", "https://evil.example"))
-        // Dotted-but-not-a-real-host labels err toward confirming.
         assertTrue(shouldConfirmMarkdownLink("report.pdf", "https://files.example/report.pdf"))
         // Homoglyph/IDN-shaped labels and non-whitespace-flanked dot confusables confirm.
         assertTrue(shouldConfirmMarkdownLink("\u0430\u0440\u0440\u04cf\u0435.com", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("https://\u0430pple.com", "https://xn--pple-43d.com"))
         assertTrue(shouldConfirmMarkdownLink("bank·example", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("bank·example", "https://bank.example"))
         assertTrue(shouldConfirmMarkdownLink("192·168·1·1", "https://evil.example"))
         assertNonWhitespaceFlankedDotConfusablesConfirm()
-        // Scheme downgrades and scheme mismatches must confirm.
+        // Scheme downgrades, scheme mismatches, and path differences must confirm.
         assertTrue(shouldConfirmMarkdownLink("https://example.com", "http://example.com"))
         assertTrue(shouldConfirmMarkdownLink("HTTPS://example.com/login", "http://example.com/login"))
         assertTrue(shouldConfirmMarkdownLink("http://example.com", "https://example.com"))
-        assertFalse(shouldConfirmMarkdownLink("https://example.com", "https://example.com/login"))
+        assertTrue(shouldConfirmMarkdownLink("https://example.com", "https://example.com/login"))
+        assertFalse(shouldConfirmMarkdownLink("https://example.com/login", "https://example.com/login"))
+        assertFalse(shouldConfirmMarkdownLink("HTTPS://EXAMPLE.COM/login", "https://example.com/login"))
         // Explicit port mismatches and omitted non-default destination ports must confirm.
         assertTrue(shouldConfirmMarkdownLink("https://example.com:8443", "https://example.com"))
         assertTrue(shouldConfirmMarkdownLink("https://example.com:8443", "https://example.com:9443"))
@@ -224,19 +228,21 @@ class MarkdownInlineTextTest {
         assertTrue(shouldConfirmMarkdownLink("https://example.com", "https://example.com:8443"))
         assertTrue(shouldConfirmMarkdownLink("example.com", "https://example.com:8443"))
         assertTrue(shouldConfirmMarkdownLink("my blog", "https://example.com:8443"))
-        assertFalse(shouldConfirmMarkdownLink("https://example.com:8443", "https://example.com:8443/api"))
-        assertFalse(shouldConfirmMarkdownLink("example.com:8443", "https://example.com:8443/api"))
-        assertFalse(shouldConfirmMarkdownLink("https://example.com:443", "https://example.com/api"))
-        assertFalse(shouldConfirmMarkdownLink("https://example.com", "https://example.com:443/api"))
-        // An invisible character inside a host-shaped label hides it from the
-        // token scan while rendering identically — must fail CLOSED.
+        assertTrue(shouldConfirmMarkdownLink("https://example.com:8443", "https://example.com:8443/api"))
+        assertTrue(shouldConfirmMarkdownLink("example.com:8443", "https://example.com:8443/api"))
+        assertTrue(shouldConfirmMarkdownLink("https://example.com:443", "https://example.com/api"))
+        assertTrue(shouldConfirmMarkdownLink("https://example.com", "https://example.com:443/api"))
+        assertFalse(shouldConfirmMarkdownLink("https://example.com:8443/api", "https://example.com:8443/api"))
+        // Invisible characters inside a label always fail closed.
         assertTrue(shouldConfirmMarkdownLink("bank\u200B.example", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("bank\u200B.example", "https://bank.example"))
-        // IPv6-shaped labels are incomparable against a hostname — confirm.
+        // IPv6-shaped labels confirm unless the exact bracketed URL matches.
         assertTrue(shouldConfirmMarkdownLink("2001:db8::1", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("[::1] local", "https://evil.example"))
+        assertFalse(shouldConfirmMarkdownLink("https://[2001:db8::1]/a", "https://[2001:db8::1]/a"))
         // Non-http destinations keep confirming.
         assertTrue(shouldConfirmMarkdownLink("support", "mailto:evil@evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("mailto:user@example.com", "mailto:user@example.com"))
     }
 
     /** Underscore boundaries, alphanumeric TLDs, single-label scheme hosts, and ZWNJ/ZWJ-split schemes confirm. */
@@ -266,13 +272,14 @@ class MarkdownInlineTextTest {
         assertTrue(shouldConfirmMarkdownLink("http\u200D://localhost", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("https\uFE0F://localhost", "https://localhost"))
         assertTrue(shouldConfirmMarkdownLink("https://local\u200Chost", "https://evil.example"))
-        // Legitimate prose, ZWJ emoji prose, and matching same-host URLs keep skipping confirmation.
-        assertFalse(shouldConfirmMarkdownLink("Click here", "https://example.com"))
-        assertFalse(shouldConfirmMarkdownLink("Read docs", "https://example.com/docs"))
+        // Plain-word prose and different-path labels confirm; only exact ASCII http(s) URL labels skip.
+        assertTrue(shouldConfirmMarkdownLink("Click here", "https://example.com"))
+        assertTrue(shouldConfirmMarkdownLink("Read docs", "https://example.com/docs"))
         val familyEmoji = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"
-        assertFalse(shouldConfirmMarkdownLink("Click $familyEmoji here", "https://example.com"))
-        assertFalse(shouldConfirmMarkdownLink("https://example.com/a", "https://example.com/b"))
-        assertFalse(shouldConfirmMarkdownLink("https://www.example.com/a", "https://example.com/b"))
+        assertTrue(shouldConfirmMarkdownLink("Click $familyEmoji here", "https://example.com"))
+        assertTrue(shouldConfirmMarkdownLink("https://example.com/a", "https://example.com/b"))
+        assertTrue(shouldConfirmMarkdownLink("https://www.example.com/a", "https://example.com/b"))
+        assertFalse(shouldConfirmMarkdownLink("https://example.com/a", "https://example.com/a"))
     }
 
     /** Every ASCII punctuation char adjacent to a two-label host (including `-` and `_`) still confirms. */
@@ -295,9 +302,10 @@ class MarkdownInlineTextTest {
         assertTrue(shouldConfirmMarkdownLink("-https://localhost/admin", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("x-apple.com", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("apple.com-x", "https://apple.com"))
-        assertFalse(shouldConfirmMarkdownLink("x-apple.com", "https://x-apple.com/store"))
-        assertFalse(shouldConfirmMarkdownLink("Click here", "https://evil.example"))
-        assertFalse(shouldConfirmMarkdownLink("https://apple.com/a", "https://apple.com/b"))
+        assertTrue(shouldConfirmMarkdownLink("x-apple.com", "https://x-apple.com/store"))
+        assertTrue(shouldConfirmMarkdownLink("Click here", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("https://apple.com/a", "https://apple.com/b"))
+        assertFalse(shouldConfirmMarkdownLink("https://x-apple.com/store", "https://x-apple.com/store"))
     }
 
     private fun assertNonWhitespaceFlankedDotConfusablesConfirm() {
@@ -370,10 +378,10 @@ class MarkdownInlineTextTest {
                     ),
                 ),
             )
-        // "international domain" is a plain-word label (#1477), so it opens
-        // directly — the canonicalized destination still rides the annotation.
+        // "international domain" is a plain-word label (#5074), so it routes
+        // through confirmation with the canonicalized destination.
         val explicitLink = explicit.getLinkAnnotations(0, explicit.length).single()
-        assertEquals(canonicalUrl, (explicitLink.item as LinkAnnotation.Url).url)
+        assertEquals(CONFIRM_LINK_TAG_PREFIX + canonicalUrl, (explicitLink.item as LinkAnnotation.Clickable).tag)
         val autolink =
             build(
                 listOf(
@@ -667,10 +675,10 @@ class MarkdownInlineTextTest {
                 ),
             )
         assertEquals("padded", annotated.text)
-        // "padded" is a plain-word label (#1477) so it opens directly; the
-        // annotation must still carry the TRIMMED destination.
+        // "padded" is a plain-word label (#5074), so it routes through
+        // confirmation with the TRIMMED destination.
         val link = annotated.getLinkAnnotations(0, annotated.length).single()
-        assertEquals("https://example.com", (link.item as LinkAnnotation.Url).url)
+        assertEquals(CONFIRM_LINK_TAG_PREFIX + "https://example.com", (link.item as LinkAnnotation.Clickable).tag)
         // A padded javascript: destination stays completely inert.
         val inert =
             build(
