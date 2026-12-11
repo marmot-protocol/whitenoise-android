@@ -1328,8 +1328,7 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
         f.controller.noteMountedOriginDetaching(ACCOUNT, GROUP, replyToMessageIdHex = null, editingMessageId = null)
 
         val otherGroup = "other-group"
-        f.drafts[ACCOUNT to otherGroup] = TextFieldValue("")
-        f.revisions[ACCOUNT to otherGroup] = 0L
+        f.edit(ACCOUNT to otherGroup, TextFieldValue(""))
         assertTrue(f.controller.requestStart(ACCOUNT, otherGroup, TextFieldValue("")))
         assertTrue(f.controller.state is ConversationDictationState.Listening)
     }
