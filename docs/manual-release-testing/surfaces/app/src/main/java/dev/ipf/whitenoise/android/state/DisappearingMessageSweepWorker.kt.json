@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DisappearingMessageSweepWorker.kt",
+  "legacy_sha256": "5405555126a0f564ea092b682bee9f50ff787d3667261381449d8003fd069d88",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Hourly disappearing-message worker skips native startup for an empty signed-in inventory",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DisappearingMessageSweepWorker.kt",
+        "anchor": "override suspend fun doWork()",
+        "test_ids": [
+          "GRP-017"
+        ]
+      },
+      {
+        "surface": "Hourly disappearing-message sweep schedules without a low-battery constraint so expiry is not indefinitely deferred",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DisappearingMessageSweepWorker.kt",
+        "anchor": "internal fun reconcileSchedule(",
+        "test_ids": [
+          "GRP-017"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
