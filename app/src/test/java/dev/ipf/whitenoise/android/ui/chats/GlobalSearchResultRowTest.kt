@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.SnippetHighlight
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.ProfilePresentationRevision
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -94,26 +95,33 @@ class GlobalSearchResultRowTest {
         assertTrue(highlightedSnippet(SnippetHighlight("plain", 0, 0), Color.Red).spanStyles.all { it.start == it.end })
     }
 
-    /** Global search rows resolve mention tokens in snippets to member names when bound to app state. */
+    /** Global search rows resolve mention tokens in snippets and swap names cleanly across account switches. */
     @Test fun searchRowResolvesMentionLabelsInSnippet() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val state = ChatRowPortFixtures.draftMentionState(context)
+        val otherAccount = UiOtherFixtures.account("other-search-owner", "b".repeat(64))
+        val state = ChatRowPortFixtures.draftMentionState(context, otherAccount)
+        val contact = ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX
         val raw = "Hi @${ChatRowPortFixtures.DRAFT_MENTION_NPUB} meet soon"
         val matchStart = raw.indexOf("meet")
         val row = presentation(snippet = SnippetHighlight(raw, matchStart, matchStart + 4))
+        val account = mutableStateOf(ChatRowPortFixtures.ACCOUNT_REF)
         composeRule.setContent {
             WhiteNoiseTheme {
-                GlobalSearchResultRow(row, onOpen = {}, appState = state, accountRef = ChatRowPortFixtures.ACCOUNT_REF)
+                GlobalSearchResultRow(row, onOpen = {}, appState = state, accountRef = account.value)
             }
         }
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodes(hasText("Hi @npub1yqs... meet soon"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            composeRule
+                .onAllNodes(hasText("Hi @npub1yqs... meet soon"), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
         }
         composeRule.runOnIdle {
-            state.profiles.applyAccountSwitchProfileSeed(
-                AccountSwitchProfileSeed(ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX, null, "Morgan", null),
-            )
+            state.setContactNickname(contact, "Mo")
+            state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(contact, null, "Morgan", null))
         }
+        composeRule.onNodeWithText("Hi @Mo meet soon", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.runOnIdle { account.value = otherAccount.label }
         composeRule.onNodeWithText("Hi @Morgan meet soon", useUnmergedTree = true).assertIsDisplayed()
     }
 

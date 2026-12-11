@@ -132,6 +132,38 @@ class ChatRowNativeProjectionTest {
                 overlapMentions,
             ) { "Sam" }
         assertEquals("ping @Sam now", overlapResolved.text)
-        assertEquals("@Sam", overlapResolved.text.substring(overlapResolved.highlightStart, overlapResolved.highlightEnd))
+        assertEquals(
+            "@Sam",
+            overlapResolved.text.substring(overlapResolved.highlightStart, overlapResolved.highlightEnd),
+        )
+
+        // Two resolved mentions before the highlight and a trailing clipping ellipsis preserve exact alignment.
+        val multiText = "@$npub and @$npub meet at 5\u2026"
+        val multiStart = multiText.indexOf("meet")
+        val multiMentions = searchSnippetMentions(multiText) { if (it == npub) "sam-hex" else null }
+        val multiResolved =
+            resolveSearchSnippetMentions(SnippetHighlight(multiText, multiStart, multiStart + 4), multiMentions) {
+                "Sam"
+            }
+        assertEquals("@Sam and @Sam meet at 5\u2026", multiResolved.text)
+        assertEquals("meet", multiResolved.text.substring(multiResolved.highlightStart, multiResolved.highlightEnd))
+
+        // Highlight spanning across a mention expands cleanly without losing surrounding text.
+        val spanText = "ask @$npub today"
+        val spanResolved =
+            resolveSearchSnippetMentions(
+                SnippetHighlight(spanText, 0, spanText.length),
+                searchSnippetMentions(spanText) { if (it == npub) "sam-hex" else null },
+            ) { "Sam" }
+        assertEquals("ask @Sam today", spanResolved.text)
+        assertEquals(
+            "ask @Sam today",
+            spanResolved.text.substring(spanResolved.highlightStart, spanResolved.highlightEnd),
+        )
+
+        // Pending abbreviation keeps the matched word and its bold highlight visible before decoding lands.
+        val pending = abbreviatedPendingSnippet(SnippetHighlight(afterText, afterStart, afterStart + 4))
+        assertEquals("hi @npub180c... meet soon", pending.text)
+        assertEquals("meet", pending.text.substring(pending.highlightStart, pending.highlightEnd))
     }
 }

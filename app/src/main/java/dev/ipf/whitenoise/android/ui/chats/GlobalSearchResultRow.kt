@@ -89,7 +89,9 @@ internal fun GlobalSearchResultRow(
             result.snippet
         }
     val snippet =
-        remember(resolvedSnippet, highlight) { EmojiShortcodes.annotate(highlightedSnippet(resolvedSnippet, highlight)) }
+        remember(resolvedSnippet, highlight) {
+            EmojiShortcodes.annotate(highlightedSnippet(resolvedSnippet, highlight))
+        }
     Row(
         modifier =
             modifier

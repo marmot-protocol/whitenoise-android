@@ -100,17 +100,13 @@ internal fun rememberSearchSnippetMentionHighlight(
                 resolveSearchSnippetMentions(snippet, mentions) {
                     appState.contactDisplayNameCachedOrNull(accountRef, it)
                 }
-            } ?: abbreviatedPendingSnippet(snippet, firstMention)
+            } ?: abbreviatedPendingSnippet(snippet)
         }
     }.value
 }
 
-private fun abbreviatedPendingSnippet(
-    snippet: SnippetHighlight,
-    firstMention: Int,
-): SnippetHighlight {
-    val text = snippet.text.take(firstMention + PICKER_MENTION_PREFIX.length) + "…"
-    val start = snippet.highlightStart.coerceIn(0, text.length)
-    val end = snippet.highlightEnd.coerceIn(start, text.length)
-    return SnippetHighlight(text, start, end)
+/** Abbreviates only the mention tokens before off-main decoding finishes, keeping matched prose visible. */
+internal fun abbreviatedPendingSnippet(snippet: SnippetHighlight): SnippetHighlight {
+    val pendingMentions = searchSnippetMentions(snippet.text) { null }
+    return resolveSearchSnippetMentions(snippet, pendingMentions) { null }
 }
