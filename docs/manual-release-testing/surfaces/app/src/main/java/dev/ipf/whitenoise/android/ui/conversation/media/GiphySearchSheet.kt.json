@@ -58,6 +58,14 @@
         "test_ids": [
           "MED-057"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/GiphySearchSheet.kt",
+        "surface": "GIPHY picker tiles load compact preview renditions and reuse the shared picker byte cache across opens",
+        "anchor": "val preview = loader.load(result.previewMedia)",
+        "test_ids": [
+          "MED-057"
+        ]
       }
     ],
     "settings_controls": [

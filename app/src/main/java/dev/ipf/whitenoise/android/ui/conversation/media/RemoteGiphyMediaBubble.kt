@@ -84,6 +84,7 @@ private val giphyByteCache = RemoteGiphyByteCache(GIPHY_MEMORY_CACHE_MAX_BYTES)
 /** Trims encoded presentation bytes without creating or retiring the shared acquisition controller. */
 internal fun trimRemoteGiphyMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
     giphyByteCache.trimToSize(trim.targetBytes(GIPHY_MEMORY_CACHE_MAX_BYTES))
+    GiphyPreviewLoader.trimSharedCache(trim)
 }
 
 /** Creates the supervised transport only for an actual row; pure policy/cache reads need no Android dispatcher. */

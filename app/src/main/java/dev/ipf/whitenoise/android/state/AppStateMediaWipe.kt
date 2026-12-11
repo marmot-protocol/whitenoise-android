@@ -53,6 +53,8 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
             appStateDebug { "$area cleanup failed: ${failure.javaClass.simpleName}" }
         }
         if (retireSession) {
+            dev.ipf.whitenoise.android.ui.conversation.media
+                .clearRemoteGiphyPickerCaches()
             AttachmentCachePublication.onWipeStarted()
             try {
                 val reportDiskFailure: (Throwable) -> Unit = { onFailure("disk media cache", it) }
