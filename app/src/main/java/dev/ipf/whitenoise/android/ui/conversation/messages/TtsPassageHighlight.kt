@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSentence
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjectionSpan
+import dev.ipf.whitenoise.android.ui.TtsActiveLeafPrefixMatcher
 import dev.ipf.whitenoise.android.ui.TtsLeafHighlight
 import dev.ipf.whitenoise.android.ui.TtsSentenceChoice
 import java.util.Collections
@@ -46,6 +47,7 @@ internal class TtsHighlightProjectionResolver(
     private val sentenceByOrdinal: Map<Int, PreparedSentence> =
         preparedSpeech.sentences.associateBy(PreparedSentence::ordinal)
     private val sentenceIntervalsCache = ConcurrentHashMap<Int, List<SentenceSourceInterval>>()
+    private val sentenceLayoutIntervalsCache = ConcurrentHashMap<Int, List<SentenceSourceInterval>>()
     private val spanCache = Collections.synchronizedMap(HashMap<Pair<String, String>, List<RenderedProjectionSpan>?>())
     internal val cachedLeafCount: Int
         get() = spanCache.size
@@ -54,6 +56,18 @@ internal class TtsHighlightProjectionResolver(
         sentenceIntervalsCache.computeIfAbsent(ordinal) {
             val sentence = sentenceByOrdinal[it] ?: return@computeIfAbsent emptyList()
             preparedProjectionIntervals(spansByLeafId, projection, sentence)
+        }
+
+    /** Cached intervals for follow-along bounds; excludes repeated table headers when body cells exist. */
+    private fun cachedLayoutIntervalsFor(ordinal: Int): List<SentenceSourceInterval> =
+        sentenceLayoutIntervalsCache.computeIfAbsent(ordinal) {
+            val sentence = sentenceByOrdinal[it] ?: return@computeIfAbsent emptyList()
+            preparedProjectionIntervals(
+                spansByLeafId = spansByLeafId,
+                projection = projection,
+                sentence = sentence,
+                excludeRepeatedTableHeaders = true,
+            )
         }
 
     /** Inverts the highlight projection for an exact rendered-leaf hit. */
@@ -97,23 +111,54 @@ internal class TtsHighlightProjectionResolver(
             }.take(TTS_SENTENCE_CHOICE_LIMIT)
             .toList()
 
+    /** Returns a leaf highlight resolver that also reports active leaf prefixes for collapsed containers. */
     internal fun resolverFor(
         passage: TtsPassage,
         messageIdHex: String,
     ): (String, String) -> TtsLeafHighlight? =
-        { renderedLeafId, renderedText ->
-            resolveTtsRenderedHighlights(
-                passage = passage,
-                messageIdHex = messageIdHex,
-                projection = projection,
-                renderedLeafId = renderedLeafId,
-                renderedText = renderedText,
-                leafSpanCache = spanCache,
-                prepared = preparedSpeech,
-                cachedIntervals = { cachedIntervalsFor(it) },
-            )
+        object : Function2<String, String, TtsLeafHighlight?>, TtsActiveLeafPrefixMatcher {
+            override fun invoke(
+                renderedLeafId: String,
+                renderedText: String,
+            ): TtsLeafHighlight? =
+                resolveTtsRenderedHighlights(
+                    passage = passage,
+                    messageIdHex = messageIdHex,
+                    projection = projection,
+                    renderedLeafId = renderedLeafId,
+                    renderedText = renderedText,
+                    leafSpanCache = spanCache,
+                    prepared = preparedSpeech,
+                    cachedIntervals = { cachedIntervalsFor(it) },
+                )
+
+            override fun hasActiveLeafUnder(pathPrefixes: List<String>): Boolean =
+                hasActiveSentenceLeafUnder(
+                    passage = passage,
+                    messageIdHex = messageIdHex,
+                    pathPrefixes = pathPrefixes,
+                )
         }
 
+    /** True when [passage]'s active sentence references a source leaf matching any prefix in [pathPrefixes]. */
+    private fun hasActiveSentenceLeafUnder(
+        passage: TtsPassage,
+        messageIdHex: String,
+        pathPrefixes: List<String>,
+    ): Boolean {
+        val matchesMessage =
+            pathPrefixes.isNotEmpty() &&
+                passage.messageIdHex == messageIdHex &&
+                passage.projectionId == projection.projectionId
+        val sentence = if (matchesMessage) sentenceByOrdinal[passage.sentenceIndex] else null
+        return sentence?.utterance?.originRuns?.any { run ->
+            run.sources.any { source ->
+                pathPrefixes.any { prefix -> source.leafId.belongsToRenderedLeaf(prefix) }
+            }
+        } == true
+    }
+
+    /** Resolves follow-along ranges and coverage for [sentenceIndex], excluding repeated table headers. */
     @Suppress("ReturnCount")
     internal fun sentenceLayoutFor(
         sentenceIndex: Int,
@@ -121,7 +166,7 @@ internal class TtsHighlightProjectionResolver(
         renderedText: String,
     ): TtsSentenceLeafLayout? {
         if (renderedText.isEmpty()) return null
-        val intervals = cachedIntervalsFor(sentenceIndex)
+        val intervals = cachedLayoutIntervalsFor(sentenceIndex)
         if (intervals.isEmpty()) return null
         val mappedSpans =
             mapProjectionSpansToRenderedLeaf(
@@ -220,7 +265,7 @@ private fun resolveTtsRenderedHighlights(
     val word =
         passage.visibleWord
             .takeIf(List<TtsVisibleTextSpan>::isNotEmpty)
-            ?.let { visibleWordHighlight(it, renderedLeafId, mappedSpans) }
+            ?.let { visibleWordHighlight(it, renderedLeafId, renderedText, projection, mappedSpans) }
     return TtsLeafHighlight(sentenceRanges = sentenceRanges, word = word).takeIf {
         it.sentenceRanges.isNotEmpty() || it.word != null
     }
@@ -301,16 +346,6 @@ private fun sourceOffsetAtRenderedHit(
     val nativeOffset = mapped.source.visibleStart + clampedRenderedOffset - mapped.renderedStart
     return mapped.source.leafId to nativeOffset
 }
-
-private data class RenderedProjectionSpan(
-    val source: SpeakableTextProjectionSpan,
-    val renderedStart: Int,
-)
-
-private data class RenderedInterval(
-    val start: Int,
-    val end: Int,
-)
 
 /**
  * Places every projected segment for one rendered leaf exactly. Direct leaves
@@ -419,40 +454,6 @@ private fun alignedProjectionSpanMapping(
     }
 }
 
-@Suppress("ReturnCount")
-private fun visibleWordHighlight(
-    visibleWord: List<TtsVisibleTextSpan>,
-    renderedLeafId: String,
-    mappedSpans: List<RenderedProjectionSpan>,
-): IntRange? {
-    val intervals = ArrayList<RenderedInterval>()
-    for (visibleSpan in visibleWord) {
-        if (!visibleSpan.leafId.belongsToRenderedLeaf(renderedLeafId) || visibleSpan.start >= visibleSpan.end) {
-            return null
-        }
-        var visibleCursor = visibleSpan.start
-        val pieces =
-            mappedSpans.filter { mapped ->
-                mapped.source.leafId == visibleSpan.leafId &&
-                    mapped.source.visibleEnd > visibleSpan.start &&
-                    mapped.source.visibleStart < visibleSpan.end
-            }
-        for (mapped in pieces) {
-            val overlapStart = max(visibleSpan.start, mapped.source.visibleStart)
-            val overlapEnd = min(visibleSpan.end, mapped.source.visibleEnd)
-            if (overlapStart != visibleCursor) return null
-            intervals +=
-                RenderedInterval(
-                    start = mapped.renderedStart + overlapStart - mapped.source.visibleStart,
-                    end = mapped.renderedStart + overlapEnd - mapped.source.visibleStart,
-                )
-            visibleCursor = overlapEnd
-        }
-        if (visibleCursor != visibleSpan.end) return null
-    }
-    return contiguousRange(intervals)
-}
-
 private typealias SentenceCoverage = Set<TtsSentenceProjectionSegment>
 
 private fun SpeakableTextProjection.sentenceCoverage(sentence: SentenceSourceInterval): SentenceCoverage =
@@ -503,26 +504,6 @@ private fun List<RenderedProjectionSpan>.sentenceRenderedRanges(sentence: Senten
         }
     }
     return merged.map { it.start until it.end }
-}
-
-private fun contiguousRange(intervals: List<RenderedInterval>): IntRange? {
-    val ordered = intervals.sortedBy(RenderedInterval::start)
-    val first = ordered.firstOrNull() ?: return null
-    var valid = first.start >= 0 && first.start < first.end
-    var end = first.end
-    for (interval in ordered.drop(1)) {
-        if (interval.start != end || interval.start >= interval.end) {
-            valid = false
-            break
-        }
-        end = interval.end
-    }
-    return if (valid) first.start until end else null
-}
-
-private fun String.belongsToRenderedLeaf(renderedLeafId: String): Boolean {
-    val prefix = "$renderedLeafId/"
-    return this == renderedLeafId || startsWith(prefix)
 }
 
 private const val TTS_SENTENCE_EXCERPT_LENGTH = 160
