@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.chats
 import dev.ipf.marmotkit.ChatListAttachmentKindFfi
 import dev.ipf.marmotkit.ChatListDraftPreviewFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
+import dev.ipf.whitenoise.android.core.SnippetHighlight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -80,5 +81,57 @@ class ChatRowNativeProjectionTest {
                 "contact"
             }
         assertEquals("@Sam, ask @Sam about @npub1zyg...", chatDraftMentionText(text, mentions) { "Sam" })
+    }
+
+    /** Non-word-boundary prefixes and bare prefixes never trigger draft or snippet mention parsing. */
+    @Test fun firstPickerMentionStartIgnoresNonBoundaryAndBarePrefixes() {
+        assertEquals(-1, firstPickerMentionStart("email@npub1qqqq"))
+        assertEquals(-1, firstPickerMentionStart("@npub1"))
+        assertEquals(-1, firstPickerMentionStart("@npub1!"))
+        assertEquals(6, firstPickerMentionStart("hello @npub1qqq"))
+        assertEquals(-1, firstPickerMentionStart("\u2026@npub1qqq"))
+        assertEquals(1, firstPickerMentionStart("\u2026@npub1qqq", allowLeadingEllipsis = true))
+    }
+
+    /** Search snippets resolve complete mentions, abbreviate cut tokens, and keep highlight ranges exact. */
+    @Test fun searchSnippetMentionsResolveLabelsAndPreserveHighlightOffsets() {
+        val npub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
+        val cutNpub = "npub1zyg3zyg3zyg3zyg3"
+
+        // Highlight after mention shifts cleanly to match the target word.
+        val afterText = "hi @$npub meet soon"
+        val afterStart = afterText.indexOf("meet")
+        val afterMentions = searchSnippetMentions(afterText) { if (it == npub) "sam-hex" else null }
+        val afterResolved =
+            resolveSearchSnippetMentions(
+                SnippetHighlight(afterText, afterStart, afterStart + 4),
+                afterMentions,
+            ) { "Sam" }
+        assertEquals("hi @Sam meet soon", afterResolved.text)
+        assertEquals("meet", afterResolved.text.substring(afterResolved.highlightStart, afterResolved.highlightEnd))
+
+        // Highlight before mention stays untouched; leading ellipsis before a mention still resolves.
+        val ellipsisText = "\u2026@$npub and @$cutNpub"
+        val ellipsisMentions =
+            searchSnippetMentions(ellipsisText) { reference ->
+                check(reference == npub) { "Decoded cut reference: $reference" }
+                "sam-hex"
+            }
+        val ellipsisResolved =
+            resolveSearchSnippetMentions(SnippetHighlight(ellipsisText, 0, 0), ellipsisMentions) { "Sam" }
+        assertEquals("\u2026@Sam and @npub1zyg...", ellipsisResolved.text)
+        assertEquals(0 to 0, ellipsisResolved.highlightStart to ellipsisResolved.highlightEnd)
+
+        // Highlight inside a mention expands to cover the resolved display label.
+        val overlapText = "ping @$npub now"
+        val overlapStart = overlapText.indexOf("npub1")
+        val overlapMentions = searchSnippetMentions(overlapText) { if (it == npub) "sam-hex" else null }
+        val overlapResolved =
+            resolveSearchSnippetMentions(
+                SnippetHighlight(overlapText, overlapStart, overlapStart + 5),
+                overlapMentions,
+            ) { "Sam" }
+        assertEquals("ping @Sam now", overlapResolved.text)
+        assertEquals("@Sam", overlapResolved.text.substring(overlapResolved.highlightStart, overlapResolved.highlightEnd))
     }
 }

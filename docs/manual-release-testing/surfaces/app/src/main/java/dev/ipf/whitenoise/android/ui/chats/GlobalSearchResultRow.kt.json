@@ -46,6 +46,16 @@
         ]
       }
     ],
+    "source_coverage": [
+      {
+        "surface": "Global search result row resolves mention labels in the displayed snippet while preserving the match highlight",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultRow.kt",
+        "anchor": "rememberSearchSnippetMentionHighlight(result.snippet, appState, accountRef)",
+        "test_ids": [
+          "FIND-025"
+        ]
+      }
+    ],
     "settings_controls": [
       {
         "surface": "Paginated message search results: attachment type audio.",
