@@ -115,8 +115,9 @@ internal fun MarmotInterface.recoveredDraftFilesSend(
 /**
  * Publishes a retained send. A stored-file send can consume its unchanged, fully matching upload revision.
  * An exact inline selection can consume its matching revision only while it still owns the caption.
+ * Draftless voice and contact replies admit directly to their reply target without touching any composer draft (#4902).
  * Partial composer selections, collection chunks and sends no draft described as they uploaded admit independently
- * of the native draft. Captured replies and draft-matched legacy sends keep their existing admission paths.
+ * of the native draft. Captured shelf replies and draft-matched legacy sends keep their existing admission paths.
  */
 internal suspend fun MarmotInterface.publishRetainedMedia(
     account: String,
@@ -145,6 +146,19 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
                     retained.caption,
                     admission.token,
                     consumingDraft = consuming,
+                )
+            }
+        // A draftless voice or contact reply admits to its reply target and leaves every composer draft alone (#4902).
+        retained.admitsDraftlessReply ->
+            admitLocalSend(account, group, admission.token) {
+                sendPreparedMediaReplyWithClientToken(
+                    account,
+                    group,
+                    requireNotNull(retained.replyTarget),
+                    references,
+                    retained.caption,
+                    admission.token,
+                    consumingDraft = null,
                 )
             }
         // A draft-less voice note or contact card is its own snapshot; a draft saved during its upload stays.

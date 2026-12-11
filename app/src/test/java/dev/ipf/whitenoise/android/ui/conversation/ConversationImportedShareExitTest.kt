@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
+import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.EditorStringStore
@@ -375,7 +376,13 @@ class ConversationImportedShareExitTest {
                     "shared.jpg",
                     nativeDraftAttachmentId = photoSlot.id,
                 )
-            val upload = RetainedMediaUpload(listOf(pending), caption = "caption", replyTarget = "target")
+            val upload =
+                RetainedMediaUpload(
+                    listOf(pending),
+                    caption = "caption",
+                    replyTarget = "target",
+                    replyRevision = draftRevision(),
+                )
             app.retainedMediaUploads("account", group.groupIdHex).put("msg:reply", upload)
             app.activeUploadKeys("account", group.groupIdHex) += "msg:reply"
 
@@ -384,6 +391,38 @@ class ConversationImportedShareExitTest {
             app.awaitMutations()
 
             assertEquals(listOf(photoSlot.id, secondSlot.id), gateway.current?.mediaAttachments?.map { it.id })
+        }
+
+    /**
+     * Exiting while a draftless voice or contact reply is active still removes unrelated imported share copies, because
+     * draftless replies own no native draft revision (#4902).
+     */
+    @Test
+    fun exitDuringDraftlessMediaReplyRemovesUnrelatedImportedShareCopies() =
+        withShareExit("exit-draftless-reply") { dispatcher, context, shareFiles ->
+            val group = conversationTimelineTestGroup()
+            val photoUri = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+            val identity = ImportedShareIdentity("account", group.groupIdHex)
+            val photoSlot = identity.mediaSlot(photoUri)
+            val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
+            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
+            val app = appForExit(context, gateway, dispatcher)
+            val owner = mediaDraftOwner(app, group, context)
+            val mediaState = mutableStateOf(listOf(photoSlot))
+            val docState = mutableStateOf<List<Uri>>(emptyList())
+            val docIdsState = mutableStateOf<Map<String, String>>(emptyMap())
+            val shelf = ImportedShareComposerShelf(mediaState, docState, docIdsState, "account", group.groupIdHex)
+            val contact = PendingAttachment(byteArrayOf(7), "text/vcard", "ada.vcf")
+            val draftlessReply = RetainedMediaUpload(listOf(contact), caption = "Ada", replyTarget = "target")
+            app.retainedMediaUploads("account", group.groupIdHex).put("msg:contact-reply", draftlessReply)
+            app.activeUploadKeys("account", group.groupIdHex) += "msg:contact-reply"
+
+            shelf.exit(app, shareFiles, "account-hex", owner, sendInFlight = false)
+            app.awaitMutations()
+
+            assertTrue(shareFiles.leases.loadShelf("account-hex", group.groupIdHex).isEmpty())
+            val remainingAttachments = gateway.current?.mediaAttachments.orEmpty()
+            assertTrue(remainingAttachments.isEmpty())
         }
 
     /** Exiting while a send is held survives recomposition's updateInputs so in-flight staging never deletes it. */
@@ -439,7 +478,13 @@ class ConversationImportedShareExitTest {
                         "reply.jpg",
                         nativeDraftAttachmentId = "reply-photo",
                     )
-                val upload = RetainedMediaUpload(listOf(pending), caption = "caption", replyTarget = "target")
+                val upload =
+                    RetainedMediaUpload(
+                        listOf(pending),
+                        caption = "caption",
+                        replyTarget = "target",
+                        replyRevision = draftRevision(),
+                    )
                 app.retainedMediaUploads("account", group.groupIdHex).put("msg:reply", upload)
                 app.activeUploadKeys("account", group.groupIdHex) += "msg:reply"
                 owner.updateInputs(listOf(removedSlot), emptyList(), "account")
@@ -651,6 +696,16 @@ class ConversationImportedShareExitTest {
             key: String,
             value: String?,
         ) = Unit
+    }
+
+    /** Allocates an opaque draft revision token without invoking the native constructor. */
+    private fun draftRevision(): MessageDraftRevisionFfi {
+        val unsafeClass = Class.forName("sun.misc.Unsafe")
+        val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+        return unsafeClass
+            .getMethod("allocateInstance", Class::class.java)
+            .invoke(unsafe, MessageDraftRevisionFfi::class.java)
+            as MessageDraftRevisionFfi
     }
 
     private companion object {
