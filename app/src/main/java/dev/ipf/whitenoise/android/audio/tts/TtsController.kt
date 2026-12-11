@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import dev.ipf.whitenoise.android.audio.NoisyAudioRouteRegistrar
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
+import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -996,4 +997,18 @@ class TtsController internal constructor(
     }
 
     val effectiveSpeechLocale: Locale? get() = if (canNavigate()) queueLocale else null
+
+    /** The exact session-owned table used by the engine, shared with visible hit testing. */
+    internal fun preparedSpeechFor(
+        messageIdHex: String,
+        projectionId: String?,
+    ): PreparedSpeechMessage? = resolvePreparedSpeechFor(this, messageIdHex, projectionId)
+
+    /** One active session's exact renderer coordinates, never a newly resolved profile projection. */
+    internal fun presentationEntryFor(
+        sessionId: Long,
+        messageIdHex: String,
+        projectionId: String,
+        sourceText: String?,
+    ): TtsSpeakableEntry? = resolvePresentationEntryFor(this, sessionId, messageIdHex, projectionId, sourceText)
 }

@@ -36,25 +36,28 @@ internal enum class TtsStartFailure {
 internal const val TTS_PREVIEW_MAX_LENGTH = 120
 
 /** The exact session-owned table used by the engine, shared with visible hit testing. */
-internal fun TtsController.preparedSpeechFor(
+internal fun resolvePreparedSpeechFor(
+    controller: TtsController,
     messageIdHex: String,
     projectionId: String?,
 ): PreparedSpeechMessage? =
-    synchronized(this) {
-        queuedMessagesSnapshot()
+    synchronized(controller) {
+        controller
+            .queuedMessagesSnapshot()
             .firstOrNull { it.messageIdHex == messageIdHex && it.projectionId == projectionId }
             ?.prepared
     }
 
 /** One active session's exact renderer coordinates, never a newly resolved profile projection. */
-internal fun TtsController.presentationEntryFor(
+internal fun resolvePresentationEntryFor(
+    controller: TtsController,
     sessionId: Long,
     messageIdHex: String,
     projectionId: String,
     sourceText: String?,
 ): TtsSpeakableEntry? =
-    synchronized(this) {
-        val current = state.value
+    synchronized(controller) {
+        val current = controller.state.value
         val matchesPassage =
             current.sessionId == sessionId &&
                 current.passage?.messageIdHex == messageIdHex &&
@@ -62,7 +65,8 @@ internal fun TtsController.presentationEntryFor(
         if (!matchesPassage) {
             null
         } else {
-            queuedMessagesSnapshot()
+            controller
+                .queuedMessagesSnapshot()
                 .firstOrNull { it.messageIdHex == messageIdHex && it.projectionId == projectionId }
                 ?.presentationEntry
                 ?.takeIf { sourceText != null && it.sourceText == sourceText }
