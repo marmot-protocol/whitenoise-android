@@ -8,6 +8,9 @@ import java.util.Locale
 /**
  * Bounded LRU + TTL cache with in-flight deduplication for web image search queries so revisiting
  * or double-submitting a search term avoids repeating the DuckDuckGo token + JSON handshake.
+ *
+ * When an owner coroutine is cancelled while another caller is waiting on the same query, the
+ * waiter is signalled to retry and assume ownership rather than having its own coroutine cancelled.
  */
 internal class ImageSearchCache(
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
@@ -19,9 +22,21 @@ internal class ImageSearchCache(
         val expiresAtMillis: Long,
     )
 
+    private sealed interface FlightOutcome {
+        data class Value(
+            val results: List<ImageSearchResult>,
+        ) : FlightOutcome
+
+        data class Failed(
+            val error: Throwable,
+        ) : FlightOutcome
+
+        data object OwnerCancelled : FlightOutcome
+    }
+
     private val lock = Any()
     private val entries = LinkedHashMap<String, Entry>(INITIAL_CAPACITY, LOAD_FACTOR, true)
-    private val inFlight = mutableMapOf<String, CompletableDeferred<List<ImageSearchResult>>>()
+    private val inFlight = mutableMapOf<String, CompletableDeferred<FlightOutcome>>()
 
     fun get(query: String): List<ImageSearchResult>? {
         val key = normalizeKey(query)
@@ -53,33 +68,59 @@ internal class ImageSearchCache(
     ): List<ImageSearchResult> {
         val key = normalizeKey(query)
         if (key.isEmpty()) return fetch()
-        val now = nowMillis()
-        var cachedHit: List<ImageSearchResult>? = null
-        var owner = false
-        val deferred =
-            synchronized(lock) {
-                pruneExpiredLocked(now)
-                cachedHit = entries[key]?.takeIf { now < it.expiresAtMillis }?.results
-                if (cachedHit != null) {
-                    null
-                } else {
-                    inFlight[key] ?: CompletableDeferred<List<ImageSearchResult>>().also { created ->
-                        inFlight[key] = created
-                        owner = true
-                    }
+        while (true) {
+            val step = acquireSlot(key)
+            val resolved =
+                when (step) {
+                    is SlotStep.Cached -> step.results
+                    is SlotStep.Owner -> executeOwnerFetch(key, step.deferred, fetch)
+                    is SlotStep.Waiter -> awaitFlight(step.deferred)
                 }
-            }
-        return cachedHit ?: if (!owner) {
-            requireNotNull(deferred).await()
-        } else {
-            executeOwnerFetch(key, requireNotNull(deferred), fetch)
+            if (resolved != null) return resolved
         }
     }
 
-    @Suppress("TooGenericExceptionCaught") // Must complete waiting callers and release in-flight slot on any failure.
+    private sealed interface SlotStep {
+        data class Cached(
+            val results: List<ImageSearchResult>,
+        ) : SlotStep
+
+        data class Owner(
+            val deferred: CompletableDeferred<FlightOutcome>,
+        ) : SlotStep
+
+        data class Waiter(
+            val deferred: CompletableDeferred<FlightOutcome>,
+        ) : SlotStep
+    }
+
+    private fun acquireSlot(key: String): SlotStep {
+        val now = nowMillis()
+        return synchronized(lock) {
+            pruneExpiredLocked(now)
+            val cached = entries[key]?.takeIf { now < it.expiresAtMillis }?.results
+            when {
+                cached != null -> SlotStep.Cached(cached)
+                inFlight[key] != null -> SlotStep.Waiter(requireNotNull(inFlight[key]))
+                else ->
+                    CompletableDeferred<FlightOutcome>()
+                        .also { inFlight[key] = it }
+                        .let(SlotStep::Owner)
+            }
+        }
+    }
+
+    private suspend fun awaitFlight(deferred: CompletableDeferred<FlightOutcome>): List<ImageSearchResult>? =
+        when (val outcome = deferred.await()) {
+            is FlightOutcome.Value -> outcome.results
+            is FlightOutcome.Failed -> throw outcome.error
+            FlightOutcome.OwnerCancelled -> null
+        }
+
+    @Suppress("TooGenericExceptionCaught") // Must signal waiting callers and release in-flight slot on any failure.
     private suspend fun executeOwnerFetch(
         key: String,
-        deferred: CompletableDeferred<List<ImageSearchResult>>,
+        deferred: CompletableDeferred<FlightOutcome>,
         fetch: suspend () -> List<ImageSearchResult>,
     ): List<ImageSearchResult> {
         var settled = false
@@ -87,19 +128,19 @@ internal class ImageSearchCache(
             val loaded = fetch()
             synchronized(lock) { putLocked(key, loaded, nowMillis()) }
             settled = true
-            deferred.complete(loaded)
+            deferred.complete(FlightOutcome.Value(loaded))
             loaded
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
             settled = true
-            deferred.completeExceptionally(error)
+            deferred.complete(FlightOutcome.Failed(error))
             throw error
         } finally {
             synchronized(lock) {
                 if (inFlight[key] === deferred) inFlight.remove(key)
             }
-            if (!settled) deferred.cancel()
+            if (!settled) deferred.complete(FlightOutcome.OwnerCancelled)
         }
     }
 

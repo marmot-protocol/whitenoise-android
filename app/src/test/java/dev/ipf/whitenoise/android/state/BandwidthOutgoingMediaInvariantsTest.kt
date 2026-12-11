@@ -15,8 +15,10 @@ import dev.ipf.whitenoise.android.media.renderIdentityImageDraft
 import dev.ipf.whitenoise.android.ui.conversation.media.cameraVideoEncodingSpec
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveCameraMediaQuality
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -141,6 +143,50 @@ class BandwidthOutgoingMediaInvariantsTest {
                 }
             assertTrue(retryResult.isFailure)
             assertEquals(expected, cache.getOrLoad("ocean") { expected })
+        }
+
+    @Test
+    fun imageSearchCacheWaiterTakesOverWhenOwnerIsCancelled() =
+        runBlocking {
+            val cache = ImageSearchCache(ttlMillis = 60_000L, maxEntries = 8, nowMillis = { 1_000L })
+            val ownerStarted = CompletableDeferred<Unit>()
+            val ownerGate = CompletableDeferred<Unit>()
+            val attempts = AtomicInteger()
+            val expected =
+                listOf(
+                    ImageSearchResult(
+                        imageUrl = "https://images.example/3.jpg",
+                        thumbnailUrl = "https://images.example/3-thumb.jpg",
+                        sourceHost = "images.example",
+                        dimensionsLabel = "640x640",
+                        title = "Sunset",
+                    ),
+                )
+
+            val owner =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    cache.getOrLoad("sunset") {
+                        if (attempts.incrementAndGet() == 1) {
+                            ownerStarted.complete(Unit)
+                            ownerGate.await()
+                        }
+                        expected
+                    }
+                }
+            ownerStarted.await()
+
+            val waiter =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    cache.getOrLoad("  SUNSET ") {
+                        attempts.incrementAndGet()
+                        expected
+                    }
+                }
+            owner.cancel()
+            owner.join()
+
+            assertEquals(expected, waiter.await())
+            assertEquals(2, attempts.get())
         }
 
     @Test
