@@ -182,19 +182,8 @@ internal fun ComposerAttachmentMenu(
                     onRouteOrigin(ComposerShortcut.Contact, origin)
                 }
             },
-            onPoll?.let { composerAttachmentItem(ComposerShortcut.Poll, R.drawable.ic_description, it, explain) },
-            onSticker?.let { composerAttachmentItem(ComposerShortcut.Sticker, R.drawable.ic_sticker, it, explain) },
-            onVoiceNote?.let {
-                // A tap starts a locked take, so the row says "Voice note" rather than the hold gesture's label.
-                composerAttachmentItem(
-                    ComposerShortcut.VoiceNote,
-                    R.drawable.ic_voice_note,
-                    it,
-                    explain,
-                    R.string.composer_voice_placement,
-                )
-            },
-        ) + composerMenuTextItems(textShortcuts, anchorBounds, explain) +
+        ) + composerExtraItems(onPoll, onSticker, onVoiceNote, explain) +
+            composerMenuTextItems(textShortcuts, anchorBounds, explain) +
             listOfNotNull(onCustomize?.let { composerCustomizeItem(it, onDismiss) })
     val density = LocalDensity.current
     val position =
@@ -331,6 +320,29 @@ private fun rememberMenuDictationOrigin(): MenuDictationOrigin {
     val enabled = LocalControlHandoffEndpointCurrent.current
     return remember(hostView, origin, enabled) { MenuDictationOrigin(hostView, origin, enabled) }
 }
+
+/** Poll, Sticker and Voice note rows, in menu order. */
+@Composable
+private fun composerExtraItems(
+    onPoll: (() -> Unit)?,
+    onSticker: (() -> Unit)?,
+    onVoiceNote: (() -> Unit)?,
+    explain: @Composable (ComposerShortcut) -> Modifier,
+): List<WhiteNoiseMenuItem> =
+    listOfNotNull(
+        onPoll?.let { composerAttachmentItem(ComposerShortcut.Poll, R.drawable.ic_description, it, explain) },
+        onSticker?.let { composerAttachmentItem(ComposerShortcut.Sticker, R.drawable.ic_sticker, it, explain) },
+        onVoiceNote?.let {
+            // A tap starts a locked take, so the row says "Voice note" rather than the hold gesture's label.
+            composerAttachmentItem(
+                ComposerShortcut.VoiceNote,
+                R.drawable.ic_voice_note,
+                it,
+                explain,
+                R.string.composer_voice_placement,
+            )
+        },
+    )
 
 @Composable
 private fun composerAttachmentItem(
