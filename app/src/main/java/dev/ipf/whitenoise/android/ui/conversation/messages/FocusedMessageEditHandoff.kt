@@ -200,8 +200,8 @@ private fun buildComposerEditSource(
     fallbackVerticalPx: Float,
 ): ComposerEditSource? {
     val layout = capture.textLayout
-    val frame = capture.frameBoundsOnScreen ?: return null
-    if (layout == null || displayedBody.isBlank()) return null
+    val frame = capture.frameBoundsOnScreen
+    if (layout == null || frame == null || displayedBody.isBlank()) return null
     val textBounds =
         capture.textBoundsOnScreen ?: Rect(
             left = frame.left + fallbackHorizontalPx,

@@ -227,7 +227,11 @@ class FocusedMessageLiftCoverageTest {
         repeat(18) {
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
-            assertEquals("overlay handoff must keep the row at its source with no return flight", original, pictureBounds())
+            assertEquals(
+                "overlay handoff must keep the row at its source with no return flight",
+                original,
+                pictureBounds(),
+            )
         }
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
