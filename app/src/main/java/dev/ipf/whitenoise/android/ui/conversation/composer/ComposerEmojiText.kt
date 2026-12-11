@@ -47,10 +47,12 @@ private data class VisibleRun(
 )
 
 /** Shortcodes the composer sends as emoji: bundled marmots plus the user's sendable, installed and chat sets. */
-internal fun composerEmojiShortcodes(library: CustomEmojiSet): Set<String> {
-    val sendable = EmojiShortcodes.builtins + library.composerShortcodes
-    return sendable.toSet()
-}
+internal fun composerEmojiShortcodes(library: CustomEmojiSet): Set<String> =
+    if (library.composerShortcodes.isEmpty()) {
+        EmojiShortcodes.builtins
+    } else {
+        EmojiShortcodes.builtins + library.composerShortcodes
+    }
 
 /** Nonliteral occurrences of [shortcodes] in the stored draft, in text order. */
 internal fun composerEmojiRanges(
@@ -157,7 +159,8 @@ internal fun rememberComposerEmojiPainters(
 ): Map<String, Painter> {
     val shortcodes = remember(library) { composerEmojiShortcodes(library) }
     val codes = remember(text, shortcodes) { composerEmojiRanges(text, shortcodes).map { it.item }.distinct() }
-    val painters = LinkedHashMap<String, Painter>()
+    if (codes.isEmpty()) return emptyMap()
+    val painters = LinkedHashMap<String, Painter>(codes.size)
     for (code in codes) {
         key(code) {
             composerEmojiArtwork(code, library)?.let { painters[code] = rememberEmojiArtPainter(it) }

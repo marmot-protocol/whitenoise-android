@@ -76,6 +76,30 @@ class MentionDisplayNameRevisionTest {
             }
         }
 
+    @Test
+    fun chatMemberNameCachedInvalidatesOnlyForItsOwnProfile() =
+        runTest(dispatcher) {
+            val appState = appState()
+            val invalidations = AtomicInteger(0)
+            val observer = SnapshotStateObserver { it() }
+            observer.start()
+            try {
+                observer.observeReads(Unit, { invalidations.incrementAndGet() }) {
+                    appState.contactDisplayNameCachedOrNull(ACCOUNT_REF, PEER_ID)
+                }
+                appState.profiles.revisions.bumpGlobal()
+                appState.profiles.revisions.bumpAccount(OTHER_ID)
+                Snapshot.sendApplyNotifications()
+                assertEquals("unrelated profile updates must not invalidate this member", 0, invalidations.get())
+                appState.warmProfilePresentationsBlocking(listOf(PEER_ID))
+                Snapshot.sendApplyNotifications()
+                assertTrue("the member's profile arriving must invalidate it", invalidations.get() >= 1)
+                assertEquals(PEER_NAME, appState.contactDisplayNameCachedOrNull(ACCOUNT_REF, PEER_ID))
+            } finally {
+                observer.stop()
+            }
+        }
+
     private fun appState(): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return WhiteNoiseAppState(

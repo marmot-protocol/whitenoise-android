@@ -474,6 +474,32 @@ class MentionComposerTest {
         assertEquals(secondEnd, clamped.end)
     }
 
+    @Test
+    fun linearChipScannerHandlesBech32BoundariesAndNonBoundaryPrefixes() {
+        // Excluded Bech32 characters ('b', 'i', 'o', '1') terminate a chip run, and a bare "@npub1" is not a chip.
+        assertTrue(MentionComposer.chipRanges("@npub1").isEmpty())
+        assertTrue(MentionComposer.chipRanges("@npub1! @npub1b @npub1i @npub1o @npub11").isEmpty())
+        assertTrue(MentionComposer.chipRanges("@npub1@npub1qqq").isEmpty())
+        assertEquals(listOf(0..6), MentionComposer.chipRanges("@npub1a@npub1b"))
+        assertEquals(listOf(0..9), MentionComposer.chipRanges("@npub1qqqqb"))
+        assertEquals(8, firstMentionChipStart("@npub1! @npub1qqq"))
+        assertEquals(-1, firstMentionChipStart("email@npub1qqqq"))
+        assertEquals(0..9, mentionChipEndingAt("@npub1qqqq!", 10))
+        assertNull(mentionChipEndingAt("@npub1qqqq", 9))
+        assertNull(mentionChipEndingAt("foo@npub1qqqq", 13))
+        assertTrue(MentionComposer.looksLikeFullNpub(aliceNpub.uppercase(Locale.ROOT)))
+        assertTrue(!MentionComposer.looksLikeFullNpub("npub1" + "b".repeat(58)))
+    }
+
+    @Test
+    fun editingVisualTextHandlesTerminalChipDirectlyAfterNonTerminalChip() {
+        val text = "@$aliceNpub @$bobNpub"
+        val visual = MentionComposer.editingVisualText(text, candidates)
+        assertEquals("@Alice @$bobNpub", visual.text)
+        assertEquals(listOf(0 until "@Alice".length), visual.ranges.map { it.transformed })
+        assertEquals(text.length, visual.originalLength)
+    }
+
     private fun withDefaultLocale(
         locale: Locale,
         block: () -> Unit,
