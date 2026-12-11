@@ -221,14 +221,13 @@ class ConversationWidgetBinderCallsTest {
 
     /**
      * Screen-off occurring between the initial interactivity check and refresh-epoch acquisition (while unlocked)
-     * must prevent the earlier refresh from acquiring an epoch or publishing populated rows until wake.
+     * prevents the earlier refresh from acquiring an epoch or reading accounts.
      */
-    @Test fun screenOffBeforeEpochAcquisitionAndBeforeDrawPreventsPopulatedRowsUntilWake() =
+    @Test fun screenOffBeforeEpochAcquisitionPreventsRefreshAdmission() =
         runBlocking {
-            val id =
-                application.awaitApplicationWork {
-                    shadowOf(manager).createWidget(ConversationWidgetProvider::class.java, R.layout.conversation_widget)
-                }
+            application.awaitApplicationWork {
+                shadowOf(manager).createWidget(ConversationWidgetProvider::class.java, R.layout.conversation_widget)
+            }
             val powerManager = checkNotNull(context.getSystemService(PowerManager::class.java))
             val accountReads = AtomicInteger(0)
             val state =
@@ -236,7 +235,6 @@ class ConversationWidgetBinderCallsTest {
                     accountReads.incrementAndGet()
                     listOf(testAccount(ACCOUNT, "b".repeat(64)))
                 })
-            // widgetTestState calls accounts() once during setup; reset before exercising refresh.
             accountReads.set(0)
             calls.clear()
 
@@ -251,18 +249,24 @@ class ConversationWidgetBinderCallsTest {
             ConversationWidgets.refresh(context, state, redactFirst = false)
 
             assertTrue("screen-off interleaved before epoch acquisition", interleaved.get())
-            assertEquals(
-                "earlier refresh must stand down after screen-off without reading accounts or acquiring an epoch",
-                0,
-                accountReads.get(),
-            )
+            assertEquals("earlier refresh must not read accounts after screen-off", 0, accountReads.get())
             assertEquals(
                 "only screen-off redaction should have pushed an update",
                 1,
                 calls.count { it.first == "updateAppWidget" },
             )
+        }
 
-            // Even a refresh that already held a valid epoch cannot draw populated rows while non-interactive.
+    /** A refresh holding a valid epoch cannot draw populated rows while non-interactive and unlocked until wake. */
+    @Test fun nonInteractiveDrawIsBlockedWhileUnlockedUntilWake() =
+        runBlocking {
+            val id =
+                application.awaitApplicationWork {
+                    shadowOf(manager).createWidget(ConversationWidgetProvider::class.java, R.layout.conversation_widget)
+                }
+            val powerManager = checkNotNull(context.getSystemService(PowerManager::class.java))
+            val state =
+                emptyAppState(accounts = listOf(testAccount(ACCOUNT, "b".repeat(64))), activeAccountRef = ACCOUNT)
             val rows = listOf(ConversationWidgetRow(ACCOUNT, "group", "Secret Chat", true))
             val shown = ConversationWidgets.ShownWidget(ConversationWidgetChoice(ACCOUNT), rows)
             val preScreenOffRefresh =
@@ -276,16 +280,12 @@ class ConversationWidgetBinderCallsTest {
                     generation = state.runtimeGeneration,
                     powerManager = powerManager,
                 )
-            val beforeBlockedDraw = calls.count { it.first == "updateAppWidget" }
-            ConversationWidgets.draw(context, id, shown, preScreenOffRefresh)
-            assertEquals(
-                "populated rows must not draw while device is non-interactive even when unlocked",
-                beforeBlockedDraw,
-                calls.count { it.first == "updateAppWidget" },
-            )
+            calls.clear()
 
-            // Once the device wakes, drawing populated rows succeeds again.
-            RecordingAppWidgetManagerShadow.onGetAppWidgetIds = null
+            shadowOf(powerManager).setIsInteractive(false)
+            ConversationWidgets.draw(context, id, shown, preScreenOffRefresh)
+            assertEquals(0, calls.count { it.first == "updateAppWidget" })
+
             shadowOf(powerManager).setIsInteractive(true)
             ConversationWidgets.draw(
                 context,
@@ -293,11 +293,7 @@ class ConversationWidgetBinderCallsTest {
                 shown,
                 preScreenOffRefresh.copy(epoch = ConversationWidgets.currentEpoch()),
             )
-            assertEquals(
-                "populated rows draw normally after wake",
-                beforeBlockedDraw + 1,
-                calls.count { it.first == "updateAppWidget" },
-            )
+            assertEquals(1, calls.count { it.first == "updateAppWidget" })
         }
 
     private companion object {

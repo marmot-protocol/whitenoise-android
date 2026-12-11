@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -93,7 +94,7 @@ class KeyPackagePublicationAccountIsolationTest {
     private suspend fun verifyStateMutationIsolation(
         republish: Boolean,
         fail: Boolean,
-    ) {
+    ) = coroutineScope {
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
         val state =
@@ -143,6 +144,31 @@ class KeyPackagePublicationAccountIsolationTest {
                     if (fail) error("republish failed")
                 },
             )
+        renderKeyPackagesScreen(state, networkRefreshes, relayHistoryRefreshes)
+        triggerPublicationAction(republish)
+        assertTrue(entered.await(5, TimeUnit.SECONDS))
+        composeRule.runOnIdle {
+            state.accountSession.handoff.beginRequest(ACCOUNT_B)
+            state.switchMediaSessionForTest(ACCOUNT_B)
+        }
+        composeRule.waitForIdle()
+        release.countDown()
+        composeRule.waitUntil(5_000L) {
+            state.mutationsScope.coroutineContext.job.children
+                .none { it.isActive }
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), networkRefreshes)
+        assertEquals(emptyList<String>(), relayHistoryRefreshes)
+        assertNull(state.transientNotice)
+        assertNull(state.toast)
+    }
+
+    private fun renderKeyPackagesScreen(
+        state: WhiteNoiseAppState,
+        networkRefreshes: MutableList<String>,
+        relayHistoryRefreshes: MutableList<String>,
+    ) {
         composeRule.setUiOtherContent {
             Surface {
                 KeyPackagesScreen(
@@ -161,6 +187,9 @@ class KeyPackagePublicationAccountIsolationTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    private fun triggerPublicationAction(republish: Boolean) {
         if (republish) {
             composeRule
                 .onNodeWithText(context.getString(R.string.republish))
@@ -172,30 +201,6 @@ class KeyPackagePublicationAccountIsolationTest {
                 .performScrollTo()
                 .performClick()
         }
-        assertTrue(entered.await(5, TimeUnit.SECONDS))
-        composeRule.runOnIdle {
-            state.accountSession.handoff.beginRequest(ACCOUNT_B)
-            state.switchMediaSessionForTest(ACCOUNT_B)
-        }
-        composeRule.waitForIdle()
-        release.countDown()
-        composeRule.waitUntil(5_000L) {
-            state.mutationsScope.coroutineContext.job.children
-                .none { it.isActive }
-        }
-        composeRule.waitForIdle()
-        assertEquals(
-            "completed old-account publication must not trigger network inventory refresh for replacement account",
-            emptyList<String>(),
-            networkRefreshes,
-        )
-        assertEquals(
-            "completed old-account publication must not trigger network relay-history refresh for replacement account",
-            emptyList<String>(),
-            relayHistoryRefreshes,
-        )
-        assertNull(state.transientNotice)
-        assertNull(state.toast)
     }
 
     private fun keyPackageAppState(

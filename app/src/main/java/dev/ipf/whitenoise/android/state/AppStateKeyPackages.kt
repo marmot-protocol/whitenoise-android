@@ -17,9 +17,13 @@ internal data class KeyPackageOperationOwner(
 
 /** Captures ownership for [accountRef] (or the active account) only while no conflicting switch is in flight. */
 internal fun WhiteNoiseAppState.captureKeyPackageOwner(accountRef: String? = null): KeyPackageOperationOwner? {
-    val account = activeAccountRef?.takeIf { accountRef == null || it == accountRef } ?: return null
-    val handoffGeneration = accountSession.handoff.captureForAccount(account) ?: return null
-    return KeyPackageOperationOwner(account, handoffGeneration, runtimeGeneration)
+    val account = activeAccountRef?.takeIf { accountRef == null || it == accountRef }
+    val handoffGeneration = account?.let(accountSession.handoff::captureForAccount)
+    return if (account != null && handoffGeneration != null) {
+        KeyPackageOperationOwner(account, handoffGeneration, runtimeGeneration)
+    } else {
+        null
+    }
 }
 
 /** True only while [owner]'s account, switch generation, and runtime still own the active session. */

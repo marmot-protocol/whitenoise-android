@@ -71,6 +71,26 @@ internal class AccountWipeCleanupJournal(
     /** The unfinished cleanup recorded for [account], or null when none is committed. */
     fun pendingFor(account: String): AccountWipeCleanup? = read(fileFor(account).baseFile.name)
 
+    /** Resolves [account]'s journal entry with in-process fallbacks when disk writes previously failed. */
+    fun resolveForActivation(
+        account: String,
+        unrecordedRemovals: Set<String>,
+        unrecordedEditors: Set<String>,
+        unrecordedVoices: Set<String>,
+    ): Pair<AccountWipeCleanup?, Boolean> {
+        val pending = runCatching { pendingFor(account) }.getOrNull()
+        val confirmed =
+            when {
+                pending != null -> if (account in unrecordedRemovals) pending.copy(removed = true) else pending
+                account in unrecordedEditors ->
+                    AccountWipeCleanup(account, shareAccount = null, removed = true, editorPending = true)
+                account in unrecordedVoices ->
+                    AccountWipeCleanup(account, shareAccount = null, removed = true, voiceOnly = true)
+                else -> null
+            }
+        return confirmed to (pending == null && hasRecord(account))
+    }
+
     /** Whether a version of [account]'s record is on disk, readable or not; an unknown state counts as present. */
     fun hasRecord(account: String): Boolean =
         runCatching {
@@ -291,17 +311,12 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
 internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boolean {
     val (pending, unreadable) =
         readAccountWipeCleanup {
-            val pending = runCatching { pendingFor(account) }.getOrNull()
-            val confirmed =
-                when {
-                    pending != null && account in unrecordedAccountWipeRemovals -> pending.copy(removed = true)
-                    pending == null && account in unrecordedWipedEditorCleanups ->
-                        AccountWipeCleanup(account, shareAccount = null, removed = true, editorPending = true)
-                    pending == null && account in unrecordedSignedOutVoiceCleanups ->
-                        AccountWipeCleanup(account, shareAccount = null, removed = true, voiceOnly = true)
-                    else -> pending
-                }
-            confirmed to (pending == null && hasRecord(account))
+            resolveForActivation(
+                account = account,
+                unrecordedRemovals = unrecordedAccountWipeRemovals,
+                unrecordedEditors = unrecordedWipedEditorCleanups,
+                unrecordedVoices = unrecordedSignedOutVoiceCleanups,
+            )
         }
     if (!unreadable && pending?.removed != true) return true
     // Without the share identity the shares cannot be released, so the record and the closed session both stay.
