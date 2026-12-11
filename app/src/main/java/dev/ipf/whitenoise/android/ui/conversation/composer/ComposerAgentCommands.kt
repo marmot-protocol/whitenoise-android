@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.MentionComposer
@@ -16,27 +19,94 @@ import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 
-/** The composer's transient slash-command state: the draft text the Commands shortcut opened the list over. */
+/** The composer's transient slash-command state: shortcut-opened, dismissed, and live list visibility. */
 @Stable
 internal class ComposerAgentCommandState {
-    /** Any edit makes the draft differ from this text, which closes a list the shortcut opened. */
+    /** Exact draft text the Commands shortcut opened the list over; cleared on any subsequent text edit. */
     var openedOver by mutableStateOf<String?>(null)
 
+    /** Exact draft text whose typed `/prefix` list the user explicitly dismissed; cleared on any edit. */
+    var dismissedOver by mutableStateOf<String?>(null)
+
+    /** Whether the slash-command list is currently rendered; read only by the Commands toolbar button. */
+    var listOpen by mutableStateOf(false)
+
+    /** Clears transient open/dismissed anchors once the draft text diverges so backspacing never resurrects them. */
+    fun syncDraft(text: String) {
+        if (openedOver != null && openedOver != text) openedOver = null
+        if (dismissedOver != null && dismissedOver != text) dismissedOver = null
+    }
+
+    /** Retires any open or dismissed command list state (e.g. entering edit mode, voice capture, or overlay swap). */
+    fun close() {
+        openedOver = null
+        dismissedOver = null
+        listOpen = false
+    }
+
+    /** Dismisses an open slash-command list without altering the draft text; returns true if it consumed the action. */
+    fun dismiss(field: TextFieldValue): Boolean {
+        val query =
+            if (field.selection.collapsed) {
+                AgentCommandComposer.activeQuery(field.text, field.selection.start)
+            } else {
+                null
+            }
+        val consumed =
+            when {
+                openedOver == field.text -> {
+                    openedOver = null
+                    if (query != null) dismissedOver = field.text
+                    true
+                }
+                query != null && dismissedOver != field.text && listOpen -> {
+                    dismissedOver = field.text
+                    true
+                }
+                else -> false
+            }
+        listOpen = false
+        return consumed
+    }
+
     /**
-     * The Commands shortcut: an empty draft gets a `/`, which opens the list as typing it does. Over existing text it
-     * opens the list without changing the text, or closes the list it opened.
+     * Toggles the Commands shortcut based on actual list visibility ([listOpen]). Returns `true` when opening the
+     * list and `false` when closing it.
+     * - Empty draft: inserts `/` and opens the list.
+     * - List currently visible over bare `/`: removes `/` and closes the list.
+     * - List currently visible over any other text (including `/prefix` or `@npub1... /`): dismisses it cleanly and
+     *   suppresses the underlying typed query for this exact text so the list never snaps back open.
+     * - List not visible (including Manual/FullScreen mode, unmatched `/prefix`, dismissed prefix, or non-collapsed
+     *   selection): collapses any selection, clears dismissal, and opens the full list.
      */
     fun onShortcut(
         field: TextFieldValue,
         apply: (TextFieldValue) -> Unit,
-    ) {
-        if (field.text.isEmpty()) {
-            openedOver = null
-            apply(TextFieldValue("/", TextRange(1)))
-        } else {
-            openedOver = field.text.takeIf { it != openedOver }
+    ): Boolean =
+        when {
+            field.text.isEmpty() -> {
+                close()
+                apply(TextFieldValue("/", TextRange(1)))
+                true
+            }
+            listOpen && field.text == "/" && field.selection.collapsed -> {
+                close()
+                apply(TextFieldValue("", TextRange(0)))
+                false
+            }
+            listOpen -> {
+                dismiss(field)
+                false
+            }
+            else -> {
+                if (!field.selection.collapsed) {
+                    apply(field.copy(selection = TextRange(field.selection.end)))
+                }
+                dismissedOver = null
+                openedOver = field.text
+                true
+            }
         }
-    }
 }
 
 /** The commands the list shows, and whether a pick replaces the typed `/word` or goes in front of the text. */
@@ -60,16 +130,18 @@ internal data class ComposerAgentCommandList(
 }
 
 /**
- * The list for [field]: every command when opened by the shortcut, or matches for a leading `/word` the caret is in.
- * A pick replaces an active slash prefix in either mode. Null without commands, with a selection, or without matches.
+ * The list for [field]: every command when opened by the shortcut, or matches for a leading `/word` the caret is in
+ * unless explicitly dismissed for this exact text. A pick replaces an active slash prefix in either mode. Null without
+ * commands, with a selection, or without matches.
  */
 internal fun composerAgentCommandList(
     commands: List<AgentCommandSet>,
     field: TextFieldValue,
     openedOver: String?,
+    dismissedOver: String? = null,
 ): ComposerAgentCommandList? {
     val sanitized = AgentCommandComposer.sanitizeSets(commands)
-    return composerSanitizedAgentCommandList(sanitized, field, openedOver)
+    return composerSanitizedAgentCommandList(sanitized, field, openedOver, dismissedOver)
 }
 
 /** Builds the composer command list from already-sanitized [commands] without re-sanitizing on every keystroke. */
@@ -77,6 +149,7 @@ internal fun composerSanitizedAgentCommandList(
     commands: List<AgentCommandSet>,
     field: TextFieldValue,
     openedOver: String?,
+    dismissedOver: String? = null,
 ): ComposerAgentCommandList? {
     if (commands.isEmpty() || !field.selection.collapsed) return null
     val query = AgentCommandComposer.activeQuery(field.text, field.selection.start)
@@ -84,6 +157,7 @@ internal fun composerSanitizedAgentCommandList(
     val list =
         when {
             openedOver == field.text -> ComposerAgentCommandList(commands, query != null, grouped)
+            dismissedOver == field.text -> null
             query != null ->
                 ComposerAgentCommandList(AgentCommandComposer.filterSanitized(query, commands), true, grouped)
             else -> null
@@ -104,20 +178,49 @@ internal fun composerAgentCommandShortcuts(
 
 /**
  * The Commands toolbar action. It keeps one identity per draft, so the toolbar bindings stay equal across keystrokes,
- * and reads the draft when tapped. Focusing the field keeps or brings up the keyboard under the list.
+ * and reads the draft when tapped. Opening clears competing overlays, returns to automatic composer sizing so the
+ * list is visible, focuses the field, and brings up the keyboard.
  */
 @Composable
+@Suppress("LongParameterList") // Stable draft, focus, keyboard, and overlay hooks for one remembered shortcut.
 internal fun rememberComposerCommandsShortcut(
     state: ComposerAgentCommandState,
     textState: ComposerTextState,
     focus: FocusRequester,
+    keyboardController: SoftwareKeyboardController? = null,
+    onBeforeOpen: () -> Unit = {},
     apply: (TextFieldValue) -> Unit,
 ): () -> Unit {
     val latestApply by rememberUpdatedState(apply)
+    val latestKeyboard by rememberUpdatedState(keyboardController)
+    val latestBeforeOpen by rememberUpdatedState(onBeforeOpen)
     return remember(state, textState, focus) {
         {
-            state.onShortcut(textState.valueState.value) { latestApply(it) }
-            runCatching { focus.requestFocus() }
+            val opening = state.onShortcut(textState.valueState.value) { latestApply(it) }
+            if (opening) {
+                latestBeforeOpen()
+                runCatching { focus.requestFocus() }
+                latestKeyboard?.show()
+            }
         }
+    }
+}
+
+/**
+ * Retires transient slash-command state when a competing surface or transaction takes over, and handles Back while
+ * the keyboard is closed so the command list never remains stranded above the composer.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ComposerAgentCommandLifecycle(
+    state: ComposerAgentCommandState,
+    textState: ComposerTextState,
+    suppressed: Boolean,
+) {
+    LaunchedEffect(state, suppressed) {
+        if (suppressed) state.close()
+    }
+    BackHandler(enabled = !suppressed && state.listOpen) {
+        state.dismiss(textState.valueState.value)
     }
 }

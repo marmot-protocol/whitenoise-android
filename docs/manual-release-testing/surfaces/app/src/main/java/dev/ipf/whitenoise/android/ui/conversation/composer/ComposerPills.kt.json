@@ -87,7 +87,7 @@
       {
         "surface": "Always expanded Send-side shortcuts hug Send",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt",
-        "anchor": "val expandedTrailingWidth =",
+        "anchor": "val toolbarPlan =",
         "test_ids": [
           "CON-040"
         ]

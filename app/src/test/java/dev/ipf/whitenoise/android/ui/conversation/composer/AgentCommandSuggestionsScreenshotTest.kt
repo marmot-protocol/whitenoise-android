@@ -85,7 +85,7 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").assertDoesNotExist()
     }
 
-    /** On an empty draft the shortcut types `/` and opens the list. */
+    /** On an empty draft the shortcut types `/` and opens the list; tapping it again clears `/` and closes it. */
     @Test fun toolbarShortcutInAgentChatLight() {
         render(listOf(claude), toolbar = withCommands)
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").assertIsDisplayed()
@@ -94,6 +94,10 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         composeRule.waitForIdle()
         assertEquals("/", observed.text)
         composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("", observed.text)
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertDoesNotExist()
     }
 
     /** Over existing text the shortcut opens the full list without editing, and the pick goes in front. */
