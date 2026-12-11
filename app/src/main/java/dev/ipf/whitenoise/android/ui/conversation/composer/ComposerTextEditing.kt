@@ -68,28 +68,29 @@ internal fun repairComposerMentionEdit(
     clampMentionSelection: Boolean,
     emojiShortcodes: Set<String> = emptySet(),
 ): TextFieldValue {
-    val mentionRepaired =
-        if (shouldUseWholeChipBackspace(oldValue, proposedValue)) {
-            MentionComposer.wholeChipBackspace(
-                oldText = oldValue.text,
-                oldCaret = oldValue.selection.max,
-                newText = proposedValue.text,
-                newCaret = proposedValue.selection.start,
-            )
-        } else {
-            null
-        }
-            ?: MentionComposer.repairChipDeletion(
-                oldText = oldValue.text,
-                newText = proposedValue.text,
-                includeAdjacentOwnedSeparator = oldValue.selection.collapsed,
-            )
     val mentionApplied =
-        mentionRepaired?.let { TextFieldValue(text = it.text, selection = TextRange(it.selection)) }
+        repairPartialChipReplacement(oldValue, proposedValue)
+            ?: (
+                if (shouldUseWholeChipBackspace(oldValue, proposedValue)) {
+                    MentionComposer.wholeChipBackspace(
+                        oldText = oldValue.text,
+                        oldCaret = oldValue.selection.max,
+                        newText = proposedValue.text,
+                        newCaret = proposedValue.selection.start,
+                    )
+                } else {
+                    null
+                }
+                    ?: MentionComposer.repairChipDeletion(
+                        oldText = oldValue.text,
+                        newText = proposedValue.text,
+                        includeAdjacentOwnedSeparator = oldValue.selection.collapsed,
+                    )
+            )?.let { TextFieldValue(text = it.text, selection = TextRange(it.selection)) }
             ?: proposedValue
     val emojiRepaired = repairComposerEmojiDeletion(oldValue, mentionApplied, emojiShortcodes) ?: mentionApplied
     val edited = clampComposerEmojiSelection(oldValue, emojiRepaired, emojiShortcodes)
-    if (!clampMentionSelection) return edited
+    if (!clampMentionSelection || ComposerImeSelection.isPreserving(edited.selection)) return edited
 
     val clamped =
         MentionComposer.clampSelectionOutOfChips(
@@ -121,6 +122,54 @@ private fun shouldUseWholeChipBackspace(
     return proposedValue.selection.collapsed && (oldValue.selection.collapsed || fusesFollowingWord)
 }
 
+/**
+ * Strips the untouched mention prefix when a nonempty edit replaces a preserved backward selection that started
+ * inside a chip, preventing a stray `@` or broken `@npub…` fragment (#5047).
+ */
+private fun repairPartialChipReplacement(
+    oldValue: TextFieldValue,
+    proposedValue: TextFieldValue,
+): TextFieldValue? {
+    val oldSelection = oldValue.selection
+    val chip =
+        if (oldSelection.collapsed || proposedValue.text == oldValue.text) {
+            null
+        } else {
+            MentionComposer.chipRanges(oldValue.text).firstOrNull {
+                it.first < oldSelection.min && oldSelection.min <= it.last && it.last < oldSelection.max
+            }
+        }
+    return chip?.let { partialChip ->
+        val prefix = oldValue.text.substring(0, oldSelection.min)
+        val suffix = oldValue.text.substring(oldSelection.max)
+        val replacedInPlace =
+            proposedValue.text.startsWith(prefix) &&
+                proposedValue.text.endsWith(suffix) &&
+                proposedValue.text.length > prefix.length + suffix.length
+        if (!replacedInPlace) {
+            null
+        } else {
+            val removalStart = partialChip.first
+            val removed = oldSelection.min - removalStart
+            val cleanedText = proposedValue.text.removeRange(removalStart, oldSelection.min)
+
+            fun shiftOffset(offset: Int): Int =
+                when {
+                    offset <= removalStart -> offset
+                    offset <= removalStart + removed -> removalStart
+                    else -> offset - removed
+                }.coerceIn(0, cleanedText.length)
+
+            fun shiftRange(range: TextRange): TextRange = TextRange(shiftOffset(range.start), shiftOffset(range.end))
+
+            proposedValue.copy(
+                text = cleanedText,
+                selection = shiftRange(proposedValue.selection),
+                composition = proposedValue.composition?.let(::shiftRange),
+            )
+        }
+    }
+}
 /**
  * Deleting part of a rendered shortcode deletes all of it, so one backspace removes the emoji instead of
  * revealing a broken `:shortcode`. Null when [proposed] is not a deletion that splits one.

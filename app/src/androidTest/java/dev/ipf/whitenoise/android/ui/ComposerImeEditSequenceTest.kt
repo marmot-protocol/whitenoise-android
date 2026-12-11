@@ -252,7 +252,7 @@ class ComposerImeEditSequenceTest {
         }
     }
 
-    /** A selection-only Gboard step selects the whole mention before the separate deletion batch. */
+    /** A selection-only Gboard step keeps its exact range before the commit batch widens across the chip. */
     @Test
     fun backwardKeyboardSelectionCrossesAWholeMentionBeforeCommit() {
         val mention = "@npub1" + "q".repeat(58)
@@ -273,12 +273,12 @@ class ComposerImeEditSequenceTest {
             assertEquals(TextRange(anchor), value.selection)
             input.endBatchEdit()
         }
-        assertValue(ownerText, TextRange(prefix.length, anchor), null)
+        assertValue(ownerText, TextRange(anchor - 2, anchor), null)
         edit { setSelection(anchor, anchor) }
         assertValue(ownerText, TextRange(anchor), null)
 
         edit { setSelection(prefix.length + 1, anchor) }
-        assertValue(ownerText, TextRange(prefix.length, anchor), null)
+        assertValue(ownerText, TextRange(prefix.length + 1, anchor), null)
         composeRule.runOnIdle {
             val input = checkNotNull(connection.get())
             input.beginBatchEdit()

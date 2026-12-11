@@ -371,6 +371,7 @@ internal fun ComposerPill(
             actionColors,
             textFieldValue.composition,
             emojiRanges,
+            imeSelection,
         )
     val transformedText =
         remember(textFieldValue.text, mentionVisualTransformation) {
@@ -1302,9 +1303,7 @@ internal fun ComposerPill(
                             InterceptPlatformTextInput(
                                 interceptor = { request, nextHandler ->
                                     if (!allowKeyboardInput) awaitCancellation()
-                                    nextHandler.startInputMethod(
-                                        composerInputMethodRequest(request, imeSelection),
-                                    )
+                                    nextHandler.startInputMethod(composerInputMethodRequest(request, imeSelection))
                                 },
                             ) {
                                 BasicTextField(
