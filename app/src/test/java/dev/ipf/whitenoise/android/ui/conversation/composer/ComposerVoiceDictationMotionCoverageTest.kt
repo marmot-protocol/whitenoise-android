@@ -161,6 +161,43 @@ class ComposerVoiceDictationMotionCoverageTest {
         assertEquals(null, state.openedOver)
     }
 
+    /** `opensOnShortcut` agrees with `onShortcut`'s return value across empty, bare-slash, and non-empty drafts. */
+    @Test fun opensOnShortcutMatchesOnShortcutReturnValueAcrossDraftStates() {
+        fun assertCase(
+            label: String,
+            field: TextFieldValue,
+            listOpen: Boolean,
+            expectedOpening: Boolean,
+        ) {
+            val state = ComposerAgentCommandState().apply { this.listOpen = listOpen }
+            val predicted = state.opensOnShortcut(field)
+            val actual = state.onShortcut(field) {}
+            assertEquals("expected opening mismatch for $label", expectedOpening, predicted)
+            assertEquals("opensOnShortcut must match onShortcut for $label", predicted, actual)
+        }
+
+        assertCase("empty draft with list closed", TextFieldValue(""), listOpen = false, expectedOpening = true)
+        assertCase("empty draft with list open", TextFieldValue(""), listOpen = true, expectedOpening = true)
+        assertCase(
+            "bare / with list open",
+            TextFieldValue("/", TextRange(1)),
+            listOpen = true,
+            expectedOpening = false,
+        )
+        assertCase(
+            "other text with list open",
+            TextFieldValue("hello", TextRange(5)),
+            listOpen = true,
+            expectedOpening = false,
+        )
+        assertCase(
+            "text with list closed",
+            TextFieldValue("hello", TextRange(5)),
+            listOpen = false,
+            expectedOpening = true,
+        )
+    }
+
     /** Deadband settle, drag cancellation, and mid-toggle drag starts all animate from live height. */
     @Test fun composerHeightDragInterruptionAndDeadbandSettleAnimateSmoothly() {
         val interrupted =

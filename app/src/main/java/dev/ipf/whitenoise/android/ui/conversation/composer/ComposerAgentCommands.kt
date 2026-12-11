@@ -77,6 +77,9 @@ internal class ComposerAgentCommandState {
         return consumed
     }
 
+    /** Whether tapping the Commands shortcut with [field] opens the list rather than closing it. */
+    fun opensOnShortcut(field: TextFieldValue): Boolean = field.text.isEmpty() || !listOpen
+
     /**
      * Toggles the Commands shortcut based on actual list visibility ([listOpen]). Returns `true` when opening the
      * list and `false` when closing it.
@@ -90,31 +93,28 @@ internal class ComposerAgentCommandState {
     fun onShortcut(
         field: TextFieldValue,
         apply: (TextFieldValue) -> Unit,
-    ): Boolean =
+    ): Boolean {
+        val opening = opensOnShortcut(field)
         when {
             field.text.isEmpty() -> {
                 close()
                 apply(TextFieldValue("/", TextRange(1)))
-                true
             }
-            listOpen && field.text == "/" && field.selection.collapsed -> {
+            !opening && field.text == "/" && field.selection.collapsed -> {
                 close()
                 apply(TextFieldValue("", TextRange(0)))
-                false
             }
-            listOpen -> {
-                dismiss(field)
-                false
-            }
+            !opening -> dismiss(field)
             else -> {
                 if (!field.selection.collapsed) {
                     apply(field.copy(selection = TextRange(field.selection.end)))
                 }
                 dismissedOver = null
                 openedOver = field.text
-                true
             }
         }
+        return opening
+    }
 }
 
 /** The commands the list shows, and whether a pick replaces the typed `/word` or goes in front of the text. */
@@ -246,7 +246,7 @@ internal fun rememberComposerCommandsShortcut(
                 latestImePending(false)
             } else {
                 val current = textState.valueState.value
-                val opening = current.text.isEmpty() || !state.listOpen
+                val opening = state.opensOnShortcut(current)
                 val (targetIme, liveIme) = latestImeHeights()
                 val deferUntilIme =
                     shouldDeferCommandsOpenUntilImeRise(
