@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.updates
 
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
@@ -23,6 +24,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -61,6 +63,7 @@ class ZapstoreVerificationFlowTest {
     /** Stop owned work and remove only this test's candidate after each case. */
     @After fun tearDown() {
         scope.cancel()
+        AppSelfUpdateInstallCallbacks.clear()
         AppSelfUpdateStorage.deleteFile(destination)
         AppSelfUpdateStorage.deleteFile(File(destination.parentFile, "${destination.name}.part"))
         updates.close()
@@ -82,7 +85,7 @@ class ZapstoreVerificationFlowTest {
             startDownload()
             withTimeout(VERIFICATION_TIMEOUT_MS) { entered.await() }
             assertTrue(flow.state is AppSelfUpdateState.Verifying)
-            assertFalse(flow.launchInstall(context, ::record))
+            assertFalse(flow.launchInstall(scope, context, ::record))
             val becameReady =
                 states.any {
                     it is AppSelfUpdateState.Verified || it is AppSelfUpdateState.PermissionRequired
@@ -307,30 +310,109 @@ class ZapstoreVerificationFlowTest {
             startDownload()
             awaitState { it is AppSelfUpdateState.PermissionRequired }
             assertOrder()
-            assertFalse(flow.launchInstall(context, ::record))
+            assertFalse(flow.launchInstall(scope, context, ::record))
+        }
+
+    /** Install re-verification and session staging run off Main and allow only one attempt at a time. */
+    @Test fun launchInstallStagesOffMainLooperAndAllowsOnlyOneAttemptAtATime() =
+        runBlocking {
+            val verifyCalls = AtomicInteger()
+            val installCalls = AtomicInteger()
+            val stagingEntered = CompletableDeferred<Unit>()
+            val releaseStaging = CompletableDeferred<Boolean>()
+            flow =
+                createFlow(
+                    install = { _, apkFile ->
+                        assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
+                        assertTrue(apkFile.isFile)
+                        installCalls.incrementAndGet()
+                        stagingEntered.complete(Unit)
+                        releaseStaging.await()
+                    },
+                ) { _, _ ->
+                    if (verifyCalls.incrementAndGet() > 1) {
+                        assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
+                    }
+                    true
+                }
+            startDownload()
+            awaitState { it is AppSelfUpdateState.Verified }
+
+            assertEquals(Looper.getMainLooper(), Looper.myLooper())
+            assertTrue(flow.launchInstall(scope, context, ::record))
+            assertTrue(flow.state is AppSelfUpdateState.Verifying)
+            withTimeout(VERIFICATION_TIMEOUT_MS) { stagingEntered.await() }
+            assertFalse(flow.launchInstall(scope, context, ::record))
+            assertEquals(1, installCalls.get())
+            assertEquals(2, verifyCalls.get())
+
+            releaseStaging.complete(true)
+            awaitState { it is AppSelfUpdateState.Idle }
+            joinOwnedWork()
+            assertFalse(destination.exists())
+        }
+
+    /** A staging or commit failure publishes a retryable error on Main and removes the cached APK. */
+    @Test fun launchInstallFailurePublishesRetryableErrorOnMainAndDeletesApk() =
+        runBlocking {
+            flow =
+                createFlow(
+                    install = { _, _ ->
+                        assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
+                        false
+                    },
+                ) { _, _ -> true }
+            startDownload()
+            awaitState { it is AppSelfUpdateState.Verified }
+
+            assertTrue(flow.launchInstall(scope, context, ::record))
+            val error = awaitState { it is AppSelfUpdateState.Error } as AppSelfUpdateState.Error
+            assertEquals(R.string.app_self_update_install_failed, error.messageRes)
+            assertTrue(error.retryable)
+            joinOwnedWork()
+            assertFalse(destination.exists())
         }
 
     /** Uses the real flow; event resolution is a deterministic owned asset and the HTTP body stays in-process. */
     private fun createFlow(
         asset: ZapstoreApkAsset = verificationAsset(),
         resolve: suspend () -> ZapstoreApkAsset? = { asset },
+        install: (suspend (Context, File) -> Boolean)? = null,
         verify: (suspend (File, String) -> Boolean)? = null,
     ): ZapstoreAppSelfUpdateFlow =
-        if (verify == null) {
-            ZapstoreAppSelfUpdateFlow(
-                context,
-                downloader = verificationDownloader(),
-                primaryAbiProvider = { "arm64-v8a" },
-                resolveAsset = { _, _ -> resolve() },
-            )
-        } else {
-            ZapstoreAppSelfUpdateFlow(
-                context,
-                downloader = verificationDownloader(),
-                primaryAbiProvider = { "arm64-v8a" },
-                resolveAsset = { _, _ -> resolve() },
-                verifyPackage = verify,
-            )
+        when {
+            verify == null && install == null ->
+                ZapstoreAppSelfUpdateFlow(
+                    context,
+                    downloader = verificationDownloader(),
+                    primaryAbiProvider = { "arm64-v8a" },
+                    resolveAsset = { _, _ -> resolve() },
+                )
+            verify != null && install == null ->
+                ZapstoreAppSelfUpdateFlow(
+                    context,
+                    downloader = verificationDownloader(),
+                    primaryAbiProvider = { "arm64-v8a" },
+                    resolveAsset = { _, _ -> resolve() },
+                    verifyPackage = verify,
+                )
+            verify == null && install != null ->
+                ZapstoreAppSelfUpdateFlow(
+                    context,
+                    downloader = verificationDownloader(),
+                    primaryAbiProvider = { "arm64-v8a" },
+                    resolveAsset = { _, _ -> resolve() },
+                    installPackage = install,
+                )
+            else ->
+                ZapstoreAppSelfUpdateFlow(
+                    context,
+                    downloader = verificationDownloader(),
+                    primaryAbiProvider = { "arm64-v8a" },
+                    resolveAsset = { _, _ -> resolve() },
+                    verifyPackage = checkNotNull(verify),
+                    installPackage = checkNotNull(install),
+                )
         }
 
     /** Drive the actual resolving/confirmation commands; do not assign the flow state. */

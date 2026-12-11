@@ -2,6 +2,10 @@
 
 package dev.ipf.whitenoise.android.updates
 
+import android.Manifest
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -15,10 +19,14 @@ import android.os.BadParcelableException
 import android.os.Parcel
 import android.os.Parcelable
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,6 +38,18 @@ import org.robolectric.annotation.Config
 class AppSelfUpdateInstallReceiverTest {
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
+
+    @Before
+    fun setUp() {
+        AppSelfUpdateInstallCallbacks.clear()
+        AppUpdateForegroundState.isForeground = true
+    }
+
+    @After
+    fun tearDown() {
+        AppSelfUpdateInstallCallbacks.clear()
+        AppUpdateForegroundState.isForeground = false
+    }
 
     @Test
     fun installReceiverIsRegisteredAsNonExported() {
@@ -73,6 +93,98 @@ class AppSelfUpdateInstallReceiverTest {
         assertEquals(ComponentName(systemPackage, systemActivity), launched.component)
         assertTrue(launched.hasFlag(Intent.FLAG_ACTIVITY_NEW_TASK))
         assertFalse(launched.hasFlag(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }
+
+    @Test
+    fun installReceiverRetainsConfirmationWhileBackgroundedAndResumesInForeground() {
+        grantNotificationPermission()
+        AppUpdateForegroundState.isForeground = false
+        val packageInstaller = context.packageManager.packageInstaller
+        val sessionId =
+            packageInstaller.createSession(
+                PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
+            )
+        val confirmAction = "android.content.pm.action.CONFIRM_INSTALL"
+        val systemPackage = "com.android.packageinstaller"
+        val systemActivity = "com.android.packageinstaller.InstallStaging"
+        val confirmIntent = Intent(confirmAction).setClassName(systemPackage, systemActivity)
+        registerResolvedActivity(
+            intent = confirmIntent,
+            packageName = systemPackage,
+            activityName = systemActivity,
+            appFlags = ApplicationInfo.FLAG_SYSTEM,
+        )
+
+        val capturingContext = CapturingContext(context)
+        val statusIntent =
+            Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
+                putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+                putExtra(PackageInstaller.EXTRA_SESSION_ID, sessionId)
+                putExtra(Intent.EXTRA_INTENT, confirmIntent)
+            }
+
+        AppSelfUpdateInstallReceiver().onReceive(capturingContext, statusIntent)
+
+        assertNull("Background callback must retain confirmation instead of launching", capturingContext.startedIntent)
+        assertTrue(AppSelfUpdateInstallCallbacks.hasPendingConfirmation())
+        assertEquals(sessionId, AppSelfUpdateInstallCallbacks.pendingSessionId())
+        val notificationManager = context.getSystemService(NotificationManager::class.java)
+        val posted = shadowOf(notificationManager).allNotifications
+        assertTrue(posted.any { it.channelId == NotificationChannelSpec.APP_UPDATES.id })
+
+        assertTrue(AppSelfUpdateInstallCallbacks.resumePendingConfirmation(capturingContext))
+        val resumed = requireNotNull(capturingContext.startedIntent)
+        assertEquals(confirmAction, resumed.action)
+        assertEquals(ComponentName(systemPackage, systemActivity), resumed.component)
+        assertTrue(resumed.hasFlag(Intent.FLAG_ACTIVITY_NEW_TASK))
+        assertFalse(AppSelfUpdateInstallCallbacks.hasPendingConfirmation())
+        assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
+    }
+
+    @Test
+    fun installReceiverSurfacesPostConfirmationFailureViaCallbackAndNotification() {
+        grantNotificationPermission()
+        val packageInstaller = context.packageManager.packageInstaller
+        val notificationManager = context.getSystemService(NotificationManager::class.java)
+        val receiver = AppSelfUpdateInstallReceiver()
+        var failureCallbacks = 0
+        AppSelfUpdateInstallCallbacks.setFailureListener { failureCallbacks += 1 }
+
+        val abortedSessionId =
+            packageInstaller.createSession(
+                PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
+            )
+        receiver.onReceive(
+            context,
+            Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
+                putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_ABORTED)
+                putExtra(PackageInstaller.EXTRA_SESSION_ID, abortedSessionId)
+            },
+        )
+        assertEquals(0, failureCallbacks)
+        assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
+
+        val failedSessionId =
+            packageInstaller.createSession(
+                PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
+            )
+        receiver.onReceive(
+            context,
+            Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
+                putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_STORAGE)
+                putExtra(PackageInstaller.EXTRA_SESSION_ID, failedSessionId)
+            },
+        )
+        assertEquals(1, failureCallbacks)
+        assertTrue(packageInstaller.allSessions.isEmpty())
+        val notifications = shadowOf(notificationManager).allNotifications
+        assertEquals(1, notifications.size)
+        val notification = notifications.single()
+        assertEquals(NotificationChannelSpec.APP_UPDATES.id, notification.channelId)
+        assertEquals(
+            context.getString(R.string.app_self_update_install_failed),
+            notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+        )
     }
 
     @Test
@@ -185,6 +297,10 @@ class AppSelfUpdateInstallReceiverTest {
             },
         )
         assertTrue(packageInstaller.allSessions.isEmpty())
+    }
+
+    private fun grantNotificationPermission() {
+        shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun registerResolvedActivity(

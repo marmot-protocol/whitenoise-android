@@ -78,6 +78,7 @@ class AppSelfUpdateDownloader(
             }
         }
 
+    /** Follows validated HTTPS redirect hops up to [MAX_REDIRECT_HOPS] before streaming the response. */
     private suspend fun downloadWithValidatedRedirects(
         initialUrl: HttpUrl,
         target: DownloadTarget,
@@ -103,6 +104,7 @@ class AppSelfUpdateDownloader(
         }
     }
 
+    /** Resolves and validates one redirect hop's Location header against [AppSelfUpdateUrlPolicy]. */
     private fun nextValidatedRedirectUrl(
         currentUrl: HttpUrl,
         response: Response,
@@ -122,6 +124,8 @@ class AppSelfUpdateDownloader(
             ?: throw IOException("Untrusted redirect URL")
     }
 
+    /** Streams, digests, verifies, and atomically publishes a validated download response. */
+    @Suppress("MissingUseCall") // the caller's use block closes the response
     private suspend fun streamAndVerifyResponse(
         response: Response,
         target: DownloadTarget,
@@ -145,6 +149,7 @@ class AppSelfUpdateDownloader(
         }
     }
 
+    /** Checks response status, final URL safety, and declared length bounds before streaming. */
     private fun validatedResponseBody(
         response: Response,
         maximumDownloadBytes: Long,
@@ -167,6 +172,7 @@ class AppSelfUpdateDownloader(
         return body
     }
 
+    /** Streams bounded APK bytes into the partial file while computing its SHA-256 digest. */
     private suspend fun streamAndDigestBody(
         body: ResponseBody,
         target: DownloadTarget,
@@ -256,6 +262,7 @@ class AppSelfUpdateDownloader(
 
         // Enforce strict HTTPS/port-443/non-private host checks inside the HTTP client
         // BEFORE OkHttp route selection skips Dns.lookup() for literal IP addresses.
+        @Suppress("MissingUseCall") // OkHttp owns the returned response
         private val strictDownloadUrlInterceptor =
             Interceptor { chain ->
                 val request = chain.request()

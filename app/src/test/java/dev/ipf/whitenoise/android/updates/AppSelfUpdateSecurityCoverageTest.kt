@@ -19,10 +19,11 @@ import javax.xml.parsers.DocumentBuilderFactory
  * Enforces:
  * 1. Strict HTTPS/443/no-userinfo/non-private host validation for both initial URLs and redirects.
  * 2. No proxy, disabled automatic redirects, strict client URL interceptor, and safe DNS in the downloader.
- * 3. Android `PackageInstaller` session commits with an explicit non-exported receiver, immediate APK
- *    deletion, failed-session abandonment, and removal of `app_updates/` from `file_paths.xml`.
+ * 3. Android `PackageInstaller` session commits off Main with an explicit non-exported receiver, immediate APK
+ *    deletion, stale uncommitted session cleanup, and removal of `app_updates/` from `file_paths.xml`.
  */
 class AppSelfUpdateSecurityCoverageTest {
+    /** Verifies URL policy rejects non-HTTPS, non-443, userinfo, private IP literals, and unsafe redirects. */
     @Test
     fun urlPolicyRejectsPrivateIpLiteralsNon443PortsUserInfoAndUnsafeRedirects() {
         assertTrue(AppSelfUpdateUrlPolicy.isTrustedDownloadUrl("https://cdn.example.com/app.apk"))
@@ -81,6 +82,7 @@ class AppSelfUpdateSecurityCoverageTest {
         }
     }
 
+    /** Verifies `file_paths.xml` no longer exports the `app_updates/` cache directory via FileProvider. */
     @Test
     fun filePathsXmlDoesNotExposeAppUpdatesDirectory() {
         val doc =
@@ -98,6 +100,7 @@ class AppSelfUpdateSecurityCoverageTest {
         }
     }
 
+    /** Verifies the Zapstore manifest declares `AppSelfUpdateInstallReceiver` non-exported without intent filters. */
     @Test
     fun zapstoreManifestRegistersNonExportedInstallReceiverWithoutIntentFilter() {
         val doc =
@@ -116,6 +119,7 @@ class AppSelfUpdateSecurityCoverageTest {
         assertEquals(0, receiver.getElementsByTagName("intent-filter").length)
     }
 
+    /** Verifies PackageInstaller staging runs off Main, abandons stale sessions, and deletes APKs immediately. */
     @Test
     fun installerUsesPackageInstallerSessionApiAndDeletesCachedApkImmediately() {
         val installerSource =
@@ -139,6 +143,12 @@ class AppSelfUpdateSecurityCoverageTest {
         assertTrue("fsync(" in installerSource)
         assertTrue("AppSelfUpdateInstallReceiver::class.java" in installerSource)
         assertTrue("FLAG_MUTABLE" in installerSource)
+        assertTrue("abandonStaleSessions" in installerSource)
+
+        val storageSweepBody =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateStorage.kt")
+                .functionBody("sweepStaleApks")
+        assertTrue("AppSelfUpdateInstaller.abandonStaleSessions(context)" in storageSweepBody)
 
         val receiverSource =
             appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateInstallReceiver.kt")
@@ -147,15 +157,21 @@ class AppSelfUpdateSecurityCoverageTest {
         assertTrue("STATUS_PENDING_USER_ACTION" in receiverSource)
         assertTrue("FLAG_ACTIVITY_NEW_TASK" in receiverSource)
         assertTrue("abandonSession" in receiverSource)
+        assertTrue("retainPendingConfirmation" in receiverSource)
+        assertTrue("reportInstallFailure" in receiverSource)
 
-        val flowLaunchBody =
+        val flowSource =
             appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt")
-                .functionBody("launchInstall")
-        val launchCallIndex = flowLaunchBody.indexOf("AppSelfUpdateInstaller.launchInstall(")
-        val deleteAfterLaunchIndex = flowLaunchBody.indexOf("AppSelfUpdateStorage.deleteFile(apkFile)", launchCallIndex)
-        assertTrue(launchCallIndex >= 0 && deleteAfterLaunchIndex > launchCallIndex)
+        val flowLaunchBody = flowSource.functionBody("launchInstall")
+        val flowStageBody = flowSource.functionBody("stageAndCommitInstall")
+        assertTrue("launchOperation(" in flowLaunchBody)
+        assertTrue("AppSelfUpdateStorage.deleteFile(apkFile)" in flowLaunchBody)
+        assertTrue("Dispatchers.IO" in flowStageBody)
+        assertTrue("verifyPackage(" in flowStageBody)
+        assertTrue("installPackage(" in flowStageBody)
     }
 
+    /** Verifies both asset event parsing and the HTTP downloader enforce strict URL and redirect hardening. */
     @Test
     fun downloaderAndAssetEventsEnforceStrictUrlAndRedirectHardening() {
         val assetEventsSource =

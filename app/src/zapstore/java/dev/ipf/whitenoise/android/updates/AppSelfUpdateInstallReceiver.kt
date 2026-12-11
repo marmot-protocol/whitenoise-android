@@ -12,10 +12,12 @@ import dev.ipf.whitenoise.android.readableInboundIntent
 /**
  * Non-exported receiver for explicit [PackageInstaller.Session.commit] status callbacks.
  *
- * Launches the system package installer confirmation dialog when Android reports
- * [PackageInstaller.STATUS_PENDING_USER_ACTION], and cleans up failed sessions safely.
+ * Launches or retains the system package installer confirmation dialog when Android reports
+ * [PackageInstaller.STATUS_PENDING_USER_ACTION], surfaces post-confirmation failures, and
+ * cleans up failed sessions safely.
  */
 class AppSelfUpdateInstallReceiver : BroadcastReceiver() {
+    /** Dispatches validated PackageInstaller commit callbacks by status code. */
     override fun onReceive(
         context: Context,
         intent: Intent?,
@@ -26,18 +28,26 @@ class AppSelfUpdateInstallReceiver : BroadcastReceiver() {
         val sessionId = safeIntent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, INVALID_SESSION_ID)
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> handlePendingUserAction(context, safeIntent, sessionId)
-            PackageInstaller.STATUS_SUCCESS -> Log.i(TAG, "Self-update install completed")
+            PackageInstaller.STATUS_SUCCESS -> {
+                Log.i(TAG, "Self-update install completed")
+                AppSelfUpdateInstallCallbacks.clearSession(context, sessionId)
+                AppSelfUpdateInstallNotifications.cancelInstallFailure(context)
+            }
             PackageInstaller.STATUS_FAILURE_ABORTED -> {
                 Log.i(TAG, "Self-update install aborted by user")
+                AppSelfUpdateInstallCallbacks.clearSession(context, sessionId)
                 abandonSessionQuietly(context, sessionId)
             }
             else -> {
                 Log.w(TAG, "Self-update install failed with status=$status")
+                AppSelfUpdateInstallCallbacks.clearSession(context, sessionId)
                 abandonSessionQuietly(context, sessionId)
+                AppSelfUpdateInstallCallbacks.reportInstallFailure(context)
             }
         }
     }
 
+    /** Validates and launches the confirmation dialog in foreground, or retains it when backgrounded. */
     private fun handlePendingUserAction(
         context: Context,
         statusIntent: Intent,
@@ -63,10 +73,27 @@ class AppSelfUpdateInstallReceiver : BroadcastReceiver() {
             abandonSessionQuietly(context, sessionId)
             return
         }
-        val launched = runCatching { context.startActivity(launchIntent) }.isSuccess
-        if (!launched) {
+        launchOrRetainConfirmation(context, sessionId, launchIntent)
+    }
+
+    private fun launchOrRetainConfirmation(
+        context: Context,
+        sessionId: Int,
+        launchIntent: Intent,
+    ) {
+        if (!AppUpdateForegroundState.isForeground) {
+            AppSelfUpdateInstallCallbacks.retainPendingConfirmation(context, sessionId, launchIntent)
+            return
+        }
+        AppSelfUpdateInstallCallbacks.clearSession(context, sessionId)
+        try {
+            context.startActivity(launchIntent)
+        } catch (_: SecurityException) {
+            AppSelfUpdateInstallCallbacks.retainPendingConfirmation(context, sessionId, launchIntent)
+        } catch (_: Exception) {
             Log.w(TAG, "Unable to launch package installer confirmation dialog")
             abandonSessionQuietly(context, sessionId)
+            AppSelfUpdateInstallCallbacks.reportInstallFailure(context)
         }
     }
 
@@ -77,6 +104,7 @@ class AppSelfUpdateInstallReceiver : BroadcastReceiver() {
         intent.component?.packageName == context.packageName ||
             intent.`package` == context.packageName
 
+    /** Returns true only when [appInfo] belongs to a system package other than this app. */
     private fun isTrustedSystemInstallerTarget(
         context: Context,
         appInfo: ApplicationInfo?,
@@ -86,6 +114,7 @@ class AppSelfUpdateInstallReceiver : BroadcastReceiver() {
         return (appInfo.flags and systemFlags) != 0
     }
 
+    /** Abandons [sessionId] if valid, ignoring failures when already closed or expired. */
     private fun abandonSessionQuietly(
         context: Context,
         sessionId: Int,

@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.updates
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +17,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-@Suppress("TooManyFunctions") // Interface actions and cancellation helpers share one operation owner.
+// Interface actions, injectable seams, and cancellation helpers share one operation owner.
+@Suppress("LongParameterList", "TooManyFunctions")
 internal class ZapstoreAppSelfUpdateFlow(
     private val appContext: Context,
     private val client: ZapstoreReleaseClient = ZapstoreReleaseClient(),
@@ -32,6 +35,9 @@ internal class ZapstoreAppSelfUpdateFlow(
         },
     private val verifyPackage: suspend (apkFile: File, expectedVersion: String) -> Boolean = { file, version ->
         withContext(Dispatchers.IO) { AppSelfUpdateInstaller.isTrustedUpdatePackage(appContext, file, version) }
+    },
+    private val installPackage: suspend (context: Context, apkFile: File) -> Boolean = { context, file ->
+        withContext(Dispatchers.IO) { AppSelfUpdateInstaller.launchInstall(context, file) }
     },
 ) : AppSelfUpdateFlow {
     override var state: AppSelfUpdateState = AppSelfUpdateState.Idle
@@ -224,6 +230,7 @@ internal class ZapstoreAppSelfUpdateFlow(
         operationGeneration += 1
         activeJob?.cancel()
         activeJob = null
+        AppSelfUpdateInstallCallbacks.setFailureListener(null)
         if (deleteVerifiedApk) {
             AppSelfUpdateStorage.deleteFile(verifiedApkFile)
             verifiedApkFile = null
@@ -246,8 +253,9 @@ internal class ZapstoreAppSelfUpdateFlow(
         }
     }
 
-    /** Revalidate package trust immediately before handing the verified file to Android’s installer. */
+    /** Revalidates package trust and stages the APK off Main inside an owned single-flight operation. */
     override fun launchInstall(
+        scope: CoroutineScope,
         context: Context,
         onStateChanged: (AppSelfUpdateState) -> Unit,
     ): Boolean {
@@ -269,21 +277,92 @@ internal class ZapstoreAppSelfUpdateFlow(
             )
             return false
         }
-        if (!AppSelfUpdateInstaller.isTrustedUpdatePackage(appContext, apkFile, asset.version)) {
-            fail(R.string.app_self_update_install_failed, retryable = true, onStateChanged)
-            AppSelfUpdateStorage.deleteFile(apkFile)
-            verifiedApkFile = null
-            return false
+        operationGeneration += 1
+        activeJob?.cancel()
+        activeJob = null
+        val generation = operationGeneration
+        launchOperation(scope, generation, AppSelfUpdateState.Verifying(asset), onStateChanged) {
+            try {
+                stageAndCommitInstall(context, asset, apkFile, generation, onStateChanged)
+            } finally {
+                AppSelfUpdateStorage.deleteFile(apkFile)
+                if (verifiedApkFile == apkFile) verifiedApkFile = null
+            }
         }
-        val launched = AppSelfUpdateInstaller.launchInstall(context, apkFile)
-        AppSelfUpdateStorage.deleteFile(apkFile)
-        verifiedApkFile = null
-        if (!launched) {
-            fail(R.string.app_self_update_install_failed, retryable = true, onStateChanged)
-            return false
-        }
-        transition(AppSelfUpdateState.Idle, onStateChanged)
         return true
+    }
+
+    /** Re-verifies the APK and commits the PackageInstaller session on IO, then publishes the result on Main. */
+    private suspend fun stageAndCommitInstall(
+        context: Context,
+        asset: ZapstoreApkAsset,
+        apkFile: File,
+        generation: Long,
+        onStateChanged: (AppSelfUpdateState) -> Unit,
+    ) {
+        val trusted =
+            try {
+                withContext(Dispatchers.IO) { verifyPackage(apkFile, asset.version) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+        ensureCurrentOperation(generation)
+        if (!trusted) {
+            failOperation(R.string.app_self_update_install_failed, generation, onStateChanged)
+            return
+        }
+        AppSelfUpdateInstallCallbacks.setFailureListener {
+            postInstallFailureOnMain(generation, onStateChanged)
+        }
+        val launched =
+            try {
+                withContext(Dispatchers.IO) { installPackage(context, apkFile) }
+            } catch (cancelled: CancellationException) {
+                AppSelfUpdateInstallCallbacks.setFailureListener(null)
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+        ensureCurrentOperation(generation)
+        if (!launched) {
+            AppSelfUpdateInstallCallbacks.setFailureListener(null)
+            failOperation(R.string.app_self_update_install_failed, generation, onStateChanged)
+            return
+        }
+        transitionOperation(AppSelfUpdateState.Idle, generation, onStateChanged)
+    }
+
+    /** Publishes a retryable failure on Main only when [generation] still owns the flow. */
+    private suspend fun failOperation(
+        messageRes: Int,
+        generation: Long,
+        onStateChanged: (AppSelfUpdateState) -> Unit,
+    ) = withContext(Dispatchers.Main.immediate) {
+        ensureCurrentOperation(generation)
+        fail(messageRes, retryable = true, onStateChanged)
+    }
+
+    /** Relays a post-confirmation receiver failure to Main if no newer update operation has started. */
+    private fun postInstallFailureOnMain(
+        generation: Long,
+        onStateChanged: (AppSelfUpdateState) -> Unit,
+    ) {
+        val publish = {
+            if (generation == operationGeneration && state == AppSelfUpdateState.Idle) {
+                AppSelfUpdateInstallCallbacks.setFailureListener(null)
+                transition(
+                    AppSelfUpdateState.Error(R.string.app_self_update_install_failed, retryable = true),
+                    onStateChanged,
+                )
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            publish()
+        } else {
+            Handler(Looper.getMainLooper()).post(publish)
+        }
     }
 
     /** Open this application’s unknown-source permission settings; no installer action is implied. */

@@ -13,10 +13,12 @@ import dev.ipf.whitenoise.android.core.nostr.toHex
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 
 object AppSelfUpdateInstaller {
     private const val INVALID_SESSION_ID = -1
     private const val SESSION_ENTRY_NAME = "self_update.apk"
+    private val activeSessionId = AtomicInteger(INVALID_SESSION_ID)
 
     /** Returns whether Android currently allows this app to request package installation. */
     fun canRequestPackageInstalls(context: Context): Boolean {
@@ -76,6 +78,7 @@ object AppSelfUpdateInstaller {
         try {
             val params = buildSessionParams(context, apkLength)
             sessionId = packageInstaller.createSession(params)
+            activeSessionId.set(sessionId)
             packageInstaller.openSession(sessionId).use { session ->
                 writeApkToSession(session, apkFile, apkLength)
                 session.commit(installStatusPendingIntent(context, sessionId).intentSender)
@@ -84,6 +87,7 @@ object AppSelfUpdateInstaller {
         } catch (_: Exception) {
             committed = false
         } finally {
+            activeSessionId.compareAndSet(sessionId, INVALID_SESSION_ID)
             if (!committed && sessionId != INVALID_SESSION_ID) {
                 runCatching { packageInstaller.abandonSession(sessionId) }
             }
@@ -92,6 +96,23 @@ object AppSelfUpdateInstaller {
         return committed
     }
 
+    /** Abandons uncommitted sessions owned by this app that are neither actively staging nor pending confirmation. */
+    fun abandonStaleSessions(context: Context) {
+        val activeId = activeSessionId.get()
+        val pendingId = AppSelfUpdateInstallCallbacks.pendingSessionId()
+        runCatching {
+            val packageInstaller = context.packageManager.packageInstaller
+            for (session in packageInstaller.mySessions) {
+                val isCommittedOrSealed = session.isCommitted || session.isSealed
+                val isInFlight = session.sessionId == activeId || session.sessionId == pendingId
+                if (!isCommittedOrSealed && !isInFlight) {
+                    runCatching { packageInstaller.abandonSession(session.sessionId) }
+                }
+            }
+        }
+    }
+
+    /** Builds full-install [PackageInstaller.SessionParams] pinned to this app and user confirmation. */
     internal fun buildSessionParams(
         context: Context,
         apkLength: Long,
@@ -104,6 +125,7 @@ object AppSelfUpdateInstaller {
             }
         }
 
+    /** Copies the verified APK bytes into [session], verifying length and calling fsync before close. */
     private fun streamApkIntoSession(
         session: PackageInstaller.Session,
         apkFile: File,
@@ -120,6 +142,7 @@ object AppSelfUpdateInstaller {
         }
     }
 
+    /** Creates an explicit, mutable broadcast PendingIntent addressed to [AppSelfUpdateInstallReceiver]. */
     internal fun installStatusPendingIntent(
         context: Context,
         sessionId: Int,

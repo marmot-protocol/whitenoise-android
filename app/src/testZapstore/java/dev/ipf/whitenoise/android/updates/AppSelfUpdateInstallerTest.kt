@@ -14,9 +14,11 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.appModuleFile
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -171,6 +173,42 @@ class AppSelfUpdateInstallerTest {
         assertFalse(launched)
         assertFalse("Cached APK must be deleted on session error", apk.exists())
         assertTrue("Failed session must be abandoned", packageInstaller.allSessions.isEmpty())
+    }
+
+    @After
+    fun tearDown() {
+        AppSelfUpdateInstallCallbacks.clear()
+    }
+
+    @Test
+    fun sweepStaleApksAbandonsUncommittedSessionsAndKeepsCommittedOrPendingSessions() {
+        val packageInstaller = context.packageManager.packageInstaller
+        val staleSessionId =
+            packageInstaller.createSession(
+                PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
+            )
+        val committedSessionId =
+            packageInstaller.createSession(
+                PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
+            )
+        val committedInfo = requireNotNull(packageInstaller.getSessionInfo(committedSessionId))
+        ReflectionHelpers.setField(committedInfo, "isCommitted", true)
+
+        val pendingSessionId =
+            packageInstaller.createSession(
+                PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
+            )
+        AppSelfUpdateInstallCallbacks.retainPendingConfirmation(
+            context,
+            pendingSessionId,
+            Intent("android.content.pm.action.CONFIRM_INSTALL"),
+        )
+
+        AppSelfUpdateStorage.sweepStaleApks(context)
+
+        assertNull("Uncommitted stale session must be abandoned", packageInstaller.getSessionInfo(staleSessionId))
+        assertNotNull("Committed session must be kept", packageInstaller.getSessionInfo(committedSessionId))
+        assertNotNull("Pending confirmation session must be kept", packageInstaller.getSessionInfo(pendingSessionId))
     }
 
     @Test
