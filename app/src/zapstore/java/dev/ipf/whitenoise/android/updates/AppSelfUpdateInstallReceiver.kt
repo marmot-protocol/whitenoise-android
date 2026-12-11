@@ -1,0 +1,108 @@
+package dev.ipf.whitenoise.android.updates
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInstaller
+import android.util.Log
+import androidx.core.content.IntentCompat
+import dev.ipf.whitenoise.android.readableInboundIntent
+
+/**
+ * Non-exported receiver for explicit [PackageInstaller.Session.commit] status callbacks.
+ *
+ * Launches the system package installer confirmation dialog when Android reports
+ * [PackageInstaller.STATUS_PENDING_USER_ACTION], and cleans up failed sessions safely.
+ */
+class AppSelfUpdateInstallReceiver : BroadcastReceiver() {
+    override fun onReceive(
+        context: Context,
+        intent: Intent?,
+    ) {
+        val safeIntent = readableInboundIntent(intent) ?: return
+        if (safeIntent.action != ACTION_INSTALL_STATUS) return
+        val status = safeIntent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val sessionId = safeIntent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, INVALID_SESSION_ID)
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> handlePendingUserAction(context, safeIntent, sessionId)
+            PackageInstaller.STATUS_SUCCESS -> Log.i(TAG, "Self-update install completed")
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                Log.i(TAG, "Self-update install aborted by user")
+                abandonSessionQuietly(context, sessionId)
+            }
+            else -> {
+                Log.w(TAG, "Self-update install failed with status=$status")
+                abandonSessionQuietly(context, sessionId)
+            }
+        }
+    }
+
+    private fun handlePendingUserAction(
+        context: Context,
+        statusIntent: Intent,
+        sessionId: Int,
+    ) {
+        val confirmIntent =
+            readableInboundIntent(
+                IntentCompat.getParcelableExtra(statusIntent, Intent.EXTRA_INTENT, Intent::class.java),
+            )
+        if (confirmIntent == null || targetsOwnPackage(context, confirmIntent)) {
+            Log.w(TAG, "Refusing missing or self-targeted installer confirmation intent")
+            abandonSessionQuietly(context, sessionId)
+            return
+        }
+        val launchIntent =
+            Intent(confirmIntent).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                flags = flags and URI_GRANT_FLAGS_MASK.inv()
+            }
+        val resolved = context.packageManager.resolveActivity(launchIntent, 0)
+        if (resolved != null && !isTrustedSystemInstallerTarget(context, resolved.activityInfo.applicationInfo)) {
+            Log.w(TAG, "Refusing non-system installer confirmation target")
+            abandonSessionQuietly(context, sessionId)
+            return
+        }
+        val launched = runCatching { context.startActivity(launchIntent) }.isSuccess
+        if (!launched) {
+            Log.w(TAG, "Unable to launch package installer confirmation dialog")
+            abandonSessionQuietly(context, sessionId)
+        }
+    }
+
+    private fun targetsOwnPackage(
+        context: Context,
+        intent: Intent,
+    ): Boolean =
+        intent.component?.packageName == context.packageName ||
+            intent.`package` == context.packageName
+
+    private fun isTrustedSystemInstallerTarget(
+        context: Context,
+        appInfo: ApplicationInfo?,
+    ): Boolean {
+        if (appInfo == null || appInfo.packageName == context.packageName) return false
+        val systemFlags = ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+        return (appInfo.flags and systemFlags) != 0
+    }
+
+    private fun abandonSessionQuietly(
+        context: Context,
+        sessionId: Int,
+    ) {
+        if (sessionId == INVALID_SESSION_ID) return
+        runCatching { context.packageManager.packageInstaller.abandonSession(sessionId) }
+    }
+
+    internal companion object {
+        internal const val ACTION_INSTALL_STATUS =
+            "dev.ipf.whitenoise.android.updates.ACTION_SELF_UPDATE_INSTALL_STATUS"
+        private const val INVALID_SESSION_ID = -1
+        private const val TAG = "SelfUpdateInstaller"
+        private const val URI_GRANT_FLAGS_MASK =
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+    }
+}

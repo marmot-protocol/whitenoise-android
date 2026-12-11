@@ -276,10 +276,10 @@ internal class ZapstoreAppSelfUpdateFlow(
             return false
         }
         val launched = AppSelfUpdateInstaller.launchInstall(context, apkFile)
+        AppSelfUpdateStorage.deleteFile(apkFile)
+        verifiedApkFile = null
         if (!launched) {
             fail(R.string.app_self_update_install_failed, retryable = true, onStateChanged)
-            AppSelfUpdateStorage.deleteFile(apkFile)
-            verifiedApkFile = null
             return false
         }
         transition(AppSelfUpdateState.Idle, onStateChanged)

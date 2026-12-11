@@ -1,0 +1,252 @@
+@file:Suppress("TooManyFunctions")
+
+package dev.ipf.whitenoise.android.updates
+
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInstaller
+import android.content.pm.ResolveInfo
+import android.os.BadParcelableException
+import android.os.Parcel
+import android.os.Parcelable
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class AppSelfUpdateInstallReceiverTest {
+    private val context: Context
+        get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun installReceiverIsRegisteredAsNonExported() {
+        val receiverInfo =
+            context.packageManager.getReceiverInfo(
+                ComponentName(context, AppSelfUpdateInstallReceiver::class.java),
+                0,
+            )
+        assertFalse("AppSelfUpdateInstallReceiver must not be exported", receiverInfo.exported)
+    }
+
+    @Test
+    fun installReceiverLaunchesSystemConfirmationDialogWithNewTaskFlag() {
+        val confirmAction = "android.content.pm.action.CONFIRM_INSTALL"
+        val systemPackage = "com.android.packageinstaller"
+        val systemActivity = "com.android.packageinstaller.InstallStaging"
+        val confirmIntent =
+            Intent(confirmAction).apply {
+                setClassName(systemPackage, systemActivity)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        registerResolvedActivity(
+            intent = confirmIntent,
+            packageName = systemPackage,
+            activityName = systemActivity,
+            appFlags = ApplicationInfo.FLAG_SYSTEM,
+        )
+
+        val capturingContext = CapturingContext(context)
+        val statusIntent =
+            Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
+                putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+                putExtra(PackageInstaller.EXTRA_SESSION_ID, PENDING_SESSION_ID)
+                putExtra(Intent.EXTRA_INTENT, confirmIntent)
+            }
+
+        AppSelfUpdateInstallReceiver().onReceive(capturingContext, statusIntent)
+
+        val launched = requireNotNull(capturingContext.startedIntent)
+        assertEquals(confirmAction, launched.action)
+        assertEquals(ComponentName(systemPackage, systemActivity), launched.component)
+        assertTrue(launched.hasFlag(Intent.FLAG_ACTIVITY_NEW_TASK))
+        assertFalse(launched.hasFlag(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }
+
+    @Test
+    fun installReceiverRejectsNonSystemConfirmationTargetAndAbandonsSession() {
+        val packageInstaller = context.packageManager.packageInstaller
+        val sessionId =
+            packageInstaller.createSession(
+                PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
+            )
+        val evilIntent =
+            Intent("android.content.pm.action.CONFIRM_INSTALL").apply {
+                setClassName("com.evil.hijacker", "com.evil.hijacker.FakeInstaller")
+            }
+        registerResolvedActivity(
+            intent = evilIntent,
+            packageName = "com.evil.hijacker",
+            activityName = "com.evil.hijacker.FakeInstaller",
+            appFlags = 0,
+        )
+        val capturingContext = CapturingContext(context)
+        val statusIntent =
+            Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
+                putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+                putExtra(PackageInstaller.EXTRA_SESSION_ID, sessionId)
+                putExtra(Intent.EXTRA_INTENT, evilIntent)
+            }
+
+        AppSelfUpdateInstallReceiver().onReceive(capturingContext, statusIntent)
+
+        assertNull(capturingContext.startedIntent)
+        assertTrue(packageInstaller.allSessions.isEmpty())
+    }
+
+    @Test
+    fun installReceiverGuardsAgainstSelfTargetWrongActionAndUnreadableExtras() {
+        val capturingContext = CapturingContext(context)
+        val receiver = AppSelfUpdateInstallReceiver()
+
+        receiver.onReceive(
+            capturingContext,
+            Intent("com.example.WRONG_ACTION").apply {
+                putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+                putExtra(Intent.EXTRA_INTENT, Intent("android.content.pm.action.CONFIRM_INSTALL"))
+            },
+        )
+        assertNull(capturingContext.startedIntent)
+
+        receiver.onReceive(
+            capturingContext,
+            Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
+                putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+                putExtra(Intent.EXTRA_INTENT, Intent().setPackage(context.packageName))
+            },
+        )
+        assertNull(capturingContext.startedIntent)
+
+        val unreadable =
+            Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
+                putExtra("poison", ThrowingParcelable)
+            }
+        val parcel = Parcel.obtain()
+        try {
+            unreadable.writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            val roundTripped = Intent.CREATOR.createFromParcel(parcel)
+            receiver.onReceive(capturingContext, roundTripped)
+        } finally {
+            parcel.recycle()
+        }
+        assertNull(capturingContext.startedIntent)
+
+        val sessionId =
+            context.packageManager.packageInstaller.createSession(
+                PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
+            )
+        receiver.onReceive(
+            UnavailableActivityContext(context),
+            Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
+                putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+                putExtra(PackageInstaller.EXTRA_SESSION_ID, sessionId)
+                putExtra(Intent.EXTRA_INTENT, Intent("android.content.pm.action.UNHANDLED_CONFIRM"))
+            },
+        )
+        assertTrue(context.packageManager.packageInstaller.allSessions.isEmpty())
+    }
+
+    @Test
+    fun installReceiverHandlesSuccessAndFailureStatusesAndAbandonsFailedSession() {
+        val packageInstaller = context.packageManager.packageInstaller
+        val receiver = AppSelfUpdateInstallReceiver()
+
+        receiver.onReceive(
+            context,
+            Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
+                putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_SUCCESS)
+                putExtra(PackageInstaller.EXTRA_SESSION_ID, SUCCESS_SESSION_ID)
+            },
+        )
+
+        val failedSessionId =
+            packageInstaller.createSession(
+                PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
+            )
+        receiver.onReceive(
+            context,
+            Intent(AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS).apply {
+                putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_ABORTED)
+                putExtra(PackageInstaller.EXTRA_SESSION_ID, failedSessionId)
+            },
+        )
+        assertTrue(packageInstaller.allSessions.isEmpty())
+    }
+
+    private fun registerResolvedActivity(
+        intent: Intent,
+        packageName: String,
+        activityName: String,
+        appFlags: Int,
+    ) {
+        val resolveInfo =
+            ResolveInfo().apply {
+                activityInfo =
+                    ActivityInfo().apply {
+                        this.packageName = packageName
+                        this.name = activityName
+                        applicationInfo =
+                            ApplicationInfo().apply {
+                                this.packageName = packageName
+                                this.flags = appFlags
+                            }
+                    }
+            }
+        shadowOf(context.packageManager).addResolveInfoForIntent(intent, resolveInfo)
+    }
+
+    private fun Intent.hasFlag(flag: Int): Boolean = flags and flag == flag
+
+    private class CapturingContext(
+        base: Context,
+    ) : ContextWrapper(base) {
+        var startedIntent: Intent? = null
+            private set
+
+        override fun startActivity(intent: Intent) {
+            startedIntent = intent
+        }
+    }
+
+    private class UnavailableActivityContext(
+        base: Context,
+    ) : ContextWrapper(base) {
+        override fun startActivity(intent: Intent) = throw ActivityNotFoundException("No package installer")
+    }
+
+    private object ThrowingParcelable : Parcelable {
+        override fun describeContents(): Int = 0
+
+        override fun writeToParcel(
+            dest: Parcel,
+            flags: Int,
+        ) = Unit
+
+        @JvmField
+        val CREATOR: Parcelable.Creator<ThrowingParcelable> =
+            object : Parcelable.Creator<ThrowingParcelable> {
+                override fun createFromParcel(source: Parcel): ThrowingParcelable =
+                    throw BadParcelableException("Unreadable parcelable extra")
+
+                override fun newArray(size: Int): Array<ThrowingParcelable?> = arrayOfNulls(size)
+            }
+    }
+
+    private companion object {
+        private const val PENDING_SESSION_ID = 42
+        private const val SUCCESS_SESSION_ID = 7
+    }
+}

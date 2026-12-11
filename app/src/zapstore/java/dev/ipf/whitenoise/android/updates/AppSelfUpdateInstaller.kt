@@ -1,18 +1,23 @@
 package dev.ipf.whitenoise.android.updates
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.core.content.FileProvider
 import dev.ipf.whitenoise.android.core.nostr.toHex
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 
 object AppSelfUpdateInstaller {
+    private const val INVALID_SESSION_ID = -1
+    private const val SESSION_ENTRY_NAME = "self_update.apk"
+
     /** Returns whether Android currently allows this app to request package installation. */
     fun canRequestPackageInstalls(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
@@ -51,24 +56,82 @@ object AppSelfUpdateInstaller {
                 isTrustedSelfUpdatePackage(installed, candidate, expectedVersion)
         }.getOrDefault(false)
 
-    /** Launches Android's package installer for an APK that has already passed identity checks. */
+    /**
+     * Streams a verified APK into an Android [PackageInstaller] session, commits it with an
+     * explicit non-exported status receiver, and deletes the cached APK immediately afterwards.
+     */
     fun launchInstall(
         context: Context,
         apkFile: File,
+        writeApkToSession: (PackageInstaller.Session, File, Long) -> Unit = ::streamApkIntoSession,
     ): Boolean {
-        val uri =
-            FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                apkFile,
-            )
-        val intent =
-            Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, AndroidAbi.APK_MIME)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val apkLength = apkFile.length()
+        if (!apkFile.isFile || apkLength <= 0L) {
+            AppSelfUpdateStorage.deleteFile(apkFile)
+            return false
+        }
+        val packageInstaller = context.packageManager.packageInstaller
+        var sessionId = INVALID_SESSION_ID
+        var committed = false
+        try {
+            val params = buildSessionParams(context, apkLength)
+            sessionId = packageInstaller.createSession(params)
+            packageInstaller.openSession(sessionId).use { session ->
+                writeApkToSession(session, apkFile, apkLength)
+                session.commit(installStatusPendingIntent(context, sessionId).intentSender)
+                committed = true
             }
-        return runCatching { context.startActivity(intent) }.isSuccess
+        } catch (_: Exception) {
+            committed = false
+        } finally {
+            if (!committed && sessionId != INVALID_SESSION_ID) {
+                runCatching { packageInstaller.abandonSession(sessionId) }
+            }
+            AppSelfUpdateStorage.deleteFile(apkFile)
+        }
+        return committed
+    }
+
+    internal fun buildSessionParams(
+        context: Context,
+        apkLength: Long,
+    ): PackageInstaller.SessionParams =
+        PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(context.packageName)
+            setSize(apkLength)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+            }
+        }
+
+    private fun streamApkIntoSession(
+        session: PackageInstaller.Session,
+        apkFile: File,
+        apkLength: Long,
+    ) {
+        apkFile.inputStream().use { input ->
+            session.openWrite(SESSION_ENTRY_NAME, 0L, apkLength).use { output ->
+                val copied = input.copyTo(output)
+                if (copied != apkLength) {
+                    throw IOException("APK size changed while streaming into install session")
+                }
+                session.fsync(output)
+            }
+        }
+    }
+
+    internal fun installStatusPendingIntent(
+        context: Context,
+        sessionId: Int,
+    ): PendingIntent {
+        val callbackIntent =
+            Intent(context, AppSelfUpdateInstallReceiver::class.java).apply {
+                action = AppSelfUpdateInstallReceiver.ACTION_INSTALL_STATUS
+            }
+        val flags =
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        return PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)
     }
 
     private fun PackageInfo.toAppPackageIdentity(): AppPackageIdentity? {

@@ -1,0 +1,176 @@
+package dev.ipf.whitenoise.android.updates
+
+import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.w3c.dom.Element
+import javax.xml.parsers.DocumentBuilderFactory
+
+/**
+ * Invariant gate for Zapstore self-update SSRF hardening and PackageInstaller session migration.
+ *
+ * Enforces:
+ * 1. Strict HTTPS/443/no-userinfo/non-private host validation for both initial URLs and redirects.
+ * 2. No proxy, disabled automatic redirects, strict client URL interceptor, and safe DNS in the downloader.
+ * 3. Android `PackageInstaller` session commits with an explicit non-exported receiver, immediate APK
+ *    deletion, failed-session abandonment, and removal of `app_updates/` from `file_paths.xml`.
+ */
+class AppSelfUpdateSecurityCoverageTest {
+    @Test
+    fun urlPolicyRejectsPrivateIpLiteralsNon443PortsUserInfoAndUnsafeRedirects() {
+        assertTrue(AppSelfUpdateUrlPolicy.isTrustedDownloadUrl("https://cdn.example.com/app.apk"))
+        assertTrue(AppSelfUpdateUrlPolicy.isTrustedDownloadUrl("https://cdn.example.com:443/app.apk"))
+
+        val rejectedUrls =
+            listOf(
+                "http://cdn.example.com/app.apk",
+                "https://cdn.example.com:8443/app.apk",
+                "https://cdn.example.com:80/app.apk",
+                "https://user:pass@cdn.example.com/app.apk",
+                "https://user@cdn.example.com/app.apk",
+                "https://@cdn.example.com/app.apk",
+                "https://127.0.0.1/app.apk",
+                "https://[::1]/app.apk",
+                "https://169.254.169.254/latest/meta-data",
+                "https://[::ffff:127.0.0.1]/app.apk",
+                "https://10.0.0.1/app.apk",
+                "https://172.16.0.1/app.apk",
+                "https://192.168.1.1/app.apk",
+                "https://0.0.0.0/app.apk",
+                "https://[::]/app.apk",
+                "https://[fe80::1]/app.apk",
+                "https://[fc00::1]/app.apk",
+                "https://localhost/app.apk",
+                "https://sub.localhost/app.apk",
+                "https://127.1/app.apk",
+                "https://2130706433/app.apk",
+            )
+        for (url in rejectedUrls) {
+            assertFalse("Expected URL to be rejected: $url", AppSelfUpdateUrlPolicy.isTrustedDownloadUrl(url))
+        }
+
+        val current = "https://cdn.example.com/releases/app.apk".toHttpUrl()
+        assertNotNull(AppSelfUpdateUrlPolicy.resolveTrustedRedirectUrl(current, "/v2/app.apk"))
+        assertNotNull(AppSelfUpdateUrlPolicy.resolveTrustedRedirectUrl(current, "https://mirror.example.com/app.apk"))
+
+        val rejectedRedirects =
+            listOf(
+                "https://127.0.0.1/evil.apk",
+                "https://[::1]/evil.apk",
+                "https://169.254.169.254/latest/meta-data",
+                "https://[::ffff:127.0.0.1]/evil.apk",
+                "https://10.0.0.1/evil.apk",
+                "https://cdn.example.com:8443/evil.apk",
+                "http://cdn.example.com/downgrade.apk",
+                "https://user:pass@cdn.example.com/evil.apk",
+                "https://@cdn.example.com/evil.apk",
+                "//127.0.0.1/evil.apk",
+            )
+        for (location in rejectedRedirects) {
+            assertNull(
+                "Expected redirect target to be rejected: $location",
+                AppSelfUpdateUrlPolicy.resolveTrustedRedirectUrl(current, location),
+            )
+        }
+    }
+
+    @Test
+    fun filePathsXmlDoesNotExposeAppUpdatesDirectory() {
+        val doc =
+            DocumentBuilderFactory
+                .newInstance()
+                .newDocumentBuilder()
+                .parse(appModuleFile("src/main/res/xml/file_paths.xml"))
+        val nodes = doc.documentElement.childNodes
+        for (index in 0 until nodes.length) {
+            val element = nodes.item(index) as? Element ?: continue
+            val name = element.getAttribute("name")
+            val path = element.getAttribute("path")
+            assertFalse("file_paths.xml must not declare name=app_updates", name == "app_updates")
+            assertFalse("file_paths.xml must not expose path containing app_updates", "app_updates" in path)
+        }
+    }
+
+    @Test
+    fun zapstoreManifestRegistersNonExportedInstallReceiverWithoutIntentFilter() {
+        val doc =
+            DocumentBuilderFactory
+                .newInstance()
+                .newDocumentBuilder()
+                .parse(appModuleFile("src/zapstore/AndroidManifest.xml"))
+        val receivers = doc.getElementsByTagName("receiver")
+        val matching =
+            (0 until receivers.length)
+                .mapNotNull { receivers.item(it) as? Element }
+                .filter { it.getAttribute("android:name").endsWith("AppSelfUpdateInstallReceiver") }
+        assertEquals("Expected one AppSelfUpdateInstallReceiver manifest declaration", 1, matching.size)
+        val receiver = matching.single()
+        assertEquals("false", receiver.getAttribute("android:exported"))
+        assertEquals(0, receiver.getElementsByTagName("intent-filter").length)
+    }
+
+    @Test
+    fun installerUsesPackageInstallerSessionApiAndDeletesCachedApkImmediately() {
+        val installerSource =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateInstaller.kt")
+        assertFalse("FileProvider" in installerSource)
+        assertFalse("ACTION_VIEW" in installerSource)
+        assertFalse("FLAG_GRANT_READ_URI_PERMISSION" in installerSource)
+
+        val launchBody = installerSource.functionBody("launchInstall")
+        assertTrue("packageInstaller" in launchBody)
+        assertTrue("createSession" in launchBody)
+        assertTrue("openSession" in launchBody)
+        assertTrue("commit(" in launchBody)
+        assertTrue("abandonSession" in launchBody)
+        assertTrue("AppSelfUpdateStorage.deleteFile(apkFile)" in launchBody)
+
+        assertTrue("MODE_FULL_INSTALL" in installerSource)
+        assertTrue("setAppPackageName(context.packageName)" in installerSource)
+        assertTrue("USER_ACTION_REQUIRED" in installerSource)
+        assertTrue("setSize(" in installerSource)
+        assertTrue("fsync(" in installerSource)
+        assertTrue("AppSelfUpdateInstallReceiver::class.java" in installerSource)
+        assertTrue("FLAG_MUTABLE" in installerSource)
+
+        val receiverSource =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateInstallReceiver.kt")
+        assertTrue("readableInboundIntent" in receiverSource)
+        assertTrue("IntentCompat.getParcelableExtra" in receiverSource)
+        assertTrue("STATUS_PENDING_USER_ACTION" in receiverSource)
+        assertTrue("FLAG_ACTIVITY_NEW_TASK" in receiverSource)
+        assertTrue("abandonSession" in receiverSource)
+
+        val flowLaunchBody =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAppSelfUpdateFlow.kt")
+                .functionBody("launchInstall")
+        val launchCallIndex = flowLaunchBody.indexOf("AppSelfUpdateInstaller.launchInstall(")
+        val deleteAfterLaunchIndex = flowLaunchBody.indexOf("AppSelfUpdateStorage.deleteFile(apkFile)", launchCallIndex)
+        assertTrue(launchCallIndex >= 0 && deleteAfterLaunchIndex > launchCallIndex)
+    }
+
+    @Test
+    fun downloaderAndAssetEventsEnforceStrictUrlAndRedirectHardening() {
+        val assetEventsSource =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/ZapstoreAssetEvents.kt")
+        assertTrue("AppSelfUpdateUrlPolicy.isTrustedDownloadUrl" in assetEventsSource)
+
+        val downloaderSource =
+            appModuleSource("src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateDownloader.kt")
+        assertTrue("Proxy.NO_PROXY" in downloaderSource)
+        assertTrue(".followRedirects(false)" in downloaderSource)
+        assertTrue(".followSslRedirects(false)" in downloaderSource)
+        assertTrue("strictDownloadUrlInterceptor" in downloaderSource)
+        assertTrue("ssrfSafeDns" in downloaderSource)
+        assertTrue("AppSelfUpdateUrlPolicy.parseTrustedDownloadUrl" in downloaderSource)
+        assertTrue("AppSelfUpdateUrlPolicy.resolveTrustedRedirectUrl" in downloaderSource)
+        assertTrue("AppSelfUpdateUrlPolicy.isTrustedDownloadUrl" in downloaderSource)
+    }
+}
