@@ -56,6 +56,11 @@ internal fun Modifier.focusedStackInputGuard(visible: Boolean): Modifier =
         },
     )
 
+internal fun focusedStackDrawable(
+    stackVisible: Boolean,
+    lift: FocusedMessageLift,
+): Boolean = (stackVisible || lift.handedOff) && lift.ready
+
 /**
  * Hides or reveals the lifted stack without changing its layout geometry. The stack's first visible draw is an open
  * `message_menu_open` interaction's useful frame; the stack lives in a popup window.
@@ -112,9 +117,10 @@ internal fun Modifier.focusedChromeMotion(
 ): Modifier =
     graphicsLayer {
         val p = presence.value.coerceIn(0f, 1f)
-        val delta = focusedChromeEdgeOffset(lift, lift.target, p, mine, aboveBubble)
-        alpha = p
-        val scale = FOCUSED_CHROME_INITIAL_SCALE + (1f - FOCUSED_CHROME_INITIAL_SCALE) * p
+        val handedOff = lift.handedOff
+        val delta = if (handedOff) Offset.Zero else focusedChromeEdgeOffset(lift, lift.target, p, mine, aboveBubble)
+        alpha = editChromeAlpha(p, handedOff)
+        val scale = if (handedOff) 1f else FOCUSED_CHROME_INITIAL_SCALE + (1f - FOCUSED_CHROME_INITIAL_SCALE) * p
         scaleX = scale
         scaleY = scale
         translationX = delta.x

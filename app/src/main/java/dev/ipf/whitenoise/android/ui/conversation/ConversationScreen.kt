@@ -69,7 +69,6 @@ import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.createPoll
-import dev.ipf.whitenoise.android.state.currentTtsConversationDestination
 import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
 import dev.ipf.whitenoise.android.state.headerShortcutPreferences
 import dev.ipf.whitenoise.android.state.isLoadingOlder
@@ -439,7 +438,7 @@ internal fun ConversationScreen(
     // Edits and background agent activity do not occupy lazy-list slots.
     // Keep every reveal and scroll decision on the same filtered projection.
     val timelinePublication = controller.timeline
-    val agentActivity = rememberConversationAgentActivity(controller)
+    val agentActivity = rememberConversationAgentActivity(appState, controller)
     val renderedTimeline =
         ConversationTranscriptDrawProbe.rowsForComposition(
             controller,
@@ -2017,17 +2016,14 @@ internal fun ConversationScreen(
             navigationState.focusTargetRetry.generation,
         ) {
             /** Reads the latest route- and account-scoped focus target for this effect generation. */
-            fun latestFocusMessageId(): String? {
-                val sessionId = ttsFocusSessionId ?: return focusMessageId
-                return appState
-                    .currentTtsConversationDestination()
-                    ?.takeIf {
-                        it.sessionId == sessionId &&
-                            it.accountRef == conversationAccountRef &&
-                            it.groupIdHex.equals(controller.group.groupIdHex, ignoreCase = true)
-                    }?.passage
-                    ?.messageIdHex
-            }
+            fun latestFocusMessageId(): String? =
+                resolveConversationFocusMessageId(
+                    appState,
+                    ttsFocusSessionId,
+                    focusMessageId,
+                    conversationAccountRef,
+                    controller.group.groupIdHex,
+                )
 
             var focus = latestFocusMessageId() ?: return@LaunchedEffect
             val navigationRequest = navigationState.targetNavigation.begin()
@@ -2594,7 +2590,7 @@ internal fun ConversationScreen(
                 ),
         )
     ComposerSendMotionMediaGate(composerSendMotion, mediaViewerSessionState, sendMotionEnabled)
-    ComposerSendMotionHost(composerSendMotion, surfaceMotionEnabled, settingsMotion) {
+    ComposerMotionHost(composerSendMotion, controller.editingMessageId, surfaceMotionEnabled, settingsMotion, chrome) {
         FocusedMessageScaffold(
             modifier =
                 Modifier

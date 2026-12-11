@@ -30,15 +30,37 @@ internal const val DICTATION_CONTROL_EXIT_MILLIS = APP_MOTION_CLOSE_MILLIS
 /** The capsule stays fully opaque while it starts shrinking, then fades over the remaining travel. */
 private const val DICTATION_CONTROL_EXIT_FADE_START = 0.4f
 
-/** The owner seen on the previous applied frame; only used to detect a fresh floating capsule. */
+/** The owner and session seen on the previous applied frame; prevents lock/unlock from replaying entry. */
 private class PreviousDictationOwner {
     var owner: ConversationDictationControlOwner? = null
+    var lastShownSessionId: Long? = null
+
+    fun isFreshHiddenSession(sessionId: Long?): Boolean =
+        owner == ConversationDictationControlOwner.Hidden &&
+            (sessionId == null || sessionId != lastShownSessionId)
+
+    fun record(
+        currentOwner: ConversationDictationControlOwner,
+        sessionId: Long?,
+    ) {
+        if (currentOwner != ConversationDictationControlOwner.Hidden) {
+            lastShownSessionId = sessionId
+        } else if (sessionId == null) {
+            lastShownSessionId = null
+        }
+        owner = currentOwner
+    }
 }
 
 /** The last floating capsule frame's inputs, painted by the exit; never read as session truth. */
 private data class FloatingDictationFrame(
     val state: ConversationDictationState,
     val facts: DictationControlFacts,
+)
+
+/** Per-exit identity wrapper so repeated identical exits each start their own 0..1 animation. */
+private class ExitingDictationFrame(
+    val frame: FloatingDictationFrame,
 )
 
 private class LastFloatingDictation {
@@ -69,51 +91,48 @@ internal fun DictationControlExit(
 ) {
     val last = remember { LastFloatingDictation() }
     val previousOwner = remember { PreviousDictationOwner() }
-    val entrance = remember { Animatable(0f) }
     var entering by remember { mutableStateOf(false) }
+    val entrance = remember(entering) { Animatable(1f) }
     // A capsule that appears with no launcher or composer to morph out of grows out of the same
-    // corner it shrinks into on exit. The first appearing frame is already drawn collapsed.
+    // corner it shrinks into on exit. Unlocking an already-shown session must not replay that entry.
     val startsEntrance =
         motionAllowed &&
             owner == ConversationDictationControlOwner.Persistent &&
-            previousOwner.owner == ConversationDictationControlOwner.Hidden &&
+            previousOwner.isFreshHiddenSession(state.sessionId) &&
             !morphActive()
-    var exiting by remember { mutableStateOf<FloatingDictationFrame?>(null) }
-    val progress = remember { Animatable(0f) }
+    var exiting by remember { mutableStateOf<ExitingDictationFrame?>(null) }
+    val progress = remember(exiting) { Animatable(0f) }
     val sessionEnded =
         motionAllowed &&
             owner == ConversationDictationControlOwner.Hidden &&
             !state.requiresCompletionControls(facts.recoveryHandedToComposer)
     // The first ended frame still draws the capsule; the exit state is published after it.
-    val frozen = exiting ?: last.frame?.takeIf { sessionEnded }
+    val frozen = exiting?.frame ?: last.frame?.takeIf { sessionEnded }
     SideEffect {
         when {
             owner != ConversationDictationControlOwner.Hidden -> exiting = null
-            sessionEnded && last.frame != null -> exiting = last.frame
+            sessionEnded && last.frame != null -> exiting = ExitingDictationFrame(checkNotNull(last.frame))
             !sessionEnded -> exiting = null
         }
         last.frame =
             FloatingDictationFrame(state, facts).takeIf { owner == ConversationDictationControlOwner.Persistent }
         if (startsEntrance) entering = true
         if (owner != ConversationDictationControlOwner.Persistent || !motionAllowed) entering = false
-        previousOwner.owner = owner
+        previousOwner.record(owner, state.sessionId)
     }
-    LaunchedEffect(entering) {
+    LaunchedEffect(entering, entrance) {
         if (entering) {
             try {
-                entrance.snapTo(1f)
                 entrance.animateTo(0f, SurfaceMotion.Open.spec())
             } finally {
                 entering = false
             }
         }
     }
-    LaunchedEffect(exiting) {
-        if (exiting != null) {
-            progress.snapTo(0f)
-            progress.animateTo(1f, tween(DICTATION_CONTROL_EXIT_MILLIS, easing = AppMotionCloseEasing))
-            exiting = null
-        }
+    LaunchedEffect(exiting, progress) {
+        val active = exiting ?: return@LaunchedEffect
+        progress.animateTo(1f, tween(DICTATION_CONTROL_EXIT_MILLIS, easing = AppMotionCloseEasing))
+        if (exiting === active) exiting = null
     }
     val live = owner != ConversationDictationControlOwner.Hidden
     val rendered = if (live) FloatingDictationFrame(state, facts) else frozen

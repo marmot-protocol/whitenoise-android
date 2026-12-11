@@ -16,14 +16,16 @@ internal fun ConversationDictationController.queuesFromComposer(
     groupIdHex: String?,
 ): Boolean = accountRef != null && groupIdHex != null && canQueueDictation(accountRef, groupIdHex)
 
-/** Whether the Plus menu still offers something during a transaction: a draft edit, or a Dictate that can queue. */
+/** Whether the Plus menu offers anything during a transaction: a dictation-safe action or queueable Dictate. */
 internal fun ConversationDictationController?.plusMenu(
     hidden: Collection<ComposerShortcut>,
     accountRef: String?,
     groupIdHex: String?,
-): Boolean =
-    hidden.any { it in composerDraftEditShortcuts } ||
-        (ComposerShortcut.Dictation in hidden && this?.queuesFromComposer(accountRef, groupIdHex) == true)
+): Boolean {
+    val queuesDictation =
+        ComposerShortcut.Dictation in hidden && this?.queuesFromComposer(accountRef, groupIdHex) == true
+    return hidden.any { it in composerDictationUsableShortcuts } || queuesDictation
+}
 
 /** Dictate starts when no dictation is in progress, or queues behind the dictations still being transcribed. */
 internal fun ConversationDictationController?.composerDictationOpen(

@@ -155,8 +155,8 @@ class TtsPlaybackQueueNavigationTest {
             speakingTts(0, 5, 0, 3, "Alpha.", sentenceIndex = 0, sentenceCount = 1),
             queue.state.value,
         )
-        assertEquals(listOf(0, 1, 2, 3, 4), harness.enqueued.takeLast(5).map { it.first.index })
-        assertEquals("Alice: Alpha.", harness.lastSpokenTexts(5).first())
+        assertEquals(listOf(0, 1, 2), harness.enqueued.takeLast(3).map { it.first.index })
+        assertEquals("Alice: Alpha.", harness.lastSpokenTexts(3).first())
     }
 
     @Test

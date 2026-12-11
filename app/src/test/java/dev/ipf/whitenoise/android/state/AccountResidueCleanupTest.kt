@@ -477,6 +477,7 @@ class AccountResidueCleanupTest {
     private fun mainKeys(account: String) =
         listOf(
             "${LongMessageCollapsePreferences.KEY_PREFIX}$account:$GROUP",
+            "${AgentMessageTargetPreferences.CHAT_KEY_PREFIX}$account:$GROUP",
             "${ActionColorPreferences.PREFIX}$account:dark",
             "${BubbleColorPreferences.CHAT_PREFIX}$account:$GROUP:outgoing",
             "${BubbleColorPreferences.GLOBAL_PREFIX}$account:dark:outgoing",

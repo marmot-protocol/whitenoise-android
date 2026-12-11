@@ -148,6 +148,7 @@ internal class TtsPlaybackQueue(
     private val enqueue: (chunk: TtsChunk, utteranceId: String) -> Int,
     private val onTerminal: () -> Unit = {},
     private val onInterrupted: () -> Unit = {},
+    private val onEnqueueBatch: ((() -> Unit) -> Unit) = { it() },
 ) {
     private val _state = MutableStateFlow<TtsState>(TtsState.Idle())
     val state: StateFlow<TtsState> = _state.asStateFlow()
@@ -159,6 +160,9 @@ internal class TtsPlaybackQueue(
     private val messageSentenceCount: List<Int>
         get() = projection.messageSentenceCount
     private var currentIndex = 0
+
+    /** Exclusive upper bound of chunks already submitted to [enqueue] in the current generation. */
+    private var nextEnqueueIndex = 0
     private val playbackCallbacks = StalenessGuard()
 
     /** Current utterance token embedded in platform callback identifiers. */
@@ -227,9 +231,9 @@ internal class TtsPlaybackQueue(
 
     /**
      * Applies changed enqueue-time parameters (speech rate) at the next chunk
-     * boundary. The engine pre-buffers every remaining utterance at enqueue
-     * time, so without a re-queue a mid-playback change would never land;
-     * re-queueing only at the boundary keeps the current sentence unbroken.
+     * boundary. The queue pre-buffers up to [TTS_ENQUEUE_LOOKAHEAD_CHUNKS]
+     * upcoming utterances, so without a re-queue a mid-playback change would
+     * miss those buffered chunks; re-queueing at the boundary keeps speech unbroken.
      */
     fun refreshPendingChunksAtNextBoundary() {
         if (_state.value is TtsState.Speaking) refreshAtNextBoundary = true
@@ -280,11 +284,10 @@ internal class TtsPlaybackQueue(
     }
 
     /**
-     * Extends an active queue with more messages (auto-read live
-     * continuation). No-op when idle or errored — appending must never
-     * resurrect a finished session. While speaking, the new chunks enqueue
-     * immediately behind the engine's pending utterances; while paused,
-     * resume() re-enqueues everything from the current index anyway.
+     * Extends an active queue with more messages (auto-read live continuation).
+     * No-op when idle or errored — appending must never resurrect a finished
+     * session. While speaking, appended chunks top up the bounded lookahead
+     * window only as needed; while paused, resume() re-enqueues from [currentIndex].
      */
     fun append(moreMessages: List<TtsQueuedMessage>): Boolean {
         val current = _state.value
@@ -306,24 +309,18 @@ internal class TtsPlaybackQueue(
             }
         if (newMessages.isEmpty()) return false
         applyResolvedMemberCount(newMessages.asReversed().firstNotNullOfOrNull { it.conversationMemberCount })
-        val appended = appendMessages(newMessages)
+        val firstAppendedIndex = appendMessages(newMessages)
         if (speaking != null) {
             // A parked terminal chunk has already been spoken, so progress has
             // to move onto the appended run instead of waiting on a callback
             // that will never come again.
             if (parkedTerminalGeneration == generation) {
                 parkedTerminalGeneration = null
-                currentIndex = appended.first().index
+                currentIndex = firstAppendedIndex
+                nextEnqueueIndex = firstAppendedIndex
             }
             publishSpeaking(currentIndex)
-            for (chunk in appended) {
-                val utteranceId = utteranceId(generation, chunk.index)
-                val result = enqueueSubmitted(chunk, utteranceId)
-                if (result != TextToSpeech.SUCCESS) {
-                    onError(utteranceId, result)
-                    break
-                }
-            }
+            topUpEnqueuedChunks()
         } else {
             publishPaused(currentIndex)
         }
@@ -382,6 +379,7 @@ internal class TtsPlaybackQueue(
         // only force a needless engine restart at the first boundary.
         refreshAtNextBoundary = false
         currentIndex = chunkIndex
+        nextEnqueueIndex = 0
         pendingResumeAnnouncement = null
         messageIndexAtPause = projection.messageIndexForChunk(currentIndex)
         publishPaused(currentIndex, frozenPassage)
@@ -434,6 +432,7 @@ internal class TtsPlaybackQueue(
         lastSpokenSenderKey = null
         projection = TtsQueueProjection.EMPTY
         currentIndex = 0
+        nextEnqueueIndex = 0
         resetMessageProgress()
         announceSenderForCurrentMessage = false
         senderAnnouncedAtMessageIndex = null
@@ -674,11 +673,12 @@ internal class TtsPlaybackQueue(
         return if (active) rangeTracker.submitted(index) else null
     }
 
-    /** Records audible identity only after a current engine callback, never while prebuffering future speech. */
+    /** Records audible identity only after a current engine callback and tops up lookahead chunks. */
     fun onStarted(utteranceId: String?) {
         val index = parseCurrentGenerationIndex(utteranceId) ?: return
         if (_state.value !is TtsState.Speaking || index != currentIndex) return
         recordSpokenSender(index)
+        topUpEnqueuedChunks()
     }
 
     /** Retains the last message speaker while document narration remains body-first. */
@@ -723,6 +723,8 @@ internal class TtsPlaybackQueue(
         if (refreshAtNextBoundary) {
             refreshAtNextBoundary = false
             requeueFrom(next, SenderAnnouncement.Natural)
+        } else {
+            topUpEnqueuedChunks()
         }
     }
 
@@ -876,6 +878,7 @@ internal class TtsPlaybackQueue(
         messages = emptyList()
         projection = TtsQueueProjection.EMPTY
         currentIndex = completedCount
+        nextEnqueueIndex = 0
         resetMessageProgress()
         announceSenderForCurrentMessage = false
         pendingResumeAnnouncement = null
@@ -914,6 +917,7 @@ internal class TtsPlaybackQueue(
         messages = emptyList()
         projection = TtsQueueProjection.EMPTY
         currentIndex = chunkIndex
+        nextEnqueueIndex = 0
         resetMessageProgress()
         announceSenderForCurrentMessage = false
         pendingResumeAnnouncement = null
@@ -952,23 +956,37 @@ internal class TtsPlaybackQueue(
         enqueueFromCurrentIndex()
     }
 
-    /** Submits the current callback generation from the selected chunk through the queue tail. */
+    /** Submits the bounded lookahead window from [currentIndex] under the current callback generation. */
     private fun enqueueFromCurrentIndex() {
         if (chunks.isEmpty()) {
             _state.value = TtsState.Idle(sessionId = playbackSessionId)
             return
         }
+        nextEnqueueIndex = currentIndex
         publishSpeaking(currentIndex)
-        for (chunk in chunks.drop(currentIndex)) {
-            val utteranceId = utteranceId(generation, chunk.index)
-            val result = enqueueSubmitted(chunk, utteranceId)
-            if (result != TextToSpeech.SUCCESS) {
-                onError(utteranceId, result)
-                break
+        topUpEnqueuedChunks()
+    }
+
+    /** Submits chunks up to `[currentIndex, currentIndex + TTS_ENQUEUE_LOOKAHEAD_CHUNKS)` in one rate batch. */
+    private fun topUpEnqueuedChunks() {
+        val targetEnd = minOf(chunks.size, currentIndex + TTS_ENQUEUE_LOOKAHEAD_CHUNKS)
+        if (nextEnqueueIndex >= targetEnd) return
+        val activeGeneration = generation
+        onEnqueueBatch {
+            while (nextEnqueueIndex < targetEnd &&
+                generation == activeGeneration &&
+                _state.value is TtsState.Speaking
+            ) {
+                val chunk = chunks[nextEnqueueIndex]
+                nextEnqueueIndex += 1
+                val utteranceId = formatTtsUtteranceId(activeGeneration, chunk.index)
+                val result = enqueueSubmitted(chunk, utteranceId)
+                if (result != TextToSpeech.SUCCESS) {
+                    onError(utteranceId, result)
+                    break
+                }
+                announceSenderForCurrentMessage = false
             }
-            // Only the requeue target may carry a forced announcement — later
-            // chunks fall back to the sender-change playback heuristic.
-            announceSenderForCurrentMessage = false
         }
     }
 
@@ -1011,23 +1029,9 @@ internal class TtsPlaybackQueue(
             }
         val announced =
             message.attachmentDisplayName == null && introduceSpeaker && message.senderDisplayName.isNotBlank()
-        if (!announced) return chunk.copy(senderPrefix = null)
+        if (!announced) return if (chunk.senderPrefix == null) chunk else chunk.copy(senderPrefix = null)
         senderAnnouncedAtMessageIndex = messageIndex
-        val prefix = "${message.senderDisplayName}: "
-        return chunk.copy(
-            text = prefix + chunk.text,
-            visibleSpans =
-                chunk.visibleSpans.map { span ->
-                    span.copy(
-                        spoken =
-                            TtsTextRange(
-                                span.spoken.start + prefix.length,
-                                span.spoken.end + prefix.length,
-                            ),
-                    )
-                },
-            senderPrefix = TtsTextRange(0, prefix.length),
-        )
+        return prependTtsSenderPrefix(chunk, message.senderDisplayName)
     }
 
     /** Uses the audible session at a requeue target and queued predecessors only for future messages. */
@@ -1066,11 +1070,11 @@ internal class TtsPlaybackQueue(
         rebuildFlatChunks()
     }
 
-    private fun appendMessages(moreMessages: List<TtsQueuedMessage>): List<TtsChunk> {
+    private fun appendMessages(moreMessages: List<TtsQueuedMessage>): Int {
         val firstAppendedChunkIndex = chunks.size
         messages = messages + moreMessages
-        rebuildFlatChunks()
-        return chunks.drop(firstAppendedChunkIndex)
+        projection = projection.append(moreMessages)
+        return firstAppendedChunkIndex
     }
 
     private fun rebuildFlatChunks() {
@@ -1155,19 +1159,10 @@ internal class TtsPlaybackQueue(
             )
     }
 
-    private fun parseCurrentGenerationIndex(utteranceId: String?): Int? {
-        val match = UTTERANCE_ID_PATTERN.matchEntire(utteranceId ?: return null) ?: return null
-        val callbackGeneration = match.groupValues[1].toLongOrNull() ?: return null
-        val index = match.groupValues[2].toIntOrNull() ?: return null
-        return index.takeIf { callbackGeneration == generation && it in chunks.indices }
-    }
+    private fun parseCurrentGenerationIndex(id: String?): Int? = parseTtsUtteranceIndex(id, generation, chunks.size)
 
-    private companion object {
-        val UTTERANCE_ID_PATTERN = Regex("whitenoise\\.tts\\.(\\d+)\\.(\\d+)")
-
-        fun utteranceId(
-            generation: Long,
-            index: Int,
-        ): String = "whitenoise.tts.$generation.$index"
+    internal companion object {
+        /** Maximum chunks pre-submitted to the engine ahead of [currentIndex] to eliminate gaps without rate storms. */
+        const val TTS_ENQUEUE_LOOKAHEAD_CHUNKS = 3
     }
 }

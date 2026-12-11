@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.audio.tts.speech.DiagramSpeech
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun
 import java.security.MessageDigest
+import java.util.Locale
 
 internal const val MARKDOWN_SPEAKABLE_MAX_LENGTH = 32_000
 internal const val MARKDOWN_SPEAKABLE_MAX_NODES = 4_096
@@ -127,6 +128,13 @@ internal fun markdownDocumentToSpeakableProjection(
     return collector.build()
 }
 
+private val legacySpeakableNostrBech32 =
+    Regex(
+        "(?i)(?<![\\p{L}\\p{N}_])(?:(?:nostr:|@)|(?<!:))" +
+            "(?:npub|nprofile|note|nevent|naddr|nsec)1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{35,}(?![\\p{L}\\p{N}])",
+    )
+private const val LEGACY_MIN_BECH32_LENGTH = 40
+
 /** Last-resort plain projection uses one stable visible leaf. */
 internal fun legacyTextToSpeakableProjection(text: String): SpeakableTextProjection {
     val collector = SpeakableCollector()
@@ -136,9 +144,35 @@ internal fun legacyTextToSpeakableProjection(text: String): SpeakableTextProject
         .direct(visible, leafId = "plain")
         .lines()
         .forEach { line ->
-            if (!collector.exhausted) collector.addSegment(line.withoutSpeakableUrls())
+            if (!collector.exhausted) {
+                collector.addSegment(line.withoutSpeakableUrls().withoutSpeakableNostrBech32())
+            }
         }
     return collector.build()
+}
+
+/** Omits raw Nostr bech32 tokens in legacy plain-text projections, matching Markdown AST speech policy. */
+private fun MappedText.withoutSpeakableNostrBech32(): MappedText {
+    val matches =
+        legacySpeakableNostrBech32
+            .findAll(text)
+            .filter { match ->
+                match.value
+                    .lowercase(Locale.ROOT)
+                    .removePrefix("nostr:")
+                    .removePrefix("@")
+                    .length >= LEGACY_MIN_BECH32_LENGTH
+            }.toList()
+    if (matches.isEmpty()) return this
+    val builder = MappedTextBuilder()
+    var cursor = 0
+    matches.forEach { match ->
+        builder.append(slice(cursor, match.range.first))
+        builder.appendSynthetic(" ")
+        cursor = match.range.last + 1
+    }
+    builder.append(slice(cursor, text.length))
+    return builder.build()
 }
 
 /** Projects native blocks, including disclosure headers and bodies, onto their renderer leaf paths. */

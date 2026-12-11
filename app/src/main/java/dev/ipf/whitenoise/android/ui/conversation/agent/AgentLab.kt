@@ -37,21 +37,31 @@ internal const val ANTIGRAVITY_HARNESS = "antigravity"
 
 /**
  * The mark for an agent running [harness] with these session [settings]. Antigravity is a harness that runs models of
- * several labs, so it decides alone; any other harness takes the lab of its model.
+ * several labs, so it decides alone; any other harness takes the lab of its model, falling back to single-lab
+ * harnesses (`claude-code`, `claude`, `codex`) before a session reports its model.
  */
 internal fun agentLabFor(
     harness: String,
     settings: List<AgentSessionSetting>,
-): AgentLab? =
-    if (harness.trim().equals(ANTIGRAVITY_HARNESS, ignoreCase = true)) {
+): AgentLab? {
+    val normalized = harness.trim().lowercase()
+    return if (normalized == ANTIGRAVITY_HARNESS) {
         AgentLab.Antigravity
     } else {
-        agentLabForSettings(settings)
+        agentLabForSettings(settings) ?: harnessDefaultLabs[normalized]
     }
+}
 
 /** The lab behind the model these session [settings] name. */
 internal fun agentLabForSettings(settings: List<AgentSessionSetting>): AgentLab? =
     agentLabForModel(settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value)
+
+private val harnessDefaultLabs =
+    mapOf(
+        "claude-code" to AgentLab.Anthropic,
+        "claude" to AgentLab.Anthropic,
+        "codex" to AgentLab.OpenAi,
+    )
 
 private val providerLabs =
     mapOf(

@@ -91,6 +91,8 @@ internal fun MessageBubbleActionMenuHost(
     val bodyTextToRender = focused.bodyTextToRender
     val displayedMarkdownDocument = focused.displayedMarkdownDocument
     val showOutgoingStatus = focused.showOutgoingStatus
+    val editPreviewCapture = rememberComposerEditPreviewCapture()
+    val editHandoff = rememberMessageEditHandoff(editPreviewCapture, record.messageIdHex, displayedBody, messageActions)
     MessageActionMenu(
         // A placeholder offers local removal and selection. Batch or partial
         // text selection still owns the row interaction completely.
@@ -183,7 +185,8 @@ internal fun MessageBubbleActionMenuHost(
             }
         },
         onReply = messageActions::beginReply,
-        onEdit = messageActions::beginEdit,
+        onEdit = { messageActions.beginEdit() },
+        onEditHandoff = editHandoff,
         onCopyText = messageActions::copyMessageText,
         onSpeak = {
             readAloud.speakFromHere()
@@ -251,15 +254,9 @@ internal fun MessageBubbleActionMenuHost(
         liftSource = focused.liftSource,
         liftContainerStyle = focusedLiftContainerStyle(focused, mine),
         preview = {
-            MessageBubbleFocusedPreview(
-                controller = controller,
-                appState = appState,
-                item = item,
-                mine = mine,
-                displayedBody = displayedBody,
-                pressState = pressState,
-                focused = focused,
-            )
+            ProvideComposerEditPreviewCapture(editPreviewCapture) {
+                MessageBubbleFocusedPreview(controller, appState, item, mine, displayedBody, pressState, focused)
+            }
         },
     )
 }

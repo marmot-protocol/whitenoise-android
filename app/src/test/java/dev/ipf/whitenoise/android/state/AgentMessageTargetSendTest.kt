@@ -1,0 +1,348 @@
+package dev.ipf.whitenoise.android.state
+
+import android.content.Context
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MessageDraftRevisionFfi
+import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.marmotkit.SelectedMessageDraftFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
+import dev.ipf.whitenoise.android.core.MAX_OUTGOING_MESSAGE_CHARACTERS
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+class AgentMessageTargetSendTest {
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Before
+    fun clearPreferences() {
+        context
+            .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+    }
+
+    @Test
+    fun directChatsNeverApplyPersistedAgentTarget() {
+        assertFalse(
+            isGroupMemberTarget(
+                targetHex = AGENT_A,
+                isDirect = true,
+                membersLoaded = true,
+                members = listOf(member(AGENT_A)),
+            ),
+        )
+    }
+
+    @Test
+    fun unloadedOrEmptyRosterPreservesTargetUntilCommittedRosterArrives() {
+        assertTrue(
+            isGroupMemberTarget(
+                targetHex = AGENT_A,
+                isDirect = false,
+                membersLoaded = false,
+                members = listOf(member(AGENT_B)),
+            ),
+        )
+        assertTrue(isGroupMemberTarget(AGENT_A, isDirect = false, membersLoaded = true, members = emptyList()))
+    }
+
+    @Test
+    fun loadedRosterRequiresTargetToStillBeGroupMember() {
+        assertTrue(
+            isGroupMemberTarget(
+                targetHex = AGENT_A,
+                isDirect = false,
+                membersLoaded = true,
+                members = listOf(member(AGENT_A.uppercase()), member(AGENT_B)),
+            ),
+        )
+        assertFalse(
+            isGroupMemberTarget(
+                targetHex = AGENT_A,
+                isDirect = false,
+                membersLoaded = true,
+                members = listOf(member(AGENT_B)),
+            ),
+        )
+    }
+
+    @Test
+    fun detachedDictationFailsClosedOnMissingRowOrEmptyRoster() {
+        assertFalse(
+            isDetachedGroupMemberTarget(
+                targetHex = AGENT_A,
+                rowPresent = false,
+                isDirect = false,
+                members = listOf(member(AGENT_A)),
+            ),
+        )
+        assertFalse(
+            isDetachedGroupMemberTarget(
+                targetHex = AGENT_A,
+                rowPresent = true,
+                isDirect = false,
+                members = emptyList(),
+            ),
+        )
+        assertTrue(
+            isDetachedGroupMemberTarget(
+                targetHex = AGENT_A,
+                rowPresent = true,
+                isDirect = false,
+                members = listOf(member(AGENT_A), member(AGENT_B)),
+            ),
+        )
+    }
+
+    @Test
+    fun sendConversationTextAddressesOnceAndSkipsEditsOverLimitAndDepartedAgents() =
+        runTest {
+            val sent = mutableListOf<String>()
+            val edited = mutableListOf<String>()
+            val appState = testAppState(FakeMarmotFixture(members = listOf(member(VIEWER), member(AGENT_A))))
+            appState.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_A)
+            val controller =
+                groupController(
+                    appState = appState,
+                    members = listOf(viewerMember(), member(AGENT_A)),
+                    sent = sent,
+                    edited = edited,
+                ).apply { membersVerified = true }
+            appState.attachConversationController(controller)
+            try {
+                assertTrue(appState.sendConversationText(controller, "check the build"))
+                assertTrue(appState.sendConversationText(controller, "@$AGENT_NPUB already mentioned"))
+                val nearLimit = "a".repeat(MAX_OUTGOING_MESSAGE_CHARACTERS - 5)
+                assertFalse(appState.sendConversationText(controller, nearLimit))
+                val dictation =
+                    dictationRequest(
+                        payload = "dictated while mounted",
+                        expectedDraftRevision = appState.composerDraftGeneration(ACCOUNT, GROUP),
+                    )
+                assertTrue(appState.sendDictationTranscriptIfOriginUnchanged(dictation))
+                controller.editingMessageId = "11".repeat(32)
+                assertFalse(appState.sendConversationText(controller, "edited body"))
+                controller.editingMessageId = null
+                controller.members = listOf(viewerMember())
+                assertTrue(appState.sendConversationText(controller, "after departure"))
+
+                assertEquals(
+                    listOf(
+                        "@$AGENT_NPUB check the build",
+                        "@$AGENT_NPUB already mentioned",
+                        "@$AGENT_NPUB dictated while mounted",
+                        "after departure",
+                    ),
+                    sent,
+                )
+                assertEquals(listOf("edited body"), edited)
+            } finally {
+                appState.detachConversationController(controller)
+                controller.onCleared()
+            }
+        }
+
+    @Test
+    fun sendDetachedDictationAddressesGroupRefusesOverLimitAndSkipsDepartedAgent() =
+        runTest {
+            val fixture = FakeMarmotFixture(members = listOf(member(VIEWER), member(AGENT_A)))
+            val appState = testAppState(fixture)
+            appState.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_A)
+
+            assertTrue(appState.sendDetachedDictationText(dictationRequest("spoken prompt")))
+
+            var rejected = 0
+            val nearLimit = "a".repeat(MAX_OUTGOING_MESSAGE_CHARACTERS - 5)
+            val overLimitAccepted =
+                appState.sendDetachedDictationText(
+                    dictationRequest(nearLimit, onRejected = { rejected += 1 }),
+                )
+            assertFalse(overLimitAccepted)
+            assertEquals(1, rejected)
+
+            fixture.members = listOf(member(VIEWER))
+            assertTrue(appState.sendDetachedDictationText(dictationRequest("after departure")))
+
+            assertEquals(
+                listOf("@$AGENT_NPUB spoken prompt", "after departure"),
+                fixture.sentTexts,
+            )
+        }
+
+    @Test
+    fun sendDetachedDictationPreservesDraftTypedDuringAgentLookup() =
+        runTest {
+            val lookupStarted = CountDownLatch(1)
+            val releaseLookup = CountDownLatch(1)
+            val fixture =
+                FakeMarmotFixture(
+                    members = listOf(member(VIEWER), member(AGENT_A)),
+                    onMembersLookup = {
+                        lookupStarted.countDown()
+                        assertTrue(releaseLookup.await(5, TimeUnit.SECONDS))
+                    },
+                )
+            val appState = testAppState(fixture)
+            appState.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_A)
+            appState.setDraft(ACCOUNT, GROUP, TextFieldValue(""), textChanged = true)
+
+            val send =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    appState.sendDetachedDictationText(dictationRequest("spoken prompt"))
+                }
+            assertTrue("detached lookup must enter marmotIo", lookupStarted.await(5, TimeUnit.SECONDS))
+            appState.setDraft(ACCOUNT, GROUP, TextFieldValue("typed while looking up"), textChanged = true)
+            releaseLookup.countDown()
+
+            assertTrue(send.await())
+            assertEquals(listOf("@$AGENT_NPUB spoken prompt"), fixture.sentTexts)
+            assertEquals("typed while looking up", appState.draftFor(ACCOUNT, GROUP))
+        }
+
+    private fun testAppState(fixture: FakeMarmotFixture): WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore(InMemoryDraftPersistence()),
+            accountIdHexResolver = { VIEWER },
+            accounts = listOf(StateRecords.accountSummary(label = ACCOUNT, accountIdHex = VIEWER)),
+            activeAccountRef = ACCOUNT,
+            initialMarmotRuntime = AppMarmotRuntime("test", fixture.proxy()),
+        )
+
+    private fun groupController(
+        appState: WhiteNoiseAppState,
+        members: List<AppGroupMemberRecordFfi>,
+        sent: MutableList<String>,
+        edited: MutableList<String>,
+    ): ConversationController =
+        ConversationController(
+            appState = appState,
+            initialGroup =
+                StateRecords.groupRecord(
+                    groupIdHex = GROUP,
+                    profilePresent = true,
+                    name = "Agent group",
+                    admins = listOf(VIEWER),
+                    relays = listOf("wss://relay.example"),
+                    nostrGroupIdHex = "04".repeat(32),
+                    selfMembership = SelfMembershipFfi.MEMBER,
+                ),
+            initialMemberSnapshot = GroupMemberSnapshot(members),
+            markdownParser = { EMPTY_MARKDOWN_DOCUMENT },
+            textPublisher = { _, _, _, text ->
+                sent += text
+                StateRecords.sendSummary(messageIds = listOf(CONFIRMED_ID))
+            },
+            messageEditPublisher = { _, _, _, text -> edited += text },
+        )
+
+    private fun dictationRequest(
+        payload: String,
+        expectedDraftRevision: Long = 0L,
+        onRejected: () -> Unit = {},
+    ) = ConversationDictationSendRequest(
+        accountRef = ACCOUNT,
+        groupIdHex = GROUP,
+        expectedDraftRevision = expectedDraftRevision,
+        expectedDraftText = "",
+        payload = payload,
+        onDispatchRejectedBeforeTransport = onRejected,
+    )
+
+    private class FakeMarmotFixture(
+        var members: List<AppGroupMemberRecordFfi>,
+        private val onMembersLookup: () -> Unit = {},
+    ) {
+        val sentTexts = mutableListOf<String>()
+        private val draftRevision = draftRevisionStub()
+
+        fun proxy(): MarmotInterface =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { proxy, method, args ->
+                when (val name = method.name.substringBefore('-')) {
+                    "toString" -> "agent-target-send-fixture"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === args?.firstOrNull()
+                    "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+                    "localSendStatus" -> null
+                    "npub" -> AGENT_NPUB
+                    "chatListRow" ->
+                        StateRecords.chatListRow(
+                            groupIdHex = GROUP,
+                            groupName = "Agent group",
+                            conversationKind = ChatConversationKindFfi.GROUP,
+                        )
+                    "groupMembers" -> {
+                        onMembersLookup()
+                        members
+                    }
+                    "selectedMessageDraft" -> SelectedMessageDraftFfi(draftRevision, null)
+                    "sendTextWithClientToken" -> {
+                        sentTexts += args!![2] as String
+                        LocalSendAcceptanceFfi(clientToken = args[3] as String, messageIdHex = CONFIRMED_ID)
+                    }
+                    "deleteMessageDraft", "clearMessageDraft" -> Unit
+                    else -> error("Unexpected Marmot call: $name")
+                }
+            } as MarmotInterface
+    }
+
+    private class InMemoryDraftPersistence : DraftPersistence {
+        private val values = mutableMapOf<String, String>()
+
+        override fun read(): Map<String, String> = values.toMap()
+
+        override fun write(
+            key: String,
+            value: String?,
+        ) {
+            if (value == null) values.remove(key) else values[key] = value
+        }
+    }
+
+    private fun member(hex: String) = AppGroupMemberRecordFfi(hex, null, false)
+
+    private fun viewerMember() = AppGroupMemberRecordFfi(VIEWER, ACCOUNT, true)
+
+    private companion object {
+        const val ACCOUNT = "alice"
+        val VIEWER = "01".repeat(32)
+        val GROUP = "b2".repeat(32)
+        val AGENT_A = "aa".repeat(32)
+        val AGENT_B = "bb".repeat(32)
+        val CONFIRMED_ID = "c3".repeat(32)
+        const val AGENT_NPUB = "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+        fun draftRevisionStub(): MessageDraftRevisionFfi {
+            val unsafeClass = Class.forName("sun.misc.Unsafe")
+            val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+            return unsafeClass
+                .getMethod("allocateInstance", Class::class.java)
+                .invoke(unsafe, MessageDraftRevisionFfi::class.java) as MessageDraftRevisionFfi
+        }
+    }
+}

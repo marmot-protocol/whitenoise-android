@@ -43,12 +43,16 @@ import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
 
 /** Keeps the sheet and action progress bound to the account's current conversation. */
 @Composable
-internal fun rememberConversationAgentActivity(controller: ConversationController): ConversationAgentActivity {
+internal fun rememberConversationAgentActivity(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+): ConversationAgentActivity {
     val timeline = controller.timeline
     val hasActivity = remember(controller) { mutableStateOf(false) }
     val windowHasActivity = remember(timeline) { timeline.any { it.projected?.agentItem != null } }
     if (windowHasActivity) SideEffect { hasActivity.value = true }
     val showShortcut = windowHasActivity || hasActivity.value
+    val target = rememberAgentMessageTarget(appState, controller)
     // The entry keeps every agent it has seen while the viewport moves past their rows, so a picked agent stays known.
     val agents = remember(controller) { mutableStateOf(emptyList<String>()) }
     val windowAgents =
@@ -61,11 +65,10 @@ internal fun rememberConversationAgentActivity(controller: ConversationControlle
     val selectedAgent = remember(controller) { mutableStateOf<String?>(null) }
     val displayedAgent = remember(controller) { mutableStateOf<String?>(null) }
     val progress = rememberAgentRequestProgress(controller)
-    val target = remember(controller) { AgentMessageTarget() }
     val projected = remember(timeline) { timeline.mapNotNull { it.projected } }
     ObserveAgentSettlements(controller, progress, projected)
     ObserveAgentSettlementEvents(controller, progress)
-    return remember(controller, showShortcut) {
+    return remember(controller, showShortcut, target) {
         ConversationAgentActivity(
             controller = controller,
             showShortcut = showShortcut,
@@ -98,8 +101,9 @@ internal class ConversationAgentActivity(
 ) {
     val headerSlots: Int get() = if (showShortcut) 1 else 0
 
-    /** The agents last seen sending items in the loaded timeline. */
-    val knownAgents: List<String> get() = agents.value
+    /** The agents seen sending items in the loaded timeline, plus any active persisted target. */
+    val knownAgents: List<String>
+        get() = messageTarget.agent?.pubkeyHex?.let { seenAgents(agents.value, listOf(it)) } ?: agents.value
 
     /**
      * Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview,
@@ -150,7 +154,7 @@ internal class ConversationAgentActivity(
 
     /** Names the agent the entry opens, "Agents in this chat" for several, or the log before any agent is seen. */
     @Composable
-    fun entryLabel(): String = agentEntryLabel(agents.value, controller)
+    fun entryLabel(): String = agentEntryLabel(knownAgents, controller)
 
     /**
      * Keeps the sheet in the current chat's composition and action scope. It opens on the agents' overview, which
@@ -163,7 +167,7 @@ internal class ConversationAgentActivity(
     ) {
         if (open.value && controller.ownsRetainedForegroundPresentation) {
             val taskId = threadPath.value.lastOrNull()
-            val load = rememberAgentOverviews(appState, controller, agents.value)
+            val load = rememberAgentOverviews(appState, controller, knownAgents)
             val overviews = load.overviews
             val showLog = taskId != null || logOpen.value || overviews?.isEmpty() == true
             val selection =
@@ -225,7 +229,7 @@ internal class ConversationAgentActivity(
                         ?.let { loaded ->
                             (loaded.map { it.agentPubkeyHex } + listOfNotNull(unavailableAgentHex))
                                 .distinctBy { it.lowercase() }
-                        } ?: agents.value
+                        } ?: knownAgents
                 agentEntryLabel(titleAgents, controller)
             }
         }
