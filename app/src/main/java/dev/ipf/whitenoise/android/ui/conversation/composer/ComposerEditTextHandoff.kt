@@ -19,8 +19,9 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
  * Tags the composer pill surface and fades it in purely via its graphics layer while the edited
  * message bubble morphs into its bounds, preventing an empty composer rectangle before landing.
  */
-internal fun Modifier.composerEditSurfaceHandoff(tag: String): Modifier =
-    testTag(tag).then(ComposerEditSurfaceHandoffElement)
+internal fun Modifier.composerEditSurfaceHandoff(tag: String): Modifier {
+    return testTag(tag).then(ComposerEditSurfaceHandoffElement)
+}
 
 /**
  * Tags the editor viewport and suppresses native editor text drawing purely in the draw phase

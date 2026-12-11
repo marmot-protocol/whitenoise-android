@@ -63,14 +63,14 @@ internal const val COMPOSER_EDIT_OVERLAY_TAG = "composer-edit-motion-overlay"
 private val EditFlightEasing = CubicBezierEasing(0.20f, 0f, 0f, 1f)
 private const val EDIT_IME_RISE_WAIT_MILLIS = 600L
 private const val EDIT_HANDOFF_SCRIM_ALPHA = 0.88f
-private const val EDIT_COMPOSER_REVEAL_START = 0.50f
-private const val EDIT_COMPOSER_REVEAL_SPAN = 0.40f
-private const val EDIT_SHELL_FADE_START = 0.72f
-private const val EDIT_SHELL_FADE_INTERVAL = 0.28f
-private const val EDIT_SOURCE_TEXT_FADE_START = 0.32f
-private const val EDIT_SOURCE_TEXT_FADE_INTERVAL = 0.36f
-private const val EDIT_TARGET_TEXT_FADE_START = 0.38f
-private const val EDIT_TARGET_TEXT_FADE_INTERVAL = 0.38f
+private const val EDIT_COMPOSER_REVEAL_START = 0.62f
+private const val EDIT_COMPOSER_REVEAL_SPAN = 0.34f
+private const val EDIT_SHELL_FADE_START = 0.76f
+private const val EDIT_SHELL_FADE_INTERVAL = 0.24f
+private const val EDIT_SOURCE_TEXT_FADE_START = 0.22f
+private const val EDIT_SOURCE_TEXT_FADE_INTERVAL = 0.26f
+private const val EDIT_TARGET_TEXT_FADE_START = 0.46f
+private const val EDIT_TARGET_TEXT_FADE_INTERVAL = 0.28f
 private const val MAX_SCALED_EDIT_MOTION_MILLIS = 10_000L
 private const val EDIT_MOTION_DEADLINE_BUFFER_MILLIS = 120L
 
@@ -216,10 +216,7 @@ internal class ComposerEditMotion {
                 runEditFlight(
                     progress = progress,
                     waitForIme = waitForImeRise && !hardwareKeyboard,
-                    imeRising = {
-                        val navBottom = navInsets.getBottom(density)
-                        imeTargetInsets.getBottom(density) > navBottom || imeInsets.getBottom(density) > navBottom
-                    },
+                    imeRising = { imeInsets.getBottom(density) > navInsets.getBottom(density) },
                 )
             } finally {
                 if (flight === active) clear()
@@ -231,11 +228,16 @@ internal class ComposerEditMotion {
                 .testTag(COMPOSER_EDIT_OVERLAY_TAG)
                 .onGloballyPositioned { canvasCoordinates = it },
         ) {
+            val navBottom = navInsets.getBottom(density)
+            val currentBottom = maxOf(imeInsets.getBottom(density), navBottom)
+            val targetBottom = maxOf(imeTargetInsets.getBottom(density), navBottom)
+            val remainingImeLiftPx = (targetBottom - currentBottom).coerceAtLeast(0).toFloat()
             drawEditFlightFrame(
                 active = active,
                 sendMotion = sendMotion,
                 canvasCoordinates = canvasCoordinates,
                 progress = progress.value.coerceIn(0f, 1f),
+                remainingImeLiftPx = remainingImeLiftPx,
                 fallbackDestTextColor = fallbackDestTextColor,
                 targetCache = targetCache,
                 geometryObserver = geometryObserver,
@@ -249,6 +251,7 @@ internal class ComposerEditMotion {
         sendMotion: ComposerSendMotion,
         canvasCoordinates: LayoutCoordinates?,
         progress: Float,
+        remainingImeLiftPx: Float,
         fallbackDestTextColor: Color,
         targetCache: EditDestinationCache,
         geometryObserver: ((ComposerEditFlightGeometry) -> Unit)?,
@@ -261,10 +264,12 @@ internal class ComposerEditMotion {
         }
 
         val source = active.source
-        val destSurface = sendMotion.sourceSurface?.screenBounds() ?: targetCache.surface ?: source.frameBoundsOnScreen
-        val destEditor = sendMotion.sourceEditor?.screenBounds() ?: targetCache.editor ?: destSurface
-        targetCache.surface = destSurface
-        targetCache.editor = destEditor
+        val liveSurface = sendMotion.sourceSurface?.screenBounds() ?: targetCache.surface ?: source.frameBoundsOnScreen
+        val liveEditor = sendMotion.sourceEditor?.screenBounds() ?: targetCache.editor ?: liveSurface
+        targetCache.surface = liveSurface
+        targetCache.editor = liveEditor
+        val destSurface = liveSurface.translate(0f, -remainingImeLiftPx)
+        val destEditor = liveEditor.translate(0f, -remainingImeLiftPx)
 
         val bounds = lerp(source.frameBoundsOnScreen, destSurface, progress)
         val topRadius = mixFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, progress)
