@@ -180,7 +180,8 @@ class KeyPackagePublicationAccountIsolationTest {
         composeRule.waitForIdle()
         release.countDown()
         composeRule.waitUntil(5_000L) {
-            state.mutationsScope.coroutineContext.job.children.none { it.isActive }
+            state.mutationsScope.coroutineContext.job.children
+                .none { it.isActive }
         }
         composeRule.waitForIdle()
         assertEquals(

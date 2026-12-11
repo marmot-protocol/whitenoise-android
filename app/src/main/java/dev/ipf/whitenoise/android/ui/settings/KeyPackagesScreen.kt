@@ -48,6 +48,7 @@ import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -421,10 +422,17 @@ private fun WhiteNoiseAppState.launchKeyPackagePublication(
     val targetAccount = accountRef ?: return
     val owner = captureKeyPackageOwner(targetAccount) ?: return
     setWorking(true)
-    val job = launchMutation { publish(targetAccount) }
+    val done = CompletableDeferred<Unit>()
+    launchMutation {
+        try {
+            publish(targetAccount)
+        } finally {
+            done.complete(Unit)
+        }
+    }
     screenScope.launch {
         try {
-            job.join()
+            done.await()
             if (isCurrentKeyPackageOwner(owner)) reload(true)
         } finally {
             setWorking(false)

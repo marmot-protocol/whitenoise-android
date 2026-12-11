@@ -101,7 +101,8 @@ class AccountRelaySettingsEditTest {
                     )
                 val restore = async(Dispatchers.Default) { fixture.app.restoreDefaultAccountRelays(ACCOUNT) }
                 check(entered.await(5, TimeUnit.SECONDS))
-                fixture.app.accountSession.handoff.beginRequest(OTHER_ACCOUNT)
+                fixture.app.accountSession.handoff
+                    .beginRequest(OTHER_ACCOUNT)
                 fixture.app.switchMediaSessionForTest(OTHER_ACCOUNT)
                 release.countDown()
                 restore.await()
@@ -137,7 +138,8 @@ class AccountRelaySettingsEditTest {
                         fixture.app.addAccountRelay(ACCOUNT, RelayListKind.Inbox, ADDED)
                     }
                 check(entered.await(5, TimeUnit.SECONDS))
-                fixture.app.accountSession.handoff.beginRequest(OTHER_ACCOUNT)
+                fixture.app.accountSession.handoff
+                    .beginRequest(OTHER_ACCOUNT)
                 fixture.app.switchMediaSessionForTest(OTHER_ACCOUNT)
                 release.countDown()
                 edit.await()
