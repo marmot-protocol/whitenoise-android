@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownSpeakableText.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Verbatim code and math block projection spans for highlighting and seeking",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownSpeakableText.kt",
+        "anchor": "fun addVerbatimLeafSegment(",
+        "test_ids": [
+          "TTS-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

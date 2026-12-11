@@ -151,7 +151,7 @@ private fun MappedText.normalizedSpace(): MappedText =
         MappedText.synthetic(" ")
     }
 
-private fun MappedText.withoutSpeakableUrls(): MappedText {
+internal fun MappedText.withoutSpeakableUrls(): MappedText {
     val omissions = speakableUrlOmissions(text)
     if (omissions.isEmpty()) return this
     val builder = MappedTextBuilder()
