@@ -1158,7 +1158,7 @@ internal fun ComposerPill(
                     .fillMaxWidth()
                     .then(expandedHeightModifier)
                     .then(nativePreview)
-                    .testTag(COMPOSER_PILL_SURFACE_TAG)
+                    .composerEditSurfaceHandoff(COMPOSER_PILL_SURFACE_TAG)
                     .floatingDictationAnchor(followsComposerFab = true)
                     .composerFabSurface(
                         ComposerFabEndpoint.Composer,
@@ -1309,13 +1309,13 @@ internal fun ComposerPill(
                             ) {
                                 BasicTextField(
                                     value = textFieldValue,
-                                    onValueChange = { onValueChange(imeSelection.project(it, highlightMentionChips)) },
+                                    onValueChange = editTextChange(imeSelection, highlightMentionChips, onValueChange),
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
                                             .then(expandedHeightModifier)
                                             .then(automaticTextHeight)
-                                            .testTag(COMPOSER_EDITOR_VIEWPORT_TAG)
+                                            .composerEditTextHandoff(COMPOSER_EDITOR_VIEWPORT_TAG)
                                             // Drawn outside the scroll modifier so the thumb
                                             // paints in viewport coordinates over the clipped
                                             // editor, only while the draft overflows it.
