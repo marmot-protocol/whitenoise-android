@@ -13,7 +13,7 @@ internal fun ChatsController.requestGroupProfiles(group: AppGroupRecordFfi) {
     requestProfilesWhenHostStarted(listOf(inviter))
 }
 
-/** Runs a row's sender and pending-invite profile refresh only while the host Activity is started. */
+/** Runs a row's sender, cached DM peer, and pending-invite profile refresh only while the host is started. */
 internal fun ChatsController.requestChatRowProfilesIfHostStarted(
     row: ChatListRowFfi,
     requestGroup: () -> Unit,
@@ -24,6 +24,10 @@ internal fun ChatsController.requestChatRowProfilesIfHostStarted(
     }
     row.lastMessage?.sender?.let(appState::requestProfile)
     requestGroup()
+    memberCacheByGroup[row.groupIdHex]?.let { members ->
+        val activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
+        requestChatListRosterProfiles(row.groupIdHex, members, activeAccountIdHex)
+    }
 }
 
 /**
@@ -50,16 +54,6 @@ internal fun ChatsController.requestChatListRosterProfiles(
 ) {
     val ids = chatListDisplayedMemberProfileIds(groupIdHex, members, activeAccountIdHex)
     if (ids.isNotEmpty()) requestProfilesWhenHostStarted(ids)
-}
-
-/** Replays deferred DM/invite peer profile refreshes for cached window rosters after host start. */
-internal fun ChatsController.requestWindowDirectPeerProfiles() {
-    val activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
-    chatRowsByGroup.values.forEach { row ->
-        memberCacheByGroup[row.groupIdHex]?.let { members ->
-            requestChatListRosterProfiles(row.groupIdHex, members, activeAccountIdHex)
-        }
-    }
 }
 
 /**

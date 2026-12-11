@@ -34,7 +34,6 @@ internal fun ChatsController.flushStoppedChatListCatchUp(previousShownKeys: Set<
     if (pendingStoppedProfileRefresh) {
         pendingStoppedProfileRefresh = false
         chatRowsByGroup.values.forEach(::requestChatRowProfiles)
-        requestWindowDirectPeerProfiles()
     }
     if (pendingStoppedAvatarDecode) {
         pendingStoppedAvatarDecode = false

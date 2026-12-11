@@ -134,6 +134,33 @@ class ChatListProfileRefreshScopeCoverageTest {
             assertEquals(expected, requested.toSet())
         }
 
+    /** A DM row re-entering the window after a stopped-host eviction refreshes its cached peer on entry. */
+    @Test
+    fun reenteringDmRowRefreshesCachedPeerWhileHostStarted() =
+        runBlocking {
+            val requested = CopyOnWriteArrayList<String>()
+            val controller = controllerRecordingRefreshes(requested)
+            controller.setChatListHostStarted(false)
+            controller.installGroupRecordSnapshot(
+                mapOf(DM_GROUP_ID to groupRecord(groupIdHex = DM_GROUP_ID, name = "")),
+            )
+            controller.applyInitialMemberIdProjections(
+                projections = listOf(AppGroupMemberIdsFfi(DM_GROUP_ID, listOf(SELF_ID, DM_PEER_ID), emptyList())),
+                activeAccountIdHex = SELF_ID,
+            )
+            assertTrue("stopped host must not start refresh", requested.isEmpty())
+
+            // Host starts while the DM row is outside the window, clearing pendingStoppedProfileRefresh.
+            controller.setChatListHostStarted(true)
+            assertTrue("evicted row is not refreshed while off-window", requested.isEmpty())
+
+            // When the DM row later enters the window, requestChatRowProfiles refreshes its cached peer.
+            val dmRow = chatRow(DM_GROUP_ID, groupName = "", sender = null, kind = ChatConversationKindFfi.DIRECT)
+            controller.requestChatRowProfiles(dmRow)
+            awaitRequests(requested, setOf(DM_PEER_ID))
+            assertEquals(setOf(DM_PEER_ID), requested.toSet())
+        }
+
     /** Source coverage: every ChatsController roster/row profile refresh path routes through the bounded helpers. */
     @Test
     fun chatsControllerSourcesEnforceBoundedHostStartedProfileRefresh() {
