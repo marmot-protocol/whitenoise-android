@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceSpan
 import dev.ipf.whitenoise.android.audio.tts.speech.SpokenOriginRun
+import dev.ipf.whitenoise.android.audio.tts.speech.provenance
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjectionSpan
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.markdownDocumentOf
@@ -30,7 +31,7 @@ class TtsPassageHighlightIntervalsTest {
             markdownDocumentOf(
                 MarkdownBlockFfi.CodeBlock(
                     kind = MarkdownCodeBlockKindFfi.FENCED,
-                    info = null,
+                    info = "",
                     content = diagram,
                 ),
             )
