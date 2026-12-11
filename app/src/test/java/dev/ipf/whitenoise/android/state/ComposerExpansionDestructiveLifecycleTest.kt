@@ -371,6 +371,46 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             assertEquals("typed later", appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
+    /** A detached Send with an unpublishable client-token reply never calls MDK and rejects before transport. */
+    @Test
+    fun detachedClientTokenReplyRejectsBeforeTransportWithoutSending() =
+        runBlocking {
+            val fixture = fixture(attachConversationController = false)
+            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            var rejected = 0
+            val request =
+                dictationRequest(fixture.appState, "typed").copy(
+                    replyToMessageIdHex = REPLY_MESSAGE_ID,
+                    onDispatchRejectedBeforeTransport = { rejected += 1 },
+                )
+            assertFalse(fixture.appState.sendDetachedDictationText(request))
+            assertEquals(1, rejected)
+            assertEquals(0, fixture.calls.send.get())
+            assertEquals(0, fixture.calls.tokenSend.get())
+            assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+        }
+
+    /** Retrying a detached Send after a transient failure still probes the existing token even if the draft changed. */
+    @Test
+    fun detachedDictationRetryProbesExistingTokenEvenAfterDraftReplyChanges() =
+        runBlocking {
+            val fixture = fixture(attachConversationController = false)
+            fixture.calls.tokenSendTransportFailures = 1
+            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            val request = dictationRequest(fixture.appState, "typed")
+            var attemptSeen = false
+            fixture.calls.onTokenSendAttempt = {
+                if (!attemptSeen) {
+                    attemptSeen = true
+                    fixture.calls.selectedDraft =
+                        SelectedMessageDraftContentFfi(GROUP_ID, "", OTHER_CONFIRMED_REPLY_MESSAGE_ID, emptyList(), 2L, 2L)
+                }
+            }
+            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+            assertEquals(2, fixture.calls.tokenSend.get())
+            assertEquals(2, fixture.calls.localSendStatusReads.get())
+        }
+
     /** Detached translation enforces privacy notice, unlocked state, runtime generation, and active account. */
     @Test
     fun detachedDictationTranslationEnforcesNoticeRuntimeAndAccountGates() {

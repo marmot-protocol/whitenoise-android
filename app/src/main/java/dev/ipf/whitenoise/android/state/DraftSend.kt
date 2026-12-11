@@ -61,10 +61,17 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
             ) { attempt ->
                 withGroupCommitLock(request.accountRef, request.groupIdHex) {
                     marmotIo(MarmotTraceSection.TEXT_SEND) {
-                        val selected = selectedDraftOrNull(request.accountRef, request.groupIdHex)
-                        val storedReply = selected?.draft?.replyToMessageIdHex?.takeIf(String::isNotBlank)
-                        val replyCompatible = storedReply == null || storedReply.equals(replyTarget, ignoreCase = true)
-                        if (selected != null && selected.draft?.mediaAttachments.isNullOrEmpty() && replyCompatible) {
+                        val canAdmit =
+                            if (attempt > 1) {
+                                true
+                            } else {
+                                val selected = selectedDraftOrNull(request.accountRef, request.groupIdHex)
+                                val storedReply = selected?.draft?.replyToMessageIdHex?.takeIf(String::isNotBlank)
+                                val replyCompatible =
+                                    storedReply == null || storedReply.equals(replyTarget, ignoreCase = true)
+                                selected != null && selected.draft?.mediaAttachments.isNullOrEmpty() && replyCompatible
+                            }
+                        if (canAdmit) {
                             sendComposerTextWithToken(
                                 account = request.accountRef,
                                 group = request.groupIdHex,

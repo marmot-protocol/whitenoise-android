@@ -330,21 +330,44 @@ internal class ConversationDictationCallerAudioStream(
                     return
                 }
                 is ConversationDictationLiveFeedSlice.Available -> {
-                    val written = writeBytesToPipe(sink, slice.pcm, handle.chunkId, totalWritten) ?: return
+                    val written = writeLivePcmAndWipe(sink, slice.pcm, handle.chunkId, totalWritten) ?: return
                     totalWritten += written
                     offset = slice.nextOffset
                 }
                 is ConversationDictationLiveFeedSlice.Sealed -> {
-                    if (!promoteSealedLive(slice.request, handle.feedToken)) return
+                    if (!promoteSealedLive(slice.request, handle.feedToken)) {
+                        slice.remainingPcm.fill(0)
+                        return
+                    }
                     if (slice.remainingPcm.isNotEmpty()) {
-                        val written = writeBytesToPipe(sink, slice.remainingPcm, handle.chunkId, totalWritten) ?: return
+                        val written =
+                            writeLivePcmAndWipe(sink, slice.remainingPcm, handle.chunkId, totalWritten) ?: return
                         totalWritten += written
                     }
                     sealedRequest = slice.request
                 }
             }
         }
-        val completed = sealedRequest
+        finishLiveFeed(handle, sealedRequest, totalWritten)
+    }
+
+    private fun writeLivePcmAndWipe(
+        sink: FileDescriptor,
+        pcm: ByteArray,
+        chunkId: Long,
+        totalWritten: Int,
+    ): Int? =
+        try {
+            writeBytesToPipe(sink, pcm, chunkId, totalWritten)
+        } finally {
+            pcm.fill(0)
+        }
+
+    private fun finishLiveFeed(
+        handle: ConversationDictationLiveFeedHandle,
+        completed: ConversationDictationAudioRequest?,
+        totalWritten: Int,
+    ) {
         if (completed != null) {
             conversationDictationDiagnostic(
                 "event=caller_audio_chunk_fed chunk=${completed.chunk.chunkId} " +

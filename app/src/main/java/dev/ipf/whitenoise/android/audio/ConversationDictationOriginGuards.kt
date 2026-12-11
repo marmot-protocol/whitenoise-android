@@ -57,7 +57,8 @@ internal fun ConversationDictationController.targetAvailable(
     target: ConversationDictationTarget,
     allowDetachedReply: Boolean = false,
 ): Boolean {
-    val replyInvalidated = state.sessionId != null && originReplyInvalidatedSessionId == state.sessionId
+    val replyInvalidated =
+        state.target == target && state.sessionId != null && originReplyInvalidatedSessionId == state.sessionId
     return when {
         replyInvalidated || !targetAvailable(target.accountRef, target.groupIdHex) -> false
         else ->

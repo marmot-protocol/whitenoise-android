@@ -1318,4 +1318,59 @@ class ConversationDictationControllerTailSendOnFinishTest : ConversationDictatio
             assertTrue(active)
         }
     }
+
+    /** A latched reply invalidation on a departing session never blocks starting dictation in another chat. */
+    @Test
+    fun latchedReplyInvalidationDoesNotBlockNewSessionInAnotherChat() {
+        val f = fixture(draft = TextFieldValue(""), targetReplyAvailable = { true })
+        val replyId = "e5".repeat(32)
+        assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), replyToMessageIdHex = replyId))
+        f.controller.noteMountedOriginDetaching(ACCOUNT, GROUP, replyToMessageIdHex = null, editingMessageId = null)
+
+        val otherGroup = "other-group"
+        f.drafts[ACCOUNT to otherGroup] = TextFieldValue("")
+        f.revisions[ACCOUNT to otherGroup] = 0L
+        assertTrue(f.controller.requestStart(ACCOUNT, otherGroup, TextFieldValue("")))
+        assertTrue(f.controller.state is ConversationDictationState.Listening)
+    }
+
+    /** Bumping the detached runtime epoch while mounted translation runs fails closed after unmounting. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun leavingDuringMountedTranslationFailsClosedWhenDetachedEpochChanges() =
+        runTest {
+            val reply = CompletableDeferred<String>()
+            val sent = mutableListOf<String>()
+            var runtimeEpoch = 1L
+            val f =
+                fixture(
+                    draft = TextFieldValue(""),
+                    targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
+                    targetValidationScope = this,
+                    sendTranscriptIfOriginUnchanged = { request ->
+                        request.beginDispatch().also { if (it) sent += request.payload }
+                    },
+                    detachedTranslation = { _, choice ->
+                        val captured = runtimeEpoch
+                        ConversationDictationTranslation(
+                            choice = choice,
+                            currentEpoch = { captured.takeIf { runtimeEpoch == captured } },
+                        ) { error("already translated") }
+                    },
+                )
+            val choice = ConversationDictationTranslationChoice("de")
+            f.startTranslatedDictation(ConversationDictationTranslation(choice, { 0L }) { reply.await() })
+            f.controller.send()
+            f.platform.listener.onResult("dictated")
+            runCurrent()
+
+            // Composer unmounts cleanly AND runtimeGeneration advances before translation finishes.
+            f.controller.composerTranslationBinding = null
+            runtimeEpoch += 1L
+            reply.complete("de: dictated")
+            advanceUntilIdle()
+
+            assertTrue(sent.isEmpty())
+            assertEquals("dictated", f.drafts.getValue(key()).text)
+        }
 }

@@ -375,6 +375,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
     ): Any {
         calls.replyTargets += arguments!![2] as String
         calls.sendTokens += arguments[4] as String
+        calls.onTokenSendAttempt()
         return if (calls.tokenSend.incrementAndGet() <= calls.tokenSendTransportFailures) {
             failNativeCall(arguments, MarmotKitException.TransportClosed())
         } else {
@@ -392,6 +393,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
         sendResult: () -> SendSummaryFfi,
     ): Any {
         calls.sendTokens += arguments!![3] as String
+        calls.onTokenSendAttempt()
         return if (calls.tokenSend.incrementAndGet() <= calls.tokenSendTransportFailures) {
             failNativeCall(arguments, MarmotKitException.TransportClosed())
         } else {
@@ -560,6 +562,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
     protected class LifecycleCalls {
         var selectedDraft: SelectedMessageDraftContentFfi? = null
         var onChatListRow: () -> Unit = {}
+        var onTokenSendAttempt: () -> Unit = {}
         val order = mutableListOf<String>()
         val send = AtomicInteger()
         val tokenSend = AtomicInteger()

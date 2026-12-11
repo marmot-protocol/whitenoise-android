@@ -227,6 +227,7 @@ internal class ConversationDictationAudioRequestLedger(
     }
 }
 
+/** Copies the trailing bytes of [sources] right-aligned into [target] for leading context. */
 private fun copyRightAligned(
     sources: List<ByteArray>,
     target: ByteArray,
