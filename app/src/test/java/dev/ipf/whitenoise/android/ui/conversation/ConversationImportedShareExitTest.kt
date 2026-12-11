@@ -421,7 +421,8 @@ class ConversationImportedShareExitTest {
             app.awaitMutations()
 
             assertTrue(shareFiles.leases.loadShelf("account-hex", group.groupIdHex).isEmpty())
-            assertTrue(gateway.current?.mediaAttachments.orEmpty().isEmpty())
+            val remainingAttachments = gateway.current?.mediaAttachments.orEmpty()
+            assertTrue(remainingAttachments.isEmpty())
         }
 
     /** Exiting while a send is held survives recomposition's updateInputs so in-flight staging never deletes it. */

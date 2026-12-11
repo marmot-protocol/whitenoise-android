@@ -98,7 +98,7 @@ class ReplyTargetPublicationCoverageTest {
         val PINNED_CALLS =
             listOf(
                 "createTaggedPoll <- state/PollConversationActions.kt#createPoll",
-                "prepareQueuedMediaReply <- state/MediaReplyDraft.kt#admitQueuedMediaSource",
+                "prepareQueuedMediaReply <- state/MediaReplyDraft.kt#admitMediaSource",
                 "publishComposerTextOnce <- state/ConversationControllerSend.kt#publishTextWithRetry",
                 "publishDurableComposerText <- state/ConversationControllerSend.kt#publishComposerTextOnce",
                 "publishTaggedComposerText <- state/ConversationControllerSend.kt#publishComposerTextOnce",

@@ -1768,7 +1768,7 @@ class ConversationController(
             return null
         }
         val source =
-            admitQueuedMediaSource(account, target, trimmedCaption, attachments, canQueue, beforeQueue, stageReplyInDraft)
+            admitMediaSource(account, target, trimmedCaption, attachments, canQueue, beforeQueue, stageReplyInDraft)
                 ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()

@@ -114,7 +114,7 @@ internal class QueuedMediaSource(
  * something else.
  */
 @Suppress("LongParameterList") // The reply's target, caption, picks, draft mode, and the caller's two owner checks.
-internal suspend fun ConversationController.admitQueuedMediaSource(
+internal suspend fun ConversationController.admitMediaSource(
     account: String,
     target: String?,
     caption: String?,
