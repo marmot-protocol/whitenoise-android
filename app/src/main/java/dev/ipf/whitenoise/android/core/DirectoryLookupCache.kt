@@ -136,8 +136,9 @@ internal class DirectoryLookupCache<T>(
             val finishedAt = nowMillis()
             val ttl = ttlFor(outcome)
             synchronized(lock) {
-                if (inFlight[key] === deferred) inFlight.remove(key)
-                if (ttl > 0L) {
+                val owned = inFlight[key] === deferred
+                if (owned) inFlight.remove(key)
+                if (owned && ttl > 0L) {
                     entries[key] = Entry(outcome, finishedAt + ttl)
                     trimToCapacityLocked()
                 }
