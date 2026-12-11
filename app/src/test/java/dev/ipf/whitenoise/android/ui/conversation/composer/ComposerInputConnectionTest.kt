@@ -55,6 +55,10 @@ class ComposerInputConnectionTest {
         origin.dispatch(reversed.selection) {
             val projected = origin.project(reversed, highlightMentionChips = true)
             assertEquals(TextRange(anchor, secondMention), projected.selection)
+            val composing = reversed.copy(composition = TextRange(anchor, text.length))
+            assertEquals(composing, origin.project(composing, highlightMentionChips = true))
+            accepted = accepted.copy(composition = composing.composition)
+            assertEquals(reversed, origin.project(reversed, highlightMentionChips = true))
             true
         }
     }
