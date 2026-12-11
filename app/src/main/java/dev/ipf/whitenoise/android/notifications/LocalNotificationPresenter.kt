@@ -835,8 +835,6 @@ class LocalNotificationPresenter(
                                                 update.messageIdHex,
                                             ),
                                         )
-                                        messageActions?.refreshInLock?.invoke()
-                                        val notification = buildSettled(false)
                                         ConversationCardPostSynchronizer.awaitTestBarrier(
                                             ConversationCardOp.SHOW_NOTIFY,
                                             ConversationCardBarrier.BEFORE_WRITE,
@@ -846,6 +844,8 @@ class LocalNotificationPresenter(
                                         if (!profileAllowsPost() || !showGenerationAllowsPost()) {
                                             return@withLock false
                                         }
+                                        messageActions?.refreshInLock?.invoke()
+                                        val notification = buildSettled(false)
                                         val firstPostResult =
                                             publisher.postNotificationSafely(
                                                 notificationManager,

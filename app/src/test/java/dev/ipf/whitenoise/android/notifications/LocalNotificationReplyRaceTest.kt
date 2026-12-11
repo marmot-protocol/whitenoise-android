@@ -760,12 +760,69 @@ class LocalNotificationReplyRaceTest {
         assertFalse(showResult.get())
         assertTrue(manager.activeNotifications.isEmpty())
     }
+
+    /** Off-lock preparation neither mints an action token for a rejected show nor overwrites a published card. */
+    @Test
+    fun offLockPreparationLeavesPublishedActionsUntouchedAndSkipsRejectedTokenMint() =
+        runBlocking {
+            val conversation = conversationKey()
+            val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+            NotificationTapTokens.create(context).removeAction(conversation.tag)
+            val actionKey = NotificationTapTokens.storageKey(NotificationTapTokens.actionTokenKey(conversation.tag))
+            val prefs = context.getSharedPreferences("notification_tap_tokens", Context.MODE_PRIVATE)
+
+            val allowPost = AtomicBoolean(true)
+            ConversationCardPostSynchronizer.testHook = rejectBeforeCardLock(conversation.tag, allowPost)
+            assertFalse(
+                presenter.show(
+                    messageUpdate("msg-rejected", previewText = "rejected", timestampMs = 1_000L),
+                    isPostStillAllowed = { allowPost.get() },
+                    shortNpub = { "npub1test" },
+                ),
+            )
+            assertTrue(manager.activeNotifications.isEmpty())
+            assertTrue(prefs.getString(actionKey, null) == null)
+
+            ConversationCardPostSynchronizer.testHook = null
+            assertTrue(
+                presenter.show(
+                    messageUpdate("msg-a", previewText = "published", timestampMs = 2_000L),
+                    shortNpub = { "npub1test" },
+                ),
+            )
+            context.assertActiveConversationCard(conversation, "msg-a", exactMessageTexts = listOf("published"))
+
+            allowPost.set(true)
+            ConversationCardPostSynchronizer.testHook = rejectBeforeCardLock(conversation.tag, allowPost)
+            assertFalse(
+                presenter.show(
+                    messageUpdate("msg-b", previewText = "stale off-lock", timestampMs = 3_000L),
+                    isPostStillAllowed = { allowPost.get() },
+                    shortNpub = { "npub1test" },
+                ),
+            )
+            context.assertActiveConversationCard(conversation, "msg-a", exactMessageTexts = listOf("published"))
+        }
 }
 
 private const val ACCOUNT = "account-a"
 private const val GROUP = "group-a"
 private const val SENDER = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 private const val TEST_CHANNEL = "reply-race-test"
+
+private fun rejectBeforeCardLock(
+    tag: String,
+    allowPost: AtomicBoolean,
+): ConversationCardTestHook =
+    object : ConversationCardTestHook {
+        override fun onAwaitingLock(
+            op: ConversationCardOp,
+            notificationTag: String,
+            notificationId: Int,
+        ) {
+            if (op == ConversationCardOp.SHOW_NOTIFY && notificationTag == tag) allowPost.set(false)
+        }
+    }
 
 private fun Context.assertActiveConversationCard(
     conversation: NotificationDismissalKey,

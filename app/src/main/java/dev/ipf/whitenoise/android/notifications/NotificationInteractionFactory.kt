@@ -42,11 +42,11 @@ internal class NotificationInteractionFactory(
         }
 
     /**
-     * Adds the card's Reply and Mark read with its quick reactions, on Android's own conversation template. Without
-     * a custom emoji the reactions ride on Reply as text choices. With one, every reaction is a chip Android draws
-     * from a picture, custom emoji first, and Reply takes typed text only, so no choice is offered twice. Returns
-     * a handle to re-sign the attached actions under the card lock before posting, plus the chip-to-text fallback
-     * for retrying after Android refuses a first post.
+     * Prepares the card's Reply, Mark read, and quick-reaction chip artwork off the card lock on Android's native
+     * conversation template. Without a custom emoji the reactions ride on Reply as text choices; with one, every
+     * reaction is a chip Android draws from a picture and Reply takes typed text only. Returns a handle whose
+     * [NotificationMessageActions.refreshInLock] attaches and signs the action PendingIntents for the first time
+     * inside the card lock, plus a chip-to-text fallback for retrying after Android refuses a first post.
      */
     suspend fun addMessageActions(
         builder: NotificationCompat.Builder,
@@ -60,7 +60,6 @@ internal class NotificationInteractionFactory(
             addReplyAndMarkRead(builder, actionTarget, actions, quickReactions.takeIf { chips.isEmpty() }.orEmpty())
             chips.forEach { (reaction, image) -> builder.addAction(reactionChipAction(actionTarget, reaction, image)) }
         }
-        attach()
         val fallback =
             if (chips.isEmpty()) {
                 null

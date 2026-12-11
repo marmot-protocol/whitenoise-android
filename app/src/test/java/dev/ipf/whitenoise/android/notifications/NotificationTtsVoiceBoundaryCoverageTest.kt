@@ -40,10 +40,15 @@ class NotificationTtsVoiceBoundaryCoverageTest {
             "PendingIntent.FLAG_IMMUTABLE" in reactionPending &&
                 "PendingIntent.FLAG_MUTABLE" !in reactionPending,
         )
+        val addActions = factory.functionBody("addMessageActions")
+        assertFalse(
+            "addMessageActions must not eagerly attach/sign PendingIntents outside the card lock",
+            "attach()" in addActions,
+        )
         val presenter =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/notifications/LocalNotificationPresenter.kt")
         assertTrue(
-            "LocalNotificationPresenter must re-sign message actions inside SHOW_NOTIFY lock",
+            "LocalNotificationPresenter must attach and sign message actions inside SHOW_NOTIFY lock",
             "messageActions?.refreshInLock?.invoke()" in presenter,
         )
     }
