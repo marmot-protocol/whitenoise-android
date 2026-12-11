@@ -232,10 +232,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
             when (method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "selectedMessageDraft" -> SelectedMessageDraftFfi(emptyDraftRevision, calls.selectedDraft)
-                "localSendStatus" ->
-                    calls.localSendStatusReads.incrementAndGet().let {
-                        calls.localSendStatus(arguments?.getOrNull(2) as? String)
-                    }
+                "localSendStatus" -> readLocalSendStatus(calls, arguments)
                 "sendTextWithClientToken" -> tokenTextSend(arguments, calls, sendResult)
                 "replyToMessageWithClientToken" -> tokenReplySend(arguments, calls, sendResult)
                 "sendText" -> calls.legacySend.incrementAndGet().let { countedSendResult(calls, sendResult) }
@@ -370,6 +367,14 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
             clientToken = arguments!![3] as String,
             messageIdHex = summary.messageIds.single(),
         )
+
+    private fun readLocalSendStatus(
+        calls: LifecycleCalls,
+        arguments: Array<out Any?>?,
+    ): LocalSendStatusFfi? {
+        calls.localSendStatusReads.incrementAndGet()
+        return calls.localSendStatus(arguments?.getOrNull(2) as? String)
+    }
 
     /** Scripts token reply admissions, capturing the exact reply event id passed to MDK. */
     protected fun tokenReplySend(
