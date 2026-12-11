@@ -81,15 +81,13 @@ internal fun ChatsController.applyLocalGroupProjection(
         memberCacheLifetime.advance()
         presentationMembersByGroup = presentationMembersByGroup - record.groupIdHex
         memberFetches.forget(record.groupIdHex)
-        members
-            .map { it.memberIdHex }
-            .filter { it.isNotBlank() }
-            .forEach(appState::requestProfile)
+        val activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
+        requestChatListRosterProfiles(record.groupIdHex, members, activeAccountIdHex)
         val updated =
             applyAuthoritativeChatListMembers(
                 groupIdHex = record.groupIdHex,
                 members = members,
-                activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex,
+                activeAccountIdHex = activeAccountIdHex,
                 memberCacheByGroup = memberCacheByGroup,
                 removedGroupIds = removedGroupIds,
             )
