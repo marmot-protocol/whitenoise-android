@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.media
 
 import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import java.util.Locale
 
@@ -80,20 +81,27 @@ internal class ImageSearchCache(
         key: String,
         deferred: CompletableDeferred<List<ImageSearchResult>>,
         fetch: suspend () -> List<ImageSearchResult>,
-    ): List<ImageSearchResult> =
-        try {
+    ): List<ImageSearchResult> {
+        var settled = false
+        return try {
             val loaded = fetch()
             synchronized(lock) { putLocked(key, loaded, nowMillis()) }
+            settled = true
             deferred.complete(loaded)
             loaded
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Throwable) {
+            settled = true
             deferred.completeExceptionally(error)
             throw error
         } finally {
             synchronized(lock) {
                 if (inFlight[key] === deferred) inFlight.remove(key)
             }
+            if (!settled) deferred.cancel()
         }
+    }
 
     fun clear() {
         synchronized(lock) {

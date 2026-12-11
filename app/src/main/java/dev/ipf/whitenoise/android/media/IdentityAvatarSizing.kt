@@ -11,9 +11,9 @@ import dev.ipf.whitenoise.android.media.editor.PhotoEditorOutputCeiling
  */
 internal object IdentityAvatarSizing {
     const val AVATAR_MAX_EDGE_PX = 640
-    const val AVATAR_JPEG_QUALITY = MediaPipeline.RECOMPRESSED_QUALITY
+    const val AVATAR_JPEG_QUALITY = 85
     const val BANNER_MAX_EDGE_PX = 1536
-    const val BANNER_JPEG_QUALITY = MediaPipeline.RECOMPRESSED_QUALITY
+    const val BANNER_JPEG_QUALITY = 85
 
     val AvatarOutputCeiling =
         PhotoEditorOutputCeiling(
