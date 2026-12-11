@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -49,18 +50,26 @@ internal class ComposerAgentCommandState {
     internal var pendingOpenRequest by mutableStateOf<PendingOpen?>(null)
         private set
 
+    /** Monotonic token bumped on pending-open cancellation so same-frame cancels still clear IME-pending state. */
+    internal var pendingCancelToken by mutableIntStateOf(0)
+        private set
+
     /** Whether a deferred Commands open is waiting for the software keyboard to rise. */
     val pendingOpen: Boolean
         get() = pendingOpenRequest != null
 
     /** Arms a one-shot deferred open for [field], replacing any earlier pending request. */
-    internal fun beginPendingOpen(field: TextFieldValue): PendingOpen =
-        PendingOpen(field).also { pendingOpenRequest = it }
+    internal fun beginPendingOpen(field: TextFieldValue): PendingOpen {
+        val request = PendingOpen(field)
+        pendingOpenRequest = request
+        return request
+    }
 
     /** Cancels any pending deferred open; returns true when one was active. */
     fun cancelPendingOpen(): Boolean {
         if (pendingOpenRequest == null) return false
         pendingOpenRequest = null
+        pendingCancelToken++
         return true
     }
 
@@ -78,12 +87,12 @@ internal class ComposerAgentCommandState {
     fun syncDraft(text: String) {
         if (openedOver != null && openedOver != text) openedOver = null
         if (dismissedOver != null && dismissedOver != text) dismissedOver = null
-        if (pendingOpenRequest != null && pendingOpenRequest?.draft?.text != text) pendingOpenRequest = null
+        if (pendingOpenRequest != null && pendingOpenRequest?.draft?.text != text) cancelPendingOpen()
     }
 
     /** Retires any open, pending, or dismissed command list state (e.g. edit mode, voice capture, or overlay swap). */
     fun close() {
-        pendingOpenRequest = null
+        cancelPendingOpen()
         openedOver = null
         dismissedOver = null
         listOpen = false
@@ -260,21 +269,25 @@ internal fun rememberComposerCommandsShortcut(
     val latestKeyboard by rememberUpdatedState(keyboardController)
     val latestBeforeOpen by rememberUpdatedState(onBeforeOpen)
     val pendingRequest = state.pendingOpenRequest
-    LaunchedEffect(state, textState, pendingRequest) {
+    val cancelToken = state.pendingCancelToken
+    LaunchedEffect(state, textState, pendingRequest, cancelToken) {
         if (pendingRequest == null) {
             latestImePending(false)
             return@LaunchedEffect
         }
-        val cancelled =
-            awaitComposerCommandsImeStart(
-                imePaneHeights = { latestImeHeights() },
-                emojiPickerOpen = { latestEmojiOpen() },
-                canOpen = { latestCanOpen() },
-            )
-        latestImePending(false)
-        val expected = state.consumePendingOpen(pendingRequest, textState.valueState.value)
-        if (!cancelled && expected != null && latestCanOpen()) {
-            if (state.onShortcut(expected) { latestApply(it) }) latestBeforeOpen()
+        try {
+            val cancelled =
+                awaitComposerCommandsImeStart(
+                    imePaneHeights = { latestImeHeights() },
+                    emojiPickerOpen = { latestEmojiOpen() },
+                    canOpen = { latestCanOpen() },
+                )
+            val expected = state.consumePendingOpen(pendingRequest, textState.valueState.value)
+            if (!cancelled && expected != null && latestCanOpen()) {
+                if (state.onShortcut(expected) { latestApply(it) }) latestBeforeOpen()
+            }
+        } finally {
+            latestImePending(false)
         }
     }
     return remember(state, textState, focus) {
