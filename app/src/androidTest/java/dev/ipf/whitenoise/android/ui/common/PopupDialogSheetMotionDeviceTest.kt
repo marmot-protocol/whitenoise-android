@@ -73,7 +73,7 @@ class PopupDialogSheetMotionDeviceTest {
         SystemClock.sleep(HOLD_MS)
 
         sheetTrigger.click()
-        val customBtn = checkNotNull(device.wait(Until.findObject(By.text("Custom")), TIMEOUT_MS))
+        val customBtn = checkNotNull(device.wait(Until.findObject(By.text("Custom time")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
         customBtn.click()
         val setBtn = checkNotNull(device.wait(Until.findObject(By.text("Set")), TIMEOUT_MS))
