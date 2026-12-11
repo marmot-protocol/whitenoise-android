@@ -152,9 +152,10 @@ internal fun shouldLoadRemoteGiphyMedia(
 internal fun remoteGiphyNetworkAllowed(
     controller: ConversationController,
     manualRequest: Boolean,
+    senderPubkeyHex: String? = null,
 ): Boolean =
     shouldLoadRemoteGiphyMedia(
-        automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(),
+        automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(senderPubkeyHex),
         automaticAllowed = controller.appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image),
         manualRequest = manualRequest,
         ownerEligible = controller.ownsRetainedForegroundPresentation,
@@ -169,6 +170,7 @@ internal fun RemoteGiphyMediaBubble(
     controller: ConversationController,
     messageIdHex: String,
     onLongPress: () -> Unit,
+    senderPubkeyHex: String? = null,
 ) {
     val appState = controller.appState
     val identity = remember(controller, messageIdHex, media.url) { Any() }
@@ -181,10 +183,10 @@ internal fun RemoteGiphyMediaBubble(
     var viewerOpen by remember(identity) { mutableStateOf(false) }
     val imageRequest = remember(identity) { media.imageRequest() }
     val cachedBytes = remember(imageRequest?.url, retryToken) { imageRequest?.url?.let(giphyByteCache::get) }
-    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused()
+    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(senderPubkeyHex)
     val automaticAllowed = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
     val ownerEligible = controller.ownsRetainedForegroundPresentation
-    val networkAllowed = remoteGiphyNetworkAllowed(controller, manualRequest)
+    val networkAllowed = remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex)
     val shouldLoad =
         shouldLoadRemoteGiphyMedia(
             automaticDownloadsPaused = automaticDownloadsPaused,
@@ -207,7 +209,7 @@ internal fun RemoteGiphyMediaBubble(
                 giphyAcquisition.useBytes(
                     controller,
                     request,
-                    mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest) },
+                    mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex) },
                 ) { bytes ->
                     decodeOwnedGiphyPresentation(controller, request, bytes)
                 }

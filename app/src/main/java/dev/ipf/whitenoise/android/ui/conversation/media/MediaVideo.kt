@@ -241,7 +241,7 @@ internal fun MediaVideoBubble(
     // uncached video (e.g. Wi-Fi-only on cellular), a tap promotes the
     // materialization intent so the user always has a path to fetch — never
     // "looks present but can't be opened". See PR #191 reviewer feedback.
-    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused()
+    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(item.record.sender)
     // The reader's Cancel is persisted per attachment, so policy cannot restart what they stopped.
     val cancelledByReader = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
     val cacheProbeReady =

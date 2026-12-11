@@ -311,21 +311,22 @@ class AutomaticAttachmentSourceGuardTest {
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideoGridTile.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVoice.kt",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/PublicJpegMessagePreviews.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReceivedMessageEmoji.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionArtworkSource.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaBubble.kt",
             )
         pausedSurfaces.forEach { path ->
             assertTrue(
-                "$path must read controller.automaticAttachmentDownloadsPaused()",
-                "controller.automaticAttachmentDownloadsPaused()" in appModuleSource(path),
+                "$path must read controller.automaticAttachmentDownloadsPaused(...)",
+                "automaticAttachmentDownloadsPaused(" in appModuleSource(path),
             )
         }
         val stickerSource =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/stickers/StickerImage.kt")
         assertTrue(
-            "StickerImage.kt must check controller.automaticMediaBlockedByPendingInvite",
-            "controller.automaticMediaBlockedByPendingInvite" in stickerSource,
+            "StickerImage.kt must check controller.automaticMediaBlockedFor(...)",
+            "controller.automaticMediaBlockedFor(" in stickerSource,
         )
     }
 

@@ -46,6 +46,9 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
     persistInteractiveIntent: Boolean = true,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
     allowAutomaticNetwork: () -> Boolean = { true },
+    automaticNetworkHold: () -> AutomaticAttachmentHold? = {
+        if (allowAutomaticNetwork()) null else AutomaticAttachmentHold.PendingInvite
+    },
     onCacheMiss: suspend () -> Unit = {},
 ): ByteArray =
     downloadAttachmentPlaintextSource(
@@ -55,6 +58,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
         persistInteractiveIntent = persistInteractiveIntent,
         nativeReadBudget = maxBytes,
         allowAutomaticNetwork = allowAutomaticNetwork,
+        automaticNetworkHold = automaticNetworkHold,
         onCacheMiss = onCacheMiss,
     ).useClosingOffMain { source -> source.readWithin(maxBytes) }
 
@@ -82,6 +86,9 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     demandIntent: AttachmentDemandIntent = AttachmentDemandIntent.Join,
     nativeReadBudget: Long? = null,
     allowAutomaticNetwork: () -> Boolean = { true },
+    automaticNetworkHold: () -> AutomaticAttachmentHold? = {
+        if (allowAutomaticNetwork()) null else AutomaticAttachmentHold.PendingInvite
+    },
     onCacheMiss: suspend () -> Unit = {},
 ): AttachmentPlaintext {
     val diagnostics = AttachmentFetchDiagnostics.begin(priority)
@@ -135,7 +142,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                     diagnostics = diagnostics,
                     openNative = openNative,
                     ticket = ticket,
-                    allowAutomaticNetwork = allowAutomaticNetwork,
+                    automaticNetworkHold = automaticNetworkHold,
                     onCacheMiss = onCacheMiss,
                 )
             },
@@ -162,14 +169,20 @@ private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
     diagnostics: AttachmentFetchDiagnostics?,
     openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext?,
     ticket: Long,
-    allowAutomaticNetwork: () -> Boolean,
+    automaticNetworkHold: () -> AutomaticAttachmentHold?,
     onCacheMiss: suspend () -> Unit,
 ): AttachmentPlaintext {
     val tappedDuringProbe = currentCoroutineContext()[AttachmentTapSignal]?.joined?.invoke() == true
-    if (priority == AttachmentDownloadPriority.Automatic && !tappedDuringProbe && !allowAutomaticNetwork()) {
+    val hold =
+        if (priority == AttachmentDownloadPriority.Automatic && !tappedDuringProbe) {
+            automaticNetworkHold()
+        } else {
+            null
+        }
+    if (hold != null) {
         throw AttachmentAutomaticPolicyDeferredException(
             type = null,
-            hold = AutomaticAttachmentHold.PendingInvite,
+            hold = hold,
         )
     }
     if (attachmentUserActions.admissible(cacheKey, ticket)) onCacheMiss()

@@ -39,6 +39,7 @@ internal fun rememberDurableAvatar(
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain? = null,
     seededImage: ImageBitmap? = null,
     displayKey: DisplayAvatarKey? = null,
+    acquireMissing: Boolean = true,
 ): ImageBitmap? {
     val ownedAsset = asset?.copy()
     val lifetime = AvatarImageLoader.currentCacheLifetime()
@@ -51,9 +52,17 @@ internal fun rememberDurableAvatar(
     // The availability rides in the key so a `MISSING` asset with the same reference still re-runs the
     // acquisition request once the engine reports it.
     val loaded =
-        key(appState, appState.runtimeGeneration, accountRef, lifetime, cacheKey, ownedAsset?.availability) {
+        key(
+            appState,
+            appState.runtimeGeneration,
+            accountRef,
+            lifetime,
+            cacheKey,
+            ownedAsset?.availability,
+            acquireMissing,
+        ) {
             val initial = prepared ?: cacheKey?.let { AvatarImageLoader.cachedImage(it) ?: seededImage }
-            val missing = ownedAsset?.takeIf { initial != null && it.wantsAcquisition() }
+            val missing = ownedAsset?.takeIf { acquireMissing && initial != null && it.wantsAcquisition() }
             if (missing != null && LocalAvatarLoadsAllowed.current) {
                 LaunchedEffect(missing.target, missing.acquisition) {
                     appState.requestAvatars(listOf(missing.target), accountRef)
@@ -68,6 +77,7 @@ internal fun rememberDurableAvatar(
                     appState.durableAvatar(
                         ownedAsset,
                         accountRef,
+                        acquireMissing = acquireMissing,
                         domain = domain,
                         abandonable = true,
                         displayKey = displayKey,

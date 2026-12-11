@@ -2,8 +2,10 @@ package dev.ipf.whitenoise.android.ui.conversation.nostr
 
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.NostrEventReference
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountRelayLists
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.normalizeRelayUrls
 import dev.ipf.whitenoise.android.state.relayUrlPassesResolveTimeCheck
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState.Loaded
@@ -108,6 +110,16 @@ internal typealias NostrEventAuthorRefresh = suspend (NostrEventCardState.Loaded
  * with nothing cached starts as [NostrEventCardState.Loading]. A background refresh never replaces a loaded card
  * with a loading, missing or failed state, only with newer content or MDK's authorized deletion.
  */
+/**
+ * Returns this resolver only when automatic Nostr event card resolution is permitted for [senderPubkeyHex] in
+ * [controller], suppressing relay connections on pending/unresolved invites, blocked DMs, and blocked senders.
+ */
+internal fun NostrEventCardResolver?.enabledForMessage(
+    controller: ConversationController,
+    senderPubkeyHex: String,
+): NostrEventCardResolver? = this?.takeUnless { controller.automaticMediaBlockedFor(senderPubkeyHex) }
+
+@Suppress("LongParameterList") // Cache, network refresh, author refresh, snapshot, cap, and consent seams.
 internal class NostrEventCardResolver(
     parentScope: CoroutineScope,
     private val readCached: NostrEventCacheRead,
@@ -115,6 +127,7 @@ internal class NostrEventCardResolver(
     private val refreshAuthor: NostrEventAuthorRefresh? = null,
     private val snapshots: NostrEventCardSnapshots = NostrEventCardSnapshots(),
     private val maxEntries: Int = MAX_RESOLVED_ENTRIES,
+    private val allowAutomaticNetwork: () -> Boolean = { true },
 ) : AutoCloseable {
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val lock = Any()
@@ -137,7 +150,7 @@ internal class NostrEventCardResolver(
             val seeded = snapshots[reference.stableId]
             MutableStateFlow(seeded ?: NostrEventCardState.Loading).also { state ->
                 states[reference.stableId] = state
-                startResolveLocked(reference, state, authoredReference, readCache = seeded == null)
+                startResolveLocked(reference, state, authoredReference, readCache = seeded == null, automatic = true)
             }
         }
 
@@ -159,7 +172,7 @@ internal class NostrEventCardResolver(
                 }
             jobs.remove(reference.stableId)?.cancel()
             if (state.value !is NostrEventCardState.Loaded) state.value = NostrEventCardState.Loading
-            startResolveLocked(reference, state, authoredReference, readCache = false)
+            startResolveLocked(reference, state, authoredReference, readCache = false, automatic = false)
         }
     }
 
@@ -169,10 +182,11 @@ internal class NostrEventCardResolver(
         state: MutableStateFlow<NostrEventCardState>,
         authoredReference: String,
         readCache: Boolean,
+        automatic: Boolean,
     ) {
         val job =
             scope.launch(start = CoroutineStart.LAZY) {
-                resolve(reference, authoredReference, state, readCache)
+                resolve(reference, authoredReference, state, readCache, automatic)
             }
         jobs[reference.stableId] = job
         job.start()
@@ -184,9 +198,16 @@ internal class NostrEventCardResolver(
         authoredReference: String,
         state: MutableStateFlow<NostrEventCardState>,
         readCache: Boolean,
+        automatic: Boolean,
     ) {
         val currentJob = coroutineContext[Job]
         if (readCache && !publishCached(reference, authoredReference, state, currentJob)) return
+        if (automatic && !allowAutomaticNetwork()) {
+            synchronized(lock) {
+                if (jobs[reference.stableId] === currentJob) jobs.remove(reference.stableId)
+            }
+            return
+        }
         val outcome = refresh.outcomeFor(authoredReference)
         coroutineContext.ensureActive()
         val settled = settleRefresh(state.value, outcome)

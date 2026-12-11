@@ -12,6 +12,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,9 +23,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileLink
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.isSenderBlockedInMirror
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
+import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedCard
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedIconDisc
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
@@ -78,7 +84,39 @@ private fun shortNpub(npub: String): String = if (npub.length > 20) "${npub.take
  * The card hugs its identity up to the rich-content width. [showViewAction] is false when the message footer carries
  * the "View profile" action beside the time, so the card holds only the person.
  */
+/** Whether a shared-user card may fetch a remote avatar for [sharedUserAccountIdHex] inside [controller]. */
+internal fun sharedUserAvatarRemoteFetchAllowed(
+    controller: ConversationController,
+    messageSenderPubkeyHex: String,
+    sharedUserAccountIdHex: String?,
+): Boolean =
+    !controller.automaticMediaBlockedFor(messageSenderPubkeyHex) &&
+        (sharedUserAccountIdHex == null || !controller.isSenderBlockedInMirror(sharedUserAccountIdHex))
+
+/** Resolves and renders a shared-user card inside a conversation bubble with remote-avatar gating. */
 @Composable
+@Suppress("FunctionNaming")
+internal fun ConversationSharedUserCard(
+    user: SharedUser,
+    messageSenderPubkeyHex: String,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    showViewAction: Boolean,
+) {
+    val accountIdHex = remember(user.npub) { appState.accountIdHexForMention(user.npub) }
+    UserMessageBubble(
+        user = user,
+        onOpen = { appState.presentProfile(user.npub) },
+        displayName = accountIdHex?.let { appState.displayName(it) },
+        pictureUrl = accountIdHex?.let { appState.contactAvatarSource(it) },
+        followedAccount = accountIdHex,
+        showViewAction = showViewAction,
+        allowRemoteFetch = sharedUserAvatarRemoteFetchAllowed(controller, messageSenderPubkeyHex, accountIdHex),
+    )
+}
+
+@Composable
+@Suppress("LongParameterList")
 internal fun UserMessageBubble(
     user: SharedUser,
     onOpen: () -> Unit,
@@ -87,6 +125,7 @@ internal fun UserMessageBubble(
     pictureUrl: String? = null,
     followedAccount: String? = null,
     showViewAction: Boolean = true,
+    allowRemoteFetch: Boolean = true,
 ) {
     val shortened = shortNpub(user.npub)
     val resolvedName =
@@ -94,6 +133,7 @@ internal fun UserMessageBubble(
             ?.trim()
             ?.takeIf { it.isNotEmpty() && it != shortened && it != user.npub }
     val title = resolvedName ?: shortened
+    val effectivePictureUrl = allowedAvatarSource(pictureUrl, allowRemoteFetch)
     ConversationEmbedCard(
         modifier = modifier.widthIn(max = ConversationMessageMetrics.RichContentCanvasWidth),
         onClick = onOpen,
@@ -102,13 +142,14 @@ internal fun UserMessageBubble(
             modifier = Modifier.padding(Dimens.spaceSm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (resolvedName != null || pictureUrl != null) {
+            if (resolvedName != null || effectivePictureUrl != null) {
                 PersonAvatar(
                     title,
                     user.npub,
                     UserShareAvatarSize,
-                    pictureUrl,
+                    effectivePictureUrl,
                     followedAccount = followedAccount,
+                    allowRemoteFetch = allowRemoteFetch,
                 )
             } else {
                 // An unresolved reference gets a neutral glyph: an initial taken from "npub1"

@@ -52,6 +52,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hideMessageForMe
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -81,6 +82,7 @@ internal data class AgentOperationSenderPresentation(
     val name: String,
     val seed: String,
     val avatarUrl: String?,
+    val allowRemoteFetch: Boolean = true,
 )
 
 /** Renders the native operation with the viewer's actor presentation without changing its operation data. */
@@ -114,6 +116,7 @@ internal fun AgentOperationTimelineRow(
                     name = senderName,
                     seed = record.sender,
                     avatarUrl = appState.contactAvatarSource(record.sender),
+                    allowRemoteFetch = !controller.automaticMediaBlockedFor(record.sender),
                 )
             } else {
                 null
@@ -228,6 +231,7 @@ internal fun AgentOperationRow(
                             size = WhiteNoiseSizes.AvatarSmall,
                             pictureUrl = sender.avatarUrl,
                             pictureDomain = AvatarImageLoader.publicProfiles(),
+                            allowRemoteFetch = sender.allowRemoteFetch,
                         )
                     }
                 }

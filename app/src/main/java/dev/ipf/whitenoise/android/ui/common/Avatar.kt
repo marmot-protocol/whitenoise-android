@@ -47,7 +47,24 @@ import dev.ipf.whitenoise.android.ui.theme.AvatarPalette
  * [AvatarImageLoader.publicProfiles] for a person's published picture. [followedAccount] names the person this avatar
  * shows, as public-key hex, so it carries the followed-person badge while the active account follows them.
  */
+/**
+ * Filters [pictureUrl] when remote avatar fetches are disallowed: remote HTTP(S) URLs are dropped and private
+ * contact avatar handles have any embedded published HTTP(S) fallback stripped so only local overrides render.
+ */
+internal fun allowedAvatarSource(
+    pictureUrl: String?,
+    allowRemoteFetch: Boolean,
+): String? =
+    when {
+        pictureUrl == null -> null
+        allowRemoteFetch -> pictureUrl
+        PrivateContactAvatarLoader.isPrivate(pictureUrl) ->
+            PrivateContactAvatarLoader.withoutPublishedFallback(pictureUrl)
+        else -> null
+    }
+
 @Composable
+@Suppress("LongParameterList") // Presentation, cache, animation, and remote-fetch consent inputs.
 internal fun Avatar(
     title: String,
     seed: String,
@@ -61,31 +78,33 @@ internal fun Avatar(
     initialUrlImage: ImageBitmap? = null,
     onUrlImageDisplayed: ((ImageBitmap?) -> Unit)? = null,
     followedAccount: String? = null,
+    allowRemoteFetch: Boolean = true,
 ) {
     val color = AvatarPalette.colors[avatarPaletteIndex(seed.hashCode(), AvatarPalette.colors.size)]
+    val effectivePictureUrl = allowedAvatarSource(pictureUrl, allowRemoteFetch)
     // Seed from the in-memory cache so re-entering a screen shows an
     // already-loaded avatar immediately, with no placeholder flash and no
-    // re-fetch. key(seed, pictureUrl) re-creates the state holder when either
+    // re-fetch. key(seed, effectivePictureUrl) re-creates the state holder when either
     // the row/account identity or URL changes, so a reused Column slot cannot
     // keep the previous member's bitmap while the new one loads. The outer key
     // is intentional: produceState keys restart the load coroutine, but the
     // state holder itself must also be recreated to re-seed from the new cache
     // key instead of displaying the old bitmap transiently.
-    val privateSource = PrivateContactAvatarLoader.isPrivate(pictureUrl)
+    val privateSource = PrivateContactAvatarLoader.isPrivate(effectivePictureUrl)
     val lifetime = AvatarImageLoader.currentCacheLifetime()
-    val loadedUrlImage by key(seed, pictureUrl, picture, lifetime) {
+    val loadedUrlImage by key(seed, effectivePictureUrl, picture, lifetime) {
         rememberRecoverableAvatar(
-            initialImage = AvatarImageLoader.peek(pictureUrl) ?: initialUrlImage,
-            enabled = pictureUrl != null && (picture == null || privateSource),
-            awaitCached = { AvatarImageLoader.awaitCached(checkNotNull(pictureUrl), lifetime) },
+            initialImage = AvatarImageLoader.peek(effectivePictureUrl) ?: initialUrlImage.takeIf { allowRemoteFetch },
+            enabled = effectivePictureUrl != null && (picture == null || privateSource),
+            awaitCached = { AvatarImageLoader.awaitCached(checkNotNull(effectivePictureUrl), lifetime) },
         ) {
-            val url = checkNotNull(pictureUrl)
+            val url = checkNotNull(effectivePictureUrl)
             AvatarImageLoader.load(url, pictureDomain)
         }
     }
     val privateOwnerCurrent =
         !privateSource ||
-            PrivateContactAvatarLoader.belongsToActiveAccount(checkNotNull(pictureUrl))
+            PrivateContactAvatarLoader.belongsToActiveAccount(checkNotNull(effectivePictureUrl))
     val image =
         when {
             !privateOwnerCurrent -> null
@@ -99,7 +118,7 @@ internal fun Avatar(
         if (privateSource) {
             null
         } else if (picture == null) {
-            pictureUrl
+            effectivePictureUrl
         } else {
             animationKey
         }
@@ -187,13 +206,14 @@ internal fun IdentityMonogram(
  * a single-use worker by omission.
  */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun PersonAvatar(
     title: String,
     seed: String,
     size: Dp,
     pictureUrl: String?,
     followedAccount: String? = null,
+    allowRemoteFetch: Boolean = true,
 ) {
     Avatar(
         title,
@@ -202,6 +222,7 @@ internal fun PersonAvatar(
         pictureUrl,
         pictureDomain = AvatarImageLoader.publicProfiles(),
         followedAccount = followedAccount,
+        allowRemoteFetch = allowRemoteFetch,
     )
 }
 

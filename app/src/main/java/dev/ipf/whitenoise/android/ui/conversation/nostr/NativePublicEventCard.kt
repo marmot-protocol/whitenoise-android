@@ -1,18 +1,53 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import dev.ipf.marmotkit.PublicEventPreviewFfi
 import dev.ipf.marmotkit.PublicEventPreviewStateFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState.Loaded
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.Locale
+
+/**
+ * Remembers the conversation's [NostrEventCardResolver], suppressing automatic relay resolution while the
+ * conversation is a pending/unresolved invite or a blocked direct chat.
+ */
+@Composable
+internal fun rememberConversationEventCardResolver(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    conversationAccountRef: String?,
+    scope: CoroutineScope,
+): NostrEventCardResolver {
+    val resolver =
+        remember(controller, appState, conversationAccountRef, appState.runtimeGeneration) {
+            // Seeded from the controller's snapshots, so a recreated resolver never flashes cards back to Loading.
+            NostrEventCardResolver(
+                parentScope = scope,
+                readCached = { references -> appState.readCachedPublicEventCards(conversationAccountRef, references) },
+                refresh = { reference -> appState.refreshPublicEventCard(conversationAccountRef, reference) },
+                refreshAuthor = { loaded -> appState.refreshPublicEventCardAuthor(loaded) },
+                snapshots = controller.eventCardSnapshots,
+                allowAutomaticNetwork = { !controller.automaticMediaBlockedFor() },
+            )
+        }
+    DisposableEffect(resolver) {
+        onDispose(resolver::close)
+    }
+    return resolver
+}
 
 /**
  * MDK's network-free cached state for up to [NOSTR_EVENT_CACHE_BATCH] authored references, in input order, with

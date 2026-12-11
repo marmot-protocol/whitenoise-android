@@ -59,7 +59,7 @@ internal class BlockListMirror {
     private var job: Job? = null
 
     /** Account whose list is mirrored, or null when no account is bound. */
-    var accountRef: String? = null
+    var accountRef: String? by mutableStateOf(null)
         private set
 
     /** Blocked users of the bound account, in MDK's order; empty until the first replacement arrives. */
@@ -87,6 +87,34 @@ internal class BlockListMirror {
     ): Boolean? {
         val bound = accountRef != null && accountRef == this.accountRef && revision != null
         return if (bound && userAccountIdHex != null) isBlocked(userAccountIdHex) else null
+    }
+
+    /**
+     * Whether [userAccountIdHex] should be treated as blocked for [accountRef] from this live mirror alone.
+     *
+     * Fails closed (`true`) when the mirror is unavailable, or when it is bound to an account without a loaded
+     * revision (or bound to a different account), so cold-start and account-switch races never initiate
+     * unconsented remote fetches before the authoritative block list lands. Reads Compose state (`accountRef`,
+     * `revision`, `available`) so UI surfaces recompose when the block list settles or updates.
+     */
+    fun isBlockedOrUnresolved(
+        accountRef: String?,
+        userAccountIdHex: String?,
+    ): Boolean {
+        val currentRevision = revision
+        val isAvailable = available
+        val boundAccount = this.accountRef
+        val candidate = userAccountIdHex?.trim()?.takeIf { it.isNotEmpty() }
+        return when {
+            !isAvailable -> true
+            boundAccount != null ->
+                accountRef == null ||
+                    boundAccount != accountRef ||
+                    currentRevision == null ||
+                    (candidate != null && isBlocked(candidate))
+            currentRevision != null -> candidate != null && isBlocked(candidate)
+            else -> false
+        }
     }
 
     /** Replaces any running mirror with one bound to [accountRef]; a null account only stops the current one. */
