@@ -18,11 +18,14 @@ import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostedRegistry
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowSystem
 import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
@@ -45,6 +49,7 @@ import java.util.concurrent.atomic.AtomicLong
 /** Expiry eviction runs through the playback purge even when the sweep that started it is cancelled. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@LooperMode(LooperMode.Mode.PAUSED)
 class ExpiredMediaEvictionCancellationTest {
     private val context: Context by lazy { ApplicationProvider.getApplicationContext() }
     private val card =
@@ -88,14 +93,9 @@ class ExpiredMediaEvictionCancellationTest {
             try {
                 awaitConversationCondition { controller.timeline.size == 1 }
 
-                // Undispatched, eviction runs to its IO disk eviction; the cancel lands before the playback purge.
-                val sweep =
-                    launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.evictExpiredMediaCaches(ConversationTimelineTestIds.ACCOUNT_REF, setOf(HASH))
-                    }
-                sweep.cancel()
-                sweep.join()
-                assertTrue(sweep.isCancelled)
+                cancelQueuedEviction {
+                    controller.evictExpiredMediaCaches(ConversationTimelineTestIds.ACCOUNT_REF, setOf(HASH))
+                }
                 assertFalse("the expired message's playback copy is purged despite cancellation", copy.exists())
             } finally {
                 copy.delete()
@@ -184,17 +184,13 @@ class ExpiredMediaEvictionCancellationTest {
             val secondGroupCopy = playbackCopy(cacheDir, MediaCacheDirs.VOICE, "e2e2", "m4a", secondHash)
             val keptCopy = playbackCopy(cacheDir, MediaCacheDirs.VOICE, PLAYING, "m4a", OTHER_HASH)
             try {
-                // Undispatched, the first group runs until its disk eviction on IO; the cancellation lands there.
-                val sweep =
-                    launch(start = CoroutineStart.UNDISPATCHED) {
-                        appState.applyRetentionSweepOutcomes(
-                            ConversationTimelineTestIds.ACCOUNT_REF,
-                            listOf(prunedOutcome("g1", HASH), prunedOutcome("g2", secondHash)),
-                            handledGroupIdHex = null,
-                        )
-                    }
-                sweep.cancel()
-                sweep.join()
+                cancelQueuedEviction {
+                    appState.applyRetentionSweepOutcomes(
+                        ConversationTimelineTestIds.ACCOUNT_REF,
+                        listOf(prunedOutcome("g1", HASH), prunedOutcome("g2", secondHash)),
+                        handledGroupIdHex = null,
+                    )
+                }
                 assertFalse("the first pruned group's copy is purged despite cancellation", firstGroupCopy.exists())
                 assertFalse("a later pruned group is not abandoned", secondGroupCopy.exists())
                 assertTrue("a copy of an attachment that did not expire stays", keptCopy.exists())
@@ -303,6 +299,21 @@ class ExpiredMediaEvictionCancellationTest {
                 io.close()
             }
         }
+
+    /** Queues eviction on the paused main looper, cancels its caller, then lets cleanup finish. */
+    private suspend fun CoroutineScope.cancelQueuedEviction(evict: suspend () -> Unit) {
+        val sweep =
+            withContext(Dispatchers.Default) {
+                val started =
+                    this@cancelQueuedEviction.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                        evict()
+                    }
+                started.cancel()
+                started
+            }
+        awaitConversationCondition { sweep.isCompleted }
+        assertTrue("the sweep was cancelled before playback eviction completed", sweep.isCancelled)
+    }
 
     /** Pumps Robolectric's main looper across brief pauses so asynchronous coroutines settle. */
     private fun pumpMainLooper(steps: Int) {
