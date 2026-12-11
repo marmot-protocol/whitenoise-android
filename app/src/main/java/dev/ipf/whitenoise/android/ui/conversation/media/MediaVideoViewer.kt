@@ -237,10 +237,14 @@ internal fun VideoViewerPage(
                     )
                 }
         }
+    // The conversation's resume position for this content; this player records where it stopped before release.
+    val resumePositions = LocalVideoResumePositions.current
+    val resume = remember(playerKey, resumePositions) { resumePositions?.handle(contentKey) }
     DisposableEffect(exo) {
         latestOnPlayerChanged(exo)
         onDispose {
             latestOnPlayerChanged(null)
+            resume?.saveFrom(exo)
             exo.release()
         }
     }
@@ -282,6 +286,7 @@ internal fun VideoViewerPage(
             // Publish current autoplay intent before preparation so explicit video avoids an optional poster probe.
             exo.playWhenReady = autoplayAllowed.value && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             exo.prepare()
+            resume?.restoreInto(exo)
         } else {
             exo.playWhenReady = false
             exo.stop()

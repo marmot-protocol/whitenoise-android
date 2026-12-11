@@ -225,6 +225,116 @@ class ConversationMediaViewerSessionTest {
         assertEquals(2, requireNotNull(state.active).selectedAttachment.attachmentIndex)
     }
 
+    /** #5044: a dismissed viewer's position survives in the session and the next open resumes from it. */
+    @Test
+    fun reopeningAVideoResumesWhereTheDismissedViewerStopped() {
+        val state = ConversationMediaViewerSessionState(owner)
+        val clip = videoKey("message-a", 0)
+        assertTrue(state.open(request(messageId = "message-a", attachmentIndex = 0)))
+        val first = requireNotNull(state.active)
+        val firstPlayer = state.videoPositions.handle(clip)
+        assertNull("a first open starts at the beginning", firstPlayer.takeRestorePosition())
+        assertTrue(firstPlayer.save(positionMs = 3_600L, durationMs = 6_000L, ended = false))
+        assertTrue(state.dismiss(first.sessionId))
+
+        assertTrue(state.open(request(messageId = "message-a", attachmentIndex = 0)))
+        val reopened = requireNotNull(state.active)
+        assertTrue("reopening is a new viewer session", reopened.sessionId != first.sessionId)
+        val reopenedPlayer = state.videoPositions.handle(clip)
+        assertEquals(3_600L, reopenedPlayer.takeRestorePosition())
+        assertNull("a player restores only once", reopenedPlayer.takeRestorePosition())
+    }
+
+    /** A completed or rewound video replays from the start instead of resuming at its end. */
+    @Test
+    fun aCompletedOrRewoundVideoStartsFromTheBeginning() {
+        val positions = VideoResumePositions()
+        val clip = videoKey("message-a", 0)
+        listOf(
+            Triple(6_000L, 6_000L, true),
+            Triple(6_000L, 6_000L, false),
+            Triple(0L, 6_000L, false),
+        ).forEach { (position, duration, ended) ->
+            val watched = positions.handle(clip).also { it.takeRestorePosition() }
+            assertTrue(watched.save(2_000L, duration, ended = false))
+            assertEquals(2_000L, positions.positionFor(clip))
+            val finished = positions.handle(clip).also { it.takeRestorePosition() }
+            assertTrue(finished.save(position, duration, ended))
+            assertNull("position=$position ended=$ended", positions.positionFor(clip))
+        }
+    }
+
+    /** Distinct attachments keep separate positions; a replaced attachment drops the old content's position. */
+    @Test
+    fun distinctAttachmentsKeepTheirOwnPositionsAndReplacementDropsTheOldOne() {
+        val positions = VideoResumePositions()
+        val first = videoKey("message-a", 0)
+        val sibling = videoKey("message-a", 1)
+        val other = videoKey("message-b", 0)
+        positions.handle(first).run { takeRestorePosition(); save(1_000L, 6_000L, ended = false) }
+        positions.handle(sibling).run { takeRestorePosition(); save(2_000L, 6_000L, ended = false) }
+        assertEquals(1_000L, positions.positionFor(first))
+        assertEquals(2_000L, positions.positionFor(sibling))
+        assertNull(positions.positionFor(other))
+
+        val replaced = videoKey("message-a", 0, plaintextSha256 = "dd".repeat(32))
+        assertNull("new content does not inherit a position", positions.handle(replaced).takeRestorePosition())
+        positions.handle(replaced).run { takeRestorePosition(); save(500L, 6_000L, ended = false) }
+        assertNull("the replaced content's position is dropped", positions.positionFor(first))
+        assertEquals(500L, positions.positionFor(replaced))
+        assertEquals(2_000L, positions.positionFor(sibling))
+    }
+
+    /** A late release from an older viewer, or a neighbour page that never played, cannot overwrite a position. */
+    @Test
+    fun staleOrNeverCurrentPlayersCannotOverwriteThePosition() {
+        val positions = VideoResumePositions()
+        val clip = videoKey("message-a", 0)
+        val older = positions.handle(clip).also { it.takeRestorePosition() }
+        val newer = positions.handle(clip).also { it.takeRestorePosition() }
+        assertTrue(newer.save(4_000L, 6_000L, ended = false))
+        assertFalse(older.save(1_000L, 6_000L, ended = false))
+        assertFalse(older.save(6_000L, 6_000L, ended = true))
+        assertEquals(4_000L, positions.positionFor(clip))
+
+        val neighbour = positions.handle(clip)
+        assertFalse("a page that never became current records nothing", neighbour.save(0L, 6_000L, ended = false))
+        assertEquals(4_000L, positions.positionFor(clip))
+    }
+
+    /** Positions are bounded, dropped with removed messages and never cross owner generations. */
+    @Test
+    fun positionsAreBoundedForgottenOnRemovalAndScopedToTheOwner() {
+        val positions = VideoResumePositions(capacity = 2)
+        val oldest = videoKey("message-a", 0)
+        val middle = videoKey("message-b", 0)
+        val newest = videoKey("message-c", 0)
+        listOf(oldest, middle, newest).forEach { key ->
+            positions.handle(key).run { takeRestorePosition(); save(1_000L, 6_000L, ended = false) }
+        }
+        assertEquals(2, positions.size)
+        assertNull("the least recently used position is evicted", positions.positionFor(oldest))
+        positions.forgetMessages(setOf("message-b"))
+        assertNull(positions.positionFor(middle))
+        assertEquals(1_000L, positions.positionFor(newest))
+
+        val state = ConversationMediaViewerSessionState(owner)
+        state.videoPositions.handle(newest).run { takeRestorePosition(); save(1_000L, 6_000L, ended = false) }
+        listOf(
+            owner.copy(runtimeGeneration = 8),
+            owner.copy(accountRef = "work"),
+            owner.copy(conversationId = "group-b"),
+        ).forEach { replacement ->
+            assertNull(ConversationMediaViewerSessionState(replacement).videoPositions.positionFor(newest))
+        }
+    }
+
+    private fun videoKey(
+        messageId: String,
+        attachmentIndex: Int,
+        plaintextSha256: String = "bb".repeat(32),
+    ) = videoAttachmentContentKey(messageId, attachmentIndex, reference(plaintextSha256 = plaintextSha256))
+
     /** Creates one logical video open at a selectable source epoch. */
     private fun request(
         messageId: String,

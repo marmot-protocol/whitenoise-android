@@ -2233,6 +2233,7 @@ internal fun ConversationScreen(
                     conversationId = controller.group.groupIdHex,
                     runtimeGeneration = appState.runtimeGeneration,
                 ),
+            removedMessageIds = { controller.deletedMessageIds + controller.pendingTimelineRemovedMessageIds },
         )
     val mediaViewerOpen = mediaViewerSessionState.active != null
     DisposableEffect(mediaViewerSessionState, mediaViewerOpen) {
