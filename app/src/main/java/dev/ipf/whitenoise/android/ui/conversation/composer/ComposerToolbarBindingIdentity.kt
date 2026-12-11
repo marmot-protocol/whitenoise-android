@@ -166,16 +166,16 @@ internal fun composerAttachmentActions(
         onOpenStickers?.let { put(ComposerShortcut.Sticker, it) }
     }
 
-/**
- * Resolved visible toolbar shortcuts and Plus-menu hidden actions for one composer frame. [offersCommands] is true when
- * agent commands can open, whether the Commands shortcut is pinned to the toolbar or left in the Plus menu.
- */
+/** Resolved visible toolbar shortcuts and Plus-menu hidden actions for one composer frame. */
 internal data class ComposerToolbarInventory(
     val liveShortcuts: List<ComposerShortcut>,
     val hiddenAttachments: Set<ComposerShortcut>,
     val hiddenMenuShortcuts: Set<ComposerShortcut>,
-    val offersCommands: Boolean,
-)
+) {
+    /** True when agent commands can open, whether Commands is pinned to the toolbar or left in the Plus menu. */
+    val offersCommands: Boolean
+        get() = ComposerShortcut.Commands in liveShortcuts || ComposerShortcut.Commands in hiddenMenuShortcuts
+}
 
 /** Capability flags for resolving which shortcuts appear in the toolbar vs. the Plus overflow menu. */
 internal data class ComposerToolbarCapabilities(
@@ -213,12 +213,7 @@ internal fun resolveComposerToolbarInventory(
     val hiddenMenuShortcuts = hiddenAttachments + (composerMenuTextShortcuts intersect available) - selectedSet
     val hasMoreActions = hiddenMenuShortcuts.isNotEmpty() || capabilities.hasGifSearch
     val liveShortcuts = selectedShortcuts.filter { it != ComposerShortcut.More || hasMoreActions }
-    return ComposerToolbarInventory(
-        liveShortcuts,
-        hiddenAttachments,
-        hiddenMenuShortcuts,
-        offersCommands = ComposerShortcut.Commands in available,
-    )
+    return ComposerToolbarInventory(liveShortcuts, hiddenAttachments, hiddenMenuShortcuts)
 }
 
 /**
