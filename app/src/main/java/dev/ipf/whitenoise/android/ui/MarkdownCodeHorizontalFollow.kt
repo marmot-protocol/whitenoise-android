@@ -5,6 +5,13 @@ package dev.ipf.whitenoise.android.ui
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -12,8 +19,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -46,7 +57,7 @@ internal fun MarkdownCodeHorizontalFollowEffect(
     fadePx: Float,
 ) {
     val activeRange = highlight?.word ?: highlight?.sentence
-    LaunchedEffect(scrollState, layoutResult, activeRange, viewportWidthPx, fadePx) {
+    LaunchedEffect(scrollState, scrollState.maxValue, layoutResult, activeRange, viewportWidthPx, fadePx) {
         if (layoutResult == null || activeRange == null) return@LaunchedEffect
         if (scrollState.maxValue <= 0 || scrollState.isScrollInProgress) return@LaunchedEffect
         val (leftPx, rightPx) = codeHighlightHorizontalSpan(layoutResult, activeRange) ?: return@LaunchedEffect
@@ -60,6 +71,77 @@ internal fun MarkdownCodeHorizontalFollowEffect(
                 tokenRightPx = rightPx,
             ) ?: return@LaunchedEffect
         scrollState.animateScrollTo(targetX)
+    }
+}
+
+/**
+ * Coordinates horizontal TTS follow and post-scroll coordinate reporting for a wide code/math block.
+ * Returns a [TtsSentenceLayoutReporter] wrapper that captures live coordinates while keeping
+ * `Modifier.horizontalScroll` directly on the text leaf for semantics and selection parity.
+ */
+@Composable
+internal fun rememberMarkdownCodeHorizontalFollowReporter(
+    scrollState: ScrollState,
+    leafId: String,
+    text: String,
+    layoutResult: TextLayoutResult?,
+    viewportWidthPx: Int,
+): TtsSentenceLayoutReporter? {
+    val highlightResolver = LocalTtsLeafHighlightResolver.current
+    val highlight = remember(highlightResolver, leafId, text) { highlightResolver?.invoke(leafId, text) }
+    val fadePx = with(LocalDensity.current) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() }
+    var leafCoordinates by remember(leafId, text) { mutableStateOf<LayoutCoordinates?>(null) }
+    val outerReporter = LocalTtsSentenceLayoutReporter.current
+    MarkdownCodeHorizontalFollowEffect(scrollState, layoutResult, highlight, viewportWidthPx, fadePx)
+    observeCodeHorizontalScrollCoordinates(scrollState, leafId, text, layoutResult, leafCoordinates)
+    return rememberCapturingSentenceReporter(outerReporter) { leafCoordinates = it }
+}
+
+/**
+ * Re-reports live coordinates to [LocalTtsSentenceLayoutReporter] after horizontal code-block scroll
+ * placement changes, because `Modifier.horizontalScroll` translates its inner coordinator on the same
+ * `LayoutNode` without re-invoking `onGloballyPositioned`.
+ */
+@Composable
+private fun observeCodeHorizontalScrollCoordinates(
+    scrollState: ScrollState,
+    leafId: String,
+    text: String,
+    layoutResult: TextLayoutResult?,
+    coordinates: LayoutCoordinates?,
+) {
+    val reporter = LocalTtsSentenceLayoutReporter.current ?: return
+    val latestLayout = rememberUpdatedState(layoutResult)
+    val latestCoordinates = rememberUpdatedState(coordinates)
+    LaunchedEffect(scrollState, reporter, leafId, text) {
+        snapshotFlow { scrollState.value }
+            .drop(1)
+            .collectLatest {
+                withFrameNanos { }
+                withFrameNanos { }
+                val measured = latestLayout.value
+                val placed = latestCoordinates.value?.takeIf { it.isAttached }
+                if (measured != null && placed != null) {
+                    reporter(leafId, text, measured, placed)
+                }
+            }
+    }
+}
+
+/** Captures the latest reported [LayoutCoordinates] while forwarding reports to [outerReporter]. */
+@Composable
+private fun rememberCapturingSentenceReporter(
+    outerReporter: TtsSentenceLayoutReporter?,
+    onCoordinates: (LayoutCoordinates?) -> Unit,
+): TtsSentenceLayoutReporter? {
+    val latestOnCoordinates = rememberUpdatedState(onCoordinates)
+    return remember(outerReporter) {
+        outerReporter?.let { reporter ->
+            { id, rendered, layout, coordinates ->
+                latestOnCoordinates.value(coordinates)
+                reporter(id, rendered, layout, coordinates)
+            }
+        }
     }
 }
 

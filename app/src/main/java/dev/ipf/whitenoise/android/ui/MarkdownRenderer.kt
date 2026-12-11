@@ -47,7 +47,6 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -336,13 +335,13 @@ private fun rememberMessageSearchHighlightModifier(
     return Modifier.messageSearchHighlight(layout, ranges, highlight)
 }
 
-private val LocalTtsLeafHighlightResolver =
+internal val LocalTtsLeafHighlightResolver =
     compositionLocalOf<TtsLeafHighlightResolver?> { null }
 
 private val LocalTtsReadAloudHighlightStyle =
     compositionLocalOf<TtsReadAloudHighlightStyle?> { null }
 
-private val LocalTtsSentenceLayoutReporter =
+internal val LocalTtsSentenceLayoutReporter =
     compositionLocalOf<TtsSentenceLayoutReporter?> { null }
 
 private val LocalMarkdownLinkTextLayoutReporter =
@@ -908,12 +907,13 @@ private fun MarkdownCodeBlockView(
     val scrollState = rememberSaveable(content, leafId, saver = ScrollState.Saver) { ScrollState(0) }
     var layoutResult by remember(leafId, text) { mutableStateOf<TextLayoutResult?>(null) }
     var viewportWidthPx by remember { mutableIntStateOf(0) }
-    val highlightResolver = LocalTtsLeafHighlightResolver.current
-    val highlight = remember(highlightResolver, leafId, text) { highlightResolver?.invoke(leafId, text) }
-    val fadePx = with(LocalDensity.current) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() }
-    MarkdownCodeHorizontalFollowEffect(scrollState, layoutResult, highlight, viewportWidthPx, fadePx)
+    val sentenceReporter =
+        rememberMarkdownCodeHorizontalFollowReporter(scrollState, leafId, text, layoutResult, viewportWidthPx)
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Ltr,
+        LocalTtsSentenceLayoutReporter provides sentenceReporter,
+    ) {
         Box(
             modifier =
                 Modifier

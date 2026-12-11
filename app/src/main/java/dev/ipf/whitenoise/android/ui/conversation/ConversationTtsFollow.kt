@@ -466,6 +466,7 @@ internal suspend fun followTtsTargetInViewport(
                         targetIndex,
                         listState,
                         resolveTargetIndex,
+                        initialLayout.beforeContentPadding,
                     )
                 if (!mounted) return@programmaticJump
             }

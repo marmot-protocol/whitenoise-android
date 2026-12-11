@@ -1562,7 +1562,6 @@ internal fun ConversationScreen(
         val next = MessageSearch.step(searchActiveIndex, effectiveSearchMatchIds.size, forward)
         if (next < 0) return
         val target = effectiveSearchMatches[next]
-        readAloudFollow.suspendForDirectDrag()
         navigationState.searchPinnedMatchId = target.messageIdHex
         messageNavigator.scrollToSearchMatch(target)
     }

@@ -608,16 +608,36 @@ class ConversationTtsFollowComposeTest {
         assertTrue(harness.handle.policy.claimPendingRequest() == null)
     }
 
+    /** Viewport changes never pull a paused transcript toward an off-screen sentence with no reported row. */
+    @Test
+    fun viewportChangeDoesNotRecheckPausedTargetWithoutReportedRow() {
+        val speaking = speakingState("message-5")
+        val paused = pausedState(speaking)
+        val target = requireNotNull(speaking.conversationFollowTargetOrNull())
+        val harness = mountViewportRecheckHarness(speaking, target, reportRow = false)
+        val baseline = harness.handle.retryGeneration
+
+        composeRule.runOnIdle {
+            harness.handle.policy.observe(paused, ownsSession = true)
+            harness.setState(paused)
+            harness.setViewportBottom(210f)
+        }
+        composeRule.waitForIdle()
+        assertTrue(harness.handle.retryGeneration == baseline)
+        assertTrue(harness.handle.policy.claimPendingRequest() == null)
+    }
+
     private class ViewportRecheckTestHarness(
         val handle: ConversationTtsFollowHandle,
         val setState: (TtsState) -> Unit,
         val setViewportBottom: (Float) -> Unit,
     )
 
-    /** Mounts a minimal viewport-recheck observer with one reported sentence at y=200..260. */
+    /** Mounts a minimal viewport-recheck observer, optionally reporting one sentence at y=200..260. */
     private fun mountViewportRecheckHarness(
         initialState: TtsState.Speaking,
         target: ConversationTtsFollowTarget,
+        reportRow: Boolean = true,
     ): ViewportRecheckTestHarness {
         val handle = ConversationTtsFollowHandle(ConversationTtsFollowPolicy())
         val rowInstance = Any()
@@ -630,26 +650,31 @@ class ConversationTtsFollowComposeTest {
                 LaunchedEffect(viewportBottom, currentState) {
                     val viewport = Rect(0f, 100f, 300f, viewportBottom)
                     handle.sentenceLayouts.updateViewportBounds(viewport)
-                    val revealed =
-                        ttsSentenceWasRevealed(handle.sentenceLayouts.completeSentenceBounds(target), viewport)
-                    if (!revealed) handle.recheckViewport(currentState, ownsSession = true)
+                    handle.recheckViewportIfNeeded(
+                        state = currentState,
+                        ownsSession = true,
+                        viewportBounds = viewport,
+                        followJumpActive = false,
+                    )
                 }
             }
         }
         composeRule.runOnIdle {
             handle.policy.observe(initialState, ownsSession = true)
             handle.policy.claimPendingRequest()
-            handle.sentenceLayouts.mountRow(target.messageIdHex, rowInstance)
-            handle.sentenceLayouts.report(
-                ConversationTtsSentenceLayoutReport(
-                    target = target,
-                    rowInstance = rowInstance,
-                    renderedLeafId = "plain",
-                    boundsInWindow = Rect(0f, 200f, 300f, 260f),
-                    coverage = coverage,
-                    expectedCoverage = coverage,
-                ),
-            )
+            if (reportRow) {
+                handle.sentenceLayouts.mountRow(target.messageIdHex, rowInstance)
+                handle.sentenceLayouts.report(
+                    ConversationTtsSentenceLayoutReport(
+                        target = target,
+                        rowInstance = rowInstance,
+                        renderedLeafId = "plain",
+                        boundsInWindow = Rect(0f, 200f, 300f, 260f),
+                        coverage = coverage,
+                        expectedCoverage = coverage,
+                    ),
+                )
+            }
         }
         composeRule.waitForIdle()
         return ViewportRecheckTestHarness(handle, { currentState = it }, { viewportBottom = it })

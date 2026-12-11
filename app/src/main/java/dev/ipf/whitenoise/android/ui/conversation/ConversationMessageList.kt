@@ -332,8 +332,11 @@ private fun BoxScope.ConversationJumpControls(
     val scope = transcript.scope
     val navigationState = transcript.search.navigationState
     val list = transcript.list
+    val renderedTimeline = list.renderedTimeline
     val unreadMentionCount by list.unreadMentionCountState
+    val unreadMentionJump = list.unreadMentionJump
     val nearBottom by list.nearBottomState
+    val viewportRestorationOwner = list.viewportRestorationOwner
     val unreadIncomingCount by list.unreadIncomingCountState
     var unreadJumpState by list.unreadJump
     val currentTailIndex by list.currentTailIndexState
@@ -342,6 +345,7 @@ private fun BoxScope.ConversationJumpControls(
     val readAloudFollow = rows.readAloudFollow
     val scrollCoordinator = rows.focus.scrollCoordinator
     val actions = rows.actions
+    val barActions = rows.barActions
     ConversationNavigationStack(composerOverlap = overlayPadding) {
         // Selection hides these controls; paging progress never covers message rows.
         ConversationNavigationControl(
@@ -371,8 +375,7 @@ private fun BoxScope.ConversationJumpControls(
         val showMentionJump = !selectionMode && unreadMentionCount > 0
         ConversationNavigationControl(visible = showMentionJump) {
             ConversationJumpToMentionButton(shownMentionCount[0]) {
-                readAloudFollow.suspendForDirectDrag()
-                list.unreadMentionJump.jumpToNextUnreadMention()
+                unreadMentionJump.jumpToNextUnreadMention()
             }
         }
         val showNewestJump =
@@ -381,13 +384,12 @@ private fun BoxScope.ConversationJumpControls(
                 hasMoreAfterTimeline = controller.hasMoreAfterTimeline,
                 scrollCoordinator = scrollCoordinator,
                 restingOnPlacedNewest =
-                    list.viewportRestorationOwner.restsOnPlacedNewest(list.renderedTimeline),
+                    viewportRestorationOwner.restsOnPlacedNewest(renderedTimeline),
             )
         ConversationNavigationControl(visible = !selectionMode && showNewestJump) {
             ConversationJumpToNewestButton(
                 unreadIncomingCount = unreadIncomingCount,
                 onClick = {
-                    readAloudFollow.suspendForDirectDrag()
                     navigationState.cancelJobs()
                     navigationState.focusTargetRetry.clear()
                     scope.launch {
@@ -407,7 +409,7 @@ private fun BoxScope.ConversationJumpControls(
                             )
                         when (outcome) {
                             ConversationJumpToNewestOutcome.UnreadStart -> {
-                                scrollCoordinator.settleReadingAt(rows.barActions.scrollAnchor())
+                                scrollCoordinator.settleReadingAt(barActions.scrollAnchor())
                                 unreadJumpState = unreadJumpState.suppressCurrentStack()
                             }
                             ConversationJumpToNewestOutcome.Tail -> {

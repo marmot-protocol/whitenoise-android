@@ -477,10 +477,14 @@ class ConversationTtsFollowPolicyTest {
         assertEquals(0, provisionalFollowOffset(viewportSize = 800, measuredItemHeightPx = null, target = first))
         assertEquals(0, provisionalFollowOffset(viewportSize = 800, measuredItemHeightPx = 600, target = middle))
 
-        // Reversed layout: offset 0 is the row bottom, height - viewport is the row top (sentence 0).
+        // Reversed layout: offset 0 is the row bottom, height - viewport + beforeContentPadding is the row top.
         assertEquals(2_200, provisionalFollowOffset(800, 3_000, first, reverseLayout = true))
         assertEquals(700, provisionalFollowOffset(800, 3_000, middle, reverseLayout = true))
         assertEquals(0, provisionalFollowOffset(800, 3_000, last, reverseLayout = true))
+        assertEquals(
+            411,
+            provisionalFollowOffset(800, 1_200, first, reverseLayout = true, beforeContentPadding = 11),
+        )
 
         // Forward layout: offset 0 is the row top, clamped to height - viewport.
         assertEquals(0, provisionalFollowOffset(800, 3_000, first, reverseLayout = false))

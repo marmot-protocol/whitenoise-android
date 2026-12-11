@@ -65,16 +65,18 @@ internal fun provisionalFollowOffset(
     measuredItemHeightPx: Int?,
     target: ConversationTtsFollowTarget,
     reverseLayout: Boolean = true,
+    beforeContentPadding: Int = 0,
 ): Int {
     if (viewportSize <= 0 || measuredItemHeightPx == null || measuredItemHeightPx <= viewportSize) {
         return 0
     }
     val count = target.sentenceCount.coerceAtLeast(1)
     val index = target.sentenceIndex.coerceIn(0, count - 1)
-    val maxOffset = measuredItemHeightPx - viewportSize
+    val padding = if (reverseLayout) beforeContentPadding.coerceAtLeast(0) else 0
+    val maxOffset = (measuredItemHeightPx - viewportSize + padding).coerceAtLeast(0)
     val rawOffset =
         if (reverseLayout) {
-            (measuredItemHeightPx * (1.0 - index.toDouble() / count)) - viewportSize
+            (measuredItemHeightPx * (1.0 - index.toDouble() / count)) - viewportSize + padding
         } else {
             measuredItemHeightPx * (index.toDouble() / count)
         }
@@ -95,6 +97,7 @@ internal suspend fun ConversationScrollCoordinator.ConversationScrollCommandScop
     targetIndex: Int,
     listState: LazyListState,
     resolveTargetIndex: () -> Int?,
+    beforeContentPadding: Int = 0,
 ): Boolean {
     val provisionalOffset =
         provisionalFollowOffset(
@@ -102,6 +105,7 @@ internal suspend fun ConversationScrollCoordinator.ConversationScrollCommandScop
             measuredItemHeightPx = measuredItemHeightPx,
             target = target,
             reverseLayout = reverseLayout,
+            beforeContentPadding = beforeContentPadding,
         )
     if (!animateScrollToItem(targetIndex, provisionalOffset, resolveIndex = resolveTargetIndex)) {
         return false

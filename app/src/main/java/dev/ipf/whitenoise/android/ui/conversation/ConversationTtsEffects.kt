@@ -77,6 +77,29 @@ internal class ConversationTtsFollowHandle internal constructor(
         if (policy.recheckViewport(allowPaused = allowPaused)) retryGeneration += 1L
     }
 
+    /** Rechecks exposure when the active sentence is unrevealed and eligible under [shouldRecheckFollowViewport]. */
+    fun recheckViewportIfNeeded(
+        state: TtsState,
+        ownsSession: Boolean,
+        viewportBounds: Rect,
+        followJumpActive: Boolean = false,
+    ): Boolean {
+        val activeTarget = policy.currentTarget ?: return false
+        val sentenceBounds = sentenceLayouts.completeSentenceBounds(activeTarget)
+        val shouldRecheck =
+            shouldRecheckFollowViewport(
+                sentenceBounds = sentenceBounds,
+                viewportBounds = viewportBounds,
+                isPaused = state is TtsState.Paused,
+                followJumpActive = followJumpActive,
+            )
+        val previousGeneration = retryGeneration
+        if (shouldRecheck) {
+            recheckViewport(state, ownsSession, allowPaused = sentenceBounds != null)
+        }
+        return retryGeneration != previousGeneration
+    }
+
     /** Explicitly reveals the current passage at the top of the clear viewport. */
     fun revealCurrentPassage(
         state: TtsState,
@@ -395,15 +418,15 @@ private fun observeFollowViewportAndNavigation(
 ) {
     LaunchedEffect(handle.sentenceLayouts.viewportBoundsInWindow, ownsSession) {
         val viewportBounds = handle.sentenceLayouts.viewportBoundsInWindow ?: return@LaunchedEffect
-        val activeTarget = handle.policy.currentTarget ?: return@LaunchedEffect
-        val state = appState.ttsController.state.value
-        val sentenceBounds = handle.sentenceLayouts.completeSentenceBounds(activeTarget)
         val followJumpActive =
             (scrollCoordinator.mode as? ConversationScrollMode.ProgrammaticJump)?.reason ==
                 ConversationScrollReason.ReadAloudFollow
-        if (shouldRecheckFollowViewport(sentenceBounds, viewportBounds, state is TtsState.Paused, followJumpActive)) {
-            handle.recheckViewport(state, ownsSession, allowPaused = sentenceBounds != null)
-        }
+        handle.recheckViewportIfNeeded(
+            state = appState.ttsController.state.value,
+            ownsSession = ownsSession,
+            viewportBounds = viewportBounds,
+            followJumpActive = followJumpActive,
+        )
     }
     LaunchedEffect(scrollCoordinator, handle, ownsSession) {
         snapshotFlow { scrollCoordinator.mode }.collect { mode ->
