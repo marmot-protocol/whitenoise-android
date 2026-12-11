@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -9,15 +10,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.core.agent.addressedToAgent
+import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The agent the viewer's messages go to in a group chat, picked in the composer's agent menu. Agents in a group hear
  * only messages that mention them or reply to them, so each typed message is sent with the agent's mention first. The
- * choice persists per chat on this device until cleared, switched to another agent, or the agent leaves the group;
- * nothing reaches the group until a message is sent.
+ * choice persists per chat on this device until cleared, switched to another agent, the Agent shortcut is unpinned, or
+ * the agent leaves the group; nothing reaches the group until a message is sent.
  */
 @Stable
 internal class AgentMessageTarget(
@@ -43,18 +47,28 @@ internal class AgentMessageTarget(
         }
     }
 
-    /** Drops the choice, so messages are sent as typed again. */
+    /** Drops the choice and notifies persistence, so messages are sent as typed again. */
     fun clear() {
         if (agent != null) {
             agent = null
             onChange(null)
         }
     }
+
+    /** Restores a previously persisted target into memory without re-writing preferences. */
+    internal fun restore(restored: TargetAgent) {
+        agent = restored
+    }
+
+    /** Clears only in-memory state without touching stored preferences. */
+    internal fun reset() {
+        agent = null
+    }
 }
 
 /**
- * Remembers the chat's persisted [AgentMessageTarget] for [controller] and clears it automatically if the targeted
- * agent leaves the group once the roster is loaded. Direct chats never hold a target.
+ * Remembers the chat's persisted [AgentMessageTarget] for [controller], resolves its npub off the main thread, and
+ * clears it if the Agent shortcut is unpinned or the targeted agent leaves the committed group roster.
  */
 @Composable
 internal fun rememberAgentMessageTarget(
@@ -63,20 +77,7 @@ internal fun rememberAgentMessageTarget(
 ): AgentMessageTarget {
     val target =
         remember(appState, controller) {
-            val storedHex =
-                if (controller.isDirectConversation) {
-                    null
-                } else {
-                    appState.agentMessageTargetPreferences.targetPubkeyHex(
-                        controller.conversationAccountRef,
-                        controller.group.groupIdHex,
-                    )
-                }
-            val initial =
-                storedHex?.let { hex ->
-                    appState.npubForDisplay(hex).takeIf { it.isNotBlank() }?.let { TargetAgent(hex, it) }
-                }
-            AgentMessageTarget(initial = initial) { updated ->
+            AgentMessageTarget { updated ->
                 if (!controller.isDirectConversation) {
                     appState.agentMessageTargetPreferences.updateTarget(
                         controller.conversationAccountRef,
@@ -86,23 +87,54 @@ internal fun rememberAgentMessageTarget(
                 }
             }
         }
-    val memberIds = remember(controller.presentedMembers) { controller.presentedMembers.map { it.memberIdHex } }
+    val pinned = ComposerShortcut.Agent in appState.composerToolbarPreference.value.displayedShortcuts
+    val isDirect = controller.isDirectConversation
+    val viewerHex = controller.conversationAccountIdHex
+    val memberIds = remember(controller.members) { controller.members.map { it.memberIdHex } }
+    LaunchedEffect(appState, controller, pinned, isDirect, viewerHex, appState.runtimeGeneration) {
+        syncPersistedAgentTarget(appState, controller, target, pinned)
+    }
     if (shouldClearDepartedTarget(target.agent?.pubkeyHex, controller.membersLoaded, memberIds)) {
         SideEffect { target.clear() }
     }
     return target
 }
 
-/** True when a targeted agent is missing from a loaded, non-empty group roster. */
+private suspend fun syncPersistedAgentTarget(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    target: AgentMessageTarget,
+    pinned: Boolean,
+) {
+    val prefs = appState.agentMessageTargetPreferences
+    val account = controller.conversationAccountRef
+    val group = controller.group.groupIdHex
+    val storedHex = if (pinned && !controller.isDirectConversation) prefs.targetPubkeyHex(account, group) else null
+    val isSelf = storedHex != null && storedHex.equals(controller.conversationAccountIdHex, ignoreCase = true)
+    when {
+        !pinned || isSelf -> {
+            target.reset()
+            prefs.clearGroup(account, group)
+        }
+        storedHex == null -> target.reset()
+        !target.targets(storedHex) -> {
+            val npub = withContext(Dispatchers.IO) { appState.npubForDisplay(storedHex) }
+            if (npub.isNotBlank() && prefs.targetPubkeyHex(account, group) == storedHex) {
+                target.restore(TargetAgent(storedHex, npub))
+            }
+        }
+    }
+}
+
+/** True when a targeted agent is missing from a loaded, non-empty committed group roster. */
 internal fun shouldClearDepartedTarget(
     targetPubkeyHex: String?,
     membersLoaded: Boolean,
     memberIdsHex: List<String>,
-): Boolean =
-    targetPubkeyHex != null &&
-        membersLoaded &&
-        memberIdsHex.isNotEmpty() &&
-        memberIdsHex.none { it.equals(targetPubkeyHex, ignoreCase = true) }
+): Boolean {
+    if (targetPubkeyHex == null || !membersLoaded || memberIdsHex.isEmpty()) return false
+    return memberIdsHex.none { it.equals(targetPubkeyHex, ignoreCase = true) }
+}
 
 /** The picked agent's key and the npub its mention is written with. */
 @Immutable

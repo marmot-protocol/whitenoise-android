@@ -13,12 +13,13 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class AgentMessageTargetPreferencesTest {
+    private lateinit var prefs: android.content.SharedPreferences
     private lateinit var store: AgentMessageTargetPreferences
 
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = context.getSharedPreferences("agent_message_target_test", Context.MODE_PRIVATE)
+        prefs = context.getSharedPreferences("agent_message_target_test", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
         store = AgentMessageTargetPreferences(prefs)
     }
@@ -64,6 +65,19 @@ class AgentMessageTargetPreferencesTest {
 
         assertTrue(mainPreferenceAccountKey(leavingKey, match))
         assertFalse(mainPreferenceAccountKey(stayingKey, match))
+    }
+
+    @Test
+    fun clearAllRemovesEveryStoredAgentTargetAndKeepsUnrelatedKeys() {
+        prefs.edit().putString("unrelated_setting", "keep").commit()
+        store.updateTarget(ACCOUNT_A, GROUP_1, AGENT_1)
+        store.updateTarget(ACCOUNT_B, GROUP_2, AGENT_2)
+
+        AgentMessageTargetPreferences.clearAll(prefs)
+
+        assertNull(store.targetPubkeyHex(ACCOUNT_A, GROUP_1))
+        assertNull(store.targetPubkeyHex(ACCOUNT_B, GROUP_2))
+        assertEquals("keep", prefs.getString("unrelated_setting", null))
     }
 
     private companion object {

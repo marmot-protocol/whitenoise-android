@@ -52,6 +52,12 @@ class AgentMessageTargetTest {
         target.toggle(OTHER, "npub1other")
         target.clear() // already null: no duplicate write
         assertEquals(listOf(TargetAgent(OTHER, "npub1other"), null), changes)
+
+        target.restore(initial)
+        assertEquals(initial, target.agent)
+        target.reset()
+        assertNull(target.agent)
+        assertEquals(2, changes.size)
     }
 
     /** Departed agents are cleared only once a non-empty group roster has loaded without them. */

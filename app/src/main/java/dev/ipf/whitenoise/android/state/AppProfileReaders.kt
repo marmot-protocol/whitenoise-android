@@ -77,6 +77,8 @@ internal fun AppProfilePresentations.cachedShortNpubOrUnknown(accountIdHex: Stri
         ?.let { IdentityFormatter.short(it, prefix = 10, suffix = 8) }
         ?: appContext.getString(R.string.unknown)
 
+internal fun AppProfilePresentations.cachedNpub(hex: String): String? = npubs.get(hex)?.takeIf(String::isNotBlank)
+
 /** Returns a canonical npub for presentation, or empty rather than exposing raw hex. */
 internal fun AppProfilePresentations.npubForDisplay(accountIdHex: String): String {
     val cached = npubs.get(accountIdHex)

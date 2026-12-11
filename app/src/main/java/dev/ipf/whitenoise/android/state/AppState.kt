@@ -1897,7 +1897,7 @@ class WhiteNoiseAppState private constructor(
         var accepted = false
         var durablyAccepted = false
         controller.send(
-            text = text,
+            text = addressGroupTextForAgent(controller, text),
             draft = pendingClear,
             onPresentationAccepted = onPresentationAccepted,
             onAccepted = {

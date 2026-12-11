@@ -5,7 +5,7 @@ import java.util.Locale
 import java.util.WeakHashMap
 
 /**
- * Local per-chat choice: which agent's mention the composer prepends to outgoing group messages until the viewer
+ * Local per-chat choice: which agent's mention the composer prepends to typed group messages until the viewer
  * clears it or picks another agent. Stored per account and group on this device; nothing here reaches the group until
  * a message is sent.
  */
@@ -60,6 +60,15 @@ internal class AgentMessageTargetPreferences(
             val trimmed = pubkeyHex?.trim()?.lowercase(Locale.ROOT) ?: return null
             val valid = trimmed.length == HEX_PUBKEY_LENGTH && trimmed.all { it in '0'..'9' || it in 'a'..'f' }
             return trimmed.takeIf { valid }
+        }
+
+        /** Drops every stored agent target across all chats, as when the viewer unpins the Agent shortcut. */
+        internal fun clearAll(preferences: SharedPreferences) {
+            val keys = preferences.all.keys.filter { it.startsWith(CHAT_KEY_PREFIX) }
+            if (keys.isEmpty()) return
+            val edit = preferences.edit()
+            keys.forEach(edit::remove)
+            edit.apply()
         }
     }
 }

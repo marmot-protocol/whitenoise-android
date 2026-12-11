@@ -53,18 +53,11 @@ internal fun rememberConversationAgentActivity(
     if (windowHasActivity) SideEffect { hasActivity.value = true }
     val showShortcut = windowHasActivity || hasActivity.value
     val target = rememberAgentMessageTarget(appState, controller)
-    val memberIds = remember(controller.presentedMembers) { controller.presentedMembers.map { it.memberIdHex } }
-    val activeTargetHex =
-        target.agent?.pubkeyHex?.takeUnless { shouldClearDepartedTarget(it, controller.membersLoaded, memberIds) }
-    // The entry keeps every agent it has seen (plus any active persisted target) while the viewport moves past rows.
+    // The entry keeps every agent it has seen while the viewport moves past their rows, so a picked agent stays known.
     val agents = remember(controller) { mutableStateOf(emptyList<String>()) }
     val windowAgents =
         remember(timeline) { timeline.mapNotNull { row -> row.projected?.takeIf { it.agentItem != null }?.sender } }
-    val seen =
-        remember(windowAgents, activeTargetHex, agents.value) {
-            val next = if (activeTargetHex != null) seenAgents(windowAgents, listOf(activeTargetHex)) else windowAgents
-            seenAgents(agents.value, next)
-        }
+    val seen = remember(windowAgents, agents.value) { seenAgents(agents.value, windowAgents) }
     if (seen != agents.value) SideEffect { agents.value = seen }
     val open = remember(controller) { mutableStateOf(false) }
     val logOpen = remember(controller) { mutableStateOf(false) }
@@ -92,8 +85,9 @@ internal class ConversationAgentActivity(
 ) {
     val headerSlots: Int get() = if (showShortcut) 1 else 0
 
-    /** The agents last seen sending items in the loaded timeline. */
-    val knownAgents: List<String> get() = agents.value
+    /** The agents seen sending items in the loaded timeline, plus any active persisted target. */
+    val knownAgents: List<String>
+        get() = messageTarget.agent?.pubkeyHex?.let { seenAgents(agents.value, listOf(it)) } ?: agents.value
 
     /** Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview. */
     fun show() {
