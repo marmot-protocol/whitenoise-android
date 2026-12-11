@@ -105,13 +105,12 @@ internal val composerDictationUsableShortcuts =
  * recording behind it.
  */
 internal fun ComposerToolbarBindings.usableDuringTransaction(shortcut: ComposerShortcut): Boolean =
-    !transactionActive ||
-        shortcut == ComposerShortcut.Paste ||
-        (
-            draftEditsOpen &&
-                (shortcut in composerDictationUsableShortcuts || shortcut == ComposerShortcut.Dictation) &&
-                (shortcut != ComposerShortcut.More || menuOffersDraftEdits)
-        )
+    when {
+        !transactionActive || shortcut == ComposerShortcut.Paste -> true
+        !draftEditsOpen -> false
+        shortcut == ComposerShortcut.More -> menuOffersDraftEdits
+        else -> shortcut in composerDictationUsableShortcuts || shortcut == ComposerShortcut.Dictation
+    }
 
 /** Rechecks the right live guard for [shortcut]: draft edits, non-mic pickers, or full activation. */
 internal fun ComposerToolbarBindings.canInvokeShortcut(shortcut: ComposerShortcut): Boolean =

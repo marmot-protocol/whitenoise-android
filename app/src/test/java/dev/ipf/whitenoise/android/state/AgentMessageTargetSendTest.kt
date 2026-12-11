@@ -51,6 +51,34 @@ class AgentMessageTargetSendTest {
         )
     }
 
+    @Test
+    fun detachedDictationFailsClosedOnMissingRowOrEmptyRoster() {
+        assertFalse(
+            isDetachedGroupMemberTarget(
+                targetHex = AGENT_A,
+                rowPresent = false,
+                isDirect = false,
+                members = listOf(member(AGENT_A)),
+            ),
+        )
+        assertFalse(
+            isDetachedGroupMemberTarget(
+                targetHex = AGENT_A,
+                rowPresent = true,
+                isDirect = false,
+                members = emptyList(),
+            ),
+        )
+        assertTrue(
+            isDetachedGroupMemberTarget(
+                targetHex = AGENT_A,
+                rowPresent = true,
+                isDirect = false,
+                members = listOf(member(AGENT_A), member(AGENT_B)),
+            ),
+        )
+    }
+
     private fun member(hex: String) = AppGroupMemberRecordFfi(hex, null, false)
 
     private companion object {

@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import dev.ipf.whitenoise.android.core.agent.addressedToAgent
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -142,20 +141,6 @@ internal data class TargetAgent(
     val pubkeyHex: String,
     val npub: String,
 )
-
-/**
- * [text] as sent from the composer: with the targeted agent's mention first in a group chat. An edit or a direct chat
- * leaves the text as typed. Any agent the menu offers can be targeted, including one seen only in another member's
- * activity, so the mention does not depend on the agent having posted.
- */
-internal fun ConversationAgentActivity?.addressed(
-    controller: ConversationController,
-    text: String,
-): String {
-    val agent = this?.messageTarget?.agent
-    val group = !controller.isDirectConversation && controller.editingMessageId == null
-    return if (agent != null && group) addressedToAgent(text, agent.npub) else text
-}
 
 /**
  * The agents a chat has shown so far plus those in the loaded [window]. A history jump that loads only other agents

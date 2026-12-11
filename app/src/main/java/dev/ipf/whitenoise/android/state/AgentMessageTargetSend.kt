@@ -15,19 +15,28 @@ internal suspend fun WhiteNoiseAppState.addressGroupTextForAgent(
     controller: ConversationController,
     text: String,
 ): String {
-    val targetHex =
-        eligibleControllerTargetHex(
-            controller = controller,
-            pinned = ComposerShortcut.Agent in composerToolbarPreference.value.displayedShortcuts,
-            storedHex =
-                agentMessageTargetPreferences.targetPubkeyHex(
-                    controller.conversationAccountRef,
-                    controller.group.groupIdHex,
-                ),
-        ) ?: return text
-    val npub = profiles.cachedNpub(targetHex) ?: withContext(Dispatchers.IO) { npubForDisplay(targetHex) }
+    val targetHex = currentControllerTargetHex(controller) ?: return text
+    val cached = profiles.cachedNpub(targetHex)
+    val npub =
+        if (cached != null) {
+            cached
+        } else {
+            val resolved = withContext(Dispatchers.IO) { npubForDisplay(targetHex) }
+            resolved.takeIf { currentControllerTargetHex(controller) == targetHex }
+        }
     return addressedToAgent(text, npub)
 }
+
+private fun WhiteNoiseAppState.currentControllerTargetHex(controller: ConversationController): String? =
+    eligibleControllerTargetHex(
+        controller = controller,
+        pinned = ComposerShortcut.Agent in composerToolbarPreference.value.displayedShortcuts,
+        storedHex =
+            agentMessageTargetPreferences.targetPubkeyHex(
+                controller.conversationAccountRef,
+                controller.group.groupIdHex,
+            ),
+    )
 
 /**
  * Addresses a detached dictation [text] to the chat's persisted targeted agent when the Agent shortcut is pinned,
@@ -47,10 +56,10 @@ internal suspend fun WhiteNoiseAppState.addressDetachedDictationForAgent(
             marmotIo {
                 val row = chatListRow(accountRef, groupIdHex)
                 val members = groupMembers(accountRef, groupIdHex)
-                isGroupMemberTarget(
+                isDetachedGroupMemberTarget(
                     targetHex = storedHex,
+                    rowPresent = row != null,
                     isDirect = row != null && GroupProjector.isDm(row.conversationKind, members.size, row.groupName),
-                    membersLoaded = true,
                     members = members,
                 )
             }
@@ -63,6 +72,18 @@ internal suspend fun WhiteNoiseAppState.addressDetachedDictationForAgent(
         }
     return addressedToAgent(text, npub)
 }
+
+internal fun isDetachedGroupMemberTarget(
+    targetHex: String,
+    rowPresent: Boolean,
+    isDirect: Boolean,
+    members: List<AppGroupMemberRecordFfi>,
+): Boolean =
+    if (!rowPresent || members.isEmpty()) {
+        false
+    } else {
+        isGroupMemberTarget(targetHex, isDirect = isDirect, membersLoaded = true, members = members)
+    }
 
 internal fun eligibleControllerTargetHex(
     controller: ConversationController,

@@ -1893,11 +1893,12 @@ class WhiteNoiseAppState private constructor(
         onSendSettled: (durablyAccepted: Boolean) -> Unit = {},
         onAccepted: () -> Unit = {},
     ): Boolean {
+        val outgoing = addressGroupTextForAgent(controller, text)
         val pendingClear = captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
         var accepted = false
         var durablyAccepted = false
         controller.send(
-            text = addressGroupTextForAgent(controller, text),
+            text = outgoing,
             draft = pendingClear,
             onPresentationAccepted = onPresentationAccepted,
             onAccepted = {
@@ -1911,9 +1912,8 @@ class WhiteNoiseAppState private constructor(
                 onSendSettled(true)
             },
             onTerminalFailure = {
-                if (accepted && !durablyAccepted) {
-                    pendingClear?.let(composerDraftExpansionBridge::restoreAfterTerminalFailure)
-                }
+                val toRestore = pendingClear.takeIf { accepted && !durablyAccepted }
+                toRestore?.let(composerDraftExpansionBridge::restoreAfterTerminalFailure)
                 onSendSettled(false)
             },
         )

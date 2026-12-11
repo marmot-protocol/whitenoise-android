@@ -21,11 +21,10 @@ internal fun ConversationDictationController?.plusMenu(
     hidden: Collection<ComposerShortcut>,
     accountRef: String?,
     groupIdHex: String?,
-    hasGifSearch: Boolean = false,
 ): Boolean {
     val queuesDictation =
         ComposerShortcut.Dictation in hidden && this?.queuesFromComposer(accountRef, groupIdHex) == true
-    return hasGifSearch || hidden.any { it in composerDictationUsableShortcuts } || queuesDictation
+    return hidden.any { it in composerDictationUsableShortcuts } || queuesDictation
 }
 
 /** Dictate starts when no dictation is in progress, or queues behind the dictations still being transcribed. */

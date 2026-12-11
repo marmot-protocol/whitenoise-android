@@ -121,7 +121,7 @@ internal class ConversationAgentActivity(
 
     /** Names the agent the entry opens, "Agents in this chat" for several, or the log before any agent is seen. */
     @Composable
-    fun entryLabel(): String = agentEntryLabel(agents.value, controller)
+    fun entryLabel(): String = agentEntryLabel(knownAgents, controller)
 
     /**
      * Keeps the sheet in the current chat's composition and action scope. It opens on the agents' overview, which
@@ -134,7 +134,7 @@ internal class ConversationAgentActivity(
     ) {
         if (open.value && controller.ownsRetainedForegroundPresentation) {
             val taskId = threadPath.value.lastOrNull()
-            val load = rememberAgentOverviews(appState, controller, agents.value)
+            val load = rememberAgentOverviews(appState, controller, knownAgents)
             val overviews = load.overviews
             val showLog = taskId != null || logOpen.value || overviews?.isEmpty() == true
             val close = {

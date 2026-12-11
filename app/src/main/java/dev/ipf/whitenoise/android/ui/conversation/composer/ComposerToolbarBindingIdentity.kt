@@ -26,20 +26,6 @@ internal data class ComposerToolbarGuards(
     val canComposeAction: () -> Boolean,
     val canActivate: () -> Boolean,
 ) {
-    /** Guards a Plus-menu attachment action; non-microphone pickers stay available while dictation owns the draft. */
-    fun plusMenuAttachmentAction(
-        action: (() -> Unit)?,
-        transactionActive: Boolean,
-        draftEditsOpen: Boolean,
-        allowedDuringDictation: Boolean = true,
-    ): (() -> Unit)? =
-        action
-            ?.takeUnless { transactionActive && !(draftEditsOpen && allowedDuringDictation) }
-            ?.let { target ->
-                val guard = if (allowedDuringDictation) canComposeAction else canActivate
-                { if (guard()) target() }
-            }
-
     /** Binds Plus-menu attachment guards to one composer frame's transaction state. */
     fun plusMenu(
         actions: Map<ComposerShortcut, () -> Unit>,
@@ -59,21 +45,19 @@ internal class ComposerPlusMenuActions(
 ) {
     /** Returns a guarded row callback for an unpinned attachment [shortcut], or null when unavailable. */
     fun hidden(shortcut: ComposerShortcut): (() -> Unit)? =
-        guards.plusMenuAttachmentAction(
-            action = actions[shortcut].takeIf { shortcut in hidden },
-            transactionActive = transactionActive,
-            draftEditsOpen = draftEditsOpen,
-            allowedDuringDictation = shortcut in composerDictationAttachmentShortcuts,
-        )
+        dictationSafe(actions[shortcut].takeIf { shortcut in hidden }, shortcut in composerDictationAttachmentShortcuts)
 
-    /** Returns a guarded row callback for a non-microphone Plus-menu action such as GIF search. */
-    fun dictationSafe(action: (() -> Unit)?): (() -> Unit)? =
-        guards.plusMenuAttachmentAction(
-            action = action,
-            transactionActive = transactionActive,
-            draftEditsOpen = draftEditsOpen,
-            allowedDuringDictation = true,
-        )
+    /** Returns a guarded row callback for a Plus-menu [action], allowing dictation-safe actions during dictation. */
+    fun dictationSafe(
+        action: (() -> Unit)?,
+        allowedDuringDictation: Boolean = true,
+    ): (() -> Unit)? =
+        action
+            ?.takeUnless { transactionActive && !(draftEditsOpen && allowedDuringDictation) }
+            ?.let { target ->
+                val check = if (allowedDuringDictation) guards.canComposeAction else guards.canActivate
+                { if (check()) target() }
+            }
 }
 
 /** Builds remembered live receive, draft-edit, and full activation guards for one composer session. */

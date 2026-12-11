@@ -107,7 +107,6 @@ class ConversationDictationQueueAccessTest {
         assertFalse(controller.plusMenu(setOf(ComposerShortcut.Camera), ACCOUNT, GROUP))
         assertTrue(controller.plusMenu(setOf(ComposerShortcut.Emoji), ACCOUNT, GROUP))
         assertTrue(controller.plusMenu(setOf(ComposerShortcut.Gallery), ACCOUNT, GROUP))
-        assertTrue(controller.plusMenu(setOf(ComposerShortcut.Camera), ACCOUNT, GROUP, hasGifSearch = true))
 
         controller.finishRequested = false
         assertFalse(controller.plusMenu(menu, ACCOUNT, GROUP))
