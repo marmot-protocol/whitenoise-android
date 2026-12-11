@@ -47,12 +47,14 @@ class ShellSubScreenBackContractTest {
             shell.openTarget(fixture, holder)
             composeRule.onNode(conversationHeader()).performClick()
             shell.awaitCondition { shown(DETAILS_TAG) }
+            composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
             composeRule.onNodeWithTag(RELAYS_ROW_TAG).performScrollTo().performClick()
             shell.awaitCondition { shown(GROUP_RELAYS_SCREEN_TAG) }
             assertFalse("the relay screen replaces the details list", shown(DETAILS_TAG))
             systemBack()
-            assertTrue("the first Back returns to chat details", shown(DETAILS_TAG))
             assertFalse(shown(GROUP_RELAYS_SCREEN_TAG))
+            systemBack()
+            assertTrue("Back climbs from Group management back to chat details", shown(DETAILS_TAG))
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
             systemBack()
             assertFalse("the second Back returns to the conversation", shown(DETAILS_TAG))

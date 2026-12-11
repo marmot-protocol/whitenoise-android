@@ -39,8 +39,10 @@ class GroupDetailsConfirmationNavigationTest {
 
     @Test fun managementEditRowAndAddDescriptionOpenTheSameEditor() {
         render(detailsController(detailsGroup()))
+        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.edit_group_info_title)).performScrollTo().performClick()
         assertEditorIsOpen()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.add_group_description)).performScrollTo().performClick()
         assertEditorIsOpen()

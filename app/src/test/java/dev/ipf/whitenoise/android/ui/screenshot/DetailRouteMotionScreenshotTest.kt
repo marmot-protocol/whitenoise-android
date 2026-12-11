@@ -339,14 +339,10 @@ class DetailRouteMotionScreenshotTest {
                 rule.mainClock.autoAdvance = true
             }
             val action =
-                if (profile) {
-                    rule.onNodeWithTag("person_profile.notifications")
-                } else {
-                    rule.onNodeWithText(
-                        app.getString(
-                            if (membersRoute) R.string.see_all_members else R.string.sounds_and_notifications,
-                        ),
-                    )
+                when {
+                    profile -> rule.onNodeWithTag("person_profile.contact_settings")
+                    membersRoute -> rule.onNodeWithTag("chat_info.all_members")
+                    else -> rule.onNodeWithTag("chat_info.chat_settings")
                 }
             rule.mainClock.autoAdvance = true
             action.performScrollTo()
@@ -392,7 +388,6 @@ class DetailRouteMotionScreenshotTest {
             try {
                 action.performClick()
                 rule.mainClock.advanceTimeByFrame()
-                if (!profile && !membersRoute) awaitNotificationCategories(preparationLogOffset, rowsPublished)
             } finally {
                 rowsPublished.close()
             }
@@ -407,9 +402,9 @@ class DetailRouteMotionScreenshotTest {
             val destinationTitle =
                 app.getString(
                     when {
-                        profile -> R.string.profile_notification_scope_detail
+                        profile -> R.string.profile_contact_settings_title
                         membersRoute -> R.string.members
-                        else -> R.string.sounds_and_notifications
+                        else -> R.string.chat_settings_section
                     },
                 )
             if (membersRoute) {
@@ -486,19 +481,17 @@ class DetailRouteMotionScreenshotTest {
             }
         }
         val action =
-            if (profile) {
-                rule.onNodeWithTag("person_profile.notifications")
-            } else {
-                rule.onNodeWithText(
-                    app.getString(if (membersRoute) R.string.see_all_members else R.string.sounds_and_notifications),
-                )
+            when {
+                profile -> rule.onNodeWithTag("person_profile.contact_settings")
+                membersRoute -> rule.onNodeWithTag("chat_info.all_members")
+                else -> rule.onNodeWithTag("chat_info.chat_settings")
             }
         val destinationTitle =
             app.getString(
                 when {
-                    profile -> R.string.profile_notification_scope_detail
+                    profile -> R.string.profile_contact_settings_title
                     membersRoute -> R.string.members
-                    else -> R.string.sounds_and_notifications
+                    else -> R.string.chat_settings_section
                 },
             )
         if (!profile) {
@@ -529,30 +522,23 @@ class DetailRouteMotionScreenshotTest {
     private fun captureSharedContentCategories(populated: Boolean) {
         rule.onNode(opensDetails()).performClick()
         rule.waitForIdle()
-        // Details lists only categories with content: the plain fixture shares a link, the populated one everything.
         val categories = if (populated) listOf("Media", "Documents", "Voice", "Links") else listOf("Links")
-        // Projection and history reads run off the main thread; freeze the measured clock only after they arrive.
         rule.waitUntil(timeoutMillis = 5_000) {
-            categories.all { category ->
-                rule
-                    .onAllNodes(
-                        hasTestTag("shared.category.$category"),
-                    ).fetchSemanticsNodes()
-                    .size == 1
-            }
+            rule.onAllNodes(hasTestTag("chat_info.shared_media")).fetchSemanticsNodes().size == 1
         }
-        categories.forEach { category ->
-            repeat(3) { cycle ->
-                rule.mainClock.autoAdvance = true
-                rule.onNodeWithTag("chat_info.shared_media").performScrollTo()
-                val action = rule.onNodeWithTag("shared.category.$category")
-                val sourceBounds = action.fetchSemanticsNode().boundsInRoot
-                val name = "shared_${if (populated) "populated_" else ""}${category.lowercase()}_cycle_$cycle"
-                captureSource(name, profile = false)
-                rule.mainClock.autoAdvance = false
-                action.performClick()
-                rule.mainClock.advanceTimeByFrame()
-                captureTransition(name, profile = false)
+        repeat(3) { cycle ->
+            rule.mainClock.autoAdvance = true
+            val action = rule.onNodeWithTag("chat_info.shared_media").performScrollTo()
+            val sourceBounds = action.fetchSemanticsNode().boundsInRoot
+            val name = "shared_${if (populated) "populated_" else ""}cycle_$cycle"
+            captureSource(name, profile = false)
+            rule.mainClock.autoAdvance = false
+            action.performClick()
+            rule.mainClock.advanceTimeByFrame()
+            captureTransition(name, profile = false)
+            rule.mainClock.autoAdvance = true
+            categories.forEach { category ->
+                if (categories.size > 1) rule.onNodeWithTag("shared.category.$category").performClick()
                 rule.onNodeWithTag("shared.destination.$category").assertIsDisplayed()
                 if (populated) {
                     when (category) {
@@ -561,19 +547,18 @@ class DetailRouteMotionScreenshotTest {
                         "Voice" -> rule.onNodeWithTag("shared.message.${"44".repeat(32)}#2").assertExists()
                         "Links" ->
                             rule
-                                .onNodeWithText(
-                                    "https://example.com/motion-fixture",
-                                    substring = true,
-                                ).assertExists()
+                                .onNodeWithText("https://example.com/motion-fixture", substring = true)
+                                .assertExists()
                     }
                 }
-                captureSource("${name}_back", profile = false)
-                rule.onNodeWithContentDescription(app.getString(R.string.back)).performClick()
-                rule.mainClock.advanceTimeByFrame()
-                captureTransition("${name}_back", profile = false)
-                action.assertIsDisplayed()
-                assertEquals(sourceBounds, action.fetchSemanticsNode().boundsInRoot)
             }
+            rule.mainClock.autoAdvance = false
+            captureSource("${name}_back", profile = false)
+            rule.onNodeWithContentDescription(app.getString(R.string.back)).performClick()
+            rule.mainClock.advanceTimeByFrame()
+            captureTransition("${name}_back", profile = false)
+            action.assertIsDisplayed()
+            assertEquals(sourceBounds, action.fetchSemanticsNode().boundsInRoot)
         }
         rule.onNodeWithContentDescription(app.getString(R.string.back)).performClick()
         rule.mainClock.advanceTimeBy(SETTINGS_CARD_MORPH_MILLIS.toLong() + 32L)

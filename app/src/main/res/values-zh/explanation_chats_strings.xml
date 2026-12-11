@@ -24,4 +24,6 @@
     <string name="explanation_chat_list_manage_folders">打开文件夹管理，可在其中创建、重命名、排序和删除聊天文件夹。</string>
     <string name="explanation_app_update_icon">有可用的应用更新或正在处理中。打开设置查看其状态。</string>
     <string name="explanation_search_filters_active">搜索筛选已开启，因此结果受到限制。打开筛选以更改或清除。</string>
+    <string name="explanation_chat_info_reading_language">调整长消息、大声朗读和自动翻译在此设备的此聊天中的工作方式。</string>
+    <string name="explanation_chat_info_group_management">显示群组通用设置和管理员控制项，包括阅后即焚消息、已关联设备、管理员角色和解散群组。</string>
 </resources>

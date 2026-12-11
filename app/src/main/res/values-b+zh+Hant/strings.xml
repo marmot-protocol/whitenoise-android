@@ -2376,6 +2376,7 @@
         <item quantity="other">%1$d 個聊天中繼</item>
     </plurals>
     <string name="profile_actions">資料操作</string>
+    <string name="profile_groups_section">群組</string>
     <string name="group_actions">群組操作</string>
     <string name="remove_from_group">移出群組</string>
     <string name="make_admin_question">將 %1$s 設為管理員？</string>
@@ -2903,5 +2904,29 @@
     <string name="low_data_mode_downloads_paused">開啟低流量模式時已暫停</string>
     <string name="low_data_mode_quality_capped">開啟低流量模式時限制為低畫質</string>
     <string name="explanation_privacy_data_low_data_mode">透過暫停自動下載媒體、將傳送的照片、語音與相機影片畫質限制為低、停用背景頭像預先載入並延後自動應用程式更新檢查來減少流量消耗。關閉後會恢復你儲存的下載與畫質設定。</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">聊天設定</string>
+    <string name="chat_reading_and_language">閱讀與語言</string>
+    <string name="chat_reading_default">預設</string>
+    <string name="chat_reading_collapse_on">已摺疊長訊息</string>
+    <string name="chat_reading_translate_on">自動翻譯：開</string>
+    <string name="chat_reading_translate_off">自動翻譯：關</string>
+    <string name="group_management_title">群組管理</string>
+    <string name="group_policy_section">群組原則</string>
+    <string name="group_policy_admin_only_hint">只有管理員可以變更群組原則。</string>
+    <string name="group_reset_device_only_subtitle">僅清除此裝置上的歷史記錄與加密狀態</string>
+    <string name="chat_abandon_device_only_subtitle">僅在此裝置上移除此聊天，不會傳送任何內容</string>
+    <string name="profile_mute_in_group_subtitle">隱藏對方在此群組中的通知</string>
+    <string name="profile_muted_in_group_subtitle">已隱藏對方在此群組中的通知</string>
+    <string name="profile_notes_saved">備註已儲存</string>
+    <string name="chat_transcript_section">會話記錄</string>
+    <string name="group_members_pending_summary">%1$s，%2$d 項待處理</string>
+    <plurals name="group_member_count">
+        <item quantity="other">%1$d 位成員</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="other">%1$d 個群組</item>
+    </plurals>
+    <string name="profile_contact_settings_title">聯絡人設定</string>
 </resources>
 

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,8 +43,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -51,6 +52,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
+import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
 import dev.ipf.whitenoise.android.ui.common.IdentityName
@@ -62,22 +64,18 @@ import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.settings.CopyablePublicKey
-import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
-import dev.ipf.whitenoise.android.ui.settings.SettingsSection
-import dev.ipf.whitenoise.android.ui.settings.rememberMeasuredContourClick
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /**
- * Prototype Person Profile chrome consumes real identity/relationship state and leaves every mutation to its owner.
+ * Person Profile surface consuming real identity/relationship state and leaving every mutation to its owner.
  *
- * [fromGroup] marks a profile opened from inside a group: the relationship rows then carry the Profile Actions
- * heading that separates them from the group-scoped moderation block supplied through [adminActions].
+ * [fromGroup] marks a profile opened from inside a group: the group-scoped [adminActions] section (per-member
+ * mute and admin moderation) appears first above the general Contact, Groups, and isolated Safety sections.
  */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
@@ -87,17 +85,17 @@ internal fun PersonProfileContent(
     follow: ProfileFollowRowState,
     busy: Boolean,
     fromGroup: Boolean,
-    canPromote: Boolean,
-    showSharedGroups: Boolean,
+    canPromote: Boolean = false,
+    showSharedGroups: Boolean = false,
     copied: Boolean,
     onBack: () -> Unit,
     onMessage: () -> Unit,
     onFollow: () -> Unit,
-    onPrivateDetails: () -> Unit,
-    onStartGroup: () -> Unit,
-    onGroupEntry: () -> Unit,
+    onPrivateDetails: () -> Unit = {},
+    onStartGroup: () -> Unit = {},
+    onGroupEntry: () -> Unit = {},
     onAddToGroup: () -> Unit = onGroupEntry,
-    onPromote: () -> Unit,
+    onPromote: () -> Unit = {},
     onCopy: () -> Unit,
     onAvatar: () -> Unit,
     onBanner: () -> Unit,
@@ -114,6 +112,10 @@ internal fun PersonProfileContent(
     adminActions: @Composable () -> Unit = {},
     startingAs: StartingAccount? = null,
     onStartGroupMeasured: ((androidx.compose.ui.geometry.Rect?, SettingsContour?) -> Unit)? = null,
+    sharedGroupCount: Int = 0,
+    hasPrivateNotes: Boolean = false,
+    onOpenContactSettings: () -> Unit = onPrivateDetails,
+    onOpenGroupsHub: () -> Unit = onGroupEntry,
 ) {
     SettingsScaffold(
         topBarActions = { StartingAccountIndicator(startingAs) },
@@ -150,159 +152,24 @@ internal fun PersonProfileContent(
                     )
                 }
                 if (person.hasTarget && !person.self) {
+                    val hasGroupCard = fromGroup || memberMute != null
                     if (fromGroup) {
-                        SettingsSection(stringResource(R.string.profile_actions))
-                    } else {
-                        Spacer(Modifier.height(WhiteNoiseSpacing.Section))
-                    }
-                    SettingsGroup {
-                        row("start_group") { row ->
-                            val launch =
-                                rememberMeasuredContourClick { origin, contour ->
-                                    onStartGroupMeasured?.invoke(origin, contour) ?: onStartGroup()
-                                }
-                            SettingsAction(
-                                row,
-                                stringResource(R.string.person_start_group),
-                                launch.second,
-                                opensRoute = true,
-                                enabled = !busy,
-                                leading = { SettingsLeadingIcon(R.drawable.ic_group_add) },
-                                modifier = launch.first.testTag("person_profile.start_group"),
-                            )
-                        }
-                        row("add_to_group") { row ->
-                            SettingsAction(
-                                row,
-                                stringResource(R.string.person_add_to_group),
-                                onAddToGroup,
-                                routeKey = ProfileSheetPage.ADD_TO_GROUPS,
-                                opensRoute = true,
-                                enabled = !busy,
-                                leading = { SettingsLeadingIcon(R.drawable.ic_group_add) },
-                                modifier = Modifier.testTag("person_profile.add_to_group"),
-                            )
-                        }
-                        if (showSharedGroups) {
-                            row("groups") { row ->
-                                SettingsLink(
-                                    row,
-                                    stringResource(R.string.person_groups_in_common),
-                                    onGroupEntry,
-                                    routeKey = ProfileSheetPage.GROUPS_IN_COMMON,
-                                    enabled = !busy,
-                                    leading = sharedAvatars,
-                                    modifier = Modifier.testTag("person_profile.groups"),
-                                )
-                            }
-                        }
-                        if (notificationSummary != null) {
-                            row("notifications") { row ->
-                                SettingsLink(
-                                    row,
-                                    stringResource(R.string.notifications),
-                                    onNotifications,
-                                    routeKey = ProfileSheetPage.NOTIFICATIONS,
-                                    value = notificationSummary,
-                                    enabled = !busy,
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_settings_notifications) },
-                                    modifier = Modifier.testTag("person_profile.notifications"),
-                                )
-                            }
-                        }
-                        row("private") { row ->
-                            SettingsAction(
-                                row,
-                                stringResource(R.string.profile_nickname_and_notes),
-                                onPrivateDetails,
-                                opensRoute = true,
-                                enabled = !busy,
-                                leading = { SettingsLeadingIcon(R.drawable.ic_edit) },
-                                modifier = Modifier.testTag("person_profile.private_details"),
-                            )
-                        }
-                        if (canPromote) {
-                            row("promote") { row ->
-                                SettingsAction(
-                                    row,
-                                    stringResource(R.string.person_promote_groups),
-                                    onPromote,
-                                    routeKey = ProfileSheetPage.MAKE_ADMIN,
-                                    opensRoute = true,
-                                    enabled = !busy,
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_admin_panel_settings) },
-                                    modifier = Modifier.testTag("person_profile.promote_groups"),
-                                )
-                            }
-                        }
-                        row("follow") { row ->
-                            SettingsAction(
-                                row,
-                                stringResource(
-                                    if (follow.showsUnfollow) R.string.profile_unfollow else R.string.profile_follow,
-                                ),
-                                onFollow,
-                                enabled = follow.enabled,
-                                leading = {
-                                    if (follow.inProgress) {
-                                        CircularProgressIndicator(Modifier.size(24.dp))
-                                    } else {
-                                        SettingsLeadingIcon(
-                                            if (follow.showsUnfollow) {
-                                                R.drawable.ic_person_remove
-                                            } else {
-                                                R.drawable.ic_settings_person_add
-                                            },
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.testTag(PROFILE_FOLLOW_ACTION_TAG),
-                            )
-                        }
-                        if (memberMute != null) {
-                            row("member_mute") { row ->
-                                SettingsAction(
-                                    row,
-                                    stringResource(memberMuteActionLabel(memberMute)),
-                                    onMemberMute,
-                                    enabled = memberMute.enabled,
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_notifications_off) },
-                                    modifier = Modifier.testTag(PROFILE_MEMBER_MUTE_ACTION_TAG),
-                                )
-                            }
-                        }
-                        if (block != null) {
-                            row("block") { row ->
-                                SettingsAction(
-                                    row,
-                                    stringResource(blockActionLabel(block)),
-                                    onBlock,
-                                    enabled = block.enabled,
-                                    destructive = !block.blocked,
-                                    leading = {
-                                        if (block.inProgress) {
-                                            CircularProgressIndicator(Modifier.size(24.dp))
-                                        } else {
-                                            SettingsLeadingIcon(R.drawable.ic_block)
-                                        }
-                                    },
-                                    modifier = Modifier.testTag(PROFILE_BLOCK_ACTION_TAG),
-                                )
-                            }
-                        }
-                        if (onTeamReport != null) {
-                            row("team_report") { row ->
-                                SettingsAction(
-                                    row,
-                                    stringResource(R.string.report_team_action),
-                                    onTeamReport,
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_emoji_flags) },
-                                    modifier = Modifier.testTag(PROFILE_TEAM_REPORT_ACTION_TAG),
-                                )
-                            }
+                        adminActions()
+                    } else if (memberMute != null) {
+                        SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.FormField)) {
+                            profileMemberMuteRow(memberMute, onMemberMute)
                         }
                     }
-                    adminActions()
+                    PersonProfilePrimaryGroup(
+                        follow = follow,
+                        sharedGroupCount = sharedGroupCount,
+                        busy = busy,
+                        hasGroupCardAbove = hasGroupCard,
+                        onFollow = onFollow,
+                        onOpenContactSettings = onOpenContactSettings,
+                        onOpenGroupsHub = onOpenGroupsHub,
+                    )
+                    PersonProfileSafetySection(block = block, onBlock = onBlock, onTeamReport = onTeamReport)
                 }
             }
         }
@@ -379,12 +246,13 @@ private fun PersonProfileIdentity(
                 Modifier.fillMaxWidth().testTag("person_profile.about"),
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = amoledOutlineBorder(),
             ) {
                 EmojiLabel(
                     about,
                     Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.FormField),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontStyle = FontStyle.Italic),
+                    style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
                     textAlign = TextAlign.Center,
                 )
             }
@@ -411,17 +279,7 @@ private fun PersonProfileIdentity(
             }
         }
         person.lightningAddress?.let { address ->
-            Text(
-                stringResource(R.string.person_lightning_display, address),
-                Modifier
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = stringResource(R.string.copy),
-                        onClick = onCopyLightning,
-                    ).testTag("person_profile.lightning"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            PersonProfileLightningRow(address = address, onCopy = onCopyLightning)
         }
         if (keyShown) {
             // One key: short until tapped, then copied and expanded in full (#3321, #3565).
@@ -434,6 +292,39 @@ private fun PersonProfileIdentity(
                 readyToChat = ready && person.titleIsPublicKey,
             )
         }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun PersonProfileLightningRow(
+    address: String,
+    onCopy: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .heightIn(min = 48.dp)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.copy),
+                    onClick = onCopy,
+                ).padding(horizontal = WhiteNoiseSpacing.Related)
+                .testTag("person_profile.lightning"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.person_lightning_display, address),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Icon(
+            painterResource(R.drawable.ic_content_copy),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -503,45 +394,37 @@ internal fun PersonProfileBottomAction(
     val (originModifier, routeClick) =
         dev.ipf.whitenoise.android.ui.settings
             .rememberSettingsRouteClick(onClick)
-    SettingsBottomAction(modifier.drawBehind { drawRect(color.value) }, Color.Transparent, elevated = false) {
-        WhiteNoiseButton(
-            routeClick,
-            Modifier
-                .widthIn(max = 520.dp)
-                .fillMaxWidth()
-                .align(Alignment.CenterHorizontally)
-                .then(originModifier),
-            enabled = enabled,
-        ) {
-            if (busy) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(
-                    painterResource(
-                        if (groupAction) {
-                            R.drawable.ic_group_add
-                        } else {
-                            R.drawable.ic_settings_chat_bubble_outline
-                        },
-                    ),
-                    null,
-                    Modifier.size(20.dp),
-                )
+    val showFooterDivider = scrolled || amoledOutlineBorder() != null
+    Column(modifier) {
+        if (showFooterDivider) AppDivider()
+        SettingsBottomAction(Modifier.drawBehind { drawRect(color.value) }, Color.Transparent, elevated = false) {
+            WhiteNoiseButton(
+                routeClick,
+                Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .align(Alignment.CenterHorizontally)
+                    .then(originModifier),
+                enabled = enabled,
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        painterResource(
+                            if (groupAction) {
+                                R.drawable.ic_group_add
+                            } else {
+                                R.drawable.ic_settings_chat_bubble_outline
+                            },
+                        ),
+                        null,
+                        Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(WhiteNoiseSpacing.Related))
+                Text(label)
             }
-            Spacer(Modifier.width(WhiteNoiseSpacing.Related))
-            Text(label)
         }
     }
-}
-
-/** Unblock reads as the inverse of the confirmed state, never of a request still in flight. */
-private fun blockActionLabel(block: ProfileBlockRowState): Int {
-    val label = if (block.blocked) R.string.profile_unblock else R.string.profile_block
-    return label
-}
-
-/** Unmute reads as the inverse of the stored preference, so a success flips the row's own copy. */
-private fun memberMuteActionLabel(memberMute: ProfileMemberMuteRowState): Int {
-    val label = if (memberMute.muted) R.string.profile_unmute_in_group else R.string.profile_mute_in_group
-    return label
 }

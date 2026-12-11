@@ -12,6 +12,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -32,8 +33,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupMlsStateFfi
-import dev.ipf.marmotkit.GroupPushDebugInfoFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.LeaveAction
@@ -58,8 +57,8 @@ import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
-import dev.ipf.whitenoise.android.ui.medialibrary.MediaLibraryRoute
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategory
+import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentDestination
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedAttachmentCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTiles
 import dev.ipf.whitenoise.android.ui.profile.ProfileAddToGroupsScreen
@@ -240,14 +239,6 @@ internal fun GroupDetailsScreen(
         var transferThenLeaveName by transferThenLeaveNameState
         // Follow remote admin changes while the details screen stays open.
         GroupManagementSnapshotRefreshEffect(controller)
-        val mlsStateState = remember(controller.group.groupIdHex) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
-        var mlsState by mlsStateState
-        val mlsLoadingState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var mlsLoading by mlsLoadingState
-        val pushDebugInfoState = remember(controller.group.groupIdHex) { mutableStateOf<GroupPushDebugInfoFfi?>(null) }
-        var pushDebugInfo by pushDebugInfoState
-        val pushDebugLoadingState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var pushDebugLoading by pushDebugLoadingState
         // Scoped to the visible group; the controller mutation continues on appState
         // if the user switches conversations, but this sheet stops tracking it.
         val activeMutationState =
@@ -375,15 +366,19 @@ internal fun GroupDetailsScreen(
         val detailsDestination =
             when {
                 showDmAddToGroups && dmPeerAccountIdHex != null -> "add-to-groups"
-                mediaLibraryCategory != null -> "media-$mediaLibraryCategory"
+                mediaLibraryCategory != null -> "shared-content"
                 showBubbleColors -> "bubble-colors"
                 showNotificationSettings -> "notifications"
                 showEditGroup -> "edit"
                 showFolderCreate -> "create-folder"
                 showAddMember && canAdministerMembers -> "add-members"
-                showGroupInfo -> "group-info"
                 membersExpanded && !isDm -> "members"
                 subScreens.current == ChatDetailsDestination.Relays -> "relays"
+                showGroupInfo -> "group-info"
+                subScreens.current == ChatDetailsDestination.ChatSettings -> "chat-settings"
+                subScreens.current == ChatDetailsDestination.DmGroups && isDm -> "dm-groups"
+                subScreens.current == ChatDetailsDestination.ReadingAndLanguage -> "reading-language"
+                subScreens.current == ChatDetailsDestination.GroupManagement && !isDm -> "group-management"
                 else -> "details"
             }
         val detailsOwner = controller to appState.runtimeGeneration
@@ -408,7 +403,17 @@ internal fun GroupDetailsScreen(
                 }
             onDispose { release?.invoke() }
         }
-        val detailsForward = detailsDestination != "details"
+        val detailsDepth =
+            when (detailsDestination) {
+                "details" -> 0
+                "edit", "notifications", "bubble-colors", "reading-language", "create-folder", "add-to-groups" -> 2
+                "add-members" -> if (membersExpanded) 2 else 1
+                "relays" -> if (isDm) 1 else 2
+                else -> 1
+            }
+        var lastDetailsDepth by remember(detailsOwner) { mutableIntStateOf(detailsDepth) }
+        val detailsForward = detailsDepth >= lastDetailsDepth && detailsDestination != "details"
+        SideEffect { lastDetailsDepth = detailsDepth }
         val (_, detailsMotion) =
             dev.ipf.whitenoise.android.ui.settings.rememberSettingsCardMorphHost(
                 morph = detailsMorph,
@@ -433,6 +438,7 @@ internal fun GroupDetailsScreen(
             GroupDetailsRoute(detailsMorph, detailsViewport.first, detailsMotion, appState, content)
         }
         if (showDmAddToGroups && dmPeerAccountIdHex != null) {
+            BackHandler { if (!addingDmPeerToGroups) showDmAddToGroups = false }
             detailsRoute {
                 ProfileAddToGroupsScreen(
                     appState = appState,
@@ -482,26 +488,6 @@ internal fun GroupDetailsScreen(
             }
         // Shared with the optional header shortcut so both run the same mute/unmute commands.
         val muteControl = rememberConversationMuteControl(appState, controller)
-
-        suspend fun refreshMlsDetails() {
-            if (!appState.developerMode) return
-            mlsLoading = true
-            try {
-                mlsState = controller.groupMlsState()
-            } finally {
-                mlsLoading = false
-            }
-        }
-
-        suspend fun refreshPushDebugInfo() {
-            if (!appState.developerMode) return
-            pushDebugLoading = true
-            try {
-                pushDebugInfo = controller.groupPushDebugInfo()
-            } finally {
-                pushDebugLoading = false
-            }
-        }
 
         /** Runs a group mutation under the shared lock, recording the action and target for the row status. */
         fun runGroupMutation(
@@ -595,15 +581,6 @@ internal fun GroupDetailsScreen(
             }
         }
 
-        LaunchedEffect(
-            appState.developerMode,
-            controller.group.groupIdHex,
-            controller.group.admins,
-            controller.members.map { it.memberIdHex },
-        ) {
-            runDetailsRefreshesConcurrently(::refreshMlsDetails, ::refreshPushDebugInfo)
-        }
-
         val sharedMediaTiles = rememberSharedMediaTiles(controller, appState)
         val sharedAttachmentHistory = rememberSharedAttachmentCategories(controller, appState)
         val ttsAutoReadPrefs by appState.ttsAutoReadPreferences.state.collectAsState()
@@ -633,12 +610,13 @@ internal fun GroupDetailsScreen(
         mediaLibraryCategory?.let { category ->
             BackHandler { mediaLibraryCategory = null }
             detailsRoute {
-                MediaLibraryRoute(
+                SharedContentDestination(
                     tiles = sharedMediaTiles,
                     history = sharedAttachmentHistory,
                     controller = controller,
                     appState = appState,
-                    category = category,
+                    selectedCategory = category,
+                    onSelectCategory = { mediaLibraryCategory = it },
                     onBack = { mediaLibraryCategory = null },
                     onJumpToMessage = onJumpToMessage,
                 )
@@ -825,13 +803,9 @@ internal fun GroupDetailsScreen(
                     GroupDetailsDeveloperInputs(
                         transcriptSave = transcriptSave,
                         transcriptExportInFlightState = transcriptExportInFlightState,
-                        mlsStateState = mlsStateState,
-                        mlsLoadingState = mlsLoadingState,
-                        pushDebugInfoState = pushDebugInfoState,
-                        pushDebugLoadingState = pushDebugLoadingState,
                     ),
             )
-        detailsRoute { GroupDetailsOverview(overviewInputs, sheetActions) }
+        GroupDetailsContentRoute(overviewInputs, sheetActions, groupFeedback)
     }
 }
 

@@ -2523,6 +2523,7 @@
         <item quantity="other">%1$d keskustelurelettä</item>
     </plurals>
     <string name="profile_actions">Profiilin toiminnot</string>
+    <string name="profile_groups_section">Ryhmät</string>
     <string name="group_actions">Ryhmän toiminnot</string>
     <string name="remove_from_group">Poista ryhmästä</string>
     <string name="make_admin_question">Nimitetäänkö %1$s ylläpitäjäksi?</string>
@@ -3050,5 +3051,31 @@
     <string name="low_data_mode_downloads_paused">Keskeytetty vähäisen datan tilan ollessa päällä</string>
     <string name="low_data_mode_quality_capped">Rajoitettu tasoon Matala vähäisen datan tilan ollessa päällä</string>
     <string name="explanation_privacy_data_low_data_mode">Vähentää tiedonsiirtoa keskeyttämällä automaattiset medialataukset, rajoittamalla lähetettävien kuvien, ääniviestien ja kameravideoiden laadun matalaksi, poistamalla taustalla tapahtuvan profiilikuvien esilatauksen ja lykkäämällä automaattisia päivitystarkistuksia. Tallennetut asetuksesi palautuvat, kun tila poistetaan käytöstä.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Keskustelun asetukset</string>
+    <string name="chat_reading_and_language">Lukeminen ja kieli</string>
+    <string name="chat_reading_default">Oletus</string>
+    <string name="chat_reading_collapse_on">Pitkät viestit tiivistetty</string>
+    <string name="chat_reading_translate_on">Automaattinen käännös: Päällä</string>
+    <string name="chat_reading_translate_off">Automaattinen käännös: Pois</string>
+    <string name="group_management_title">Ryhmän hallinta</string>
+    <string name="group_policy_section">Ryhmän käytännöt</string>
+    <string name="group_policy_admin_only_hint">Vain ylläpitäjät voivat muuttaa ryhmän käytäntöjä.</string>
+    <string name="group_reset_device_only_subtitle">Tyhjentää historian ja salaustilan vain tältä laitteelta</string>
+    <string name="chat_abandon_device_only_subtitle">Poistaa tämän keskustelun vain tältä laitteelta; mitään ei lähetetä</string>
+    <string name="profile_mute_in_group_subtitle">Piilota ilmoitukset häneltä tässä ryhmässä</string>
+    <string name="profile_muted_in_group_subtitle">Ilmoitukset häneltä on piilotettu tässä ryhmässä</string>
+    <string name="profile_notes_saved">Muistiinpanot tallennettu</string>
+    <string name="chat_transcript_section">Keskusteluhistoria</string>
+    <string name="group_members_pending_summary">%1$s, %2$d odottaa</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d jäsen</item>
+        <item quantity="other">%1$d jäsentä</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d ryhmä</item>
+        <item quantity="other">%1$d ryhmää</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Yhteystiedon asetukset</string>
 </resources>
 

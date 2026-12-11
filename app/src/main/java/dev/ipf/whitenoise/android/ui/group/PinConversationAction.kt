@@ -30,8 +30,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appStateDebug
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
+import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -153,15 +152,14 @@ internal fun PinConversationActionRow(
     busy: Boolean,
     onPin: () -> Unit,
 ) {
-    SettingsLink(
+    SettingsAction(
         context = context,
         title = stringResource(R.string.add_conversation_to_home_screen),
         subtitle = if (supported) null else stringResource(R.string.pinned_shortcut_unsupported),
         onClick = onPin,
-        enabled = supported,
-        busy = busy,
+        enabled = supported && !busy,
         modifier = Modifier.testTag("chat_info.pin_shortcut"),
-        leading = { SettingsLeadingIcon(R.drawable.ic_add_to_home_screen) },
+        leading = { DangerLeading(R.drawable.ic_add_to_home_screen, inProgress = busy) },
     )
 }
 
