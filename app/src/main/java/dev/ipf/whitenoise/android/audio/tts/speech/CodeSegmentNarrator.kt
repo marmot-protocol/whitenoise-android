@@ -22,25 +22,34 @@ internal object CodeSegmentNarrator {
         offset: Int,
     ): Boolean {
         val lastCodeIndex = segments.indexOfLast { it.kind == CodeSegmentKind.Code }
+        val absorbedSemiIndex = absorbedTrailingSemicolonIndex(line, segments, lastCodeIndex, state.role)
         var emitted = false
         var afterMarker = false
         var afterDiffOrShebang = false
         for ((index, seg) in segments.withIndex()) {
-            val isTrimmedCode =
-                seg.kind == CodeSegmentKind.Code &&
-                    state.role == SpeechRole.CodeBlock &&
-                    index == lastCodeIndex
-            val didEmit =
-                emitSegment(
-                    state = state,
-                    line = line,
-                    seg = seg,
-                    offset = offset,
-                    flags = SegmentFlags(emitted, afterMarker, afterDiffOrShebang, isTrimmedCode),
-                )
-            emitted = emitted || didEmit
-            afterMarker = seg.kind == CodeSegmentKind.CommentMarker || seg.kind == CodeSegmentKind.DocstringMarker
-            afterDiffOrShebang = seg.kind == CodeSegmentKind.DiffPrefix || seg.kind == CodeSegmentKind.Shebang
+            if (index != absorbedSemiIndex) {
+                val isTrimmedCode =
+                    seg.kind == CodeSegmentKind.Code &&
+                        state.role == SpeechRole.CodeBlock &&
+                        index == lastCodeIndex
+                val trailingSemi =
+                    if (absorbedSemiIndex == index + 1) {
+                        trailingSemicolonSpan(line, segments[absorbedSemiIndex], state.leafId, offset)
+                    } else {
+                        null
+                    }
+                val didEmit =
+                    emitSegment(
+                        state = state,
+                        line = line,
+                        seg = seg,
+                        offset = offset,
+                        flags = SegmentFlags(emitted, afterMarker, afterDiffOrShebang, isTrimmedCode, trailingSemi),
+                    )
+                emitted = emitted || didEmit
+                afterMarker = seg.kind == CodeSegmentKind.CommentMarker || seg.kind == CodeSegmentKind.DocstringMarker
+                afterDiffOrShebang = seg.kind == CodeSegmentKind.DiffPrefix || seg.kind == CodeSegmentKind.Shebang
+            }
         }
         return emitted
     }
@@ -58,7 +67,7 @@ internal object CodeSegmentNarrator {
             CodeSegmentKind.CommentMarker, CodeSegmentKind.DocstringMarker -> emitMarker(state, seg, offset, flags)
             CodeSegmentKind.CommentBody, CodeSegmentKind.DocstringBody ->
                 emitNaturalBody(state, line, seg, offset, flags)
-            CodeSegmentKind.ProseString -> emitProseString(state, line, seg, offset, flags.emitted)
+            CodeSegmentKind.ProseString -> emitProseString(state, line, seg, offset, flags)
             CodeSegmentKind.Shebang, CodeSegmentKind.DiffPrefix -> emitPrefix(state, seg, offset, flags.emitted)
             CodeSegmentKind.DiffHunk -> emitDiffHunk(state, line, seg, offset, flags.emitted)
         }
@@ -139,12 +148,13 @@ internal object CodeSegmentNarrator {
         line: String,
         seg: CodeSegment,
         offset: Int,
-        priorEmitted: Boolean,
+        flags: SegmentFlags,
     ): Boolean {
-        if (priorEmitted) state.builder.add(" ")
+        if (flags.emitted) state.builder.add(" ")
         val openSpan = SpeechSourceSpan(state.leafId, offset + seg.start, offset + seg.start + 1)
         val closeSpan = SpeechSourceSpan(state.leafId, offset + seg.end - 1, offset + seg.end)
-        state.builder.add("quote", listOf(openSpan, closeSpan), SpeechMappingKind.Replacement)
+        val quoteSpans = listOfNotNull(openSpan, closeSpan, flags.absorbedSemiSpan)
+        state.builder.add("quote", quoteSpans, SpeechMappingKind.Replacement)
         val innerStart = seg.start + 1
         val innerEnd = seg.end - 1
         val words = wordPattern.findAll(line.substring(innerStart, innerEnd)).toList()
@@ -303,4 +313,31 @@ private data class SegmentFlags(
     val afterMarker: Boolean,
     val afterDiffOrShebang: Boolean,
     val trimTrailingSemi: Boolean,
+    val absorbedSemiSpan: SpeechSourceSpan? = null,
 )
+
+/** Returns the index of a standalone trailing `;` segment immediately following a prose string in a code block. */
+private fun absorbedTrailingSemicolonIndex(
+    line: String,
+    segments: List<CodeSegment>,
+    lastCodeIndex: Int,
+    role: SpeechRole,
+): Int {
+    val canAbsorb =
+        role == SpeechRole.CodeBlock &&
+            lastCodeIndex > 0 &&
+            segments[lastCodeIndex - 1].kind == CodeSegmentKind.ProseString
+    val semiSeg = if (canAbsorb) segments[lastCodeIndex] else null
+    return if (semiSeg != null && line.substring(semiSeg.start, semiSeg.end).trim() == ";") lastCodeIndex else -1
+}
+
+/** Builds a source span targeting the exact `;` character inside [semiSeg]. */
+private fun trailingSemicolonSpan(
+    line: String,
+    semiSeg: CodeSegment,
+    leafId: String,
+    offset: Int,
+): SpeechSourceSpan {
+    val semiPos = line.indexOf(';', semiSeg.start).coerceAtLeast(semiSeg.start)
+    return SpeechSourceSpan(leafId, offset + semiPos, offset + semiPos + 1)
+}

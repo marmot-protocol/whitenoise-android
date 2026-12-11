@@ -320,7 +320,7 @@ private class BlockScanner(
             when {
                 allowSlash && CodeSyntaxRules.isSlashCommentStart(line, index) ->
                     if (line.startsWith("///", index) || line.startsWith("//!", index)) DOC_MARKER_LEN else 2
-                CodeSyntaxRules.isHashCommentStart(line, index, allowHash) -> 1
+                CodeSyntaxRules.isHashCommentStart(line, index, allowHash, isPython) -> 1
                 CodeSyntaxRules.isDashCommentStart(line, index, allowDash) -> 2
                 else -> null
             } ?: return null
@@ -389,19 +389,8 @@ private class BlockScanner(
     ) {
         val close = line.indexOf("*/", startIndex)
         val contentEnd = if (close >= 0) close else line.length
-        var bodyStart = startIndex
-        while (bodyStart < contentEnd && line[bodyStart].isWhitespace()) bodyStart++
-        if (bodyStart < contentEnd && line[bodyStart] == '*') {
-            bodyStart++
-            if (bodyStart < contentEnd && line[bodyStart] == ' ') bodyStart++
-        }
-        if (bodyStart < contentEnd && !line.substring(bodyStart, contentEnd).isBlank()) {
-            val closeStart = if (close >= 0) close else contentEnd
-            val closeEnd = if (close >= 0) close + BLOCK_MARKER_LEN else contentEnd
-            segments += CodeSegment(CodeSegmentKind.CommentBody, bodyStart, contentEnd, null, closeStart, closeEnd)
-        } else if (close >= 0) {
-            segments += CodeSegment(CodeSegmentKind.CommentMarker, close, close + BLOCK_MARKER_LEN, "end comment")
-        }
+        val bodyStart = stripBlockCommentMargin(line, startIndex, contentEnd)
+        appendBlockCommentSegment(line, bodyStart, contentEnd, close, segments)
         if (close >= 0) {
             state = CodeLexerState.Normal
             val after = close + BLOCK_MARKER_LEN
@@ -455,5 +444,40 @@ private class BlockScanner(
         const val TRIPLE_QUOTE_LEN = 3
         const val TRIPLE_DOUBLE = "\"\"\""
         const val TRIPLE_SINGLE = "'''"
+    }
+}
+
+private const val BLOCK_CLOSE_LEN = 2
+
+/** Skips leading whitespace and one optional decorative `*` margin inside a block comment line. */
+private fun stripBlockCommentMargin(
+    line: String,
+    startIndex: Int,
+    contentEnd: Int,
+): Int {
+    var bodyStart = startIndex
+    while (bodyStart < contentEnd && line[bodyStart].isWhitespace()) bodyStart++
+    if (bodyStart < contentEnd && line[bodyStart] == '*') {
+        bodyStart++
+        if (bodyStart < contentEnd && line[bodyStart] == ' ') bodyStart++
+    }
+    return bodyStart
+}
+
+/** Appends either the comment body or a standalone closing `end comment` marker for one block-comment line. */
+private fun appendBlockCommentSegment(
+    line: String,
+    bodyStart: Int,
+    contentEnd: Int,
+    close: Int,
+    segments: MutableList<CodeSegment>,
+) {
+    val hasBody = bodyStart < contentEnd && !line.substring(bodyStart, contentEnd).isBlank()
+    if (hasBody) {
+        val closeStart = if (close >= 0) close else contentEnd
+        val closeEnd = if (close >= 0) close + BLOCK_CLOSE_LEN else contentEnd
+        segments += CodeSegment(CodeSegmentKind.CommentBody, bodyStart, contentEnd, null, closeStart, closeEnd)
+    } else if (close >= 0) {
+        segments += CodeSegment(CodeSegmentKind.CommentMarker, close, close + BLOCK_CLOSE_LEN, "end comment")
     }
 }

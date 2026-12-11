@@ -182,7 +182,8 @@ private class PreparationTraversal(
                     isCancelled() -> unavailable(SpeechUnavailableReason.Cancelled)
                     run.structure != null -> prepareTable()
                     request.context.mode == SpeechMode.LiteralCode &&
-                        (run.role == SpeechRole.CodeBlock || run.role == SpeechRole.Math) -> prepareLiteral(run)
+                        run.role != SpeechRole.Prose &&
+                        run.role != SpeechRole.Diagram -> prepareLiteral(run)
                     run.role == SpeechRole.Diagram -> prepareDiagram(run)
                     else -> prepareSentences(run)
                 }
@@ -322,7 +323,7 @@ private class PreparationTraversal(
     private fun prepareSentences(run: SpeechSourceRun): SpeechPreparationResult? {
         val group =
             if (isInlineRole(run.role)) {
-                request.runs.drop(runIndex).takeWhile { sameInlineGroup(run, it) }
+                request.runs.drop(runIndex).takeWhile { sameInlineGroup(run, it, request.context.mode) }
             } else {
                 listOf(run)
             }
@@ -367,8 +368,12 @@ private fun isInlineRole(role: SpeechRole): Boolean = role == SpeechRole.Prose |
 private fun sameInlineGroup(
     first: SpeechSourceRun,
     candidate: SpeechSourceRun,
+    mode: SpeechMode,
 ): Boolean {
-    if (!isInlineRole(candidate.role) || candidate.structure != null) return false
+    val roleAllowed =
+        candidate.role == SpeechRole.Prose ||
+            (candidate.role == SpeechRole.InlineCode && mode != SpeechMode.LiteralCode)
+    if (!roleAllowed || candidate.structure != null) return false
     val firstRoot = first.leafId.substringBefore('/')
     val candidateRoot = candidate.leafId.substringBefore('/')
     return firstRoot == candidateRoot ||

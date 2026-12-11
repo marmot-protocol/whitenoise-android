@@ -247,6 +247,28 @@ class WaveBCodeAndTokenSpeechTest {
         assertTrue(narrated.text.contains("count equals items dot size"))
     }
 
+    /** Verifies trailing semicolons after prose strings absorb provenance and Python comments stay unfiltered. */
+    @Test
+    fun trailingSemicolonAfterProseStringIsAbsorbedAndPythonCommentsBypassDirectiveFilters() {
+        val statement = "String message = \"Hello\";"
+        val narrated = narrateCode(statement, "java")
+        assertTrue(narrated.text.contains("String message equals quote, Hello"))
+        assertFalse(narrated.text.contains("semicolon", ignoreCase = true))
+        val semiOffset = statement.lastIndexOf(';')
+        val covered =
+            narrated.runs
+                .flatMap(SpokenOriginRun::sources)
+                .flatMap { it.start until it.end }
+                .toSet()
+        assertTrue("absorbed semicolon must retain provenance", semiOffset in covered)
+
+        val pyInclude = narrateCode("x = 1 #include me", "python")
+        assertTrue(pyInclude.text.contains("comment, include me"))
+
+        val pyHex = narrateCode("color = 0 #ffffff", "py")
+        assertTrue(pyHex.text.contains("comment, ffffff"))
+    }
+
     /** Verifies segmenter handles parenthesized abbreviations, closing parens, ellipses, and protected inline code. */
     @Test
     fun segmenterHandlesParenthesizedAbbreviationsEllipsesAndInlineCode() {

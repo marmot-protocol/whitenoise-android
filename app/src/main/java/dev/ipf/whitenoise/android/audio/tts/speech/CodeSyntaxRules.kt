@@ -101,18 +101,19 @@ internal object CodeSyntaxRules {
         return index == 0 || line[index - 1].isWhitespace() || line[index - 1] in ";,)}]"
     }
 
-    /** Returns true when `#` at [index] starts a hash comment, excluding Rust attributes and C directives. */
+    /** Returns true when `#` at [index] starts a hash comment, keeping tagged Python comments unfiltered. */
     fun isHashCommentStart(
         line: String,
         index: Int,
         allowHash: Boolean,
+        isPython: Boolean = false,
     ): Boolean {
-        val precededOk = index == 0 || line[index - 1].isWhitespace()
+        val precededOk = isPython || index == 0 || line[index - 1].isWhitespace()
         if (!allowHash || line[index] != '#' || !precededOk) return false
         val rest = line.substring(index)
         val isRustAttr = rest.startsWith("#[") || rest.startsWith("#![")
         val isDirectiveOrColor = preprocessorDirectives.containsMatchIn(rest) || hexColorPattern.containsMatchIn(rest)
-        return !isRustAttr && !isDirectiveOrColor
+        return isPython || (!isRustAttr && !isDirectiveOrColor)
     }
 
     /** Returns true when `--` at [index] starts a SQL/Lua/Haskell line comment. */

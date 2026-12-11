@@ -205,6 +205,18 @@ class InlineCodeAndTablePreparationTest {
                 context = SpeechContext(Locale.US, mode = SpeechMode.LiteralCode),
             )
         assertEquals("New line.", crlfPrepared.sentences[1].utterance.engineText)
+
+        val paddedInline =
+            prepareMessage(
+                sourceRun(" x ", SpeechRole.InlineCode, leafId = "b0/n0"),
+                context = SpeechContext(Locale.US, mode = SpeechMode.LiteralCode),
+            )
+        assertEquals(
+            "space x space",
+            paddedInline.sentences
+                .single()
+                .utterance.engineText,
+        )
     }
 
     private fun span(

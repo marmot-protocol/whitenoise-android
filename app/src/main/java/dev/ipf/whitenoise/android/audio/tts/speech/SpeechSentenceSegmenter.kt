@@ -33,34 +33,50 @@ object SpeechSentenceSegmenter {
         }
         val ranges = mutableListOf<TtsTextRange>()
         var start = 0
-
-        fun emit(end: Int) {
-            var a = start
-            var b = end
-            while (a < b && source[a].isWhitespace()) a++
-            while (b > a && source[b - 1].isWhitespace()) b--
-            if (a < b) ranges += TtsTextRange(a, b)
-            start = end
-        }
         var i = 0
         while (i < source.length) {
-            val c = source[i]
-            if (c == '\n') {
-                emit(i)
+            if (source[i] == '\n') {
+                trimmedRange(source, start, i)?.let(ranges::add)
                 start = i + 1
-            } else if (role == SpeechRole.Prose && c in ".!?" && !isProtected(i, protectedRanges)) {
-                val end = punctuationEnd(source, i)
-                if (end != null && !isNonTerminalPeriod(source, start, i, end)) {
-                    emit(end)
-                    i = end - 1
+            } else {
+                val breakEnd = sentenceBreakEnd(source, start, i, role, protectedRanges)
+                if (breakEnd != null) {
+                    trimmedRange(source, start, breakEnd)?.let(ranges::add)
+                    start = breakEnd
+                    i = breakEnd - 1
                 }
             }
             i++
         }
-        emit(source.length)
+        trimmedRange(source, start, source.length)?.let(ranges::add)
         return ranges.mapIndexed { ordinal, range ->
             SpeechSentence("$revisionId:${context.verbalizerVersion}:$ordinal:${range.start}", ordinal, range, role)
         }
+    }
+
+    /** Returns the sentence end offset when [index] terminates a prose sentence, or null otherwise. */
+    private fun sentenceBreakEnd(
+        source: String,
+        start: Int,
+        index: Int,
+        role: SpeechRole,
+        protectedRanges: List<TtsTextRange>,
+    ): Int? {
+        if (role != SpeechRole.Prose || source[index] !in ".!?" || isProtected(index, protectedRanges)) return null
+        return punctuationEnd(source, index)?.takeUnless { isNonTerminalPeriod(source, start, index, it) }
+    }
+
+    /** Trims leading and trailing whitespace within `[start, end)` and returns null if blank. */
+    private fun trimmedRange(
+        source: String,
+        start: Int,
+        end: Int,
+    ): TtsTextRange? {
+        var a = start
+        var b = end
+        while (a < b && source[a].isWhitespace()) a++
+        while (b > a && source[b - 1].isWhitespace()) b--
+        return if (a < b) TtsTextRange(a, b) else null
     }
 
     /** Returns true when non-English [BreakIterator] sentence splitting should be used for [role]. */
@@ -86,11 +102,7 @@ object SpeechSentenceSegmenter {
                 end = iterator.next()
             }
             val limit = if (end == BreakIterator.DONE) source.length else end
-            var trimmedStart = start
-            var trimmedEnd = limit
-            while (trimmedStart < trimmedEnd && source[trimmedStart].isWhitespace()) trimmedStart++
-            while (trimmedEnd > trimmedStart && source[trimmedEnd - 1].isWhitespace()) trimmedEnd--
-            if (trimmedStart < trimmedEnd) ranges += TtsTextRange(trimmedStart, trimmedEnd)
+            trimmedRange(source, start, limit)?.let(ranges::add)
             start = limit
             end = if (end == BreakIterator.DONE) BreakIterator.DONE else iterator.next()
         }
