@@ -228,7 +228,8 @@ class TextAttachmentReaderSessionTest {
         val posted =
             requireNotNull(
                 shadowOf(context.getSystemService(NotificationManager::class.java))
-                    .getNotification(TtsPlaybackForegroundService.NOTIFICATION_ID),
+                    .getNotification(TtsPlaybackForegroundService.NOTIFICATION_ID)
+                    ?: shadowOf(live as android.app.Service).lastForegroundNotification,
             )
         val actionIntent =
             posted.actions

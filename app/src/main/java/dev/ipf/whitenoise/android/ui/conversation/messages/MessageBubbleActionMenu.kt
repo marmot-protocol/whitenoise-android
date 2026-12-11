@@ -96,7 +96,7 @@ internal fun MessageBubbleActionMenuHost(
     MessageActionMenu(
         // A placeholder offers local removal and selection. Batch or partial
         // text selection still owns the row interaction completely.
-        expanded = menuExpanded,
+        expanded = isActionMenuOpen && !selectionMode && !textSelectionMode,
         initiatingHoldActive = pressState.initiatingMenuHoldActive,
         anchorBoundsInWindow = pressState.actionMenuAnchorBounds,
         anchorWindowYPx = pressState.longPressWindowPosition?.y,
