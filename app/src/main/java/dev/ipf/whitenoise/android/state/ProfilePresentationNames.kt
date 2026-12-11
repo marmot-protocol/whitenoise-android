@@ -6,6 +6,7 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
@@ -111,6 +112,7 @@ internal class ProfileAccountRevisions(
     private val bumpedStates = LinkedHashMap<String, MutableIntState>()
     private val observedStates = HashMap<String, ObservedStateRef>()
     private val observedQueue = ReferenceQueue<MutableIntState>()
+    private var hasUnpublishedState = true
 
     val epoch: Int get() = profileAccountRevisionEpoch
 
@@ -129,6 +131,7 @@ internal class ProfileAccountRevisions(
         val sequence: Int
         val state: MutableIntState
         val evictedState: MutableIntState?
+        val shouldNotifyInitialized: Boolean
         synchronized(lock) {
             drainClearedObservedLocked()
             profileAccountRevisionSequence += 1
@@ -136,15 +139,19 @@ internal class ProfileAccountRevisions(
             state =
                 bumpedStates.remove(normalized)
                     ?: observedStates.remove(normalized)?.get()
-                    ?: mutableIntStateOf(0)
+                    ?: mutableIntStateOf(0).also { hasUnpublishedState = true }
             bumpedStates[normalized] = state
             evictedState = evictOldestIfOverCapacityLocked()
+            shouldNotifyInitialized = hasUnpublishedState
+            hasUnpublishedState = false
         }
+        if (shouldNotifyInitialized) Snapshot.notifyObjectsInitialized()
         state.intValue = sequence
         evictedState?.intValue = 0
     }
 
     fun reset() {
+        val shouldNotifyInitialized: Boolean
         val cleared =
             synchronized(lock) {
                 drainClearedObservedLocked()
@@ -154,8 +161,11 @@ internal class ProfileAccountRevisions(
                 for ((key, state) in old) {
                     observedStates[key] = ObservedStateRef(key, state, observedQueue)
                 }
+                shouldNotifyInitialized = hasUnpublishedState
+                hasUnpublishedState = false
                 old
             }
+        if (shouldNotifyInitialized) Snapshot.notifyObjectsInitialized()
         for ((_, state) in cleared) {
             state.intValue = 0
         }
@@ -169,6 +179,7 @@ internal class ProfileAccountRevisions(
                 ?: observedStates[normalized]?.get()
                 ?: mutableIntStateOf(0).also { created ->
                     observedStates[normalized] = ObservedStateRef(normalized, created, observedQueue)
+                    hasUnpublishedState = true
                 }
         }
 
