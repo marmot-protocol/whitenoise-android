@@ -19,8 +19,8 @@ internal const val MAX_AGENT_ID_LENGTH = 256
 internal const val MAX_AGENT_SHORT_TEXT_LENGTH = 128
 internal const val MAX_AGENT_LABEL_LENGTH = 256
 internal const val MAX_AGENT_PATH_LENGTH = 1_024
-internal const val MAX_AGENT_BODY_TEXT_LENGTH = 4_096
-internal const val MAX_AGENT_LARGE_TEXT_LENGTH = 16_384
+internal const val MAX_AGENT_BODY_TEXT_LENGTH = 65_536
+internal const val MAX_AGENT_LARGE_TEXT_LENGTH = 65_536
 internal const val MAX_AGENT_OUTPUT_TEXT_LENGTH = 65_536
 
 /**
@@ -41,7 +41,7 @@ internal object AgentItemSanitizer {
                     append(if (ch == '\r' || ch == '\n' || ch == '\t') ' ' else ch)
                 }
             }.trim()
-        return ProfileSanitizer.safeTake(flattened, maxLength)
+        return capWithEllipsis(flattened, maxLength)
     }
 
     /** Sanitizes a nullable single-line display field, returning null when blank after cleaning. */
@@ -60,7 +60,7 @@ internal object AgentItemSanitizer {
                 .stripUnsafe(raw)
                 .replace("\r\n", "\n")
                 .replace('\r', '\n')
-        return ProfileSanitizer.safeTake(cleaned, maxLength)
+        return capWithEllipsis(cleaned, maxLength)
     }
 
     /** Sanitizes a nullable multi-line body field, returning null when empty after cleaning. */
@@ -79,6 +79,16 @@ internal object AgentItemSanitizer {
                 .trim()
         return cleaned.takeIf(String::isNotEmpty)?.let { ProfileSanitizer.safeTake(it, MAX_AGENT_ID_LENGTH) }
     }
+
+    private fun capWithEllipsis(
+        value: String,
+        maxLength: Int,
+    ): String =
+        when {
+            maxLength <= 0 -> ""
+            value.codePointCount(0, value.length) > maxLength -> ProfileSanitizer.safeTake(value, maxLength - 1) + "…"
+            else -> value
+        }
 }
 
 /** Lazily yields the array's object elements, skipping non-objects, or an empty sequence for a missing array. */

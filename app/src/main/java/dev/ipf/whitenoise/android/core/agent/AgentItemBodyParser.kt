@@ -194,7 +194,7 @@ internal object AgentItemBodyParser {
                             description =
                                 AgentItemSanitizer.multilineOrNull(
                                     option.stringOrNull("description"),
-                                    MAX_AGENT_PATH_LENGTH,
+                                    MAX_AGENT_BODY_TEXT_LENGTH,
                                 ),
                         )
                     }.take(MAX_AGENT_QUESTION_OPTIONS)
@@ -216,7 +216,7 @@ internal object AgentItemBodyParser {
                     .take(MAX_AGENT_PLAN_ENTRIES)
                     .map { entry ->
                         AgentPlanEntry(
-                            text = AgentItemSanitizer.multiline(entry.optString("text"), MAX_AGENT_PATH_LENGTH),
+                            text = AgentItemSanitizer.multiline(entry.optString("text"), MAX_AGENT_BODY_TEXT_LENGTH),
                             state =
                                 when (entry.optString("state")) {
                                     "running" -> AgentPlanEntryState.Running
@@ -289,7 +289,8 @@ internal object AgentItemBodyParser {
         return AgentSessionAction(
             id = id,
             label = label,
-            description = AgentItemSanitizer.multilineOrNull(action.stringOrNull("description"), MAX_AGENT_PATH_LENGTH),
+            description =
+                AgentItemSanitizer.multilineOrNull(action.stringOrNull("description"), MAX_AGENT_BODY_TEXT_LENGTH),
         )
     }
 

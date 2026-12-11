@@ -275,6 +275,31 @@ class MarkdownInlineTextTest {
         assertFalse(shouldConfirmMarkdownLink("https://www.example.com/a", "https://example.com/b"))
     }
 
+    /** Every ASCII punctuation char adjacent to a two-label host (including `-` and `_`) still confirms. */
+    @Test fun spoofPredicateConfirmsForEveryAsciiPunctuationHostBoundary() {
+        val asciiPunctuation =
+            (0x21..0x2F).map(Int::toChar) +
+                (0x3A..0x40).map(Int::toChar) +
+                (0x5B..0x60).map(Int::toChar) +
+                (0x7B..0x7E).map(Int::toChar)
+        asciiPunctuation.forEach { ch ->
+            assertTrue(
+                "leading punctuation '$ch' bypassed confirmation",
+                shouldConfirmMarkdownLink("${ch}apple.com", "https://evil.example"),
+            )
+            assertTrue(
+                "trailing punctuation '$ch' bypassed confirmation",
+                shouldConfirmMarkdownLink("apple.com$ch", "https://evil.example"),
+            )
+        }
+        assertTrue(shouldConfirmMarkdownLink("-https://localhost/admin", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("x-apple.com", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("apple.com-x", "https://apple.com"))
+        assertFalse(shouldConfirmMarkdownLink("x-apple.com", "https://x-apple.com/store"))
+        assertFalse(shouldConfirmMarkdownLink("Click here", "https://evil.example"))
+        assertFalse(shouldConfirmMarkdownLink("https://apple.com/a", "https://apple.com/b"))
+    }
+
     private fun assertNonWhitespaceFlankedDotConfusablesConfirm() {
         val dotLikeChars = listOf('.', '\u2024', '\uFE52', '\u2027', '\u00B7', '\u22C5', '\u3002', '\uFF0E', '\uFF61')
         val nonAlnumFlanks = listOf("-", "_", "!", "$", "/", "@", "=", "\u200D", "\u00A0")

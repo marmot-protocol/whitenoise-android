@@ -61,8 +61,7 @@ internal fun AgentQuestionCard(
     val fields = rememberQuestionFields(item.rowId, question)
     val typed = fields.mapValues { (_, field) -> field.text.toString() }
     val mode = agentQuestionCardMode(question, actions)
-    val anySecret = mode.anySecret
-    if (anySecret) SecureSecretSurface()
+    if (mode.hasSecretTextInput) SecureSecretSurface()
     // Set when the roster stopped qualifying as a secret answer left; the typed answer stays for a later try.
     var secretRefused by remember(item.rowId) { mutableStateOf(false) }
     val words = rememberAnswerWords()
@@ -101,7 +100,7 @@ internal fun AgentQuestionCard(
 }
 
 private class AgentQuestionCardMode(
-    val anySecret: Boolean,
+    val hasSecretTextInput: Boolean,
     val secretBlocked: Boolean,
     val answerable: Boolean,
     val showsSendButton: Boolean,
@@ -120,7 +119,7 @@ private fun agentQuestionCardMode(
     // A secret answer never goes into the composer, where every member reads it.
     val insertDraft = actions.onInsertDraft.takeIf { question.answerViaMessage && !anySecret && actions.enabled }
     return AgentQuestionCardMode(
-        anySecret = anySecret,
+        hasSecretTextInput = hasSecretTextInput(question, actions),
         secretBlocked = secretBlocked,
         answerable = answerable,
         showsSendButton = answerable && !quickPick,
@@ -128,6 +127,11 @@ private fun agentQuestionCardMode(
         pick = AgentOptionPick.of(quickPick, insertDraft != null),
     )
 }
+
+private fun hasSecretTextInput(
+    question: AgentItemBody.Question,
+    actions: AgentItemActions,
+): Boolean = actions.secretAnswers && question.questions.any { it.secret && it.allowText }
 
 private class AgentAskedAnswer(
     val options: Set<String>,

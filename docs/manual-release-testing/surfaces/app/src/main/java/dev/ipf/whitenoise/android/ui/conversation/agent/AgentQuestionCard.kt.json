@@ -33,9 +33,9 @@
         ]
       },
       {
-        "surface": "Secret question cards apply SecureSecretSurface, Hidden text obfuscation, and ON_STOP/dispose buffer clearing",
+        "surface": "Secret question cards apply SecureSecretSurface when a secret text input renders, Hidden text obfuscation, and ON_STOP/dispose buffer clearing",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
-        "anchor": "if (anySecret) SecureSecretSurface()",
+        "anchor": "if (mode.hasSecretTextInput) SecureSecretSurface()",
         "test_ids": [
           "CON-082"
         ]

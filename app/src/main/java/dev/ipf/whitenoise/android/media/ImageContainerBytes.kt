@@ -42,7 +42,10 @@ internal fun stripImageContainerMetadata(bytes: ByteArray): ByteArray? =
         null -> null
     }
 
-/** Walks JPEG markers and drops EXIF, XMP, Photoshop/IPTC, and comment segments. */
+/**
+ * Walks JPEG markers and drops untrusted APP/COM segments while preserving APP0 (JFIF),
+ * APP2 ICC profiles (`ICC_PROFILE\0`), and 12-byte Adobe APP14 color-transform headers.
+ */
 @Suppress("ReturnCount") // Each malformed marker must fail closed at its exact boundary.
 internal fun stripJpegMetadata(bytes: ByteArray): ByteArray? {
     if (!isJpeg(bytes)) return null
@@ -104,9 +107,10 @@ internal fun stripJpegMetadata(bytes: ByteArray): ByteArray? {
 
 /**
  * Strips untrusted JPEG application and comment segments that can carry private metadata:
- * APP1..APP13 (EXIF, XMP, ICC/MPF, Meta, JUMBF/C2PA, Ducky, Photoshop/IPTC), APP15, COM, and
- * non-Adobe APP14 payloads. Preserves APP0 (JFIF) and standard 12-byte Adobe APP14 color-transform
- * headers so RGB/CMYK/YCCK JPEGs decode without color corruption.
+ * APP1 (EXIF/XMP), non-ICC APP2 (MPF/FlashPix), APP3..APP13 (Meta, JUMBF/C2PA, Ducky,
+ * Photoshop/IPTC), non-Adobe APP14, APP15, and COM. Preserves APP0 (JFIF), APP2 ICC profiles
+ * (`ICC_PROFILE\0`), and standard 12-byte Adobe APP14 color-transform headers so wide-gamut
+ * and CMYK/YCCK JPEGs decode without color corruption.
  */
 private fun shouldDropJpegSegment(
     bytes: ByteArray,
@@ -115,10 +119,18 @@ private fun shouldDropJpegSegment(
     payloadLength: Int,
 ): Boolean =
     when {
-        marker in 0xe1..0xed || marker == 0xef || marker == 0xfe -> true
+        marker == 0xe1 || marker in 0xe3..0xed || marker == 0xef || marker == 0xfe -> true
+        marker == 0xe2 -> !isJpegIccProfile(bytes, payloadStart, payloadLength)
         marker == 0xee -> !isAdobeApp14ColorTransform(bytes, payloadStart, payloadLength)
         else -> false
     }
+
+/** True when an APP2 payload begins with the standard ICC profile signature (`ICC_PROFILE\0`). */
+private fun isJpegIccProfile(
+    bytes: ByteArray,
+    payloadStart: Int,
+    payloadLength: Int,
+): Boolean = payloadLength >= JPEG_ICC_PROFILE_PREFIX_BYTES && asciiEquals(bytes, payloadStart, "ICC_PROFILE\u0000")
 
 /** True when an APP14 payload matches the fixed 12-byte Adobe color-transform header. */
 private fun isAdobeApp14ColorTransform(
@@ -381,6 +393,7 @@ internal const val PNG_CHUNK_TYPE_OFFSET = 4
 internal const val PNG_CHUNK_TYPE_BYTES = 4
 
 private val PNG_METADATA_CHUNKS = setOf("eXIf", "tEXt", "zTXt", "iTXt", "tIME")
+private const val JPEG_ICC_PROFILE_PREFIX_BYTES = 12
 private const val JPEG_ADOBE_APP14_PAYLOAD_BYTES = 12
 private const val GIF_FIXED_HEADER_BYTES = 13
 private const val GIF_LOGICAL_SCREEN_PACKED_OFFSET = 10

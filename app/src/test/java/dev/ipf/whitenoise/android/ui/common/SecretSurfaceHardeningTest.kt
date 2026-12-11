@@ -219,7 +219,8 @@ class SecretSurfaceHardeningTest {
         assertTrue("SecretSurfaceProtection()" in dialogs.functionBody("EncryptedBackupResultBody"))
 
         val questionCard = appModuleSource(AGENT_QUESTION_CARD)
-        assertTrue("SecureSecretSurface()" in questionCard.functionBody("AgentQuestionCard"))
+        val cardBody = questionCard.functionBody("AgentQuestionCard")
+        assertTrue("if (mode.hasSecretTextInput) SecureSecretSurface()" in cardBody)
         assertTrue("TextObfuscationMode.Hidden" in questionCard.functionBody("AgentAskedTextField"))
         val questionSend = appModuleSource(AGENT_QUESTION_SEND).functionBody("rememberQuestionFields")
         assertTrue("Lifecycle.Event.ON_STOP" in questionSend)
@@ -277,7 +278,40 @@ class SecretSurfaceHardeningTest {
         }
     }
 
-    private fun secretQuestionItem(): AgentItem =
+    /** Waiting secret questions without a rendered secret text input leave FLAG_SECURE and autofill untouched. */
+    @Test
+    fun blockedOrChoiceOnlySecretAgentQuestionCardLeavesSecureSurfaceUntouched() {
+        var secretAnswers by mutableStateOf(false)
+        var allowText by mutableStateOf(true)
+        lateinit var hostView: View
+        composeRule.setContent {
+            val view = LocalView.current
+            hostView = view.parent as? View ?: view
+            WhiteNoiseTheme {
+                AgentQuestionCard(
+                    item = secretQuestionItem(allowText = allowText),
+                    actions =
+                        AgentItemActions(
+                            agentName = "Agent",
+                            enabled = true,
+                            secretAnswers = secretAnswers,
+                        ),
+                )
+            }
+        }
+        composeRule.runOnIdle {
+            assertFalse(composeRule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+            assertFalse(hostView.importantForAutofill == View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS)
+        }
+        secretAnswers = true
+        allowText = false
+        composeRule.runOnIdle {
+            assertFalse(composeRule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+            assertFalse(hostView.importantForAutofill == View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS)
+        }
+    }
+
+    private fun secretQuestionItem(allowText: Boolean = true): AgentItem =
         AgentItem(
             rowId = "row-secret-q",
             agentPubkeyHex = "aa".repeat(32),
@@ -299,7 +333,7 @@ class SecretSurfaceHardeningTest {
                                 text = "Enter token",
                                 options = emptyList(),
                                 multiple = false,
-                                allowText = true,
+                                allowText = allowText,
                                 secret = true,
                             ),
                         ),

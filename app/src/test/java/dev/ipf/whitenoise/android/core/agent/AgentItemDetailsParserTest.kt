@@ -273,12 +273,13 @@ class AgentItemDetailsParserTest {
         assertEquals("Help\nLine 2", session.actions.single().description)
     }
 
-    /** Oversized approval, question, and tool arrays/strings are capped before eager Compose rendering. */
+    /** Oversized approval, question, and tool arrays/strings are capped with a visible ellipsis before rendering. */
     @Test
     fun untrustedApprovalQuestionAndToolArraysAreBounded() {
+        val longLabel = "L".repeat(MAX_AGENT_LABEL_LENGTH + 50)
         val manyChoices = JSONArray()
         repeat(MAX_AGENT_APPROVAL_CHOICES + 20) { i ->
-            manyChoices.put(JSONObject().put("id", "c$i").put("label", "L".repeat(MAX_AGENT_LABEL_LENGTH + 50)))
+            manyChoices.put(JSONObject().put("id", "c$i").put("label", longLabel))
         }
         val approval =
             AgentItemBodyParser.parse(
@@ -286,17 +287,19 @@ class AgentItemDetailsParserTest {
             ) as AgentItemBody.Approval
         assertEquals(MAX_AGENT_APPROVAL_CHOICES, approval.choices.size)
         assertEquals(MAX_AGENT_LABEL_LENGTH, approval.choices[0].label.length)
+        assertTrue(approval.choices[0].label.endsWith("…"))
 
         val manyOptions = JSONArray()
         repeat(MAX_AGENT_QUESTION_OPTIONS + 15) { i ->
-            manyOptions.put(JSONObject().put("id", "o$i").put("label", "O".repeat(MAX_AGENT_LABEL_LENGTH + 20)))
+            manyOptions.put(JSONObject().put("id", "o$i").put("label", longLabel))
         }
+        val longQuestionText = "T".repeat(MAX_AGENT_BODY_TEXT_LENGTH + 100)
         val manyQuestions = JSONArray()
         repeat(MAX_AGENT_QUESTIONS + 10) { i ->
             manyQuestions.put(
                 JSONObject()
                     .put("id", "q$i")
-                    .put("text", "T".repeat(MAX_AGENT_BODY_TEXT_LENGTH + 100))
+                    .put("text", longQuestionText)
                     .put("options", manyOptions),
             )
         }
@@ -307,11 +310,12 @@ class AgentItemDetailsParserTest {
         assertEquals(MAX_AGENT_QUESTIONS, question.questions.size)
         assertEquals(MAX_AGENT_QUESTION_OPTIONS, question.questions[0].options.size)
         assertEquals(MAX_AGENT_BODY_TEXT_LENGTH, question.questions[0].text.length)
+        assertTrue(question.questions[0].text.endsWith("…"))
 
+        val longDiff = "D".repeat(MAX_AGENT_LARGE_TEXT_LENGTH + 50)
         val manyChanges = JSONArray()
         repeat(MAX_AGENT_TOOL_CHANGES + 30) { i ->
-            val diff = "D".repeat(MAX_AGENT_LARGE_TEXT_LENGTH + 50)
-            manyChanges.put(JSONObject().put("path", "f$i.kt").put("diff", diff))
+            manyChanges.put(JSONObject().put("path", "f$i.kt").put("diff", longDiff))
         }
         val tool =
             AgentItemBodyParser.parse(
@@ -319,6 +323,42 @@ class AgentItemDetailsParserTest {
             ) as AgentItemBody.Tool
         assertEquals(MAX_AGENT_TOOL_CHANGES, tool.changes.size)
         assertEquals(MAX_AGENT_LARGE_TEXT_LENGTH, tool.changes[0].diff.length)
+        assertTrue(tool.changes[0].diff.endsWith("…"))
+    }
+
+    /** Legitimate diffs, commands, questions, and tool input JSON below the 64 KB item limit are never truncated. */
+    @Test
+    fun largeBodyFieldsBelowItemLimitAreNotTruncated() {
+        val largeDiff = "+".repeat(20_000)
+        val largeCommand = "echo " + "a".repeat(8_000)
+        val largeInput = JSONObject().put("payload", "j".repeat(20_000))
+        val toolBody =
+            JSONObject()
+                .put("kind", "command")
+                .put("command", largeCommand)
+                .put("input", largeInput)
+                .put("changes", JSONArray().put(JSONObject().put("path", "src/Main.kt").put("diff", largeDiff)))
+        val tool =
+            AgentItemBodyParser.parse(JSONObject().put("type", "tool").put("body", toolBody)) as AgentItemBody.Tool
+        assertEquals(largeCommand, tool.command)
+        assertEquals(largeDiff, tool.changes.single().diff)
+        assertEquals(largeInput.toString(), tool.inputJson)
+
+        val largePrompt = "Q".repeat(8_000)
+        val largeOptionDesc = "D".repeat(4_096)
+        val option = JSONObject().put("id", "o1").put("label", "Yes").put("description", largeOptionDesc)
+        val asked =
+            JSONObject()
+                .put("id", "q1")
+                .put("text", largePrompt)
+                .put("options", JSONArray().put(option))
+        val question =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "question").put("body", JSONObject().put("questions", JSONArray().put(asked))),
+            ) as AgentItemBody.Question
+        val parsedQuestion = question.questions.single()
+        assertEquals(largePrompt, parsedQuestion.text)
+        assertEquals(largeOptionDesc, parsedQuestion.options.single().description)
     }
 
     /** Oversized plan, session, and rights arrays are capped before eager Compose rendering. */

@@ -33,10 +33,21 @@ class UntrustedInputAndMediaHygieneCoverageTest {
     fun markdownLinkSafetyClosesBoundarySingleLabelAndZeroWidthBypasses() {
         assertTrue(shouldConfirmMarkdownLink("https://apple.com_", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("_apple.com", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("-apple.com", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("apple.com-", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("https://apple.com1/login", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("https://localhost/admin", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("http\u200C://localhost", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("https\u200B://localhost", "https://evil.example"))
+        val asciiPunctuation =
+            (0x21..0x2F).map(Int::toChar) +
+                (0x3A..0x40).map(Int::toChar) +
+                (0x5B..0x60).map(Int::toChar) +
+                (0x7B..0x7E).map(Int::toChar)
+        asciiPunctuation.forEach { ch ->
+            assertTrue(shouldConfirmMarkdownLink("${ch}apple.com", "https://evil.example"))
+            assertTrue(shouldConfirmMarkdownLink("apple.com$ch", "https://evil.example"))
+        }
         assertFalse(shouldConfirmMarkdownLink("Click here", "https://example.com"))
         assertFalse(shouldConfirmMarkdownLink("https://example.com/a", "https://example.com/b"))
     }
@@ -71,13 +82,22 @@ class UntrustedInputAndMediaHygieneCoverageTest {
             ) as AgentItemBody.Question
         assertEquals(MAX_AGENT_QUESTIONS, question.questions.size)
         assertEquals("Prompt\n0", question.questions.first().text)
+
+        val largeDiff = "+".repeat(20_000)
+        val change = JSONObject().put("path", "a.kt").put("diff", largeDiff)
+        val tool =
+            AgentItemBodyParser.parse(
+                JSONObject().put("type", "tool").put("body", JSONObject().put("changes", JSONArray().put(change))),
+            ) as AgentItemBody.Tool
+        assertEquals(largeDiff, tool.changes.single().diff)
     }
 
     @Test
     fun secretAgentQuestionInputRetainsSecureSurfaceHiddenMaskAndLifecycleClearing() {
-        val cardSource = appModuleSource(AGENT_QUESTION_CARD)
-        assertTrue("SecureSecretSurface()" in cardSource.functionBody("AgentQuestionCard"))
-        assertTrue("TextObfuscationMode.Hidden" in cardSource.functionBody("AgentAskedTextField"))
+        val cardBody = appModuleSource(AGENT_QUESTION_CARD).functionBody("AgentQuestionCard")
+        val fieldBody = appModuleSource(AGENT_QUESTION_CARD).functionBody("AgentAskedTextField")
+        assertTrue("if (mode.hasSecretTextInput) SecureSecretSurface()" in cardBody)
+        assertTrue("TextObfuscationMode.Hidden" in fieldBody)
 
         val sendSource = appModuleSource(AGENT_QUESTION_SEND)
         val rememberBody = sendSource.functionBody("rememberQuestionFields")
@@ -157,11 +177,13 @@ class UntrustedInputAndMediaHygieneCoverageTest {
         assertNull(cache.get("account-a-query"))
 
         val scan = byteArrayOf(0x11, 0x22, 0xff.toByte(), 0xd9.toByte())
+        val validIcc = "ICC_PROFILE\u0000app2-icc".encodeToByteArray()
         val validAdobe = "Adobe".encodeToByteArray() + byteArrayOf(0, 100, 0, 0, 0, 0, 1)
         val jpeg =
             byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
                 jpegSegment(0xe0, "JFIF".encodeToByteArray()) +
-                jpegSegment(0xe2, "APP2-ICC".encodeToByteArray()) +
+                jpegSegment(0xe2, validIcc) +
+                jpegSegment(0xe2, "MPF\u0000app2-mpf".encodeToByteArray()) +
                 jpegSegment(0xeb, "APP11-C2PA".encodeToByteArray()) +
                 jpegSegment(0xee, validAdobe) +
                 jpegSegment(0xef, "APP15-VENDOR".encodeToByteArray()) +
@@ -170,8 +192,9 @@ class UntrustedInputAndMediaHygieneCoverageTest {
         val stripped = requireNotNull(stripJpegMetadata(jpeg))
         val ascii = String(stripped, Charsets.ISO_8859_1)
         assertTrue("JFIF" in ascii)
+        assertTrue("app2-icc" in ascii)
         assertTrue("Adobe" in ascii)
-        assertFalse("APP2-ICC" in ascii)
+        assertFalse("app2-mpf" in ascii)
         assertFalse("APP11-C2PA" in ascii)
         assertFalse("APP15-VENDOR" in ascii)
     }

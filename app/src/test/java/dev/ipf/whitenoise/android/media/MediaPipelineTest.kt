@@ -154,15 +154,17 @@ class MediaPipelineTest {
     }
 
     @Test
-    fun originalJpegStripDropsUntrustedAppSegmentsWhileKeepingJfifAndAdobeColorTransform() {
+    fun originalJpegStripDropsUntrustedAppSegmentsWhileKeepingJfifIccAndAdobeColorTransform() {
         val scan = byteArrayOf(0x11, 0x22, 0xff.toByte(), 0xd9.toByte())
+        val validIccPayload = "ICC_PROFILE\u0000app2-icc".encodeToByteArray()
         val validAdobePayload = "Adobe".encodeToByteArray() + byteArrayOf(0, 100, 0, 0, 0, 0, 2)
         val bogusAdobePayload = "Adobe-secret-metadata".encodeToByteArray()
         val jpeg =
             byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
                 jpegSegment(0xe0, "JFIF\u0000\u0001\u0001".encodeToByteArray()) +
                 jpegSegment(0xe1, "Exif\u0000\u0000app1-gps".encodeToByteArray()) +
-                jpegSegment(0xe2, "ICC_PROFILE\u0000app2-icc".encodeToByteArray()) +
+                jpegSegment(0xe2, validIccPayload) +
+                jpegSegment(0xe2, "MPF\u0000app2-mpf".encodeToByteArray()) +
                 jpegSegment(0xe3, "META\u0000app3-meta".encodeToByteArray()) +
                 jpegSegment(0xe4, "app4-vendor".encodeToByteArray()) +
                 jpegSegment(0xe5, "app5-vendor".encodeToByteArray()) +
@@ -183,10 +185,11 @@ class MediaPipelineTest {
                 scan
         val stripped = MediaPipeline.stripOriginalImageMetadata(jpeg)!!
         assertTrue(stripped.containsAscii("JFIF"))
+        assertTrue(stripped.containsSubsequence(validIccPayload))
         assertTrue(stripped.containsSubsequence(validAdobePayload))
         listOf(
             "app1-gps",
-            "app2-icc",
+            "app2-mpf",
             "app3-meta",
             "app4-vendor",
             "app5-vendor",

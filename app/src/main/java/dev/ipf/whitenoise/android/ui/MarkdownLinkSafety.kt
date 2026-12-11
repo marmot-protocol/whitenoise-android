@@ -8,18 +8,19 @@ import java.util.Locale
 // with a final part of >=2 chars containing at least one ASCII letter (catching
 // both standard TLDs and alphanumeric lookalikes such as `apple.com1` or
 // punycode `xn--...`), or an IPv4 literal, optionally followed by `:port`.
-// Uses RFC-hostname lookarounds instead of `\b` so underscores (`_apple.com`,
-// `apple.com_`) cannot hide a host token. Deliberately loose — a dotted label
-// that merely looks like a host still confirms; only labels with no URL-like
-// content at all skip the dialog.
+// Uses ASCII-alphanumeric lookarounds instead of `\b` so punctuation boundaries
+// such as underscores (`_apple.com`, `apple.com_`) or hyphens (`-apple.com`,
+// `apple.com-`) cannot hide a host token while keeping internal hyphens intact
+// (`x-apple.com`). Deliberately loose — a dotted label that merely looks like a
+// host still confirms; only labels with no URL-like content at all skip the dialog.
 private val LABEL_HOST_TOKEN =
     Regex(
-        "(?i)(?<![a-z0-9-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+" +
-            "(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]*[a-z0-9])(?![a-z0-9-])(?::(\\d+))?",
+        "(?i)(?<![a-z0-9])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+" +
+            "(?=[a-z0-9-]*[a-z])[a-z0-9][a-z0-9-]*[a-z0-9])(?![a-z0-9])(?::(\\d+))?",
     )
 private val LABEL_IPV4_TOKEN =
     Regex("(?<![0-9])(\\d{1,3}(?:\\.\\d{1,3}){3})(?![0-9])(?::(\\d+))?")
-private val LABEL_SCHEME_TOKEN = Regex("(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*)://([^\\s/?#]*)")
+private val LABEL_SCHEME_TOKEN = Regex("(?i)(?<![a-z0-9])([a-z][a-z0-9+.-]*)://([^\\s/?#]*)")
 private val STRICT_URL_AUTHORITY =
     Regex("(?i)^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*)(?::(\\d+))?$")
 
