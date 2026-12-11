@@ -43,7 +43,7 @@ abstract class AmberCoordinatorTestBase {
     fun detachCoordinatorLauncher() {
         AmberActivityCoordinator.detach(coordinatorLauncher)
         AmberActivityCoordinator.resetForTest()
-        Nip55.clearSignerPackage(context)
+        Nip55.clearAllSignerPackages(context)
     }
 
     protected inner class CapturingLauncher : androidx.activity.result.ActivityResultLauncher<Intent>() {
@@ -200,14 +200,19 @@ abstract class AmberCoordinatorTestBase {
     }
 
     /** Installs Amber, registers its NIP-55 handler, and pins its signing certificate for grouped tests. */
-    protected fun pinGroupedAmber(versionName: String = "6.4.0") {
+    protected fun pinGroupedAmber(
+        versionName: String = "6.4.0",
+        vararg accounts: String = arrayOf("account-a"),
+    ) {
         installAmber(versionName)
         registerSignerHandler(
             Intent(Intent.ACTION_VIEW, Uri.parse("${Nip55.SCHEME}:")).setPackage(Nip55.AMBER_PACKAGE),
             Nip55.AMBER_PACKAGE,
             "${Nip55.AMBER_PACKAGE}.SignerActivity",
         )
-        assertTrue(Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE))
+        accounts.forEach { account ->
+            assertTrue(Nip55.saveSignerPackage(context, account, Nip55.AMBER_PACKAGE))
+        }
     }
 
     protected fun groupedCryptoIntent(

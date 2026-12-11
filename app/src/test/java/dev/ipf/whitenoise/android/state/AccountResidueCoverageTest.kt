@@ -50,7 +50,7 @@ class AccountResidueCoverageTest {
     /** Resolved preference or encrypted-store file name -> decision. */
     private val preferenceFiles: Map<String, Decision> =
         mapOf(
-            "amber_signer_prefs" to Decision.Device("signer package name"),
+            "amber_signer_prefs" to Decision.Registry("Nip55.removeAccountBindings("),
             "conversation_widget_choices" to
                 Decision.Registry("ConversationWidgetConfiguration(appContext).removeAccounts("),
             "conversation_widget_choices.keystore" to
