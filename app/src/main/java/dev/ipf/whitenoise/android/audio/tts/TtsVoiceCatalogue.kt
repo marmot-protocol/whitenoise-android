@@ -13,14 +13,20 @@ import java.util.concurrent.TimeUnit
 fun interface TtsVoiceCatalogue {
     /** What the playback engine's voice catalogue holds now. May block, so call it off the main thread. */
     fun read(): TtsVoiceRead
+
+    /** Pre-opens the catalogue connection off the main thread when playback begins, without reading voices. */
+    fun warmUp() = Unit
 }
 
 /** The outcome of one catalogue read. */
 sealed interface TtsVoiceRead {
-    /** The voices the playback engine lists now. */
-    class Listed(
+    /** The voices the playback engine lists now, plus any fresh post-read services snapshot. */
+    class Listed internal constructor(
         val voices: Collection<Voice>,
-    ) : TtsVoiceRead
+        internal val postReadServices: TtsServicesSnapshot?,
+    ) : TtsVoiceRead {
+        constructor(voices: Collection<Voice>) : this(voices, null)
+    }
 
     /**
      * Android could have bound another engine for the catalogue connection, so it cannot vouch for the playback
@@ -52,6 +58,10 @@ class ConnectedTtsVoiceCatalogue(
     private val readyTimeoutMs: Long = CATALOGUE_READY_TIMEOUT_MS,
     private val closeOn: Executor = Dispatchers.IO.asExecutor(),
 ) : TtsVoiceCatalogue {
+    /** Optional single-pass snapshot supplier used when [fallbackEngines] reads platform PM/Settings. */
+    @Volatile
+    internal var captureServices: (() -> TtsServicesSnapshot)? = null
+
     private val lock = Any()
 
     /** Written under [lock]. */
@@ -66,12 +76,25 @@ class ConnectedTtsVoiceCatalogue(
     private var connection: CatalogueConnection? = null
 
     /**
+     * Pre-opens the catalogue connection off the caller's thread when playback is about to begin, only while
+     * [enginePackage] is the sole bindable engine. Never reads voices and never opens after [release].
+     */
+    override fun warmUp() {
+        synchronized(lock) { if (released || connection != null) return }
+        if (reachesOnlyEnginePackage().first) {
+            currentOrConnect()
+        } else {
+            discard(synchronized(lock) { connection })
+        }
+    }
+
+    /**
      * Waits a bounded time for the connection, then reads its catalogue. A connection that failed to start, or that
      * Android could have bound to another engine, is closed, and the next check opens a fresh one.
      */
     override fun read(): TtsVoiceRead {
         val current =
-            if (reachesOnlyEnginePackage()) {
+            if (reachesOnlyEnginePackage().first) {
                 currentOrConnect()
             } else {
                 discard(synchronized(lock) { connection })
@@ -79,14 +102,15 @@ class ConnectedTtsVoiceCatalogue(
             }
         val voices = current?.read(readyTimeoutMs)
         // Rechecked after the read, so a connection survives only while no other engine could have been bound.
-        val verified = current != null && reachesOnlyEnginePackage()
+        val postRead = if (current != null) reachesOnlyEnginePackage() else false to null
+        val verified = postRead.first
         if (current != null && (current.failed || !verified)) discard(current)
         return when {
             // A read that was in flight when its engine was replaced answers for a connection that is gone.
             released -> TtsVoiceRead.Unreadable
             !verified -> TtsVoiceRead.EngineUnverified
             voices == null -> TtsVoiceRead.Unreadable
-            else -> TtsVoiceRead.Listed(voices)
+            else -> TtsVoiceRead.Listed(voices, postRead.second)
         }
     }
 
@@ -111,16 +135,18 @@ class ConnectedTtsVoiceCatalogue(
     private fun currentOrConnect(): CatalogueConnection? {
         // Release clears the connection, so a released catalogue returns null here.
         synchronized(lock) { if (released || connection != null) return connection }
-        val fresh = connect()
+        val fresh = CatalogueConnection(context, factory, enginePackage)
         val installed = synchronized(lock) { if (released) null else connection ?: fresh.also { connection = it } }
         if (installed !== fresh) closeOn.execute(fresh::close)
         return installed
     }
 
-    /** Whether Android can bind no engine but [enginePackage] for this connection. A failed lookup proves nothing. */
-    private fun reachesOnlyEnginePackage(): Boolean {
-        val bindable = runCatching(fallbackEngines).getOrNull()
-        return reachesOnly(bindable, enginePackage, requested = enginePackage)
+    /** Whether Android can bind no engine but [enginePackage], plus any single-pass services snapshot captured. */
+    private fun reachesOnlyEnginePackage(): Pair<Boolean, TtsServicesSnapshot?> {
+        val provider = captureServices
+        val snapshot = provider?.let { runCatching(it).getOrNull() }
+        val bindable = if (provider != null) snapshot?.bindable else runCatching(fallbackEngines).getOrNull()
+        return reachesOnly(bindable, enginePackage, requested = enginePackage) to snapshot
     }
 
     /** Stops using [stale], if it is still the current connection, and closes it off the caller's thread. */
@@ -129,9 +155,6 @@ class ConnectedTtsVoiceCatalogue(
         synchronized(lock) { if (connection === stale) connection = null }
         closeOn.execute(stale::close)
     }
-
-    /** Opens one catalogue connection to [enginePackage]. */
-    private fun connect() = CatalogueConnection(context, factory, enginePackage)
 
     private companion object {
         const val CATALOGUE_READY_TIMEOUT_MS = 5_000L

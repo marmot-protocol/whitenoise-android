@@ -143,6 +143,8 @@ internal fun globalSearchResultsContent(
         filterCount = filterCount,
         selected = selected,
         actions = actions,
+        appState = appState,
+        accountRef = accountRef,
     )
 }
 

@@ -7,6 +7,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.MentionComposer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 /** Rendered `:shortcode:` emoji in the composer: visible slots, offset mapping and whole-emoji editing. */
@@ -150,6 +151,23 @@ class ComposerEmojiTextTest {
         val trailing = TextFieldValue(":marmot: x", selection = TextRange(9), composition = TextRange(9, 10))
         val split = TextFieldValue(":marmotx", selection = TextRange(7), composition = TextRange(7, 8))
         assertEquals("x", repairComposerEmojiDeletion(trailing, split, CODES)?.text)
+    }
+
+    @Test
+    fun visualTransformationMemoizesIdenticalInputAndRecomputesOnChange() {
+        val npub = "npub1" + "q".repeat(58)
+        val candidates =
+            MentionComposer.candidatesByNpub(
+                listOf(MentionComposer.Candidate("aa".repeat(32), npub, "Alice")),
+            )
+        val transformation = ComposerVisualTransformation(candidates, SpanStyle(), null, emptyList())
+        val firstInput = AnnotatedString("@$npub hi")
+        val first = transformation.filter(firstInput)
+        val second = transformation.filter(AnnotatedString("@$npub hi"))
+        val updated = transformation.filter(AnnotatedString("@$npub hello"))
+        assertEquals("@Alice hi", first.text.text)
+        assertSame(first, second)
+        assertEquals("@Alice hello", updated.text.text)
     }
 
     private fun visual(text: String): ComposerVisualText =

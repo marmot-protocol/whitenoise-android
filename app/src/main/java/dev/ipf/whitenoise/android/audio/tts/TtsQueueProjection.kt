@@ -76,50 +76,67 @@ internal data class TtsQueueProjection(
     }
 
     fun firstChunkIndexOfSentenceContaining(chunkIndex: Int): Int {
+        val message = messageIndexForChunk(chunkIndex)
+        val sentence = chunks[chunkIndex].sentenceIndex
         var index = chunkIndex
-        while (index > 0 && inSameSentence(index - 1, chunkIndex)) index--
+        while (index > 0 && messageIndexForChunk(index - 1) == message && chunks[index - 1].sentenceIndex == sentence) {
+            index--
+        }
         return index
     }
 
     fun firstChunkIndexAfterSentenceContaining(chunkIndex: Int): Int {
+        val message = messageIndexForChunk(chunkIndex)
+        val sentence = chunks[chunkIndex].sentenceIndex
         var index = chunkIndex + 1
-        while (index < chunks.size && inSameSentence(index, chunkIndex)) index++
+        while (index < chunks.size &&
+            messageIndexForChunk(index) == message &&
+            chunks[index].sentenceIndex == sentence
+        ) {
+            index++
+        }
         return index
     }
 
-    private fun inSameSentence(
-        first: Int,
-        second: Int,
-    ): Boolean =
-        messageIndexForChunk(first) == messageIndexForChunk(second) &&
-            chunks[first].sentenceIndex == chunks[second].sentenceIndex
+    /** Extends this projection with [moreMessages] without copying existing chunks or discarding cached weights. */
+    fun append(moreMessages: List<TtsQueuedMessage>): TtsQueueProjection {
+        if (moreMessages.isEmpty()) return this
+        val addedChunks = moreMessages.sumOf { it.chunks.size }
+        val flat = ArrayList<TtsChunk>(chunks.size + addedChunks).apply { addAll(chunks) }
+        val firstIndices =
+            ArrayList<Int>(messageFirstChunkIndex.size + moreMessages.size).apply {
+                addAll(messageFirstChunkIndex)
+            }
+        val sentenceCounts =
+            ArrayList<Int>(messageSentenceCount.size + moreMessages.size).apply {
+                addAll(messageSentenceCount)
+            }
+        var nextIndex = chunks.size
+        for (message in moreMessages) {
+            // Empty messages duplicate first-chunk indices and alias targets.
+            require(message.chunks.isNotEmpty()) { "queued messages must contain at least one chunk" }
+            firstIndices += nextIndex
+            sentenceCounts += (message.chunks.maxOfOrNull(TtsChunk::sentenceIndex) ?: -1) + 1
+            for (chunk in message.chunks) {
+                flat +=
+                    chunk.copy(
+                        index = nextIndex,
+                        messageIdHex = message.messageIdHex,
+                        projectionId = message.projectionId,
+                        timelineAt = message.timelineAt,
+                    )
+                nextIndex += 1
+            }
+        }
+        return TtsQueueProjection(flat, firstIndices, sentenceCounts).also { next ->
+            cachedWeightedLengths.copyInto(next.cachedWeightedLengths)
+        }
+    }
 
     companion object {
         private const val UNCOMPUTED_WEIGHTED_LENGTH = -1
         val EMPTY = TtsQueueProjection(emptyList(), emptyList(), emptyList())
 
-        fun from(messages: List<TtsQueuedMessage>): TtsQueueProjection {
-            val firstIndices = ArrayList<Int>(messages.size)
-            val sentenceCounts = ArrayList<Int>(messages.size)
-            val flat = ArrayList<TtsChunk>(messages.sumOf { it.chunks.size })
-            var nextIndex = 0
-            for (message in messages) {
-                // Empty messages duplicate first-chunk indices and alias targets.
-                require(message.chunks.isNotEmpty()) { "queued messages must contain at least one chunk" }
-                firstIndices += nextIndex
-                sentenceCounts += (message.chunks.maxOfOrNull(TtsChunk::sentenceIndex) ?: -1) + 1
-                for (chunk in message.chunks) {
-                    flat +=
-                        chunk.copy(
-                            index = nextIndex,
-                            messageIdHex = message.messageIdHex,
-                            projectionId = message.projectionId,
-                            timelineAt = message.timelineAt,
-                        )
-                    nextIndex += 1
-                }
-            }
-            return TtsQueueProjection(flat, firstIndices, sentenceCounts)
-        }
+        fun from(messages: List<TtsQueuedMessage>): TtsQueueProjection = EMPTY.append(messages)
     }
 }
