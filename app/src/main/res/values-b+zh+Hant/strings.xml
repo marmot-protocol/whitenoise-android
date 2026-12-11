@@ -2890,4 +2890,10 @@
     <string name="first_run_contact_field">聯絡方式連結或金鑰</string>
     <string name="first_run_contact_invalid">這不是 White Noise 聯絡方式。請檢查你複製的內容後再試一次。</string>
     <string name="first_run_search_by_name">依名稱搜尋</string>
+    <string name="low_data_mode_title">低流量模式</string>
+    <string name="low_data_mode_subtitle">暫停自動下載、傳送較小媒體並略過背景預先載入</string>
+    <string name="low_data_mode_downloads_paused">開啟低流量模式時已暫停</string>
+    <string name="low_data_mode_quality_capped">開啟低流量模式時限制為低畫質</string>
+    <string name="explanation_privacy_data_low_data_mode">透過暫停自動下載媒體、將傳送的照片、語音與相機影片畫質限制為低、停用背景頭像預先載入並延後自動應用程式更新檢查來減少流量消耗。關閉後會恢復你儲存的下載與畫質設定。</string>
 </resources>
+

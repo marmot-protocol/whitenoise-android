@@ -104,7 +104,7 @@ class AttachmentPresentationTest {
     }
 
     @Test
-    fun verifiedApkFilenameRefinesOnlyGenericOpenMime() {
+    fun verifiedApkFilenameAndAliasesAlwaysRequirePackageValidation() {
         var archiveChecks = 0
         val validArchive = {
             archiveChecks += 1
@@ -112,25 +112,118 @@ class AttachmentPresentationTest {
         }
         assertEquals(
             AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
-            classifyAttachmentOpen("", "../release.APK", validArchive),
+            classifyAttachmentOpen("", "../release.APK", isValidAndroidPackage = validArchive),
         )
         assertEquals(
             AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
-            classifyAttachmentOpen(" Application/Octet-Stream ; charset=binary ", "release.apk", validArchive),
+            classifyAttachmentOpen(
+                " Application/Octet-Stream ; charset=binary ",
+                "release.apk",
+                isValidAndroidPackage = validArchive,
+            ),
         )
         assertEquals(
             AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
-            classifyAttachmentOpen("application/zip", "release.apk", validArchive),
+            classifyAttachmentOpen("application/zip", "release.apk", isValidAndroidPackage = validArchive),
         )
         assertEquals(
             AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
-            classifyAttachmentOpen("application/x-zip-compressed", "release.apk", validArchive),
+            classifyAttachmentOpen(
+                "application/x-zip-compressed",
+                "release.apk",
+                isValidAndroidPackage = validArchive,
+            ),
         )
+        // Conflicting non-APK peer MIME metadata never bypasses APK classification for `.apk` files.
+        listOf("application/pdf", "image/png", "text/plain", "application/x-apk", "application/apk").forEach { mime ->
+            assertEquals(
+                mime,
+                AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
+                classifyAttachmentOpen(mime, "misleading.apk", isValidAndroidPackage = validArchive),
+            )
+            assertEquals(
+                mime,
+                AttachmentOpenClassification.InvalidAndroidPackage,
+                classifyAttachmentOpen(mime, "misleading.apk") { false },
+            )
+        }
+        // APK MIME aliases require package validation even with a non-APK filename.
+        listOf("application/x-apk", "application/apk", "application/vnd.android.package").forEach { alias ->
+            assertEquals(
+                alias,
+                AttachmentOpenClassification.Ready(ANDROID_PACKAGE_MIME),
+                classifyAttachmentOpen(alias, "photo.png", isValidAndroidPackage = validArchive),
+            )
+            assertEquals(
+                alias,
+                AttachmentOpenClassification.InvalidAndroidPackage,
+                classifyAttachmentOpen(alias, "photo.png") { false },
+            )
+        }
+        // Invisible characters in the filename cannot disguise an `.apk` extension.
         assertEquals(
-            AttachmentOpenClassification.Ready("application/pdf"),
-            classifyAttachmentOpen("application/pdf", "misleading.apk", validArchive),
+            AttachmentOpenClassification.InvalidAndroidPackage,
+            classifyAttachmentOpen("image/png", "evil.a\u200Bpk") { false },
         )
-        assertEquals(4, archiveChecks)
+        assertEquals(12, archiveChecks)
+    }
+
+    /** Play builds reject APK candidates before invoking native ZipFile archive validation. */
+    @Test
+    fun playBuildsRefuseApkCandidatesWithoutInvokingArchiveValidation() {
+        var archiveChecks = 0
+        val unexpectedArchiveCheck = {
+            archiveChecks += 1
+            true
+        }
+        val candidates =
+            listOf(
+                ANDROID_PACKAGE_MIME to "release.apk",
+                GENERIC_BINARY_MIME to "release.apk",
+                "image/png" to "evil.apk",
+                "image/png" to "evil.a\u200Bpk",
+                "application/x-apk" to "payload.bin",
+                "application/apk" to "payload.bin",
+                "application/vnd.android.package" to "payload.bin",
+            )
+        candidates.forEach { (mime, name) ->
+            assertEquals(
+                "$mime / $name",
+                AttachmentOpenClassification.UnsupportedAndroidPackage,
+                classifyAttachmentOpen(
+                    mime,
+                    name,
+                    selfUpdateEnabled = false,
+                    isValidAndroidPackage = unexpectedArchiveCheck,
+                ),
+            )
+        }
+        assertEquals(0, archiveChecks)
+    }
+
+    /** Split-APK bundle extensions are classified as unsupported regardless of peer MIME or archive contents. */
+    @Test
+    fun splitApkBundleExtensionsAreRejectedAcrossAllMimes() {
+        var archiveChecks = 0
+        val validArchive = {
+            archiveChecks += 1
+            true
+        }
+        val mimes = listOf("", GENERIC_BINARY_MIME, "application/zip", "image/png", ANDROID_PACKAGE_MIME)
+        val names = listOf("bundle.apks", "bundle.XAPK", "bundle.apkm", "../nested/bundle.xa\u200Bpk")
+        mimes.forEach { mime ->
+            names.forEach { name ->
+                assertTrue(name, isSplitAndroidPackageFileName(name))
+                assertEquals(
+                    "$mime / $name",
+                    AttachmentOpenClassification.UnsupportedAndroidPackage,
+                    classifyAttachmentOpen(mime, name, isValidAndroidPackage = validArchive),
+                )
+            }
+        }
+        assertFalse(isSplitAndroidPackageFileName("release.apk"))
+        assertFalse(isSplitAndroidPackageFileName("notes.pdf"))
+        assertEquals(0, archiveChecks)
     }
 
     /** Markup and script attachments open as text, so no viewer runs their code or fetches their resources. */
@@ -205,9 +298,21 @@ class AttachmentPresentationTest {
         listOf("html", "HTM", "svg", "xhtml", "xml", "js", "mhtml", "hta").forEach { extension ->
             assertEquals(extension, "txt", inertDocumentExtension(extension, "application/pdf"))
         }
-        listOf("pdf", "txt", "docx", "apk", "bin", "json").forEach { extension ->
+        listOf("pdf", "txt", "docx", "bin", "json").forEach { extension ->
             assertEquals(extension, inertDocumentExtension(extension, "application/pdf"))
         }
+        // Split-APK bundles are always neutralized to opaque binary files on both flavors.
+        listOf("apks", "APKS", "xapk", "apkm").forEach { extension ->
+            val zapstore = inertDocumentExtension(extension, "application/zip", selfUpdateEnabled = true)
+            val play = inertDocumentExtension(extension, "application/zip", selfUpdateEnabled = false)
+            assertEquals(extension, "bin", zapstore)
+            assertEquals(extension, "bin", play)
+        }
+        // APKs retain `.apk` only when self-update is enabled; Play builds neutralize them to `.bin`.
+        assertEquals("apk", inertDocumentExtension("apk", ANDROID_PACKAGE_MIME, selfUpdateEnabled = true))
+        assertEquals("bin", inertDocumentExtension("apk", ANDROID_PACKAGE_MIME, selfUpdateEnabled = false))
+        assertEquals("bin", inertDocumentExtension("apk", "image/png", selfUpdateEnabled = false))
+        assertEquals("bin", inertDocumentExtension("png", "application/x-apk", selfUpdateEnabled = false))
     }
 
     /** An active sender type opens as text, so its cached copy must be typed as text even without a name hint. */
@@ -221,15 +326,22 @@ class AttachmentPresentationTest {
         assertEquals("pdf", inertDocumentExtension("pdf", "application/pdf; charset=binary"))
     }
 
-    /** Only plausible APKs move from the route-scoped viewer to the app owner. */
+    /** Any APK MIME alias, `.apk` filename, or split-APK extension routes through package handling. */
     @Test
-    fun installerHandoffCandidateHonorsSpecificMimeMetadata() {
+    fun installerHandoffCandidateCapturesAliasesConflictingMimesAndSplitBundles() {
         assertTrue(isAndroidPackageOpenCandidate(ANDROID_PACKAGE_MIME, "payload.bin"))
+        assertTrue(isAndroidPackageOpenCandidate("application/x-apk", "payload.bin"))
+        assertTrue(isAndroidPackageOpenCandidate("application/apk", "payload.bin"))
+        assertTrue(isAndroidPackageOpenCandidate("application/vnd.android.package", "payload.bin"))
         assertTrue(isAndroidPackageOpenCandidate(GENERIC_BINARY_MIME, "release.APK"))
         assertTrue(isAndroidPackageOpenCandidate("", "release.apk"))
         assertTrue(isAndroidPackageOpenCandidate("application/zip", "release.apk"))
         assertTrue(isAndroidPackageOpenCandidate("application/x-zip-compressed", "release.apk"))
-        assertFalse(isAndroidPackageOpenCandidate("application/pdf", "misleading.apk"))
+        assertTrue(isAndroidPackageOpenCandidate("application/pdf", "misleading.apk"))
+        assertTrue(isAndroidPackageOpenCandidate("image/png", "evil.apk"))
+        assertTrue(isAndroidPackageOpenCandidate("application/zip", "bundle.apks"))
+        assertTrue(isAndroidPackageOpenCandidate("image/png", "bundle.xapk"))
+        assertTrue(isAndroidPackageOpenCandidate(GENERIC_BINARY_MIME, "bundle.apkm"))
         assertFalse(isAndroidPackageOpenCandidate(GENERIC_BINARY_MIME, "notes.pdf"))
     }
 
@@ -254,11 +366,15 @@ class AttachmentPresentationTest {
         }
         assertEquals(
             AttachmentOpenClassification.Ready(GENERIC_BINARY_MIME),
-            classifyAttachmentOpen("", "notes.pdf", unexpectedCheck),
+            classifyAttachmentOpen("", "notes.pdf", isValidAndroidPackage = unexpectedCheck),
         )
         assertEquals(
             AttachmentOpenClassification.InvalidAndroidPackage,
-            classifyAttachmentOpen(" Application/Vnd.Android.Package-Archive ", "payload.bin", unexpectedCheck),
+            classifyAttachmentOpen(
+                " Application/Vnd.Android.Package-Archive ",
+                "payload.bin",
+                isValidAndroidPackage = unexpectedCheck,
+            ),
         )
         assertEquals(1, archiveChecks)
     }

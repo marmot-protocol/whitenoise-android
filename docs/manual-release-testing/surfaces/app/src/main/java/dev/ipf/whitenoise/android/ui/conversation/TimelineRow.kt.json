@@ -32,9 +32,9 @@
         ]
       },
       {
-        "surface": "Sender changes and compact activity boundaries",
+        "surface": "Message groups and compact activity boundaries",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRow.kt",
-        "anchor": "conversationBubbleSenderChanges(",
+        "anchor": "conversationBubbleBoundary(",
         "test_ids": [
           "MSG-043"
         ]

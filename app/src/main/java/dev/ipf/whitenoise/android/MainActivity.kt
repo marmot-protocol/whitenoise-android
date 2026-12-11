@@ -310,15 +310,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // NIP-55 (Amber) approval prompts route through this launcher. Registered here and attached to the app-scoped
-    // coordinator; results are fed back on the main thread. Detached in onDestroy so a background signer callback
-    // finds no launcher (and throws a typed unavailable error) rather than a stale one.
+    /** Registers the NIP-55 approval launcher on [AmberActivityCoordinator]; detached in `onDestroy`. */
     private fun registerAmberSignerLauncher() {
         amberSignerLauncher =
             registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
                 AmberActivityCoordinator.deliverResult(result.resultCode == RESULT_OK, result.data)
             }
-        AmberActivityCoordinator.attach(amberSignerLauncher)
+        AmberActivityCoordinator.attach(applicationContext, amberSignerLauncher)
     }
 
     /**

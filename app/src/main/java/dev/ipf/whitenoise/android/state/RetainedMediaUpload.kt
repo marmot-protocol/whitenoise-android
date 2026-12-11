@@ -57,9 +57,16 @@ internal class RetainedMediaUpload(
     val admitsPreparedMedia: Boolean
         get() = draftHandling != RetainedDraftHandling.LEGACY
 
-    /** Prepared sends and captured replies admit on their own terms, never by matching the selected draft. */
+    /**
+     * A media reply that was never staged into the composer draft (voice notes and contact cards): MDK admits it
+     * directly to [replyTarget] without touching any composer draft so draft edits never block it or its Retry (#4902).
+     */
+    val admitsDraftlessReply: Boolean
+        get() = replyTarget != null && replyRevision == null
+
+    /** Prepared sends and replies admit on their own terms, never by matching the selected draft. */
     val uploadsBeforeAdmission: Boolean
-        get() = admitsPreparedMedia || replyRevision != null
+        get() = admitsPreparedMedia || replyTarget != null
 
     // No draft described this send's upload as it started, so admission leaves every draft alone (#4900).
     var admitsWithoutDraft: Boolean = false

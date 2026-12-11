@@ -54,9 +54,10 @@ class ConversationTranscriptActionsScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_transcript_actions_saving_dark.png")
     }
 
-    @Test fun pendingShareDisablesSaveUntilTheNativeShareResultReturns() {
-        showActions(sharePending = true)
-        composeRule.onNodeWithTag("chat_info.share_transcript").assertIsEnabled()
+    /** Staging a share blocks both destinations until Android takes over. */
+    @Test fun stagingShareDisablesBothDestinations() {
+        showActions(shareInFlight = true)
+        composeRule.onNodeWithTag("chat_info.share_transcript").assertIsNotEnabled()
         composeRule.onNodeWithTag("chat_info.save_transcript").assertIsNotEnabled()
     }
 
@@ -69,7 +70,7 @@ class ConversationTranscriptActionsScreenshotTest : ShotsComposeTest() {
     private fun showActions(
         dark: Boolean = false,
         saveInFlight: Boolean = false,
-        sharePending: Boolean = false,
+        shareInFlight: Boolean = false,
         accountAvailable: Boolean = true,
         onShare: () -> Unit = {},
         onSave: () -> Unit = {},
@@ -82,9 +83,8 @@ class ConversationTranscriptActionsScreenshotTest : ShotsComposeTest() {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         ConversationTranscriptActions(
-                            shareInFlight = false,
+                            shareInFlight = shareInFlight,
                             saveInFlight = saveInFlight,
-                            sharePending = sharePending,
                             accountAvailable = accountAvailable,
                             onShare = onShare,
                             onSave = onSave,

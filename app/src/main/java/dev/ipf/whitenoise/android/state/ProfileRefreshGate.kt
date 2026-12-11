@@ -1,11 +1,20 @@
 package dev.ipf.whitenoise.android.state
 
+private typealias MissEntry = MutableMap.MutableEntry<String, Int>
+
 internal class ProfileRefreshGate(
     private val retryCooldownMillis: Long,
+    private val hydratedCooldownMillis: Long = retryCooldownMillis,
+    private val missingBackoffMillis: LongArray = longArrayOf(retryCooldownMillis),
 ) {
     private val inFlight = mutableSetOf<String>()
     private val retryAfterMillis = mutableMapOf<String, Long>()
+    private val consecutiveMisses =
+        object : LinkedHashMap<String, Int>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
+            override fun removeEldestEntry(eldest: MissEntry?): Boolean = size > MAX_TRACKED_MISSES
+        }
 
+    /** Reserves an in-flight refresh slot for [accountIdHex] if not already running or cooling down. */
     @Synchronized
     fun tryStart(
         accountIdHex: String,
@@ -18,10 +27,20 @@ internal class ProfileRefreshGate(
         return true
     }
 
+    /**
+     * Releases [accountIdHex] and records its next cooldown window.
+     *
+     * Hydrated profiles reset miss backoff and use [hydratedCooldownMillis]; normal unhydrated
+     * completions advance [consecutiveMisses] through [missingBackoffMillis]; failed or cancelled
+     * attempts ([failed] = true) keep the current backoff step so offline stretches never penalize
+     * recovery after connectivity returns.
+     */
     @Synchronized
     fun finish(
         accountIdHex: String,
         nowMillis: Long,
+        hydrated: Boolean = false,
+        failed: Boolean = false,
     ) {
         inFlight.remove(accountIdHex)
         // Sweep elapsed cooldowns here too: tryStart is the only other place
@@ -32,13 +51,33 @@ internal class ProfileRefreshGate(
         // (see #230). Pruning on every finish keeps the retained set bounded
         // by the number of pubkeys with a *live* (unexpired) cooldown.
         pruneExpired(nowMillis)
-        retryAfterMillis[accountIdHex] = nowMillis + retryCooldownMillis
+        val cooldown =
+            if (hydrated) {
+                consecutiveMisses.remove(accountIdHex)
+                hydratedCooldownMillis
+            } else {
+                val misses = consecutiveMisses.getOrDefault(accountIdHex, 0)
+                val step = misses.coerceAtMost(missingBackoffMillis.lastIndex.coerceAtLeast(0))
+                if (!failed && missingBackoffMillis.size > 1) {
+                    consecutiveMisses[accountIdHex] = (misses + 1).coerceAtMost(missingBackoffMillis.lastIndex)
+                }
+                missingBackoffMillis.getOrElse(step) { retryCooldownMillis }
+            }
+        retryAfterMillis[accountIdHex] = nowMillis + cooldown
     }
 
+    /** Drops elapsed cooldown entries to keep the map bounded to active windows. */
     private fun pruneExpired(nowMillis: Long) {
         retryAfterMillis.entries.removeAll { (_, retryAfter) -> retryAfter <= nowMillis }
     }
 
+    /** Returns the number of currently active cooldown entries (for unit tests). */
     @Synchronized
     internal fun retainedCooldownCount(): Int = retryAfterMillis.size
+
+    private companion object {
+        const val INITIAL_CAPACITY = 16
+        const val LOAD_FACTOR = 0.75f
+        const val MAX_TRACKED_MISSES = 4096
+    }
 }

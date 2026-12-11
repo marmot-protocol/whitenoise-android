@@ -99,7 +99,7 @@ internal suspend fun ConversationController.uploadFileBackedRetained(
                             request,
                             control,
                             tempId,
-                            preparedAdmission = retained.admitsPreparedMedia,
+                            preparedAdmission = retained.uploadsBeforeAdmission,
                         )
                     }
                 }

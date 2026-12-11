@@ -6,6 +6,7 @@ import java.util.Locale
 /**
  * Private, local-only contact notes keyed by the viewing account and contact
  * pubkey. These are user-authored UI preferences, not cached protocol data.
+ * Stored encrypted at rest via [ContactDetailsSecureStore].
  */
 internal object ContactNotesPreferences {
     const val KeyPrefix = "contact_notes:"
@@ -22,51 +23,63 @@ internal object ContactNotesPreferences {
 
     /** Reads the account-private notes under the shared picture/details transaction lock. */
     fun readNotes(
-        preferences: SharedPreferences,
+        store: ContactDetailsSecureStore,
         accountRef: String?,
         contactPubkeyHex: String,
     ): String? =
         synchronized(ContactPictureStore.lock) {
             val key = preferenceKey(accountRef, contactPubkeyHex) ?: return@synchronized null
-            normalizedNotes(preferences.getString(key, null))
+            normalizedNotes(store.readAllLocked()[key])
         }
 
+    /** Convenience overload backed by an encrypted [ContactDetailsSecureStore] over [preferences]. */
+    fun readNotes(
+        preferences: SharedPreferences,
+        accountRef: String?,
+        contactPubkeyHex: String,
+    ): String? = readNotes(ContactDetailsSecureStore.forPreferences(preferences), accountRef, contactPubkeyHex)
+
     /** Stores only normalized changes and removes blank overrides so public defaults remain authoritative. */
+    fun writeNotes(
+        store: ContactDetailsSecureStore,
+        accountRef: String?,
+        contactPubkeyHex: String,
+        notes: String?,
+    ): Boolean =
+        synchronized(ContactPictureStore.lock) {
+            val key = preferenceKey(accountRef, contactPubkeyHex) ?: return@synchronized false
+            val normalized = normalizedNotes(notes)
+            val all = store.readAllLocked()
+            val current = normalizedNotes(all[key])
+            if (current == normalized && (normalized != null || key !in all)) return@synchronized false
+            store.updateDurablyLocked(mapOf(key to normalized))
+        }
+
+    /** Convenience overload backed by an encrypted [ContactDetailsSecureStore] over [preferences]. */
     fun writeNotes(
         preferences: SharedPreferences,
         accountRef: String?,
         contactPubkeyHex: String,
         notes: String?,
-    ): Boolean {
-        val key = preferenceKey(accountRef, contactPubkeyHex) ?: return false
-        val normalized = normalizedNotes(notes)
-        val current = readNotes(preferences, accountRef, contactPubkeyHex)
-        if (current == normalized && (normalized != null || !preferences.contains(key))) return false
-        val edit = preferences.edit()
-        if (normalized == null) {
-            edit.remove(key)
-        } else {
-            edit.putString(key, normalized)
-        }
-        edit.apply()
-        return true
-    }
+    ): Boolean = writeNotes(ContactDetailsSecureStore.forPreferences(preferences), accountRef, contactPubkeyHex, notes)
 
     /** Commits deletion of the exact account prefix on disk; similar account labels retain their private records. */
     fun clearAllForAccount(
-        preferences: SharedPreferences,
+        store: ContactDetailsSecureStore,
         accountRef: String?,
     ): Boolean {
         val account = normalizedAccountRef(accountRef) ?: return false
         val prefix = accountKeyPrefix(account)
-        val keys = preferences.all.keys.filter { it.startsWith(prefix) }
-        if (keys.isEmpty()) return false
-        val edit = preferences.edit()
-        keys.forEach { edit.remove(it) }
-        // commit(), not apply(): a wipe must not leave contact data on disk if
-        // the process dies before an async write lands. Callers hop to IO.
-        return edit.commit()
+        return synchronized(ContactPictureStore.lock) {
+            store.removeMatchingDurablyLocked { it.startsWith(prefix) }.first
+        }
     }
+
+    /** Convenience overload backed by an encrypted [ContactDetailsSecureStore] over [preferences]. */
+    fun clearAllForAccount(
+        preferences: SharedPreferences,
+        accountRef: String?,
+    ): Boolean = clearAllForAccount(ContactDetailsSecureStore.forPreferences(preferences), accountRef)
 
     /** Removes outer whitespace while preserving internal lines; empty notes remove the local override. */
     fun normalizedNotes(notes: String?): String? =

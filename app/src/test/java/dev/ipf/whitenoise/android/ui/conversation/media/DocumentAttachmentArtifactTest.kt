@@ -25,12 +25,13 @@ class DocumentAttachmentArtifactTest {
         java.io.File(context.cacheDir, dev.ipf.whitenoise.android.media.MediaCacheDirs.SHARED).deleteRecursively()
     }
 
+    /** An ordinary document is materialized once and keeps its cached bytes and extension. */
     @Test
     fun materializationPublishesOnceAndReusesTheCompleteArtifact() =
         runTest {
             val payload = ByteArray(1024) { (it % 251).toByte() }
             var loads = 0
-            val reference = reference()
+            val reference = reference().copy(fileName = "manual.pdf", mediaType = "application/pdf")
 
             val first =
                 materializeDocumentAttachment(context, "account", "ab".repeat(32), 0, reference) {
@@ -44,7 +45,7 @@ class DocumentAttachmentArtifactTest {
 
             assertEquals(first, second)
             assertEquals(1, loads)
-            assertTrue(first.name.endsWith(".apk"))
+            assertEquals("pdf", first.extension)
             assertArrayEquals(payload, first.readBytes())
         }
 

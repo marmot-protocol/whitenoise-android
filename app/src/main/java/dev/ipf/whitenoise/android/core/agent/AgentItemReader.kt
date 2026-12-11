@@ -44,8 +44,8 @@ internal object AgentItemReader {
                 agentPubkeyHex = record.sender,
                 version = item.version.toLong(),
                 state = AgentItemState.of(item.state),
-                title = item.title,
-                text = record.plaintext,
+                title = AgentItemSanitizer.singleLine(item.title, MAX_AGENT_LABEL_LENGTH),
+                text = AgentItemSanitizer.multiline(record.plaintext, MAX_AGENT_OUTPUT_TEXT_LENGTH),
                 itemId = item.itemId,
                 session = item.session,
                 turn = item.turn,
@@ -56,7 +56,7 @@ internal object AgentItemReader {
                 cuts = record.otherCuts(),
                 startedByMessageId = item.startedByMessageIdHex,
                 firstEventMissing = projected.agentItemFirstEventMissing,
-                harness = item.harness,
+                harness = AgentItemSanitizer.singleLine(item.harness, MAX_AGENT_SHORT_TEXT_LENGTH),
                 timelineAt = projected.timelineAt,
             )
         }

@@ -123,6 +123,7 @@ internal fun HoldCacheFileWhileComposed(file: java.io.File) {
 }
 
 /** Resolves retained or downloaded video plaintext into the stable playback cache. */
+@Suppress("LongParameterList", "MissingUseCall") // materializeVideoAttachmentSource closes the returned lease.
 internal suspend fun materializeVideoAttachment(
     context: android.content.Context,
     controller: ConversationController,
@@ -131,6 +132,7 @@ internal suspend fun materializeVideoAttachment(
     reference: MediaAttachmentReferenceFfi,
     mine: Boolean,
     priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
+    senderPubkeyHex: String? = null,
 ): java.io.File {
     val resolvedReference =
         authoritativeVisualMediaReference(reference, mine) {
@@ -157,6 +159,7 @@ internal suspend fun materializeVideoAttachment(
                     attachmentIndex,
                     resolvedReference,
                     priority,
+                    senderPubkeyHex = senderPubkeyHex,
                 )
         },
     )

@@ -1452,10 +1452,9 @@ class ChatsController private constructor(
         }
     }
 
-    /** Requests the profile of the row's last-message sender. */
+    /** Requests the row's last-message sender and pending-invite profiles while the host is started. */
     internal fun requestChatRowProfiles(row: ChatListRowFfi) {
-        row.lastMessage?.sender?.let(appState::requestProfile)
-        groupRecordsById[row.groupIdHex]?.let(::requestGroupProfiles)
+        requestChatRowProfilesIfHostStarted(row) { groupRecordsById[row.groupIdHex]?.let(::requestGroupProfiles) }
     }
 
     /** Navigation input: list or conversation shown; when hidden the recompute pauses and flushes on return (#6). */

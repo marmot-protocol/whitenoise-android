@@ -383,8 +383,8 @@ class NavigationControlAndroidTest {
                     draft = value
                     0L
                 },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
                 scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
             )
     }

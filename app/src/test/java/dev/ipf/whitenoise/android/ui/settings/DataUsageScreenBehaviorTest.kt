@@ -155,6 +155,30 @@ class DataUsageScreenBehaviorTest {
         composeRule.onNodeWithText("High").assertExists()
     }
 
+    /** Low-data mode pauses auto-downloads, caps quality to Low, and restores saved choices when turned off. */
+    @Test fun lowDataModeToggleCapsAndRestoresSavedSettings() {
+        composeRule.onNodeWithText("Media quality").performClick()
+        composeRule.onNodeWithText("High").performClick()
+        composeRule.runOnIdle { assertEquals(MediaQuality.High, appState.mediaQuality) }
+
+        composeRule.onNodeWithTag("data_usage.low_data_mode").performClick()
+        composeRule.runOnIdle {
+            assertTrue(appState.automaticAttachmentDownloadsPaused())
+            assertEquals(MediaQuality.Low, appState.mediaQuality)
+        }
+        composeRule.onNodeWithText("Paused while low-data mode is on").assertExists()
+        composeRule.onNodeWithText("Capped to low quality while low-data mode is on", substring = true).assertExists()
+        composeRule.onNodeWithTag("data_usage.queue.action").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("data_usage.low_data_mode").performClick()
+        composeRule.runOnIdle {
+            assertFalse(appState.automaticAttachmentDownloadsPaused())
+            assertEquals(MediaQuality.High, appState.mediaQuality)
+        }
+        composeRule.onNodeWithTag("data_usage.queue.action").assertIsEnabled()
+        composeRule.onNodeWithText("High").assertExists()
+    }
+
     private companion object {
         const val ACCOUNT_REF = "account-a"
         const val METERED_SUMMARY = "Wi-Fi, Mobile data, Metered network"

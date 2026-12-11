@@ -198,8 +198,4 @@ private fun NostrEvent.parseSizeTag(): SizeTagValue {
 
 private fun String.isSha256Hex(): Boolean = length == 64 && SHA256_HEX.matches(lowercase(Locale.US))
 
-private fun String.isTrustedHttpsUrl(): Boolean {
-    if (!startsWith("https://", ignoreCase = true)) return false
-    val host = runCatching { java.net.URI(this).host }.getOrNull() ?: return false
-    return host.isNotBlank()
-}
+private fun String.isTrustedHttpsUrl(): Boolean = AppSelfUpdateUrlPolicy.isTrustedDownloadUrl(this)

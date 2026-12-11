@@ -56,6 +56,10 @@ import javax.crypto.spec.SecretKeySpec
 internal class MediaDownloadIntegrationFixture(
     accounts: List<AccountSummaryFfi> = emptyList(),
     preferences: android.content.SharedPreferences? = null,
+    accountIdHexResolver: (String) -> String? = { null },
+    profileReader: suspend (String) -> dev.ipf.marmotkit.UserProfileMetadataFfi? = { null },
+    profileDisplayNameReader: suspend (String) -> String? = { null },
+    profileRefreshRequest: suspend (String) -> Unit = {},
 ) : AutoCloseable {
     private val root = Files.createTempDirectory("media-host-regression").toFile()
     private val keyProvider = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
@@ -148,6 +152,24 @@ internal class MediaDownloadIntegrationFixture(
     /** Answers native blocked-sender checks; defaults to unblocked unless a test overrides it. */
     @Volatile var onIsUserBlocked: (accountRef: String, userAccountIdHex: String) -> Boolean = { _, _ -> false }
 
+    /** Observes durable avatar acquisition requests (`requestAvatarAssets`). */
+    @Volatile var onRequestAvatarAssets: (accountRef: String, targets: List<String>) -> Unit = { _, _ -> }
+
+    /** Answers native profile-image downloads (`downloadProfileImage`), used by public JPEG previews. */
+    @Volatile var onDownloadProfileImage: (url: String, maxBytes: ULong) -> ByteArray = { _, _ ->
+        error("Unexpected native method: downloadProfileImage")
+    }
+
+    /** Answers reaction attachment lookups (`reactionAttachment`). */
+    @Volatile var onReactionAttachment: (String, String, String) -> AttachmentEntryFfi? = { _, _, _ -> null }
+
+    /** Answers sticker pack listings (`stickerPacks`) and asset fetches (`fetchStickerAsset`). */
+    @Volatile var onStickerPacks: () -> List<dev.ipf.marmotkit.StickerPackFfi> = { emptyList() }
+
+    @Volatile
+    var onFetchStickerAsset: (String, dev.ipf.marmotkit.StickerRefFfi) -> dev.ipf.marmotkit.StickerAssetFfi =
+        { _, _ -> error("Unexpected native method: fetchStickerAsset") }
+
     /** Counts attachment history page lookups so tests can prove blocked/pending work stops before lookup. */
     val historyPageReads = AtomicInteger()
 
@@ -156,10 +178,13 @@ internal class MediaDownloadIntegrationFixture(
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
             draftStore = DraftStore(StateBNoDrafts),
-            accountIdHexResolver = { null },
+            accountIdHexResolver = accountIdHexResolver,
             accounts = accounts,
             activeAccountRef = ACCOUNT,
             preferences = preferences,
+            profileReader = profileReader,
+            profileDisplayNameReader = profileDisplayNameReader,
+            profileRefreshRequest = profileRefreshRequest,
         ).also {
             field("marmotRuntime").set(it, AppMarmotRuntime("test", nativeBoundary()))
             field("diskMediaCache").set(it, disk)
@@ -344,6 +369,17 @@ internal class MediaDownloadIntegrationFixture(
                 }
                 "groupDetails" -> onGroupDetails(args!![0] as String, args[1] as String)
                 "isUserBlocked" -> onIsUserBlocked(args!![0] as String, args[1] as String)
+                "requestAvatarAssets" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    onRequestAvatarAssets(args!![0] as String, args[1] as List<String>)
+                    Unit
+                }
+                "downloadProfileImage" ->
+                    onDownloadProfileImage(args!![0] as String, (args[1] as Number).toLong().toULong())
+                "reactionAttachment" -> onReactionAttachment(args!![0] as String, args[1] as String, args[2] as String)
+                "stickerPacks" -> onStickerPacks()
+                "fetchStickerAsset" ->
+                    onFetchStickerAsset(args!![0] as String, args[1] as dev.ipf.marmotkit.StickerRefFfi)
                 "timelineMessages" -> onTimelineMessages(args!![1] as TimelineMessageQueryFfi)
                 "downloadMedia" -> error("Legacy network fallback is forbidden")
                 "toString" -> "SyntheticMediaBoundary"

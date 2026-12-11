@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
  * The app state supplies its main-thread mutation scope and the host effects that a lock change
  * releases or suppresses; this class decides when the lock shows and when those effects run.
  */
+@Suppress("LongParameterList") // Host lifecycle seams injected by WhiteNoiseAppState without a singleton back-link.
 internal class AppLockController(
     private val context: Context,
     preferences: SharedPreferences,
@@ -40,6 +41,8 @@ internal class AppLockController(
     /** Runs after a successful unlock, once deferred work has resumed. */
     private val onUnlockSucceeded: (dismissRetainedVisibleConversation: Boolean) -> Unit,
     private val onScreenShown: () -> Unit,
+    private val stopVoicePlayback: () -> Unit = {},
+    private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) {
     var required by mutableStateOf(preferences.getBoolean(REQUIRE_APP_UNLOCK_KEY, false))
         private set
@@ -63,19 +66,22 @@ internal class AppLockController(
      * App Lock is off.
      */
     val notificationActionsAllowed: Boolean
-        get() =
-            notificationActionsAllowed(
-                appLockScreenVisible = screenVisible,
-                requireUnlock = required,
-                credentialAvailable = credentialAvailable,
-                authenticatedSessionAvailable =
-                    (foregroundEvaluated && appInForeground()) ||
-                        notificationBackgroundGraceAllows(
-                            notificationBackgroundedAt,
-                            SystemClock.elapsedRealtime(),
-                            lockDelay,
-                        ),
-            )
+        get() = isNotificationActionsAllowedAt(elapsedRealtime())
+
+    /** Re-evaluates App Lock admission against an explicit monotonic [nowElapsedRealtime] reading. */
+    internal fun isNotificationActionsAllowedAt(nowElapsedRealtime: Long = elapsedRealtime()): Boolean =
+        notificationActionsAllowed(
+            appLockScreenVisible = screenVisible,
+            requireUnlock = required,
+            credentialAvailable = credentialAvailable,
+            authenticatedSessionAvailable =
+                (foregroundEvaluated && appInForeground()) ||
+                    notificationBackgroundGraceAllows(
+                        notificationBackgroundedAt,
+                        nowElapsedRealtime,
+                        lockDelay,
+                    ),
+        )
 
     @Volatile
     private var notificationBackgroundedAt: Long? = null
@@ -233,21 +239,45 @@ internal class AppLockController(
         persistTimestamp(baseline)
     }
 
-    /** Stops speech when the configured lock delay elapses while the app stays in the background. */
-    fun scheduleTtsStopAtLockBoundary() {
+    /**
+     * Re-evaluates App Lock expiry against monotonic `elapsedRealtime()` (which continues ticking during CPU sleep)
+     * and stops private audio immediately if the lock or background grace boundary has elapsed.
+     */
+    fun enforceBackgroundAudioLockBoundary(nowElapsedRealtime: Long = elapsedRealtime()): Boolean {
+        if (!required || !credentialAvailable) return true
+        val allowed = isNotificationActionsAllowedAt(nowElapsedRealtime)
+        if (!allowed) {
+            ttsBoundaryJob?.cancel()
+            ttsBoundaryJob = null
+            stopPrivateAudio()
+        }
+        return allowed
+    }
+
+    /** Stops speech and voice playback when the configured monotonic lock delay elapses in the background. */
+    fun scheduleTtsStopAtLockBoundary(nowElapsedRealtime: Long = elapsedRealtime()) {
         ttsBoundaryJob?.cancel()
         ttsBoundaryJob = null
         if (!required || !credentialAvailable) return
+        val backgroundedAt = notificationBackgroundedAt
         val delayMillis = lockDelay.delayMillis
-        if (delayMillis == 0L) {
-            stopSpeaking()
+        val expiredAlready =
+            backgroundedAt != null &&
+                !notificationBackgroundGraceAllows(backgroundedAt, nowElapsedRealtime, lockDelay)
+        if (delayMillis == 0L || expiredAlready) {
+            stopPrivateAudio()
             return
         }
+        val deadlineElapsedRealtime = (backgroundedAt ?: nowElapsedRealtime) + delayMillis
         ttsBoundaryJob =
             scope.launch {
-                delay(delayMillis)
-                if (!appInForeground() && required && credentialAvailable) {
-                    stopSpeaking()
+                while (!appInForeground() && required && credentialAvailable) {
+                    val remaining = deadlineElapsedRealtime - elapsedRealtime()
+                    if (remaining <= 0L) {
+                        stopPrivateAudio()
+                        return@launch
+                    }
+                    delay(remaining.coerceAtMost(TTS_LOCK_BOUNDARY_POLL_MS))
                 }
             }
     }
@@ -274,7 +304,13 @@ internal class AppLockController(
     private fun showScreen() {
         if (!screenVisible) onScreenShown()
         screenVisible = true
+        stopPrivateAudio()
+    }
+
+    /** Stops both read-aloud speech and voice-note playback whenever App Lock engages. */
+    private fun stopPrivateAudio() {
         stopSpeaking()
+        stopVoicePlayback()
     }
 
     private fun shouldShowAt(
@@ -350,5 +386,6 @@ internal class AppLockController(
     internal companion object {
         const val REQUIRE_APP_UNLOCK_KEY = "require_app_unlock"
         const val APP_LOCK_DELAY_KEY = "app_lock_delay"
+        private const val TTS_LOCK_BOUNDARY_POLL_MS = 5_000L
     }
 }

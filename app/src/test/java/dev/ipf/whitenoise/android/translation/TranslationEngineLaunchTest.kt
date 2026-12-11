@@ -8,6 +8,8 @@ import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.ResolveInfo
+import android.content.pm.Signature
+import android.content.pm.SigningInfo
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowBuild
+import java.security.cert.CertificateFactory
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30, 36])
@@ -132,8 +135,59 @@ class TranslationEngineLaunchTest {
         }
     }
 
+    /** A wrongly signed package occupying `dev.davidv.translator` is neither treated as installed nor launched. */
+    @Test
+    fun wrongSignerPackageIsNotInstalledAndRefusesDirectLaunch() {
+        installLauncher(Signature(byteArrayOf(9, 9, 9)))
+        ShadowBuild.setSupportedAbis(arrayOf("arm64-v8a"))
+
+        assertFalse(offlineTranslatorInstalled(context))
+
+        val started = mutableListOf<Intent>()
+        assertTrue(openOfflineTranslator(context, OfflineTranslatorRoute.ZAPSTORE) { started += it })
+        assertEquals(1, started.size)
+        val launched = started.single()
+        assertEquals(Intent.ACTION_VIEW, launched.action)
+        assertEquals(ZAPSTORE_LISTING, launched.dataString)
+        assertFalse(launched.`package` == OFFLINE_TRANSLATOR_PACKAGE)
+        assertFalse(launched.component?.packageName == OFFLINE_TRANSLATOR_PACKAGE)
+
+        val blockedAttempts = mutableListOf<Intent>()
+        assertFalse(
+            openOfflineTranslator(context, OfflineTranslatorRoute.GITHUB_RELEASE) {
+                blockedAttempts += it
+                throw ActivityNotFoundException()
+            },
+        )
+        assertTrue(
+            blockedAttempts.none {
+                it.`package` == OFFLINE_TRANSLATOR_PACKAGE ||
+                    it.component?.packageName == OFFLINE_TRANSLATOR_PACKAGE
+            },
+        )
+    }
+
+    /** Unsigned or multi-signer packages occupying `dev.davidv.translator` fail closed in acquisition helpers. */
+    @Test
+    fun unsignedOrMultiSignerPackageIsRejectedByAcquisitionHelpers() {
+        installLauncher()
+        assertTrue(offlineTranslatorInstalled(context))
+
+        installLauncher(signatures = emptyArray())
+        assertFalse(offlineTranslatorInstalled(context))
+        val unsignedAttempts = mutableListOf<Intent>()
+        assertTrue(openOfflineTranslator(context, OfflineTranslatorRoute.GITHUB_RELEASE) { unsignedAttempts += it })
+        assertEquals(GITHUB_RELEASE, unsignedAttempts.single().dataString)
+
+        installLauncher(publisherSignature(), Signature(byteArrayOf(1, 2, 3)))
+        assertFalse(offlineTranslatorInstalled(context))
+        val multiSignerAttempts = mutableListOf<Intent>()
+        assertTrue(openOfflineTranslator(context, OfflineTranslatorRoute.GITHUB_RELEASE) { multiSignerAttempts += it })
+        assertEquals(GITHUB_RELEASE, multiSignerAttempts.single().dataString)
+    }
+
     /** Registers a launcher activity for an engine release White Noise cannot translate with. */
-    private fun installLauncher() {
+    private fun installLauncher(vararg signatures: Signature = arrayOf(publisherSignature())) {
         val application =
             ApplicationInfo().apply {
                 packageName = OFFLINE_TRANSLATOR_PACKAGE
@@ -144,6 +198,9 @@ class TranslationEngineLaunchTest {
                 packageName = OFFLINE_TRANSLATOR_PACKAGE
                 versionName = "unsupported"
                 applicationInfo = application
+                if (signatures.isNotEmpty()) {
+                    signingInfo = SigningInfo().also { shadowOf(it).setSignatures(arrayOf(*signatures)) }
+                }
             },
         )
         shadowOf(context.packageManager).addResolveInfoForIntent(
@@ -160,6 +217,11 @@ class TranslationEngineLaunchTest {
             },
         )
     }
+
+    private fun publisherSignature(): Signature =
+        checkNotNull(javaClass.getResourceAsStream("/translation/offline-translator-public.pem")).use {
+            Signature(CertificateFactory.getInstance("X.509").generateCertificate(it).encoded)
+        }
 
     private companion object {
         // Literal destinations, so an edited production constant cannot silently move either route.

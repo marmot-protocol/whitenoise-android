@@ -307,8 +307,8 @@ class ComposerToolbarSpacingScreenshotTest : ShotsComposeTest() {
                         ConversationDictationDraftSnapshot(TextFieldValue(case.draft), 0L)
                     },
                     writeDraft = { _, _, _, _ -> 0L },
-                    disclosureAccepted = { true },
-                    markDisclosureAccepted = {},
+                    providerDisclosureAccepted = { true },
+                    markProviderDisclosureAccepted = {},
                 )
             }
         toolbarSurface(case, state, dictation, voice)
@@ -488,6 +488,10 @@ class ComposerToolbarSpacingScreenshotTest : ShotsComposeTest() {
                 "physical side groups stay separated below the editor",
                 left.maxOf { it.right } <= right.minOf { it.left } + 1f,
             )
+            assertTrue(
+                "crowded six-action toolbar compresses whitespace to stay on one bottom row",
+                (left + right).all { kotlin.math.abs(it.center.y - right.last().center.y) <= 1f },
+            )
         }
     }
 
@@ -495,16 +499,18 @@ class ComposerToolbarSpacingScreenshotTest : ShotsComposeTest() {
         controls: List<androidx.compose.ui.geometry.Rect>,
         sign: Float,
     ) {
+        val expectedPitch = controls.firstOrNull()?.width ?: 48f
         controls.zipWithNext().forEach { (first, second) ->
             if (kotlin.math.abs(second.center.y - first.center.y) <= 1f) {
+                val expectedStep = (first.width + second.width) / 2f
                 assertEquals(
-                    "adjacent selected controls on one row",
-                    48f,
+                    "adjacent selected controls on one row share adaptive pitch ($expectedPitch)",
+                    expectedStep,
                     (second.center.x - first.center.x) * sign,
-                    1f,
+                    1.5f,
                 )
             } else {
-                assertTrue("wrapped controls preserve logical row order", second.top >= first.bottom - 1f)
+                assertTrue("overflow controls stack above the primary bottom row", second.bottom <= first.top + 1f)
             }
         }
         assertFootprints(controls)
@@ -512,7 +518,7 @@ class ComposerToolbarSpacingScreenshotTest : ShotsComposeTest() {
 
     private fun assertFootprints(controls: List<androidx.compose.ui.geometry.Rect>) {
         controls.forEach {
-            assertEquals("interaction width", 48f, it.width, 1f)
+            assertTrue("interaction width adapts within 36..48dp, was ${it.width}", it.width in 35f..49f)
             assertEquals("interaction height", 48f, it.height, 1f)
         }
     }

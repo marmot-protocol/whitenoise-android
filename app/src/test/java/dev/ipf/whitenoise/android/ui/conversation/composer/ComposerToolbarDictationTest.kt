@@ -526,8 +526,8 @@ class ComposerToolbarDictationTest {
                         storedRevision
                     }
                 },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
                 scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
             )
         assertTrue(controller.requestStart(DICTATION_ACCOUNT, DICTATION_CHAT, storedDraft))

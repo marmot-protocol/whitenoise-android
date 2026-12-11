@@ -63,6 +63,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.adoptableSelectedAvatarAsset
 import dev.ipf.whitenoise.android.state.currentGroupAvatarItem
+import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.isPeerSourced
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.state.selectedAvatarIsPersonPicture
@@ -214,12 +215,9 @@ internal fun ConversationTopBar(
             }?.let { appState.privateContactAvatarSource(it, controller.boundAccountRef) }
     val hasExplicitSelection = controller.window.header != null || liveRow?.selectedAvatarAsset != null
     val explicitSelectionMissing = hasExplicitSelection && selectedAsset == null
-    val avatarGroup =
-        if (explicitSelectionMissing) {
-            presentedGroup.copy(avatarUrl = null, imageHashHex = null)
-        } else {
-            presentedGroup
-        }
+    val avatarGroup = conversationHeaderAvatarGroup(presentedGroup, explicitSelectionMissing)
+    val allowHeaderRemoteAvatarFetch =
+        conversationHeaderAllowsRemoteAvatar(controller, presentedAvatarAccount, avatarSource?.peerId, peerSourced)
     val searchCollapse = rememberSearchCollapse(searchOpen && !selectionMode)
     Column(Modifier.searchCollapseHost(searchCollapse)) {
         if (selectionMode) {
@@ -243,7 +241,7 @@ internal fun ConversationTopBar(
         } else {
             PreparedGroupAvatarContent(
                 appState,
-                listOfNotNull(selectedAsset),
+                if (allowHeaderRemoteAvatarFetch) listOfNotNull(selectedAsset) else emptyList(),
                 controller.boundAccountRef,
                 surfaceIdentity = controller,
             ) {
@@ -310,6 +308,7 @@ internal fun ConversationTopBar(
                                             selectedAssetIsPersonPicture ||
                                                 avatarSource?.avatarSource?.isPeerSourced() == true,
                                         followedAccount = presentedAvatarAccount?.takeIf { controller.isDm },
+                                        allowRemoteFetch = allowHeaderRemoteAvatarFetch,
                                     )
                                 }
                                 Column(
@@ -443,6 +442,27 @@ internal fun ConversationTopBar(
             }
         }
     }
+}
+
+/** Clears group avatar fields when an authoritative explicit selection has no asset. */
+private fun conversationHeaderAvatarGroup(
+    group: dev.ipf.marmotkit.AppGroupRecordFfi,
+    explicitSelectionMissing: Boolean,
+): dev.ipf.marmotkit.AppGroupRecordFfi {
+    if (!explicitSelectionMissing) return group
+    return group.copy(avatarUrl = null, imageHashHex = null)
+}
+
+/** Fails closed for header remote avatar fetches on pending/unresolved invites and blocked peers. */
+internal fun conversationHeaderAllowsRemoteAvatar(
+    controller: ConversationController,
+    presentedAvatarAccount: String?,
+    sourcePeerId: String?,
+    peerSourced: Boolean,
+): Boolean {
+    val peerSourcedAccount = sourcePeerId?.takeIf { peerSourced }
+    return !controller.headerRemoteAvatarFetchBlocked(presentedAvatarAccount) &&
+        (peerSourcedAccount == null || !controller.headerRemoteAvatarFetchBlocked(peerSourcedAccount))
 }
 
 private const val CONVERSATION_TITLE_LINE_SPACING_DP = -2

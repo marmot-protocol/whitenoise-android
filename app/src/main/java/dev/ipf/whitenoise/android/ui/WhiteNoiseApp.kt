@@ -1,8 +1,6 @@
 package dev.ipf.whitenoise.android.ui
 
 import android.Manifest
-import android.app.Activity
-import android.speech.RecognizerIntent
 import android.view.ViewTreeObserver
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,6 +42,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
+import dev.ipf.whitenoise.android.audio.deliverDictationProviderActivityResult
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.shareStartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.InboundRouteGenerations
@@ -306,14 +305,12 @@ internal fun WhiteNoiseApp(
         key(dictationProviderActivityRequestId) {
             val requestId = dictationProviderActivityRequestId
             rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                if (result.resultCode == Activity.RESULT_OK) {
-                    dictation.onProviderActivityResult(
-                        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull(),
-                        requestId,
-                    )
-                } else {
-                    dictation.onProviderActivityCancelled(requestId)
-                }
+                deliverDictationProviderActivityResult(
+                    dictation,
+                    result.resultCode,
+                    result.data,
+                    requestId,
+                )
             }
         }
     var notificationPermissionTicket by remember { mutableStateOf<Long?>(null) }

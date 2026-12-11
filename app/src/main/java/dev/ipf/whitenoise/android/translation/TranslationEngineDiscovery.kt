@@ -57,10 +57,20 @@ private fun installedTranslatorPackage(manager: PackageManager): PackageInfo =
         throw TranslationException(TranslationFailure.MISSING_ENGINE)
     }
 
+/** True when [info] is signed solely by the pinned Offline Translator publisher certificate. */
+internal fun hasVerifiedOfflineTranslatorSigner(info: PackageInfo): Boolean {
+    val signers = info.signingInfo?.apkContentsSigners.orEmpty()
+    return signers.size == 1 && certificateHash(signers.single().toByteArray()) == OFFLINE_TRANSLATOR_SIGNER
+}
+
+/** True when [OFFLINE_TRANSLATOR_PACKAGE] is installed and signed solely by [OFFLINE_TRANSLATOR_SIGNER]. */
+internal fun hasVerifiedOfflineTranslatorPackage(context: Context): Boolean =
+    runCatching { hasVerifiedOfflineTranslatorSigner(installedTranslatorPackage(context.packageManager)) }
+        .getOrDefault(false)
+
 /** Require the pinned publisher signer and the minimum compatible release. */
 private fun validateTranslatorPackage(info: PackageInfo) {
-    val signers = info.signingInfo?.apkContentsSigners.orEmpty()
-    if (signers.size != 1 || certificateHash(signers.single().toByteArray()) != OFFLINE_TRANSLATOR_SIGNER) {
+    if (!hasVerifiedOfflineTranslatorSigner(info)) {
         throw TranslationException(TranslationFailure.UNVERIFIED_ENGINE)
     }
     if (OfflineTranslatorVersion.parseSupported(info.versionName) == null) {

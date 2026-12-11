@@ -2953,4 +2953,10 @@
     <string name="first_run_contact_field">Link o chiave del contatto</string>
     <string name="first_run_contact_invalid">Questo non è un contatto White Noise. Controlla cosa hai copiato e riprova.</string>
     <string name="first_run_search_by_name">Cerca per nome</string>
+    <string name="low_data_mode_title">Modalità risparmio dati</string>
+    <string name="low_data_mode_subtitle">Metti in pausa i download automatici, invia media più leggeri e salta il precaricamento in background</string>
+    <string name="low_data_mode_downloads_paused">In pausa mentre la modalità risparmio dati è attiva</string>
+    <string name="low_data_mode_quality_capped">Limitata a Bassa mentre la modalità risparmio dati è attiva</string>
+    <string name="explanation_privacy_data_low_data_mode">Riduce il consumo di dati mettendo in pausa i download automatici, limitando a Bassa la qualità di foto, messaggi vocali e video della fotocamera inviati, disattivando il precaricamento degli avatar in background e rimandando i controlli automatici degli aggiornamenti. Le impostazioni salvate tornano attive alla disattivazione.</string>
 </resources>
+

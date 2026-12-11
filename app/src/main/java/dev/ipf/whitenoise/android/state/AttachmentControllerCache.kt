@@ -41,8 +41,9 @@ internal suspend fun ConversationController.evictCachedAttachment(
 }
 
 /**
- * Whether automatic media, custom-emoji, reaction-artwork, sticker, or GIPHY network fetches are blocked in
- * this conversation because the invite still awaits local acceptance (or its confirmation state is unresolved).
+ * Whether automatic media, custom-emoji, reaction-artwork, sticker, GIPHY, JPEG preview, event-card, or remote
+ * avatar fetches are blocked in this conversation because the invite still awaits local acceptance (or its
+ * confirmation state is unresolved).
  */
 internal val ConversationController.automaticMediaBlockedByPendingInvite: Boolean
     get() = group.pendingConfirmation || inviteConfirmationUnresolved
@@ -57,13 +58,14 @@ internal suspend fun ConversationController.downloadAttachmentSource(
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
     priority: AttachmentDownloadPriority,
+    senderPubkeyHex: String? = null,
 ): AttachmentPlaintext {
     val account = boundAccountRef ?: error("no active account")
     return appState.downloadAttachmentPlaintextSource(
         request = attachmentSourceRequest(account, messageIdHex, attachmentIndex),
         reference = reference,
         priority = priority,
-        allowAutomaticNetwork = { !automaticMediaBlockedByPendingInvite },
+        automaticNetworkHold = { automaticAttachmentHoldForMessage(messageIdHex, senderPubkeyHex) },
     )
 }
 

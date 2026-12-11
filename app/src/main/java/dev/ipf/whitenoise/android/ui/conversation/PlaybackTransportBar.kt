@@ -52,12 +52,15 @@ internal fun PlaybackTransportBar(
         }
     val voice by VoicePlaybackController.state.collectAsState()
     val speech by appState.ttsController.state.collectAsState()
+    val activeAccountRef = appState.activeAccountRef
     val ownerAvailable =
         voice.source?.let { source ->
-            appState.accounts.any { it.label == source.accountRef && !it.signedOut }
-        } ?: true
+            activeAccountRef != null &&
+                source.accountRef == activeAccountRef &&
+                appState.accounts.any { it.label == source.accountRef && !it.signedOut }
+        } ?: false
     LaunchedEffect(voice.sessionId, ownerAvailable) {
-        if (!ownerAvailable) VoicePlaybackController.stopSession(voice.sessionId)
+        if (voice.key != null && !ownerAvailable) VoicePlaybackController.stopSession(voice.sessionId)
     }
     if (appState.appLock.screenVisible) return
     if (useVoiceTransport(voice, speech)) {
@@ -68,7 +71,7 @@ internal fun PlaybackTransportBar(
             onSeekBy = { VoicePlaybackController.seekSessionBy(voice.sessionId, it) },
             onCycleSpeed = { VoicePlaybackController.cycleSessionSpeed(voice.sessionId) },
             onStop = { VoicePlaybackController.stopSession(voice.sessionId) },
-            onBodyClick = sourceClick.takeIf { voice.source != null && voice.ready },
+            onBodyClick = sourceClick.takeIf { voice.source?.navigable == true && voice.ready },
         )
     } else {
         TtsTransportBar(appState, onBodyClick = sourceClick)

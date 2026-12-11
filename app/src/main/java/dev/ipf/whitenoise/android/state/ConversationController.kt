@@ -910,7 +910,7 @@ class ConversationController(
             conversationAccountRef,
             initialGroup.groupIdHex,
             ::nativeAttachmentSourceId,
-        ) { !automaticMediaBlockedByPendingInvite }
+        ) { automaticAttachmentHoldForMessage(it) }
     internal val attachmentTransfers: AttachmentTransferCoordinator get() = attachmentPresentation.transfers
 
     /**
@@ -1092,7 +1092,7 @@ class ConversationController(
      * chat-list row instead of showing a blank/initials placeholder (#837).
      */
     val avatarUrl: String?
-        get() = group.avatarUrl ?: avatarAccount?.let { appState.contactAvatarSource(it, boundAccountRef) }
+        get() = safeConversationAvatarUrl()
 
     // Deduped case-insensitively like the projector, so hex-casing drift cannot inflate the headcount. Every
     // visible bubble asks for its DM chrome, so the roster is deduped once per change rather than once per read.
@@ -1714,6 +1714,7 @@ class ConversationController(
         replyTarget: String? = replyingTo?.messageIdHex,
         replyVersion: Long = replySelectionVersion,
         beforeQueue: () -> Boolean = { true },
+        stageReplyInDraft: Boolean = true,
     ): QueuedAttachmentSend? {
         if (!canQueue()) return null
         val account =
@@ -1766,18 +1767,14 @@ class ConversationController(
             outboundVisibleAttempt.cancel()
             return null
         }
-        val reply = target?.let { prepareQueuedMediaReply(account, it, trimmedCaption, attachments) }
-        val replyStagingFailed = target != null && reply == null
-        if (replyStagingFailed || !commitQueuedMediaSource(account, reply, canQueue, beforeQueue)) {
-            outboundVisibleAttempt.cancel()
-            if (replyStagingFailed) appState.present(R.string.media_reply_draft_conflict)
-            return null
-        }
+        val source =
+            admitMediaSource(account, target, trimmedCaption, attachments, canQueue, beforeQueue, stageReplyInDraft)
+                ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()
         retainedMediaUploads.put(
             key,
-            RetainedMediaUpload(attachments, trimmedCaption, target, reply?.revision, replyVersion),
+            RetainedMediaUpload(attachments, trimmedCaption, target, source.reply?.revision, replyVersion),
         )
         // Mark this slot as "still needed by a pending send" so the screen
         // dispose hook's `clearRetainedUploads` won't wipe bytes for slots

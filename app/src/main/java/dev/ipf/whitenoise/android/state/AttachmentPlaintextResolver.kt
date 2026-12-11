@@ -46,6 +46,9 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
     persistInteractiveIntent: Boolean = true,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
     allowAutomaticNetwork: () -> Boolean = { true },
+    automaticNetworkHold: () -> AutomaticAttachmentHold? = {
+        if (allowAutomaticNetwork()) null else AutomaticAttachmentHold.PendingInvite
+    },
     onCacheMiss: suspend () -> Unit = {},
 ): ByteArray =
     downloadAttachmentPlaintextSource(
@@ -55,6 +58,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
         persistInteractiveIntent = persistInteractiveIntent,
         nativeReadBudget = maxBytes,
         allowAutomaticNetwork = allowAutomaticNetwork,
+        automaticNetworkHold = automaticNetworkHold,
         onCacheMiss = onCacheMiss,
     ).useClosingOffMain { source -> source.readWithin(maxBytes) }
 
@@ -63,8 +67,9 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
  *
  * [nativeReadBudget] is set only by byte-returning callers: a MarmotKit-retained source declaring more is returned
  * as [AttachmentPlaintext.Oversized] instead of a full lease, after the same bookkeeping as any retained source.
- * [allowAutomaticNetwork] gates uncached automatic fetches so opened pending invites still serve already-local
- * bytes while refusing automatic network transfers. [onCacheMiss] precedes acquisition, never a retained read.
+ * [allowAutomaticNetwork] and [automaticNetworkHold] gate uncached automatic fetches so opened pending invites and
+ * blocked senders still serve already-local bytes while refusing automatic network transfers. [onCacheMiss]
+ * precedes acquisition, never a retained read.
  * The request's Cancel ticket is taken before the cache probes, so a Cancel made while they run also refuses
  * every native admission and shared owner the request would use.
  */
@@ -82,6 +87,9 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     demandIntent: AttachmentDemandIntent = AttachmentDemandIntent.Join,
     nativeReadBudget: Long? = null,
     allowAutomaticNetwork: () -> Boolean = { true },
+    automaticNetworkHold: () -> AutomaticAttachmentHold? = {
+        if (allowAutomaticNetwork()) null else AutomaticAttachmentHold.PendingInvite
+    },
     onCacheMiss: suspend () -> Unit = {},
 ): AttachmentPlaintext {
     val diagnostics = AttachmentFetchDiagnostics.begin(priority)
@@ -135,7 +143,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                     diagnostics = diagnostics,
                     openNative = openNative,
                     ticket = ticket,
-                    allowAutomaticNetwork = allowAutomaticNetwork,
+                    automaticNetworkHold = automaticNetworkHold,
                     onCacheMiss = onCacheMiss,
                 )
             },
@@ -162,14 +170,20 @@ private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
     diagnostics: AttachmentFetchDiagnostics?,
     openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext?,
     ticket: Long,
-    allowAutomaticNetwork: () -> Boolean,
+    automaticNetworkHold: () -> AutomaticAttachmentHold?,
     onCacheMiss: suspend () -> Unit,
 ): AttachmentPlaintext {
     val tappedDuringProbe = currentCoroutineContext()[AttachmentTapSignal]?.joined?.invoke() == true
-    if (priority == AttachmentDownloadPriority.Automatic && !tappedDuringProbe && !allowAutomaticNetwork()) {
+    val hold =
+        if (priority == AttachmentDownloadPriority.Automatic && !tappedDuringProbe) {
+            automaticNetworkHold()
+        } else {
+            null
+        }
+    if (hold != null) {
         throw AttachmentAutomaticPolicyDeferredException(
             type = null,
-            hold = AutomaticAttachmentHold.PendingInvite,
+            hold = hold,
         )
     }
     if (attachmentUserActions.admissible(cacheKey, ticket)) onCacheMiss()

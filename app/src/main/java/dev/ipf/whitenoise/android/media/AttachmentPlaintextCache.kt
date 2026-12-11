@@ -153,7 +153,6 @@ internal object AttachmentPlaintextCache {
      * files come and go, and a newer large one replaces it. A displaced oversized entry is evicted before any
      * smaller file. A budget of zero keeps nothing that is not being published or held.
      */
-    @VisibleForTesting
     internal fun trimDirectoryToByteCap(
         directory: File,
         maxBytes: Long,

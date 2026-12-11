@@ -103,7 +103,7 @@ internal fun GiphySearchSheet(
     onSend: (String) -> Unit,
 ) {
     val client = remember(apiKey) { GiphySearchClient(apiKey) }
-    val loader = remember { GiphyPreviewLoader() }
+    val loader = remember { GiphyPreviewLoader.withCache(GiphyPreviewLoader.sharedCache) }
     val configuration = LocalConfiguration.current
     val language = ConfigurationCompat.getLocales(configuration)[0]?.language.orEmpty()
     val searchField = remember { TextFieldState() }
@@ -364,10 +364,10 @@ private fun rememberGiphySearchPreview(
         .collectAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     val active = visible && foreground && LocalWindowInfo.current.isWindowFocused
-    val state = remember(result.media, active) { mutableStateOf<GiphyPreviewState>(GiphyPreviewState.Loading) }
+    val state = remember(result.previewMedia, active) { mutableStateOf<GiphyPreviewState>(GiphyPreviewState.Loading) }
     LaunchedEffect(state) {
         if (active) {
-            val preview = loader.load(result.media)
+            val preview = loader.load(result.previewMedia)
             try {
                 currentCoroutineContext().ensureActive()
                 state.value = preview?.let { GiphyPreviewState.Playable(it) } ?: GiphyPreviewState.Unavailable

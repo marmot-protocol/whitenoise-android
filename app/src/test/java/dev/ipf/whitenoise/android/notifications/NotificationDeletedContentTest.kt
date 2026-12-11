@@ -317,10 +317,17 @@ class NotificationDeletedContentTest {
             .map { it.text.toString() }
 
     /** Parses the actual PendingIntent payloads so action assertions cover their message targets. */
-    private fun actionTargets(card: Notification): List<NotificationAction> =
-        card.actions.orEmpty().map { action ->
-            requireNotNull(NotificationActions.parse(Shadows.shadowOf(action.actionIntent).savedIntent))
+    private fun actionTargets(card: Notification): List<NotificationAction> {
+        val tokens = NotificationTapTokens.create(context)
+        return card.actions.orEmpty().map { action ->
+            requireNotNull(
+                NotificationActions.parse(
+                    Shadows.shadowOf(action.actionIntent).savedIntent,
+                    tokens::isValidAction,
+                ),
+            )
         }
+    }
 
     /** Every string anywhere in [bundle], including nested message bundles. */
     private fun allText(bundle: Bundle?): List<String> =

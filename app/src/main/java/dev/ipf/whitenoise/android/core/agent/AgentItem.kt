@@ -213,7 +213,12 @@ data class AgentQuestionAnswer(
     val questionId: String,
     val optionIds: List<String>,
     val text: String?,
-)
+) {
+    override fun toString(): String {
+        val safeText = if (text == null) "null" else "<redacted>"
+        return "AgentQuestionAnswer(questionId=$questionId, optionIds=$optionIds, text=$safeText)"
+    }
+}
 
 enum class AgentPlanEntryState { Pending, Running, Done }
 
