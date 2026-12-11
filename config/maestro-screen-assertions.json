@@ -2340,6 +2340,12 @@
       "second_device": ["MED-018"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSecretWarning.kt",
+      "symbol": "ComposerSecretSendDialog",
+      "bindings": [],
+      "remaining": "Inline warning banner, send-time confirmation dialog, Remove key, Cancel, and Send anyway behavior are covered by ComposerSecretWarningScreenshotTest, ComposerSecretGuardTest, and manual SEC-021; add a direct Maestro composer flow assertion in a follow-up."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",
       "symbol": "CompromiseAlert",
       "bindings": [],
