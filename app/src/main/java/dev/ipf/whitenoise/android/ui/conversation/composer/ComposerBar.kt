@@ -1162,7 +1162,7 @@ internal fun ComposerBar(
                     } else {
                         baseAccessoryContent
                     }
-                val commandsSuppressed =
+                val commandsSuppressed = {
                     composerCommandsSuppressed(
                         editing = editingMessageId != null,
                         voicePhase = voicePhase,
@@ -1170,7 +1170,8 @@ internal fun ComposerBar(
                         attachmentSheetOpen = attachmentSheetState.isOpen,
                         dismissInProgress = composerDismissInProgress,
                     )
-                ComposerAgentCommandLifecycle(agentCommandState, textState, commandsSuppressed, keyboardController) {
+                }
+                ComposerAgentCommandLifecycle(agentCommandState, textState, commandsSuppressed(), keyboardController) {
                     commandsImePending = false
                 }
                 ComposerSuggestions(
@@ -1260,7 +1261,7 @@ internal fun ComposerBar(
                 val transactionActive =
                     voicePhase != VoiceComposerPhase.Idle ||
                         (dictationOwnedByComposer && dictationController?.completionControlsRequired == true)
-                val (liveShortcuts, hiddenAttachments, hiddenMenuShortcuts) =
+                val inventory =
                     resolveComposerToolbarInventory(
                         settings,
                         attachmentActions.keys,
@@ -1276,6 +1277,7 @@ internal fun ComposerBar(
                             hasGifSearch = onSearchGifs != null,
                         ),
                     )
+                val (liveShortcuts, hiddenAttachments, hiddenMenuShortcuts) = inventory
                 var idleToolbar by remember(draftKey, draftAccountRef, draftGroupIdHex) {
                     mutableStateOf(settings to liveShortcuts)
                 }
@@ -1342,9 +1344,7 @@ internal fun ComposerBar(
                         focus = composerFocus,
                         emojiPickerOpen = { composerEmojiPickerOpen },
                         imePaneHeights = { targetImePaneHeight to currentImePaneHeight() },
-                        canOpen = {
-                            !commandsSuppressed && guards.canEditDraft() && ComposerShortcut.Commands in liveShortcuts
-                        },
+                        canOpen = { !commandsSuppressed() && guards.canEditDraft() && inventory.offersCommands },
                         onDismissAttachments = attachmentSheetState::dismiss,
                         onRestoreKeyboardFromEmojiPane = ::restoreKeyboardFromEmojiPane,
                         onImePendingChange = { commandsImePending = it && textFieldValue.text.isEmpty() },

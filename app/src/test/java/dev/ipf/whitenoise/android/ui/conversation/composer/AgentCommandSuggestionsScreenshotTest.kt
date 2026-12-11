@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
@@ -116,6 +118,19 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         assertEquals("keep it short", observed.text)
         capture("toolbar_open_dark")
         pick("compact", "/compact keep it short")
+    }
+
+    /** From the Plus menu, where Commands sits by default, it types `/` and opens the list with the keyboard closed. */
+    @Test fun plusMenuShortcutOpensListWithKeyboardClosed() {
+        composerImePaneHeightMemory.clear()
+        render(listOf(claude), toolbar = ComposerToolbarSettings())
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conversation.attachment.menu.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("/", observed.text)
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertIsDisplayed()
     }
 
     /** The toolbar editor offers the Agent commands row in light theme. */
