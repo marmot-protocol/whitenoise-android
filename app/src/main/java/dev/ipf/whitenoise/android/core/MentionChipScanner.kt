@@ -2,14 +2,13 @@ package dev.ipf.whitenoise.android.core
 
 internal const val CANONICAL_NPUB_LENGTH = 63
 private const val MENTION_CHIP_PREFIX = "@npub1"
-private const val NPUB_PREFIX = "npub1"
 
 /** True when [c] belongs to the lowercase Bech32 data alphabet (`[ac-hj-np-z02-9]`). */
 internal fun isNpubBodyChar(c: Char): Boolean =
     (c in 'a'..'z' && c != 'b' && c != 'i' && c != 'o') ||
         (c in '0'..'9' && c != '1')
 
-/** True when [value] has the exact length and case-insensitive Bech32 shape of a full `npub1…` string. */
+/** True when [value] has the exact length and case-insensitive ASCII Bech32 shape of a full `npub1…` string. */
 internal fun matchesFullNpubShape(value: String): Boolean {
     if (value.length != CANONICAL_NPUB_LENGTH) return false
     if (!value.regionMatches(0, NPUB_PREFIX, 0, NPUB_PREFIX.length, ignoreCase = true)) return false
@@ -36,21 +35,6 @@ internal fun mentionChipEndAt(
     var end = prefixEnd + 1
     while (end < text.length && isNpubBodyChar(text[end])) end++
     return end
-}
-
-/**
- * Start index of the first word-boundary mention chip (`@npub1…`) in [text], or `-1` when none exists.
- * Avoids regex overhead and list allocation on the common path where no mention is present.
- */
-internal fun firstMentionChipStart(text: String): Int {
-    var idx = text.indexOf(MENTION_CHIP_PREFIX)
-    while (idx >= 0) {
-        if ((idx == 0 || text[idx - 1].isWhitespace()) && mentionChipEndAt(text, idx) > 0) {
-            return idx
-        }
-        idx = text.indexOf(MENTION_CHIP_PREFIX, idx + 1)
-    }
-    return -1
 }
 
 /**

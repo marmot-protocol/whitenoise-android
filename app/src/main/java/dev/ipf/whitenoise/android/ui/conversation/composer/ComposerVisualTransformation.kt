@@ -75,9 +75,9 @@ internal class ComposerVisualTransformation(
         lastFilter?.let { (cachedInput, cachedOutput) ->
             if (cachedInput == text) return cachedOutput
         }
-        val result = runCatching { transform(text) }.getOrElse { TransformedText(text, OffsetMapping.Identity) }
-        lastFilter = text to result
-        return result
+        return runCatching { transform(text) }
+            .onSuccess { lastFilter = text to it }
+            .getOrElse { TransformedText(text, OffsetMapping.Identity) }
     }
 
     private fun transform(text: AnnotatedString): TransformedText {

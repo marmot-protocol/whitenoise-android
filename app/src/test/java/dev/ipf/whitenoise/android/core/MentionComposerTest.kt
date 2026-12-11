@@ -482,8 +482,6 @@ class MentionComposerTest {
         assertTrue(MentionComposer.chipRanges("@npub1@npub1qqq").isEmpty())
         assertEquals(listOf(0..6), MentionComposer.chipRanges("@npub1a@npub1b"))
         assertEquals(listOf(0..9), MentionComposer.chipRanges("@npub1qqqqb"))
-        assertEquals(8, firstMentionChipStart("@npub1! @npub1qqq"))
-        assertEquals(-1, firstMentionChipStart("email@npub1qqqq"))
         assertEquals(0..9, mentionChipEndingAt("@npub1qqqq!", 10))
         assertNull(mentionChipEndingAt("@npub1qqqq", 9))
         assertNull(mentionChipEndingAt("foo@npub1qqqq", 13))

@@ -85,7 +85,7 @@ class MentionDisplayNameRevisionTest {
             observer.start()
             try {
                 observer.observeReads(Unit, { invalidations.incrementAndGet() }) {
-                    appState.contactDisplayNameCachedOrNull(ACCOUNT_REF, PEER_ID)
+                    appState.profiles.chatMemberNameCached(PEER_ID)
                 }
                 appState.profiles.revisions.bumpGlobal()
                 appState.profiles.revisions.bumpAccount(OTHER_ID)
@@ -94,7 +94,16 @@ class MentionDisplayNameRevisionTest {
                 appState.warmProfilePresentationsBlocking(listOf(PEER_ID))
                 Snapshot.sendApplyNotifications()
                 assertTrue("the member's profile arriving must invalidate it", invalidations.get() >= 1)
+                assertEquals(PEER_NAME, appState.profiles.chatMemberNameCached(PEER_ID))
                 assertEquals(PEER_NAME, appState.contactDisplayNameCachedOrNull(ACCOUNT_REF, PEER_ID))
+
+                val beforeReset = invalidations.get()
+                observer.observeReads(Unit, { invalidations.incrementAndGet() }) {
+                    appState.profiles.chatMemberNameCached(PEER_ID)
+                }
+                appState.profiles.revisions.resetAccounts()
+                Snapshot.sendApplyNotifications()
+                assertTrue("epoch reset must invalidate per-account cached reads", invalidations.get() > beforeReset)
             } finally {
                 observer.stop()
             }

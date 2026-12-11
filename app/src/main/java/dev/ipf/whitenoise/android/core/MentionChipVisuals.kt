@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.core
 
-import java.util.Locale
-
 /** Builds transformed mention text for [ranges] in [text] in a single pass without intermediate substrings. */
 internal fun buildMentionVisualText(
     text: String,
@@ -17,9 +15,9 @@ internal fun buildMentionVisualText(
     for (range in ranges) {
         transformed.append(text, sourceOffset, range.first)
         val transformedStart = transformed.length
+        // mentionChipRanges only matches lowercase `@npub1[ac-hj-np-z02-9]+`, so `npub` is already lowercase.
         val npub = text.substring(range.first + 1, range.last + 1)
-        val displayName = (candidatesByNpub[npub] ?: candidatesByNpub[npub.lowercase(Locale.ROOT)])?.displayName
-        transformed.append(formatMentionChipDisplayLabel(npub, displayName))
+        transformed.append(formatMentionChipDisplayLabel(npub, candidatesByNpub[npub]?.displayName))
         val transformedEnd = transformed.length
         transformedRanges.add(
             MentionComposer.ChipVisualRange(
