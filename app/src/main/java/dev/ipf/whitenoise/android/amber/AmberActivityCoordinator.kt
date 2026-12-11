@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.amber
 
+import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
@@ -40,8 +41,13 @@ object AmberActivityCoordinator {
     private var groupedLaunchSession: GroupedLaunchSession? = null
     private var nextGroupedLaunchToken = 0L
 
+    private class AttachedHost(
+        val appContext: Context,
+        val launcher: ActivityResultLauncher<Intent>,
+    )
+
     @Volatile
-    private var launcher: ActivityResultLauncher<Intent>? = null
+    private var attachedHost: AttachedHost? = null
 
     sealed interface Outcome {
         data class Completed(
@@ -129,12 +135,17 @@ object AmberActivityCoordinator {
         val scheduleMergeWindow: Boolean,
     )
 
-    fun attach(launcher: ActivityResultLauncher<Intent>) {
-        this.launcher = launcher
+    /** Binds the active foreground launcher and application context used for launch-time signer checks. */
+    fun attach(
+        context: Context,
+        launcher: ActivityResultLauncher<Intent>,
+    ) {
+        attachedHost = AttachedHost(context.applicationContext, launcher)
     }
 
+    /** Detaches [launcher] only if it is still the active foreground host, preserving any newer activity. */
     fun detach(launcher: ActivityResultLauncher<Intent>) {
-        if (this.launcher === launcher) this.launcher = null
+        if (attachedHost?.launcher === launcher) attachedHost = null
     }
 
     internal fun groupedPendingCountForTest(): Int = groupedPending.size
@@ -199,8 +210,8 @@ object AmberActivityCoordinator {
         }
     }
 
+    /** Launches one serialized NIP-55 approval via the relay until delivery or timeout, always releasing the gate. */
     @Suppress("ReturnCount")
-    // Admission and foreground-loss guards release the gate through the enclosing finally.
     private fun awaitSerializedApproval(
         intent: Intent,
         timeoutMs: Long,
@@ -209,7 +220,7 @@ object AmberActivityCoordinator {
         val deadline = Deadline(timeoutMs)
         if (!approvalGate.enterSerialized(deadline)) return Outcome.TimedOut
         try {
-            if (launcher == null) return Outcome.NoForegroundActivity
+            if (attachedHost == null) return Outcome.NoForegroundActivity
             val queue = ArrayBlockingQueue<Delivery>(1)
             val slot = SerializedPending(queue, requestId)
             check(serializedPending.compareAndSet(null, slot)) { "serialized Amber approval already active" }
@@ -219,7 +230,7 @@ object AmberActivityCoordinator {
                         if (!slot.acceptsLaunch || deadline.isExpired() || serializedPending.get() !== slot) {
                             return@synchronized
                         }
-                        val active = launcher
+                        val active = attachedHost?.launcher
                         if (active == null) {
                             queue.offer(Delivery.LauncherGone)
                         } else {
@@ -306,6 +317,7 @@ object AmberActivityCoordinator {
         }
     }
 
+    /** Registers [requestId] in the grouped session under a held slot, awaits delivery, and records diagnostics. */
     private fun awaitGroupedSlot(
         intent: Intent,
         requestId: String,
@@ -314,7 +326,7 @@ object AmberActivityCoordinator {
         key: GroupKey,
         deadline: Deadline,
     ): Outcome {
-        if (launcher == null) {
+        if (attachedHost == null) {
             recordGroupedUnavailable(operationType, AmberGroupedSessionState.BOOTSTRAP)
             return Outcome.NoForegroundActivity
         }
@@ -426,6 +438,7 @@ object AmberActivityCoordinator {
         }
     }
 
+    /** Re-verifies the explicit signer and launches the pending grouped slot if it is still current. */
     private fun attemptGroupedLaunch(
         sessionToken: Long,
         requestId: String,
@@ -435,13 +448,14 @@ object AmberActivityCoordinator {
             if (!isCurrentGroupedLaunch(slot, sessionToken, requestId)) {
                 GroupedLaunchAttempt.Stale
             } else {
-                val active = launcher
-                if (active == null) {
+                val host = attachedHost
+                val signingIn = slot.operationType == SignerOp.GetPublicKey.intentType
+                if (host == null || !Nip55.canLaunchExplicitSigner(host.appContext, slot.signerPackage, signingIn)) {
                     GroupedLaunchAttempt.Failed
                 } else {
                     slot.launchAttempted = true
                     try {
-                        active.launch(slot.intent)
+                        host.launcher.launch(slot.intent)
                         GroupedLaunchAttempt.Succeeded(slot)
                     } catch (_: Exception) {
                         GroupedLaunchAttempt.Failed
@@ -623,14 +637,9 @@ object AmberActivityCoordinator {
 
         val requestId = data?.getStringExtra(Nip55.EXTRA_ID)
         if (!requestId.isNullOrBlank()) {
-            val active = groupedPending[requestId]
-            if (active == null) {
-                return
-            }
-            completeGrouped(
-                requestId,
-                Delivery.Result(resultOk, trustedDirectResult(requestId, data, active.signerPackage)),
-            )
+            val active = groupedPending[requestId] ?: return
+            val direct = AmberSignerRelay.buildDirectResultIntent(requestId, data, active.signerPackage)
+            completeGrouped(requestId, Delivery.Result(resultOk, direct))
             return
         }
 
@@ -653,19 +662,6 @@ object AmberActivityCoordinator {
         forgetGroupedLaunch(requestId, slot)
         slot.queue.offer(delivery)
     }
-
-    private fun trustedDirectResult(
-        requestId: String,
-        signerData: Intent,
-        signerPackage: String,
-    ): Intent =
-        Intent().apply {
-            signerData.extras?.let(::putExtras)
-            removeExtra(AmberSignerRelay.EXTRA_REQUEST_ID)
-            removeExtra(AmberSignerRelay.EXTRA_LAUNCH_FAILED)
-            putExtra(Nip55.EXTRA_ID, requestId)
-            putExtra(AmberSignerRelay.EXTRA_HANDLED_SIGNER_PACKAGE, signerPackage)
-        }
 
     private fun awaitDelivery(
         queue: ArrayBlockingQueue<Delivery>,

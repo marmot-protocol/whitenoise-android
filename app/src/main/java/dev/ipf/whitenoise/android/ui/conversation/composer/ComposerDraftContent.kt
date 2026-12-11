@@ -8,6 +8,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.MentionComposer
+import dev.ipf.whitenoise.android.core.agent.AgentCommandComposer
 import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 import dev.ipf.whitenoise.android.translation.ComposerTranslationSync
@@ -79,9 +80,10 @@ internal fun ComposerSuggestions(
             if (mentionQuery == null) emptyList() else MentionComposer.filter(mentionQuery.query, mentionCandidates)
         }
     val openQuery = mentionQuery?.takeIf { mentionMatches.isNotEmpty() }
+    val sanitizedAgentCommands = remember(agentCommands) { AgentCommandComposer.sanitizeSets(agentCommands) }
     val commandList =
         if (allowAgentCommands && openQuery == null) {
-            composerAgentCommandList(agentCommands, field, agentCommandState.openedOver)
+            composerSanitizedAgentCommandList(sanitizedAgentCommands, field, agentCommandState.openedOver)
         } else {
             null
         }
@@ -97,6 +99,7 @@ internal fun ComposerSuggestions(
                 onDismissOtherInput()
             },
             suggestionSlot.floatingDictationAnchor(),
+            alreadySanitized = true,
         )
     } else if (openQuery != null) {
         MentionPicker(

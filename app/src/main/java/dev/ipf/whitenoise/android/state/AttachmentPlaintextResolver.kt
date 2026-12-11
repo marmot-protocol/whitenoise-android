@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Cohesive plaintext cache lookup, miss-gating, and native acquisition helpers.
+
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
@@ -43,6 +45,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
     priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Interactive,
     persistInteractiveIntent: Boolean = true,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
+    allowAutomaticNetwork: () -> Boolean = { true },
     onCacheMiss: suspend () -> Unit = {},
 ): ByteArray =
     downloadAttachmentPlaintextSource(
@@ -51,6 +54,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
         priority = priority,
         persistInteractiveIntent = persistInteractiveIntent,
         nativeReadBudget = maxBytes,
+        allowAutomaticNetwork = allowAutomaticNetwork,
         onCacheMiss = onCacheMiss,
     ).useClosingOffMain { source -> source.readWithin(maxBytes) }
 
@@ -59,14 +63,17 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
  *
  * [nativeReadBudget] is set only by byte-returning callers: a MarmotKit-retained source declaring more is returned
  * as [AttachmentPlaintext.Oversized] instead of a full lease, after the same bookkeeping as any retained source.
- * [onCacheMiss] precedes acquisition, never a retained read. The request's Cancel ticket is taken before the cache
- * probes, so a Cancel made while they run also refuses every native admission and shared owner the request would use.
+ * [allowAutomaticNetwork] gates uncached automatic fetches so opened pending invites still serve already-local
+ * bytes while refusing automatic network transfers. [onCacheMiss] precedes acquisition, never a retained read.
+ * The request's Cancel ticket is taken before the cache probes, so a Cancel made while they run also refuses
+ * every native admission and shared owner the request would use.
  */
 @Suppress(
     "UnusedParameter",
     "LongMethod",
     "LongParameterList",
-) // Cache, acquisition, and telemetry spans intentionally share one retained-source ownership boundary.
+    "MissingUseCall",
+) // Cache, acquisition, and telemetry spans share one retained-source boundary; caller owns and closes the lease.
 internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     request: AttachmentTransferRequest,
     reference: MediaAttachmentReferenceFfi,
@@ -74,6 +81,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     persistInteractiveIntent: Boolean = true,
     demandIntent: AttachmentDemandIntent = AttachmentDemandIntent.Join,
     nativeReadBudget: Long? = null,
+    allowAutomaticNetwork: () -> Boolean = { true },
     onCacheMiss: suspend () -> Unit = {},
 ): AttachmentPlaintext {
     val diagnostics = AttachmentFetchDiagnostics.begin(priority)
@@ -118,24 +126,18 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
             loadNative = { openNative(request) },
             preferNative = outgoingAttachmentCachePublications.isPending(cacheKey),
             loadMiss = {
-                if (attachmentUserActions.admissible(cacheKey, ticket)) onCacheMiss()
-                diagnostics?.phase(
-                    phase = PerformancePhase.ATTACHMENT_ACQUISITION_START,
-                    result = PerformanceResult.PENDING,
-                    layer = PerformanceLayer.MDK,
+                loadAttachmentPlaintextMiss(
+                    cacheKey = cacheKey,
+                    request = request,
+                    priority = priority,
+                    persistInteractiveIntent = persistInteractiveIntent,
+                    demandIntent = demandIntent,
+                    diagnostics = diagnostics,
+                    openNative = openNative,
+                    ticket = ticket,
+                    allowAutomaticNetwork = allowAutomaticNetwork,
+                    onCacheMiss = onCacheMiss,
                 )
-                measureHostPerformance(HostPerformanceOperationFfi.MEDIA_LOAD) {
-                    acquireAttachmentPlaintextSource(
-                        cacheKey = cacheKey,
-                        request = request,
-                        priority = priority,
-                        persistInteractiveIntent = persistInteractiveIntent,
-                        demandIntent = demandIntent,
-                        diagnostics = diagnostics,
-                        openNative = openNative,
-                        ticket = ticket,
-                    )
-                }
             },
         ).also {
             diagnostics?.phase(
@@ -143,6 +145,50 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                 layer = PerformanceLayer.STORAGE,
             )
         }
+    }
+}
+
+/** Handles a cache miss after all local tiers miss, gating automatic network fetches before acquisition starts. */
+@Suppress(
+    "LongParameterList",
+    "MissingUseCall",
+) // Carries the exact miss-acquisition context from downloadAttachmentPlaintextSource; caller owns the lease.
+private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
+    cacheKey: String,
+    request: AttachmentTransferRequest,
+    priority: AttachmentDownloadPriority,
+    persistInteractiveIntent: Boolean,
+    demandIntent: AttachmentDemandIntent,
+    diagnostics: AttachmentFetchDiagnostics?,
+    openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext?,
+    ticket: Long,
+    allowAutomaticNetwork: () -> Boolean,
+    onCacheMiss: suspend () -> Unit,
+): AttachmentPlaintext {
+    val tappedDuringProbe = currentCoroutineContext()[AttachmentTapSignal]?.joined?.invoke() == true
+    if (priority == AttachmentDownloadPriority.Automatic && !tappedDuringProbe && !allowAutomaticNetwork()) {
+        throw AttachmentAutomaticPolicyDeferredException(
+            type = null,
+            hold = AutomaticAttachmentHold.PendingInvite,
+        )
+    }
+    if (attachmentUserActions.admissible(cacheKey, ticket)) onCacheMiss()
+    diagnostics?.phase(
+        phase = PerformancePhase.ATTACHMENT_ACQUISITION_START,
+        result = PerformanceResult.PENDING,
+        layer = PerformanceLayer.MDK,
+    )
+    return measureHostPerformance(HostPerformanceOperationFfi.MEDIA_LOAD) {
+        acquireAttachmentPlaintextSource(
+            cacheKey = cacheKey,
+            request = request,
+            priority = priority,
+            persistInteractiveIntent = persistInteractiveIntent,
+            demandIntent = demandIntent,
+            diagnostics = diagnostics,
+            openNative = openNative,
+            ticket = ticket,
+        )
     }
 }
 

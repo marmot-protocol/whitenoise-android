@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -25,6 +26,9 @@ private val processDownloadName = "process-" + UUID.randomUUID()
 
 /** This process's private directory for referenced videos open in the player; no FileProvider path exposes it. */
 internal fun nostrVideoDirectory(cacheDir: File): File = File(nostrVideoRoot(cacheDir), processDownloadName)
+
+/** Returns whether [directory] is this process's private `nostr_video/process-*` root. */
+internal fun isProcessNostrVideoDirectory(directory: File): Boolean = directory.name == processDownloadName
 
 private fun nostrVideoRoot(cacheDir: File) = File(cacheDir, MediaCacheDirs.NOSTR_VIDEO)
 
@@ -54,6 +58,9 @@ internal suspend fun downloadNostrVideo(
 ): File? =
     withContext(Dispatchers.IO) {
         val target = url.toHttpUrlOrNull()?.takeIf { it.isSafeMediaDestination() } ?: return@withContext null
+        NostrVideoReplayCache.materializeCached(directory, target.toString(), maxBytes)?.let { cached ->
+            return@withContext cached
+        }
         // Identity encoding keeps the declared length and the streamed bytes in the same representation.
         val request =
             Request
@@ -77,14 +84,7 @@ internal suspend fun downloadNostrVideo(
         try {
             call.execute().use { response ->
                 val body = response.body
-                val encoded =
-                    response
-                        .headers("Content-Encoding")
-                        .flatMap { it.split(',') }
-                        .any { coding -> coding.isNotBlank() && !coding.trim().equals("identity", ignoreCase = true) }
-                val declared = body.contentLength()
-                if (!response.isSuccessful || encoded || declared > maxBytes) return@use
-                if (declared > 0 && declared + FILE_BACKED_DISK_RESERVE_BYTES > usableBytes()) return@use
+                if (!isAcceptableVideoResponse(response, body.contentLength(), maxBytes, usableBytes)) return@use
                 val download = File.createTempFile("video-", ".bin", directory).also { file = it }
                 body.byteStream().use { input ->
                     download.outputStream().use { output -> copyBounded(input, output, maxBytes, usableBytes) }
@@ -92,7 +92,9 @@ internal suspend fun downloadNostrVideo(
                 ensureActive()
                 keep = download.length() > 0
             }
-            file.takeIf { keep }
+            file.takeIf { keep }?.also { saved ->
+                NostrVideoReplayCache.retain(directory, target.toString(), saved)
+            }
         } catch (_: IOException) {
             null
         } finally {
@@ -100,6 +102,22 @@ internal suspend fun downloadNostrVideo(
             if (!keep) file?.delete()
         }
     }
+
+/** Validates status, identity content encoding, byte limit, and free-space headroom before copying. */
+private fun isAcceptableVideoResponse(
+    response: Response,
+    declaredBytes: Long,
+    maxBytes: Long,
+    usableBytes: () -> Long,
+): Boolean {
+    val nonIdentity =
+        response
+            .headers("Content-Encoding")
+            .flatMap { it.split(',') }
+            .any { coding -> coding.isNotBlank() && !coding.trim().equals("identity", ignoreCase = true) }
+    val fitsBudget = declaredBytes <= 0 || declaredBytes + FILE_BACKED_DISK_RESERVE_BYTES <= usableBytes()
+    return response.isSuccessful && !nonIdentity && declaredBytes <= maxBytes && fitsBudget
+}
 
 /**
  * Copies at most [maxBytes]; a longer stream is refused rather than truncated into a different file. Free space is

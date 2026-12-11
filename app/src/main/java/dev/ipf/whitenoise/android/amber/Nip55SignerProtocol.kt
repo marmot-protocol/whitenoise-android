@@ -215,6 +215,19 @@ object Nip55 {
     }
 
     /**
+     * True when an explicit-package NIP-55 launch may proceed right now: the
+     * package still handles the NIP-55 scheme and, for non-login requests,
+     * still matches the saved signer package and its pinned signing certificate.
+     */
+    internal fun canLaunchExplicitSigner(
+        context: Context,
+        packageName: String,
+        signingIn: Boolean,
+    ): Boolean =
+        isSignerPackageAvailable(context, packageName) &&
+            launchMatchesPinnedSigner(context, packageName, signingIn)
+
+    /**
      * Read-only check for a launch addressed to [packageName]. Signing in may
      * address any signer; the binding is pinned when it completes. Every other
      * request was authorized against the saved signer, so that signer must
@@ -320,10 +333,12 @@ object Nip55 {
         }
 
     /**
-     * Query the signer's ContentResolver interface. Returns [ContentRowOutcome.Value]
-     * when the signer answered in the background, [ContentRowOutcome.Rejected]
-     * for a remembered rejection, or [ContentRowOutcome.Unavailable] when the
-     * caller may fall back to the Intent prompt.
+     * Query the signer's ContentResolver interface after verifying that the
+     * resolved ContentProvider is owned by [packageName], enabled, and exported.
+     * Returns [ContentRowOutcome.Value] when the signer answered in the
+     * background, [ContentRowOutcome.Rejected] for a remembered rejection, or
+     * [ContentRowOutcome.Unavailable] when the provider is unowned/unusable or
+     * the caller may fall back to the Intent prompt.
      *
      * `args` follow the NIP-55 convention: sign_event is `[eventJson, "", currentUser]`;
      * encrypt/decrypt is `[content, counterparty, currentUser]`.
@@ -335,24 +350,62 @@ object Nip55 {
         args: Array<String>,
     ): ContentRowOutcome =
         try {
-            val uri = Uri.parse("content://$packageName.${op.contentAuthoritySuffix}")
-            context.contentResolver.query(uri, args, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    parseContentRow(
-                        op,
-                        rejected = cursor.getColumnIndex(COLUMN_REJECTED) >= 0,
-                        resultColumn = cursor.stringColumnOrNull(COLUMN_RESULT),
-                        eventColumn = cursor.stringColumnOrNull(COLUMN_EVENT),
-                    )
-                } else {
-                    ContentRowOutcome.Unavailable
-                }
-            } ?: ContentRowOutcome.Unavailable
+            val authority = ownedContentAuthority(context, op, packageName)
+            if (authority == null) {
+                ContentRowOutcome.Unavailable
+            } else {
+                queryOwnedContentAuthority(context, op, authority, args)
+            }
         } catch (_: Exception) {
             // Provider absent or threw — indistinguishable from "not granted",
             // so fall back to the Intent prompt.
             ContentRowOutcome.Unavailable
         }
+
+    /** Issues the NIP-55 ContentResolver query against an already verified signer-owned [authority]. */
+    private fun queryOwnedContentAuthority(
+        context: Context,
+        op: SignerOp,
+        authority: String,
+        args: Array<String>,
+    ): ContentRowOutcome {
+        val uri = Uri.parse("content://$authority")
+        return context.contentResolver.query(uri, args, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                parseContentRow(
+                    op,
+                    rejected = cursor.getColumnIndex(COLUMN_REJECTED) >= 0,
+                    resultColumn = cursor.stringColumnOrNull(COLUMN_RESULT),
+                    eventColumn = cursor.stringColumnOrNull(COLUMN_EVENT),
+                )
+            } else {
+                ContentRowOutcome.Unavailable
+            }
+        } ?: ContentRowOutcome.Unavailable
+    }
+
+    /**
+     * Returns the authority string only when it resolves to an enabled, exported
+     * ContentProvider declared by [packageName], preventing another app from
+     * squatting on the signer's authority name.
+     */
+    @Suppress("DEPRECATION")
+    private fun ownedContentAuthority(
+        context: Context,
+        op: SignerOp,
+        packageName: String,
+    ): String? {
+        val suffix = op.contentAuthoritySuffix
+        if (packageName.isBlank() || suffix.isBlank()) return null
+        val authority = "$packageName.$suffix"
+        val providerInfo = context.packageManager.resolveContentProvider(authority, 0)
+        val owned =
+            providerInfo != null &&
+                providerInfo.packageName == packageName &&
+                providerInfo.enabled &&
+                providerInfo.exported
+        return authority.takeIf { owned }
+    }
 
     private fun Cursor.stringColumnOrNull(name: String): String? {
         val index = getColumnIndex(name)

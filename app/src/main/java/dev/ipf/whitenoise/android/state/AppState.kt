@@ -1421,30 +1421,7 @@ class WhiteNoiseAppState private constructor(
     internal fun refreshNativeAttachmentPermissions(): Job? = attachmentPermissionRefresh.refresh()
 
     /** In-flight attachment download memoization, the acquisition registry and automatic admission. */
-    @Suppress("MaxLineLength")
-    internal val downloads =
-        AppAttachmentDownloads(
-            mutationsScope = mutationsScope,
-            host =
-                object : AppAttachmentDownloadsHost {
-                    override val diskMediaCache get() = this@WhiteNoiseAppState.diskMediaCache
-
-                    override val nativeAttachmentPermissions get() = attachmentPermissionRefresh.permissions
-
-                    override fun cachedMediaPlaintext(cacheKey: String) = this@WhiteNoiseAppState.cachedMediaPlaintext(cacheKey)
-
-                    override fun cacheMediaPlaintext(
-                        cacheKey: String,
-                        plaintext: ByteArray,
-                    ) = this@WhiteNoiseAppState.cacheMediaPlaintext(cacheKey, plaintext)
-
-                    override fun beginHostPerformance(operation: HostPerformanceOperationFfi) = this@WhiteNoiseAppState.beginHostPerformance(operation)
-
-                    override fun automaticAttachmentPolicy(accountRef: String) = this@WhiteNoiseAppState.automaticAttachmentPolicy(accountRef)
-
-                    override fun refreshAfterSettleTimeout() = attachmentPermissionRefresh.refreshAfterSettleTimeout()
-                },
-        )
+    internal val downloads = newAppAttachmentDownloads()
 
     /** Captures one runtime so later replacement cannot receive an older owner's sample. */
     private fun runtimeHostPerformanceEmitter(runtime: AppMarmotRuntime): HostPerformanceEmitter =
@@ -2634,13 +2611,7 @@ class WhiteNoiseAppState private constructor(
         priority: AttachmentDownloadPriority,
     ): Boolean {
         val automatic = priority == AttachmentDownloadPriority.Automatic
-        if (automatic) {
-            if (request.sourceMessageIdHex != null && hasCachedAttachmentAfterHydration(request)) return true
-            // Account-wide holds are decided before the history lookup the type check needs.
-            automaticAttachmentPolicy(request.accountRef).accountHold()?.let { hold ->
-                throw AttachmentAutomaticPolicyDeferredException(type = null, hold = hold)
-            }
-        }
+        if (automatic && prepareAutomaticDurableDownload(request)) return true
         val match = findNativeAttachment(request) ?: throw AttachmentReferenceNotReadyException()
         val resolved = request.copy(sourceMessageIdHex = match.target.sourceMessageIdHex)
         val download =
@@ -2653,7 +2624,7 @@ class WhiteNoiseAppState private constructor(
                 ).use { }
             }
         if (automatic) {
-            downloads.downloadAutomaticAttachment(resolved.accountRef, match.category.autoDownloadType(), download)
+            downloads.downloadAutomaticAttachment(resolved, match.sender, match.category.autoDownloadType(), download)
         } else {
             download()
         }

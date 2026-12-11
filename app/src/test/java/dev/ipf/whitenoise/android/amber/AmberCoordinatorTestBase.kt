@@ -36,7 +36,7 @@ abstract class AmberCoordinatorTestBase {
         launched.set(null)
         launches.clear()
         coordinatorLauncher = CapturingLauncher()
-        AmberActivityCoordinator.attach(coordinatorLauncher)
+        AmberActivityCoordinator.attach(context, coordinatorLauncher)
     }
 
     @After
@@ -175,14 +175,21 @@ abstract class AmberCoordinatorTestBase {
             Intent(Intent.ACTION_VIEW, Uri.parse("${Nip55.SCHEME}:")),
             resolveInfo,
         )
+        shadowOf(context.packageManager).addResolveInfoForIntent(
+            Intent(Intent.ACTION_VIEW, Uri.parse("${Nip55.SCHEME}:")).setPackage(packageName),
+            resolveInfo,
+        )
         shadowOf(context.packageManager).addResolveInfoForIntent(intent, resolveInfo)
     }
 
-    protected fun installAmber(versionName: String) {
+    protected fun installAmber(
+        versionName: String,
+        certificate: ByteArray = AMBER_CERT,
+    ) {
         shadowOf(context.packageManager).installPackage(
             PackageInfo().apply {
                 packageName = Nip55.AMBER_PACKAGE
-                signingInfo = testSigningInfo(AMBER_CERT)
+                signingInfo = testSigningInfo(certificate)
                 this.versionName = versionName
                 applicationInfo =
                     ApplicationInfo().apply {
@@ -190,6 +197,17 @@ abstract class AmberCoordinatorTestBase {
                     }
             },
         )
+    }
+
+    /** Installs Amber, registers its NIP-55 handler, and pins its signing certificate for grouped tests. */
+    protected fun pinGroupedAmber(versionName: String = "6.4.0") {
+        installAmber(versionName)
+        registerSignerHandler(
+            Intent(Intent.ACTION_VIEW, Uri.parse("${Nip55.SCHEME}:")).setPackage(Nip55.AMBER_PACKAGE),
+            Nip55.AMBER_PACKAGE,
+            "${Nip55.AMBER_PACKAGE}.SignerActivity",
+        )
+        assertTrue(Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE))
     }
 
     protected fun groupedCryptoIntent(

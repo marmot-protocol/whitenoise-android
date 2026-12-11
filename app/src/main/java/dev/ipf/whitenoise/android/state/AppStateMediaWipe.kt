@@ -57,6 +57,8 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
                 .clearCache()
             dev.ipf.whitenoise.android.core.Lud16Resolver
                 .clearCache()
+            dev.ipf.whitenoise.android.ui.conversation.media
+                .clearRemoteGiphyPickerCaches()
             AttachmentCachePublication.onWipeStarted()
             try {
                 val reportDiskFailure: (Throwable) -> Unit = { onFailure("disk media cache", it) }

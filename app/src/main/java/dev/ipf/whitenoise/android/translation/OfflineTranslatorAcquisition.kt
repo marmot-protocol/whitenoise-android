@@ -77,16 +77,21 @@ internal fun offlineTranslatorRoute(
     OfflineTranslatorRoute.GITHUB_RELEASE
 }
 
-/** Whether a launchable engine is installed, whatever its version; the manifest declares its package visible. */
+/**
+ * Whether a launchable, publisher-signed engine is installed, whatever its version; the manifest declares its
+ * package visible.
+ */
 internal fun offlineTranslatorInstalled(context: Context): Boolean =
-    runCatching { context.packageManager.getLaunchIntentForPackage(OFFLINE_TRANSLATOR_PACKAGE) != null }
-        .getOrDefault(false)
+    hasVerifiedOfflineTranslatorPackage(context) &&
+        runCatching { context.packageManager.getLaunchIntentForPackage(OFFLINE_TRANSLATOR_PACKAGE) != null }
+            .getOrDefault(false)
 
 /**
- * Opens the installed engine for model management, even a version White Noise cannot translate with.
- * Otherwise it opens [route] in a new task: the Zapstore app, then the same listing in a browser, then the
- * GitHub release. Every intent names only a package or a public page, never message text or translation
- * arguments. Returns false when no app could open any of them.
+ * Opens the installed publisher-signed engine for model management, even a version White Noise cannot translate
+ * with. If the package is absent or fails the pinned signer check, it refuses to launch the package and instead
+ * opens [route] in a new task: the Zapstore app, then the same listing in a browser, then the GitHub release.
+ * Every intent names only a package or a public page, never message text or translation arguments. Returns false
+ * when no app could open any of them.
  */
 internal fun openOfflineTranslator(
     context: Context,
@@ -94,9 +99,13 @@ internal fun openOfflineTranslator(
     startActivity: (Intent) -> Unit = context::startActivity,
 ): Boolean {
     val launch =
-        runCatching { context.packageManager.getLaunchIntentForPackage(OFFLINE_TRANSLATOR_PACKAGE) }
-            .getOrNull()
-            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (hasVerifiedOfflineTranslatorPackage(context)) {
+            runCatching { context.packageManager.getLaunchIntentForPackage(OFFLINE_TRANSLATOR_PACKAGE) }
+                .getOrNull()
+                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
+            null
+        }
     if (launch != null && runCatching { startActivity(launch) }.isSuccess) return true
     return when (route) {
         OfflineTranslatorRoute.ZAPSTORE ->

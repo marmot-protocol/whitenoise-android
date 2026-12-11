@@ -40,7 +40,12 @@ internal object ProfilePictureDraftProcessor {
     ): ImageUploadDraft =
         withContext(Dispatchers.IO) {
             if (!isGifSource(contentResolver, uri)) {
-                return@withContext GroupImageDraftProcessor.fromContentUri(contentResolver, uri)
+                return@withContext GroupImageDraftProcessor.fromContentUri(
+                    contentResolver = contentResolver,
+                    uri = uri,
+                    maxEdgePx = IdentityAvatarSizing.AVATAR_MAX_EDGE_PX,
+                    jpegQuality = IdentityAvatarSizing.AVATAR_JPEG_QUALITY,
+                )
             }
             val bytes =
                 readProvider(contentResolver, uri) {
@@ -90,7 +95,12 @@ internal object ProfilePictureDraftProcessor {
         if (isGif(source)) {
             animatedGifDraft(source, sourceUrl)
         } else {
-            GroupImageDraftProcessor.fromBytes(source, sourceUrl)
+            GroupImageDraftProcessor.fromBytes(
+                source = source,
+                sourceUrl = sourceUrl,
+                maxEdgePx = IdentityAvatarSizing.AVATAR_MAX_EDGE_PX,
+                jpegQuality = IdentityAvatarSizing.AVATAR_JPEG_QUALITY,
+            )
         }
 
     /**

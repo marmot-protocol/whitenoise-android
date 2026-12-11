@@ -186,17 +186,48 @@ class MarkdownInlineTextTest {
     }
 
     @Test fun spoofPredicateCoversTheLabelShapes() {
-        // Plain words and non-host punctuation skip the dialog.
+        // Plain words and non-host punctuation skip the dialog, including spaced middle-dot separators.
         assertFalse(shouldConfirmMarkdownLink("my blog", "https://myblog.example"))
         assertFalse(shouldConfirmMarkdownLink("see e.g. the docs, v1.2.3", "https://docs.example"))
-        // Host-shaped labels must match the destination host (subdomains ok).
-        assertFalse(shouldConfirmMarkdownLink("bank.example", "https://login.bank.example/2fa"))
+        assertFalse(shouldConfirmMarkdownLink("Docs · API", "https://docs.example"))
+        assertFalse(shouldConfirmMarkdownLink("Docs\t·\tAPI", "https://docs.example"))
+        assertFalse(shouldConfirmMarkdownLink("News · Docs · API", "https://docs.example"))
+        assertFalse(shouldConfirmMarkdownLink("Read our café.", "https://cafe.example"))
+        assertFalse(shouldConfirmMarkdownLink("Read our café. More", "https://cafe.example"))
+        // Host-shaped labels require an exact normalized host match (only `www.` equivalence is allowed).
+        assertFalse(shouldConfirmMarkdownLink("bank.example", "https://bank.example/2fa"))
+        assertFalse(shouldConfirmMarkdownLink("bank.example", "https://www.bank.example/2fa"))
+        assertFalse(shouldConfirmMarkdownLink("www.bank.example", "https://bank.example/2fa"))
+        // Arbitrary subdomains of the label host must confirm to block tenant/phishing spoofing.
+        assertTrue(shouldConfirmMarkdownLink("bank.example", "https://login.bank.example/2fa"))
+        assertTrue(shouldConfirmMarkdownLink("github.io", "https://evil.github.io/phish"))
+        assertTrue(shouldConfirmMarkdownLink("example.com", "https://phish.example.com"))
         assertTrue(shouldConfirmMarkdownLink("bank.example", "https://evil-bank.example/2fa"))
         assertTrue(shouldConfirmMarkdownLink("192.168.1.1", "https://evil.example"))
         // Dotted-but-not-a-real-host labels err toward confirming.
         assertTrue(shouldConfirmMarkdownLink("report.pdf", "https://files.example/report.pdf"))
-        // Homoglyph/IDN-shaped labels cannot be compared in ASCII — confirm.
+        // Homoglyph/IDN-shaped labels and non-whitespace-flanked dot confusables confirm.
         assertTrue(shouldConfirmMarkdownLink("\u0430\u0440\u0440\u04cf\u0435.com", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("bank·example", "https://evil.example"))
+        assertTrue(shouldConfirmMarkdownLink("bank·example", "https://bank.example"))
+        assertTrue(shouldConfirmMarkdownLink("192·168·1·1", "https://evil.example"))
+        assertNonWhitespaceFlankedDotConfusablesConfirm()
+        // Scheme downgrades and scheme mismatches must confirm.
+        assertTrue(shouldConfirmMarkdownLink("https://example.com", "http://example.com"))
+        assertTrue(shouldConfirmMarkdownLink("HTTPS://example.com/login", "http://example.com/login"))
+        assertTrue(shouldConfirmMarkdownLink("http://example.com", "https://example.com"))
+        assertFalse(shouldConfirmMarkdownLink("https://example.com", "https://example.com/login"))
+        // Explicit port mismatches and omitted non-default destination ports must confirm.
+        assertTrue(shouldConfirmMarkdownLink("https://example.com:8443", "https://example.com"))
+        assertTrue(shouldConfirmMarkdownLink("https://example.com:8443", "https://example.com:9443"))
+        assertTrue(shouldConfirmMarkdownLink("example.com:80", "https://example.com"))
+        assertTrue(shouldConfirmMarkdownLink("https://example.com", "https://example.com:8443"))
+        assertTrue(shouldConfirmMarkdownLink("example.com", "https://example.com:8443"))
+        assertTrue(shouldConfirmMarkdownLink("my blog", "https://example.com:8443"))
+        assertFalse(shouldConfirmMarkdownLink("https://example.com:8443", "https://example.com:8443/api"))
+        assertFalse(shouldConfirmMarkdownLink("example.com:8443", "https://example.com:8443/api"))
+        assertFalse(shouldConfirmMarkdownLink("https://example.com:443", "https://example.com/api"))
+        assertFalse(shouldConfirmMarkdownLink("https://example.com", "https://example.com:443/api"))
         // An invisible character inside a host-shaped label hides it from the
         // token scan while rendering identically — must fail CLOSED.
         assertTrue(shouldConfirmMarkdownLink("bank\u200B.example", "https://evil.example"))
@@ -206,6 +237,29 @@ class MarkdownInlineTextTest {
         assertTrue(shouldConfirmMarkdownLink("[::1] local", "https://evil.example"))
         // Non-http destinations keep confirming.
         assertTrue(shouldConfirmMarkdownLink("support", "mailto:evil@evil.example"))
+    }
+
+    private fun assertNonWhitespaceFlankedDotConfusablesConfirm() {
+        val dotLikeChars = listOf('.', '\u2024', '\uFE52', '\u2027', '\u00B7', '\u22C5', '\u3002', '\uFF0E', '\uFF61')
+        val nonAlnumFlanks = listOf("-", "_", "!", "$", "/", "@", "=", "\u200D", "\u00A0")
+        dotLikeChars.forEach { dot ->
+            val msg = "dot U+${dot.code.toString(16)}"
+            if (dot != '.') {
+                assertTrue(msg, shouldConfirmMarkdownLink("bank${dot}example", "https://evil.example"))
+                assertTrue(msg, shouldConfirmMarkdownLink("example${dot}com", "https://example.com"))
+            }
+            nonAlnumFlanks.forEach { flank ->
+                assertTrue("$msg left=$flank", shouldConfirmMarkdownLink("café$flank${dot}com", "https://cafe.example"))
+                assertTrue(
+                    "$msg right=$flank",
+                    shouldConfirmMarkdownLink("café$dot${flank}com", "https://cafe.example"),
+                )
+                assertTrue(
+                    "$msg both=$flank",
+                    shouldConfirmMarkdownLink("café $flank$dot$flank", "https://cafe.example"),
+                )
+            }
+        }
     }
 
     @Test fun linkConfirmationDisplayStripsUnsafeCharactersAndCapsLength() {

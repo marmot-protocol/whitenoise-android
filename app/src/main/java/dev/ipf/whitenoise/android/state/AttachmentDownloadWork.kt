@@ -209,6 +209,15 @@ internal class AttachmentAutomaticPolicyDeferredException(
 /** The native runtime does not hold the live automatic approval yet, so the work retries after its backoff. */
 internal class AttachmentPermissionPendingException : IOException("automatic attachment permission is not applied yet")
 
+/**
+ * Source authorization (group acceptance or sender block state) could not be read for this automatic run.
+ * Extends [IOException] so [AttachmentDownloadWorker] fails closed without starting any network fetch and uses
+ * its bounded transient retry rather than permanently abandoning the download on a temporary read failure.
+ */
+internal class AttachmentSourceUnavailableException(
+    val hold: AutomaticAttachmentHold,
+) : IOException("automatic attachment source check unavailable: ${hold.reason}")
+
 internal typealias PerformDurableAttachmentDownload = suspend (
     WhiteNoiseApplication,
     AttachmentTransferRequest,
