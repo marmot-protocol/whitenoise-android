@@ -15,12 +15,16 @@ internal object AvatarPreWarmPolicy {
         PublicAvatarDiskCache.attach(context)
     }
 
-    /** Defers speculative avatar pre-warming under Battery Saver or metered networks; visible loads still run. */
+    /** Defers speculative avatar pre-warming under Battery Saver or metered Data Saver; visible loads still run. */
     fun allowed(): Boolean {
         val context = appContext ?: return true
         val powerSave = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
-        val metered = context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true
-        return !powerSave && !metered
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val restricted =
+            connectivity != null &&
+                connectivity.isActiveNetworkMetered &&
+                connectivity.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+        return !powerSave && !restricted
     }
 }
 

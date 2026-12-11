@@ -554,6 +554,7 @@ object AvatarImageLoader {
     fun clear() {
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
+        PublicAvatarDiskCache.clear()
         synchronized(lock) {
             observedCacheLifetime.longValue = cacheLifetime.advance()
             cache.evictAll()

@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.core.PublicAvatarDiskCache
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.media.GiphySearchCache
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import dev.ipf.whitenoise.android.media.decodeGiphySearchResults
 import dev.ipf.whitenoise.android.media.wipeSessionAttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.conversation.media.GiphyPreviewLoader
@@ -157,13 +158,20 @@ class BandwidthMediaCacheInvariantsTest {
             assertEquals(2, fetches.get())
             assertTrue(PublicAvatarDiskCache.residentBytes() > 0L)
 
-            // Simulate a cold process restart wiping in-memory caches.
-            AvatarImageLoader.clear()
+            // Evict in-memory caches (as on memory trim / cold restart); disk cache serves with 0 refetches.
+            AvatarImageLoader.trimMemory(PresentationMemoryTrim.EMPTY)
+            assertNull(AvatarImageLoader.peek(avatarUrl))
             assertNotNull(AvatarImageLoader.load(avatarUrl, MediaTrustDomain.Unique))
             assertNotNull(AvatarImageLoader.loadBanner(bannerUrl, 1080, MediaTrustDomain.Unique))
             assertEquals("disk cache must serve both avatar and banner with zero refetches", 2, fetches.get())
 
-            // Sign-out wipe deletes the public-avatars cache directory cleanly.
+            // Runtime clear (sign-out / account switch) wipes both memory and disk caches cleanly.
+            AvatarImageLoader.clear()
+            assertEquals(0L, PublicAvatarDiskCache.residentBytes())
+
+            // Re-seed and verify session plaintext wipe also removes the public-avatars cache directory.
+            assertNotNull(AvatarImageLoader.load(avatarUrl, MediaTrustDomain.Unique))
+            assertTrue(PublicAvatarDiskCache.residentBytes() > 0L)
             val failures = mutableListOf<String>()
             wipeSessionAttachmentPlaintext(cacheRoot) { name, _ -> failures += name }
             assertTrue(failures.isEmpty())
