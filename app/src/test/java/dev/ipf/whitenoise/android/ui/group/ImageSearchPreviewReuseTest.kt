@@ -94,6 +94,11 @@ class ImageSearchPreviewReuseTest {
         val requestedUrls = mutableListOf<String>()
         var appliedUrl: String? = null
 
+        val searchClient =
+            object : ImageSearchClient {
+                override suspend fun search(query: String) = if (query == "alpine") hits else emptyList()
+            }
+
         composeRule.setUiOtherContent {
             ImageSearchSheet(
                 initialUrl = "",
@@ -106,10 +111,7 @@ class ImageSearchPreviewReuseTest {
                 onApply = { appliedUrl = it },
                 onDismiss = {},
                 previewPresentation = ImagePreviewPresentation.Banner,
-                searchClient =
-                    object : ImageSearchClient {
-                        override suspend fun search(query: String): List<ImageSearchResult> = if (query == "alpine") hits else emptyList()
-                    },
+                searchClient = searchClient,
                 resultImageLoader = { url ->
                     requestedUrls += url
                     ImageBitmap(4, 2).also { cached[url] = it }
