@@ -65,10 +65,11 @@ object AppSelfUpdateInstaller {
     fun launchInstall(
         context: Context,
         apkFile: File,
-        writeApkToSession: (PackageInstaller.Session, File, Long) -> Unit = ::streamApkIntoSession,
+        shouldCommit: () -> Boolean = { true },
+        writeApkToSession: (PackageInstaller.Session, File, Long, () -> Boolean) -> Boolean = ::streamApkIntoSession,
     ): Boolean {
         val apkLength = apkFile.length()
-        if (!apkFile.isFile || apkLength <= 0L) {
+        if (!apkFile.isFile || apkLength <= 0L || !shouldCommit()) {
             AppSelfUpdateStorage.deleteFile(apkFile)
             return false
         }
@@ -80,9 +81,11 @@ object AppSelfUpdateInstaller {
             sessionId = packageInstaller.createSession(params)
             activeSessionId.set(sessionId)
             packageInstaller.openSession(sessionId).use { session ->
-                writeApkToSession(session, apkFile, apkLength)
-                session.commit(installStatusPendingIntent(context, sessionId).intentSender)
-                committed = true
+                val written = writeApkToSession(session, apkFile, apkLength, shouldCommit)
+                if (written && shouldCommit()) {
+                    session.commit(installStatusPendingIntent(context, sessionId).intentSender)
+                    committed = true
+                }
             }
         } catch (_: Exception) {
             committed = false
@@ -125,21 +128,33 @@ object AppSelfUpdateInstaller {
             }
         }
 
-    /** Copies the verified APK bytes into [session], verifying length and calling fsync before close. */
+    /** Copies verified APK bytes into [session], stopping early when [shouldCommit] becomes false. */
     private fun streamApkIntoSession(
         session: PackageInstaller.Session,
         apkFile: File,
         apkLength: Long,
-    ) {
+        shouldCommit: () -> Boolean,
+    ): Boolean {
+        var copied = 0L
+        var completed = false
         apkFile.inputStream().use { input ->
             session.openWrite(SESSION_ENTRY_NAME, 0L, apkLength).use { output ->
-                val copied = input.copyTo(output)
-                if (copied != apkLength) {
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var read = 0
+                while (shouldCommit() && input.read(buffer).also { read = it } != -1) {
+                    output.write(buffer, 0, read)
+                    copied += read
+                }
+                completed = shouldCommit()
+                if (completed && copied != apkLength) {
                     throw IOException("APK size changed while streaming into install session")
                 }
-                session.fsync(output)
+                if (completed) {
+                    session.fsync(output)
+                }
             }
         }
+        return completed
     }
 
     /** Creates an explicit, mutable broadcast PendingIntent addressed to [AppSelfUpdateInstallReceiver]. */

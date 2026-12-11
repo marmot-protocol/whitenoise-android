@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.updates
 
 import android.content.Context
+import android.content.pm.PackageInstaller
+import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
@@ -34,6 +36,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val VERIFICATION_TIMEOUT_MS = 5_000L
@@ -322,7 +327,7 @@ class ZapstoreVerificationFlowTest {
             val releaseStaging = CompletableDeferred<Boolean>()
             flow =
                 createFlow(
-                    install = { _, apkFile ->
+                    install = { _, apkFile, _ ->
                         assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
                         assertTrue(apkFile.isFile)
                         installCalls.incrementAndGet()
@@ -352,12 +357,87 @@ class ZapstoreVerificationFlowTest {
             assertFalse(destination.exists())
         }
 
+    /** Cancelling while install staging is in flight prevents session.commit and abandons the session. */
+    @Test fun cancelDuringInstallStagingPreventsSessionCommitAndAbandonsSession() =
+        runBlocking {
+            val writeEntered = CountDownLatch(1)
+            val releaseWrite = CountDownLatch(1)
+            val shouldCommitAfterCancel = AtomicBoolean(true)
+            val packageInstaller = context.packageManager.packageInstaller
+            val committedSuccess = AtomicBoolean(false)
+            val callback = sessionFinishCallback { if (it) committedSuccess.set(true) }
+            packageInstaller.registerSessionCallback(callback, Handler(Looper.getMainLooper()))
+            flow =
+                createFlow(
+                    install = { ctx, apkFile, shouldCommit ->
+                        AppSelfUpdateInstaller.launchInstall(
+                            context = ctx,
+                            apkFile = apkFile,
+                            shouldCommit = shouldCommit,
+                        ) { session, _, length, canCommit ->
+                            session.openWrite("self_update.apk", 0L, length).use { output ->
+                                output.write(VERIFICATION_BYTES)
+                            }
+                            writeEntered.countDown()
+                            releaseWrite.await(VERIFICATION_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                            shouldCommitAfterCancel.set(canCommit())
+                            true
+                        }
+                    },
+                ) { _, _ -> true }
+            try {
+                startDownload()
+                awaitState { it is AppSelfUpdateState.Verified }
+                assertTrue(flow.launchInstall(scope, context, ::record))
+                assertTrue(writeEntered.await(VERIFICATION_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+
+                flow.cancel(deleteVerifiedApk = true, onStateChanged = ::record)
+                releaseWrite.countDown()
+                joinOwnedWork()
+                shadowOf(Looper.getMainLooper()).idle()
+
+                assertEquals(AppSelfUpdateState.Idle, flow.state)
+                assertFalse("shouldCommit must flip to false after cancel", shouldCommitAfterCancel.get())
+                assertFalse("session.commit must not be called after cancel", committedSuccess.get())
+                assertTrue("Cancelled session must be abandoned", packageInstaller.allSessions.isEmpty())
+                assertFalse(destination.exists())
+            } finally {
+                releaseWrite.countDown()
+                packageInstaller.unregisterSessionCallback(callback)
+            }
+        }
+
+    /** Captures session completion results from Robolectric's PackageInstaller shadow. */
+    private fun sessionFinishCallback(onResult: (Boolean) -> Unit): PackageInstaller.SessionCallback =
+        object : PackageInstaller.SessionCallback() {
+            override fun onCreated(sessionId: Int) = Unit
+
+            override fun onBadgingChanged(sessionId: Int) = Unit
+
+            override fun onActiveChanged(
+                sessionId: Int,
+                active: Boolean,
+            ) = Unit
+
+            override fun onProgressChanged(
+                sessionId: Int,
+                progress: Float,
+            ) = Unit
+
+            override fun onFinished(
+                sessionId: Int,
+                success: Boolean,
+            ) {
+                onResult(success)
+            }
+        }
+
     /** A staging or commit failure publishes a retryable error on Main and removes the cached APK. */
     @Test fun launchInstallFailurePublishesRetryableErrorOnMainAndDeletesApk() =
         runBlocking {
             flow =
                 createFlow(
-                    install = { _, _ ->
+                    install = { _, _, _ ->
                         assertNotEquals(Looper.getMainLooper(), Looper.myLooper())
                         false
                     },
@@ -377,7 +457,7 @@ class ZapstoreVerificationFlowTest {
     private fun createFlow(
         asset: ZapstoreApkAsset = verificationAsset(),
         resolve: suspend () -> ZapstoreApkAsset? = { asset },
-        install: (suspend (Context, File) -> Boolean)? = null,
+        install: (suspend (Context, File, () -> Boolean) -> Boolean)? = null,
         verify: (suspend (File, String) -> Boolean)? = null,
     ): ZapstoreAppSelfUpdateFlow =
         when {

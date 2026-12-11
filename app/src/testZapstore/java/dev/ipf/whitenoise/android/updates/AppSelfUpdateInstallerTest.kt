@@ -28,6 +28,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
@@ -166,13 +167,69 @@ class AppSelfUpdateInstallerTest {
         val packageInstaller = context.packageManager.packageInstaller
 
         val launched =
-            AppSelfUpdateInstaller.launchInstall(context, apk) { _, _, _ ->
+            AppSelfUpdateInstaller.launchInstall(context, apk) { _, _, _, _ ->
                 throw IOException("simulated write failure")
             }
 
         assertFalse(launched)
         assertFalse("Cached APK must be deleted on session error", apk.exists())
         assertTrue("Failed session must be abandoned", packageInstaller.allSessions.isEmpty())
+    }
+
+    @Test
+    fun launchInstallSkipsCommitAndAbandonsSessionWhenCancelledDuringStaging() {
+        val apk = verifiedApkFile("verified-apk-bytes".toByteArray())
+        val packageInstaller = context.packageManager.packageInstaller
+        val shouldCommit = AtomicBoolean(true)
+        val finishedSessions = mutableListOf<Pair<Int, Boolean>>()
+        val callback =
+            object : PackageInstaller.SessionCallback() {
+                override fun onCreated(sessionId: Int) = Unit
+
+                override fun onBadgingChanged(sessionId: Int) = Unit
+
+                override fun onActiveChanged(
+                    sessionId: Int,
+                    active: Boolean,
+                ) = Unit
+
+                override fun onProgressChanged(
+                    sessionId: Int,
+                    progress: Float,
+                ) = Unit
+
+                override fun onFinished(
+                    sessionId: Int,
+                    success: Boolean,
+                ) {
+                    finishedSessions += sessionId to success
+                }
+            }
+        packageInstaller.registerSessionCallback(callback, Handler(Looper.getMainLooper()))
+
+        try {
+            val launched =
+                AppSelfUpdateInstaller.launchInstall(
+                    context = context,
+                    apkFile = apk,
+                    shouldCommit = shouldCommit::get,
+                ) { session, _, length, canCommit ->
+                    assertTrue(canCommit())
+                    session.openWrite("self_update.apk", 0L, length).use { output ->
+                        output.write(byteArrayOf(1, 2))
+                    }
+                    shouldCommit.set(false)
+                    true
+                }
+
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("Cancelled staging must not commit", launched)
+            assertFalse("Cached APK must be deleted on cancel", apk.exists())
+            assertTrue("Cancelled session must be abandoned", packageInstaller.allSessions.isEmpty())
+            assertTrue("session.commit must not succeed after cancel", finishedSessions.none { it.second })
+        } finally {
+            packageInstaller.unregisterSessionCallback(callback)
+        }
     }
 
     @After

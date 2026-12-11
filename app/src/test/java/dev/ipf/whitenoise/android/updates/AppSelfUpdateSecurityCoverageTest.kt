@@ -132,6 +132,7 @@ class AppSelfUpdateSecurityCoverageTest {
         assertTrue("packageInstaller" in launchBody)
         assertTrue("createSession" in launchBody)
         assertTrue("openSession" in launchBody)
+        assertTrue("shouldCommit()" in launchBody)
         assertTrue("commit(" in launchBody)
         assertTrue("abandonSession" in launchBody)
         assertTrue("AppSelfUpdateStorage.deleteFile(apkFile)" in launchBody)
@@ -169,6 +170,7 @@ class AppSelfUpdateSecurityCoverageTest {
         assertTrue("Dispatchers.IO" in flowStageBody)
         assertTrue("verifyPackage(" in flowStageBody)
         assertTrue("installPackage(" in flowStageBody)
+        assertTrue("shouldCommit" in flowStageBody)
     }
 
     /** Verifies both asset event parsing and the HTTP downloader enforce strict URL and redirect hardening. */

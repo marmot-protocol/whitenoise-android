@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -36,9 +37,12 @@ internal class ZapstoreAppSelfUpdateFlow(
     private val verifyPackage: suspend (apkFile: File, expectedVersion: String) -> Boolean = { file, version ->
         withContext(Dispatchers.IO) { AppSelfUpdateInstaller.isTrustedUpdatePackage(appContext, file, version) }
     },
-    private val installPackage: suspend (context: Context, apkFile: File) -> Boolean = { context, file ->
-        withContext(Dispatchers.IO) { AppSelfUpdateInstaller.launchInstall(context, file) }
-    },
+    private val installPackage: suspend (context: Context, apkFile: File, shouldCommit: () -> Boolean) -> Boolean =
+        { context, file, shouldCommit ->
+            withContext(Dispatchers.IO) {
+                AppSelfUpdateInstaller.launchInstall(context, file, shouldCommit = shouldCommit)
+            }
+        },
 ) : AppSelfUpdateFlow {
     override var state: AppSelfUpdateState = AppSelfUpdateState.Idle
         private set
@@ -46,6 +50,8 @@ internal class ZapstoreAppSelfUpdateFlow(
     private var activeJob: Job? = null
     private val operationMutex = Mutex()
     private var verifiedApkFile: File? = null
+
+    @Volatile
     private var operationGeneration = 0L
 
     /** Resolve a publisher-verified asset only after the preceding operation has finished cleanup. */
@@ -318,9 +324,11 @@ internal class ZapstoreAppSelfUpdateFlow(
         }
         var committed = false
         try {
+            val job = currentCoroutineContext().job
+            val shouldCommit = { job.isActive && operationGeneration == generation }
             val launched =
                 try {
-                    withContext(Dispatchers.IO) { installPackage(context, apkFile) }
+                    withContext(Dispatchers.IO) { installPackage(context, apkFile, shouldCommit) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
