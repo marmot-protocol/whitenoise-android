@@ -124,7 +124,7 @@ class AuditLogDeleteOutcomeTest {
 
     /** Exporting diagnostic logs omits audit-key-reveal.jsonl alongside regular logs and when it is alone (#5128). */
     @Test
-    fun prepareAuditLogArchiveForExportExcludesKeyRevealAuditFile() =
+    fun prepareAuditLogArchiveForExportExcludesKeyRevealAuditFile(): Unit =
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val marmotDir = File(context.filesDir, "Marmot").apply { mkdirs() }
@@ -160,6 +160,7 @@ class AuditLogDeleteOutcomeTest {
                 assertThrows(IOException::class.java) {
                     prepareAuditLogArchive(context.cacheDir, marmotDir, listOf(keyReveal.path))
                 }
+                Unit
             } finally {
                 DictationDiagnostics.setEnabled(false)
                 clearAuditAndDictationLogShares(context.cacheDir)
