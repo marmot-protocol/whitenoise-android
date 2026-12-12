@@ -6,19 +6,16 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
@@ -32,7 +29,6 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditPreviewCaptur
 import dev.ipf.whitenoise.android.ui.conversation.resolveEditParagraphDirection
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
-import kotlinx.coroutines.flow.first
 
 private val FallbackBubbleCornerRadius = 16.dp
 private val FallbackBubbleHorizontalInset = 12.dp
@@ -124,10 +120,40 @@ private fun isValidScreenRect(
     return positiveSize && finiteOrigin
 }
 
+/** Records reaction rail or action menu into host-owned layers so popup teardown never interrupts edit motion. */
+@Composable
+internal fun Modifier.captureFocusedEditChrome(
+    isReaction: Boolean,
+    active: Boolean,
+): Modifier {
+    val editMotion = LocalComposerEditMotion.current
+    val layer = editMotion?.let { if (isReaction) it.reactionChromeLayer else it.menuChromeLayer }
+    if (editMotion == null || layer == null) return this
+    return onGloballyPositioned { coords ->
+        if (!active) return@onGloballyPositioned
+        val origin = coords.positionOnScreen()
+        val size = coords.size.toSize()
+        if (isValidScreenRect(origin, size)) {
+            val rect = Rect(origin, size)
+            if (isReaction) editMotion.reactionChromeBounds = rect else editMotion.menuChromeBounds = rect
+        }
+    }.drawWithContent {
+        if (!active || layer.isReleased || size.width <= 0f || size.height <= 0f) {
+            drawContent()
+        } else {
+            layer.alpha = 1f
+            layer.scaleX = 1f
+            layer.scaleY = 1f
+            layer.record { this@drawWithContent.drawContent() }
+            drawLayer(layer)
+        }
+    }
+}
+
 /**
- * Returns the edit handoff callback for [FocusedMessageActions]: hands the lifted bubble and
- * backdrop scrim over to [LocalComposerEditMotion], locks popup input, and keeps the reaction rail
- * and action panel mounted until the synchronized edit flight clears them cleanly.
+ * Returns the edit handoff callback for [FocusedMessageActions]: transfers the lifted bubble,
+ * backdrop scrim, and recorded chrome layers to [LocalComposerEditMotion] and unmounts the popup
+ * window immediately so WindowManager teardown finishes well before Gboard rises.
  */
 @Composable
 internal fun rememberFocusedEditHandoff(
@@ -137,21 +163,11 @@ internal fun rememberFocusedEditHandoff(
 ): () -> Unit {
     val editMotion = LocalComposerEditMotion.current
     val scrimColor = MaterialTheme.colorScheme.surfaceContainerLowest
-    val latestOnDismiss by rememberUpdatedState(onDismiss)
-    LaunchedEffect(lift.handedOff, editMotion) {
-        if (!lift.handedOff) return@LaunchedEffect
-        if (editMotion != null) {
-            snapshotFlow { editMotion.flight == null || editMotion.handoffProgress >= EDIT_CHROME_EXIT_END }
-                .first { it }
-            // Wait one frame after chrome alpha reaches zero so popup removal is invisible.
-            withFrameNanos {}
-            latestOnDismiss()
-        }
-    }
     return {
         lift.handoffToOverlay()
         if (editMotion != null) {
             editMotion.attachHandoffScrim(scrimColor)
+            onDismiss()
         } else {
             popupMotion.close(onDismiss)
         }

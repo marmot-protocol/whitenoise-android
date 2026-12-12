@@ -364,7 +364,8 @@ private fun FocusedActionMenuSlot(
                     aboveBubble = false,
                     layoutDirection = LocalLayoutDirection.current,
                     editHandoffProgress = { editMotion?.handoffProgress ?: 1f },
-                ).testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
+                ).captureFocusedEditChrome(isReaction = false, active = lift.ready && !lift.handedOff)
+                .testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
     ) {
         FocusedActionMenu(
             actions = actions,
@@ -393,14 +394,15 @@ private fun FocusedMenuReactions(
 ) {
     val editMotion = LocalComposerEditMotion.current
     Box(
-        modifier.focusedChromeMotion(
-            lift = lift,
-            presence = motion.presence,
-            mine = mine,
-            aboveBubble = true,
-            layoutDirection = LocalLayoutDirection.current,
-            editHandoffProgress = { editMotion?.handoffProgress ?: 1f },
-        ),
+        modifier
+            .focusedChromeMotion(
+                lift = lift,
+                presence = motion.presence,
+                mine = mine,
+                aboveBubble = true,
+                layoutDirection = LocalLayoutDirection.current,
+                editHandoffProgress = { editMotion?.handoffProgress ?: 1f },
+            ).captureFocusedEditChrome(isReaction = true, active = lift.ready && !lift.handedOff),
     ) {
         FocusedReactionRail(
             quickReactions = quickReactions,

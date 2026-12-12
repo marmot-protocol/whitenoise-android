@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,23 +17,29 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import dev.ipf.whitenoise.android.ui.conversation.messages.editChromeAlpha
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.math.ceil
-import kotlin.math.roundToInt
 
 internal const val EDIT_SURFACE_ALIGN_TOLERANCE_PX = 2f
+internal const val EDIT_IME_SYNC_FLIGHT_MILLIS = 230
 private const val EDIT_IME_WAKE_TIMEOUT_MILLIS = 750L
-private const val EDIT_IME_SETTLE_TIMEOUT_MILLIS = 650L
-private const val EDIT_INSTANT_SNAP_REMAINING_THRESHOLD = 0.16f
-private const val EDIT_FAST_FINISH_MIN_MILLIS = 64
+private const val EDIT_IME_SETTLE_TAIL_MILLIS = 280L
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
+private const val EDIT_CHROME_INITIAL_SCALE = 0.94f
+private val EditChromePartingDistance = 10.dp
 
 /** Live window-inset snapshot driving keyboard-coupled message-edit flight. */
 internal data class EditImeMetrics(
@@ -154,50 +161,57 @@ private suspend fun trackRisingImeSynchronized(
     readMetrics: () -> EditImeMetrics,
     scale: Float,
 ) {
-    val settleBudget = scaledMillis(EDIT_IME_SETTLE_TIMEOUT_MILLIS, scale)
-    var landed = false
-    withTimeoutOrNull(settleBudget) {
-        var tracking = true
-        while (tracking) {
-            val metrics = readMetrics()
-            if (metrics.remainingLiftPx <= EDIT_SURFACE_ALIGN_TOLERANCE_PX) {
-                imeState.lockAligned()
-                landed = finishIfNearEnd(progress)
-                tracking = false
-            } else if (!metrics.wakeDetected) {
-                tracking = false
-            } else {
-                val target = metrics.liftFraction.coerceAtLeast(progress.value)
-                if (target > progress.value) progress.snapTo(target)
-                withFrameNanos {}
+    // Run one smooth 60 fps deceleration curve matched to Android's native IME rise duration
+    // while effectiveLiftPx keeps the docked composer target stationary underneath.
+    val flightDeadline = scaledMillis(EDIT_IME_SYNC_FLIGHT_MILLIS.toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS, scale)
+    withTimeoutOrNull(flightDeadline) {
+        progress.animateTo(1f, tween(EDIT_IME_SYNC_FLIGHT_MILLIS, easing = LinearOutSlowInEasing))
+    }
+    if (readMetrics().remainingLiftPx > EDIT_SURFACE_ALIGN_TOLERANCE_PX) {
+        val tailBudget = scaledMillis(EDIT_IME_SETTLE_TAIL_MILLIS, scale)
+        withTimeoutOrNull(tailBudget) {
+            snapshotFlow(readMetrics).first {
+                it.remainingLiftPx <= EDIT_SURFACE_ALIGN_TOLERANCE_PX || !it.wakeDetected
             }
         }
     }
-    if (!landed) {
-        imeState.lockAligned()
-        finishRemainingFlight(progress, scale)
-    }
-}
-
-private suspend fun finishIfNearEnd(progress: Animatable<Float, AnimationVector1D>): Boolean {
-    if (1f - progress.value > EDIT_INSTANT_SNAP_REMAINING_THRESHOLD) return false
-    progress.snapTo(1f)
-    // Present the aligned u=1.0 frame before clearing the overlay.
+    imeState.lockAligned()
+    // Present one aligned u=1.0 frame before clearing the overlay.
     withFrameNanos {}
-    return true
 }
 
-private suspend fun finishRemainingFlight(
-    progress: Animatable<Float, AnimationVector1D>,
-    scale: Float,
+/** Recorded reaction rail or action menu layer handed into the Activity window so popup teardown never stalls IME. */
+internal data class EditChromeLayerSnapshot(
+    val layer: GraphicsLayer,
+    val boundsOnScreen: Rect,
+)
+
+/** Draws handed-off reaction rail and action menu behind the gliding bubble and rising keyboard. */
+internal fun DrawScope.drawEditHandoffChrome(
+    reactionChrome: EditChromeLayerSnapshot?,
+    menuChrome: EditChromeLayerSnapshot?,
+    progress: Float,
 ) {
-    val remaining = (1f - progress.value).coerceIn(0f, 1f)
-    if (remaining <= 0f) return
-    val finishMillis =
-        (remaining * COMPOSER_EDIT_MOTION_MILLIS).roundToInt().coerceAtLeast(EDIT_FAST_FINISH_MIN_MILLIS)
-    val deadline = scaledMillis(finishMillis.toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS, scale)
-    withTimeoutOrNull(deadline) {
-        progress.animateTo(1f, tween(finishMillis, easing = FastOutSlowInEasing))
+    val chromeAlpha = editChromeAlpha(1f, handedOff = true, handoffProgress = progress)
+    if (chromeAlpha <= 0f) return
+    val scale = EDIT_CHROME_INITIAL_SCALE + (1f - EDIT_CHROME_INITIAL_SCALE) * chromeAlpha
+    val partingPx = (1f - chromeAlpha) * EditChromePartingDistance.toPx()
+    drawChromeSnapshot(reactionChrome, chromeAlpha, scale, offsetY = -partingPx)
+    drawChromeSnapshot(menuChrome, chromeAlpha, scale, offsetY = partingPx)
+}
+
+private fun DrawScope.drawChromeSnapshot(
+    snapshot: EditChromeLayerSnapshot?,
+    alpha: Float,
+    scale: Float,
+    offsetY: Float,
+) {
+    val layer = snapshot?.layer?.takeUnless { it.isReleased } ?: return
+    layer.alpha = alpha
+    layer.scaleX = scale
+    layer.scaleY = scale
+    translate(snapshot.boundsOnScreen.left, snapshot.boundsOnScreen.top + offsetY) {
+        drawLayer(layer)
     }
 }
 

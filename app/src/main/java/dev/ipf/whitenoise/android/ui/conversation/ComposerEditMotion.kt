@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -108,6 +110,8 @@ internal class ComposerEditFlight(
     initialScrimColor: Color = Color.Transparent,
 ) {
     var scrimColor by mutableStateOf(initialScrimColor)
+    var reactionChrome: EditChromeLayerSnapshot? = null
+    var menuChrome: EditChromeLayerSnapshot? = null
 }
 
 internal data class ComposerEditFlightGeometry(
@@ -136,6 +140,12 @@ internal class ComposerEditMotion {
 
     /** Untransformed composer pill anchor captured upstream of the edit-handoff graphics layer. */
     internal var surfaceAnchor: LayoutCoordinates? = null
+
+    /** Host-owned chrome layers so reaction rail and action menu survive immediate popup dismissal. */
+    internal var reactionChromeLayer: GraphicsLayer? = null
+    internal var menuChromeLayer: GraphicsLayer? = null
+    internal var reactionChromeBounds: Rect? = null
+    internal var menuChromeBounds: Rect? = null
 
     /** Pre-scroll visible editor viewport coordinates for clipping long landing drafts cleanly. */
     internal var editorViewport: LayoutCoordinates? = null
@@ -216,9 +226,20 @@ internal class ComposerEditMotion {
         return true
     }
 
-    /** Transfers the popup's backdrop scrim behind the flying bubble so brightness stays continuous. */
+    /** Transfers the popup's backdrop scrim and recorded chrome behind the flying bubble. */
     fun attachHandoffScrim(color: Color) {
-        flight?.scrimColor = color
+        val active = flight ?: return
+        active.scrimColor = color
+        val reactionLayer = reactionChromeLayer
+        val reactionBounds = reactionChromeBounds
+        if (reactionLayer != null && reactionBounds != null && !reactionLayer.isReleased) {
+            active.reactionChrome = EditChromeLayerSnapshot(reactionLayer, reactionBounds)
+        }
+        val menuLayer = menuChromeLayer
+        val menuBounds = menuChromeBounds
+        if (menuLayer != null && menuBounds != null && !menuLayer.isReleased) {
+            active.menuChrome = EditChromeLayerSnapshot(menuLayer, menuBounds)
+        }
     }
 
     /** Reveals the native editor immediately if the user edits the draft before the flight finishes. */
@@ -232,6 +253,8 @@ internal class ComposerEditMotion {
         activeImeState = null
         activeSendMotion = null
         activeMetricsReader = null
+        reactionChromeBounds = null
+        menuChromeBounds = null
         flight = null
     }
 
@@ -393,6 +416,7 @@ private fun DrawScope.drawEditFlightFrame(
     val textClip = lerp(source.frameBoundsOnScreen, targetViewport, progress)
     val textColor = fallbackDestTextColor
     translate(-canvasOrigin.x, -canvasOrigin.y) {
+        drawEditHandoffChrome(active.reactionChrome, active.menuChrome, progress)
         if (shellAlpha > 0f) {
             drawPath(path, fill, alpha = shellAlpha)
             drawEditBorder(outline, targetCache.borderPath, source, sendMotion, progress, shellAlpha)
@@ -422,6 +446,10 @@ internal fun ComposerMotionHost(
     content: @Composable () -> Unit,
 ) {
     val editMotion = remember { ComposerEditMotion() }
+    val reactionChromeLayer = rememberGraphicsLayer()
+    val menuChromeLayer = rememberGraphicsLayer()
+    editMotion.reactionChromeLayer = reactionChromeLayer
+    editMotion.menuChromeLayer = menuChromeLayer
     val backdrop = LocalFocusedMessageBackdrop.current ?: remember { FocusedMessageBackdrop() }
     editMotion.enabled = motionEnabled
     DisposableEffect(editMotion) { onDispose { editMotion.dispose() } }
