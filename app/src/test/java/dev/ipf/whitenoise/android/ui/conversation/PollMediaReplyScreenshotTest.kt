@@ -1,19 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.os.Looper
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.DeletionSourceFfi
@@ -23,7 +17,8 @@ import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setFeatureScaledContent
+import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -33,7 +28,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -122,17 +116,15 @@ class PollMediaReplyScreenshotTest : PollMessageTestFixtures() {
         items: List<TimelineMessage>,
         largeRtl: Boolean,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = largeRtl, amoled = largeRtl) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                    LocalDensity provides Density(1f, if (largeRtl) 2f else 1f),
-                ) {
-                    Surface(Modifier.width(360.dp).testTag(tag)) {
-                        Column(Modifier.padding(vertical = 16.dp)) {
-                            items.forEach { RealPollMessage(it, menuOpen = false) {} }
-                        }
-                    }
+        composeRule.setFeatureScaledContent(
+            darkTheme = largeRtl,
+            amoled = largeRtl,
+            fontScale = if (largeRtl) 2f else 1f,
+            rtl = largeRtl,
+        ) {
+            Surface(Modifier.width(360.dp).testTag(tag)) {
+                Column(Modifier.padding(vertical = 16.dp)) {
+                    items.forEach { RealPollMessage(it, menuOpen = false) {} }
                 }
             }
         }
@@ -162,10 +154,7 @@ class PollMediaReplyScreenshotTest : PollMessageTestFixtures() {
     private fun awaitFailedTransfers(messageIds: List<String>) {
         val transfers = messageIds.map { pollController.attachmentTransferState(it, 0, false) }
         try {
-            composeRule.waitUntil(5_000) {
-                shadowOf(Looper.getMainLooper()).idle()
-                transfers.all { it.value == AttachmentTransferState.Failed }
-            }
+            composeRule.waitUntilIdleLooper { transfers.all { it.value == AttachmentTransferState.Failed } }
             composeRule.waitForIdle()
         } finally {
             messageIds.forEach { pollController.releaseAttachmentTransferState(it, 0) }

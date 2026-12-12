@@ -14,14 +14,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.chats.AvatarScreenshotFixtures
@@ -35,7 +31,6 @@ import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderAvatarSlot
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsHeader
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 import android.graphics.Color as AndroidColor
@@ -56,29 +51,18 @@ class FollowedPersonAvatarScreenshotTest : ShotsComposeV2Test() {
     @Test
     @Config(sdk = [36], qualifiers = "w360dp-h1400dp-mdpi")
     fun followedAvatarsLargeFontRtl() {
-        render(fontScale = 2f, rtl = true)
+        render(ShotsLook.LargeRtl)
         capture("followed_person_avatars_large_font_rtl.png")
     }
 
     /** Draws the fixture and checks that only avatars of followed people carry a badge, never the account's own. */
-    private fun render(
-        fontScale: Float = 1f,
-        rtl: Boolean = false,
-    ) {
+    private fun render(look: ShotsLook = ShotsLook.Light) {
         val photo = AvatarScreenshotFixtures.distinctAvatarBitmap(AndroidColor.rgb(191, 54, 87))
         val followed = FollowedPeople.of(listOf(ADA, GRACE, OWN), ownAccountIdHex = OWN)
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(density = 1f, fontScale = fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalFollowedPeople provides followed,
-            ) {
-                WhiteNoiseTheme(darkTheme = false, amoled = false) {
-                    Surface(color = MaterialTheme.colorScheme.background) {
-                        Column(Modifier.width(360.dp).testTag(ROOT_TAG)) {
-                            FollowedAvatarFixture(photo)
-                        }
-                    }
+        composeRule.setScaledContent(look) {
+            CompositionLocalProvider(LocalFollowedPeople provides followed) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Column(Modifier.width(360.dp).testTag(ROOT_TAG)) { FollowedAvatarFixture(photo) }
                 }
             }
         }

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.profile.ProfileImageTarget
 import dev.ipf.whitenoise.android.ui.profile.profileImageFailureOperation
@@ -183,12 +184,7 @@ class ErrorPresentationTest {
         assertFalse(presentation.report.contains("user:pass"))
     }
 
-    private fun mainSource(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists)
-            ?: error("Missing source file: $relativePath")
+    private fun mainSource(relativePath: String): File = mainSourceFile(relativePath)
 
     private fun assertCausePreservingFailureHandler(
         source: String,

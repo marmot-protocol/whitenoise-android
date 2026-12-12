@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceSendStage
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
+import dev.ipf.whitenoise.android.mainSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -16,7 +17,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PendingSendDiagnosticsTest {
@@ -99,11 +99,7 @@ class PendingSendDiagnosticsTest {
 
     @Test
     fun trackerSourceCannotSerializeMessageOrRelayIdentity() {
-        val source =
-            sequenceOf(
-                File("src/main/java/dev/ipf/whitenoise/android/state/PendingSendDiagnostics.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/state/PendingSendDiagnostics.kt"),
-            ).first(File::isFile).readText()
+        val source = mainSource("state/PendingSendDiagnostics.kt")
         listOf(
             "plaintext",
             "messageIdHex",

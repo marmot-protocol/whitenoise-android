@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,9 +41,5 @@ class VoicePlaybackAudioFocusPolicyCoverageTest {
         assertTrue("gain must restart only an interrupted clip", "if (!resumeOnAudioFocusGain) return" in gain)
     }
 
-    private fun voicePlaybackSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/audio/VoicePlaybackController.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/audio/VoicePlaybackController.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing VoicePlaybackController.kt")
+    private fun voicePlaybackSource(): File = mainSourceFile("audio/VoicePlaybackController.kt")
 }

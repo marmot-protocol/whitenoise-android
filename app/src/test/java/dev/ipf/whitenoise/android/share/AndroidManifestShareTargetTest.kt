@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.content.res.XmlResourceParser
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.notifications.CONVERSATION_SHARE_TARGET_CATEGORY
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -24,9 +25,7 @@ class AndroidManifestShareTargetTest {
     /** Outbound discovery must cover TXT, general documents and multi-file shares before plaintext staging. */
     @Test
     fun outboundShareQueriesCoverBothActionsWithoutQueryAllPackages() {
-        val manifest =
-            listOf(java.io.File("src/main/AndroidManifest.xml"), java.io.File("app/src/main/AndroidManifest.xml"))
-                .first { it.exists() }
+        val manifest = appModuleFile("src/main/AndroidManifest.xml")
         val root =
             javax.xml.parsers.DocumentBuilderFactory
                 .newInstance()
@@ -166,9 +165,7 @@ class AndroidManifestShareTargetTest {
         val context = RuntimeEnvironment.getApplication()
         val info = context.packageManager.resolveContentProvider("${context.packageName}.private-share", 0)!!
         assertTrue(!info.exported && !info.grantUriPermissions)
-        val res =
-            listOf(java.io.File("src/main/res/xml"), java.io.File("app/src/main/res/xml"))
-                .first { it.isDirectory }
+        val res = appModuleFile("src/main/res/xml")
         val factory =
             javax.xml.parsers.DocumentBuilderFactory
                 .newInstance()

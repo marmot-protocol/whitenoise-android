@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.whitenoise.android.chatsControllerSource
 import dev.ipf.whitenoise.android.conversationControllerSource
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.ConversationSearchPageDirection
 import dev.ipf.whitenoise.android.state.conversationLoadFailureEdge
@@ -11,7 +11,6 @@ import dev.ipf.whitenoise.android.ui.common.loadFailurePlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class LoadFailurePlacementTest {
     /** Omits error UI when no failure exists, regardless of retained content. */
@@ -48,14 +47,8 @@ class LoadFailurePlacementTest {
 
     /** Rekeys both failed subscriptions while preserving already loaded chat content. */
     @Test fun terminalRetryRekeysBothSubscriptionLifecyclesAndPreservesChats() {
-        val sourceCandidates =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android"),
-                File("app/src/main/java/dev/ipf/whitenoise/android"),
-            )
-        val sourceRoot = sourceCandidates.first(File::isDirectory)
         val controllers = chatsControllerSource() + "\n" + conversationControllerSource()
-        val shell = File(sourceRoot, "ui/navigation/MainShell.kt").motionOwnerSource()
+        val shell = mainMotionSource("ui/navigation/MainShell.kt")
         assertTrue(controllers.countOccurrences("terminalLoadFailure = true") >= 2)
         assertTrue(controllers.countOccurrences("retryGeneration += 1L") >= 2)
         assertTrue("chatsController.retryGeneration" in shell)
@@ -65,14 +58,8 @@ class LoadFailurePlacementTest {
 
     /** Startup failure releases anchoring while preserving the shared paint, accessibility, and telemetry barriers. */
     @Test fun optimisticRowStartupFailureCompletesTheAccessibilityRevealBarrier() {
-        val sourceCandidates =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android"),
-                File("app/src/main/java/dev/ipf/whitenoise/android"),
-            )
-        val sourceRoot = sourceCandidates.first(File::isDirectory)
         val controllers = conversationControllerSource()
-        val screen = File(sourceRoot, "ui/conversation/ConversationScreen.kt").motionOwnerSource()
+        val screen = mainMotionSource("ui/conversation/ConversationScreen.kt")
         val failureResolutionStart = "private fun ConversationController.discardInitialTimelineSeedForFailure"
         val failureResolutionEnd = "private fun ConversationController.publishAuthoritativeEmptyInitialTimeline"
         val seededReconciliationStart = "val seededTailAlignmentReady ="
@@ -114,12 +101,6 @@ class LoadFailurePlacementTest {
 
     /** Ensures terminal open cancels its foreground sweep sibling before returning. */
     @Test fun terminalConversationOpenStopsItsForegroundSweepSibling() {
-        val sourceCandidates =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android"),
-                File("app/src/main/java/dev/ipf/whitenoise/android"),
-            )
-        val sourceRoot = sourceCandidates.first(File::isDirectory)
         val runStart =
             conversationControllerSource()
                 .substringAfter("internal suspend fun ConversationController.runStart(account: String)")

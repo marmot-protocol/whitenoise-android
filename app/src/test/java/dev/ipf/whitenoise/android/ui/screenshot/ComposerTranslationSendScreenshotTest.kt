@@ -2,17 +2,12 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.os.Looper
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.MessageTextCopy
@@ -24,7 +19,6 @@ import dev.ipf.whitenoise.android.translation.TranslationLanguagePickerPage
 import dev.ipf.whitenoise.android.translation.TranslationLanguagePickerSheet
 import dev.ipf.whitenoise.android.translation.TranslationTrust
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,22 +45,18 @@ class ComposerTranslationSendScreenshotTest : ShotsComposeTest() {
 
     @Test fun pickerLight() = picker("translation_language_picker_light.png")
 
-    @Test fun pickerSearchAmoled() {
-        picker("translation_language_picker_search_amoled.png", dark = true, amoled = true, query = "ger")
-    }
+    @Test fun pickerSearchAmoled() = picker("translation_language_picker_search_amoled.png", ShotsLook.Amoled, "ger")
 
     /** The Settings catalog page (#4094): Back, search and radio rows with the current language selected. */
     @Test fun pageLight() = picker("translation_language_page_light.png", page = true)
 
     /** The catalog page mirrored at twice the font size. */
-    @Test fun pageLargeRtl() = picker("translation_language_page_large_rtl.png", rtl = true, page = true)
+    @Test fun pageLargeRtl() = picker("translation_language_page_large_rtl.png", ShotsLook.LargeRtl, page = true)
 
     private fun composer(
         name: String,
         ready: Boolean,
-        dark: Boolean = false,
-        amoled: Boolean = false,
-        rtl: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
     ) {
         val gate = CompletableDeferred<Unit>()
         if (ready) gate.complete(Unit)
@@ -79,19 +69,15 @@ class ComposerTranslationSendScreenshotTest : ShotsComposeTest() {
                 settleMillis = 0L,
             ).also { it.toggle() }
         composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            Appearance(dark, amoled, rtl) {
-                Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
-                    ComposerBar(
-                        replyingTo = null,
-                        messageTextCopy = MessageTextCopy.Default,
-                        onCancelReply = {},
-                        onSend = { _, _ -> },
-                        initialDraft = TextFieldValue("See you in ten minutes"),
-                        composerTranslation = translation,
-                    )
-                }
-            }
+        composeRule.setThemedSurface(look, modifier = Modifier.width(360.dp).testTag(TAG)) {
+            ComposerBar(
+                replyingTo = null,
+                messageTextCopy = MessageTextCopy.Default,
+                onCancelReply = {},
+                onSend = { _, _ -> },
+                initialDraft = TextFieldValue("See you in ten minutes"),
+                composerTranslation = translation,
+            )
         }
         repeat(FRAMES) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -104,13 +90,10 @@ class ComposerTranslationSendScreenshotTest : ShotsComposeTest() {
      * Renders the in-chat picker sheet, or with [page] the Settings catalog page, optionally with [query] typed into
      * its search field.
      */
-    @Suppress("LongParameterList")
     private fun picker(
         name: String,
-        dark: Boolean = false,
-        amoled: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
         query: String = "",
-        rtl: Boolean = false,
         page: Boolean = false,
     ) {
         val names =
@@ -126,15 +109,13 @@ class ComposerTranslationSendScreenshotTest : ShotsComposeTest() {
                 "pt" to "Portuguese",
                 "es" to "Spanish",
             )
-        composeRule.setContent {
-            Appearance(dark, amoled, rtl) {
-                val choices = TranslationLanguageChoices(names.keys.toList()) { names.getValue(it) }
-                val selected = if (query.isEmpty()) "zh_hant" else "de"
-                if (page) {
-                    TranslationLanguagePickerPage("Target language", choices, selected, onDismiss = {}, onSelect = {})
-                } else {
-                    TranslationLanguagePickerSheet("Target language", choices, selected, onDismiss = {}, onSelect = {})
-                }
+        composeRule.setThemedContent(look) {
+            val choices = TranslationLanguageChoices(names.keys.toList()) { names.getValue(it) }
+            val selected = if (query.isEmpty()) "zh_hant" else "de"
+            if (page) {
+                TranslationLanguagePickerPage("Target language", choices, selected, onDismiss = {}, onSelect = {})
+            } else {
+                TranslationLanguagePickerSheet("Target language", choices, selected, onDismiss = {}, onSelect = {})
             }
         }
         if (query.isNotEmpty()) composeRule.onNodeWithTag("translation.language.search").performTextInput(query)
@@ -144,23 +125,6 @@ class ComposerTranslationSendScreenshotTest : ShotsComposeTest() {
             composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name")
         } else {
             composeRule.onNodeWithTag("sheet.surface").captureRoboImage("src/test/snapshots/$name")
-        }
-    }
-
-    /** Applies the theme, and for [rtl] a right-to-left layout at twice the font size. */
-    @Composable
-    @Suppress("FunctionNaming")
-    private fun Appearance(
-        dark: Boolean,
-        amoled: Boolean,
-        rtl: Boolean,
-        content: @Composable () -> Unit,
-    ) {
-        WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                content = content,
-            )
         }
     }
 

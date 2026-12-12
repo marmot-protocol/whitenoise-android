@@ -117,12 +117,7 @@ class MainActivityRecentsSecureFlagCoverageTest {
         )
     }
 
-    private fun appLockSource() = File(mainActivitySource().parentFile, "AppLockBackgroundSecureFlag.kt").readText()
+    private fun appLockSource() = mainSource("AppLockBackgroundSecureFlag.kt")
 
-    private fun mainActivitySource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/MainActivity.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing MainActivity.kt source file")
+    private fun mainActivitySource(): File = mainSourceFile("MainActivity.kt")
 }

@@ -1,5 +1,3 @@
-@file:Suppress("FunctionNaming")
-
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.foundation.background
@@ -12,17 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
@@ -31,27 +25,16 @@ import dev.ipf.whitenoise.android.ui.conversation.media.TileTransferControl
 import dev.ipf.whitenoise.android.ui.conversation.media.VoiceAttachmentContent
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
 import dev.ipf.whitenoise.android.ui.conversation.media.storageBlockedTileTransfer
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * A received body MDK parked for lack of free space (#3289) presents as storage, not as an ordinary failure, on every
  * attachment surface: the file card, a captioned image tile, an album grid tile and the voice row.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w320dp-h1400dp-mdpi")
-@OptIn(ExperimentalCoroutinesApi::class)
-class StorageBlockedAttachmentScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
-
+@Config(qualifiers = "en-rUS-w320dp-h1400dp-mdpi")
+class StorageBlockedAttachmentScreenshotTest : MessageBubbleV2ScreenshotTest() {
     @Test fun storageBlockedLight() = capture("light")
 
     /** Dark theme keeps the error role on the file card and the scrim on tiles. */
@@ -71,10 +54,7 @@ class StorageBlockedAttachmentScreenshotTest : MessageBubbleFileAttachmentFixtur
         fontScale: Float = 1f,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
-                val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-                CompositionLocalProvider(LocalLayoutDirection provides direction) { Gallery() }
-            }
+            ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) { Gallery() }
         }
         composeRule.onAllNodesWithText("Not enough storage").assertCountEquals(1)
         composeRule.onAllNodesWithText("Not enough storage. Free up space, then tap to retry.").assertCountEquals(1)

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
@@ -191,16 +192,8 @@ class NativeAttachmentTransfersTest {
         )
 
     /** Locates the production transfer owner in root- and module-scoped test layouts. */
-    private fun source(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentTransfers.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentTransfers.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing NativeAttachmentTransfers.kt")
+    private fun source(): File = mainSourceFile("state/NativeAttachmentTransfers.kt")
 
     /** Locates the cancellation owner after acquisition and control responsibilities were separated. */
-    private fun cancellationSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentCancellation.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentCancellation.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing NativeAttachmentCancellation.kt")
+    private fun cancellationSource(): File = mainSourceFile("state/NativeAttachmentCancellation.kt")
 }

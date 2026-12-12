@@ -49,10 +49,6 @@ internal fun awaitChatListCondition(condition: () -> Boolean) {
     throw AssertionError("Chat-list condition not met within 5 simulated seconds")
 }
 
-/** Builds a numeric-only diagnostics collector without enabling logcat output. */
-internal fun testRecoveryDiagnostics(): NotificationNetworkRecoveryDiagnostics =
-    NotificationNetworkRecoveryDiagnostics(traceFactory = { null }, traceRecorder = { _, _, _, _, _, _, _ -> })
-
 /** Builds an app state whose live chat-list sources are fully controlled by this test. */
 internal fun chatListTestAppState(
     diagnostics: NotificationNetworkRecoveryDiagnostics,

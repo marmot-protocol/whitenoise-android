@@ -1,10 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * A message row's pointer modifiers must keep a stable structure while a hold is active.
@@ -54,9 +54,5 @@ class MessageRowGestureStabilityCoverageTest {
         return source.substring(start, source.indexOf(body, start) + body.length)
     }
 
-    private fun source(path: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$path"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$path"),
-        ).first { it.isFile }.readText()
+    private fun source(path: String): String = mainSource(path)
 }

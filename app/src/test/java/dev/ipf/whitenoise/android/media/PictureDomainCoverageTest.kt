@@ -1,9 +1,9 @@
 package dev.ipf.whitenoise.android.media
 
+import dev.ipf.whitenoise.android.mainKotlinFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Every production picture decode names its worker domain (#3373). The avatar loader and the generic picture rows
@@ -268,16 +268,7 @@ class PictureDomainCoverageTest {
     private companion object {
         /** The app's main sources, from either the module or the repository root. */
         val mainSources: List<SourceFile> by lazy {
-            val root =
-                listOf(
-                    File("src/main/java/dev/ipf/whitenoise/android"),
-                    File("app/src/main/java/dev/ipf/whitenoise/android"),
-                ).first(File::isDirectory)
-            root
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
-                .map { SourceFile(it.name, it.readText()) }
-                .toList()
+            mainKotlinFiles().map { SourceFile(it.name, it.readText()) }
         }
 
         /** The file whose registry maps a pick to its draft's outgoing domain. */

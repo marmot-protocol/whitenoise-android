@@ -1,10 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Received inline image surfaces promote through one local-only, lifecycle-bound isolated playback owner. Behavior
@@ -40,9 +40,5 @@ class InlineAnimationCoverageTest {
         assertFalse("SafeHttpsGet" in source)
     }
 
-    private fun source(name: String): String =
-        listOf(File("src/main/java"), File("app/src/main/java"))
-            .map { File(it, "dev/ipf/whitenoise/android/ui/conversation/media/$name") }
-            .first(File::exists)
-            .readText()
+    private fun source(name: String): String = mainSource("ui/conversation/media/$name")
 }

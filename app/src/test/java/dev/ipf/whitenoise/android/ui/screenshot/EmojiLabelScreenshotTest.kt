@@ -37,7 +37,6 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.conversation.PollCard
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -55,21 +54,19 @@ class EmojiLabelScreenshotTest : ShotsComposeV2Test() {
     @Test fun reactionArtworkDoesNotBorrowMessageDefinition() {
         val local = localEmoji()
         val enclosing = ReceivedEmoji(mapOf(":remote:" to EmojiArt.Bundled(R.drawable.builtin_emoji_wn)), emptySet())
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalCustomEmoji provides local, LocalReceivedEmoji provides enclosing) {
-                    Surface(Modifier.width(360.dp).testTag("reactions")) {
-                        ReactionPillRow(
-                            tallies =
-                                listOf(
-                                    ReactionTally(":remote:", 1, mine = false),
-                                    ReactionTally(":party:", 2, mine = true),
-                                    ReactionTally(":wn:", 1, mine = false),
-                                ),
-                            enabled = true,
-                            onOpenDetails = {},
-                        )
-                    }
+        composeRule.setThemedContent {
+            CompositionLocalProvider(LocalCustomEmoji provides local, LocalReceivedEmoji provides enclosing) {
+                Surface(Modifier.width(360.dp).testTag("reactions")) {
+                    ReactionPillRow(
+                        tallies =
+                            listOf(
+                                ReactionTally(":remote:", 1, mine = false),
+                                ReactionTally(":party:", 2, mine = true),
+                                ReactionTally(":wn:", 1, mine = false),
+                            ),
+                        enabled = true,
+                        onOpenDetails = {},
+                    )
                 }
             }
         }
@@ -81,14 +78,9 @@ class EmojiLabelScreenshotTest : ShotsComposeV2Test() {
     @Test fun localArtworkReplacesReceivedArtworkAndKeepsAccessibleText() {
         val local = localEmoji()
         val received = ReceivedEmoji(mapOf(":party:" to EmojiArt.Bundled(R.drawable.builtin_emoji_wn)), emptySet())
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalCustomEmoji provides local, LocalReceivedEmoji provides received) {
-                    EmojiLabel(
-                        "Ada :party: :unknown: :wn:",
-                        Modifier.testTag("name"),
-                    )
-                }
+        composeRule.setThemedContent {
+            CompositionLocalProvider(LocalCustomEmoji provides local, LocalReceivedEmoji provides received) {
+                EmojiLabel("Ada :party: :unknown: :wn:", Modifier.testTag("name"))
             }
         }
         composeRule.onNodeWithTag("name").assertTextEquals("Ada :party: :unknown: :wn:")
@@ -104,11 +96,9 @@ class EmojiLabelScreenshotTest : ShotsComposeV2Test() {
 
     @Test fun identityLabelsDoNotRenderAnEnclosingMessagesArtwork() {
         val enclosing = ReceivedEmoji(mapOf(":remote:" to EmojiArt.Bundled(R.drawable.builtin_emoji_wn)), emptySet())
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalReceivedEmoji provides enclosing) {
-                    EmojiLabel("Ada :remote:", Modifier.testTag("name"))
-                }
+        composeRule.setThemedContent {
+            CompositionLocalProvider(LocalReceivedEmoji provides enclosing) {
+                EmojiLabel("Ada :remote:", Modifier.testTag("name"))
             }
         }
         composeRule.onNodeWithTag("name").assertTextEquals("Ada :remote:")
@@ -123,35 +113,30 @@ class EmojiLabelScreenshotTest : ShotsComposeV2Test() {
         // A different containing message must never redefine a profile name or the quoted message.
         val enclosing = ReceivedEmoji(mapOf(":remote:" to EmojiArt.Bundled(R.drawable.builtin_emoji_wn)), emptySet())
         val local = localEmoji()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                CompositionLocalProvider(
-                    LocalCustomEmoji provides local,
-                    LocalReceivedEmoji provides enclosing,
-                ) {
-                    Surface(Modifier.width(360.dp).testTag("labels")) {
-                        Column(Modifier.padding(16.dp)) {
-                            EmojiLabel("Team :party: :wn:", style = MaterialTheme.typography.headlineSmall)
-                            EmojiLabel("About :marmot: · :remote: · :unknown: · `:party:`")
-                            PersonRow("Ada :party:", "npub1fixture", "ada", null)
-                            ReplyPreviewCard(
-                                senderTitle = "Ada :party: :remote:",
-                                isOwn = false,
-                                body = "Quoted :remote: :party: `:remote:`",
-                                mediaKind = ReplyMediaKind.None,
-                                onClick = null,
-                                onDismiss = null,
-                                receivedEmoji = quote,
-                            )
-                            ReplyPreviewCard(
-                                senderTitle = "Unloaded source",
-                                isOwn = false,
-                                body = "Fallback :remote: :unknown:",
-                                mediaKind = ReplyMediaKind.None,
-                                onClick = null,
-                                onDismiss = null,
-                            )
-                        }
+        composeRule.setThemedContent {
+            CompositionLocalProvider(LocalCustomEmoji provides local, LocalReceivedEmoji provides enclosing) {
+                Surface(Modifier.width(360.dp).testTag("labels")) {
+                    Column(Modifier.padding(16.dp)) {
+                        EmojiLabel("Team :party: :wn:", style = MaterialTheme.typography.headlineSmall)
+                        EmojiLabel("About :marmot: · :remote: · :unknown: · `:party:`")
+                        PersonRow("Ada :party:", "npub1fixture", "ada", null)
+                        ReplyPreviewCard(
+                            senderTitle = "Ada :party: :remote:",
+                            isOwn = false,
+                            body = "Quoted :remote: :party: `:remote:`",
+                            mediaKind = ReplyMediaKind.None,
+                            onClick = null,
+                            onDismiss = null,
+                            receivedEmoji = quote,
+                        )
+                        ReplyPreviewCard(
+                            senderTitle = "Unloaded source",
+                            isOwn = false,
+                            body = "Fallback :remote: :unknown:",
+                            mediaKind = ReplyMediaKind.None,
+                            onClick = null,
+                            onDismiss = null,
+                        )
                     }
                 }
             }
@@ -169,30 +154,29 @@ class EmojiLabelScreenshotTest : ShotsComposeV2Test() {
         rtl: Boolean = false,
     ) {
         val local = localEmoji()
-        composeRule.setContent {
-            ShotsTheme(darkTheme = rtl, fontScale = if (rtl) 1.6f else 1f, rtl = rtl) {
-                CompositionLocalProvider(LocalCustomEmoji provides local) {
-                    Surface(Modifier.width(360.dp).testTag("poll")) {
-                        PollCard(
-                            poll =
-                                PollProjectionFfi(
-                                    question = "Choose :party: :wn:",
-                                    options =
-                                        listOf(
-                                            PollOptionResultFfi("a", "Local :party:", 2uL),
-                                            PollOptionResultFfi("b", "Builtin :marmot: :unknown:", 1uL),
-                                        ),
-                                    pollType = PollTypeFfi.SINGLE_CHOICE,
-                                    participants = 3uL,
-                                    localSelection = listOf("a"),
-                                    creator = "fixture",
-                                    endsAt = null,
-                                    open = true,
-                                ),
-                            canVote = false,
-                            onVote = {},
-                        )
-                    }
+        val look = if (rtl) ShotsLook(darkTheme = true, fontScale = 1.6f, rtl = true) else ShotsLook.Light
+        composeRule.setThemedContent(look) {
+            CompositionLocalProvider(LocalCustomEmoji provides local) {
+                Surface(Modifier.width(360.dp).testTag("poll")) {
+                    PollCard(
+                        poll =
+                            PollProjectionFfi(
+                                question = "Choose :party: :wn:",
+                                options =
+                                    listOf(
+                                        PollOptionResultFfi("a", "Local :party:", 2uL),
+                                        PollOptionResultFfi("b", "Builtin :marmot: :unknown:", 1uL),
+                                    ),
+                                pollType = PollTypeFfi.SINGLE_CHOICE,
+                                participants = 3uL,
+                                localSelection = listOf("a"),
+                                creator = "fixture",
+                                endsAt = null,
+                                open = true,
+                            ),
+                        canVote = false,
+                        onVote = {},
+                    )
                 }
             }
         }

@@ -4,7 +4,6 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,7 +26,6 @@ import dev.ipf.whitenoise.android.ui.navigation.settingsChain
 import dev.ipf.whitenoise.android.ui.settings.SETTINGS_CARD_MORPH_MILLIS
 import dev.ipf.whitenoise.android.ui.settings.SettingsHomeViewport
 import dev.ipf.whitenoise.android.ui.settings.SettingsScreen
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -43,7 +41,7 @@ class SettingsRouteMotionScreenshotTest : ShotsRobolectricTest() {
     @Test fun light() = capture("light")
 
     /** RTL at double font scale on AMOLED mirrors the Gestures card morph. */
-    @Test fun largeRtl() = capture("large_rtl", dark = true, amoled = true, rtl = true)
+    @Test fun largeRtl() = capture("large_rtl", ShotsLook.AmoledLargeRtl)
 
     /** Real home navigation supplies the connected source and restores it through repeated Back cycles. */
     @Test fun notificationsUsesTheActualHomeEntryAcrossThreeCycles() =
@@ -86,21 +84,19 @@ class SettingsRouteMotionScreenshotTest : ShotsRobolectricTest() {
         val state = actualHomeState(app)
         val stack = mutableStateOf(settingsChain(null))
         var backDispatcher: OnBackPressedDispatcher? = null
-        rule.setContent {
+        rule.setThemedContent(ShotsLook.Amoled) {
             backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                SettingsScreen(
-                    state,
-                    {},
-                    {},
-                    {},
-                    stack.value,
-                    { stack.value = it },
-                    SettingsHomeViewport.Top,
-                    {},
-                    selfUpdateEnabled = true,
-                )
-            }
+            SettingsScreen(
+                state,
+                {},
+                {},
+                {},
+                stack.value,
+                { stack.value = it },
+                SettingsHomeViewport.Top,
+                {},
+                selfUpdateEnabled = true,
+            )
         }
         repeat(if (captureFrames && interruptedProbe) 4 else 3) { cycle ->
             rule.mainClock.autoAdvance = true
@@ -218,44 +214,27 @@ class SettingsRouteMotionScreenshotTest : ShotsRobolectricTest() {
     }
 
     // Keep this single route capture setup and frame assertions together.
-    @Suppress("LongMethod")
     private fun capture(
         name: String,
-        dark: Boolean = false,
-        amoled: Boolean = false,
-        rtl: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
     ) {
         val app: Application = ApplicationProvider.getApplicationContext()
-        val appState =
-            WhiteNoiseAppState(
-                app,
-                DraftStore(ShotsFixtures.NoDrafts),
-                accountIdHexResolver = { null },
-                accounts =
-                    listOf(ShotsFixtures.account("motion-fixture", "11".repeat(32))),
-                activeAccountRef = "motion-fixture",
-                profileReader = { null },
-                profileDisplayNameReader = { "Motion fixture" },
-            )
+        val appState = actualHomeState(app)
         val stack = mutableStateOf(settingsChain(SettingsDetail.Chats))
         rule.mainClock.autoAdvance = false
-        rule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
-                Surface {
-                    SettingsScreen(
-                        appState,
-                        {},
-                        {},
-                        {},
-                        stack.value,
-                        { stack.value = it },
-                        SettingsHomeViewport.Top,
-                        {},
-                        // Pin the flavor-dependent update card so Play and Zapstore share one baseline.
-                        selfUpdateEnabled = true,
-                    )
-                }
-            }
+        rule.setThemedSurface(look) {
+            SettingsScreen(
+                appState,
+                {},
+                {},
+                {},
+                stack.value,
+                { stack.value = it },
+                SettingsHomeViewport.Top,
+                {},
+                // Pin the flavor-dependent update card so Play and Zapstore share one baseline.
+                selfUpdateEnabled = true,
+            )
         }
         rule.mainClock.autoAdvance = true
         val gestures = rule.onNodeWithText(app.getString(R.string.gestures_title))

@@ -1,11 +1,11 @@
 package dev.ipf.whitenoise.android.diagnostics
 
+import dev.ipf.whitenoise.android.repositorySource
 import dev.ipf.whitenoise.android.state.StartupStageTraceSection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class StartupPerformanceDiagnosticsTest {
     @Test
@@ -52,11 +52,7 @@ class StartupPerformanceDiagnosticsTest {
         assertEquals(measuredPhases.size, benchmark.countOccurrences("WhiteNoise.startup."))
     }
 
-    private fun source(relativePath: String): String =
-        sequenceOf(File(relativePath), File("../$relativePath"))
-            .firstOrNull(File::isFile)
-            ?.readText()
-            ?: error("Missing $relativePath")
+    private fun source(relativePath: String): String = repositorySource(relativePath)
 }
 
 private fun String.countOccurrences(value: String): Int = windowed(value.length).count { it == value }

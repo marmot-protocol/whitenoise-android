@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class AndroidPrPreviewWorkflowCoverageTest {
     @Test
@@ -72,10 +71,5 @@ class AndroidPrPreviewWorkflowCoverageTest {
         )
     }
 
-    private fun workflowSource(name: String): String =
-        listOf(
-            File("../.github/workflows/$name"),
-            File(".github/workflows/$name"),
-        ).firstOrNull(File::exists)?.readText()
-            ?: error("Missing workflow: $name")
+    private fun workflowSource(name: String): String = repositorySource(".github/workflows/$name")
 }

@@ -4,6 +4,8 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.localNotificationPresenterSource
+import dev.ipf.whitenoise.android.mainSourceFile
+import dev.ipf.whitenoise.android.requiredSection
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -254,20 +256,7 @@ class ConversationShortcutLifecycleCoverageTest {
     private fun appStateSection(
         startMarker: String,
         endMarker: String,
-    ): String {
-        val source = appStateSource().readText()
-        val start = source.indexOf(startMarker)
-        val end = source.indexOf(endMarker, startIndex = start + startMarker.length)
-        check(start >= 0 && end > start) { "Missing AppState section $startMarker .. $endMarker" }
-        return source.substring(start, end)
-    }
+    ): String = appStateSource().readText().requiredSection(startMarker, endMarker)
 
-    private fun appStateSource(): File {
-        val candidates =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            )
-        return candidates.firstOrNull(File::isFile) ?: error("Missing AppState.kt source file")
-    }
+    private fun appStateSource(): File = mainSourceFile("state/AppState.kt")
 }

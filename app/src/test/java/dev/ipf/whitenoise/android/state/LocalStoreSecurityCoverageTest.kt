@@ -1,12 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEncoder
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -120,11 +121,9 @@ class LocalStoreSecurityCoverageTest {
 
     @Test
     fun voiceDraftStoreConstructionIsRestrictedToSanctionedOwners() {
-        val root = appModuleFile("src/main/java/dev/ipf/whitenoise/android")
+        val root = mainSourceFile()
         val constructors =
-            root
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
+            mainKotlinFiles()
                 .filter { "VoiceDraftStore(" in it.readText() }
                 .map { it.relativeTo(root).invariantSeparatorsPath }
                 .toSortedSet()

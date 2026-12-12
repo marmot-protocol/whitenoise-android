@@ -16,7 +16,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
+import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -27,7 +28,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h2400dp-mdpi")
@@ -164,17 +164,10 @@ class GroupDetailsPushDebugCoverageTest {
         return values
     }
 
-    private fun groupDetailsSource(): String {
-        val owner =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
-            ).firstOrNull { it.exists() }
-                ?: error("Missing GroupDetailsScreen.kt source file")
-        return listOf(
-            owner.motionOwnerSource(),
-            File(owner.parentFile, "GroupInfoScreen.kt").readText(),
-            File(owner.parentFile, "GroupDetailsDiagnostics.kt").readText(),
+    private fun groupDetailsSource(): String =
+        listOf(
+            mainMotionSource("ui/group/GroupDetailsScreen.kt"),
+            mainSource("ui/group/GroupInfoScreen.kt"),
+            mainSource("ui/group/GroupDetailsDiagnostics.kt"),
         ).joinToString("\n")
-    }
 }

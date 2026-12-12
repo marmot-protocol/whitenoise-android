@@ -1,7 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,27 +15,25 @@ import org.junit.Test
  */
 class ReceivedApkInstallWarningCoverageTest {
     @Test fun onlyTheInstallWarningStartsTheInstallerHandoff() {
+        val root = mainSourceFile()
         val callers =
-            appModuleFile(MAIN)
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
+            mainKotlinFiles()
                 .filter { file ->
                     file.readText().lines().any { line ->
                         HANDOFF_CALL in line && "fun ConversationController.$HANDOFF_CALL" !in line
                     }
-                }.map { it.relativeTo(appModuleFile(MAIN)).invariantSeparatorsPath }
+                }.map { it.relativeTo(root).invariantSeparatorsPath }
                 .toSortedSet()
         assertEquals(sortedSetOf(WARNING), callers)
     }
 
     /** The raw opener can launch the installer, so each screen that holds one has a recorded reason. */
     @Test fun everyRawAttachmentOpenerIsBehindTheWarning() {
+        val root = mainSourceFile()
         val holders =
-            appModuleFile(MAIN)
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
+            mainKotlinFiles()
                 .filter { file -> RAW_OPENER in file.readText() }
-                .map { it.relativeTo(appModuleFile(MAIN)).invariantSeparatorsPath }
+                .map { it.relativeTo(root).invariantSeparatorsPath }
                 .toSortedSet()
         assertEquals(RAW_OPENER_HOLDERS.keys.toSortedSet(), holders)
         val warned = appModuleSource("$MAIN/$WARNING")

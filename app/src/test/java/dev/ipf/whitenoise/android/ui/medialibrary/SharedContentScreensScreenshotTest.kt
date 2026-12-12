@@ -22,14 +22,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AttachmentCategoryFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaInventory
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -73,8 +71,8 @@ class SharedContentScreensScreenshotTest : ShotsComposeTest() {
         renderCategories(emptyTiles(), history = setOf(AttachmentCategoryFfi.AUDIO))
         composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
         composeRule.onNodeWithTag("shared.category.Voice").assertIsDisplayed()
-        listOf("Media", "Documents", "Links").forEach { category ->
-            composeRule.onNodeWithTag("shared.category.$category").assertDoesNotExist()
+        listOf("Media", "Documents", "Links").forEach {
+            composeRule.onNodeWithTag("shared.category.$it").assertDoesNotExist()
         }
     }
 
@@ -89,8 +87,8 @@ class SharedContentScreensScreenshotTest : ShotsComposeTest() {
         )
         composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
         composeRule.onNodeWithTag("shared.category.Media").assertIsDisplayed()
-        listOf("Documents", "Voice", "Links").forEach { category ->
-            composeRule.onNodeWithTag("shared.category.$category").assertDoesNotExist()
+        listOf("Documents", "Voice", "Links").forEach {
+            composeRule.onNodeWithTag("shared.category.$it").assertDoesNotExist()
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_media_only_rtl_200.png")
     }
@@ -137,24 +135,22 @@ class SharedContentScreensScreenshotTest : ShotsComposeTest() {
                 MediaInventory.UrlEntry("first-message", "alice", 1_700_000_000uL, "https://example.org/first"),
                 MediaInventory.UrlEntry("second-message", "bob", 1_700_000_001uL, "https://example.org/second"),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                SharedContentScaffold(
-                    category = SharedContentCategory.Links,
-                    filter = SharedVisualFilter.All,
-                    onFilter = {},
-                    onBack = {},
-                    loading = false,
-                ) {
-                    MonthSectionedColumn(
-                        sections = groupIntoMonthSections(entries) { it.recordedAt },
-                        listState = rememberLazyListState(),
-                        emptyLabel = "No links yet",
-                        keyOf = { it.messageIdHex },
-                        messageIdOf = { it.messageIdHex },
-                        onJumpToMessage = { jumped += it },
-                    ) { Text(it.url) }
-                }
+        composeRule.setFeatureShotContent {
+            SharedContentScaffold(
+                category = SharedContentCategory.Links,
+                filter = SharedVisualFilter.All,
+                onFilter = {},
+                onBack = {},
+                loading = false,
+            ) {
+                MonthSectionedColumn(
+                    sections = groupIntoMonthSections(entries) { it.recordedAt },
+                    listState = rememberLazyListState(),
+                    emptyLabel = "No links yet",
+                    keyOf = { it.messageIdHex },
+                    messageIdOf = { it.messageIdHex },
+                    onJumpToMessage = { jumped += it },
+                ) { Text(it.url) }
             }
         }
         composeRule.onNodeWithTag("shared.message.first-message").performClick()
@@ -171,31 +167,29 @@ class SharedContentScreensScreenshotTest : ShotsComposeTest() {
         showFilters: Boolean = true,
         onFilter: (SharedVisualFilter) -> Unit = {},
     ) {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = true, amoled = amoled, fontScale = fontScale, rtl = rtl) {
-                var filter by remember { mutableStateOf(SharedVisualFilter.All) }
-                SharedContentScaffold(
-                    category = category,
-                    filter = filter,
-                    onFilter = {
-                        filter = it
-                        onFilter(it)
-                    },
-                    onBack = {},
-                    loading = false,
-                    showFilters = showFilters,
-                ) {
-                    SharedContentEmptyState(
-                        stringResource(
-                            when (category) {
-                                SharedContentCategory.Media -> R.string.shared_content_empty
-                                SharedContentCategory.Links -> R.string.shared_media_empty_urls
-                                SharedContentCategory.Documents -> R.string.shared_media_empty_files
-                                SharedContentCategory.Voice -> R.string.shared_media_empty_voice
-                            },
-                        ),
-                    )
-                }
+        composeRule.setFeatureShotContent(darkTheme = true, amoled = amoled, fontScale = fontScale, rtl = rtl) {
+            var filter by remember { mutableStateOf(SharedVisualFilter.All) }
+            SharedContentScaffold(
+                category = category,
+                filter = filter,
+                onFilter = {
+                    filter = it
+                    onFilter(it)
+                },
+                onBack = {},
+                loading = false,
+                showFilters = showFilters,
+            ) {
+                SharedContentEmptyState(
+                    stringResource(
+                        when (category) {
+                            SharedContentCategory.Media -> R.string.shared_content_empty
+                            SharedContentCategory.Links -> R.string.shared_media_empty_urls
+                            SharedContentCategory.Documents -> R.string.shared_media_empty_files
+                            SharedContentCategory.Voice -> R.string.shared_media_empty_voice
+                        },
+                    ),
+                )
             }
         }
     }
@@ -207,58 +201,26 @@ class SharedContentScreensScreenshotTest : ShotsComposeTest() {
         fontScale: Float = 1f,
         onOpen: (SharedContentCategory) -> Unit = {},
     ) {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = false, fontScale = fontScale, rtl = rtl) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        SharedContentCategories(tiles, history, onOpen = onOpen)
-                    }
+        composeRule.setFeatureShotContent(fontScale = fontScale, rtl = rtl) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    SharedContentCategories(tiles, history, onOpen = onOpen)
                 }
             }
         }
     }
 
-    private fun emptyTiles(): SharedMediaTiles =
-        buildVisibleSharedMediaTiles(
-            emptyList(),
-            null,
-            emptySet(),
-            emptySet(),
-            1uL,
-        )
+    private fun emptyTiles() = buildVisibleSharedMediaTiles(emptyList(), null, emptySet(), emptySet(), 1uL)
 
-    private fun sampleTile(): SharedMediaTile =
-        SharedMediaTile(
-            "picture",
-            0,
-            sampleReference(),
-            false,
-            1_700_000_000uL,
-            "alice",
-            false,
-        )
+    private fun sampleTile() = SharedMediaTile("picture", 0, sampleReference(), false, 1_700_000_000uL, "alice", false)
 
-    private fun sampleRow(): SharedMediaRow =
-        SharedMediaRow(
-            "attachment",
-            0,
-            sampleReference(),
-            false,
-            1_700_000_000uL,
-            "alice",
-        )
+    private fun sampleRow() = SharedMediaRow("attachment", 0, sampleReference(), false, 1_700_000_000uL, "alice")
 
-    private fun sampleReference(): MediaAttachmentReferenceFfi =
-        MediaAttachmentReferenceFfi(
-            locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://example.org/attachment")),
-            ciphertextSha256 = "a".repeat(64),
-            plaintextSha256 = "b".repeat(64),
-            nonceHex = "c".repeat(24),
+    private fun sampleReference() =
+        StateRecords.attachmentReference(
             fileName = "attachment.jpg",
             mediaType = "image/jpeg",
-            version = EncryptedMediaVersionFfi.V1,
+            locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://example.org/attachment")),
             sourceEpoch = 0uL,
-            dim = null,
-            thumbhash = null,
         )
 }

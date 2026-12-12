@@ -2,24 +2,19 @@ package dev.ipf.whitenoise.android.ui.profile
 
 import android.content.Context
 import android.graphics.Bitmap
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setFeatureScaledContent
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -125,25 +120,22 @@ class ProfileEditScreenshotTest : ShotsComposeTest() {
                 picture = if (images) avatar else null,
                 banner = if (images) banner else null,
             )
-        composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (rtlLarge) 2f else density.fontScale),
-                LocalLayoutDirection provides if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                    ProfileEditScreen(
-                        appState,
-                        {},
-                        { cached },
-                        { awaitCancellation() },
-                        { true },
-                        resolveAddress = { account },
-                        resolveLightning = { true },
-                        openPictureActionsOnEntry = directPictureActions,
-                    )
-                }
-            }
+        composeRule.setFeatureScaledContent(
+            darkTheme = dark,
+            amoled = amoled,
+            fontScale = if (rtlLarge) 2f else 1f,
+            rtl = rtlLarge,
+        ) {
+            ProfileEditScreen(
+                appState,
+                {},
+                { cached },
+                { awaitCancellation() },
+                { true },
+                resolveAddress = { account },
+                resolveLightning = { true },
+                openPictureActionsOnEntry = directPictureActions,
+            )
         }
         if (editing) composeRule.onNodeWithTag("profile.edit").performClick()
         if (suggest) {

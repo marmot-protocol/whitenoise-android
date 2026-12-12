@@ -25,31 +25,18 @@ import org.junit.Test
  * small and fixed-width so each baseline PNG stays well under 100 KB.
  */
 class WhiteNoiseThemeScreenshotTest : ShotsComposeTest() {
-    @Test fun lightTheme() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                ThemeSwatch()
-            }
-        }
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/white_noise_theme_light.png")
-    }
+    @Test fun lightTheme() = capture("white_noise_theme_light", ShotsLook.Light)
 
-    @Test fun darkTheme() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = false) {
-                ThemeSwatch()
-            }
-        }
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/white_noise_theme_dark.png")
-    }
+    @Test fun darkTheme() = capture("white_noise_theme_dark", ShotsLook.Dark)
 
-    @Test fun amoledTheme() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                ThemeSwatch()
-            }
-        }
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/white_noise_theme_amoled.png")
+    @Test fun amoledTheme() = capture("white_noise_theme_amoled", ShotsLook.Amoled)
+
+    private fun capture(
+        name: String,
+        look: ShotsLook,
+    ) {
+        composeRule.setThemedContent(look) { ThemeSwatch() }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 }
 

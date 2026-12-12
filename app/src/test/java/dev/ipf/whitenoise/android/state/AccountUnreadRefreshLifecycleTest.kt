@@ -1,11 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class AccountUnreadRefreshLifecycleTest {
     @Test
@@ -142,9 +142,5 @@ class AccountUnreadRefreshLifecycleTest {
         unlinked = false,
     )
 
-    private fun accountUnreadRefreshSource(): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppStateAccountUnread.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppStateAccountUnread.kt"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing AppStateAccountUnread.kt")
+    private fun accountUnreadRefreshSource(): String = mainSource("state/AppStateAccountUnread.kt")
 }

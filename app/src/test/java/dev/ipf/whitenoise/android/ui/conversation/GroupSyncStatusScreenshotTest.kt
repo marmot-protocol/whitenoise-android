@@ -3,12 +3,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,12 +19,13 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupSyncIndicator
-import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
+import dev.ipf.whitenoise.android.ui.FeatureChatListTopBar
+import dev.ipf.whitenoise.android.ui.FeatureShotTheme
 import dev.ipf.whitenoise.android.ui.chats.ChatRow
 import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
+import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -37,22 +34,22 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class GroupSyncStatusScreenshotTest : ShotsComposeTest() {
     /** A stalled chat keeps its ordinary list row in the light theme. */
-    @Test fun syncStatesLight() = captureChatList(Theme.LIGHT)
+    @Test fun syncStatesLight() = captureChatList(FeatureShotTheme.LIGHT)
 
     /** The quiet list row is legible in the dark theme. */
-    @Test fun syncStatesDark() = captureChatList(Theme.DARK)
+    @Test fun syncStatesDark() = captureChatList(FeatureShotTheme.DARK)
 
     /** The quiet list row is legible on pure black. */
-    @Test fun syncStatesAmoled() = captureChatList(Theme.AMOLED)
+    @Test fun syncStatesAmoled() = captureChatList(FeatureShotTheme.AMOLED)
 
     /** The quiet list row wraps cleanly at 200% RTL text. */
     @Test
     @Config(qualifiers = "en-w600dp-h1600dp-mdpi")
-    fun syncStatesLargeRtl() = captureChatList(Theme.LARGE_RTL)
+    fun syncStatesLargeRtl() = captureChatList(FeatureShotTheme.LARGE_RTL)
 
     @Test fun delayedConversation() =
         captureConversation(
-            Theme.DARK,
+            FeatureShotTheme.DARK,
             DELAYED_CHAT,
             ConversationSyncNotice(R.string.group_sync_delayed, GroupSyncIndicator.Delayed),
             "src/test/snapshots/group_sync_conversation_delayed.png",
@@ -61,7 +58,7 @@ class GroupSyncStatusScreenshotTest : ShotsComposeTest() {
     /** The recovery notice wraps, with Details visible inside the named conversation at 200% RTL text. */
     @Test fun parkedConversationLargeRtl() =
         captureConversation(
-            Theme.LARGE_RTL,
+            FeatureShotTheme.LARGE_RTL,
             PARKED_CHAT,
             PARKED,
             "src/test/snapshots/group_sync_conversation_recovery_large_rtl.png",
@@ -69,30 +66,24 @@ class GroupSyncStatusScreenshotTest : ShotsComposeTest() {
 
     @Test fun detailsOpensForTheRecoveryNotice() {
         var details = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ConversationSyncStrip(PARKED, onDetails = { details++ })
-            }
-        }
+        composeRule.setFeatureShotContent { ConversationSyncStrip(PARKED, onDetails = { details++ }) }
         composeRule.onNodeWithTag("conversation.sync.details").performClick()
         composeRule.runOnIdle { assertEquals(1, details) }
     }
 
     /** A line without Details shows no button. */
     @Test fun activityLineHasNoDetails() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ConversationSyncStrip(
-                    ConversationSyncNotice(R.string.group_sync_delayed, GroupSyncIndicator.Delayed),
-                    onDetails = {},
-                )
-            }
+        composeRule.setFeatureShotContent {
+            ConversationSyncStrip(
+                ConversationSyncNotice(R.string.group_sync_delayed, GroupSyncIndicator.Delayed),
+                onDetails = {},
+            )
         }
         composeRule.onNodeWithText(text(R.string.group_sync_delayed)).assertIsDisplayed()
         composeRule.onAllNodesWithTag("conversation.sync.details").assertCountEquals(0)
     }
 
-    private fun captureChatList(theme: Theme) {
+    private fun captureChatList(theme: FeatureShotTheme) {
         val app = ChatRowPortFixtures.state(context)
         val row = ChatRowPortFixtures.item()
         app.runtimeMirrors.groupSync.onRuntimeEvent(
@@ -105,18 +96,7 @@ class GroupSyncStatusScreenshotTest : ShotsComposeTest() {
             ),
         )
         capture(theme, "src/test/snapshots/group_sync_status_${theme.slug}.png") {
-            ChatListTopBar(
-                appState = app,
-                searchOpen = false,
-                searchQuery = "",
-                searchFocusRequester = remember { FocusRequester() },
-                onSearchQueryChange = {},
-                onSearchOpen = {},
-                onSearchClose = {},
-                onMic = {},
-                onOpenSettings = {},
-                onSwitchAccount = {},
-            )
+            FeatureChatListTopBar(app)
             ChatRow(row, app, onClick = {}, onOpenProfile = {})
         }
         composeRule.onNodeWithText(ChatRowPortFixtures.TITLE).assertIsDisplayed()
@@ -124,7 +104,7 @@ class GroupSyncStatusScreenshotTest : ShotsComposeTest() {
     }
 
     private fun captureConversation(
-        theme: Theme,
+        theme: FeatureShotTheme,
         title: String,
         notice: ConversationSyncNotice,
         imagePath: String,
@@ -141,23 +121,19 @@ class GroupSyncStatusScreenshotTest : ShotsComposeTest() {
     }
 
     private fun capture(
-        theme: Theme,
+        theme: FeatureShotTheme,
         imagePath: String,
         content: @Composable () -> Unit,
     ) {
-        val largeRtl = theme == Theme.LARGE_RTL
         composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            ShotsTheme(
-                darkTheme = theme != Theme.LIGHT,
-                amoled = theme == Theme.AMOLED,
-                fontScale = if (largeRtl) 2f else 1f,
-                rtl = largeRtl,
-            ) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Column(Modifier.fillMaxWidth().testTag(TAG)) { content() }
-                }
-            }
+        composeRule.setFeatureShotSurface(
+            darkTheme = theme.darkTheme,
+            amoled = theme.amoled,
+            fontScale = theme.fontScale,
+            rtl = theme.rtl,
+            useBackgroundColor = true,
+        ) {
+            Column(Modifier.fillMaxWidth().testTag(TAG)) { content() }
         }
         composeRule.mainClock.advanceTimeBy(CAPTURE_FRAME_MS)
         composeRule.onNodeWithTag(TAG).captureRoboImage(imagePath)
@@ -166,15 +142,6 @@ class GroupSyncStatusScreenshotTest : ShotsComposeTest() {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
     private fun text(id: Int) = context.getString(id)
-
-    private enum class Theme(
-        val slug: String,
-    ) {
-        LIGHT("light"),
-        DARK("dark"),
-        AMOLED("amoled"),
-        LARGE_RTL("large_rtl"),
-    }
 
     private companion object {
         const val TAG = "group-sync-status"

@@ -3,8 +3,6 @@ package dev.ipf.whitenoise.android.ui.account
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -17,17 +15,20 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.updateAccountUnreadCount
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.updateTestInfo
+import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
-import java.util.TimeZone
 
 /** The other-account avatars, the retained update emblem and the Appearance toggle, on local test identities. */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class QuickAccountSwitchingScreenshotTest : ShotsComposeV2Test() {
+    @get:Rule val clock = ShotsClockRule()
+
     @Test fun light() = capture("quick_account_switching_light")
 
     @Test fun dark() = capture("quick_account_switching_dark", dark = true)
@@ -47,15 +48,7 @@ class QuickAccountSwitchingScreenshotTest : ShotsComposeV2Test() {
     /** Full Appearance content preserves the editor rows without text straddling the bottom edge fade. */
     @Test
     @Config(sdk = [36], qualifiers = "en-w360dp-h1600dp-mdpi")
-    fun appearance() {
-        val previousTimeZone = TimeZone.getDefault()
-        try {
-            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-            capture("quick_account_switching_appearance_light", settings = true, enabled = false)
-        } finally {
-            TimeZone.setDefault(previousTimeZone)
-        }
-    }
+    fun appearance() = capture("quick_account_switching_appearance_light", settings = true, enabled = false)
 
     /** The default-on Appearance preference in AMOLED right-to-left, tall enough to keep its row in view. */
     @Test
@@ -100,30 +93,32 @@ class QuickAccountSwitchingScreenshotTest : ShotsComposeV2Test() {
             )
         enabled?.let(app::updateQuickAccountSwitching)
         app.updateAccountUnreadCount("b", 3uL)
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                    if (settings) {
-                        ChatsScreen(app, {}, {})
-                    } else {
-                        Column {
-                            ChatListTopBar(
-                                app,
-                                false,
-                                "",
-                                remember { FocusRequester() },
-                                {},
-                                {},
-                                {},
-                                {},
-                                {},
-                                {},
-                                onSwitchToAccount = {},
-                                updateInfo = updateTestInfo(),
-                                selfUpdateEnabled = true,
-                            )
-                        }
-                    }
+        composeRule.setFeatureShotSurface(
+            darkTheme = dark,
+            amoled = amoled,
+            fontScale = if (rtl) 2f else 1f,
+            rtl = rtl,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (settings) {
+                ChatsScreen(app, {}, {})
+            } else {
+                Column {
+                    ChatListTopBar(
+                        app,
+                        false,
+                        "",
+                        remember { FocusRequester() },
+                        {},
+                        {},
+                        {},
+                        {},
+                        {},
+                        {},
+                        onSwitchToAccount = {},
+                        updateInfo = updateTestInfo(),
+                        selfUpdateEnabled = true,
+                    )
                 }
             }
         }

@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -37,7 +40,10 @@ import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.ShellNavEvent
 import dev.ipf.whitenoise.android.ui.navigation.dispatchShellNav
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
+import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,8 +59,7 @@ import java.util.concurrent.TimeUnit
 class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
     /** Tests protected composition disposal; actual credential verification stays in Maestro. */
     @Test fun appLockDisposesPrivacyScreenAndRestoresItsDestinationAfterUnlock() {
-        val state = privacyAppState(UsageDiagnosticsDecisionFfi.DECLINED)
-        runBlocking { state.refreshSecurityPrivacySettings() }
+        val state = refreshedState(UsageDiagnosticsDecisionFfi.DECLINED)
         val shell = presentBootstrappedApp(state, AppPhase.Ready)
         val setLockVisible =
             state.appLock.javaClass
@@ -80,17 +85,13 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
 
     /** A pending native receipt must leave Welcome and the sign-in form unobstructed. */
     @Test fun pendingConsentNeverCoversWelcomeOrSignIn() {
-        val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, hasAccount = false)
-        runBlocking { state.refreshSecurityPrivacySettings() }
+        val state = refreshedState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, hasAccount = false)
         val shell = presentBootstrappedApp(state, AppPhase.Onboarding)
         composeRule.onNodeWithText("Sign up").assertIsDisplayed()
         composeRule.onNodeWithText("Help improve White Noise").assertDoesNotExist()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/usage_diagnostics_welcome_deferred.png")
         composeRule.onNodeWithText("Sign in").performClick()
-        composeRule
-            .onNodeWithTag("onboarding.sign_in.private_key")
-            .assertIsDisplayed()
-            .assertIsEnabled()
+        composeRule.onNodeWithTag("onboarding.sign_in.private_key").assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithText("Help improve White Noise").assertDoesNotExist()
         assertEquals(AppPhase.Onboarding, state.phase)
         assertTrue(state.diagnostics.requiresChoice)
@@ -99,31 +100,21 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
 
     /** Existing signed-in accounts with unanswered or renewed consent are prompted on Chats. */
     @Test fun existingAccountWithPendingConsentIsPromptedAtChats() {
-        val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
-        runBlocking { state.refreshSecurityPrivacySettings() }
+        val state = refreshedState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
         val shell = presentBootstrappedApp(state, AppPhase.Ready)
         composeRule.onNodeWithText("Help improve White Noise").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Close").assertIsDisplayed()
-        // The privacy-only fake rejects chat reads; wait for the golden's settled error
-        // backdrop instead of racing the seeded empty list behind the consent sheet.
-        val chats = composeRule.runOnIdle { shell.chatsController(state.activeAccountRef, state.runtimeGeneration) }
-        composeRule.waitUntil(5_000L) { !chats.isLoading && chats.error != null }
-        composeRule.waitForIdle()
+        awaitSettledChatsError(state, shell)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/usage_diagnostics_chats_prompt.png")
         composeRule.runOnIdle { shell.release() }
     }
 
     /** A current usage grant cannot hide renewal of the separate automatic-upload choice. */
     @Test fun oldAuditChoiceRequiresRenewalEvenWhenUsageConsentIsGranted() {
-        val state = privacyAppState(UsageDiagnosticsDecisionFfi.GRANTED, auditRenewal = true)
-        runBlocking { state.refreshSecurityPrivacySettings() }
+        val state = refreshedState(UsageDiagnosticsDecisionFfi.GRANTED, auditRenewal = true)
         val shell = presentBootstrappedApp(state, AppPhase.Ready)
         composeRule.onNodeWithText("Help improve White Noise").assertIsDisplayed()
-        // This privacy-only fake rejects chat-list reads. Pin its settled error backdrop rather
-        // than race the seeded empty list; the prompt and its committed golden stay unchanged.
-        val chats = composeRule.runOnIdle { shell.chatsController(state.activeAccountRef, state.runtimeGeneration) }
-        composeRule.waitUntil(5_000L) { !chats.isLoading && chats.error != null }
-        composeRule.waitForIdle()
+        awaitSettledChatsError(state, shell)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/audit_upload_renewal_prompt.png")
         composeRule.onAllNodes(isToggleable())[1].assertIsOff()
         assertTrue(state.auditUploadConsentRequired)
@@ -148,8 +139,7 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
 
     /** Exercises the real app-root receipt gate while confirming Chats is actually visible. */
     private fun assertExistingDecisionDoesNotPrompt(decision: UsageDiagnosticsDecisionFfi) {
-        val state = privacyAppState(decision)
-        runBlocking { state.refreshSecurityPrivacySettings() }
+        val state = refreshedState(decision)
         val shell = presentBootstrappedApp(state, AppPhase.Ready)
         composeRule
             .onNodeWithContentDescription(
@@ -158,6 +148,17 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText("Help improve White Noise").assertDoesNotExist()
         assertEquals(decision, state.usageDiagnosticsSettings?.decision)
         composeRule.runOnIdle { shell.release() }
+    }
+
+    // The privacy-only fake rejects chat reads; wait for the golden's settled error
+    // backdrop instead of racing the seeded empty list behind the consent sheet.
+    private fun awaitSettledChatsError(
+        state: WhiteNoiseAppState,
+        shell: MainShellStateHolder,
+    ) {
+        val chats = composeRule.runOnIdle { shell.chatsController(state.activeAccountRef, state.runtimeGeneration) }
+        composeRule.waitUntil(5_000L) { !chats.isLoading && chats.error != null }
+        composeRule.waitForIdle()
     }
 
     /** Seeds a completed offline startup so root effects cannot race a privacy-only native fake. */
@@ -191,10 +192,8 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
             )
         }
         val shell = MainShellStateHolder(state, SavedStateHandle())
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                WhiteNoiseApp(state, shell, warmResumeTraceToken = 0, warmResumeEpoch = 0)
-            }
+        composeRule.setFeatureShotContent {
+            WhiteNoiseApp(state, shell, warmResumeTraceToken = 0, warmResumeEpoch = 0)
         }
         return shell
     }
@@ -230,10 +229,9 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
         fontScale: Float = 1f,
         loadFailure: Boolean = false,
     ) {
-        val appState = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
-        runBlocking {
-            appState.refreshSecurityPrivacySettings()
-            if (loadFailure) {
+        val appState = refreshedState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
+        if (loadFailure) {
+            runBlocking {
                 val unavailable =
                     Proxy.newProxyInstance(
                         MarmotInterface::class.java.classLoader,
@@ -243,11 +241,7 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
             }
         }
         composeRule.setContent {
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalDensity provides
-                    androidx.compose.ui.unit
-                        .Density(1f, fontScale),
-            ) {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                 WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
                     UsageDiagnosticsPrompt(appState, onCloseStarted = {}, onDone = {})
                 }
@@ -264,16 +258,12 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val disclosure =
             composeRule
-                .onNodeWithText(
-                    context.getString(R.string.onboarding_share_logs_title),
-                ).fetchSemanticsNode()
+                .onNodeWithText(context.getString(R.string.onboarding_share_logs_title))
+                .fetchSemanticsNode()
                 .boundsInRoot
         assertTrue("Choices $disclosure must fit inside $viewport", disclosure.bottom <= viewport.bottom)
         if (loadFailure) {
-            composeRule
-                .onNodeWithText(context.getString(R.string.retry))
-                .performScrollTo()
-                .assertIsDisplayed()
+            composeRule.onNodeWithText(context.getString(R.string.retry)).performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText(context.getString(R.string.usage_diagnostics_error)).assertIsDisplayed()
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
@@ -281,19 +271,11 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
 
     /** Closing the sheet records decline while leaving the separate logging preference untouched. */
     @Test fun closingSavesDeclineWithLogsOff() {
-        val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
-        runBlocking { state.refreshSecurityPrivacySettings() }
+        val state = refreshedState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
         val owner = StartupDiagnosticsCloseState()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                StartupUsageDiagnosticsPrompt(state, owner)
-            }
-        }
+        composeRule.setFeatureShotContent { StartupUsageDiagnosticsPrompt(state, owner) }
         composeRule.onNodeWithContentDescription("Close").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            org.robolectric.Shadows
-                .shadowOf(android.os.Looper.getMainLooper())
-                .idle()
+        composeRule.waitUntilIdleLooper {
             owner.prompt == StartupDiagnosticsPromptState.CLOSED &&
                 !state.diagnostics.busy &&
                 state.usageDiagnosticsSettings?.decision == UsageDiagnosticsDecisionFfi.DECLINED
@@ -304,26 +286,13 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
 
     /** Grant enables the configured diagnostics exporter even when Aptabase has no key yet. */
     @Test fun acceptanceEnablesDiagnosticsWithIndependentLogsOff() {
-        val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
-        runBlocking { state.refreshSecurityPrivacySettings() }
+        val state = refreshedState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
         val owner = StartupDiagnosticsCloseState()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                StartupUsageDiagnosticsPrompt(state, owner)
-            }
-        }
+        composeRule.setFeatureShotContent { StartupUsageDiagnosticsPrompt(state, owner) }
         composeRule.onAllNodes(isToggleable())[0].performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            org.robolectric.Shadows
-                .shadowOf(android.os.Looper.getMainLooper())
-                .idle()
-            state.isUsageDiagnosticsGranted() && !state.diagnostics.busy
-        }
+        composeRule.waitUntilIdleLooper { state.isUsageDiagnosticsGranted() && !state.diagnostics.busy }
         composeRule.onNodeWithContentDescription("Close").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            org.robolectric.Shadows
-                .shadowOf(android.os.Looper.getMainLooper())
-                .idle()
+        composeRule.waitUntilIdleLooper {
             owner.prompt == StartupDiagnosticsPromptState.CLOSED && !state.diagnostics.busy
         }
         assertEquals(UsageDiagnosticsDecisionFfi.GRANTED, state.usageDiagnosticsSettings?.decision)
@@ -336,15 +305,12 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
     @Test fun savingEitherChoiceKeepsTheSheetLayoutStable() {
         val writes = LinkedBlockingQueue<Pair<CountDownLatch, CountDownLatch>>()
         val state =
-            privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED) {
+            refreshedState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED) {
                 val (entered, release) = checkNotNull(writes.poll(5, TimeUnit.SECONDS))
                 entered.countDown()
                 check(release.await(30, TimeUnit.SECONDS))
             }
-        runBlocking { state.refreshSecurityPrivacySettings() }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) { UsageDiagnosticsPrompt(state, onCloseStarted = {}, onDone = {}) }
-        }
+        composeRule.setFeatureShotContent { UsageDiagnosticsPrompt(state, onCloseStarted = {}, onDone = {}) }
         val initialBounds = promptContentBounds()
         for ((index, enabled) in listOf(0 to true, 0 to false, 1 to true, 1 to false)) {
             val entered = CountDownLatch(1)
@@ -353,7 +319,7 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
             try {
                 val title = if (index == 0) "Share usage" else "Share diagnostic logs"
                 composeRule.onNodeWithText(title).performClick()
-                waitForMutation { entered.count == 0L }
+                composeRule.waitUntilIdleLooper { entered.count == 0L }
                 val toggle = composeRule.onAllNodes(isToggleable())[index]
                 if (enabled) toggle.assertIsOn() else toggle.assertIsOff()
                 toggle.assertIsNotEnabled()
@@ -365,7 +331,7 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
             } finally {
                 release.countDown()
             }
-            waitForMutation {
+            composeRule.waitUntilIdleLooper {
                 if (index == 0) {
                     !state.diagnostics.busy && state.diagnostics.granted == enabled
                 } else {
@@ -383,40 +349,22 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
             composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot
         }
 
-    /** Advances the main looper while an off-main native save or its UI completion is pending. */
-    private fun waitForMutation(condition: () -> Boolean) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            org.robolectric.Shadows
-                .shadowOf(android.os.Looper.getMainLooper())
-                .idle()
-            condition()
-        }
-    }
-
     /** Builds one deterministic native privacy snapshot and captures Diagnostics & improvements. */
     private fun captureConsentState(
         decision: UsageDiagnosticsDecisionFfi,
         expectedChecked: Boolean,
     ) {
-        val appState = privacyAppState(decision)
-        runBlocking { appState.refreshSecurityPrivacySettings() }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    DiagnosticsImprovementsScreen(appState = appState, onBack = {})
-                }
-            }
+        val appState = refreshedState(decision)
+        composeRule.setFeatureShotSurface(modifier = Modifier.fillMaxSize()) {
+            DiagnosticsImprovementsScreen(appState = appState, onBack = {})
         }
         composeRule.waitForIdle()
 
         val diagnosticsSwitch = composeRule.onAllNodes(isToggleable())[0]
         if (expectedChecked) diagnosticsSwitch.assertIsOn() else diagnosticsSwitch.assertIsOff()
         // Audit delivery loads separately from privacy consent on background IO.
-        val off =
-            ApplicationProvider
-                .getApplicationContext<android.content.Context>()
-                .getString(R.string.usage_diagnostics_off)
-        waitForMutation {
+        val off = ApplicationProvider.getApplicationContext<Context>().getString(R.string.usage_diagnostics_off)
+        composeRule.waitUntilIdleLooper {
             composeRule
                 .onAllNodes(hasText(off) and hasAnyAncestor(hasTestTag("audit.delivery.group")))
                 .fetchSemanticsNodes()
@@ -426,4 +374,13 @@ class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
         val suffix = if (expectedChecked) "granted" else "declined"
         composeRule.onRoot().captureRoboImage("src/test/snapshots/diagnostics_improvements_$suffix.png")
     }
+
+    private fun refreshedState(
+        decision: UsageDiagnosticsDecisionFfi,
+        hasAccount: Boolean = true,
+        auditRenewal: Boolean = false,
+        beforeWrite: () -> Unit = {},
+    ): WhiteNoiseAppState =
+        privacyAppState(decision, hasAccount = hasAccount, auditRenewal = auditRenewal, beforeWrite = beforeWrite)
+            .also { runBlocking { it.refreshSecurityPrivacySettings() } }
 }

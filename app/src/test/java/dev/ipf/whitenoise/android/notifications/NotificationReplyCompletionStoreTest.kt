@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.notifications
 
-import android.content.SharedPreferences
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import dev.ipf.whitenoise.android.state.attachmentIdentityDigest
 import org.junit.Assert.assertEquals
@@ -12,7 +11,7 @@ import org.junit.Test
 class NotificationReplyCompletionStoreTest {
     @Test
     fun completedMarkerRoundTrips() {
-        val store = NotificationReplyCompletionStore(FakeSharedPreferences(), nowMillis = { 1_000L })
+        val store = store()
 
         assertFalse(store.isCompleted("reply-a"))
         assertFalse(store.hasStarted("reply-a"))
@@ -39,7 +38,7 @@ class NotificationReplyCompletionStoreTest {
 
     @Test
     fun attemptBoundariesAreStrictlyOrderedWithinScope() {
-        val store = NotificationReplyCompletionStore(FakeSharedPreferences(), nowMillis = { 1_000L })
+        val store = store()
         val proposed = NotificationReplyRecoveryBoundary(10uL, "f".repeat(64))
 
         assertEquals(proposed, store.markStarted("first", "group", proposed))
@@ -52,7 +51,7 @@ class NotificationReplyCompletionStoreTest {
     /** Waiting for a safe send window does not persist an attempt that recovery could mistake for a send. */
     @Test
     fun planningDoesNotStartAnAttempt() {
-        val store = NotificationReplyCompletionStore(FakeSharedPreferences(), nowMillis = { 1_000L })
+        val store = store()
         val prior = boundary(10uL, "prior")
         assertEquals(prior, store.markStarted("prior", "group", prior))
 
@@ -66,7 +65,7 @@ class NotificationReplyCompletionStoreTest {
     /** Lock denial retires only the exact unsent attempt and leaves earlier recovery fences usable. */
     @Test
     fun lockDeniedAttemptClearsStartedMarkerAndRetainsEarlierFence() {
-        val store = NotificationReplyCompletionStore(FakeSharedPreferences(), nowMillis = { 1_000L })
+        val store = store()
         val first = boundary(10uL, "earlier")
         val denied = boundary(20uL, "denied")
         assertEquals(first, store.markStarted("first", "group", first))
@@ -83,7 +82,7 @@ class NotificationReplyCompletionStoreTest {
 
     @Test
     fun mixedCaseBoundaryAndCommitIdsPersistAsLowercase() {
-        val store = NotificationReplyCompletionStore(FakeSharedPreferences(), nowMillis = { 1_000L })
+        val store = store()
 
         val persisted = store.markStarted("reply", "group", NotificationReplyRecoveryBoundary(10uL, "A".repeat(64)))
         assertEquals("a".repeat(64), persisted?.messageIdHex)
@@ -96,17 +95,17 @@ class NotificationReplyCompletionStoreTest {
     @Test
     fun legacyTypeMismatchesAreTreatedAsAbsentWithoutCrashing() {
         // getLong mismatch: a String persisted where a timestamp is expected.
-        val longMismatch = FakeSharedPreferences()
+        val longMismatch = InMemorySharedPreferences()
         longMismatch
             .edit()
             .putString(NotificationReplyCompletionStore.startedStorageKey("legacy"), "not-a-long")
             .commit()
-        val longStore = NotificationReplyCompletionStore(longMismatch, nowMillis = { 1_000L })
+        val longStore = store(longMismatch)
         assertFalse(longStore.hasStarted("legacy"))
 
         // getString mismatch: a Long persisted where a message id is expected.
-        val stringMismatch = FakeSharedPreferences()
-        val stringStore = NotificationReplyCompletionStore(stringMismatch, nowMillis = { 1_000L })
+        val stringMismatch = InMemorySharedPreferences()
+        val stringStore = store(stringMismatch)
         stringStore.markStarted("reply", "group", boundary(10uL, "before"))
         stringMismatch
             .edit()
@@ -118,7 +117,7 @@ class NotificationReplyCompletionStoreTest {
 
     @Test
     fun distinctRequestsPersistIndependentRecoveryBoundaries() {
-        val store = NotificationReplyCompletionStore(FakeSharedPreferences(), nowMillis = { 1_000L })
+        val store = store()
 
         store.markStarted("request-a", "group", boundary(timelineAt = 10uL, messageIdHex = "message-before-a"))
         store.markStarted("request-b", "group", boundary(timelineAt = 20uL, messageIdHex = "message-before-b"))
@@ -147,7 +146,7 @@ class NotificationReplyCompletionStoreTest {
 
     @Test
     fun completedLaterRequestStillFencesEarlierRecovery() {
-        val store = NotificationReplyCompletionStore(FakeSharedPreferences(), nowMillis = { 1_000L })
+        val store = store()
         store.markStarted("request-b", "group", boundary(timelineAt = 10uL, messageIdHex = "before-b"))
         store.markStarted("request-c", "group", boundary(timelineAt = 20uL, messageIdHex = "before-c"))
         store.markCompleted("request-c")
@@ -160,12 +159,12 @@ class NotificationReplyCompletionStoreTest {
 
     @Test
     fun legacyStartedMarkerDoesNotInventARecoveryBoundary() {
-        val prefs = FakeSharedPreferences()
+        val prefs = InMemorySharedPreferences()
         prefs
             .edit()
             .putLong(NotificationReplyCompletionStore.startedStorageKey("legacy"), 1_000L)
             .commit()
-        val store = NotificationReplyCompletionStore(prefs, nowMillis = { 1_000L })
+        val store = store(prefs)
 
         assertTrue(store.hasStarted("legacy"))
         assertNull(store.startedRecoveryState("legacy"))
@@ -175,12 +174,12 @@ class NotificationReplyCompletionStoreTest {
 
     @Test
     fun malformedActiveAttemptRetainsTerminalRecoveryFences() {
-        val prefs = FakeSharedPreferences()
+        val prefs = InMemorySharedPreferences()
         prefs
             .edit()
             .putLong(NotificationReplyCompletionStore.startedStorageKey("legacy"), 1_000L)
             .commit()
-        val store = NotificationReplyCompletionStore(prefs, nowMillis = { 1_000L })
+        val store = store(prefs)
         store.markStarted("later", "group", boundary(20uL, "before-later"))
 
         store.markCompleted("later")
@@ -191,8 +190,8 @@ class NotificationReplyCompletionStoreTest {
     @Test
     fun activeAndTerminalMarkersSurviveLaterCleanup() {
         var now = 10L
-        val prefs = FakeSharedPreferences()
-        val store = NotificationReplyCompletionStore(prefs, nowMillis = { now })
+        val prefs = InMemorySharedPreferences()
+        val store = store(prefs) { now }
 
         store.markStarted("pending", "group", boundary(timelineAt = 10uL, messageIdHex = "pending-boundary"))
         store.markCompleted("old")
@@ -211,7 +210,7 @@ class NotificationReplyCompletionStoreTest {
     @Test
     fun completedFenceSurvivesWhileEarlierAttemptIsActive() {
         var now = 10L
-        val store = NotificationReplyCompletionStore(FakeSharedPreferences(), nowMillis = { now })
+        val store = store { now }
         store.markStarted("earlier", "group", boundary(10uL, "before-earlier"))
         store.markStarted("later", "group", boundary(20uL, "before-later"))
         store.markCompleted("later")
@@ -225,7 +224,7 @@ class NotificationReplyCompletionStoreTest {
 
     @Test
     fun abandonedLaterAttemptStillFencesEarlierRecovery() {
-        val store = NotificationReplyCompletionStore(FakeSharedPreferences(), nowMillis = { 1_000L })
+        val store = store()
         store.markStarted("earlier", "group", boundary(10uL, "before-earlier"))
         store.markStarted("later", "group", boundary(20uL, "before-later"))
 
@@ -239,7 +238,7 @@ class NotificationReplyCompletionStoreTest {
 
     @Test
     fun abandonedAttemptDropsItsRecoveryState() {
-        val store = NotificationReplyCompletionStore(FakeSharedPreferences(), nowMillis = { 1_000L })
+        val store = store()
         store.markStarted("abandoned", "group", boundary(10uL, "before"))
 
         store.markAbandoned("abandoned", NotificationReplyAbandonedOutcome.Success)
@@ -264,11 +263,11 @@ class NotificationReplyCompletionStoreTest {
 
     @Test
     fun removeAccountsDropsOwnedRecordsAndOnWipeOnlyStaleOwnerlessFinishedOnes() {
-        val prefs = FakeSharedPreferences()
+        val prefs = InMemorySharedPreferences()
         var now = 1_000L
         val leaving = NotificationReplyCompletionStore(prefs, attachmentIdentityDigest(LEAVING), nowMillis = { now })
         val staying = NotificationReplyCompletionStore(prefs, attachmentIdentityDigest(STAYING), nowMillis = { now })
-        val legacy = NotificationReplyCompletionStore(prefs, nowMillis = { now })
+        val legacy = store(prefs) { now }
         leaving.markCompleted("leaving")
         legacy.markCompleted("legacy-stale")
         prefs.edit().putLong(NotificationReplyCompletionStore.startedStorageKey("legacy-started"), now).commit()
@@ -285,118 +284,10 @@ class NotificationReplyCompletionStoreTest {
         assertTrue(legacy.hasStarted("legacy-started"))
     }
 
-    private class FakeSharedPreferences : SharedPreferences {
-        private val values = linkedMapOf<String, Any?>()
-
-        override fun getAll(): MutableMap<String, *> = LinkedHashMap(values)
-
-        override fun getLong(
-            key: String?,
-            defValue: Long,
-        ): Long {
-            val value = values[key] ?: return defValue
-            return value as? Long ?: throw ClassCastException("value for $key is not a Long")
-        }
-
-        override fun edit(): SharedPreferences.Editor = FakeEditor()
-
-        override fun getString(
-            key: String?,
-            defValue: String?,
-        ): String? {
-            val value = values[key] ?: return defValue
-            return value as? String ?: throw ClassCastException("value for $key is not a String")
-        }
-
-        override fun getStringSet(
-            key: String?,
-            defValues: MutableSet<String>?,
-        ): MutableSet<String>? = (values[key] as? Set<String>)?.toMutableSet() ?: defValues
-
-        override fun getInt(
-            key: String?,
-            defValue: Int,
-        ): Int = values[key] as? Int ?: defValue
-
-        override fun getFloat(
-            key: String?,
-            defValue: Float,
-        ): Float = values[key] as? Float ?: defValue
-
-        override fun getBoolean(
-            key: String?,
-            defValue: Boolean,
-        ): Boolean = values[key] as? Boolean ?: defValue
-
-        override fun contains(key: String?): Boolean = values.containsKey(key)
-
-        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-
-        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-
-        private inner class FakeEditor : SharedPreferences.Editor {
-            private val updates = linkedMapOf<String, Any?>()
-            private var clear = false
-
-            override fun putLong(
-                key: String?,
-                value: Long,
-            ): SharedPreferences.Editor {
-                if (key != null) updates[key] = value
-                return this
-            }
-
-            override fun remove(key: String?): SharedPreferences.Editor {
-                if (key != null) updates[key] = null
-                return this
-            }
-
-            override fun clear(): SharedPreferences.Editor {
-                clear = true
-                return this
-            }
-
-            override fun apply() {
-                commit()
-            }
-
-            override fun commit(): Boolean {
-                if (clear) values.clear()
-                updates.forEach { (key, value) ->
-                    if (value == null) values.remove(key) else values[key] = value
-                }
-                return true
-            }
-
-            override fun putString(
-                key: String?,
-                value: String?,
-            ): SharedPreferences.Editor {
-                if (key != null) updates[key] = value
-                return this
-            }
-
-            override fun putStringSet(
-                key: String?,
-                values: MutableSet<String>?,
-            ): SharedPreferences.Editor = this
-
-            override fun putInt(
-                key: String?,
-                value: Int,
-            ): SharedPreferences.Editor = this
-
-            override fun putFloat(
-                key: String?,
-                value: Float,
-            ): SharedPreferences.Editor = this
-
-            override fun putBoolean(
-                key: String?,
-                value: Boolean,
-            ): SharedPreferences.Editor = this
-        }
-    }
+    private fun store(
+        prefs: InMemorySharedPreferences = InMemorySharedPreferences(),
+        nowMillis: () -> Long = { 1_000L },
+    ) = NotificationReplyCompletionStore(prefs, nowMillis = nowMillis)
 
     private companion object {
         const val LEAVING = "account-a"

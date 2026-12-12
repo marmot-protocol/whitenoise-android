@@ -16,7 +16,6 @@ import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
@@ -25,6 +24,7 @@ import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
 import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
 import dev.ipf.whitenoise.android.notifications.publishedShortcutIcon
 import dev.ipf.whitenoise.android.ui.chats.AvatarScreenshotFixtures
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -35,6 +35,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -45,7 +46,6 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystem
-import java.util.TimeZone
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
@@ -56,14 +56,14 @@ import kotlin.math.roundToInt
 @Config(sdk = [30], qualifiers = "en-rUS-w360dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NotificationFirstPostRemoteViewsScreenshotTest {
+    @get:Rule val clock = ShotsClockRule()
+
     private val context: Application = RuntimeEnvironment.getApplication()
-    private val originalTimeZone = TimeZone.getDefault()
     private lateinit var activityController: ActivityController<Activity>
 
     /** Clears process-global notification state before rendering the first card. */
     @Before
     fun setUp() {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         check(SystemClock.setCurrentTimeMillis(System.currentTimeMillis()))
         activityController = Robolectric.buildActivity(Activity::class.java).setup()
         ConversationCardPostSynchronizer.testHook = null
@@ -78,7 +78,6 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
         notificationManager().cancelAll()
         AvatarImageLoader.clear()
         if (::activityController.isInitialized) activityController.pause().stop().destroy()
-        TimeZone.setDefault(originalTimeZone)
     }
 
     /** Captures resolved sender and strong-Markdown text from the sole API 30 platform write. */
@@ -159,7 +158,7 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
                     } else {
                         emptyList()
                     },
-                accounts = listOf(AccountSummaryFfi("account-a", "self", true, false, false, true, false)),
+                accounts = listOf(StateRecords.accountSummary("account-a", "self")),
                 notificationUsersHaveDisplayNames = false,
                 localDisplayName = null,
                 senderPictureUrl = AVATAR_URL.takeIf { cachedAvatar },

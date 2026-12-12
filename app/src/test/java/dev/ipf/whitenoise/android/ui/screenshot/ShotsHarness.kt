@@ -80,7 +80,26 @@ internal data class ShotsLook(
     val amoled: Boolean = false,
     val fontScale: Float = 1f,
     val rtl: Boolean = false,
-)
+) {
+    companion object {
+        val Light = ShotsLook()
+        val Dark = ShotsLook(darkTheme = true)
+        val Amoled = ShotsLook(darkTheme = true, amoled = true)
+        val LargeRtl = ShotsLook(fontScale = 2f, rtl = true)
+        val DarkLargeRtl = ShotsLook(darkTheme = true, fontScale = 2f, rtl = true)
+        val AmoledLargeRtl = ShotsLook(darkTheme = true, amoled = true, fontScale = 2f, rtl = true)
+    }
+}
+
+/** Renders [content] inside [ShotsTheme] with no extra [Surface] wrapper. */
+internal fun ComposeContentTestRule.setThemedContent(
+    look: ShotsLook = ShotsLook(),
+    content: @Composable () -> Unit,
+) = setContent {
+    ShotsTheme(darkTheme = look.darkTheme, amoled = look.amoled, fontScale = look.fontScale, rtl = look.rtl) {
+        content()
+    }
+}
 
 /** Renders [content] inside [ShotsTheme] and a [Surface] with optional [surfaceColor]. */
 internal fun ComposeContentTestRule.setThemedSurface(
@@ -88,13 +107,26 @@ internal fun ComposeContentTestRule.setThemedSurface(
     modifier: Modifier = Modifier,
     surfaceColor: Color? = null,
     content: @Composable () -> Unit,
+) = setThemedContent(look) {
+    if (surfaceColor != null) {
+        Surface(modifier = modifier, color = surfaceColor, content = content)
+    } else {
+        Surface(modifier = modifier, content = content)
+    }
+}
+
+/** Renders [content] inside [ShotsScaledTheme] with no extra [Surface] wrapper. */
+internal fun ComposeContentTestRule.setScaledContent(
+    look: ShotsLook = ShotsLook(),
+    content: @Composable () -> Unit,
 ) = setContent {
-    ShotsTheme(darkTheme = look.darkTheme, amoled = look.amoled, fontScale = look.fontScale, rtl = look.rtl) {
-        if (surfaceColor != null) {
-            Surface(modifier = modifier, color = surfaceColor, content = content)
-        } else {
-            Surface(modifier = modifier, content = content)
-        }
+    ShotsScaledTheme(
+        darkTheme = look.darkTheme,
+        amoled = look.amoled,
+        fontScale = look.fontScale,
+        layoutDirection = if (look.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+    ) {
+        content()
     }
 }
 
@@ -104,18 +136,11 @@ internal fun ComposeContentTestRule.setScaledSurface(
     modifier: Modifier = Modifier,
     surfaceColor: Color? = null,
     content: @Composable () -> Unit,
-) = setContent {
-    ShotsScaledTheme(
-        darkTheme = look.darkTheme,
-        amoled = look.amoled,
-        fontScale = look.fontScale,
-        layoutDirection = if (look.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-    ) {
-        if (surfaceColor != null) {
-            Surface(modifier = modifier, color = surfaceColor, content = content)
-        } else {
-            Surface(modifier = modifier, content = content)
-        }
+) = setScaledContent(look) {
+    if (surfaceColor != null) {
+        Surface(modifier = modifier, color = surfaceColor, content = content)
+    } else {
+        Surface(modifier = modifier, content = content)
     }
 }
 

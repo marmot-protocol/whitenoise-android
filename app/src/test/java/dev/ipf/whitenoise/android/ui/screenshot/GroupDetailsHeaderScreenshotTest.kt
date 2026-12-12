@@ -47,12 +47,8 @@ class GroupDetailsHeaderScreenshotTest : ShotsComposeTest() {
     /** A blocked departure explains the last-admin condition and offers cancellation. */
     @Test fun blockedLeaveShowsCancel() {
         var cancelled = false
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(Modifier.width(320.dp)) {
-                    BlockedLeaveCancelNotice(enabled = true, onCancel = { cancelled = true })
-                }
-            }
+        composeRule.setThemedSurface(modifier = Modifier.width(320.dp)) {
+            BlockedLeaveCancelNotice(enabled = true, onCancel = { cancelled = true })
         }
         composeRule
             .onNodeWithTag("chat_info.cancel_blocked_leave")
@@ -64,16 +60,8 @@ class GroupDetailsHeaderScreenshotTest : ShotsComposeTest() {
     /** A cleared block with unresolved membership offers a read-only retry. */
     @Test fun clearedLeaveShowsMembershipRefresh() {
         var refreshed = false
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                Surface(Modifier.width(320.dp)) {
-                    BlockedLeaveCancelNotice(
-                        enabled = true,
-                        refreshingMembership = true,
-                        onCancel = { refreshed = true },
-                    )
-                }
-            }
+        composeRule.setThemedSurface(ShotsLook.Dark, modifier = Modifier.width(320.dp)) {
+            BlockedLeaveCancelNotice(enabled = true, refreshingMembership = true, onCancel = { refreshed = true })
         }
         composeRule.onNodeWithText("Refresh").performClick()
         assertTrue(refreshed)
@@ -152,19 +140,17 @@ class GroupDetailsHeaderScreenshotTest : ShotsComposeTest() {
 
     @Test fun addDescriptionUsesSubduedContentColor() {
         var expectedColor = Color.Unspecified
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                expectedColor = MaterialTheme.colorScheme.onSurfaceVariant
-                GroupDetailsHeader(
-                    title = "Weekend hikers",
-                    subtitle = "8 members",
-                    description = "",
-                    seed = "stable-screenshot-seed",
-                    pictureUrl = null,
-                    archived = false,
-                    onAddDescription = {},
-                )
-            }
+        composeRule.setThemedContent {
+            expectedColor = MaterialTheme.colorScheme.onSurfaceVariant
+            GroupDetailsHeader(
+                title = "Weekend hikers",
+                subtitle = "8 members",
+                description = "",
+                seed = "stable-screenshot-seed",
+                pictureUrl = null,
+                archived = false,
+                onAddDescription = {},
+            )
         }
 
         val textLayouts = mutableListOf<TextLayoutResult>()
@@ -183,18 +169,16 @@ class GroupDetailsHeaderScreenshotTest : ShotsComposeTest() {
 
     @Test fun encryptedOnlyAvatarOpensTheViewer() {
         val picture = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).asImageBitmap()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                GroupDetailsHeader(
-                    title = "Weekend hikers",
-                    subtitle = "8 members",
-                    description = "",
-                    seed = "stable-screenshot-seed",
-                    pictureUrl = null,
-                    picture = picture,
-                    archived = false,
-                )
-            }
+        composeRule.setThemedContent(ShotsLook.Dark) {
+            GroupDetailsHeader(
+                title = "Weekend hikers",
+                subtitle = "8 members",
+                description = "",
+                seed = "stable-screenshot-seed",
+                pictureUrl = null,
+                picture = picture,
+                archived = false,
+            )
         }
         composeRule.onNode(hasClickAction()).performClick()
         composeRule.onNodeWithContentDescription("Close").assertExists()

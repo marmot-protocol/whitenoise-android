@@ -1,9 +1,9 @@
 package dev.ipf.whitenoise.android.ui
 
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** Source-level guards that action and bubble colours flow from the account token and per-account drafts. */
 class ActionColorSurfaceCoverageTest {
@@ -59,10 +59,5 @@ class ActionColorSurfaceCoverageTest {
     }
 
     /** Reads one UI source file from either the module or repository root. */
-    private fun source(relativePath: String): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/$relativePath"),
-        ).firstOrNull(File::isFile)?.readText()
-            ?: error("Missing UI source: $relativePath")
+    private fun source(relativePath: String): String = mainSource("ui/$relativePath")
 }

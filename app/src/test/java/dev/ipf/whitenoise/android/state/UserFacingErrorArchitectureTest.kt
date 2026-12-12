@@ -1,48 +1,39 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class UserFacingErrorArchitectureTest {
     @Test
     fun rawThrowableDetailsDoNotFlowIntoUiSinks() {
-        val sourceRoot =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android"),
-                File("app/src/main/java/dev/ipf/whitenoise/android"),
-            ).first(File::isDirectory)
+        val sourceRoot = mainSourceFile()
         val violations =
-            sourceRoot
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" && it.name != "DiagnosticsScreen.kt" }
+            mainKotlinFiles()
+                .filter { it.name != "DiagnosticsScreen.kt" }
                 .flatMap { file ->
                     rawThrowableUiSinkLines(file.motionOwnerSource()).map { line ->
                         "${file.relativeTo(sourceRoot)}:$line"
                     }
-                }.toList()
+                }
         assertTrue("Raw Throwable detail reached a UI sink:\n${violations.joinToString("\n")}", violations.isEmpty())
     }
 
     @Test
     fun systemFailureCatchesDoNotDiscardCauseForLegacyCopy() {
-        val sourceRoot =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android"),
-                File("app/src/main/java/dev/ipf/whitenoise/android"),
-            ).first(File::isDirectory)
+        val sourceRoot = mainSourceFile()
         val violations =
-            sourceRoot
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" && it.name != "DiagnosticsScreen.kt" }
+            mainKotlinFiles()
+                .filter { it.name != "DiagnosticsScreen.kt" }
                 .flatMap { file ->
                     discardedCauseWithLegacyCopyLines(file.motionOwnerSource()).map { line ->
                         "${file.relativeTo(sourceRoot)}:$line"
                     }
-                }.toList()
+                }
         assertTrue(
             "A system failure discarded its cause before requesting diagnostic Copy:\n" +
                 violations.joinToString("\n"),

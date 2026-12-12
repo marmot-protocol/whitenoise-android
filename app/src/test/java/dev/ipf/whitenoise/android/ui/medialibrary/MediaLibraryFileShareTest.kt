@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
+import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.state.ATTACHMENT_PRESENTATION_MAX_BYTES
@@ -286,9 +287,5 @@ class MediaLibraryFileShareTest {
     private fun mediaLibrarySource(): String = librarySource("MediaLibrary.kt")
 
     /** The text of the media library source file [name], from the module or the repository root. */
-    private fun librarySource(name: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/$name"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing $name source file")
+    private fun librarySource(name: String): String = mainSource("ui/medialibrary/$name")
 }

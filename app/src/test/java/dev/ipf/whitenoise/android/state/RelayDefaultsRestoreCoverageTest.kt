@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.functionBody
@@ -35,9 +35,7 @@ class RelayDefaultsRestoreCoverageTest {
     @Test
     fun onlyTheMissingListRepairSeedsAListFromProjectedDefaults() {
         val seeded =
-            appModuleFile("src/main/java")
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
+            appMainKotlinFiles()
                 .flatMap { file ->
                     val text = file.readText()
                     // Most sources name none of the writes; skip them before compiling a call-site pattern.
@@ -55,11 +53,9 @@ class RelayDefaultsRestoreCoverageTest {
     @Test
     fun onlyTheDefaultsReadTheNip65Constant() {
         val readers =
-            appModuleFile("src/main/java")
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" && "MarmotClient.accountRelays" in it.readText() }
+            appMainKotlinFiles()
+                .filter { "MarmotClient.accountRelays" in it.readText() }
                 .map { it.name }
-                .toList()
         assertEquals(listOf("WhiteNoiseDefaultRelays.kt"), readers)
     }
 

@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
@@ -22,6 +21,7 @@ import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
+import dev.ipf.whitenoise.android.runShellCommand
 import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -146,10 +146,8 @@ class OfflineRecoveryLatencyDeviceTest {
 
     /** Disables Wi-Fi and rejects a false offline cycle when another transport remains validated. */
     private fun goOffline() {
-        shell("svc wifi disable")
-        assertTrue(
+        disableWifiAndAwaitOffline(
             "A validated transport remained active; disable cellular before this local-relay scenario",
-            waitUntil(NETWORK_TRANSITION_TIMEOUT_MILLIS) { !hasValidatedInternet() },
         )
     }
 
@@ -185,7 +183,7 @@ class OfflineRecoveryLatencyDeviceTest {
         val callbackThread = HandlerThread("offline-recovery-edge").apply { start() }
         connectivity.registerDefaultNetworkCallback(callback, Handler(callbackThread.looper))
         try {
-            shell("svc wifi enable")
+            instrumentation.runShellCommand("svc wifi enable")
             val validated =
                 waitUntil(NETWORK_TRANSITION_TIMEOUT_MILLIS) {
                     val now = SystemClock.elapsedRealtime()
@@ -215,13 +213,15 @@ class OfflineRecoveryLatencyDeviceTest {
 
     /** Exercises a short failed restore before the final validated edge owns recovery. */
     private fun repeatRapidFlap() {
-        shell("svc wifi enable")
+        instrumentation.runShellCommand("svc wifi enable")
         SystemClock.sleep(RAPID_FLAP_MILLIS)
-        shell("svc wifi disable")
-        assertTrue(
-            "The rapid flap did not return offline",
-            waitUntil(NETWORK_TRANSITION_TIMEOUT_MILLIS) { !hasValidatedInternet() },
-        )
+        disableWifiAndAwaitOffline("The rapid flap did not return offline")
+    }
+
+    /** Disables Wi-Fi and waits until no validated default transport remains. */
+    private fun disableWifiAndAwaitOffline(message: String) {
+        instrumentation.runShellCommand("svc wifi disable")
+        assertTrue(message, waitUntil(NETWORK_TRANSITION_TIMEOUT_MILLIS) { !hasValidatedInternet() })
     }
 
     /** Brings the existing task forward without recreating or clearing app state. */
@@ -398,13 +398,6 @@ class OfflineRecoveryLatencyDeviceTest {
         return connectivity
             .getNetworkCapabilities(network)
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-    }
-
-    /** Executes a bounded platform command and drains its output. */
-    private fun shell(command: String) {
-        ParcelFileDescriptor
-            .AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
-            .use { it.readBytes() }
     }
 
     /** Reads a positive long argument while preserving a bounded default. */
