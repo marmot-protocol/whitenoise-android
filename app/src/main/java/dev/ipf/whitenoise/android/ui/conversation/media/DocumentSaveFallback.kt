@@ -93,53 +93,80 @@ internal fun rememberDocumentSaveFallback(
     val requestDestination: suspend (String, String) -> Uri =
         remember(origin, appState, launcher, pending) {
             { fileName, mediaType ->
-                suspendCancellableCoroutine { continuation ->
-                    // Only a live caller or an unprocessed lock-time result blocks a new save. A saved owner whose
-                    // continuation died with the disposed screen, and whose picker never answered, is superseded.
-                    val staleOwnerBlocks = requestedOwner != null && resultReady
-                    if (staleOwnerBlocks || !pending.compareAndSet(null, continuation)) {
-                        continuation.resumeWithException(IllegalStateException("another document save is pending"))
-                    } else {
+                requestDocumentDestination(
+                    pending = pending,
+                    staleOwnerBlocks = requestedOwner != null && resultReady,
+                    onStart = {
                         acceptedDestination = null
                         requestedOwner = origin
                         requestedAccount = appState.activeAccountRef
-                        continuation.invokeOnCancellation { pending.compareAndSet(continuation, null) }
-                        val failure =
-                            launchDocumentDestination(
-                                launch = { launcher.launch(createDocumentIntent(fileName, mediaType)) },
-                                onFailure = {
-                                    requestedOwner = null
-                                    requestedAccount = null
-                                    pending.compareAndSet(continuation, null)
-                                },
-                            )
-                        if (failure != null && continuation.isActive) continuation.resumeWithException(failure)
-                    }
-                }
+                    },
+                    onLaunchFailed = {
+                        requestedOwner = null
+                        requestedAccount = null
+                    },
+                    launch = { launcher.launch(createDocumentIntent(fileName, mediaType)) },
+                )
             }
         }
     return remember(context, appState, origin, groupIdHex, requestDestination) {
-        object : FolderAwareDocumentSaveFallback {
-            override suspend operator fun invoke(
-                source: File,
-                fileName: String,
-                mediaType: String,
-                beforePublish: () -> Unit,
-            ) {
-                saveDocumentToChosenDestination(context, source, beforePublish) {
-                    requestDestination(fileName, mediaType)
-                }
-            }
+        folderAwareDocumentSaveFallback(context, appState, origin, groupIdHex, requestDestination)
+    }
+}
 
-            override fun reportFolderUnavailable() {
-                val currentOrigin = "${appState.runtimeGeneration}:${appState.activeAccountRef}:$groupIdHex"
-                if (currentOrigin == origin) {
-                    appState.present(R.string.document_save_folder_unavailable)
-                }
+private suspend fun requestDocumentDestination(
+    pending: AtomicReference<CancellableContinuation<Uri>?>,
+    staleOwnerBlocks: Boolean,
+    onStart: () -> Unit,
+    onLaunchFailed: () -> Unit,
+    launch: () -> Unit,
+): Uri =
+    suspendCancellableCoroutine { continuation ->
+        // Only a live caller or an unprocessed lock-time result blocks a new save. A saved owner whose
+        // continuation died with the disposed screen, and whose picker never answered, is superseded.
+        if (staleOwnerBlocks || !pending.compareAndSet(null, continuation)) {
+            continuation.resumeWithException(IllegalStateException("another document save is pending"))
+        } else {
+            onStart()
+            continuation.invokeOnCancellation { pending.compareAndSet(continuation, null) }
+            val failure =
+                launchDocumentDestination(
+                    launch = launch,
+                    onFailure = {
+                        onLaunchFailed()
+                        pending.compareAndSet(continuation, null)
+                    },
+                )
+            if (failure != null && continuation.isActive) continuation.resumeWithException(failure)
+        }
+    }
+
+private fun folderAwareDocumentSaveFallback(
+    context: Context,
+    appState: WhiteNoiseAppState,
+    origin: String,
+    groupIdHex: String,
+    requestDestination: suspend (String, String) -> Uri,
+): FolderAwareDocumentSaveFallback =
+    object : FolderAwareDocumentSaveFallback {
+        override suspend operator fun invoke(
+            source: File,
+            fileName: String,
+            mediaType: String,
+            beforePublish: () -> Unit,
+        ) {
+            saveDocumentToChosenDestination(context, source, beforePublish) {
+                requestDestination(fileName, mediaType)
+            }
+        }
+
+        override fun reportFolderUnavailable() {
+            val currentOrigin = "${appState.runtimeGeneration}:${appState.activeAccountRef}:$groupIdHex"
+            if (currentOrigin == origin) {
+                appState.present(R.string.document_save_folder_unavailable)
             }
         }
     }
-}
 
 /**
  * Holds [source] until the chosen CREATE_DOCUMENT destination is settled.
