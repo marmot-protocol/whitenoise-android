@@ -322,6 +322,38 @@ class ComposerImeEditSequenceTest {
         assertValue(ownerText, TextRange(anchor), null)
     }
 
+    /** Accessibility Copy and Paste on a preserved backward keyboard mention copies and pastes the whole chip. */
+    @Test
+    fun preservedKeyboardMentionSelectionCopiesAndPastesWholeChip() {
+        val mention = "@npub1" + "q".repeat(58)
+        val prefix = "before "
+        val ownerText = "$prefix$mention nice"
+        val anchor = prefix.length + mention.length + 1
+        render(ownerText, highlightMentionChips = true)
+        val editor = composeRule.onNode(hasSetTextAction())
+        editor.performTouchInput { click() }
+        composeRule.waitUntil(10_000) { connection.get() != null }
+        edit { setSelection(anchor, anchor) }
+        edit { setSelection(prefix.length + 1, anchor) }
+        assertValue(ownerText, TextRange(prefix.length + 1, anchor), null)
+
+        editor.performSemanticsAction(SemanticsActions.CopyText)
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val clipboard = composeRule.activity.getSystemService(ClipboardManager::class.java)
+            val copiedText =
+                clipboard.primaryClip
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString()
+            assertEquals("$mention ", copiedText)
+        }
+
+        editor.performSemanticsAction(SemanticsActions.PasteText)
+        composeRule.waitForIdle()
+        assertValue("$prefix$mention $mention nice", TextRange(anchor + mention.length + 1), null)
+    }
+
     private fun valueAtMarkedCaret(text: String): TextFieldValue {
         val caret = TextRange(text.indexOf('|'))
         return TextFieldValue(text.replace("|", ""), selection = caret)

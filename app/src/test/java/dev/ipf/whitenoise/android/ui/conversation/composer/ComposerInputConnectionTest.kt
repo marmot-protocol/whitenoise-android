@@ -191,6 +191,26 @@ class ComposerInputConnectionTest {
         assertEquals(niceText, pastedBack)
     }
 
+    /** Accessibility Copy collapses selection via onValueChange before setClipEntry; expansion must survive it. */
+    @Test
+    fun accessibilityCopyCollapseRetainsWholeMentionExpansionUntilConsumed() {
+        val mention = "@npub1" + "q".repeat(58)
+        val niceText = "before $mention nice"
+        val anchor = "before ".length + mention.length + 1
+        accepted = TextFieldValue(niceText, TextRange(anchor))
+        val preserved = proposeKeyboardSelection(niceText, TextRange("before ".length + 1, anchor))
+        val rawFragment = niceText.substring(preserved.selection.min, preserved.selection.max)
+
+        // Compose accessibility Copy collapses the selection via onValueChange before calling setClipEntry.
+        origin.applyValueChange(
+            TextFieldValue(niceText, TextRange(anchor)),
+            highlightMentionChips = true,
+        ) { accepted = repairComposerMentionEdit(accepted, it, clampMentionSelection = true) }
+        assertNull(origin.preservedChipSelection())
+        assertEquals("$mention ", expandPreservedMentionCopy(origin, rawFragment))
+        assertNull(expandPreservedMentionCopy(origin, rawFragment))
+    }
+
     private fun applyKeyboard(
         proposal: TextFieldValue,
         highlight: Boolean = true,

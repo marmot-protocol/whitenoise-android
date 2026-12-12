@@ -20,7 +20,7 @@ internal class ComposerImeSelection(
 ) {
     private var dispatchedSelection: TextRange? = null
     private var preservedSelection: TextRange? = null
-    internal var pendingCutClipboard: Pair<String, String>? = null
+    internal var pendingClipboardExpansion: Pair<String, String>? = null
     private var lastCollapsedText: String? = null
     private var lastCollapsedChip: IntRange? = null
     private var lastCollapsedRequested: Int? = null
@@ -51,20 +51,22 @@ internal class ComposerImeSelection(
         val selection = proposed.selection
         if (!canProjectKeyboardSelection(proposed, current, highlightMentionChips)) {
             clearCollapsedCaretHistory()
-            val textEdited = proposed.text != current.text
-            if (!textEdited || preservedSelection == null) pendingCutClipboard = null
+            val keepPendingClipboard =
+                preservedSelection != null && (proposed.text != current.text || proposed.selection.collapsed)
+            if (!keepPendingClipboard) pendingClipboardExpansion = null
             preservedSelection = null
             deliver(proposed)
         } else if (selection.collapsed) {
             preservedSelection = null
-            pendingCutClipboard = null
+            pendingClipboardExpansion = null
             val projected = stepCollapsedKeyboardCaret(proposed.text, current.selection, selection)
             deliver(if (projected == selection) proposed else proposed.copy(selection = projected))
         } else {
             clearCollapsedCaretHistory()
             val decision = classifyKeyboardRange(proposed.text, current.selection, selection)
             preservedSelection = if (decision.preserve) selection else null
-            pendingCutClipboard = if (decision.preserve) preservedMentionClipboardPair(proposed, selection) else null
+            pendingClipboardExpansion =
+                if (decision.preserve) preservedMentionClipboardPair(proposed, selection) else null
             if (decision.preserve) {
                 withPreservedChipSelection(selection) { deliver(proposed) }
             } else {

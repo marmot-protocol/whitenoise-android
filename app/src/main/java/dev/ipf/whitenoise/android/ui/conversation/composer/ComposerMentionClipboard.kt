@@ -37,7 +37,8 @@ internal fun ComposerEditorInputHost(
 
 /**
  * Expands [copiedText] to include an untouched mention prefix when Copy or Cut runs on a preserved backward selection.
- * Handles both live Copy and Cut where `onValueChange` runs synchronously before the suspend clipboard write executes.
+ * Handles live Copy, accessibility Copy (which collapses selection via `onValueChange` before writing the clip), and
+ * Cut (which deletes via `onValueChange` before the suspend clipboard write executes).
  */
 internal fun expandPreservedMentionCopy(
     imeSelection: ComposerImeSelection,
@@ -45,9 +46,9 @@ internal fun expandPreservedMentionCopy(
 ): String? {
     val live = preservedMentionClipboardPair(imeSelection.readAcceptedValue(), imeSelection.preservedChipSelection())
     if (live != null && live.first == copiedText) return live.second
-    val pending = imeSelection.pendingCutClipboard
+    val pending = imeSelection.pendingClipboardExpansion
     return if (pending != null && pending.first == copiedText) {
-        imeSelection.pendingCutClipboard = null
+        imeSelection.pendingClipboardExpansion = null
         pending.second
     } else {
         null
