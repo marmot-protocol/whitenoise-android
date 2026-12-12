@@ -145,6 +145,48 @@ class ComposerInputConnectionTest {
             )
         assertEquals("$prefix$mention hi after", caretBeforeRemovedPrefix.text)
         assertEquals(TextRange(2), caretBeforeRemovedPrefix.selection)
+
+        // Following word starting with 'n' ("nice") collides with "@npub1..." under diff inference;
+        // selection-first repair must keep "nice" intact.
+        val niceText = "before $mention nice"
+        val niceAnchor = "before ".length + mention.length + 1
+        val nicePreserved = TextFieldValue(niceText, TextRange("before ".length + 1, niceAnchor))
+        val niceDeleted =
+            repairComposerMentionEdit(
+                nicePreserved,
+                TextFieldValue(
+                    niceText.removeRange("before ".length + 1, niceAnchor),
+                    TextRange("before ".length + 1),
+                ),
+                clampMentionSelection = true,
+            )
+        assertEquals("before nice", niceDeleted.text)
+        assertEquals(TextRange("before ".length), niceDeleted.selection)
+
+        // Preserved backward selection expands to the whole mention on Copy and on async Cut-and-Paste.
+        accepted = TextFieldValue(niceText, TextRange(niceAnchor))
+        val preserved = proposeKeyboardSelection(niceText, TextRange("before ".length + 1, niceAnchor))
+        val rawFragment = niceText.substring(preserved.selection.min, preserved.selection.max)
+        assertEquals("$mention ", expandPreservedMentionCopy(origin, rawFragment))
+
+        // Simulate Compose Cut: onValueChange deletes synchronously before suspend setClipEntry runs.
+        var afterCut = accepted
+        origin.applyValueChange(
+            TextFieldValue(niceText.removeRange("before ".length + 1, niceAnchor), TextRange("before ".length + 1)),
+            highlightMentionChips = true,
+        ) { afterCut = repairComposerMentionEdit(accepted, it, clampMentionSelection = true) }
+        accepted = afterCut
+        assertEquals("before nice", accepted.text)
+        assertEquals(TextRange("before ".length), accepted.selection)
+        val cutClipboard = expandPreservedMentionCopy(origin, rawFragment)
+        assertEquals("$mention ", cutClipboard)
+        assertNull(expandPreservedMentionCopy(origin, rawFragment))
+
+        val pastedBack =
+            accepted.text.substring(0, accepted.selection.start) +
+                checkNotNull(cutClipboard) +
+                accepted.text.substring(accepted.selection.end)
+        assertEquals(niceText, pastedBack)
     }
 
     private fun applyKeyboard(

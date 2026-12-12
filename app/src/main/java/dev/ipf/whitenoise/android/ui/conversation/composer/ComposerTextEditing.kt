@@ -123,8 +123,8 @@ private fun shouldUseWholeChipBackspace(
 }
 
 /**
- * Strips the untouched mention prefix when a nonempty edit replaces a preserved backward selection that started
- * inside a chip, preventing a stray `@` or broken `@npub…` fragment (#5047).
+ * Strips the untouched mention prefix when a deletion or replacement acts on a preserved backward selection that
+ * started inside a chip, using the accepted selection before falling back to string-diff inference (#5047).
  */
 private fun repairPartialChipReplacement(
     oldValue: TextFieldValue,
@@ -145,7 +145,7 @@ private fun repairPartialChipReplacement(
         val replacedInPlace =
             proposedValue.text.startsWith(prefix) &&
                 proposedValue.text.endsWith(suffix) &&
-                proposedValue.text.length > prefix.length + suffix.length
+                proposedValue.text.length >= prefix.length + suffix.length
         if (!replacedInPlace) {
             null
         } else {
