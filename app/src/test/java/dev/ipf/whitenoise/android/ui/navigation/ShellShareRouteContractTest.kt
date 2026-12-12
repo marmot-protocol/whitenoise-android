@@ -337,7 +337,7 @@ class ShellShareRouteContractTest {
                                     title = OFF_WINDOW_TITLE,
                                     groupName = OFF_WINDOW_TITLE,
                                     selfMembership =
-                                        if (offWindowRemoved) SelfMembershipFfi.REMOVED else SelfMembershipFfi.ACTIVE,
+                                        if (offWindowRemoved) SelfMembershipFfi.REMOVED else SelfMembershipFfi.MEMBER,
                                 )
                             MarmotWindowTestFakes
                                 .windowSnapshot(ChatListViewFfi.CHATS, fixture.rows + offWindowRow)
