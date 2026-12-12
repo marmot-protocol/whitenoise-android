@@ -113,7 +113,12 @@ internal fun ChatListBodyFrame(
         TopNoticeSlot()
         notice()
         Box(
-            Modifier.fillMaxWidth().weight(1f).conversationRouteBodyMotion().then(contentModifier),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .conversationRouteBodyMotion()
+                    .then(contentModifier),
             content = content,
         )
     }

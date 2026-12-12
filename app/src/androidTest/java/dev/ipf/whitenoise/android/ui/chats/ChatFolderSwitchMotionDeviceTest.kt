@@ -75,39 +75,39 @@ class ChatFolderSwitchMotionDeviceTest {
         assertNotNull(device.wait(Until.findObject(By.text("Design sync")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
-        tapFolder(device, "Groups")
+        tapFolder(device, chatListFilterChipTag("groups"))
         assertNotNull(device.wait(Until.findObject(By.text("Core protocol")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
-        tapFolder(device, "Work")
+        tapFolder(device, chatListFilterChipTag("work"))
         assertNotNull(device.wait(Until.findObject(By.text("Release checklist")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
-        tapFolder(device, "Unread")
+        tapFolder(device, chatListFilterChipTag("unread"))
         assertNotNull(device.wait(Until.findObject(By.text("You're all caught up")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
-        tapFolder(device, "Work")
+        tapFolder(device, chatListFilterChipTag("work"))
         assertNotNull(device.wait(Until.findObject(By.text("Release checklist")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
-        tapFolder(device, "Chats")
+        tapFolder(device, CHAT_LIST_FILTER_CHIP_ALL_TAG)
         assertNotNull(device.wait(Until.findObject(By.text("Design sync")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
         // Rapid mid-flight reversal: Chats -> Work -> Chats before the first glide settles.
-        tapFolder(device, "Work")
+        tapFolder(device, chatListFilterChipTag("work"))
         SystemClock.sleep(REVERSAL_DELAY_MS)
-        tapFolder(device, "Chats")
+        tapFolder(device, CHAT_LIST_FILTER_CHIP_ALL_TAG)
         assertNotNull(device.wait(Until.findObject(By.text("Design sync")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
     }
 
     private fun tapFolder(
         device: UiDevice,
-        label: String,
+        testTag: String,
     ) {
-        val chip = checkNotNull(device.wait(Until.findObject(By.textContains(label)), TIMEOUT_MS))
+        val chip = checkNotNull(device.wait(Until.findObject(By.res(testTag)), TIMEOUT_MS))
         chip.click()
     }
 

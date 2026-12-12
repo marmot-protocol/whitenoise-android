@@ -243,6 +243,7 @@ internal fun ChatFolderPill(
         onLongClick = onLongClick,
         longClickLabel = if (onLongClick == null) null else stringResource(R.string.edit),
         contentPadding = if (visibleCount == null) FilterChipDefaults.ContentPadding else COUNTED_FOLDER_PILL_PADDING,
+        animateSelection = true,
     )
 }
 

@@ -26,7 +26,6 @@ import dev.ipf.whitenoise.android.state.SystemFolderKind
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -65,13 +64,18 @@ class ChatFolderArrivalTest {
         rule.mainClock.autoAdvance = false
         try {
             rule.runOnIdle { folder = FOLDER_B }
-            rule.mainClock.advanceTimeBy(48)
+            repeat(MID_GLIDE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
             val midLeft = samplePixel(10, 100)
             val midRight = samplePixel(190, 100)
             assertEquals("departing folder still occupies left edge mid-glide", SOURCE, midLeft)
             assertEquals("incoming folder enters from right edge mid-glide", DESTINATION, midRight)
-            rule.mainClock.advanceTimeBy(CHAT_FOLDER_TRANSITION_MILLIS.toLong())
-            rule.waitForIdle()
+            repeat(SETTLE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
             assertEquals("settled destination fills left edge", DESTINATION, samplePixel(10, 100))
             assertEquals("settled destination fills right edge", DESTINATION, samplePixel(190, 100))
         } finally {
@@ -91,7 +95,10 @@ class ChatFolderArrivalTest {
         rule.mainClock.autoAdvance = false
         try {
             rule.runOnIdle { folder = FOLDER_A }
-            rule.mainClock.advanceTimeBy(48)
+            repeat(MID_GLIDE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
             assertEquals("backward switch enters from left edge", SOURCE, samplePixel(10, 100))
             assertEquals("backward switch pushes departing folder right", DESTINATION, samplePixel(190, 100))
         } finally {
@@ -202,6 +209,8 @@ class ChatFolderArrivalTest {
         const val OWNER = "account"
         const val FOLDER_A = "folder-a"
         const val FOLDER_B = "folder-b"
+        const val MID_GLIDE_FRAMES = 4
+        const val SETTLE_FRAMES = 20
         const val TOLERANCE = 0.001f
     }
 }

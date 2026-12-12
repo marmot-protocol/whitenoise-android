@@ -59,13 +59,13 @@ internal fun WhiteNoiseFilterChip(
     longClickLabel: String? = null,
     role: Role? = null,
     contentPadding: PaddingValues = FilterChipDefaults.ContentPadding,
+    animateSelection: Boolean = false,
 ) {
     val interactions = remember { MutableInteractionSource() }
-    val animationsEnabled = rememberSystemAnimationsEnabled()
     val amoled = isAmoledSurfaceTheme()
     val lead = if (selected && showCheck && !amoled) ({ WhiteNoiseFilterChipCheck() }) else leadingIcon
-    val border = animatedAmoledSelectedChipBorder(selected, amoled, animationsEnabled)
-    val colors = animatedWhiteNoiseFilterChipColors(selected, animationsEnabled)
+    val border = whiteNoiseFilterChipBorder(selected, amoled, animateSelection)
+    val colors = whiteNoiseFilterChipColors(selected, animateSelection)
     val overlay = onLongClick != null
     val describe =
         if (contentDescription == null && role == null) {
@@ -121,6 +121,38 @@ internal fun WhiteNoiseFilterChip(
 
 private const val FILTER_CHIP_SELECTION_MILLIS = 240
 private const val FILTER_CHIP_BORDER_ALPHA_EPSILON = 0.004f
+
+/** Resolves static or smoothly animated filter-chip colours depending on [animateSelection]. */
+@Composable
+private fun whiteNoiseFilterChipColors(
+    selected: Boolean,
+    animateSelection: Boolean,
+): SelectableChipColors =
+    if (animateSelection) {
+        animatedWhiteNoiseFilterChipColors(selected, rememberSystemAnimationsEnabled())
+    } else {
+        FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    }
+
+/** Resolves the static or smoothly fading AMOLED selection border depending on [animateSelection]. */
+@Composable
+private fun whiteNoiseFilterChipBorder(
+    selected: Boolean,
+    amoled: Boolean,
+    animateSelection: Boolean,
+): BorderStroke? =
+    if (animateSelection) {
+        animatedAmoledSelectedChipBorder(selected, amoled, rememberSystemAnimationsEnabled())
+    } else {
+        amoledSelectedChipBorder(selected)
+    }
 
 /** Smoothly animates tonal filter-chip colours on selection change while keeping settled states exact. */
 @Composable
