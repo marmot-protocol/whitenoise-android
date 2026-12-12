@@ -10,6 +10,15 @@
         "test_ids": [
           "MED-001"
         ]
+      },
+      {
+        "surface": "MediaTileUploadingScrim",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaControls.kt",
+        "anchor": "fun MediaTileUploadingScrim(",
+        "test_ids": [
+          "MED-001",
+          "MED-025"
+        ]
       }
     ]
   },

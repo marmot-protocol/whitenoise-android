@@ -22,6 +22,34 @@
           "AXY-022",
           "MED-025"
         ]
+      },
+      {
+        "surface": "VideoPosterBackdrop",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoRetryGlyph.kt",
+        "anchor": "fun VideoPosterBackdrop(",
+        "test_ids": [
+          "MED-001",
+          "MED-025",
+          "MED-030"
+        ]
+      },
+      {
+        "surface": "VideoDurationChip",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoRetryGlyph.kt",
+        "anchor": "fun VideoDurationChip(",
+        "test_ids": [
+          "MED-001",
+          "MED-025"
+        ]
+      },
+      {
+        "surface": "string:reply_media_video",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoRetryGlyph.kt",
+        "anchor": "R.string.reply_media_video",
+        "test_ids": [
+          "MED-025",
+          "MED-030"
+        ]
       }
     ],
     "settings_controls": [

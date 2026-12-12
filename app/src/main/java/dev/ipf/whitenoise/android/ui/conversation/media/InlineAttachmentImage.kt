@@ -174,6 +174,48 @@ internal fun InlineAttachmentImage(
     }
 }
 
+/** Renders a decoded still or animated attachment presentation with a shared crop and modifier chain. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DecodedInlineAttachmentImage(
+    presentation: DecodedAttachmentPresentation,
+    source: InlineAnimationSource,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    when (presentation) {
+        is DecodedAttachmentPresentation.Static ->
+            InlineAttachmentImage(
+                still = presentation,
+                source = source,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = modifier,
+            )
+        is DecodedAttachmentPresentation.Animated ->
+            AnimatedDrawableAttachmentImage(
+                drawable = presentation.drawable,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = modifier,
+            )
+    }
+}
+
+/** Paints a blurred thumbhash behind a pending attachment surface before decoded pixels arrive. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ThumbhashBackdrop(thumbhash: String?) {
+    rememberThumbhashImage(thumbhash)?.let { placeholder ->
+        Image(
+            bitmap = placeholder,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
 /**
  * One slot-held start. A played drawable stays published until cancellation; a null start is deferred when busier
  * admission refused or displaced it, and failed otherwise. Optional local-read failures stop and keep the still.
