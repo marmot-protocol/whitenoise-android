@@ -8,18 +8,12 @@ import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.DraftPersistence
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 
 /** Records the screenshot tests render; vary the rarer fields with `copy`. */
 internal object ShotsFixtures {
     /** Draft persistence that starts empty and keeps nothing. */
-    object NoDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    object NoDrafts : DraftPersistence by NoOpDraftPersistence
 
     /** A running, locally signed account. */
     fun account(

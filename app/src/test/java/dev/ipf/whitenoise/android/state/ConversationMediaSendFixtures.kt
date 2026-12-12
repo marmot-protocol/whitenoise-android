@@ -45,7 +45,6 @@ import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.SCRIPTED_D
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.SCRIPTED_DOCUMENT_BYTES
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.SENDER_PICKS_AUTHORITY
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.STAGED_VIDEO_BYTES
-import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.TestDraftPersistence
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.VIDEO_BYTES
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.VIDEO_MEDIA_TYPE
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.acceptedPendingSummary
@@ -125,7 +124,7 @@ private fun mediaSendAppState(
 ) = WhiteNoiseAppState(
     context = ApplicationProvider.getApplicationContext(),
     marmotIoDispatcher = marmotIoDispatcher,
-    draftStore = DraftStore(TestDraftPersistence()),
+    draftStore = DraftStore(NoOpDraftPersistence),
     accountIdHexResolver = { ACCOUNT_ID },
     accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
     activeAccountRef = ACCOUNT_REF,
@@ -344,15 +343,6 @@ internal object ConversationMediaSendFixtures {
 
     /** Keeps media fixtures independent of asynchronous Markdown hydration. */
     fun emptyMarkdownDocument() = StateRecords.markdown()
-
-    class TestDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     const val ACCOUNT_REF = "alice"
     val ACCOUNT_ID = "a1".repeat(32)

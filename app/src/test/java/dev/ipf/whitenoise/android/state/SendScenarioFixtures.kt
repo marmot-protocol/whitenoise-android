@@ -139,16 +139,6 @@ internal object SendScenarioFixtures {
         }
 }
 
-/** Keeps send-test drafts process-local while honoring the production persistence boundary. */
-internal object NoOpDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
-
 /** Deterministic entry and release barrier for one in-flight send, retry, upload, or status read. */
 internal class SendGate {
     val entered = CompletableDeferred<Unit>()

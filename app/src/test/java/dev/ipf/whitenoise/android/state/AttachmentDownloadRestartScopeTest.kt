@@ -49,7 +49,7 @@ class AttachmentDownloadRestartScopeTest {
         val appState =
             WhiteNoiseAppState(
                 context = ApplicationProvider.getApplicationContext<Context>(),
-                draftStore = DraftStore(EmptyDraftPersistence),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts = emptyList(),
                 activeAccountRef = ACCOUNT_A,
@@ -58,16 +58,6 @@ class AttachmentDownloadRestartScopeTest {
         appState.restartAutomaticAttachmentDownloads()
         assertFalse(appState.automaticAttachmentDownloadSuppressed(REQUEST_A))
         assertTrue("another account's cancel survives", appState.automaticAttachmentDownloadSuppressed(REQUEST_B))
-    }
-
-    /** Keeps the fixture independent of persisted drafts and native initialization. */
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

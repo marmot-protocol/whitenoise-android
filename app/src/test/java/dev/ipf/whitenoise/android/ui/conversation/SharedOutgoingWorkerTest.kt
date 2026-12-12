@@ -3,22 +3,19 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.MessageDraftAttachmentFfi
-import dev.ipf.marmotkit.MessageDraftFfi
-import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
-import dev.ipf.whitenoise.android.media.editor.EditorStringStore
-import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
+import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import dev.ipf.whitenoise.android.media.sandbox.BindingFixture
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaTransport
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.startDecode
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -106,15 +103,15 @@ class SharedOutgoingWorkerTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val sessions = EditorSessionStore(SharedWorkerStrings)
+        val sessions = EditorSessionStore(NoOpEditorStringStore)
         val app =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(SharedWorkerDrafts),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts = emptyList(),
                 activeAccountRef = ACCOUNT,
-                messageDraftRepository = MessageDraftRepository(SharedWorkerDraftGateway(), sessions, dispatcher),
+                messageDraftRepository = MessageDraftRepository(InMemoryMessageDraftGateway(), sessions, dispatcher),
             )
         val controller = ConversationController(app, conversationTimelineTestGroup())
         val fixture = BindingFixture(context, validReplyAt = { true })
@@ -155,63 +152,4 @@ class SharedOutgoingWorkerTest {
         const val SLOT_D = "slot-d"
         val DOCUMENT_B: Uri = Uri.parse("content://picker/document-b")
     }
-}
-
-/** An in-memory native draft, so removal never reaches the bindings. */
-private class SharedWorkerDraftGateway : MessageDraftGateway {
-    private var current: MessageDraftFfi? = null
-
-    /** The draft last saved, if any. */
-    override fun read(
-        accountRef: String,
-        groupIdHex: String,
-    ): MessageDraftFfi? = current
-
-    /** Keeps the saved draft in memory. */
-    override fun save(
-        accountRef: String,
-        groupIdHex: String,
-        content: String,
-        replyToMessageIdHex: String?,
-        mediaAttachments: List<MessageDraftAttachmentFfi>,
-    ): MessageDraftFfi {
-        val draft = MessageDraftFfi(groupIdHex, content, replyToMessageIdHex, mediaAttachments, 1L, 1L)
-        current = draft
-        return draft
-    }
-
-    /** Forgets the saved draft. */
-    override fun delete(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        current = null
-    }
-
-    /** No other drafts exist. */
-    override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
-}
-
-/** Keeps editor sessions independent of device preferences. */
-private object SharedWorkerStrings : EditorStringStore {
-    /** Nothing stored. */
-    override fun readAll(): Map<String, String> = emptyMap()
-
-    /** Accepts and drops every value. */
-    override fun replaceAll(values: Map<String, String>) = true
-
-    /** Nothing to clear. */
-    override fun clear() = Unit
-}
-
-/** Keeps unrelated composer text persistence in memory. */
-private object SharedWorkerDrafts : DraftPersistence {
-    /** Nothing stored. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Drops every write. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

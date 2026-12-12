@@ -9,11 +9,10 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
-import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
-import dev.ipf.whitenoise.android.media.editor.EditorStringStore
-import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
+import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.share.ShareStreamStaging
@@ -23,8 +22,8 @@ import dev.ipf.whitenoise.android.state.CollectionItem
 import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionStoredDraft
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
@@ -80,7 +79,7 @@ class ConversationImportedShareExitTest {
                         nativeAttachment(hashedId, "photo-1.jpg", "image/jpeg"),
                         nativeAttachment(foreignId, "photo-2.jpg", "image/jpeg"),
                     )
-                val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, attachments, 1L, 1L))
+                val gateway = exitGateway(MessageDraftFfi(group.groupIdHex, "", null, attachments, 1L, 1L))
                 val app = appForExit(context, gateway, dispatcher)
                 val owner = mediaDraftOwner(app, group, context)
                 owner.updateInputs(
@@ -112,8 +111,8 @@ class ConversationImportedShareExitTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val group = conversationTimelineTestGroup()
             val foreignVideo = nativeAttachment("foreign-video-id", "clip.mp4", "video/mp4")
-            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(foreignVideo), 1L, 1L))
-            val repository = MessageDraftRepository(gateway, EditorSessionStore(ExitEmptyStrings), dispatcher)
+            val gateway = exitGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(foreignVideo), 1L, 1L))
+            val repository = MessageDraftRepository(gateway, EditorSessionStore(NoOpEditorStringStore), dispatcher)
             val slot = PendingMediaSlot("foreign-video-id", Uri.parse("content://native/clip.mp4"))
             val pending = PendingAttachment(byteArrayOf(9, 8, 7), "video/mp4", "clip.mp4")
 
@@ -141,7 +140,7 @@ class ConversationImportedShareExitTest {
                     nativeAttachment(docId, "shared.pdf", "application/pdf"),
                     nativeAttachment("ordinary-photo", "keep.jpg", "image/jpeg"),
                 )
-            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, attachments, 1L, 1L))
+            val gateway = exitGateway(MessageDraftFfi(group.groupIdHex, "", null, attachments, 1L, 1L))
             val app = appForExit(context, gateway, dispatcher)
 
             app.releaseExitingImportedShares(
@@ -167,7 +166,7 @@ class ConversationImportedShareExitTest {
             val identity = ImportedShareIdentity("account", group.groupIdHex)
             val photoSlot = identity.mediaSlot(photoUri)
             val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
-            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
+            val gateway = exitGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
             val app = appForExit(context, gateway, dispatcher)
             startVisualCollection(app, group.groupIdHex, photoUri, photoSlot.id)
 
@@ -232,7 +231,7 @@ class ConversationImportedShareExitTest {
                 val ordinaryDocUri = Uri.parse("content://native/ordinary.pdf")
                 val nativePhotoUri = Uri.parse("content://native/$sharedPhotoId")
                 val nativeDocUri = Uri.parse("content://native/$sharedDocId")
-                val gateway = ExitDraftGateway(nativeFirstMixedDraft(group.groupIdHex, sharedPhotoId, sharedDocId))
+                val gateway = exitGateway(nativeFirstMixedDraft(group.groupIdHex, sharedPhotoId, sharedDocId))
                 val app = appForExit(context, gateway, dispatcher)
                 val owner = mediaDraftOwner(app, group, context)
                 val mediaState = mutableStateOf(listOf(PendingMediaSlot(sharedPhotoId, nativePhotoUri), ordinaryPhoto))
@@ -269,7 +268,7 @@ class ConversationImportedShareExitTest {
             val identity = ImportedShareIdentity("account", group.groupIdHex)
             val photoSlot = identity.mediaSlot(photoUri)
             val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
-            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
+            val gateway = exitGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
             val app = appForExit(context, gateway, dispatcher)
 
             // Case 1: StagedAttachmentSendClaim is held (Send tapped, then immediate Back).
@@ -316,7 +315,7 @@ class ConversationImportedShareExitTest {
                 val photoId = requireNotNull(identity.mediaSlotId(sharedPhoto))
                 val editedBytes = byteArrayOf(42, 43, 44)
                 val edited = nativeAttachment(photoId, "edited.jpg", "image/jpeg").copy(plaintext = editedBytes)
-                val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(edited), 1L, 1L))
+                val gateway = exitGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(edited), 1L, 1L))
                 val app = appForExit(context, gateway, dispatcher)
                 val owner = mediaDraftOwner(app, group, context)
                 val mediaState = mutableStateOf(listOf(PendingMediaSlot(photoId, survivingPhoto)))
@@ -362,7 +361,7 @@ class ConversationImportedShareExitTest {
                     nativeAttachment(secondSlot.id, "extra.jpg", "image/jpeg"),
                 )
             val draft = MessageDraftFfi(group.groupIdHex, "caption", "target", attachments, 1L, 1L)
-            val gateway = ExitDraftGateway(draft)
+            val gateway = exitGateway(draft)
             val app = appForExit(context, gateway, dispatcher)
             val owner = mediaDraftOwner(app, group, context)
             val mediaState = mutableStateOf(listOf(photoSlot, secondSlot))
@@ -405,7 +404,7 @@ class ConversationImportedShareExitTest {
             val identity = ImportedShareIdentity("account", group.groupIdHex)
             val photoSlot = identity.mediaSlot(photoUri)
             val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
-            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
+            val gateway = exitGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
             val app = appForExit(context, gateway, dispatcher)
             val owner = mediaDraftOwner(app, group, context)
             val mediaState = mutableStateOf(listOf(photoSlot))
@@ -434,7 +433,7 @@ class ConversationImportedShareExitTest {
             val identity = ImportedShareIdentity("account", group.groupIdHex)
             val photoSlot = identity.mediaSlot(sharedPhoto)
             val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
-            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
+            val gateway = exitGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
             val app = appForExit(context, gateway, dispatcher)
             val owner = mediaDraftOwner(app, group, context)
             val claim = StagedAttachmentSendClaim()
@@ -468,7 +467,7 @@ class ConversationImportedShareExitTest {
                 val removedSlot = PendingMediaSlot("removed-slot", photoUri)
                 val replyAttachment = nativeAttachment("reply-photo", "reply.jpg", "image/jpeg")
                 val draft = MessageDraftFfi(group.groupIdHex, "caption", "target", listOf(replyAttachment), 1L, 1L)
-                val gateway = ExitDraftGateway(draft)
+                val gateway = exitGateway(draft)
                 val app = appForExit(context, gateway, dispatcher)
                 val owner = mediaDraftOwner(app, group, context)
                 val pending =
@@ -513,7 +512,7 @@ class ConversationImportedShareExitTest {
             val photoSlot = identity.mediaSlot(sharedPhoto)
             val docId = requireNotNull(identity.documentAttachmentId(sharedPhoto))
             val docAttachment = nativeAttachment(docId, "shared.jpg", "image/jpeg")
-            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(docAttachment), 1L, 1L))
+            val gateway = exitGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(docAttachment), 1L, 1L))
             val app = appForExit(context, gateway, dispatcher)
             val owner = mediaDraftOwner(app, group, context)
             owner.updateInputs(listOf(photoSlot), emptyList(), "account")
@@ -581,16 +580,17 @@ class ConversationImportedShareExitTest {
 
     private fun appForExit(
         context: Context,
-        gateway: ExitDraftGateway,
+        gateway: InMemoryMessageDraftGateway,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher,
     ): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(ExitEmptyDrafts),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = emptyList(),
             activeAccountRef = "account",
-            messageDraftRepository = MessageDraftRepository(gateway, EditorSessionStore(ExitEmptyStrings), dispatcher),
+            messageDraftRepository =
+                MessageDraftRepository(gateway, EditorSessionStore(NoOpEditorStringStore), dispatcher),
         ).also(fixtureApps::add)
 
     private suspend fun WhiteNoiseAppState.awaitMutations() {
@@ -681,22 +681,7 @@ class ConversationImportedShareExitTest {
         }
     }
 
-    private object ExitEmptyStrings : EditorStringStore {
-        override fun readAll(): Map<String, String> = emptyMap()
-
-        override fun replaceAll(values: Map<String, String>) = true
-
-        override fun clear() = Unit
-    }
-
-    private object ExitEmptyDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private fun exitGateway(current: MessageDraftFfi?) = InMemoryMessageDraftGateway(current, matchGroupId = true)
 
     /** Allocates an opaque draft revision token without invoking the native constructor. */
     private fun draftRevision(): MessageDraftRevisionFfi {
@@ -711,37 +696,4 @@ class ConversationImportedShareExitTest {
     private companion object {
         const val SHARE_AUTHORITY = "dev.ipf.whitenoise.test.private-share"
     }
-}
-
-private class ExitDraftGateway(
-    var current: MessageDraftFfi?,
-) : MessageDraftGateway {
-    var beforeRead: (() -> Unit)? = null
-
-    override fun read(
-        accountRef: String,
-        groupIdHex: String,
-    ): MessageDraftFfi? {
-        beforeRead?.invoke()
-        return current?.takeIf { it.groupIdHex == groupIdHex }
-    }
-
-    override fun save(
-        accountRef: String,
-        groupIdHex: String,
-        content: String,
-        replyToMessageIdHex: String?,
-        mediaAttachments: List<MessageDraftAttachmentFfi>,
-    ): MessageDraftFfi =
-        MessageDraftFfi(groupIdHex, content, replyToMessageIdHex, mediaAttachments, 1L, 1L)
-            .also { current = it }
-
-    override fun delete(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        if (current?.groupIdHex == groupIdHex) current = null
-    }
-
-    override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
 }

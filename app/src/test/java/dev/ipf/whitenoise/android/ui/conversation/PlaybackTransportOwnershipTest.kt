@@ -42,8 +42,8 @@ import dev.ipf.whitenoise.android.audio.tts.TtsTextRange
 import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
 import dev.ipf.whitenoise.android.state.AccountInventory
 import dev.ipf.whitenoise.android.state.ConversationLiveSubscriptions
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.currentPlaybackConversationDestination
@@ -134,7 +134,7 @@ class PlaybackTransportOwnershipTest {
         val appState =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(DiscardedDrafts),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts =
                     listOf(
@@ -551,7 +551,7 @@ class PlaybackTransportOwnershipTest {
     private fun appState(appContext: Context = context) =
         WhiteNoiseAppState(
             context = appContext,
-            draftStore = DraftStore(DiscardedDrafts),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = listOf(AccountSummaryFfi("personal", "id-a", true, false, false, true, false)),
             activeAccountRef = "personal",
@@ -586,17 +586,6 @@ class PlaybackTransportOwnershipTest {
             callback()
             return checkNotNull(service.component)
         }
-    }
-
-    private object DiscardedDrafts : DraftPersistence {
-        /** Keeps unrelated saved drafts out of playback ownership fixtures. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards fixture draft writes so playback tests cannot persist composer state. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private val defaultVoiceSource = VoicePlaybackSource("personal", "group", "message", "Maya")
