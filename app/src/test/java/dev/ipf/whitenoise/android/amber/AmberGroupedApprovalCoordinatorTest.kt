@@ -18,6 +18,7 @@ import java.time.Duration
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /** Grouped (batched) Amber approval sessions: admission, correlation, cancellation and timeouts. */
@@ -38,6 +39,8 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
                     "rate-budget-account",
                     "unavailable-budget-account",
                     "private-account-marker",
+                    "locked-account",
+                    "race-account",
                 ),
         )
     }
@@ -841,6 +844,164 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
         assertEquals(AmberActivityCoordinator.Outcome.NoForegroundActivity, awaitOutcome(bootstrap))
         assertTrue(done.await(2, TimeUnit.SECONDS))
         assertEquals("waiter must not launch after signer certificate changed", 1, launches.size)
+    }
+
+    @Test
+    fun interactiveGateRefusesSerializedAndGroupedLaunchesWhenLockedOrBackgrounded() {
+        val interactiveAllowed = AtomicBoolean(false)
+        AmberActivityCoordinator.attach(context, coordinatorLauncher) { interactiveAllowed.get() }
+        repeat(AmberActivityCoordinator.MAX_GROUPED_SCREEN_STARTS) { index ->
+            assertEquals(
+                AmberActivityCoordinator.Outcome.NoForegroundActivity,
+                AmberActivityCoordinator.awaitApproval(
+                    groupedCryptoIntent("locked-grouped-$index", currentUser = "locked-account"),
+                    timeoutMs = 200,
+                    requestId = "locked-grouped-$index",
+                    allowGrouping = true,
+                ),
+            )
+        }
+        assertEquals(
+            AmberActivityCoordinator.Outcome.NoForegroundActivity,
+            AmberActivityCoordinator.awaitApproval(
+                Nip55.buildGetPublicKeyIntent("locked-serialized"),
+                timeoutMs = 200,
+                requestId = "locked-serialized",
+                allowGrouping = false,
+            ),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("locked/background gate must prevent any launcher invocation", launches.isEmpty())
+
+        // Once unlocked and in foreground, the screen-start budget was not consumed and launches succeed.
+        interactiveAllowed.set(true)
+        val outcome = AtomicReference<AmberActivityCoordinator.Outcome>()
+        val done = CountDownLatch(1)
+        Thread {
+            outcome.set(
+                AmberActivityCoordinator.awaitApproval(
+                    groupedCryptoIntent("unlocked-grouped", currentUser = "locked-account"),
+                    timeoutMs = 5_000,
+                    requestId = "unlocked-grouped",
+                    allowGrouping = true,
+                ),
+            )
+            done.countDown()
+        }.start()
+        awaitLaunchCount(1)
+        AmberActivityCoordinator.deliverResult(
+            resultOk = true,
+            data = Intent().putExtra(Nip55.EXTRA_ID, "unlocked-grouped").putExtra(Nip55.EXTRA_RESULT, "ok"),
+        )
+        assertTrue(done.await(2, TimeUnit.SECONDS))
+        assertTrue((outcome.get() as AmberActivityCoordinator.Outcome.Completed).resultOk)
+    }
+
+    @Test
+    fun interactiveGateClosingBeforeMainThreadLaunchAbortsSerializedAndGroupedRequests() {
+        for (allowGrouping in listOf(false, true)) {
+            launches.clear()
+            val interactiveAllowed = AtomicBoolean(true)
+            AmberActivityCoordinator.attach(context, coordinatorLauncher) { interactiveAllowed.get() }
+            val outcome = AtomicReference<AmberActivityCoordinator.Outcome>()
+            val done = CountDownLatch(1)
+            val requestId = if (allowGrouping) "race-grouped" else "race-serialized"
+            val intent =
+                if (allowGrouping) {
+                    groupedCryptoIntent(requestId, currentUser = "race-account")
+                } else {
+                    Nip55.buildGetPublicKeyIntent(requestId)
+                }
+            Thread {
+                outcome.set(
+                    AmberActivityCoordinator.awaitApproval(
+                        intent,
+                        timeoutMs = 5_000,
+                        requestId = requestId,
+                        allowGrouping = allowGrouping,
+                    ),
+                )
+                done.countDown()
+            }.start()
+
+            // Wait until the worker has posted its main-thread launch task, then lock before draining main looper.
+            Thread.sleep(25)
+            interactiveAllowed.set(false)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue(done.await(2, TimeUnit.SECONDS))
+            assertEquals(AmberActivityCoordinator.Outcome.NoForegroundActivity, outcome.get())
+            assertTrue("closing gate before main launch must not invoke launcher", launches.isEmpty())
+        }
+    }
+
+    /**
+     * When the host is backgrounded or locked while a serialized prompt is outstanding, new background requests
+     * must return [AmberActivityCoordinator.Outcome.NoForegroundActivity] immediately at `awaitApproval()` entry
+     * instead of queuing behind the active prompt and launching after foreground resumes (#5126).
+     */
+    @Test
+    fun backgroundRequestsFailImmediatelyWithoutQueuingBehindOutstandingSerializedPrompt() {
+        val interactiveAllowed = AtomicBoolean(true)
+        AmberActivityCoordinator.attach(context, coordinatorLauncher) { interactiveAllowed.get() }
+        val activeOutcome = AtomicReference<AmberActivityCoordinator.Outcome>()
+        val activeDone = CountDownLatch(1)
+        Thread {
+            activeOutcome.set(
+                AmberActivityCoordinator.awaitApproval(
+                    Nip55.buildGetPublicKeyIntent("active-serialized"),
+                    timeoutMs = 5_000,
+                    requestId = "active-serialized",
+                ),
+            )
+            activeDone.countDown()
+        }.start()
+        val activeLaunch = awaitRelayLaunch()
+        assertEquals("active-serialized", activeLaunch.getStringExtra(AmberSignerRelay.EXTRA_REQUEST_ID))
+
+        // Background/lock while active-serialized is still open.
+        interactiveAllowed.set(false)
+
+        val bgSerialized = AtomicReference<AmberActivityCoordinator.Outcome>()
+        val bgGrouped = AtomicReference<AmberActivityCoordinator.Outcome>()
+        val bgDone = CountDownLatch(2)
+        Thread {
+            bgSerialized.set(
+                AmberActivityCoordinator.awaitApproval(
+                    Nip55.buildGetPublicKeyIntent("bg-serialized"),
+                    timeoutMs = 5_000,
+                    requestId = "bg-serialized",
+                ),
+            )
+            bgDone.countDown()
+        }.start()
+        Thread {
+            bgGrouped.set(
+                AmberActivityCoordinator.awaitApproval(
+                    groupedCryptoIntent("bg-grouped", currentUser = "locked-account"),
+                    timeoutMs = 5_000,
+                    requestId = "bg-grouped",
+                    allowGrouping = true,
+                ),
+            )
+            bgDone.countDown()
+        }.start()
+
+        // Both must fail immediately while active-serialized is still pending.
+        assertTrue(bgDone.await(1, TimeUnit.SECONDS))
+        assertEquals(AmberActivityCoordinator.Outcome.NoForegroundActivity, bgSerialized.get())
+        assertEquals(AmberActivityCoordinator.Outcome.NoForegroundActivity, bgGrouped.get())
+        assertEquals("active serialized request must still be in flight", 1, activeDone.count)
+
+        // Returning to foreground and finishing active-serialized must not launch either rejected request.
+        interactiveAllowed.set(true)
+        AmberActivityCoordinator.deliverResult(
+            resultOk = false,
+            data = AmberSignerRelay.buildResultIntent("active-serialized", signerData = null),
+        )
+        assertTrue(activeDone.await(2, TimeUnit.SECONDS))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, launches.size)
     }
 }
 

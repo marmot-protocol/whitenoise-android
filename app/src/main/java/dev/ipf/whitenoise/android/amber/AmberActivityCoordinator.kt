@@ -30,14 +30,12 @@ import kotlin.concurrent.withLock
 object AmberActivityCoordinator {
     internal const val GROUPED_SESSION_BOOTSTRAP_MS = 750L
     internal const val MAX_GROUPED_SCREEN_STARTS = 5
-    private const val GROUPED_SCREEN_WINDOW_MS = 30_000L
-    private const val MAX_TRACKED_GROUP_KEYS = 64
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val serializedPending = AtomicReference<SerializedPending?>(null)
     private val groupedPending = ConcurrentHashMap<String, GroupedPending>()
     private val groupedSlots = Semaphore(Nip55.MAX_GROUPED_APPROVALS, true)
-    private val approvalGate = ApprovalModeGate()
+    private val approvalGate = AmberApprovalModeGate()
     private val groupedLaunchLock = ReentrantLock()
     private var groupedLaunchSession: GroupedLaunchSession? = null
     private var nextGroupedLaunchToken = 0L
@@ -45,10 +43,13 @@ object AmberActivityCoordinator {
     private class AttachedHost(
         val appContext: Context,
         val launcher: ActivityResultLauncher<Intent>,
+        val canLaunchInteractive: () -> Boolean,
     )
 
     @Volatile
     private var attachedHost: AttachedHost? = null
+
+    private fun activeInteractiveHost(): AttachedHost? = attachedHost?.takeIf { it.canLaunchInteractive() }
 
     sealed interface Outcome {
         data class Completed(
@@ -84,7 +85,7 @@ object AmberActivityCoordinator {
         val signerPackage: String,
         val intent: Intent,
         val operationType: String?,
-        val deadline: Deadline,
+        val deadline: AmberApprovalDeadline,
         val expectedCertificatePin: String?,
     ) {
         var acceptsLaunch = true
@@ -99,17 +100,9 @@ object AmberActivityCoordinator {
         var launchAttempted = false
     }
 
-    private data class GroupKey(
-        val signerPackage: String,
-        val currentUser: String,
-        // Login has no current_user yet. Its request id makes direct login
-        // exclusive instead of letting two account creations share one group.
-        val loginRequestId: String?,
-    )
-
     private class GroupedLaunchSession(
         val token: Long,
-        val key: GroupKey,
+        val key: AmberGroupKey,
     ) {
         val activeRequestIds = linkedSetOf<String>()
         val waitingRequestIds = linkedSetOf<String>()
@@ -133,16 +126,17 @@ object AmberActivityCoordinator {
 
     private data class GroupedLaunchUpdate(
         val launchCount: Int,
-        val screenStartKey: GroupKey?,
+        val screenStartKey: AmberGroupKey?,
         val scheduleMergeWindow: Boolean,
     )
 
-    /** Binds the active foreground launcher and application context used for launch-time signer checks. */
+    /** Binds the active foreground launcher, app context, and live interactive launch gate. */
     fun attach(
         context: Context,
         launcher: ActivityResultLauncher<Intent>,
+        canLaunchInteractive: () -> Boolean = { true },
     ) {
-        attachedHost = AttachedHost(context.applicationContext, launcher)
+        attachedHost = AttachedHost(context.applicationContext, launcher, canLaunchInteractive)
     }
 
     /** Detaches [launcher] only if it is still the active foreground host, preserving any newer activity. */
@@ -200,6 +194,7 @@ object AmberActivityCoordinator {
         require(requestId.isNotBlank() && requestId.length <= Nip55.MAX_REQUEST_ID_CHARS) {
             "NIP-55 request id is outside the supported bounds"
         }
+        if (activeInteractiveHost() == null) return Outcome.NoForegroundActivity
         val signerPackage = (intent.component?.packageName ?: intent.`package`).orEmpty()
         return if (allowGrouping && signerPackage.isNotBlank()) {
             awaitGroupedApproval(intent, timeoutMs, requestId, signerPackage, expectedCertificatePin)
@@ -216,10 +211,10 @@ object AmberActivityCoordinator {
         requestId: String,
         expectedCertificatePin: String?,
     ): Outcome {
-        val deadline = Deadline(timeoutMs)
+        val deadline = AmberApprovalDeadline(timeoutMs)
         if (!approvalGate.enterSerialized(deadline)) return Outcome.TimedOut
         try {
-            if (attachedHost == null) return Outcome.NoForegroundActivity
+            if (activeInteractiveHost() == null) return Outcome.NoForegroundActivity
             val queue = ArrayBlockingQueue<Delivery>(1)
             val slot = SerializedPending(queue, requestId)
             check(serializedPending.compareAndSet(null, slot)) { "serialized Amber approval already active" }
@@ -230,7 +225,7 @@ object AmberActivityCoordinator {
                         if (!slot.acceptsLaunch || deadline.isExpired() || serializedPending.get() !== slot) {
                             return@synchronized
                         }
-                        val active = attachedHost?.launcher
+                        val active = activeInteractiveHost()?.launcher
                         if (active == null) {
                             queue.offer(Delivery.LauncherGone)
                         } else {
@@ -263,15 +258,15 @@ object AmberActivityCoordinator {
         signerPackage: String,
         expectedCertificatePin: String?,
     ): Outcome {
-        val deadline = Deadline(timeoutMs)
+        val deadline = AmberApprovalDeadline(timeoutMs)
         val operationType = intent.getStringExtra(Nip55.EXTRA_TYPE)
         val key =
-            GroupKey(
+            AmberGroupKey(
                 signerPackage = signerPackage,
                 currentUser = intent.getStringExtra(Nip55.EXTRA_CURRENT_USER).orEmpty(),
                 loginRequestId = requestId.takeIf { operationType == SignerOp.GetPublicKey.intentType },
             )
-        if (approvalGate.enterGrouped(key, deadline) != GroupedAdmission.ADMITTED) {
+        if (approvalGate.enterGrouped(key, deadline) != AmberGroupedAdmission.ADMITTED) {
             recordGroupedUnavailable(operationType, AmberGroupedSessionState.ADMISSION_WAIT)
             return Outcome.AdmissionUnavailable
         }
@@ -293,7 +288,7 @@ object AmberActivityCoordinator {
 
     private fun awaitAdmittedGroupedApproval(
         requestId: String,
-        key: GroupKey,
+        key: AmberGroupKey,
         slot: GroupedPending,
     ): Outcome {
         if (!slot.deadline.tryAcquire(groupedSlots)) {
@@ -310,10 +305,10 @@ object AmberActivityCoordinator {
     /** Registers [requestId] in the grouped session under a held slot, awaits delivery, and records diagnostics. */
     private fun awaitGroupedSlot(
         requestId: String,
-        key: GroupKey,
+        key: AmberGroupKey,
         slot: GroupedPending,
     ): Outcome {
-        if (attachedHost == null) {
+        if (activeInteractiveHost() == null) {
             recordGroupedUnavailable(slot.operationType, AmberGroupedSessionState.BOOTSTRAP)
             return Outcome.NoForegroundActivity
         }
@@ -363,7 +358,7 @@ object AmberActivityCoordinator {
 
     /** Launch one cold signer screen, then merge the rest only after Amber has had time to establish its task. */
     private fun registerGroupedLaunch(
-        key: GroupKey,
+        key: AmberGroupKey,
         requestId: String,
         slot: GroupedPending,
     ) {
@@ -433,7 +428,7 @@ object AmberActivityCoordinator {
             if (!isCurrentGroupedLaunch(slot, sessionToken, requestId)) {
                 GroupedLaunchAttempt.Stale
             } else {
-                val host = attachedHost
+                val host = activeInteractiveHost()
                 val signingIn = slot.operationType == SignerOp.GetPublicKey.intentType
                 val acct = slot.intent.getStringExtra(Nip55.EXTRA_CURRENT_USER)
                 val ok =
@@ -503,7 +498,7 @@ object AmberActivityCoordinator {
                 null
             } else {
                 var scheduleMergeWindow = false
-                var screenStartKey: GroupKey? = null
+                var screenStartKey: AmberGroupKey? = null
                 session.launchCount += 1
                 slot.sessionLaunchCount = session.launchCount
                 if (isBootstrap) {
@@ -660,7 +655,7 @@ object AmberActivityCoordinator {
 
     private fun awaitDelivery(
         queue: ArrayBlockingQueue<Delivery>,
-        deadline: Deadline,
+        deadline: AmberApprovalDeadline,
     ): Outcome {
         val delivery =
             try {
@@ -673,176 +668,6 @@ object AmberActivityCoordinator {
             is Delivery.Result -> Outcome.Completed(delivery.resultOk, delivery.data)
             Delivery.LauncherGone -> Outcome.NoForegroundActivity
             null -> Outcome.TimedOut
-        }
-    }
-
-    private class Deadline(
-        timeoutMs: Long,
-    ) {
-        private val expiresAtNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0))
-
-        fun remainingNanos(): Long = (expiresAtNanos - System.nanoTime()).coerceAtLeast(0)
-
-        fun isExpired(): Boolean = remainingNanos() == 0L
-
-        fun tryAcquire(semaphore: Semaphore): Boolean =
-            try {
-                semaphore.tryAcquire(remainingNanos(), TimeUnit.NANOSECONDS)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                false
-            }
-    }
-
-    private enum class GroupedAdmission {
-        ADMITTED,
-        BUSY_TIMED_OUT,
-        RATE_BUDGET_TIMED_OUT,
-    }
-
-    /** Fair admission gate: one serialized prompt or one same-account group. */
-    private class ApprovalModeGate {
-        private val lock = ReentrantLock(true)
-        private val changed = lock.newCondition()
-        private var serializedActive = false
-        private var serializedWaiters = 0
-        private var groupedKey: GroupKey? = null
-        private var groupedCallers = 0
-        private val groupedScreenStarts = linkedMapOf<GroupKey, ArrayDeque<Long>>()
-
-        fun enterSerialized(deadline: Deadline): Boolean =
-            lock.withLock {
-                serializedWaiters += 1
-                try {
-                    while (serializedActive || groupedCallers > 0) {
-                        if (!changed.awaitUntil(deadline)) return false
-                    }
-                    serializedActive = true
-                    true
-                } finally {
-                    serializedWaiters -= 1
-                    changed.signalAll()
-                }
-            }
-
-        fun leaveSerialized() {
-            lock.withLock {
-                serializedActive = false
-                changed.signalAll()
-            }
-        }
-
-        fun enterGrouped(
-            key: GroupKey,
-            deadline: Deadline,
-        ): GroupedAdmission =
-            lock.withLock {
-                var admitted = false
-                while (!admitted) {
-                    while (cannotEnterGrouped(key)) {
-                        if (!changed.awaitUntil(deadline)) return@withLock GroupedAdmission.BUSY_TIMED_OUT
-                    }
-                    if (groupedCallers > 0 && groupedKey == key) {
-                        groupedCallers += 1
-                        admitted = true
-                    } else if (groupedScreenBudgetWaitNanos(key) == 0L) {
-                        groupedKey = key
-                        groupedCallers = 1
-                        admitted = true
-                    } else {
-                        val budgetWaitNanos = groupedScreenBudgetWaitNanos(key)
-                        if (!changed.awaitFor(deadline, budgetWaitNanos)) {
-                            return@withLock GroupedAdmission.RATE_BUDGET_TIMED_OUT
-                        }
-                    }
-                }
-                GroupedAdmission.ADMITTED
-            }
-
-        private fun cannotEnterGrouped(key: GroupKey): Boolean =
-            serializedActive ||
-                serializedWaiters > 0 ||
-                groupedKey?.let { it != key } == true
-
-        fun leaveGrouped() {
-            lock.withLock {
-                groupedCallers -= 1
-                if (groupedCallers == 0) groupedKey = null
-                changed.signalAll()
-            }
-        }
-
-        private fun groupedScreenBudgetWaitNanos(key: GroupKey): Long {
-            val now = System.nanoTime()
-            purgeExpiredScreenStarts(now)
-            val starts = groupedScreenStarts[key]
-            val windowNanos = TimeUnit.MILLISECONDS.toNanos(GROUPED_SCREEN_WINDOW_MS)
-            return when {
-                starts == null && groupedScreenStarts.size < MAX_TRACKED_GROUP_KEYS -> 0L
-                starts == null -> {
-                    val oldestTrackedStart = groupedScreenStarts.values.minOf { it.first() }
-                    (oldestTrackedStart + windowNanos - now).coerceAtLeast(1L)
-                }
-                starts.size < MAX_GROUPED_SCREEN_STARTS -> 0L
-                else -> (starts.first() + windowNanos - now).coerceAtLeast(1L)
-            }
-        }
-
-        fun recordGroupedScreenStart(key: GroupKey) {
-            lock.withLock {
-                val now = System.nanoTime()
-                purgeExpiredScreenStarts(now)
-                check(key in groupedScreenStarts || groupedScreenStarts.size < MAX_TRACKED_GROUP_KEYS)
-                groupedScreenStarts.getOrPut(key) { ArrayDeque() }.addLast(now)
-                changed.signalAll()
-            }
-        }
-
-        private fun purgeExpiredScreenStarts(now: Long) {
-            val windowNanos = TimeUnit.MILLISECONDS.toNanos(GROUPED_SCREEN_WINDOW_MS)
-            val iterator = groupedScreenStarts.iterator()
-            while (iterator.hasNext()) {
-                val starts = iterator.next().value
-                while (starts.isNotEmpty() && now - starts.first() >= windowNanos) starts.removeFirst()
-                if (starts.isEmpty()) iterator.remove()
-            }
-        }
-
-        fun resetForTest() {
-            lock.withLock {
-                serializedActive = false
-                serializedWaiters = 0
-                groupedKey = null
-                groupedCallers = 0
-                groupedScreenStarts.clear()
-                changed.signalAll()
-            }
-        }
-
-        private fun java.util.concurrent.locks.Condition.awaitUntil(deadline: Deadline): Boolean {
-            val remaining = deadline.remainingNanos()
-            if (remaining <= 0) return false
-            return try {
-                awaitNanos(remaining) > 0
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                false
-            }
-        }
-
-        private fun java.util.concurrent.locks.Condition.awaitFor(
-            deadline: Deadline,
-            requestedNanos: Long,
-        ): Boolean {
-            val remaining = deadline.remainingNanos()
-            if (remaining <= 0) return false
-            return try {
-                awaitNanos(minOf(remaining, requestedNanos))
-                !deadline.isExpired()
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                false
-            }
         }
     }
 }

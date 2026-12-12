@@ -213,7 +213,7 @@ class WhiteNoiseAppState private constructor(
             mutationsScope,
             onPhaseChange = { phase = it },
             awaitActivationReadiness = ::completeReceiverGatedStartup,
-        ) { runtime, account, isMountCurrent -> reconnectSetupSigner(runtime, account, isMountCurrent) }
+        ) { runtime, account, current, selection -> reconnectSetupSigner(runtime, account, current, selection) }
     }
 
     /** Process-owned, bounded composer geometry keyed by account and conversation. */

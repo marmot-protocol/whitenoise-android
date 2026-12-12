@@ -14,6 +14,7 @@ import android.os.Parcelable
 import android.speech.RecognizerIntent
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.ConversationDictationControllerHarness
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
@@ -322,6 +323,93 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
         val resolveBody = signer.functionBody("resolveVerifiedSignerPackage")
         assertTrue("Nip55.savedSignerPackage(appContext, accountPubkey)" in resolveBody)
         assertTrue("Nip55.verifySignerCertificate(appContext, accountPubkey, packageName)" in resolveBody)
+    }
+
+    @Test
+    fun pinnedPublicKeyRequestTargetsPinnedSignerDirectlyAndRefusesCertificateMismatch() {
+        context.installSigner(SIGNER_A, AMBER_CERT)
+        context.installSigner(SIGNER_B, OTHER_CERT)
+        registerSignerHandler(Nip55.buildGetPublicKeyIntent("probe-a"), SIGNER_A, "$SIGNER_A.SignerActivity")
+        registerSignerHandler(Nip55.buildGetPublicKeyIntent("probe-b"), SIGNER_B, "$SIGNER_B.SignerActivity")
+        val expectedPin = checkNotNull(Nip55.readSignerCertificatePin(context, SIGNER_A))
+
+        val result = AtomicReference<AmberPublicKeyResult>()
+        val failure = AtomicReference<Throwable>()
+        val done = CountDownLatch(1)
+        Thread {
+            try {
+                result.set(
+                    AmberSignerController(context, approvalTimeoutMs = 5_000)
+                        .requestPublicKey(targetSignerPackage = SIGNER_A, expectedCertificatePin = expectedPin),
+                )
+            } catch (error: Throwable) {
+                failure.set(error)
+            } finally {
+                done.countDown()
+            }
+        }.start()
+
+        val relayLaunch = awaitRelayLaunch()
+        val requestId = checkNotNull(relayLaunch.getStringExtra(AmberSignerRelay.EXTRA_REQUEST_ID))
+
+        @Suppress("DEPRECATION")
+        val signerIntent = checkNotNull(relayLaunch.getParcelableExtra<Intent>(AmberSignerRelay.EXTRA_SIGNER_INTENT))
+        assertEquals(SIGNER_A, signerIntent.`package`)
+        AmberActivityCoordinator.deliverResult(
+            resultOk = true,
+            data =
+                AmberSignerRelay.buildResultIntent(
+                    requestId,
+                    Intent().putExtra(Nip55.EXTRA_RESULT, ACCOUNT_A).putExtra(Nip55.EXTRA_PACKAGE, SIGNER_A),
+                    handledSignerPackage = SIGNER_A,
+                ),
+        )
+        assertTrue(done.await(2, TimeUnit.SECONDS))
+        failure.get()?.let { throw it }
+        assertEquals(AmberPublicKeyResult(ACCOUNT_A, SIGNER_A), result.get())
+
+        // Re-signing the pinned signer package with a different certificate must refuse launch before opening UI.
+        launches.clear()
+        context.installSigner(SIGNER_A, OTHER_CERT)
+        val mismatch =
+            runCatching {
+                AmberSignerController(context, approvalTimeoutMs = 5_000)
+                    .requestPublicKey(targetSignerPackage = SIGNER_A, expectedCertificatePin = expectedPin)
+            }.exceptionOrNull()
+        assertTrue(mismatch is MarmotKitException.Runtime)
+        assertTrue(launches.isEmpty())
+    }
+
+    @Test
+    fun amberLockGateAndSetupReconnectPinPreservationGuardsStayWired() {
+        val mainActivity = appModuleSource("src/main/java/dev/ipf/whitenoise/android/MainActivity.kt")
+        val registerBody = mainActivity.functionBody("registerAmberSignerLauncher")
+        assertTrue("registerGatedAmberLauncher(appState.appLock)" in registerBody)
+        val launcher = appModuleSource("src/main/java/dev/ipf/whitenoise/android/MainActivityAmberLauncher.kt")
+        val launcherBody = launcher.functionBody("registerGatedAmberLauncher")
+        assertTrue("lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)" in launcherBody)
+        assertTrue("appLock.foregroundWorkAllowed" in launcherBody)
+
+        val coordinator = appModuleSource("src/main/java/dev/ipf/whitenoise/android/amber/AmberActivityCoordinator.kt")
+        assertTrue("activeInteractiveHost()" in coordinator.functionBody("awaitApproval"))
+        assertTrue("activeInteractiveHost()" in coordinator.functionBody("awaitSerializedApproval"))
+        assertTrue("activeInteractiveHost()" in coordinator.functionBody("awaitGroupedSlot"))
+        assertTrue("activeInteractiveHost()" in coordinator.functionBody("attemptGroupedLaunch"))
+
+        val externalSigners =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateExternalSigners.kt")
+        assertTrue(
+            "unpinned setup reconnect must verify a fresh challenge before persisting the binding",
+            "verifyAndCommitUnpinnedAmberBinding(" in externalSigners.functionBody("reconnectAmberSetupSigner"),
+        )
+        val verifyBody = externalSigners.functionBody("verifyAndCommitUnpinnedAmberBinding")
+        assertTrue("AmberReconnectChallenge.create(" in verifyBody)
+        assertTrue("challenge.verifySignedEvent(" in verifyBody)
+        assertTrue("commitVerifiedAmberPin(" in verifyBody)
+        val challenge = appModuleSource("src/main/java/dev/ipf/whitenoise/android/amber/AmberReconnectChallenge.kt")
+        assertTrue("NostrEventVerifier::verifies" in challenge)
+        val signer = appModuleSource("src/main/java/dev/ipf/whitenoise/android/amber/AmberExternalSigner.kt")
+        assertFalse("markSignedEvent(" in signer)
     }
 
     private fun parcelled(intent: Intent): Intent {

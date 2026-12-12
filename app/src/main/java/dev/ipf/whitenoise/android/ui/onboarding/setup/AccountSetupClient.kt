@@ -76,7 +76,7 @@ internal class MarmotAccountSetupClient(
     private val withLifetime: suspend (suspend () -> OnboardingSnapshotFfi?) -> OnboardingSnapshotFfi? = { it() },
     private val withOwnedPreviewCleanup:
         suspend (suspend () -> OnboardingSnapshotFfi?) -> OnboardingSnapshotFfi? = withLifetime,
-    private val reconnectSigner: suspend () -> Unit,
+    private val reconnectSigner: suspend () -> Unit = {},
 ) : AccountSetupClient {
     private val defaults = AccountSetupDefaults(marmot, account)
 
