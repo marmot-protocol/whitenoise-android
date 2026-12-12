@@ -85,6 +85,7 @@ internal class EditFlightImeState(
     private val predictedLiftPx = if (imeCoupled) initialPredictedLiftPx.coerceAtLeast(0f) else 0f
     var imeWoken by mutableStateOf(false)
         private set
+    private var aligned by mutableStateOf(false)
     var wakeProgress by mutableFloatStateOf(0f)
         private set
     var predictionDeltaPx by mutableFloatStateOf(0f)
@@ -102,6 +103,11 @@ internal class EditFlightImeState(
         imeWoken = true
     }
 
+    /** Locks projection offset to zero once live composer bounds align with the settled keyboard. */
+    fun lockAligned() {
+        aligned = true
+    }
+
     fun effectiveLiftPx(
         metrics: EditImeMetrics,
         progress: Float,
@@ -110,7 +116,7 @@ internal class EditFlightImeState(
         val decay = fallbackDecay.value.coerceIn(0f, 1f)
         val raw =
             when {
-                !imeCoupled || decay <= 0f -> 0f
+                !imeCoupled || aligned || decay <= 0f -> 0f
                 !imeWoken -> predictedLiftPx * decay
                 else -> {
                     val u =
@@ -162,9 +168,7 @@ internal suspend fun runUnifiedEditFlight(
     val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val scaledBaseMillis = COMPOSER_EDIT_MOTION_MILLIS.toDouble() * scale
     if (!scale.isFinite() || scale <= 0f || scaledBaseMillis > EDIT_MAX_SCALED_FLIGHT_MILLIS) return
-    // Let frame 0 (handoff + prefill) and frame 1 (composer focus + IME request) finish so the
-    // animation clock starts after any synchronous InputMethodManager IPC rather than skipping ahead.
-    withFrameNanos {}
+    // Let frame 0 (handoff overlay + prefilled composer) commit before starting the flight clock.
     withFrameNanos {}
     if (!imeState.imeCoupled) {
         val deadline = ceil(scaledBaseMillis).toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS
@@ -173,6 +177,9 @@ internal suspend fun runUnifiedEditFlight(
         }
         return
     }
+    // Wait one additional frame on the keyboard-coupled path so ComposerBar's focus + IME request
+    // IPC completes before the Animatable clock starts rather than skipping ahead on frame 1.
+    withFrameNanos {}
     val wakeTimeout = scaledMillis(EDIT_IME_WAKE_TIMEOUT_MILLIS, scale)
     val wokeMetrics = awaitImeWakeDuringLaunch(progress, readMetrics, wakeTimeout)
     if (wokeMetrics != null && wokeMetrics.wakeDetected) {
@@ -226,6 +233,7 @@ private suspend fun trackRisingImeToLanding(
         while (tracking) {
             val metrics = readMetrics()
             if (metrics.remainingLiftPx <= EDIT_SURFACE_ALIGN_TOLERANCE_PX) {
+                imeState.lockAligned()
                 settled = true
                 tracking = false
             } else if (!metrics.wakeDetected) {
