@@ -1075,7 +1075,49 @@
         ]
       }
     ],
-    "composable_surfaces": [],
-    "source_coverage": []
+    "composable_surfaces": [
+      {
+        "surface": "Linked devices: R.string.linked_devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.linked_devices",
+        "test_ids": [
+          "SET-060"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.settings_search_alias_linked_devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.settings_search_alias_linked_devices",
+        "test_ids": [
+          "SET-060"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.account",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.account",
+        "test_ids": [
+          "SET-060"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.learn_white_noise",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.learn_white_noise",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.settings_help_support",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.settings_help_support",
+        "test_ids": [
+          "SET-071"
+        ]
+      }
+    ]
   }
 }

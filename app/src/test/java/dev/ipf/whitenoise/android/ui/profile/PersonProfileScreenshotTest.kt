@@ -245,6 +245,7 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
                         fromGroup = false,
                         canPromote = true,
                         showSharedGroups = true,
+                        sharedGroupCount = rows.size,
                         copied = false,
                         onBack = {},
                         onMessage = {},

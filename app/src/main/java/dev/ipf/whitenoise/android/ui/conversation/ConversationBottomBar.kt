@@ -205,22 +205,19 @@ internal fun ConversationBottomBar(
                     ComposerGate.DISBANDED ->
                         DisbandedGroupComposerNotice(disbanded = controller.group.disbanded)
                     ComposerGate.INVITE ->
-                        InviteDeclineGate(appState, controller, onDeclined = onBack) { onDecline ->
-                            InvitationActions(
-                                inviterName = controller.inviteAccount?.let { appState.chatMemberTitle(it) },
-                                receivingAccount = inviteReceivingAccount(appState, controller),
-                                mutationInFlight = controller.mutationInFlight,
-                                onAccept = {
-                                    appState.launchMutation {
-                                        controller.acceptInvite(
-                                            renderedGroupIdHex = renderedInviteGroupIdHex,
-                                            renderedWelcomeMessageIdHex = renderedInviteWelcomeMessageIdHex,
-                                        )
-                                    }
-                                },
-                                onDecline = onDecline,
-                            )
-                        }
+                        ConversationInviteActions(
+                            appState = appState,
+                            controller = controller,
+                            onAccept = {
+                                appState.launchMutation {
+                                    controller.acceptInvite(
+                                        renderedGroupIdHex = renderedInviteGroupIdHex,
+                                        renderedWelcomeMessageIdHex = renderedInviteWelcomeMessageIdHex,
+                                    )
+                                }
+                            },
+                            onBack = onBack,
+                        )
                     ComposerGate.COMPOSER -> {
                         val editingRecord =
                             controller.editingMessageId?.let { id ->

@@ -325,22 +325,11 @@ class ConversationGroupRecoveryPresentationTest {
     private fun testAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(RecoveryTestDraftPersistence),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
         )
-
-    private object RecoveryTestDraftPersistence : DraftPersistence {
-        /** No drafts participate in recovery presentation. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards writes; drafts are irrelevant to this suite. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"

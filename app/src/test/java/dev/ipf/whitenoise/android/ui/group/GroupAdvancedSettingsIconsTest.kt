@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
@@ -22,7 +23,6 @@ import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineInfo
 import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
@@ -75,7 +75,7 @@ class GroupAdvancedSettingsIconsTest {
     /** Each row keeps its own control role, so the glyph changes none of the reported actions. */
     @Test fun rowsKeepTheirControlRoles() {
         render()
-        assertRoleCount(Role.Switch, 1)
+        assertRoleCount(Role.Switch, 0)
         assertRoleCount(Role.Button, EXPECTED_BUTTON_ROWS)
     }
 
@@ -87,9 +87,8 @@ class GroupAdvancedSettingsIconsTest {
                 .onAllNodes(inAdvancedGroup(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)))
                 .fetchSemanticsNodes()
                 .flatMap { it.config[SemanticsProperties.ContentDescription] }
-        val readAloud = context.getString(R.string.tts_auto_read_title)
-        assert(descriptions.size == 1 && descriptions.single().startsWith(readAloud)) {
-            "Advanced group should describe only the Read aloud row, found: $descriptions"
+        assert(descriptions.isEmpty()) {
+            "Chat settings group icons should be decorative, found: $descriptions"
         }
     }
 
@@ -141,6 +140,8 @@ class GroupAdvancedSettingsIconsTest {
                 }
             }
         }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
         composeRule.waitForIdle()
     }
 
@@ -211,9 +212,9 @@ class GroupAdvancedSettingsIconsTest {
         const val ADVANCED_GROUP_TAG = "chat_info.actions"
 
         /**
-         * Read aloud, notification settings, bubble colors, Add to Home screen and Copy chat link
-         * expose distinct actions.
+         * Sounds & notifications, Chat bubble colors, Reading & language, and Folders expose four
+         * distinct preference links inside Chat settings.
          */
-        const val EXPECTED_BUTTON_ROWS = 6
+        const val EXPECTED_BUTTON_ROWS = 4
     }
 }

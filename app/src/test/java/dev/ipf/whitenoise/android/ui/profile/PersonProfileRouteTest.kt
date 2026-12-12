@@ -78,9 +78,10 @@ class PersonProfileRouteTest {
             lud16 = null,
         )
 
-    /** The actual profile route writes the captured account's preference and returns to one summary row. */
+    /** The actual profile route writes the captured account's preference and returns to Contact settings. */
     @Test fun notificationRowOpensAndReturnsWithTheSavedSummary() {
         val app = show()
+        composeRule.onNodeWithTag("person_profile.contact_settings").performScrollTo().performClick()
         composeRule.onNodeWithTag("person_profile.notifications").performScrollTo().performClick()
         composeRule.onNodeWithTag("profile_notifications.mute").performClick()
         composeRule.waitUntil(5_000) {
@@ -103,6 +104,7 @@ class PersonProfileRouteTest {
         assertEquals("Local name", app.contactNickname(target))
         assertEquals("Private contact note", app.contactNotes(target))
         assertEquals(profile, app.pendingProfileMetadata)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         composeRule.onNodeWithTag("person_profile.copy_public_key").performScrollTo().performClick()
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         assertEquals(
@@ -209,6 +211,7 @@ class PersonProfileRouteTest {
     /** Closing and reopening before disposal never revives an earlier private editor's captured Save. */
     @Test fun privateEditorReopenRejectsThePreviousEntrySave() {
         val app = show()
+        composeRule.onNodeWithTag("person_profile.contact_settings").performScrollTo().performClick()
         val open =
             composeRule
                 .onNodeWithTag("person_profile.private_details")
@@ -254,6 +257,7 @@ class PersonProfileRouteTest {
         composeRule.onNodeWithTag("person_profile.private_save").performClick()
         composeRule.waitUntil(5_000) { app.contactNickname(target) == null }
         assertEquals(null, app.contactNickname(target))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         composeRule.onNodeWithText("Published name").assertExists()
         assertEquals(profile, app.pendingProfileMetadata)
     }
@@ -341,10 +345,11 @@ class PersonProfileRouteTest {
         composeRule.runOnIdle { assertEquals(1, dismissals) }
     }
 
-    /** Start Group consumes this profile immediately; a captured private Save cannot commit in the same frame. */
+    /** Start Group consumes this profile immediately; a captured same-frame Back cannot keep the route alive. */
     @Test fun sameFrameStartGroupRevokesCapturedPrivateSave() {
         val started = mutableListOf<RecipientSearch.Candidate>()
         val app = show(onStartGroup = { started += it })
+        composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
         val start =
             composeRule
                 .onNodeWithTag("person_profile.start_group")
@@ -352,24 +357,27 @@ class PersonProfileRouteTest {
                 .fetchSemanticsNode()
                 .config[SemanticsActions.OnClick]
                 .action!!
-        openPrivate()
-        composeRule.onNodeWithTag("person_profile.nickname").performTextInput("Discarded after leave")
-        val save =
+        val addToGroup =
             composeRule
-                .onNodeWithTag("person_profile.private_save")
+                .onNodeWithTag("person_profile.add_to_group")
+                .performScrollTo()
                 .fetchSemanticsNode()
                 .config[SemanticsActions.OnClick]
                 .action!!
         composeRule.runOnIdle {
             start()
-            save()
+            addToGroup()
             assertEquals(listOf(target), started.map { it.accountIdHex })
             assertEquals(null, app.contactNickname(target))
         }
+        composeRule.onNodeWithTag(PROFILE_ADD_TO_GROUPS_CONTENT_TAG).assertDoesNotExist()
     }
 
-    /** Opens the actual dialog action through the full-screen scroll container. */
+    /** Opens the actual dialog action through Contact settings. */
     private fun openPrivate() {
+        if (composeRule.onAllNodesWithTag("person_profile.contact_settings").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithTag("person_profile.contact_settings").performScrollTo().performClick()
+        }
         composeRule.onNodeWithTag("person_profile.private_details").performScrollTo().performClick()
     }
 

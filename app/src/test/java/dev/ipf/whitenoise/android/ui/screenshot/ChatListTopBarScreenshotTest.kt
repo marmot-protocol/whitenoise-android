@@ -4,14 +4,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -20,8 +20,6 @@ import dev.ipf.whitenoise.android.notifications.NotificationProfile
 import dev.ipf.whitenoise.android.search.GlobalSearchContentFilterSelection
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.search.GlobalSearchDateFilterSelection
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.notificationProfiles
 import dev.ipf.whitenoise.android.state.updateAccountUnreadCount
@@ -33,175 +31,121 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterControlsRow
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchSenderFilter
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.NOTIFICATION_PROFILE_QUICK_ACTION_TAG
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 import org.junit.Test
 import org.robolectric.annotation.Config
 
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListTopBarScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun oneAccountConnectingDark() {
+    @Test fun oneAccountConnectingDark() {
         render(accountCount = 1, dark = true, amoled = false)
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_one_account_connecting_dark.png")
+        capture("chat_list_top_bar_one_account_connecting_dark.png")
     }
 
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun oneAccountOfflineDark() {
-        render(
-            accountCount = 1,
-            dark = true,
-            amoled = false,
-            connectivityState = ConnectivityBannerState.Offline,
-        )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_one_account_offline_dark.png")
+    @Test fun oneAccountOfflineDark() {
+        render(accountCount = 1, dark = true, amoled = false, connectivityState = ConnectivityBannerState.Offline)
+        capture("chat_list_top_bar_one_account_offline_dark.png")
     }
 
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun searchFiltersActionLight() {
-        renderSearch(dark = false, amoled = false, fontScale = 1f, rtl = false, filterActionWithCount = true)
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_search_filters_light.png")
+    @Test fun searchFiltersActionLight() {
+        renderSearch(ShotsLook(), filterActionWithCount = true)
+        capture("chat_list_top_bar_search_filters_light.png")
     }
 
     /** Active search filter chips reflow at 200 % text. */
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun searchActiveChipsLargeText() {
-        renderSearch(
-            dark = false,
-            amoled = false,
-            fontScale = 2f,
-            rtl = false,
-            withActiveFilters = true,
-        )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_search_active_chips_large_text.png")
+    @Test fun searchActiveChipsLargeText() {
+        renderSearch(ShotsLook(fontScale = 2f), withActiveFilters = true)
+        capture("chat_list_top_bar_search_active_chips_large_text.png")
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "w240dp-h780dp-mdpi")
     fun searchActiveChipsNarrowWidth() {
-        renderSearch(
-            dark = false,
-            amoled = false,
-            fontScale = 1f,
-            rtl = false,
-            withActiveFilters = true,
-            width = 240.dp,
-        )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_search_active_chips_narrow.png")
+        renderSearch(ShotsLook(), withActiveFilters = true, width = 240.dp)
+        capture("chat_list_top_bar_search_active_chips_narrow.png")
     }
 
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun threeAccountsAdjacentUnreadLight() {
-        renderUnreadAccounts(
+    @Test fun threeAccountsAdjacentUnreadLight() =
+        captureUnreadAccounts(
+            "chat_list_top_bar_three_accounts_adjacent_unread_light.png",
             accountCount = 3,
-            dark = false,
-            amoled = false,
             unreadAccountRefs = setOf("account-2", "account-3"),
         )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_three_accounts_adjacent_unread_light.png")
-    }
 
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun threeAccountsAdjacentUnreadDark() {
-        renderUnreadAccounts(
+    @Test fun threeAccountsAdjacentUnreadDark() =
+        captureUnreadAccounts(
+            "chat_list_top_bar_three_accounts_adjacent_unread_dark.png",
             accountCount = 3,
-            dark = true,
-            amoled = false,
+            look = ShotsLook(darkTheme = true),
             unreadAccountRefs = setOf("account-2", "account-3"),
         )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_three_accounts_adjacent_unread_dark.png")
-    }
 
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun threeAccountsAdjacentUnreadAmoled() {
-        renderUnreadAccounts(
+    @Test fun threeAccountsAdjacentUnreadAmoled() =
+        captureUnreadAccounts(
+            "chat_list_top_bar_three_accounts_adjacent_unread_amoled.png",
             accountCount = 3,
-            dark = true,
-            amoled = true,
+            look = ShotsLook(darkTheme = true, amoled = true),
             unreadAccountRefs = setOf("account-2", "account-3"),
         )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_three_accounts_adjacent_unread_amoled.png")
-    }
 
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun activeAccountUnreadLight() {
-        renderUnreadAccounts(
+    @Test fun activeAccountUnreadLight() =
+        captureUnreadAccounts(
+            "chat_list_top_bar_active_account_unread_light.png",
             accountCount = 2,
-            dark = false,
-            amoled = false,
             unreadAccountRefs = setOf("personal"),
         )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_active_account_unread_light.png")
-    }
 
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun overflowUnreadLight() {
-        renderUnreadAccounts(
+    @Test fun overflowUnreadLight() =
+        captureUnreadAccounts(
+            "chat_list_top_bar_overflow_unread_light.png",
             accountCount = 5,
-            dark = false,
-            amoled = false,
             unreadAccountRefs = setOf("account-4"),
         )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_overflow_unread_light.png")
-    }
 
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun threeAccountsAdjacentUnreadRtl() {
-        renderUnreadAccounts(
+    @Test fun threeAccountsAdjacentUnreadRtl() =
+        captureUnreadAccounts(
+            "chat_list_top_bar_three_accounts_adjacent_unread_rtl.png",
             accountCount = 3,
-            dark = false,
-            amoled = false,
-            rtl = true,
+            look = ShotsLook(rtl = true),
             unreadAccountRefs = setOf("account-2", "account-3"),
         )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/chat_list_top_bar_three_accounts_adjacent_unread_rtl.png")
-    }
 
     @Test
     @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
     fun profileQuickActionOffWithUpdate() {
         renderProfileQuickAction(active = false)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/chat_list_top_bar_profile_off.png")
+        capture("chat_list_top_bar_profile_off.png")
     }
 
-    @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-    fun profileQuickActionOnWithUpdate() {
+    @Test fun profileQuickActionOnWithUpdate() {
         renderProfileQuickAction(active = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/chat_list_top_bar_profile_on.png")
+        capture("chat_list_top_bar_profile_on.png")
+    }
+
+    private fun capture(fileName: String) {
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$fileName")
+    }
+
+    private fun captureUnreadAccounts(
+        fileName: String,
+        accountCount: Int,
+        unreadAccountRefs: Set<String>,
+        look: ShotsLook = ShotsLook(),
+    ) {
+        composeRule.setScaledSurface(look) {
+            Box(modifier = Modifier.fillMaxWidth().testTag(TAG)) {
+                val state =
+                    remember {
+                        testAppState(accountCount).also { s ->
+                            unreadAccountRefs.forEach { ref -> s.updateAccountUnreadCount(ref, 1uL) }
+                        }
+                    }
+                InertChatListTopBar(appState = state, connectivityState = ConnectivityBannerState.Hidden)
+            }
+        }
+        capture(fileName)
     }
 
     private fun renderProfileQuickAction(active: Boolean) {
@@ -229,81 +173,15 @@ class ChatListTopBarScreenshotTest : ShotsComposeV2Test() {
         appState: WhiteNoiseAppState? = null,
         updateInfo: AppUpdateInfo? = null,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                Surface {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag(TAG),
-                    ) {
-                        val state = appState ?: remember { testAppState(accountCount) }
-                        ChatListTopBar(
-                            appState = state,
-                            updateInfo = updateInfo ?: state.appUpdateInfo,
-                            selfUpdateEnabled = updateInfo != null || BuildConfig.SELF_UPDATE_ENABLED,
-                            searchOpen = false,
-                            searchQuery = "",
-                            searchFocusRequester = remember { FocusRequester() },
-                            onSearchQueryChange = {},
-                            onSearchOpen = {},
-                            onSearchClose = {},
-                            onMic = {},
-                            onOpenSettings = {},
-                            onSwitchAccount = {},
-                            connectivityState = connectivityState,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private fun renderUnreadAccounts(
-        accountCount: Int,
-        dark: Boolean,
-        amoled: Boolean,
-        unreadAccountRefs: Set<String>,
-        fontScale: Float = 1f,
-        rtl: Boolean = false,
-    ) {
-        composeRule.setContent {
-            ShotsScaledTheme(
-                darkTheme = dark,
-                amoled = amoled,
-                fontScale = fontScale,
-                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                Surface {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag(TAG),
-                    ) {
-                        ChatListTopBar(
-                            appState =
-                                remember {
-                                    testAppState(accountCount).also { state ->
-                                        unreadAccountRefs.forEach { ref ->
-                                            state.updateAccountUnreadCount(ref, 1uL)
-                                        }
-                                    }
-                                },
-                            searchOpen = false,
-                            searchQuery = "",
-                            searchFocusRequester = remember { FocusRequester() },
-                            onSearchQueryChange = {},
-                            onSearchOpen = {},
-                            onSearchClose = {},
-                            onMic = {},
-                            onOpenSettings = {},
-                            onSwitchAccount = {},
-                            connectivityState = ConnectivityBannerState.Hidden,
-                        )
-                    }
-                }
+        composeRule.setThemedSurface(ShotsLook(darkTheme = dark, amoled = amoled)) {
+            Box(modifier = Modifier.fillMaxWidth().testTag(TAG)) {
+                val state = appState ?: remember { testAppState(accountCount) }
+                InertChatListTopBar(
+                    appState = state,
+                    updateInfo = updateInfo ?: state.appUpdateInfo,
+                    selfUpdateEnabled = updateInfo != null || BuildConfig.SELF_UPDATE_ENABLED,
+                    connectivityState = connectivityState,
+                )
             }
         }
     }
@@ -316,17 +194,9 @@ class ChatListTopBarScreenshotTest : ShotsComposeV2Test() {
             isOpen = true,
             query = if (withActiveFilters) "needle" else "search",
             chatFilters =
-                if (withActiveFilters) {
-                    setOf(GlobalSearchChatFilter("shell-chat-alice", "Alice"))
-                } else {
-                    emptySet()
-                },
+                if (withActiveFilters) setOf(GlobalSearchChatFilter("shell-chat-alice", "Alice")) else emptySet(),
             senderFilters =
-                if (withActiveFilters) {
-                    setOf(GlobalSearchSenderFilter("shell-npub-bob", "Bob"))
-                } else {
-                    emptySet()
-                },
+                if (withActiveFilters) setOf(GlobalSearchSenderFilter("shell-npub-bob", "Bob")) else emptySet(),
             dateFilterSelection =
                 when {
                     withActiveFilters -> GlobalSearchDateFilterSelection.Today
@@ -337,11 +207,7 @@ class ChatListTopBarScreenshotTest : ShotsComposeV2Test() {
                 when {
                     withActiveFilters ->
                         GlobalSearchContentFilterSelection(
-                            selectedKinds =
-                                setOf(
-                                    GlobalSearchContentKind.IMAGES_VIDEO,
-                                    GlobalSearchContentKind.LINKS,
-                                ),
+                            setOf(GlobalSearchContentKind.IMAGES_VIDEO, GlobalSearchContentKind.LINKS),
                         )
                     filterActionWithCount ->
                         GlobalSearchContentFilterSelection(setOf(GlobalSearchContentKind.TEXT))
@@ -350,61 +216,71 @@ class ChatListTopBarScreenshotTest : ShotsComposeV2Test() {
         )
 
     private fun renderSearch(
-        dark: Boolean,
-        amoled: Boolean,
-        fontScale: Float,
-        rtl: Boolean,
+        look: ShotsLook,
         withActiveFilters: Boolean = false,
         filterActionWithCount: Boolean = false,
-        width: androidx.compose.ui.unit.Dp = 360.dp,
+        width: Dp = 360.dp,
     ) {
         val searchState = screenshotSearchState(withActiveFilters, filterActionWithCount)
-        composeRule.setContent {
-            ShotsScaledTheme(
-                darkTheme = dark,
-                amoled = amoled,
-                fontScale = fontScale,
-                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                Surface {
-                    Column(
-                        modifier =
-                            Modifier
-                                .width(width)
-                                .testTag(TAG),
-                    ) {
-                        ChatListTopBar(
-                            appState = remember { testAppState(1) },
-                            searchOpen = searchState.isOpen,
-                            searchQuery = searchState.query,
-                            searchFocusRequester = remember { FocusRequester() },
-                            onSearchQueryChange = {},
-                            onSearchOpen = {},
-                            onSearchClose = {},
-                            onMic = {},
-                            onOpenSettings = {},
-                            onSwitchAccount = {},
-                            connectivityState = ConnectivityBannerState.Hidden,
-                            searchFilterState = searchState,
-                            onSearchFilterCategory = {},
-                        )
-                        GlobalSearchFilterControlsRow(
-                            state = searchState,
-                            onRemoveFilter = {},
-                            onClearAll = {},
-                        )
-                    }
-                }
+        composeRule.setScaledSurface(look) {
+            Column(modifier = Modifier.width(width).testTag(TAG)) {
+                InertChatListTopBar(
+                    appState = remember { testAppState(1) },
+                    searchState = searchState,
+                    connectivityState = ConnectivityBannerState.Hidden,
+                )
+                GlobalSearchFilterControlsRow(state = searchState, onRemoveFilter = {}, onClearAll = {})
             }
         }
         composeRule.onNodeWithTag(CHAT_LIST_SEARCH_FILTERS_ACTION_TAG).assertExists()
     }
 
+    @Composable
+    private fun InertChatListTopBar(
+        appState: WhiteNoiseAppState,
+        connectivityState: ConnectivityBannerState,
+        updateInfo: AppUpdateInfo = appState.appUpdateInfo,
+        selfUpdateEnabled: Boolean = BuildConfig.SELF_UPDATE_ENABLED,
+        searchState: GlobalSearchState? = null,
+    ) {
+        if (searchState != null) {
+            ChatListTopBar(
+                appState = appState,
+                searchOpen = searchState.isOpen,
+                searchQuery = searchState.query,
+                searchFocusRequester = remember { FocusRequester() },
+                onSearchQueryChange = {},
+                onSearchOpen = {},
+                onSearchClose = {},
+                onMic = {},
+                onOpenSettings = {},
+                onSwitchAccount = {},
+                connectivityState = connectivityState,
+                searchFilterState = searchState,
+                onSearchFilterCategory = {},
+            )
+        } else {
+            ChatListTopBar(
+                appState = appState,
+                updateInfo = updateInfo,
+                selfUpdateEnabled = selfUpdateEnabled,
+                searchOpen = false,
+                searchQuery = "",
+                searchFocusRequester = remember { FocusRequester() },
+                onSearchQueryChange = {},
+                onSearchOpen = {},
+                onSearchClose = {},
+                onMic = {},
+                onOpenSettings = {},
+                onSwitchAccount = {},
+                connectivityState = connectivityState,
+            )
+        }
+    }
+
     private fun testAppState(accountCount: Int): WhiteNoiseAppState =
-        WhiteNoiseAppState(
+        ShotsFixtures.appState(
             context = context,
-            draftStore = DraftStore(InMemoryDraftPersistence()),
-            accountIdHexResolver = { null },
             accounts =
                 (1..accountCount).map { index ->
                     ShotsFixtures.account(
@@ -414,15 +290,6 @@ class ChatListTopBarScreenshotTest : ShotsComposeV2Test() {
                 },
             activeAccountRef = "personal",
         )
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val TAG = "chat-list-top-bar-screenshot"

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -64,13 +65,15 @@ internal fun GroupDetailsReviewDialogs(
     }
 
     pendingConfirm?.let { confirm ->
-        val memberIds = controller.members.map { it.memberIdHex.lowercase(Locale.ROOT) }.toSet()
-        val adminIds =
-            controller.group.admins
-                .map { it.lowercase(Locale.ROOT) }
-                .toSet()
+        fun currentRoster(): Pair<Set<String>, Set<String>> =
+            controller.members.map { it.memberIdHex.lowercase(Locale.ROOT) }.toSet() to
+                controller.group.admins
+                    .map { it.lowercase(Locale.ROOT) }
+                    .toSet()
+
+        val roster = currentRoster()
         val reviewTicket = pendingReview.ticket
-        val reviewedRoster = remember(reviewTicket) { memberIds to adminIds }
+        val reviewedRoster = remember(reviewTicket) { roster }
         val administration =
             confirm is DetailsConfirm.RemoveMember ||
                 confirm is DetailsConfirm.TransferAdmin ||
@@ -81,7 +84,7 @@ internal fun GroupDetailsReviewDialogs(
         val currentReview =
             controller.boundAccountRef == appState.activeAccountRef &&
                 reviewRuntime == appState.runtimeGeneration &&
-                reviewedRoster == (memberIds to adminIds) &&
+                reviewedRoster == roster &&
                 controller.isSelfMember &&
                 (!administration || controller.canClaimAdministrationReview(allowDmDeparture = departureHandover))
         LaunchedEffect(currentReview, reviewTicket) {
@@ -90,17 +93,12 @@ internal fun GroupDetailsReviewDialogs(
 
         /** Claims the pending review only while its ticket, account, runtime and roster still match. */
         fun claimReview(): Boolean {
-            val liveMembers = controller.members.map { it.memberIdHex.lowercase(Locale.ROOT) }.toSet()
-            val liveAdmins =
-                controller.group.admins
-                    .map { it.lowercase(Locale.ROOT) }
-                    .toSet()
             val claimed =
                 when {
                     pendingReview.ticket !== reviewTicket || pendingConfirm == null -> false
                     controller.boundAccountRef != appState.activeAccountRef -> false
                     reviewRuntime != appState.runtimeGeneration -> false
-                    reviewedRoster != (liveMembers to liveAdmins) || !controller.isSelfMember -> false
+                    reviewedRoster != currentRoster() || !controller.isSelfMember -> false
                     administration &&
                         !controller.canClaimAdministrationReview(allowDmDeparture = departureHandover) -> false
                     activeMutation != null || controller.mutationInFlight -> false
@@ -113,6 +111,25 @@ internal fun GroupDetailsReviewDialogs(
             if (!claimed && pendingReview.ticket === reviewTicket) pendingConfirm = null
             return claimed
         }
+
+        val dismissReview: () -> Unit = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null }
+
+        fun confirmMutation(
+            action: GroupMutationAction,
+            mutation: suspend () -> Boolean,
+            target: String? = null,
+            onSuccess: () -> Unit = {},
+        ): () -> Unit =
+            {
+                if (claimReview()) {
+                    actions.runMutation(
+                        action = action,
+                        mutation = mutation,
+                        target = target,
+                        onSuccess = onSuccess,
+                    )
+                }
+            }
 
         val kind =
             when (confirm) {
@@ -135,159 +152,101 @@ internal fun GroupDetailsReviewDialogs(
         val memberHex = groupActionMemberHex(kind, actingMemberHex, recipientHex)
         val identity: (@Composable () -> Unit)? =
             if (memberHex == null) null else ({ reviewIdentity(memberHex) })
-        when (confirm) {
-            is DetailsConfirm.RemoveMember ->
+        val model: GroupDetailsConfirmationState? =
+            when (confirm) {
+                is DetailsConfirm.RemoveMember ->
+                    GroupDetailsConfirmationState.RemoveMember(
+                        memberName = controller.memberDisplayName(confirm.member),
+                        onConfirm =
+                            confirmMutation(
+                                action = GroupMutationAction.RemoveMember,
+                                mutation = { controller.removeMember(confirm.member) },
+                                target = confirm.member.memberIdHex,
+                            ),
+                    )
+                is DetailsConfirm.TransferAdmin ->
+                    GroupDetailsConfirmationState.TransferAdmin(
+                        memberName = controller.memberDisplayName(confirm.member),
+                        onConfirm =
+                            confirmMutation(
+                                action = GroupMutationAction.TransferAdmin,
+                                mutation = { controller.transferAdmin(confirm.member) },
+                                target = confirm.member.memberIdHex,
+                            ),
+                    )
+                is DetailsConfirm.StepDownAdmin ->
+                    GroupDetailsConfirmationState.StepDown(
+                        onConfirm =
+                            confirmMutation(
+                                action = GroupMutationAction.SelfDemoteAdmin,
+                                mutation = { controller.stepDownAsAdmin() },
+                                target = confirm.member.memberIdHex,
+                            ),
+                    )
+                DetailsConfirm.StepDownSoleAdmin ->
+                    GroupDetailsConfirmationState.StepDownSoleAdmin(
+                        onConfirm = { if (claimReview()) showTransferAdmin = true },
+                    )
+                is DetailsConfirm.Leave ->
+                    // Process-lifetime scope so a swipe-dismiss mid-leave doesn't
+                    // kill the toast/refresh; onDismiss + onLeft are safe Compose
+                    // state writes from Main.immediate.
+                    GroupDetailsConfirmationState.Leave(
+                        groupName = confirm.groupName,
+                        onConfirm =
+                            confirmMutation(
+                                action = GroupMutationAction.Leave,
+                                mutation = { controller.leaveGroup(displayName = confirm.groupName) },
+                                onSuccess = onLeft,
+                            ),
+                    )
+                // A sole member dissolves the group instead of choosing an impossible successor.
+                is DetailsConfirm.LeaveSoleMember ->
+                    GroupDetailsConfirmationState.LeaveSoleMember(
+                        groupName = confirm.groupName,
+                        onConfirm =
+                            confirmMutation(
+                                action = GroupMutationAction.Leave,
+                                mutation = { controller.leaveGroup(displayName = confirm.groupName) },
+                                onSuccess = onLeft,
+                            ),
+                    )
+                is DetailsConfirm.LeaveSoleAdminTransfer ->
+                    GroupDetailsConfirmationState.TransferThenLeave(
+                        memberName = controller.memberDisplayName(confirm.newAdmin),
+                        onConfirm =
+                            confirmMutation(
+                                action = GroupMutationAction.Leave,
+                                mutation = {
+                                    controller.transferAdmin(confirm.newAdmin) &&
+                                        controller.leaveGroup(displayName = confirm.groupName)
+                                },
+                                onSuccess = onLeft,
+                            ),
+                    )
+                is DetailsConfirm.LeaveSoleAdmin -> null
+            }
+        if (confirm is DetailsConfirm.LeaveSoleAdmin) {
+            // Fallback for the (unexpected) no-transfer-candidate case. The normal sole-admin Leave
+            // routes to LeaveSoleAdminTransfer or the picker in leave mode (#1131). With no eligible
+            // successor, local abandonment is the way out of this gate (#3310).
+            GroupSoleAdminLeaveDialog(
+                groupName = confirm.groupName,
+                isDm = isDm,
+                identity = identity,
+                onAbandon = { if (claimReview()) actions.reviewAbandonment() },
+                onDismiss = dismissReview,
+            )
+        } else if (model != null) {
+            key(confirm::class) {
                 GroupDetailsConfirmation(
                     ownerKey = reviewTicket,
                     identity = identity,
                     confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                    model =
-                        GroupDetailsConfirmationState.RemoveMember(
-                            memberName = controller.memberDisplayName(confirm.member),
-                            onConfirm = confirmAction@{
-                                if (!claimReview()) return@confirmAction
-                                actions.runMutation(
-                                    action = GroupMutationAction.RemoveMember,
-                                    mutation = { controller.removeMember(confirm.member) },
-                                    target = confirm.member.memberIdHex,
-                                )
-                            },
-                        ),
-                    onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
+                    model = model,
+                    onDismiss = dismissReview,
                 )
-            is DetailsConfirm.TransferAdmin ->
-                GroupDetailsConfirmation(
-                    ownerKey = reviewTicket,
-                    identity = identity,
-                    confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                    model =
-                        GroupDetailsConfirmationState.TransferAdmin(
-                            memberName = controller.memberDisplayName(confirm.member),
-                            onConfirm = confirmAction@{
-                                if (!claimReview()) return@confirmAction
-                                actions.runMutation(
-                                    action = GroupMutationAction.TransferAdmin,
-                                    mutation = { controller.transferAdmin(confirm.member) },
-                                    target = confirm.member.memberIdHex,
-                                )
-                            },
-                        ),
-                    onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                )
-            is DetailsConfirm.StepDownAdmin ->
-                GroupDetailsConfirmation(
-                    ownerKey = reviewTicket,
-                    identity = identity,
-                    confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                    model =
-                        GroupDetailsConfirmationState.StepDown(
-                            onConfirm = confirmAction@{
-                                if (!claimReview()) return@confirmAction
-                                actions.runMutation(
-                                    action = GroupMutationAction.SelfDemoteAdmin,
-                                    mutation = { controller.stepDownAsAdmin() },
-                                    target = confirm.member.memberIdHex,
-                                )
-                            },
-                        ),
-                    onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                )
-            DetailsConfirm.StepDownSoleAdmin ->
-                GroupDetailsConfirmation(
-                    ownerKey = reviewTicket,
-                    identity = identity,
-                    confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                    model =
-                        GroupDetailsConfirmationState.StepDownSoleAdmin(
-                            onConfirm = confirmAction@{
-                                if (!claimReview()) return@confirmAction
-                                showTransferAdmin = true
-                            },
-                        ),
-                    onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                )
-            is DetailsConfirm.Leave ->
-                GroupDetailsConfirmation(
-                    ownerKey = reviewTicket,
-                    identity = identity,
-                    confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                    model =
-                        GroupDetailsConfirmationState.Leave(
-                            groupName = confirm.groupName,
-                            onConfirm = confirmAction@{
-                                if (!claimReview()) return@confirmAction
-                                // Process-lifetime scope so a swipe-dismiss mid-leave doesn't
-                                // kill the toast/refresh; onDismiss + onLeft are safe Compose
-                                // state writes from Main.immediate.
-                                actions.runMutation(
-                                    action = GroupMutationAction.Leave,
-                                    mutation = { controller.leaveGroup(displayName = confirm.groupName) },
-                                    onSuccess = {
-                                        onLeft()
-                                    },
-                                )
-                            },
-                        ),
-                    onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                )
-            // A sole member dissolves the group instead of choosing an impossible successor.
-            is DetailsConfirm.LeaveSoleMember ->
-                GroupDetailsConfirmation(
-                    ownerKey = reviewTicket,
-                    identity = identity,
-                    confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                    model =
-                        GroupDetailsConfirmationState.LeaveSoleMember(
-                            groupName = confirm.groupName,
-                            onConfirm = confirmAction@{
-                                if (!claimReview()) return@confirmAction
-                                actions.runMutation(
-                                    action = GroupMutationAction.Leave,
-                                    mutation = { controller.leaveGroup(displayName = confirm.groupName) },
-                                    onSuccess = {
-                                        onLeft()
-                                    },
-                                )
-                            },
-                        ),
-                    onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                )
-            is DetailsConfirm.LeaveSoleAdmin ->
-                // Fallback for the (unexpected) no-transfer-candidate case. The normal sole-admin Leave
-                // routes to LeaveSoleAdminTransfer or the picker in leave mode (#1131). With no eligible
-                // successor, local abandonment is the way out of this gate (#3310).
-                GroupSoleAdminLeaveDialog(
-                    groupName = confirm.groupName,
-                    isDm = isDm,
-                    identity = identity,
-                    onAbandon = abandonAction@{
-                        if (!claimReview()) return@abandonAction
-                        actions.reviewAbandonment()
-                    },
-                    onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                )
-            is DetailsConfirm.LeaveSoleAdminTransfer ->
-                GroupDetailsConfirmation(
-                    ownerKey = reviewTicket,
-                    identity = identity,
-                    confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                    model =
-                        GroupDetailsConfirmationState.TransferThenLeave(
-                            memberName = controller.memberDisplayName(confirm.newAdmin),
-                            onConfirm = confirmAction@{
-                                if (!claimReview()) return@confirmAction
-                                actions.runMutation(
-                                    action = GroupMutationAction.Leave,
-                                    mutation = {
-                                        controller.transferAdmin(confirm.newAdmin) &&
-                                            controller.leaveGroup(displayName = confirm.groupName)
-                                    },
-                                    onSuccess = { onLeft() },
-                                )
-                            },
-                        ),
-                    onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                )
+            }
         }
     }
 

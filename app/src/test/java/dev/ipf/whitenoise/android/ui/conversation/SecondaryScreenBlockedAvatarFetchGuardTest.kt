@@ -177,6 +177,7 @@ class SecondaryScreenBlockedAvatarFetchGuardTest {
             attachmentLabels = emptyList(),
             onDismissRequest = {},
             onCopy = {},
+            mentionDisplayName = null,
         )
     }
 
@@ -213,6 +214,7 @@ class SecondaryScreenBlockedAvatarFetchGuardTest {
                     attachmentLabels = emptyList(),
                     onDismissRequest = {},
                     onCopy = {},
+                    mentionDisplayName = null,
                 )
             }
         }

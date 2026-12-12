@@ -8,9 +8,9 @@ import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
-import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
@@ -34,7 +34,7 @@ class AppStateDraftOrderingIntegrationTest {
     /** Verifies a save acknowledgement re-sorts by the accepted update time, not draft creation. */
     @Test
     fun writerAcknowledgementResortsFromUpdatedAtRatherThanCreatedAt() {
-        val drafts = DraftStore(OrderingDraftPersistence, nowSeconds = { 100L })
+        val drafts = DraftStore(NoOpDraftPersistence, nowSeconds = { 100L })
         val gateway = DraftOrderingGateway(saveUpdatedAtMs = 250_000L)
         val appState = appState(drafts, repository(gateway))
         val chats = chats(appState)
@@ -54,7 +54,7 @@ class AppStateDraftOrderingIntegrationTest {
     @Test
     fun latestAccountFencedSummaryRefreshWinsAcrossDelayedABACompletions() =
         runBlocking {
-            val drafts = DraftStore(OrderingDraftPersistence, nowSeconds = { 100L })
+            val drafts = DraftStore(NoOpDraftPersistence, nowSeconds = { 100L })
             val gateway = DelayedSummaryGateway()
             val dispatcher = Executors.newFixedThreadPool(3).asCoroutineDispatcher()
             try {
@@ -153,7 +153,7 @@ class AppStateDraftOrderingIntegrationTest {
         dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Unconfined,
     ) = MessageDraftRepository(
         gateway = gateway,
-        editorSessions = EditorSessionStore(EmptyEditorStrings),
+        editorSessions = EditorSessionStore(NoOpEditorStringStore),
         ioDispatcher = dispatcher,
     )
 
@@ -244,28 +244,4 @@ private class DelayedSummaryGateway : DraftOrderingGateway() {
 
     /** Unblocks every request during cleanup so a failed assertion cannot strand worker threads. */
     fun releaseAll() = releases.forEach(CountDownLatch::countDown)
-}
-
-/** No-op lifecycle persistence used because MDK owns durable draft state in production. */
-private object OrderingDraftPersistence : DraftPersistence {
-    /** Starts each integration test without legacy lifecycle drafts. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Ignores lifecycle writes while leaving in-memory Compose state observable. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
-
-/** Empty encrypted editor-session store for metadata-only draft tests. */
-private object EmptyEditorStrings : EditorStringStore {
-    /** Returns no retained attachment sessions. */
-    override fun readAll(): Map<String, String> = emptyMap()
-
-    /** Accepts replacement because no attachment session data participates in these tests. */
-    override fun replaceAll(values: Map<String, String>): Boolean = true
-
-    /** Clears the already-empty fixture. */
-    override fun clear() = Unit
 }

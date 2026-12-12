@@ -1,0 +1,7 @@
+<resources>
+    <string name="lookalike_warning_high_title">Mahdollinen huijari</string>
+    <string name="lookalike_warning_caution_title">Samankaltainen nimi</string>
+    <string name="lookalike_warning_homoglyph_body">Tämä nimi käyttää merkkejä, jotka muistuttavat nimeä %1$s, mutta se kuuluu eri julkiselle avaimelle.</string>
+    <string name="lookalike_warning_name_body">Tämä nimi muistuttaa nimeä %1$s, mutta se kuuluu eri julkiselle avaimelle.</string>
+    <string name="lookalike_warning_nip05_body">Tämä osoite muistuttaa kontaktia %1$s, mutta se kuuluu eri julkiselle avaimelle.</string>
+</resources>

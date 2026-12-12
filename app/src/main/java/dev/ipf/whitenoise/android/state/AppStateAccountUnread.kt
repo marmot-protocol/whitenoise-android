@@ -240,17 +240,3 @@ internal fun WhiteNoiseAppState.updateAccountUnreadProjection(
     if (accountIdHex != null && runtimeMirrors.attention.latest?.hasReadyTotal(accountIdHex) == true) return
     accountUnreadStore.updateProjection(accountRef, unreadCount, hasManualUnread)
 }
-
-/**
- * Accounts with at least one manually-marked-unread chat. A boolean
- * sidecar to [accountUnreadCounts]: the numeric map stays a real message
- * count (it feeds literal count badges), while this set only lights dots.
- */
-internal val WhiteNoiseAppState.accountManualUnreadRefs: Set<String>
-    get() = accountUnreadStore.manualUnreadRefs
-
-/** Adds or removes [accountRef] from [accountManualUnreadRefs]. */
-internal fun WhiteNoiseAppState.updateAccountManualUnread(
-    accountRef: String?,
-    hasManualUnread: Boolean,
-) = accountUnreadStore.updateManualUnread(accountRef, hasManualUnread)

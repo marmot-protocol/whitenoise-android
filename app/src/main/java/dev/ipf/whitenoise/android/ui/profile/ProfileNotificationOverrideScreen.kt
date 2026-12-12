@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -31,7 +30,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 
 /** Bind one profile page to its disposable controller and the Android settings return lifecycle. */
 @Composable
@@ -177,20 +175,5 @@ internal fun ProfileNotificationOverrideScreen(
                 }
             }
         }
-    }
-}
-
-/** Realistic custom state for design iteration without Android channel creation. */
-@Preview
-@Composable
-private fun ProfileNotificationOverridePreview() {
-    WhiteNoiseTheme {
-        ProfileNotificationOverrideScreen(
-            ProfileNotificationOverrideState(ProfileNotificationOverride(ProfileNotificationMode.CUSTOM)),
-            {},
-            {},
-            {},
-            {},
-        )
     }
 }

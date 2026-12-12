@@ -476,12 +476,6 @@ suspend fun ChatsController.returnChatListToTop(view: ChatListViewFfi = ChatList
     returnChatListToTopFrame(view)
 }
 
-/** Whether MDK retains more active chats than the window currently shows. */
-fun ChatsController.hasMoreChats(view: ChatListViewFfi = ChatListViewFfi.CHATS): Boolean {
-    val windows = chatListWindows ?: return false
-    return windows.hasMoreAfter(view)
-}
-
 /** Whether MDK retains active chats before the front of the currently rendered window. */
 fun ChatsController.hasEarlierChats(view: ChatListViewFfi = ChatListViewFfi.CHATS): Boolean {
     val windows = chatListWindows ?: return false

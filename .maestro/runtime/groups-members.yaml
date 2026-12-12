@@ -8,6 +8,8 @@ name: groups-members
 - tapOn: "Maestro group"
 - assertVisible:
     id: "chat_info.list"
+- tapOn:
+    id: "chat_info.all_members"
 - scrollUntilVisible:
     element:
       text: "You"

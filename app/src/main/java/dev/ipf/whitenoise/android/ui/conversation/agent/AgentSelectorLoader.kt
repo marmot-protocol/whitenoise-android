@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.latestAgentSession
 import dev.ipf.whitenoise.android.state.latestAgentTurn
+import dev.ipf.whitenoise.android.state.rememberKnownAgents
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -56,6 +57,9 @@ internal fun rememberAgentSelectorAgents(
                 .distinctBy { it.lowercase() }
                 .filterNot { it.equals(viewer, ignoreCase = true) }
         }
+    LaunchedEffect(account, agents) {
+        if (agents.isNotEmpty()) appState.rememberKnownAgents(account, agents)
+    }
     val changes = remember(controller, account, group) { Channel<Unit>(Channel.CONFLATED) }
     LaunchedEffect(changes) { observeAgentSessionChanges(controller, account, group, changes) }
     val reads =

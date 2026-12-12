@@ -127,6 +127,7 @@ class ShellAppLockLifetimeContractTest {
             val opened = fixture.appState.attachedConversationControllers().single()
             composeRule.onNode(conversationHeader()).performClick()
             app.awaitCondition { app.shown(DETAILS_TAG) }
+            composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
             composeRule.onNodeWithTag(RELAYS_ROW_TAG).performScrollTo().performClick()
             app.awaitCondition { app.shown(GROUP_RELAYS_SCREEN_TAG) }
             assertFalse("the relay screen replaces the details list", app.shown(DETAILS_TAG))

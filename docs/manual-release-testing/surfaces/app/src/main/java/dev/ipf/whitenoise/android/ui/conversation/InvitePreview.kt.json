@@ -12,9 +12,33 @@
         ]
       },
       {
+        "surface": "ConversationInviteActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
+        "anchor": "fun ConversationInviteActions(",
+        "test_ids": [
+          "CON-001",
+          "GRP-040",
+          "PRO-014",
+          "PRO-015",
+          "SEC-024"
+        ]
+      },
+      {
         "surface": "InvitationActions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
         "anchor": "fun InvitationActions(",
+        "test_ids": [
+          "CON-001",
+          "GRP-040",
+          "PRO-014",
+          "PRO-015",
+          "SEC-024"
+        ]
+      },
+      {
+        "surface": "InvitationActionButtons",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
+        "anchor": "fun InvitationActionButtons(",
         "test_ids": [
           "CON-001",
           "GRP-040"
@@ -43,7 +67,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
         "anchor": "fun InvitePreviewPlaceholder(",
         "test_ids": [
-          "CON-001"
+          "CON-001",
+          "CON-103"
         ]
       },
       {
@@ -53,6 +78,16 @@
         "test_ids": [
           "CON-001",
           "NTF-008"
+        ]
+      },
+      {
+        "surface": "InvitationInviterHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
+        "anchor": "fun InvitationInviterHeader(",
+        "test_ids": [
+          "CON-001",
+          "PRO-014",
+          "PRO-015"
         ]
       }
     ],

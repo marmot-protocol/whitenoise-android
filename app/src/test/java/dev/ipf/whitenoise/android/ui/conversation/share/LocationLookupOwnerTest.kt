@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.share
 
+import dev.ipf.whitenoise.android.appModuleSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -107,6 +108,20 @@ class LocationLookupOwnerTest {
             assertTrue(published.isEmpty())
             assertFalse(owner.locating)
         }
+
+    /** Location permission callbacks in ConversationScreen stay origin-guarded across chat/account switches (#5136). */
+    @Test
+    fun locationPermissionLauncherIsOriginGuardedAgainstAccountAndChatSwitches() {
+        val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+        val block =
+            screen
+                .substringAfter("val locationPermissionLauncher =")
+                .substringBefore("/** Sends the canonical bare reference")
+        assertTrue("rememberOriginGuardedResultLauncher(" in block)
+        assertTrue("attachmentOrigin," in block)
+        assertTrue("attachmentOwnerCurrent," in block)
+        assertFalse("rememberLauncherForActivityResult" in block)
+    }
 
     /** A provider that ignores cancellation and still answers after its request was retired. */
     private suspend fun staleReply(reply: Reply): SharedLocation? = withContext(NonCancellable) { reply.await() }

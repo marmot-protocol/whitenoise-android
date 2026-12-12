@@ -62,8 +62,9 @@ class GroupDetailsNotificationControlsTest {
         val fixture = notificationControlsFixture()
         val groupId = fixture.controller.group.groupIdHex
         render(fixture, darkTheme = darkTheme, amoled = amoled)
+        composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
         composeRule
-            .onNodeWithText(context.getString(R.string.sounds_and_notifications))
+            .onNodeWithText(context.getString(R.string.notifications))
             .performScrollTo()
             .performClick()
         val messagesTag = "conversation-alert-messages_group"

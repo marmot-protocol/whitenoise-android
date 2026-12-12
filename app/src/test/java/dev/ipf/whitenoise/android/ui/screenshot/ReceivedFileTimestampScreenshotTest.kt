@@ -13,11 +13,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -25,14 +22,13 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaFileBubbleContent
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingFilePill
 import dev.ipf.whitenoise.android.ui.conversation.media.fileBubbleWidth
@@ -211,25 +207,15 @@ class ReceivedFileTimestampScreenshotTest : ShotsComposeTest() {
     }
 
     @Test fun receivedFileTimestampLargeRtl() {
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(density = 1f, fontScale = 1.6f),
-                LocalLayoutDirection provides LayoutDirection.Rtl,
-            ) {
-                WhiteNoiseTheme(darkTheme = true) {
-                    Surface(modifier = Modifier.padding(16.dp).testTag(RTL_TAG)) {
-                        FileCard(
-                            reference =
-                                reference(
-                                    "quarterly-roadmap-with-a-very-long-filename.pdf",
-                                    "application/pdf",
-                                ),
-                            transferState = AttachmentTransferState.Remote,
-                            timestampText = RTL_TIME,
-                        )
-                    }
-                }
-            }
+        composeRule.setScaledSurface(
+            look = ShotsLook(darkTheme = true, fontScale = 1.6f, rtl = true),
+            modifier = Modifier.padding(16.dp).testTag(RTL_TAG),
+        ) {
+            FileCard(
+                reference = reference(LONG_PDF_NAME, "application/pdf"),
+                transferState = AttachmentTransferState.Remote,
+                timestampText = RTL_TIME,
+            )
         }
         composeRule.onAllNodesWithText(RTL_TIME).assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Tap to download").assertCountEquals(1)
@@ -237,27 +223,17 @@ class ReceivedFileTimestampScreenshotTest : ShotsComposeTest() {
 
     /** A sent file's footer at 1.6x font scale, right-to-left, in dark theme. */
     @Test fun sentFileTimestampLargeRtl() {
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(density = 1f, fontScale = 1.6f),
-                LocalLayoutDirection provides LayoutDirection.Rtl,
-            ) {
-                WhiteNoiseTheme(darkTheme = true) {
-                    Surface(modifier = Modifier.padding(16.dp).testTag(SENT_RTL_TAG)) {
-                        FileCard(
-                            reference =
-                                reference(
-                                    "quarterly-roadmap-with-a-very-long-filename.pdf",
-                                    "application/pdf",
-                                ),
-                            transferState = AttachmentTransferState.Available,
-                            timestampText = SENT_RTL_TIME,
-                            showStatus = true,
-                            status = MessageStatus.Sent,
-                        )
-                    }
-                }
-            }
+        composeRule.setScaledSurface(
+            look = ShotsLook(darkTheme = true, fontScale = 1.6f, rtl = true),
+            modifier = Modifier.padding(16.dp).testTag(SENT_RTL_TAG),
+        ) {
+            FileCard(
+                reference = reference(LONG_PDF_NAME, "application/pdf"),
+                transferState = AttachmentTransferState.Available,
+                timestampText = SENT_RTL_TIME,
+                showStatus = true,
+                status = MessageStatus.Sent,
+            )
         }
         composeRule.onAllNodesWithText(SENT_RTL_TIME).assertCountEquals(1)
         composeRule.onAllNodesWithContentDescription("Sent").assertCountEquals(1)
@@ -269,17 +245,13 @@ class ReceivedFileTimestampScreenshotTest : ShotsComposeTest() {
 
     /** An available APK still announces local preparation while its external-open handoff is pending. */
     @Test fun receivedApkOpeningShowsVisiblePendingState() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(modifier = Modifier.padding(16.dp).testTag(APK_OPENING_TAG)) {
-                    FileCard(
-                        reference = reference("whitenoise-pr.apk", "application/vnd.android.package-archive"),
-                        transferState = AttachmentTransferState.Available,
-                        timestampText = APK_OPENING_TIME,
-                        openPending = true,
-                    )
-                }
-            }
+        composeRule.setThemedSurface(modifier = Modifier.padding(16.dp).testTag(APK_OPENING_TAG)) {
+            FileCard(
+                reference = reference("whitenoise-pr.apk", ANDROID_PACKAGE_MIME),
+                transferState = AttachmentTransferState.Available,
+                timestampText = APK_OPENING_TIME,
+                openPending = true,
+            )
         }
         composeRule.onAllNodesWithContentDescription("Preparing attachment").assertCountEquals(1)
         composeRule
@@ -289,33 +261,29 @@ class ReceivedFileTimestampScreenshotTest : ShotsComposeTest() {
 
     /** Captures unconfirmed generic, text, and APK footers in the default light theme. */
     @Test fun unconfirmedFileFooterLightGallery() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface {
-                    Column(
-                        modifier = Modifier.width(360.dp).padding(16.dp).testTag(UNCONFIRMED_LIGHT_TAG),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        FileCard(
-                            reference = reference("release-notes.pdf", "application/pdf"),
-                            transferState = AttachmentTransferState.Available,
-                            timestampText = UNCONFIRMED_GENERIC_TIME,
-                            footerWarningText = DELIVERY_NOT_CONFIRMED,
-                        )
-                        FileCard(
-                            reference = reference("incident-notes.txt", "text/plain"),
-                            transferState = AttachmentTransferState.Available,
-                            timestampText = UNCONFIRMED_TEXT_TIME,
-                            footerWarningText = DELIVERY_NOT_CONFIRMED,
-                        )
-                        FileCard(
-                            reference = reference("white-noise-dev.apk", ANDROID_PACKAGE_MIME),
-                            transferState = AttachmentTransferState.Available,
-                            timestampText = UNCONFIRMED_APK_TIME,
-                            footerWarningText = DELIVERY_NOT_CONFIRMED,
-                        )
-                    }
-                }
+        composeRule.setThemedSurface {
+            Column(
+                modifier = Modifier.width(360.dp).padding(16.dp).testTag(UNCONFIRMED_LIGHT_TAG),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FileCard(
+                    reference = reference("release-notes.pdf", "application/pdf"),
+                    transferState = AttachmentTransferState.Available,
+                    timestampText = UNCONFIRMED_GENERIC_TIME,
+                    footerWarningText = DELIVERY_NOT_CONFIRMED,
+                )
+                FileCard(
+                    reference = reference("incident-notes.txt", "text/plain"),
+                    transferState = AttachmentTransferState.Available,
+                    timestampText = UNCONFIRMED_TEXT_TIME,
+                    footerWarningText = DELIVERY_NOT_CONFIRMED,
+                )
+                FileCard(
+                    reference = reference("white-noise-dev.apk", ANDROID_PACKAGE_MIME),
+                    transferState = AttachmentTransferState.Available,
+                    timestampText = UNCONFIRMED_APK_TIME,
+                    footerWarningText = DELIVERY_NOT_CONFIRMED,
+                )
             }
         }
         composeRule.onAllNodesWithText(DELIVERY_NOT_CONFIRMED, useUnmergedTree = true).assertCountEquals(3)
@@ -337,7 +305,7 @@ class ReceivedFileTimestampScreenshotTest : ShotsComposeTest() {
             layoutDirection = LayoutDirection.Rtl,
             fontScale = 1.6f,
             width = 280,
-            fileName = "quarterly-roadmap-with-a-very-long-filename.pdf",
+            fileName = LONG_PDF_NAME,
             timestamp = UNCONFIRMED_RTL_TIME,
         )
 
@@ -369,23 +337,17 @@ class ReceivedFileTimestampScreenshotTest : ShotsComposeTest() {
         timestamp: String,
         mediaType: String = "application/pdf",
     ) {
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(density = 1f, fontScale = fontScale),
-                LocalLayoutDirection provides layoutDirection,
-            ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                    Surface(modifier = Modifier.width(width.dp).padding(16.dp).testTag(tag)) {
-                        FileCard(
-                            reference = reference(fileName, mediaType),
-                            transferState = AttachmentTransferState.Available,
-                            timestampText = timestamp,
-                            footerWarningText = DELIVERY_NOT_CONFIRMED,
-                            cardTag = "$tag-card",
-                        )
-                    }
-                }
-            }
+        composeRule.setScaledSurface(
+            look = ShotsLook(darkTheme, amoled, fontScale, rtl = layoutDirection == LayoutDirection.Rtl),
+            modifier = Modifier.width(width.dp).padding(16.dp).testTag(tag),
+        ) {
+            FileCard(
+                reference = reference(fileName, mediaType),
+                transferState = AttachmentTransferState.Available,
+                timestampText = timestamp,
+                footerWarningText = DELIVERY_NOT_CONFIRMED,
+                cardTag = "$tag-card",
+            )
         }
 
         val cardBounds = composeRule.onNodeWithTag("$tag-card").getUnclippedBoundsInRoot()
@@ -439,20 +401,17 @@ class ReceivedFileTimestampScreenshotTest : ShotsComposeTest() {
     private fun reference(
         fileName: String,
         mediaType: String,
-    ) = MediaAttachmentReferenceFfi(
-        locators = emptyList(),
+    ) = StateRecords.attachmentReference(
+        fileName = fileName,
+        mediaType = mediaType,
         ciphertextSha256 = "",
         plaintextSha256 = "",
         nonceHex = "",
-        fileName = fileName,
-        mediaType = mediaType,
-        version = EncryptedMediaVersionFfi.V1,
         sourceEpoch = 7uL,
-        dim = null,
-        thumbhash = null,
     )
 
     private companion object {
+        const val LONG_PDF_NAME = "quarterly-roadmap-with-a-very-long-filename.pdf"
         const val TAG = "received-file-timestamp-gallery"
         const val SINGLE_TIME = "10:01 AM"
         const val SENT_TIME = "10:02 AM"

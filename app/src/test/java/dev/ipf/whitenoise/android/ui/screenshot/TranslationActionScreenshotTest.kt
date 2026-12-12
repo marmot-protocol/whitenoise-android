@@ -8,7 +8,6 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_MENU_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageActionKind
-import dev.ipf.whitenoise.android.ui.conversation.messages.MessageActionMenu
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageActionIconRes
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -34,38 +33,15 @@ class TranslationActionScreenshotTest : ShotsComposeTest() {
         var translated = false
         composeRule.setContent {
             ShotsTheme(darkTheme = false, fontScale = scale, rtl = rtl) {
-                MessageActionMenu(
-                    expanded = true,
-                    anchorBoundsInWindow = null,
-                    anchorWindowYPx = 8f,
-                    canReply = false,
-                    canReact = false,
-                    canDelete = false,
-                    canEdit = false,
-                    canForward = false,
-                    canSelect = false,
-                    canCopyText = false,
-                    canSpeak = true,
-                    canSpeakCodeLiterally = true,
-                    canTranslate = true,
-                    canSelectText = true,
-                    canSave = false,
-                    canInfo = false,
-                    quickReactionEmojis = emptyList(),
-                    onDismissRequest = {},
-                    onReact = {},
-                    onOpenEmojiPicker = {},
-                    onReply = {},
-                    onEdit = {},
-                    onForward = {},
-                    onSelect = {},
-                    onSelectText = {},
-                    onCopyText = {},
-                    onSpeak = {},
-                    onSave = {},
-                    onInfo = {},
-                    onDelete = {},
-                    onTranslate = { translated = true },
+                ShotsActionMenu(
+                    ShotsActionMenuSpec(
+                        canSpeak = true,
+                        canSpeakCodeLiterally = true,
+                        canTranslate = true,
+                        canSelectText = true,
+                        canInfo = false,
+                        onTranslate = { translated = true },
+                    ),
                 )
             }
         }

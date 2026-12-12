@@ -257,7 +257,7 @@ class ChatListProfileRefreshScopeCoverageTest {
         val appState =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(NoDrafts),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = SELF_ID)),
                 activeAccountRef = ACCOUNT_REF,
@@ -334,15 +334,6 @@ class ChatListProfileRefreshScopeCoverageTest {
             account = accountIdHex.takeIf { it == SELF_ID },
             local = accountIdHex == SELF_ID,
         )
-
-    private object NoDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "acct-main"

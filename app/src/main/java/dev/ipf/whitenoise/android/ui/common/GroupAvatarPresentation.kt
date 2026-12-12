@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
@@ -71,6 +72,7 @@ internal fun WhiteNoiseAppState.durableGroupAvatarPresentation(
                 if (ownsSource()) {
                     val classification =
                         AvatarImageLoader.cachedAnimationClassification(durableKey)
+                            ?: ChatRowAvatarPixels.cachedAnimationClassification(durableKey)
                             ?: animationClassification
                     val bytes =
                         AvatarImageLoader.peekAnimatedSource(durableKey)
@@ -210,6 +212,7 @@ internal fun rememberGroupAvatarClassification(
         }
     return remember(appState, appState.runtimeGeneration, accountRef, lifetime, key, image) {
         key?.let(AvatarImageLoader::cachedAnimationClassification)
+            ?: key?.let(ChatRowAvatarPixels::cachedAnimationClassification)
             ?: pins?.animationClassificationFor(asset)
             ?: seed?.takeIf { image != null && it.image === image }?.animationClassification
     }

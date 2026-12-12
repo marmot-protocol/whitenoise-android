@@ -311,19 +311,6 @@ class AgentMessageTargetSendTest {
             } as MarmotInterface
     }
 
-    private class InMemoryDraftPersistence : DraftPersistence {
-        private val values = mutableMapOf<String, String>()
-
-        override fun read(): Map<String, String> = values.toMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) {
-            if (value == null) values.remove(key) else values[key] = value
-        }
-    }
-
     private fun member(hex: String) = AppGroupMemberRecordFfi(hex, null, false)
 
     private fun viewerMember() = AppGroupMemberRecordFfi(VIEWER, ACCOUNT, true)

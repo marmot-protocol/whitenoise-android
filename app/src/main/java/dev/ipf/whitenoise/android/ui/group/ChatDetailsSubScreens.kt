@@ -12,7 +12,7 @@ internal enum class ChatDetailsDestination {
     /** The chat's relay list. */
     Relays,
 
-    /** The developer tools screen with the chat's group identifiers. */
+    /** The developer tools screen with the chat's group identifiers and diagnostics. */
     GroupInfo,
 
     /** The chat's sounds and notifications screen. */
@@ -20,6 +20,18 @@ internal enum class ChatDetailsDestination {
 
     /** The chat's bubble colours. */
     BubbleColors,
+
+    /** Per-chat preferences and actions (notifications, bubble colors, reading & language, folders, actions). */
+    ChatSettings,
+
+    /** Shared groups and group-creation actions for a direct message peer. */
+    DmGroups,
+
+    /** Per-chat reading, read-aloud and automatic translation settings. */
+    ReadingAndLanguage,
+
+    /** Group-wide policy, relays, linked devices and administration controls. */
+    GroupManagement,
 }
 
 /**
@@ -37,7 +49,13 @@ internal interface ChatDetailsSubScreens {
     /** Opens [destination] above the details list, replacing any open one. */
     fun open(destination: ChatDetailsDestination)
 
-    /** Closes the open screen, back to the details list. */
+    /** Opens [child] from [parent] so [close] returns to [parent] before returning to the details list. */
+    fun openChild(
+        parent: ChatDetailsDestination,
+        child: ChatDetailsDestination,
+    ) = open(child)
+
+    /** Closes the open screen, returning to its parent hub if opened via [openChild], else the details list. */
     fun close()
 }
 
@@ -46,8 +64,52 @@ internal val LocalChatDetailsSubScreens = staticCompositionLocalOf<ChatDetailsSu
 
 /** The shell's screens when it provides them, else composition-local ones that reset with [key]. */
 @Composable
-internal fun rememberChatDetailsSubScreens(key: Any): ChatDetailsSubScreens =
-    LocalChatDetailsSubScreens.current ?: remember(key) { LocalChatDetailsSubScreenState() }
+internal fun rememberChatDetailsSubScreens(key: Any): ChatDetailsSubScreens {
+    val shell = LocalChatDetailsSubScreens.current
+    return remember(key, shell) {
+        NestedChatDetailsSubScreens(shell ?: LocalChatDetailsSubScreenState())
+    }
+}
+
+/**
+ * Wraps a 1-slot [ChatDetailsSubScreens] delegate with single-step parent return for Layer 2 → Layer 3 routes.
+ * [returnParent] is intentionally composition-scoped (cleared on recreation and app lock) to preserve the 1-slot
+ * shell stack and [ShellLiftedChatDetailsScreenContractTest].
+ */
+private class NestedChatDetailsSubScreens(
+    private val delegate: ChatDetailsSubScreens,
+) : ChatDetailsSubScreens {
+    private var returnParent: ChatDetailsDestination? = null
+
+    override val current: ChatDetailsDestination?
+        get() = delegate.current.also { if (it == null) returnParent = null }
+
+    override fun isActive(destination: ChatDetailsDestination): Boolean = delegate.isActive(destination)
+
+    override fun open(destination: ChatDetailsDestination) {
+        returnParent = null
+        delegate.open(destination)
+    }
+
+    override fun openChild(
+        parent: ChatDetailsDestination,
+        child: ChatDetailsDestination,
+    ) {
+        returnParent = parent
+        delegate.open(child)
+    }
+
+    override fun close() {
+        val parent = returnParent
+        if (parent != null && delegate.current != null && delegate.current != parent) {
+            returnParent = null
+            delegate.open(parent)
+        } else {
+            returnParent = null
+            delegate.close()
+        }
+    }
+}
 
 /** Chat-details screens held in composition, for group details composed outside the shell. */
 private class LocalChatDetailsSubScreenState : ChatDetailsSubScreens {

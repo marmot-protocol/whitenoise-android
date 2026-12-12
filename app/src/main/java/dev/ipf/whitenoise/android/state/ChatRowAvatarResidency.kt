@@ -60,7 +60,14 @@ internal suspend fun WhiteNoiseAppState.keepChatRowAvatarsResident(
     }
     when {
         pixels == null -> if (start.mayDecode) RowFill.MISSING else RowFill.DEFERRED
-        owns() && ChatRowAvatarPixels.put(key, pixels.image, edgePx, start.epoch, pixels.rowCopy) -> RowFill.FILLED
+        owns() &&
+            ChatRowAvatarPixels.put(
+                key,
+                ChatRowAvatarPixels.Entry(pixels.image, edgePx, pixels.animated),
+                start.epoch,
+                pixels.rowCopy,
+            ) ->
+            RowFill.FILLED
         else -> RowFill.MISSING
     }
 }
@@ -243,6 +250,7 @@ internal fun residencyOrder(
 private class RowPixels(
     val image: ImageBitmap,
     val rowCopy: Boolean,
+    val animated: Boolean?,
 )
 
 private suspend fun cachedRowPixels(
@@ -250,8 +258,9 @@ private suspend fun cachedRowPixels(
     edgePx: Int,
 ): RowPixels? =
     AvatarImageLoader.cachedImage(key)?.let { cached ->
+        val animated = AvatarImageLoader.cachedAnimationClassification(key)
         val sized = withContext(Dispatchers.Default) { rowSizedAvatar(cached, edgePx) }
-        RowPixels(sized, rowCopy = sized !== cached)
+        RowPixels(sized, rowCopy = sized !== cached, animated = animated)
     }
 
 /** This account's display copy on disk, else, if [mayDecode], MDK's stored bytes, whose decode writes that copy. */
@@ -274,14 +283,16 @@ private suspend fun WhiteNoiseAppState.storedRowPixels(
                 domain = chatListAvatarDomain(item, accountRef),
                 abandonable = true,
                 displayKey = displayKey,
+                checkDisplayCache = false,
             )
         } else {
             null
         }
-    return restored?.let { RowPixels(it, rowCopy = true) }
+    return restored
         ?: decoded?.let {
+            val animated = asset.cacheKey(accountRef)?.let(AvatarImageLoader::cachedAnimationClassification)
             val sized = withContext(Dispatchers.Default) { rowSizedAvatar(it, edgePx) }
-            RowPixels(sized, rowCopy = sized !== it)
+            RowPixels(sized, rowCopy = sized !== it, animated = animated)
         }
 }
 
@@ -289,14 +300,14 @@ private suspend fun WhiteNoiseAppState.readDisplayRowPixels(
     displayKey: DisplayAvatarKey,
     accountRef: String,
     edgePx: Int,
-): ImageBitmap? {
+): RowPixels? {
     val generation = displayAvatars.generation(accountRef)
     return withContext(Dispatchers.IO) {
         runCatchingCancellable {
             displayAvatars.read(displayKey, generation)?.let { pixels ->
                 val sized = rowSizedAvatar(pixels.bitmap, edgePx)
                 if (sized !== pixels.bitmap) pixels.bitmap.recycle()
-                sized.asImageBitmap()
+                RowPixels(sized.asImageBitmap(), rowCopy = true, animated = pixels.animated)
             }
         }.getOrNull()
     }

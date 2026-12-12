@@ -3,8 +3,8 @@ package dev.ipf.whitenoise.android.share
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.ConversationAttachmentReader
 import dev.ipf.whitenoise.android.ui.conversation.acquireStagedSources
@@ -58,28 +58,19 @@ class ImportedShareDocumentBoundaryTest {
             org.junit.Assert.assertNull(files.resolve(uri))
         }
 
-    /** Builds the production attachment reader with inert draft persistence and no native connection. */
-    private fun fixtureReader(context: Context): ConversationAttachmentReader {
-        val persistence =
-            object : DraftPersistence {
-                override fun read(): Map<String, String> = emptyMap()
+    /** Builds a fixture app state with inert draft persistence and no native connection. */
+    private fun fixtureAppState(context: Context): WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context,
+            DraftStore(NoOpDraftPersistence),
+            { null },
+            emptyList(),
+            "fixture",
+            inboundShareTextStager = { _, _, _ -> },
+        )
 
-                override fun write(
-                    key: String,
-                    value: String?,
-                ) = Unit
-            }
-        val state =
-            WhiteNoiseAppState(
-                context,
-                DraftStore(persistence),
-                { null },
-                emptyList(),
-                "fixture",
-                inboundShareTextStager = { _, _, _ -> },
-            )
-        return ConversationAttachmentReader(state, context)
-    }
+    /** Builds the production attachment reader with inert draft persistence and no native connection. */
+    private fun fixtureReader(context: Context) = ConversationAttachmentReader(fixtureAppState(context), context)
 
     /** Uses a valid PNG with a sparse tail to verify compression for both image and generic provider MIME. */
     @Test
@@ -108,25 +99,7 @@ class ImportedShareDocumentBoundaryTest {
                             { _, _ -> source.inputStream() },
                         ).import(request)
                     assertTrue(imported.payload.importErrors.isEmpty())
-                    val persistence =
-                        object : DraftPersistence {
-                            override fun read(): Map<String, String> = emptyMap()
-
-                            override fun write(
-                                key: String,
-                                value: String?,
-                            ) = Unit
-                        }
-                    val state =
-                        WhiteNoiseAppState(
-                            context,
-                            DraftStore(persistence),
-                            { null },
-                            emptyList(),
-                            "fixture",
-                            inboundShareTextStager = { _, _, _ -> },
-                        )
-                    val reader = ConversationAttachmentReader(state, context)
+                    val reader = fixtureReader(context)
                     val uri = imported.payload.streamUris.single()
                     val attachment =
                         if (mime == "image/png") {
@@ -168,26 +141,8 @@ class ImportedShareDocumentBoundaryTest {
                 )
             val imported = importer.import(request)
             sourceAvailable = false
-            val persistence =
-                object : DraftPersistence {
-                    override fun read(): Map<String, String> = emptyMap()
-
-                    override fun write(
-                        key: String,
-                        value: String?,
-                    ) = Unit
-                }
-            val appState =
-                WhiteNoiseAppState(
-                    context,
-                    DraftStore(persistence),
-                    { null },
-                    emptyList(),
-                    "fixture",
-                    inboundShareTextStager = { _, _, _ -> },
-                )
             val attachment =
-                ConversationAttachmentReader(appState, context)
+                fixtureReader(context)
                     .readDocumentDraft(imported.payload.streamUris.single())!!
             assertArrayEquals(bytes, attachment.plaintextBytes)
             assertEquals("text/markdown", attachment.mediaType)
@@ -223,24 +178,7 @@ class ImportedShareDocumentBoundaryTest {
                     .single()
             val lease = PrivateShareSendLease.acquire(context, listOf(uri))!!
             val releases = lease.ownerReleases(2) { it.release() }
-            val persistence =
-                object : DraftPersistence {
-                    override fun read(): Map<String, String> = emptyMap()
-
-                    override fun write(
-                        key: String,
-                        value: String?,
-                    ) = Unit
-                }
-            val state =
-                WhiteNoiseAppState(
-                    context,
-                    DraftStore(persistence),
-                    { null },
-                    emptyList(),
-                    "fixture",
-                    inboundShareTextStager = { _, _, _ -> },
-                )
+            val state = fixtureAppState(context)
             val queue = state.retainedMediaUploads("fixture", "chat")
             val attachment =
                 dev.ipf.whitenoise.android.state

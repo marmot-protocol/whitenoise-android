@@ -1796,7 +1796,7 @@ internal fun MainShell(
                     transition = routeTransition,
                     routeForwardDirection = routeForwardDirection,
                     suppressMotion = suppressConversationMotion,
-                    contentKey = { content -> content?.chat?.id ?: MAIN_SHELL_ROUTE_KEY },
+                    contentKey = { content -> content?.let { it.accountRef to it.chat.id } ?: MAIN_SHELL_ROUTE_KEY },
                     activatingBounds = { it?.openContext?.activationBounds },
                     originOwner = conversationRouteOrigin,
                 ) { animatedConversation ->

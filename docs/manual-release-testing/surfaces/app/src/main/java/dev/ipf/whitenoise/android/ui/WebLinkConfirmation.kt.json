@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "MarkdownPendingLinkConfirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
+        "anchor": "fun MarkdownPendingLinkConfirmation(",
+        "test_ids": [
+          "MSG-002"
+        ]
+      },
+      {
         "surface": "R.string.cancel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
         "anchor": "R.string.cancel",

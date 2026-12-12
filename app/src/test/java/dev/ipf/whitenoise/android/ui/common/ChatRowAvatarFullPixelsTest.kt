@@ -55,7 +55,9 @@ class ChatRowAvatarFullPixelsTest {
             AvatarAssetFfi(TARGET, REFERENCE, AvatarAvailabilityFfi.READY, AvatarAcquisitionStateFfi.IDLE, 1uL, 1_024uL)
         val key = checkNotNull(asset.cacheKey(ACCOUNT))
         val rowCopy = ImageBitmap(ROW_EDGE, ROW_EDGE)
-        assertTrue(ChatRowAvatarPixels.put(key, rowCopy, ROW_EDGE, ChatRowAvatarPixels.epoch()))
+        assertTrue(
+            ChatRowAvatarPixels.put(key, ChatRowAvatarPixels.Entry(rowCopy, ROW_EDGE), ChatRowAvatarPixels.epoch()),
+        )
         val frames = mutableListOf<ImageBitmap?>()
 
         rule.setContent {
@@ -95,7 +97,13 @@ class ChatRowAvatarFullPixelsTest {
         // The residency worker publishes the first picture's copy while the row waits for it.
         val rowCopy = ImageBitmap(ROW_EDGE, ROW_EDGE)
         val firstKey = checkNotNull(first.cacheKey(ACCOUNT))
-        assertTrue(ChatRowAvatarPixels.put(firstKey, rowCopy, ROW_EDGE, ChatRowAvatarPixels.epoch()))
+        assertTrue(
+            ChatRowAvatarPixels.put(
+                firstKey,
+                ChatRowAvatarPixels.Entry(rowCopy, ROW_EDGE),
+                ChatRowAvatarPixels.epoch(),
+            ),
+        )
         rule.waitForIdle()
         assertSame("the row adopts the published copy", rowCopy, frames.last())
 

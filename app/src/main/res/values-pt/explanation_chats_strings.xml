@@ -24,4 +24,6 @@
     <string name="explanation_chat_list_manage_folders">Abre a gestão de pastas, onde crias, renomeias, reordenas e eliminas as tuas pastas de chats.</string>
     <string name="explanation_app_update_icon">Há uma atualização da app disponível ou em curso. Abre as definições com o seu estado.</string>
     <string name="explanation_search_filters_active">Os filtros de pesquisa estão ativos, por isso os resultados são limitados. Abre os filtros para os alterar ou limpar.</string>
+    <string name="explanation_chat_info_reading_language">Ajusta como mensagens longas, leitura em voz alta e tradução automática funcionam nesta conversa neste dispositivo.</string>
+    <string name="explanation_chat_info_group_management">Mostra configurações do grupo e controles de administrador, incluindo mensagens temporárias, dispositivos vinculados, funções de administrador e dissolução.</string>
 </resources>

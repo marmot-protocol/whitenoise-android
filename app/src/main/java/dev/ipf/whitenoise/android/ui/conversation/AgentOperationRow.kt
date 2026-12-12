@@ -95,8 +95,9 @@ internal fun AgentOperationTimelineRow(
     readOnly: Boolean = false,
 ) {
     val record = item.record
+    val accountRef = controller.conversationAccountRef
     val mine = controller.isMessageMine(record)
-    val senderName = appState.displayName(record.sender)
+    val senderName = appState.displayNameForAccount(accountRef, record.sender)
     val showSender = GroupProjector.shouldShowTranscriptSenderAvatar(controller.usesDirectTranscriptChrome, mine)
     val deleteCapability =
         if (readOnly) {
@@ -115,7 +116,7 @@ internal fun AgentOperationTimelineRow(
                 AgentOperationSenderPresentation(
                     name = senderName,
                     seed = record.sender,
-                    avatarUrl = appState.contactAvatarSource(record.sender),
+                    avatarUrl = appState.contactAvatarSource(record.sender, accountRef = accountRef),
                     allowRemoteFetch = !controller.automaticMediaBlockedFor(record.sender),
                 )
             } else {

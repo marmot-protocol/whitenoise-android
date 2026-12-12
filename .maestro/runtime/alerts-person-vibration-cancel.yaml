@@ -8,12 +8,19 @@ name: alerts-person-vibration-cancel
 - tapOn: Maestro group
 - assertVisible:
     id: chat_info.list
+- tapOn:
+    id: chat_info.all_members
 - scrollUntilVisible:
     element:
       text: Maestro Bob
     direction: DOWN
 - tapOn: Maestro Bob
 - assertVisible: User profile
+- scrollUntilVisible:
+    element:
+      text: Contact settings
+    direction: DOWN
+- tapOn: Contact settings
 - scrollUntilVisible:
     element:
       text: Notifications

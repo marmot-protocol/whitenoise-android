@@ -220,15 +220,12 @@ class PublicSelectionCopyCoverageTest {
         val UNROUTED_SELECTION_CONTAINERS =
             sortedMapOf(
                 "translation/ComposerTranslation.kt" to 1,
-                "ui/chats/ChatRelayFeedbackDialog.kt" to 1,
                 "ui/chats/newchat/NewGroupSetupContent.kt" to 1,
                 "ui/common/LocalDeleteSnackbar.kt" to 1,
                 "ui/common/Snackbar.kt" to 2,
                 "ui/common/StatePage.kt" to 1,
                 "ui/conversation/AgentOperationRow.kt" to 1,
                 "ui/conversation/media/AudioTranscription.kt" to 2,
-                "ui/profile/AddProfileFeedbackDialog.kt" to 1,
-                "ui/profile/PersonProfileFeedbackDialog.kt" to 1,
                 "ui/settings/OpenSourceLicensesScreen.kt" to 1,
             )
     }

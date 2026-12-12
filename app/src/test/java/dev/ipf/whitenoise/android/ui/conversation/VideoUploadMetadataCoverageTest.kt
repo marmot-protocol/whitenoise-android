@@ -37,8 +37,8 @@ import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.share.ShareSourceMetadata
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.acceptedUploadResult
@@ -547,21 +547,10 @@ class VideoUploadMetadataCoverageTest {
 
     /** Builds the production reader with inert draft persistence and scripted native limits. */
     private fun reader(): ConversationAttachmentReader {
-        val persistence =
-            object : DraftPersistence {
-                /** Starts every reader with no saved drafts. */
-                override fun read(): Map<String, String> = emptyMap()
-
-                /** Drops draft writes, because these tests read picks only. */
-                override fun write(
-                    key: String,
-                    value: String?,
-                ) = Unit
-            }
         val state =
             WhiteNoiseAppState(
                 context,
-                DraftStore(persistence),
+                DraftStore(NoOpDraftPersistence),
                 { null },
                 emptyList(),
                 "fixture",

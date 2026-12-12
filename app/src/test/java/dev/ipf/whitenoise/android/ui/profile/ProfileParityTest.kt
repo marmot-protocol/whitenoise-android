@@ -215,12 +215,14 @@ class ProfileParityTest {
     }
 
     @Test fun nestedPickerBackReturnsTowardGroupsInsteadOfAdvancingAgain() {
+        val hub = ProfileSheetPage.GROUPS_HUB
         val groups = ProfileSheetPage.GROUPS_IN_COMMON
         val picker = ProfileSheetPage.ADD_TO_GROUPS
         val root = ProfileSheetPage.PROFILE
         assertEquals(0, profileSheetPageDepth(root, root))
-        assertEquals(1, profileSheetPageDepth(groups, root))
-        assertEquals(2, profileSheetPageDepth(picker, groups))
+        assertEquals(1, profileSheetPageDepth(hub, root))
+        assertEquals(2, profileSheetPageDepth(groups, hub))
+        assertEquals(3, profileSheetPageDepth(picker, groups))
         assertEquals(
             1,
             settingsRouteDirection(profileSheetPageDepth(groups, groups), profileSheetPageDepth(picker, groups)),
@@ -229,8 +231,8 @@ class ProfileParityTest {
             -1,
             settingsRouteDirection(profileSheetPageDepth(picker, groups), profileSheetPageDepth(groups, groups)),
         )
-        assertEquals(1, profileSheetPageDepth(picker, root))
-        assertEquals(-1, settingsRouteDirection(profileSheetPageDepth(picker, root), profileSheetPageDepth(root, root)))
+        assertEquals(2, profileSheetPageDepth(picker, hub))
+        assertEquals(-1, settingsRouteDirection(profileSheetPageDepth(picker, hub), profileSheetPageDepth(hub, root)))
     }
 
     @Test fun profileBannerUsesDedicatedPickerUploadAndStaleResultState() {

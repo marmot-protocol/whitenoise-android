@@ -214,7 +214,7 @@ class DraftStoredAdmissionRefusalTest {
             val appState =
                 WhiteNoiseAppState(
                     context = ApplicationProvider.getApplicationContext(),
-                    draftStore = DraftStore(NoDrafts),
+                    draftStore = DraftStore(NoOpDraftPersistence),
                     accountIdHexResolver = { null },
                     accounts = emptyList(),
                     activeAccountRef = "acct",
@@ -232,18 +232,6 @@ class DraftStoredAdmissionRefusalTest {
             assertArrayEquals(byteArrayOf(1, 2, 3), retry.file.readBytes())
             retained.releaseSource()
         }
-
-    /** Keeps the text drafts this test never writes out of storage. */
-    private object NoDrafts : DraftPersistence {
-        /** Starts with no saved text drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards a text draft write. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 }
 
 /** A pick the draft stores as file [id] of [size] bytes. */

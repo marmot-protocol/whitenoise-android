@@ -4,11 +4,8 @@ import android.content.Context
 import android.provider.Settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -18,7 +15,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -26,12 +22,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
-import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
-import dev.ipf.whitenoise.android.audio.ConversationDictationPlatform
-import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionListener
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
-import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
 import dev.ipf.whitenoise.android.ui.conversation.composer.APP_DICTATION_CONTROL_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_DICTATION_COMPACT_ACTIONS_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutPitch
@@ -39,14 +31,12 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictation
 import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationPersistentControl
 import dev.ipf.whitenoise.android.ui.conversation.composer.DICTATION_ACTIONS_RESIZE_MILLIS
 import dev.ipf.whitenoise.android.ui.conversation.composer.DICTATION_ACTIVE_ACTIONS_WIDTH
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.robolectric.annotation.Config
 import kotlin.math.abs
-import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as RecognitionSession
 
 @Config(qualifiers = "w320dp-h640dp-mdpi")
 class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
@@ -66,14 +56,9 @@ class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
 
     @Test fun notificationRecoveryWrapsAtLargeFontRtl() {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(1f, 2f),
-                LocalLayoutDirection provides LayoutDirection.Rtl,
-            ) {
-                WhiteNoiseTheme {
-                    Box(Modifier.width(268.dp)) {
-                        ConversationDictationNotificationNoticeContent(onOpenSettings = {})
-                    }
+            ShotsScaledTheme(darkTheme = false, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
+                Box(Modifier.width(268.dp)) {
+                    ConversationDictationNotificationNoticeContent(onOpenSettings = {})
                 }
             }
         }
@@ -142,9 +127,8 @@ class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
             composeRule.onNodeWithTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG).fetchSemanticsNode().boundsInRoot
         val send =
             composeRule
-                .onNodeWithContentDescription(
-                    ApplicationProvider.getApplicationContext<Context>().getString(R.string.send),
-                ).fetchSemanticsNode()
+                .onNodeWithContentDescription(context.getString(R.string.send))
+                .fetchSemanticsNode()
                 .boundsInRoot
         with(composeRule.density) {
             val narrowed = (DICTATION_ACTIVE_ACTIONS_WIDTH - ComposerShortcutPitch).toPx()
@@ -170,55 +154,19 @@ class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
         }
     }
 
-    @Test fun uncertainDeliveryShowsStatusWithoutPenOrRetry() {
-        val fixture = fixture(appOwned = true)
-        val initial = fixture.controller.state as ConversationDictationState.Starting
-        capture(
-            fixture,
+    @Test fun uncertainDeliveryShowsStatusWithoutPenOrRetry() =
+        captureFailure(
             "dictation_delivery_unknown_review_light.png",
-            fontScale = 1f,
-            rtl = false,
-            state =
-                ConversationDictationState.Failed(
-                    initial.sessionId,
-                    initial.target,
-                    ConversationDictationFailure.DeliveryUnknown,
-                    "Dictated test phrase",
-                ),
+            ConversationDictationFailure.DeliveryUnknown,
+            transcript = "Dictated test phrase",
         )
-    }
 
     @Test fun blockedSendPreservesTranscriptAndOffersRetry() =
-        captureBlockedSend(
+        captureFailure(
             "dictation_send_blocked_light.png",
-            darkTheme = false,
-            fontScale = 1f,
-            rtl = false,
+            ConversationDictationFailure.SendBlocked,
+            transcript = "Dictated test phrase",
         )
-
-    private fun captureBlockedSend(
-        name: String,
-        darkTheme: Boolean,
-        fontScale: Float,
-        rtl: Boolean,
-    ) {
-        val fixture = fixture(appOwned = true)
-        val initial = fixture.controller.state as ConversationDictationState.Starting
-        capture(
-            fixture,
-            name,
-            darkTheme = darkTheme,
-            fontScale = fontScale,
-            rtl = rtl,
-            state =
-                ConversationDictationState.Failed(
-                    initial.sessionId,
-                    initial.target,
-                    ConversationDictationFailure.SendBlocked,
-                    "Dictated test phrase",
-                ),
-        )
-    }
 
     @Test fun unavailableServiceLargeFontRtl() {
         val fixture = fixture(appOwned = true)
@@ -230,10 +178,7 @@ class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
     @Test fun callerAudioBufferOverflowShowsVisibleFailure() {
         val fixture = fixture(appOwned = true)
         fixture.platform.listener.onError(ConversationDictationFailure.AudioBufferFull)
-        capture(
-            fixture,
-            null,
-        )
+        capture(fixture, null)
         composeRule
             .onNodeWithText(
                 context.getString(R.string.dictation_audio_buffer_full),
@@ -242,48 +187,32 @@ class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
             ).assertExists()
     }
 
-    @Test fun providerAccessRejectionIsNotAppPermissionDenial() {
-        val fixture = fixture(appOwned = true)
-        val initial = fixture.controller.state as ConversationDictationState.Starting
-        capture(
-            fixture,
+    @Test fun providerAccessRejectionIsNotAppPermissionDenial() =
+        captureFailure(
             "dictation_provider_access_rejected_light.png",
-            fontScale = 1f,
-            rtl = false,
-            state =
-                ConversationDictationState.Failed(
-                    initial.sessionId,
-                    initial.target,
-                    ConversationDictationFailure.ProviderAccessRejected,
-                ),
+            ConversationDictationFailure.ProviderAccessRejected,
         )
-    }
 
-    @Test fun microphoneOffKeepsInlineRecoveryLight() {
-        captureMicrophoneOff("dictation_microphone_off_inline_light.png")
-    }
+    @Test fun microphoneOffKeepsInlineRecoveryLight() =
+        captureFailure(
+            "dictation_microphone_off_inline_light.png",
+            ConversationDictationFailure.MicrophoneMuted,
+        )
 
-    private fun captureMicrophoneOff(
+    private fun captureFailure(
         name: String,
-        darkTheme: Boolean = false,
-        fontScale: Float = 1f,
-        rtl: Boolean = false,
+        failure: ConversationDictationFailure,
+        transcript: String? = null,
     ) {
         val fixture = fixture(appOwned = true)
         val initial = fixture.controller.state as ConversationDictationState.Starting
-        capture(
-            fixture,
-            name,
-            darkTheme = darkTheme,
-            fontScale = fontScale,
-            rtl = rtl,
-            state =
-                ConversationDictationState.Failed(
-                    initial.sessionId,
-                    initial.target,
-                    ConversationDictationFailure.MicrophoneMuted,
-                ),
-        )
+        val state =
+            if (transcript != null) {
+                ConversationDictationState.Failed(initial.sessionId, initial.target, failure, transcript)
+            } else {
+                ConversationDictationState.Failed(initial.sessionId, initial.target, failure)
+            }
+        capture(fixture, name, fontScale = 1f, rtl = false, state = state)
     }
 
     @Test fun microphonePermissionDeniedKeepsInlineRetryLight() {
@@ -329,16 +258,8 @@ class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
         microphonePermission: Boolean = true,
     ): Fixture {
         val draft = TextFieldValue("Keep")
-        val platform = DeferredActivityPlatform(microphonePermission)
-        val controller =
-            ConversationDictationController(
-                platform = platform,
-                readDraft = { _, _ -> ConversationDictationDraftSnapshot(draft, 0L) },
-                writeDraft = { _, _, _, _ -> 0L },
-                providerDisclosureAccepted = { true },
-                markProviderDisclosureAccepted = {},
-                scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
-            )
+        val platform = ShotsFakeDictationPlatform(microphonePermission, deferReadinessCheck = true)
+        val controller = shotsDictationController(platform, draft)
         if (appOwned) {
             controller.requestStart("account", "group", draft)
         } else {
@@ -364,10 +285,7 @@ class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
                 layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
                 Box(Modifier.width(268.dp)) {
-                    ConversationDictationPersistentControl(
-                        state = state,
-                        controller = fixture.controller,
-                    )
+                    ConversationDictationPersistentControl(state = state, controller = fixture.controller)
                 }
             }
         }
@@ -382,7 +300,6 @@ class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
     }
 
     private fun assertCompletionIconsContrastWithDarkSurface() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         listOf(R.string.cancel, R.string.paste_dictation_transcript).forEach { label ->
             val image =
                 composeRule
@@ -393,10 +310,7 @@ class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
                 (image.height / 4 until image.height * 3 / 4).sumOf { y ->
                     (image.width / 4 until image.width * 3 / 4).count { x ->
                         val pixel = image.getPixel(x, y)
-                        val red = (pixel shr 16) and 0xff
-                        val green = (pixel shr 8) and 0xff
-                        val blue = pixel and 0xff
-                        red + green + blue > 3 * 128
+                        ((pixel shr 16) and 0xff) + ((pixel shr 8) and 0xff) + (pixel and 0xff) > 3 * 128
                     }
                 }
             assertTrue("Standalone dark completion glyph must remain visibly contrasted", brightPixels > 8)
@@ -405,37 +319,6 @@ class ConversationDictationReadinessScreenshotTest : ShotsComposeV2Test() {
 
     private data class Fixture(
         val controller: ConversationDictationController,
-        val platform: DeferredActivityPlatform,
+        val platform: ShotsFakeDictationPlatform,
     )
-
-    private class DeferredActivityPlatform(
-        private val microphonePermission: Boolean,
-    ) : ConversationDictationPlatform {
-        private lateinit var readinessCallback: (Boolean) -> Unit
-        lateinit var listener: ConversationDictationRecognitionListener
-
-        override fun hasRecordAudioPermission() = microphonePermission
-
-        override fun recognitionAvailable() = true
-
-        override fun checkRecognitionActivity(callback: (Boolean) -> Unit): ConversationDictationTimeoutHandle {
-            readinessCallback = callback
-            return ConversationDictationTimeoutHandle {}
-        }
-
-        fun completeReadinessCheck(available: Boolean) = readinessCallback(available)
-
-        override fun createSession(listener: ConversationDictationRecognitionListener): RecognitionSession {
-            this.listener = listener
-            return object : RecognitionSession {
-                override fun start() = Unit
-
-                override fun stop() = Unit
-
-                override fun cancel() = Unit
-
-                override fun destroy() = Unit
-            }
-        }
-    }
 }

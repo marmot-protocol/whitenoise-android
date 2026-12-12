@@ -38,9 +38,9 @@ import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
@@ -206,17 +206,7 @@ class GroupMemberListViewScreenshotTest {
         val state =
             WhiteNoiseAppState(
                 context = context,
-                draftStore =
-                    DraftStore(
-                        object : DraftPersistence {
-                            override fun read(): Map<String, String> = emptyMap()
-
-                            override fun write(
-                                key: String,
-                                value: String?,
-                            ) = Unit
-                        },
-                    ),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts = listOf(account()),
                 activeAccountRef = "account-a",

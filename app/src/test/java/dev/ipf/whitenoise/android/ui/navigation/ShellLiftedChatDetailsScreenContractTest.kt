@@ -20,7 +20,10 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.group.CHAT_READING_LANGUAGE_SCREEN_TAG
+import dev.ipf.whitenoise.android.ui.group.CHAT_SETTINGS_SCREEN_TAG
 import dev.ipf.whitenoise.android.ui.group.ChatDetailsDestination
+import dev.ipf.whitenoise.android.ui.group.GROUP_MANAGEMENT_SCREEN_TAG
 import dev.ipf.whitenoise.android.ui.group.GROUP_RELAYS_SCREEN_TAG
 import dev.ipf.whitenoise.android.ui.group.MUTE_SWITCH_ROW_TAG
 import org.junit.Assert.assertEquals
@@ -149,6 +152,9 @@ class ShellLiftedChatDetailsScreenContractTest(
         await { reads(CONVERSATION_MESSAGE) }
         composeRule.onNode(conversationHeader()).performClick()
         await { shown(DETAILS_TAG) }
+        screen.parentEntryTag?.let { parentTag ->
+            composeRule.onNode(hasTestTag(parentTag)).performScrollTo().performClick()
+        }
         composeRule.onNode(screen.entry()).performScrollTo().performClick()
         await { screen.shown(composeRule) }
         assertFalse("the ${screen.name} screen replaces the details list", shown(DETAILS_TAG))
@@ -192,8 +198,16 @@ class ShellLiftedChatDetailsScreenContractTest(
         private val entryText: Int?,
         private val screenTag: String?,
         private val screenText: Int?,
+        internal val parentEntryTag: String? = null,
     ) {
-        Relays(ChatDetailsDestination.Relays, "chat_info.relays", null, GROUP_RELAYS_SCREEN_TAG, null),
+        Relays(
+            destination = ChatDetailsDestination.Relays,
+            entryTag = "chat_info.relays",
+            entryText = null,
+            screenTag = GROUP_RELAYS_SCREEN_TAG,
+            screenText = null,
+            parentEntryTag = "chat_info.group_management",
+        ),
         GroupInfo(
             destination = ChatDetailsDestination.GroupInfo,
             entryTag = "chat_info.developer_tools",
@@ -201,18 +215,42 @@ class ShellLiftedChatDetailsScreenContractTest(
             screenTag = null,
             screenText = R.string.group_identifiers,
         ),
+        ChatSettings(
+            destination = ChatDetailsDestination.ChatSettings,
+            entryTag = "chat_info.chat_settings",
+            entryText = null,
+            screenTag = CHAT_SETTINGS_SCREEN_TAG,
+            screenText = null,
+        ),
         NotificationSettings(
-            ChatDetailsDestination.NotificationSettings,
-            null,
-            R.string.sounds_and_notifications,
-            MUTE_SWITCH_ROW_TAG,
-            null,
+            destination = ChatDetailsDestination.NotificationSettings,
+            entryTag = null,
+            entryText = R.string.notifications,
+            screenTag = MUTE_SWITCH_ROW_TAG,
+            screenText = null,
+            parentEntryTag = "chat_info.chat_settings",
         ),
         BubbleColors(
             destination = ChatDetailsDestination.BubbleColors,
             entryTag = null,
             entryText = R.string.chat_bubble_colors,
             screenTag = "bubble_colors.mine.picker",
+            screenText = null,
+            parentEntryTag = "chat_info.chat_settings",
+        ),
+        ReadingAndLanguage(
+            destination = ChatDetailsDestination.ReadingAndLanguage,
+            entryTag = "chat_info.reading_language",
+            entryText = null,
+            screenTag = CHAT_READING_LANGUAGE_SCREEN_TAG,
+            screenText = null,
+            parentEntryTag = "chat_info.chat_settings",
+        ),
+        GroupManagement(
+            destination = ChatDetailsDestination.GroupManagement,
+            entryTag = "chat_info.group_management",
+            entryText = null,
+            screenTag = GROUP_MANAGEMENT_SCREEN_TAG,
             screenText = null,
         ),
         ;

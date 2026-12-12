@@ -96,4 +96,6 @@
     <string name="agent_selector_description_several_waiting">Bu sohbette %1$d ajan var, %2$s yanıt bekliyor. Ajan seçenekleri</string>
     <string name="agent_overview_no_session_status">Etkin oturum yok</string>
     <string name="agent_overview_no_session_message">Bu ajan için oturum kontrolleri henüz kullanılamıyor. Sohbet etkinliğini görmek için aşağıdan Etkinlik bölümünü açın.</string>
+    <string name="agent_account_badge_label">Ajan</string>
+    <string name="agent_account_badge_description">Yapay zekâ ajanı</string>
 </resources>

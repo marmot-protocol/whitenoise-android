@@ -1,9 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi
@@ -16,8 +15,6 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
-import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.marmotkit.TimelineEditSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
@@ -44,54 +41,57 @@ import java.util.concurrent.TimeUnit
 /** Shared controller fixture for the optimistic send and relay retry integration tests (#2016). */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal abstract class ConversationSendRetryIntegrationFixture {
-    protected fun publicationBeforeAdmissionReply(loseReply: Boolean) =
+    protected fun runMainFixtureTest(block: suspend TestScope.(MainFixtureCleanup) -> Unit) =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val cleanup = MainFixtureCleanup()
+            try {
+                block(cleanup)
+            } finally {
+                cleanup.clearAll()
+                Dispatchers.resetMain()
+            }
+        }
+
+    protected fun publicationBeforeAdmissionReply(loseReply: Boolean) =
+        runMainFixtureTest { cleanup ->
             val reply = CompletableDeferred<Unit>()
+            cleanup.releaseOnCleanup(reply)
             var editToken: String? = null
             var admissions = 0
             val controller =
-                nativeEditController(CompletableDeferred<Unit>().also { it.complete(Unit) }) { _, _, _, _, token ->
-                    admissions += 1
-                    editToken = token
-                    reply.await()
-                    if (loseReply) throw MarmotKitException.Runtime("admission acknowledgement lost")
-                    pendingLocalSend(listOf("edit-id"))
-                }
-            try {
-                controller.retryMembers()
-                controller.send("hello")
-                val originalToken = controller.soleTimelineMessageId
-                controller.beginMessageEdit(originalToken)
-                val edit = async(start = CoroutineStart.UNDISPATCHED) { controller.send("revision") }
-                applyNativeEditProjection(controller, originalToken)
-                applyProjection(
-                    controller,
-                    projectedMessage(6uL, null, null).copy(
-                        messageIdHex = "edit-id",
-                        sourceMessageIdHex = "edit-wire-id",
-                        clientToken = editToken,
-                        kind = 1009uL,
-                        plaintext = "revision",
-                        tags = listOf(MessageTagFfi(listOf("e", CONFIRMED_MESSAGE_ID))),
-                    ),
+                cleanup.track(
+                    nativeEditController { _, _, _, _, token ->
+                        admissions += 1
+                        editToken = token
+                        reply.await()
+                        if (loseReply) throw MarmotKitException.Runtime("admission acknowledgement lost")
+                        pendingLocalSend(listOf("edit-id"))
+                    },
                 )
-                settleNativePresentation()
-                assertEquals(
-                    "revision",
-                    controller.displayedText(controller.timeline.first { it.record.kind == 9uL }.record),
-                )
-                assertNotNull(controller.editingMessageId)
-                reply.complete(Unit)
-                edit.await()
-                assertNull(controller.editingMessageId)
-                // Another Send cannot mint the same edit again after positive publication proof.
-                assertEquals(1, admissions)
-            } finally {
-                reply.complete(Unit)
-                clearAndAwaitConversationTestFixture(controller)
-                Dispatchers.resetMain()
-            }
+            val originalToken = controller.sendAndBeginEdit()
+            val edit = async(start = CoroutineStart.UNDISPATCHED) { controller.send("revision") }
+            applyNativeEditProjection(controller, originalToken)
+            applyProjection(
+                controller,
+                projectedEditMessage(
+                    messageIdHex = "edit-id",
+                    plaintext = "revision",
+                    clientToken = editToken,
+                    sourceMessageIdHex = "edit-wire-id",
+                ),
+            )
+            settleNativePresentation()
+            assertEquals(
+                "revision",
+                controller.displayedText(controller.timeline.first { it.record.kind == 9uL }.record),
+            )
+            assertNotNull(controller.editingMessageId)
+            reply.complete(Unit)
+            edit.await()
+            assertNull(controller.editingMessageId)
+            // Another Send cannot mint the same edit again after positive publication proof.
+            assertEquals(1, admissions)
         }
 
     protected fun assertNativeEcho(
@@ -109,39 +109,42 @@ internal abstract class ConversationSendRetryIntegrationFixture {
 
     /** A controller on the fixture group whose text sends run [publish] instead of a native call. */
     protected fun textController(
-        appState: WhiteNoiseAppState,
+        appState: WhiteNoiseAppState = appState(),
+        group: AppGroupRecordFfi = group(),
         publish: suspend (String?, String, String, String) -> SendSummaryFfi,
-    ) = ConversationController(
-        appState = appState,
-        initialGroup = group(),
-        initialMemberSnapshot = memberSnapshot(),
-        textPublisher = publish,
-    )
+    ) = SendScenarioFixtures.textController(appState = appState, group = group, publish = publish)
 
     /** A controller on the fixture group whose custom emoji reads and sends run [reader] and [sender]. */
     protected fun customEmojiController(
         appState: WhiteNoiseAppState,
         reader: suspend (String) -> List<LocalEmojiArtwork> = { listOf(partyArtwork()) },
+        markdownParser: (suspend (String) -> MarkdownDocumentFfi)? = null,
         sender: CustomEmojiSender,
-    ) = ConversationController(
-        appState = appState,
-        initialGroup = group(),
-        initialMemberSnapshot = memberSnapshot(),
-        customEmojiReader = reader,
-        customEmojiSender = sender,
-    )
+    ): ConversationController =
+        if (markdownParser == null) {
+            ConversationController(
+                appState = appState,
+                initialGroup = group(),
+                initialMemberSnapshot = memberSnapshot(),
+                customEmojiReader = reader,
+                customEmojiSender = sender,
+            )
+        } else {
+            ConversationController(
+                appState = appState,
+                initialGroup = group(),
+                initialMemberSnapshot = memberSnapshot(),
+                markdownParser = markdownParser,
+                customEmojiReader = reader,
+                customEmojiSender = sender,
+            )
+        }
 
     /** A controller whose text uses one custom emoji and whose emoji send runs [send] instead of a native call. */
     protected fun emojiController(
         appState: WhiteNoiseAppState,
         send: suspend () -> SendSummaryFfi,
-    ) = ConversationController(
-        appState = appState,
-        initialGroup = group(),
-        initialMemberSnapshot = memberSnapshot(),
-        customEmojiReader = { listOf(partyArtwork()) },
-        customEmojiSender = { _, _, _, _, _ -> send() },
-    )
+    ) = customEmojiController(appState) { _, _, _, _, _ -> send() }
 
     /** A received emoji definition for the send-boundary lookups; its bytes come from each test's reader. */
     protected fun receivedSource() = ConversationEmojiSource("message", 0, MediaDownloadIntegrationFixture.reference(0))
@@ -173,37 +176,18 @@ internal abstract class ConversationSendRetryIntegrationFixture {
         throw EmojiChatChangedException(checkNotNull(last))
     }
 
-    protected fun successfulSendSummary() = StateRecords.sendSummary(messageIds = listOf(CONFIRMED_MESSAGE_ID))
+    protected fun successfulSendSummary(id: String = CONFIRMED_MESSAGE_ID) = SendScenarioFixtures.sentSummary(id)
+
+    protected fun acceptedPendingSummary(id: String = CONFIRMED_MESSAGE_ID) = pendingLocalSend(listOf(id))
 
     /** A controller whose publisher projects the send before returning an accepted-pending summary. */
     protected fun acceptedPendingConversationController(appState: WhiteNoiseAppState): ConversationController {
         lateinit var controller: ConversationController
         controller =
-            ConversationController(
-                appState = appState,
-                initialGroup = group(),
-                initialMemberSnapshot = memberSnapshot(),
-                textPublisher = { _, _, _, _ ->
-                    controller.testApplyLiveTimelineChanges(
-                        listOf(
-                            TimelineMessageChangeFfi.Upsert(
-                                trigger = TimelineUpdateTriggerFfi.NEW_MESSAGE,
-                                message =
-                                    projectedMessage(
-                                        recordedAt = 20uL,
-                                        retentionSeconds = null,
-                                        retentionExpiresAt = null,
-                                    ),
-                            ),
-                        ),
-                    )
-                    StateRecords.sendSummary(
-                        published = 0u,
-                        messageIds = listOf(CONFIRMED_MESSAGE_ID),
-                        acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
-                    )
-                },
-            )
+            textController(appState) { _, _, _, _ ->
+                applyProjection(controller, projectedMessage(recordedAt = 20uL))
+                acceptedPendingSummary()
+            }
         return controller
     }
 
@@ -267,6 +251,12 @@ internal abstract class ConversationSendRetryIntegrationFixture {
         runCurrent()
     }
 
+    protected suspend fun ConversationController.sendAndBeginEdit(text: String = "hello"): String {
+        retryMembers()
+        send(text)
+        return soleTimelineMessageId.also(::beginMessageEdit)
+    }
+
     protected fun applyNativeEditProjection(
         controller: ConversationController,
         token: String,
@@ -274,33 +264,47 @@ internal abstract class ConversationSendRetryIntegrationFixture {
         editId: String? = null,
     ) = applyProjection(
         controller,
-        projectedMessage(5uL, null, null).copy(
+        projectedMessage(5uL).copy(
             clientToken = token,
             plaintext = text,
             edit = editId?.let { TimelineEditSummaryFfi(1uL, it, 6uL) },
         ),
     )
 
-    protected fun publishedNativeEditStatus(editId: String) =
-        LocalSendStatusFfi.Completed(
-            SendSummaryFfi(1u, listOf(editId), SendAcceptDispositionFfi.PUBLISHED, SendMaintenanceDispositionFfi.READY),
-        )
+    protected fun projectedEditMessage(
+        messageIdHex: String,
+        plaintext: String,
+        clientToken: String? = null,
+        sender: String = ACCOUNT_ID,
+        sourceMessageIdHex: String? = "d4".repeat(32),
+    ) = projectedMessage(6uL, sourceMessageIdHex = sourceMessageIdHex).copy(
+        messageIdHex = messageIdHex,
+        clientToken = clientToken,
+        kind = 1009uL,
+        sender = sender,
+        plaintext = plaintext,
+        tags = listOf(MessageTagFfi(listOf("e", CONFIRMED_MESSAGE_ID))),
+    )
+
+    protected fun publishedNativeEditStatus(editId: String) = SendScenarioFixtures.publishedNativeEditStatus(editId)
+
+    protected fun queuedNativeStatus() = SendScenarioFixtures.queuedNativeStatus()
 
     protected fun nativeEditController(
-        originalReturn: CompletableDeferred<Unit>,
+        originalReturn: CompletableDeferred<Unit> = CompletableDeferred(Unit),
         publisher: PendingMessageEditPublisher,
     ) = nativeEditControllerWithStatus(
         originalReturn = originalReturn,
         publisher = publisher,
-        statusReader = { _, _, _ -> LocalSendStatusFfi.Queued("11".repeat(32)) },
+        statusReader = { _, _, _ -> queuedNativeStatus() },
     )
 
     protected fun nativeEditControllerWithStatus(
-        originalReturn: CompletableDeferred<Unit>,
+        originalReturn: CompletableDeferred<Unit> = CompletableDeferred(Unit),
         publisher: PendingMessageEditPublisher,
-        statusReader: suspend (String, String, String) -> LocalSendStatusFfi?,
+        statusReader: suspend (String, String, String) -> LocalSendStatusFfi? = { _, _, _ -> queuedNativeStatus() },
         state: WhiteNoiseAppState = appState(),
-        originalSummary: SendSummaryFfi = pendingLocalSend(listOf(CONFIRMED_MESSAGE_ID)),
+        originalSummary: SendSummaryFfi = acceptedPendingSummary(),
     ) = ConversationController(
         appState = state,
         initialGroup = group(),
@@ -313,6 +317,22 @@ internal abstract class ConversationSendRetryIntegrationFixture {
         pendingMessageEditPublisher = publisher,
         pendingEditStatusReader = statusReader,
         messageEditPublisher = { _, _, _, _ -> error("pending revision must not use a wire edit") },
+    )
+
+    protected fun wireEditController(
+        state: WhiteNoiseAppState = appState(),
+        releaseOriginal: CompletableDeferred<Unit> = CompletableDeferred(Unit),
+        onEdit: suspend (String, String, String, String) -> Unit,
+    ) = ConversationController(
+        appState = state,
+        initialGroup = group(),
+        initialMemberSnapshot = memberSnapshot(),
+        groupRosterReader = { _, _ -> authoritativeRoster() },
+        textPublisher = { _, _, _, _ ->
+            releaseOriginal.await()
+            successfulSendSummary()
+        },
+        messageEditPublisher = onEdit,
     )
 
     protected enum class AdmissionHistory(
@@ -328,20 +348,12 @@ internal abstract class ConversationSendRetryIntegrationFixture {
     protected fun appState(
         additionalAccounts: List<AccountSummaryFfi> = emptyList(),
         initialMarmotRuntime: AppMarmotRuntime? = null,
-    ) = WhiteNoiseAppState(
-        context = ApplicationProvider.getApplicationContext(),
-        draftStore = DraftStore(TestDraftPersistence()),
-        accountIdHexResolver = { ACCOUNT_ID },
-        accounts =
-            listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)) + additionalAccounts,
-        activeAccountRef = ACCOUNT_REF,
+    ) = SendScenarioFixtures.appState(
+        additionalAccounts = additionalAccounts,
         initialMarmotRuntime = initialMarmotRuntime,
     )
 
-    protected fun memberSnapshot() =
-        GroupMemberSnapshot(
-            listOf(AppGroupMemberRecordFfi(memberIdHex = ACCOUNT_ID, account = ACCOUNT_REF, local = true)),
-        )
+    protected fun memberSnapshot() = SendScenarioFixtures.memberSnapshot()
 
     protected fun authoritativeRoster() =
         GroupRosterFfi(
@@ -368,13 +380,7 @@ internal abstract class ConversationSendRetryIntegrationFixture {
     protected fun group(
         disappearingMessageSecs: ULong = 0uL,
         pendingConfirmation: Boolean = false,
-    ) = StateRecords.groupRecord(
-        groupIdHex = GROUP_ID,
-        profilePresent = true,
-        name = "Retry group",
-        admins = listOf(ACCOUNT_ID),
-        relays = listOf("wss://relay.example"),
-        nostrGroupIdHex = "04".repeat(32),
+    ) = SendScenarioFixtures.group(
         disappearingMessageSecs = disappearingMessageSecs,
         pendingConfirmation = pendingConfirmation,
     )
@@ -398,8 +404,8 @@ internal abstract class ConversationSendRetryIntegrationFixture {
     /** Builds the confirmed sent timeline record with the given recording time and retention fields. */
     protected fun projectedMessage(
         recordedAt: ULong,
-        retentionSeconds: ULong?,
-        retentionExpiresAt: ULong?,
+        retentionSeconds: ULong? = null,
+        retentionExpiresAt: ULong? = null,
         sourceMessageIdHex: String? = "d4".repeat(32),
     ) = StateRecords.timelineRecord(
         messageIdHex = CONFIRMED_MESSAGE_ID,
@@ -427,38 +433,10 @@ internal abstract class ConversationSendRetryIntegrationFixture {
         value: TextFieldValue,
     ) = setDraft(ACCOUNT_REF, groupIdHex, value)
 
-    protected class TestDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
-
-    protected companion object {
-        const val ACCOUNT_REF = "alice"
-        val ACCOUNT_ID = "a1".repeat(32)
-        val GROUP_ID = "b2".repeat(32)
-        val OTHER_GROUP_ID = "b4".repeat(32)
-        val REPLY_MESSAGE_ID = "d1".repeat(32)
-        val CONFIRMED_MESSAGE_ID = "c3".repeat(32)
-    }
-
     protected fun attachedChatsController(
         appState: WhiteNoiseAppState,
-        accountRef: String,
-        row: ChatListRowFfi,
-    ): ChatsController =
-        ChatsController(
-            appState = appState,
-            initialAccountRef = accountRef,
-            memberSnapshotLoader = { _, _ -> emptyList() },
-        ).also { chatsController ->
-            appState.attachChatsController(chatsController)
-            chatsController.setChatListVisible(false)
-            chatsController.applyChatListRow(row)
-        }
+        row: ChatListRowFfi = chatListRow(),
+    ): ChatsController = SendScenarioFixtures.attachedChats(appState = appState, row = row, visible = false)
 
     /** Delivers [message] to [controller] as a new live message. */
     protected fun applyProjection(
@@ -468,5 +446,14 @@ internal abstract class ConversationSendRetryIntegrationFixture {
         controller.testApplyLiveTimelineChanges(
             listOf(TimelineMessageChangeFfi.Upsert(trigger = TimelineUpdateTriggerFfi.NEW_MESSAGE, message = message)),
         )
+    }
+
+    protected companion object {
+        const val ACCOUNT_REF = SendScenarioFixtures.ACCOUNT_REF
+        val ACCOUNT_ID = SendScenarioFixtures.ACCOUNT_ID
+        val GROUP_ID = SendScenarioFixtures.GROUP_ID
+        val OTHER_GROUP_ID = SendScenarioFixtures.OTHER_GROUP_ID
+        val REPLY_MESSAGE_ID = SendScenarioFixtures.REPLY_MESSAGE_ID
+        val CONFIRMED_MESSAGE_ID = SendScenarioFixtures.CONFIRMED_MESSAGE_ID
     }
 }

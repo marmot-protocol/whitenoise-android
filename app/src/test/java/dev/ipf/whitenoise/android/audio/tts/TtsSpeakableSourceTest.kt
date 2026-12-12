@@ -1,10 +1,10 @@
 package dev.ipf.whitenoise.android.audio.tts
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.whitenoise.android.state.StateRecords
+import dev.ipf.whitenoise.android.ui.mdEmph
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -17,7 +17,7 @@ import org.junit.Test
 class TtsSpeakableSourceTest {
     @Test
     fun resolveTtsSpeakableSourceUsesStoredTokensForUneditedMarkdown() {
-        val record = message(contentTokens = markdownDocument("Hello **world**"))
+        val record = message(contentTokens = mdParagraphDoc("Hello **world**"))
 
         val source = resolveTtsSpeakableSource(record, editedText = null)
 
@@ -28,7 +28,7 @@ class TtsSpeakableSourceTest {
 
     @Test
     fun resolveTtsSpeakableSourceReparsesEditedMarkdown() {
-        val record = message(contentTokens = markdownDocument("Original **value**"))
+        val record = message(contentTokens = mdParagraphDoc("Original **value**"))
 
         val source = resolveTtsSpeakableSource(record, editedText = "Edited *value*")
 
@@ -40,12 +40,8 @@ class TtsSpeakableSourceTest {
     @Test
     fun resolveTtsSpeakableDocumentParsesEditedSourceOnce() =
         runTest {
-            val record = message(contentTokens = markdownDocument("Original **value**"))
-            val editedDocument =
-                markdownDocument(
-                    "Edited ",
-                    MarkdownInlineFfi.Emph(listOf(MarkdownInlineFfi.Text("value"))),
-                )
+            val record = message(contentTokens = mdParagraphDoc("Original **value**"))
+            val editedDocument = mdParagraphDoc(mdText("Edited "), mdEmph("value"))
             val source = resolveTtsSpeakableSource(record, editedText = "Edited *value*")!!
             var parseCalls = 0
 
@@ -62,7 +58,7 @@ class TtsSpeakableSourceTest {
     @Test
     fun resolveTtsSpeakableDocumentRethrowsCancellation() =
         runTest {
-            val record = message(contentTokens = markdownDocument("Original **value**"))
+            val record = message(contentTokens = mdParagraphDoc("Original **value**"))
             val source = resolveTtsSpeakableSource(record, editedText = "Edited *value*")!!
 
             try {
@@ -78,7 +74,7 @@ class TtsSpeakableSourceTest {
     @Test
     fun resolveTtsSpeakableDocumentFallsBackToEmptyDocumentOnParseFailure() =
         runTest {
-            val record = message(contentTokens = markdownDocument("Original **value**"))
+            val record = message(contentTokens = mdParagraphDoc("Original **value**"))
             val source = resolveTtsSpeakableSource(record, editedText = "Edited *value*")!!
 
             val document =
@@ -90,53 +86,12 @@ class TtsSpeakableSourceTest {
             assertFalse(document.truncated)
         }
 
-    private fun markdownDocument(
-        prefix: String,
-        formatted: MarkdownInlineFfi,
-    ) = MarkdownDocumentFfi(
-        truncated = false,
-        blankLinesBefore = byteArrayOf(),
-        blocks =
-            listOf(
-                MarkdownBlockFfi.Paragraph(
-                    inlines =
-                        listOf(
-                            MarkdownInlineFfi.Text(prefix),
-                            formatted,
-                        ),
-                ),
-            ),
-    )
-
-    private fun markdownDocument(plaintext: String) =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
-            blocks =
-                listOf(
-                    MarkdownBlockFfi.Paragraph(
-                        inlines = listOf(MarkdownInlineFfi.Text(plaintext)),
-                    ),
-                ),
-        )
-
     /** Builds a received message from alice carrying the given markdown tokens. */
     private fun message(contentTokens: MarkdownDocumentFfi) =
-        AppMessageRecordFfi(
-            invalidated = false,
+        StateRecords.messageRecord(
             messageIdHex = "message",
-            direction = "received",
-            groupIdHex = "group",
             sender = "alice",
             plaintext = "Hello **world**",
             contentTokens = contentTokens,
-            kind = 9uL,
-            tags = emptyList<MessageTagFfi>(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 }

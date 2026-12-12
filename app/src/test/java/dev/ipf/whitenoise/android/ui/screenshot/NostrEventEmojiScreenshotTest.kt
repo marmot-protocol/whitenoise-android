@@ -20,9 +20,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.CustomEmoji
 import dev.ipf.whitenoise.android.ui.CustomEmojiSet
@@ -35,6 +32,9 @@ import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardKind
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardModel
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventReaderScreen
+import dev.ipf.whitenoise.android.ui.mdCode
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -126,20 +126,7 @@ class NostrEventEmojiScreenshotTest : ShotsComposeV2Test() {
             readerBody = "Body $CODES",
         )
 
-    private fun bodyDocument() =
-        MarkdownDocumentFfi(
-            blocks =
-                listOf(
-                    MarkdownBlockFfi.Paragraph(
-                        listOf(
-                            MarkdownInlineFfi.Text("Body :party: :wn: :remote: "),
-                            MarkdownInlineFfi.Code(":party:"),
-                        ),
-                    ),
-                ),
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
-        )
+    private fun bodyDocument() = mdParagraphDoc(mdText("Body :party: :wn: :remote: "), mdCode(":party:"))
 
     private companion object {
         const val CODES = ":party: :wn: :remote: `:party:`"

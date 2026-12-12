@@ -171,9 +171,6 @@
     <string name="link_offer_detail">Jos käytät tätä tiliä toisella laitteella, linkitä tämä laite, niin keskustelusi näkyvät myös täällä. Vertaat emojeja molemmilla laitteilla.</string>
     <string name="link_offer_reminder">Linkitä tämä laite nähdäksesi muiden laitteidesi keskustelut.</string>
     <string name="link_request_default_label">Uusi laite</string>
-    <string name="link_request_options">Vaihtoehdot</string>
-    <string name="link_request_options_detail">Valitse, jaetaanko keskustelut ja niiden historia.</string>
-    <string name="explanation_link_request_options">Avaa valinnat siitä, mitä uusi laite saa.</string>
     <string name="device_move_advanced">Lisäasetukset</string>
     <string name="setup_device_link_next">Kirjauduttuasi voit linkittää tämän laitteen, niin saat keskustelut muilta laitteiltasi.</string>
     <string name="unlinked_account_remove_for">Poista %1$s tältä laitteelta</string>

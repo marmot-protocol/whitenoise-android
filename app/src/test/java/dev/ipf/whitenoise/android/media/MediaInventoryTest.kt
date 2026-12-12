@@ -1,13 +1,20 @@
 package dev.ipf.whitenoise.android.media
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.whitenoise.android.state.StateRecords
+import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdEmph
+import dev.ipf.whitenoise.android.ui.mdLink
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdQuote
+import dev.ipf.whitenoise.android.ui.mdText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -42,11 +49,7 @@ class MediaInventoryTest {
 
     @Test
     fun albumMessageWithMultipleImetaTagsCountsEachAttachment() {
-        val projectedMedia =
-            listOf(
-                attachment("image/png", "a.png"),
-                attachment("image/png", "b.png"),
-            )
+        val projectedMedia = listOf(attachment("image/png", "a.png"), attachment("image/png", "b.png"))
         val inventory =
             MediaInventory.build(
                 records = listOf(record(id = "album")),
@@ -69,7 +72,6 @@ class MediaInventoryTest {
                 records = listOf(tagged),
                 projectedMediaByMessageId = mapOf("m" to emptyList()),
             )
-
         assertTrue(inventory.isEmpty)
     }
 
@@ -92,47 +94,30 @@ class MediaInventoryTest {
                     ),
                 ),
             )
-
         assertEquals(listOf("https://example.com/article"), urls.map { it.url })
     }
 
     @Test
     fun urlExtractionStopsAtInlineBreadthCap() {
-        val body =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            List(dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS) { MarkdownInlineFfi.Text("") } +
-                                MarkdownInlineFfi.Link(
-                                    dest = "https://example.com/never",
-                                    title = null,
-                                    children = listOf(MarkdownInlineFfi.Text("never")),
-                                    classification = MarkdownLinkDestinationKindFfi.WEB,
-                                ),
-                        ),
-                    ),
-                blankLinesBefore = ByteArray(0),
-            )
-
-        assertTrue(MediaInventory.urls(listOf(record(id = "m", body = body))).isEmpty())
+        val inlines =
+            List(MARKDOWN_MAX_CONTAINER_SIBLINGS) { mdText("") } + mdLink("https://example.com/never", "never")
+        assertTrue(MediaInventory.urls(listOf(record(id = "m", body = mdDoc(mdParagraph(inlines))))).isEmpty())
     }
 
     @Test
     fun bodyImageUrlIsClassifiedAsImageNotUrl() {
         // A bare image link counts as an image (LinkedUrl source) and is kept out
         // of the URLs bucket so the same link isn't shown twice.
-        val inventory = MediaInventory.build(listOf(record(id = "m", body = link("https://cdn.example.com/cat.JPG?w=200"))))
+        val url = "https://cdn.example.com/cat.JPG?w=200"
+        val inventory = MediaInventory.build(listOf(record(id = "m", body = link(url))))
         assertTrue(inventory.urls.isEmpty())
         assertEquals(1, inventory.images.size)
-        assertEquals(MediaInventory.Source.LinkedUrl("https://cdn.example.com/cat.JPG?w=200"), inventory.images.single().source)
+        assertEquals(MediaInventory.Source.LinkedUrl(url), inventory.images.single().source)
     }
 
     @Test
     fun cleartextBodyImageUrlStaysPlainUrl() {
         val inventory = MediaInventory.build(listOf(record(id = "m", body = link("http://cdn.example.com/cat.JPG"))))
-
         assertTrue(inventory.images.isEmpty())
         assertEquals(listOf("http://cdn.example.com/cat.JPG"), inventory.urls.map { it.url })
     }
@@ -141,9 +126,10 @@ class MediaInventoryTest {
     fun imageExtensionInQueryOnlyIsAUrlNotAnImage() {
         // The image extension is in the query, not the path — it's a normal link
         // and must stay in the URLs bucket, not be misread as an image.
-        val inventory = MediaInventory.build(listOf(record(id = "m", body = link("https://example.com/article?file=cat.jpg"))))
+        val url = "https://example.com/article?file=cat.jpg"
+        val inventory = MediaInventory.build(listOf(record(id = "m", body = link(url))))
         assertTrue(inventory.images.isEmpty())
-        assertEquals(listOf("https://example.com/article?file=cat.jpg"), inventory.urls.map { it.url })
+        assertEquals(listOf(url), inventory.urls.map { it.url })
     }
 
     @Test
@@ -154,7 +140,7 @@ class MediaInventoryTest {
 
     @Test
     fun plainTextMessageProducesEmptyInventory() {
-        val inventory = MediaInventory.build(listOf(record(id = "m", body = text("just a normal message"))))
+        val inventory = MediaInventory.build(listOf(record(id = "m", body = mdParagraphDoc("just a normal message"))))
         assertTrue(inventory.isEmpty)
     }
 
@@ -178,105 +164,51 @@ class MediaInventoryTest {
         val first = MediaInventory.build(listOf(record(id = "m", body = link("https://example.com/one"))))
         MediaInventory.clear()
         val second = MediaInventory.build(listOf(record(id = "m", body = link("https://example.com/two"))))
-
         assertEquals(listOf("https://example.com/one"), first.urls.map { it.url })
         assertEquals(listOf("https://example.com/two"), second.urls.map { it.url })
     }
 
     @Test
     fun deeplyNestedBlockQuotesDoNotOverflowTheStack() {
-        var block: MarkdownBlockFfi = MarkdownBlockFfi.Paragraph(inlines = emptyList())
-        repeat(10_000) { block = MarkdownBlockFfi.BlockQuote(listOf(block), blankLinesBefore = ByteArray(0)) }
-        val body = MarkdownDocumentFfi(truncated = false, blocks = listOf(block), blankLinesBefore = ByteArray(0))
-
-        val inventory = MediaInventory.build(listOf(record(id = "deep-quotes", body = body)))
-
+        var block: MarkdownBlockFfi = mdParagraph()
+        repeat(10_000) { block = mdQuote(block) }
+        val inventory = MediaInventory.build(listOf(record(id = "deep-quotes", body = mdDoc(block))))
         assertTrue(inventory.urls.isEmpty())
     }
 
     @Test
     fun deeplyNestedInlineEmphasisDoesNotOverflowTheStack() {
-        var inline: MarkdownInlineFfi = MarkdownInlineFfi.Text("x")
-        repeat(10_000) { inline = MarkdownInlineFfi.Emph(listOf(inline)) }
-        val body =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks = listOf(MarkdownBlockFfi.Paragraph(inlines = listOf(inline))),
-                blankLinesBefore = ByteArray(0),
-            )
-
-        val inventory = MediaInventory.build(listOf(record(id = "deep-emph", body = body)))
-
+        var inline: MarkdownInlineFfi = mdText("x")
+        repeat(10_000) { inline = mdEmph(inline) }
+        val inventory = MediaInventory.build(listOf(record(id = "deep-emph", body = mdParagraphDoc(inline))))
         assertTrue(inventory.urls.isEmpty())
     }
-
-    // --- builders ---
 
     private fun attachment(
         mime: String,
         fileName: String,
-    ): MediaAttachmentReferenceFfi =
-        MediaAttachmentReferenceFfi(
-            locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://blossom.example.com/$fileName")),
-            ciphertextSha256 = "a".repeat(64),
-            plaintextSha256 = "b".repeat(64),
-            nonceHex = "c".repeat(24),
-            fileName = fileName,
-            mediaType = mime,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            sourceEpoch = 0uL,
-            dim = null,
-            thumbhash = null,
-        )
+    ) = StateRecords.attachmentReference(
+        fileName = fileName,
+        mediaType = mime,
+        locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://blossom.example.com/$fileName")),
+        sourceEpoch = 0uL,
+    )
 
-    private fun link(url: String): MarkdownDocumentFfi =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blocks =
-                listOf(
-                    MarkdownBlockFfi.Paragraph(
-                        inlines =
-                            listOf(
-                                MarkdownInlineFfi.Link(
-                                    dest = url,
-                                    title = null,
-                                    children = listOf(MarkdownInlineFfi.Text(url)),
-                                    classification = MarkdownLinkDestinationKindFfi.WEB,
-                                ),
-                            ),
-                    ),
-                ),
-            blankLinesBefore = ByteArray(0),
-        )
-
-    private fun text(content: String): MarkdownDocumentFfi =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blocks = listOf(MarkdownBlockFfi.Paragraph(inlines = listOf(MarkdownInlineFfi.Text(content)))),
-            blankLinesBefore = ByteArray(0),
-        )
+    private fun link(url: String) = mdParagraphDoc(mdLink(url))
 
     /** Builds an incoming message record with the given attachments and body. */
     private fun record(
         id: String,
         attachments: List<MediaAttachmentReferenceFfi> = emptyList(),
-        body: MarkdownDocumentFfi = text(""),
-    ): AppMessageRecordFfi =
-        AppMessageRecordFfi(
-            invalidated = false,
-            messageIdHex = id,
-            direction = "incoming",
-            groupIdHex = "group",
-            sender = "sender-$id",
-            plaintext = "",
-            contentTokens = body,
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = attachments.firstOrNull()?.sourceEpoch,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 0uL,
-            receivedAt = 0uL,
-            sticker = null,
-        )
+        body: MarkdownDocumentFfi = mdParagraphDoc(""),
+    ) = StateRecords.messageRecord(
+        messageIdHex = id,
+        direction = "incoming",
+        sender = "sender-$id",
+        plaintext = "",
+        contentTokens = body,
+        sourceEpoch = attachments.firstOrNull()?.sourceEpoch,
+        recordedAt = 0uL,
+        receivedAt = 0uL,
+    )
 }

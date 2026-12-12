@@ -3,10 +3,14 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -67,6 +71,51 @@ internal fun ShotsScaledTheme(
         LocalLayoutDirection provides layoutDirection,
     ) {
         WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, content = content)
+    }
+}
+
+/** Theme, text scale, and layout direction for a screenshot render. */
+internal data class ShotsLook(
+    val darkTheme: Boolean = false,
+    val amoled: Boolean = false,
+    val fontScale: Float = 1f,
+    val rtl: Boolean = false,
+)
+
+/** Renders [content] inside [ShotsTheme] and a [Surface] with optional [surfaceColor]. */
+internal fun ComposeContentTestRule.setThemedSurface(
+    look: ShotsLook = ShotsLook(),
+    modifier: Modifier = Modifier,
+    surfaceColor: Color? = null,
+    content: @Composable () -> Unit,
+) = setContent {
+    ShotsTheme(darkTheme = look.darkTheme, amoled = look.amoled, fontScale = look.fontScale, rtl = look.rtl) {
+        if (surfaceColor != null) {
+            Surface(modifier = modifier, color = surfaceColor, content = content)
+        } else {
+            Surface(modifier = modifier, content = content)
+        }
+    }
+}
+
+/** Renders [content] inside [ShotsScaledTheme] and a [Surface] with optional [surfaceColor]. */
+internal fun ComposeContentTestRule.setScaledSurface(
+    look: ShotsLook = ShotsLook(),
+    modifier: Modifier = Modifier,
+    surfaceColor: Color? = null,
+    content: @Composable () -> Unit,
+) = setContent {
+    ShotsScaledTheme(
+        darkTheme = look.darkTheme,
+        amoled = look.amoled,
+        fontScale = look.fontScale,
+        layoutDirection = if (look.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+    ) {
+        if (surfaceColor != null) {
+            Surface(modifier = modifier, color = surfaceColor, content = content)
+        } else {
+            Surface(modifier = modifier, content = content)
+        }
     }
 }
 
