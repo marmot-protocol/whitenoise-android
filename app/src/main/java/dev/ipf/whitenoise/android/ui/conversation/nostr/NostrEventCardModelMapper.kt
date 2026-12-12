@@ -5,6 +5,7 @@ import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 /** Maps a verified Nostr event into the bounded presentation model used by cards and readers. */
 internal fun NostrEvent.toCardModel(): NostrEventCardModel {
     val cardKind = cardKind()
+    if (cardKind == NostrEventCardKind.Highlight) return toHighlightCardModel()
     val videoMetadata = videoMetadata()
     val tagTitle =
         if (cardKind == NostrEventCardKind.Git) firstSafeTag("subject") ?: patchSubject() else null
@@ -51,6 +52,7 @@ private fun NostrEvent.cardKind(): NostrEventCardKind =
     when (kind) {
         KIND_TEXT_NOTE -> NostrEventCardKind.Note
         KIND_LONG_FORM_CONTENT -> NostrEventCardKind.Article
+        KIND_HIGHLIGHT -> NostrEventCardKind.Highlight
         KIND_VIDEO,
         KIND_SHORT_VIDEO,
         KIND_VERTICAL_VIDEO,
@@ -66,7 +68,9 @@ private fun NostrEvent.cardTitle(
     tagTitle: String?,
 ): String? =
     when (cardKind) {
-        NostrEventCardKind.Note -> null
+        NostrEventCardKind.Note,
+        NostrEventCardKind.Highlight,
+        -> null
         NostrEventCardKind.Git -> tagTitle ?: firstSafeTag("d")
         NostrEventCardKind.Article,
         NostrEventCardKind.Video,
@@ -105,6 +109,7 @@ private fun NostrEvent.cardMetadata(
             listOfNotNull(firstSafeTag("m"))
         NostrEventCardKind.Git -> gitCardMetadata()
         NostrEventCardKind.Note,
+        NostrEventCardKind.Highlight,
         NostrEventCardKind.Generic,
         -> emptyList()
     }

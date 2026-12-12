@@ -730,6 +730,7 @@ class LocalizationResourceTest {
                         "conversation_search_messages",
                         // Source is also the standard French provenance label.
                         "developer_package_source",
+                        "nostr_highlight_source_label",
                         // "Agent" / "Agents" are the French words for the agent shortcuts and agent badge.
                         "agent_composer_shortcut",
                         "agent_account_badge_label",
