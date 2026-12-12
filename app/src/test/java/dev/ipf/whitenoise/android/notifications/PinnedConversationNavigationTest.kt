@@ -377,8 +377,12 @@ class PinnedConversationNavigationTest {
         val requestResult = shortcuts.request(capability, "Updated Title", null) { true }
         assertEquals(ConversationPinResult.ALREADY_PINNED, requestResult)
         assertTrue("existing legacy pin must not request a duplicate pin", platform.requests.isEmpty())
-        assertEquals(capability.legacyShortcutId, platform.updates.last().single().id)
-        assertEquals("Updated Title", platform.updates.last().single().longLabel)
+        val updatedAfterRequest =
+            platform.updates
+                .last()
+                .single()
+        assertEquals(capability.legacyShortcutId, updatedAfterRequest.id)
+        assertEquals("Updated Title", updatedAfterRequest.longLabel)
 
         assertTrue(
             shortcuts.refresh(
@@ -386,8 +390,12 @@ class PinnedConversationNavigationTest {
                 mapOf(GROUP to PinnedConversationPresentation(title = "Refreshed Title")),
             ),
         )
-        assertEquals(capability.legacyShortcutId, platform.updates.last().single().id)
-        assertEquals("Refreshed Title", platform.updates.last().single().longLabel)
+        val updatedAfterRefresh =
+            platform.updates
+                .last()
+                .single()
+        assertEquals(capability.legacyShortcutId, updatedAfterRefresh.id)
+        assertEquals("Refreshed Title", updatedAfterRefresh.longLabel)
     }
 
     private fun legacyPinIntent(capability: PinnedConversationCapability): Intent =
