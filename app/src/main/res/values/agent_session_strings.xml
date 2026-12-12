@@ -174,4 +174,8 @@
     <string name="composer_agent_commands">Agent commands</string>
     <!-- Click action on a row of the agent command list; puts that command at the start of the message. -->
     <string name="agent_command_insert">Insert command</string>
+    <!-- Short badge label shown beside an AI agent account's name in chats, rosters, invites, and profiles. -->
+    <string name="agent_account_badge_label">Agent</string>
+    <!-- TalkBack accessibility label for the badge identifying an AI agent account. -->
+    <string name="agent_account_badge_description">AI agent</string>
 </resources>

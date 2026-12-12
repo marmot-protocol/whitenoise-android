@@ -42,6 +42,15 @@
         "test_ids": [
           "CON-060"
         ]
+      },
+      {
+        "surface": "AgentItemSenderHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemTimelineRow.kt",
+        "anchor": "fun AgentItemSenderHeader(",
+        "test_ids": [
+          "CON-060",
+          "PRO-015"
+        ]
       }
     ]
   },

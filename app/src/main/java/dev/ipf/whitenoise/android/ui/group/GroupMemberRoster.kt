@@ -249,6 +249,7 @@ internal fun GroupMemberRosterRow(
             avatarUrl = controller.memberAvatarUrl(member),
             followedAccount = member.memberIdHex,
             officialAccount = member.memberIdHex,
+            agentAccount = member.memberIdHex.takeUnless { isSelfRow },
             modifier =
                 if (index == 0) {
                     profileLaunch.first.performanceTestTag(PerformanceTestTags.MEMBER_LIST)

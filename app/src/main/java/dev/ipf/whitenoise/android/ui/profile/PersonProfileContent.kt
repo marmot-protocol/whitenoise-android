@@ -52,6 +52,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
+import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
@@ -61,6 +62,7 @@ import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
 import dev.ipf.whitenoise.android.ui.common.OfficialAccountTrustStatus
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
+import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
@@ -376,6 +378,9 @@ private fun PersonProfileNames(
         nip05 = person.nip05,
         allowImpersonationWarning = !person.self && person.hasTarget,
     )
+    if (!person.self && isKnownAgentAccount(person.seed)) {
+        AgentAccountBadge()
+    }
 }
 
 /** Pinned Message/Add action uses the prototype's scroll-reactive low/container surface and bounded shared button. */

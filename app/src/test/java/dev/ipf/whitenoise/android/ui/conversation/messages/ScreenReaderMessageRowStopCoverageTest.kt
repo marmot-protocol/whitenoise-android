@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
@@ -35,8 +36,10 @@ import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.EditVersion
+import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import kotlinx.coroutines.runBlocking
@@ -257,10 +260,67 @@ class ScreenReaderMessageRowStopCoverageTest {
     fun quoteAndGiphyEditedLabelYieldToTheRow() {
         val bubble = appModuleSource("$MESSAGES/MessageBubble.kt")
         assertTrue(bubble.contains("replyQuoteAccessibilityText(preview, appState)"))
-        // The production row test has no sender name to read, so the label argument stays checked here.
-        assertTrue(bubble.contains(".messageRowChrome(rowMerged, appState.displayName(record.sender))"))
+        assertTrue(bubble.contains("rowMerged = rowMerged"))
+        val senderHeader = appModuleSource("$MESSAGES/MessageSenderNameHeader.kt")
+        assertTrue(senderHeader.contains(".messageRowChrome(rowMerged, mergedLabel)"))
         val giphy = appModuleSource("$CONVERSATION/media/RemoteGiphyMediaBubble.kt")
         assertTrue(giphy.contains("editedLabelTarget(label, footer.onEditedClick)"))
+    }
+
+    /** Merged group message sender chrome announces the localized agent label once for known agents only. */
+    @Test
+    fun mergedAgentSenderHeaderAnnouncesAgentLabel() {
+        val agentHex = "a".repeat(64)
+        val humanHex = "b".repeat(64)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKnownAgentAccounts provides KnownAgentAccounts.of(listOf(agentHex)),
+            ) {
+                Column {
+                    MessageSenderNameHeader(
+                        displayName = "Codex Assistant",
+                        senderAccountIdHex = agentHex,
+                        insideBubble = true,
+                        bubbleContentColor = Color.Unspecified,
+                        rowMerged = true,
+                        clickableEnabled = false,
+                        onClick = {},
+                        onLongClick = {},
+                        modifier = Modifier.testTag("agent-sender-header"),
+                    )
+                    MessageSenderNameHeader(
+                        displayName = "Ada Lovelace",
+                        senderAccountIdHex = humanHex,
+                        insideBubble = true,
+                        bubbleContentColor = Color.Unspecified,
+                        rowMerged = true,
+                        clickableEnabled = false,
+                        onClick = {},
+                        onLongClick = {},
+                        modifier = Modifier.testTag("human-sender-header"),
+                    )
+                }
+            }
+        }
+        val agentText =
+            composeRule
+                .onNodeWithTag("agent-sender-header")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text }
+        val humanText =
+            composeRule
+                .onNodeWithTag("human-sender-header")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text }
+        val agentDescription = context.getString(R.string.agent_account_badge_description)
+        assertEquals(listOf("Codex Assistant, $agentDescription"), agentText)
+        assertEquals(listOf("Ada Lovelace"), humanText)
     }
 
     @Test
