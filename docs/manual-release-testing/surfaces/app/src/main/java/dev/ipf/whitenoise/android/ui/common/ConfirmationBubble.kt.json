@@ -30,6 +30,16 @@
           "AXY-001"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Chats Information notices (including dictation Not sent) render inside the zero-height anchored overlay without moving the header or list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ConfirmationBubble.kt",
+        "anchor": "internal fun TransientNotice.rendersAsAnchoredOverlay(",
+        "test_ids": [
+          "CON-034"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

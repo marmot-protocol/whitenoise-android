@@ -113,7 +113,10 @@ class TopNoticePlacementCoverageTest {
         assertTrue("topNoticeSlot = false" in chats)
         val frame = chats.functionBody("ChatListBodyFrame")
         val playback = frame.indexOf("ttsTransport()")
-        assertTrue("the list slot follows its playback strip", frame.indexOf("TopNoticeSlot()") > playback)
+        assertTrue(
+            "the list slot follows its playback strip and overlays Information notices",
+            frame.indexOf("TopNoticeSlot(overlayInformation = true)") > playback,
+        )
         assertTrue("the padded chat-list column must not pad for side insets twice", sideInsets in chats)
         val startup = mainSource("ui/common/StartupScreens.kt")
         assertTrue("a bar-less startup surface relies on the root slot", "topNoticeSlot = false" in startup)
@@ -187,16 +190,42 @@ class TopNoticePlacementCoverageTest {
         assertTrue("presentationAllowed() && claims.lastOrNull() === claim" in owns)
     }
 
-    /** The confirmation's own height and insets never contribute to the destination constraints. */
+    /** Confirmation and Chats Information overlays report zero height and preserve inset ownership (#5094). */
     @Test fun successUsesAZeroHeightOverlayIndependentOfActionableFeedback() {
-        val overlay = mainSource("ui/common/ConfirmationBubble.kt").functionBody("AnchoredConfirmationBubble")
-        assertTrue("a shown confirmation must report zero layout height", "layout(width, 0)" in overlay)
-        val region = mainSource("ui/common/TopNotice.kt").functionBody("TopNoticeRegion")
+        val bubbleSource = mainSource("ui/common/ConfirmationBubble.kt")
+        val overlay = bubbleSource.functionBody("AnchoredConfirmationBubble")
+        assertTrue("a shown overlay must report zero layout height", "layout(width, 0)" in overlay)
+        assertTrue(
+            "ConfirmationBubble must define TransientNotice.rendersAsAnchoredOverlay",
+            "fun TransientNotice.rendersAsAnchoredOverlay(" in bubbleSource,
+        )
+        val overlayPredicate =
+            bubbleSource
+                .substringAfter("fun TransientNotice.rendersAsAnchoredOverlay(")
+                .substringBefore("\n\n")
+        assertTrue(
+            "Information notices opt into the overlay only when overlayInformation is enabled and text is compact",
+            "!overlayInformation || kind != TransientNoticeKind.Information || detail != null -> false" in
+                overlayPredicate &&
+                "COMPACT_INFORMATION_OVERLAY_MAX_CHARS" in overlayPredicate,
+        )
+        val noticeSource = mainSource("ui/common/TopNotice.kt")
+        val region = noticeSource.functionBody("TopNoticeRegion")
         assertTrue(
             "the overlay follows actionable feedback so it never covers its controls",
             region.indexOf("WhiteNoiseSnackbarHost(") in 0 until region.indexOf("AnchoredConfirmationBubble("),
         )
-        assertTrue("the owning slot must present the confirmation overlay", "AnchoredConfirmationBubble(" in region)
+        assertTrue("the owning slot must present the overlay", "AnchoredConfirmationBubble(" in region)
+        assertTrue(
+            "the overlay keeps horizontal safe-drawing padding and conditional status-bar padding",
+            "val bubbleNeedsInset = confirmationNeedsStatusInset && !hasMeasuredNotice" in region &&
+                "if (bubbleNeedsInset) Modifier.statusBarsPadding() else Modifier" in region,
+        )
+        val presents = noticeSource.functionBody("presents")
+        assertTrue(
+            "measured inset ownership excludes notices presented as zero-height overlays",
+            "rendersAsAnchoredOverlay(overlayInformation, context) == false" in presents,
+        )
     }
 
     /** Material `Scaffold(` calls in one source, as their balanced argument lists, skipping the app's own scaffold. */
