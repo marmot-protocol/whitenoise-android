@@ -97,7 +97,7 @@ class ShellAppLockPrivacyContractTest {
         val fixture = ReturnFixture()
         val appState = fixture.appState
         val seededBootstrap = CompletableDeferred<Unit>()
-        seedReadyStartup(appState, seededBootstrap)
+        app.seedReadyStartup(appState, seededBootstrap)
         var inboundPayload by mutableStateOf<String?>("https://example.invalid/unsupported-link")
         val handled = mutableListOf<String>()
         try {

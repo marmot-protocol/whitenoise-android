@@ -75,7 +75,7 @@ class PrivacySecurityScreenBehaviorTest {
         composeRule.onNodeWithText("After 5 minutes").performClick()
         composeRule.runOnIdle {
             assertEquals(1, challengeRequests)
-            assertEquals(AppLockDelay.Immediate, state.appLock.lockDelay)
+            assertEquals(AppLockDelay.Immediately, state.appLock.lockDelay)
         }
         composeRule.onNodeWithTag("privacy.device_authentication").performClick()
         composeRule.runOnIdle {

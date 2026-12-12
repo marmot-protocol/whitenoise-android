@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -170,73 +171,48 @@ internal fun DevicePrivacyScreen(
                     }
                 }
             }
-            if (appState.runtimeMirrors.blocks.offersBlockedUsersRow()) {
-                item(key = "search.DevicePrivacy.3") { SettingsSection(stringResource(R.string.blocked_users)) }
-                item(key = "search.DevicePrivacy.4") {
-                    SettingsGroup(modifier = Modifier.testTag("privacy.blocked_users.group")) {
-                        row("blocked_users") { rowContext ->
-                            SettingsLink(
-                                context = rowContext,
-                                title = stringResource(R.string.blocked_users),
-                                routeKey = SettingsDetail.BlockedUsers,
-                                onClick = onOpenBlockedUsers,
-                                explanation = stringResource(R.string.explanation_privacy_blocked_users),
-                                value =
-                                    appState.runtimeMirrors.blocks.users.size
-                                        .toString(),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_block) },
-                            )
-                        }
-                    }
-                }
-            }
-            item(key = "search.DevicePrivacy.5") { SettingsSection(stringResource(R.string.message_privacy)) }
-            item(key = "search.DevicePrivacy.6") {
-                SettingsGroup(modifier = Modifier.testTag("privacy.default_disappearing.group")) {
-                    row("default_disappearing_messages") { rowContext ->
-                        SettingsLink(
-                            context = rowContext,
-                            title = stringResource(R.string.default_disappearing_messages),
-                            onClick = { defaultDisappearingPicker = true },
-                            value = disappearingMessagesLabel(defaultDisappearingSeconds),
-                            subtitle = stringResource(R.string.default_disappearing_messages_detail),
-                            enabled = activeAccountRef != null,
-                            explanation = stringResource(R.string.explanation_privacy_default_disappearing),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_timer) },
-                        )
-                    }
-                }
-            }
-            item(key = "search.DevicePrivacy.7") { SettingsSection(stringResource(R.string.diagnostics)) }
-            item(key = "search.DevicePrivacy.8") {
-                SettingsGroup(modifier = Modifier.testTag("privacy.diagnostics.group")) {
-                    row("diagnostics") { rowContext ->
-                        SettingsLink(
-                            context = rowContext,
-                            title = stringResource(R.string.diagnostics_improvements),
-                            routeKey = SettingsDetail.DiagnosticsImprovements,
-                            onClick = onOpenDiagnostics,
-                            value = stringResource(summary),
-                            explanation = stringResource(R.string.explanation_privacy_diagnostics_link),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_monitoring) },
-                        )
-                    }
-                }
-            }
+            devicePrivacyBlockedUsersSection(appState, onOpenBlockedUsers)
+            devicePrivacyMessageAndDiagnosticsSections(
+                activeAccountRef = activeAccountRef,
+                defaultDisappearingSeconds = defaultDisappearingSeconds,
+                summary = summary,
+                onOpenDefaultDisappearing = { defaultDisappearingPicker = true },
+                onOpenDiagnostics = onOpenDiagnostics,
+            )
         }
     }
-    DevicePrivacyChoices(
-        appState,
-        activeAccountRef,
-        secure,
-        delayLabels,
-        effectiveAppLockChallenge,
-        autoLockPicker,
-        { autoLockPicker = false },
-        defaultDisappearingPicker,
-        defaultDisappearingSeconds,
-        { defaultDisappearingPicker = false },
-    )
+    if (autoLockPicker) {
+        ChoiceDialog(
+            title = stringResource(R.string.auto_lock),
+            values = AppLockDelay.entries,
+            selected = appState.appLock.lockDelay,
+            label = delayLabels::getValue,
+            onDismiss = { autoLockPicker = false },
+            onSelect = { selected ->
+                autoLockPicker = false
+                requestAppLockDelayChange(
+                    selected = selected,
+                    currentDelay = appState.appLock.lockDelay,
+                    required = appState.appLock.required,
+                    credentialAvailable = secure,
+                    challenge = effectiveAppLockChallenge,
+                    apply = appState.appLock::updateDelay,
+                )
+            },
+        )
+    }
+    if (defaultDisappearingPicker) {
+        // A Settings default is a short familiar list, so it is a radio choice dialog, not the chat's sheet (#4094).
+        DefaultDisappearingTimerDialog(
+            currentSecs = defaultDisappearingSeconds,
+            explainer = stringResource(R.string.default_disappearing_messages_picker_detail),
+            onDismiss = { defaultDisappearingPicker = false },
+            onPick = { seconds ->
+                appState.setDefaultDisappearingMessagesSeconds(seconds = seconds, accountRef = activeAccountRef)
+                defaultDisappearingPicker = false
+            },
+        )
+    }
 }
 
 /** Updates wipe-when-unlinked; turning it on runs asynchronously until MDK confirms the account list. */
@@ -269,52 +245,72 @@ private fun rememberDevicePrivacyAppLockChallenge(
     return override ?: defaultChallenge
 }
 
-/** Renders the auto-lock and default disappearing timer pickers for [DevicePrivacyScreen]. */
-@Suppress("FunctionNaming", "LongParameterList")
-@Composable
-private fun DevicePrivacyChoices(
+/** Blocked users section of [DevicePrivacyScreen], shown when anyone is blocked or the list is unavailable. */
+private fun LazyListScope.devicePrivacyBlockedUsersSection(
     appState: WhiteNoiseAppState,
-    activeAccountRef: String?,
-    secure: Boolean,
-    delayLabels: Map<AppLockDelay, String>,
-    challenge: RawKeyExportAuthentication,
-    autoLockPicker: Boolean,
-    onDismissAutoLock: () -> Unit,
-    defaultDisappearingPicker: Boolean,
-    defaultDisappearingSeconds: Long,
-    onDismissDefaultDisappearing: () -> Unit,
+    onOpenBlockedUsers: () -> Unit,
 ) {
-    if (autoLockPicker) {
-        ChoiceDialog(
-            title = stringResource(R.string.auto_lock),
-            values = AppLockDelay.entries,
-            selected = appState.appLock.lockDelay,
-            label = delayLabels::getValue,
-            onDismiss = onDismissAutoLock,
-            onSelect = { selected ->
-                onDismissAutoLock()
-                requestAppLockDelayChange(
-                    selected = selected,
-                    currentDelay = appState.appLock.lockDelay,
-                    required = appState.appLock.required,
-                    credentialAvailable = secure,
-                    challenge = challenge,
-                    apply = appState.appLock::updateDelay,
+    if (!appState.runtimeMirrors.blocks.offersBlockedUsersRow()) return
+    item(key = "search.DevicePrivacy.3") { SettingsSection(stringResource(R.string.blocked_users)) }
+    item(key = "search.DevicePrivacy.4") {
+        SettingsGroup(modifier = Modifier.testTag("privacy.blocked_users.group")) {
+            row("blocked_users") { rowContext ->
+                SettingsLink(
+                    context = rowContext,
+                    title = stringResource(R.string.blocked_users),
+                    routeKey = SettingsDetail.BlockedUsers,
+                    onClick = onOpenBlockedUsers,
+                    explanation = stringResource(R.string.explanation_privacy_blocked_users),
+                    value =
+                        appState.runtimeMirrors.blocks.users.size
+                            .toString(),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_block) },
                 )
-            },
-        )
+            }
+        }
     }
-    if (defaultDisappearingPicker) {
-        // A Settings default is a short familiar list, so it is a radio choice dialog, not the chat's sheet (#4094).
-        DefaultDisappearingTimerDialog(
-            currentSecs = defaultDisappearingSeconds,
-            explainer = stringResource(R.string.default_disappearing_messages_picker_detail),
-            onDismiss = onDismissDefaultDisappearing,
-            onPick = { seconds ->
-                appState.setDefaultDisappearingMessagesSeconds(seconds = seconds, accountRef = activeAccountRef)
-                onDismissDefaultDisappearing()
-            },
-        )
+}
+
+/** Default disappearing timer and diagnostics sections of [DevicePrivacyScreen]. */
+private fun LazyListScope.devicePrivacyMessageAndDiagnosticsSections(
+    activeAccountRef: String?,
+    defaultDisappearingSeconds: Long,
+    summary: Int,
+    onOpenDefaultDisappearing: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+) {
+    item(key = "search.DevicePrivacy.5") { SettingsSection(stringResource(R.string.message_privacy)) }
+    item(key = "search.DevicePrivacy.6") {
+        SettingsGroup(modifier = Modifier.testTag("privacy.default_disappearing.group")) {
+            row("default_disappearing_messages") { rowContext ->
+                SettingsLink(
+                    context = rowContext,
+                    title = stringResource(R.string.default_disappearing_messages),
+                    onClick = onOpenDefaultDisappearing,
+                    value = disappearingMessagesLabel(defaultDisappearingSeconds),
+                    subtitle = stringResource(R.string.default_disappearing_messages_detail),
+                    enabled = activeAccountRef != null,
+                    explanation = stringResource(R.string.explanation_privacy_default_disappearing),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_timer) },
+                )
+            }
+        }
+    }
+    item(key = "search.DevicePrivacy.7") { SettingsSection(stringResource(R.string.diagnostics)) }
+    item(key = "search.DevicePrivacy.8") {
+        SettingsGroup(modifier = Modifier.testTag("privacy.diagnostics.group")) {
+            row("diagnostics") { rowContext ->
+                SettingsLink(
+                    context = rowContext,
+                    title = stringResource(R.string.diagnostics_improvements),
+                    routeKey = SettingsDetail.DiagnosticsImprovements,
+                    onClick = onOpenDiagnostics,
+                    value = stringResource(summary),
+                    explanation = stringResource(R.string.explanation_privacy_diagnostics_link),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_monitoring) },
+                )
+            }
+        }
     }
 }
 
