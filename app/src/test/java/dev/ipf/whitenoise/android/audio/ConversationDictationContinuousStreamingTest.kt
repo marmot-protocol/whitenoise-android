@@ -320,6 +320,59 @@ class ConversationDictationContinuousStreamingTest {
         assertEquals(0, buffer.bufferedBytes)
     }
 
+    /** A rejected live segment can borrow only the contiguous samples before the next request's reserve. */
+    @Test
+    fun liveRetryExtendsBeforeFinishAndPreservesTheNextMicrophoneRead() {
+        verifyLiveRetry(segmentSeconds = 45, followingSeconds = 3, retrySeconds = 47, voicedTail = true)
+        verifyLiveRetry(segmentSeconds = 45, followingSeconds = 3, retrySeconds = 47, voicedTail = false)
+        verifyLiveRetry(segmentSeconds = 59, followingSeconds = 3, retrySeconds = 60, voicedTail = true)
+        verifyLiveRetry(segmentSeconds = 59, followingSeconds = 1, retrySeconds = 59, voicedTail = true)
+    }
+
+    private fun verifyLiveRetry(
+        segmentSeconds: Int,
+        followingSeconds: Int,
+        retrySeconds: Int,
+        voicedTail: Boolean,
+    ) {
+        val second = CALLER_AUDIO_MINIMUM_TAIL_BYTES
+        val buffer = continuousBuffer()
+        val segment = ByteArray(segmentSeconds * second) { 1 }
+        val borrowed = ByteArray((retrySeconds - segmentSeconds) * second) { 2 }
+        val reserve = ByteArray(followingSeconds * second - borrowed.size) { if (voicedTail) 3 else 0 }
+        assertTrue(buffer.append(segment, segment.size, hasSpeech = true))
+        val feed = checkNotNull(buffer.claimLiveFeed())
+        if (segmentSeconds == 45) assertTrue(buffer.sealCurrentIfAtLeast(segment.size))
+        assertTrue(buffer.append(borrowed, borrowed.size, hasSpeech = true))
+        assertTrue(buffer.append(reserve, reserve.size, hasSpeech = voicedTail))
+        val slice = buffer.readLiveSlice(feed.chunkId, feed.feedToken, 0, 1L) { true }
+        val original = (slice as ConversationDictationLiveFeedSlice.Sealed).request
+        buffer.adoptSealedLiveFeed(feed.chunkId, feed.feedToken)
+        assertArrayEquals(segment, original.chunk.pcm)
+        assertTrue(buffer.retryWithFollowingAudio(original.chunk.chunkId))
+        val retry = checkNotNull(buffer.requests.pollRequest())
+        assertEquals(original.chunk.chunkId, retry.chunk.chunkId)
+        assertArrayEquals(segment + borrowed, retry.chunk.pcm)
+        assertEquals(segment.size + borrowed.size + reserve.size, buffer.bufferedBytes)
+        assertTrue(buffer.retryWithFollowingAudio(retry.chunk.chunkId))
+        val replay = checkNotNull(buffer.requests.pollRequest())
+        assertEquals(retry.version, replay.version)
+        assertArrayEquals(retry.chunk.pcm, replay.chunk.pcm)
+        assertNotNull(buffer.requests.acknowledge(replay, "first"))
+        assertEquals(reserve.size, buffer.bufferedBytes)
+
+        val lastRead = ByteArray(second / 10)
+        assertTrue(buffer.append(lastRead, lastRead.size, hasSpeech = false))
+        buffer.finish()
+        val tail = checkNotNull(buffer.requests.pollRequest())
+        assertEquals(replay.chunk.lastSampleExclusive, tail.chunk.firstSample)
+        assertEquals(voicedTail, tail.chunk.hasSpeech)
+        assertArrayEquals(reserve + lastRead, tail.chunk.pcm)
+        assertTrue(buffer.acknowledge(tail.chunk.chunkId))
+        assertEquals(0, buffer.bufferedBytes)
+        assertFalse(buffer.hasPending)
+    }
+
     private fun continuousBuffer() =
         ConversationDictationAudioChunkBuffer(
             sessionId = 5L,
