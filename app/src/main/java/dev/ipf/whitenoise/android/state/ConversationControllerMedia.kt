@@ -242,9 +242,9 @@ internal suspend fun ConversationController.performMediaUpload(
                 // returns the canonical app-event id, which lets a later
                 // projection settle this exact bubble even when other media
                 // sends are queued at the same time.
-                val acceptedPendingMessageIdHex =
-                    canonicalId?.takeIf(HEX_MESSAGE_ID::matches)
+                val acceptedPendingMessageIdHex = canonicalId?.takeIf(HEX_MESSAGE_ID::matches)
                 diagnostics.recordAcceptedPending(tempId, acceptedPending = true)
+                acceptedPendingMessageIdHex?.let { rebindPendingSharedMediaNow(tempId, it, references) }
                 // A retry can be discarded while the FFI call is suspended.
                 // MDK cannot retract an accepted intent, but the user chose
                 // to discard this local bubble, so don't retain its bytes or

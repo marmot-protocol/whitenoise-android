@@ -26,6 +26,7 @@ private val ACCOUNT_SCOPE_PREFIX_REGEX = Regex("^account_[0-9a-fA-F]+_")
 private val LEGACY_ATTACHMENT_STEM_PREFIXES = listOf("document_", "message_", "share_")
 private val sharedMediaIndexLock = Any()
 private val pendingMessageRebinds = ConcurrentHashMap<String, ReboundMessageTarget>()
+private val stagedMessageFenceGenerations = ConcurrentHashMap<String, Long>()
 
 private data class ReboundMessageTarget(
     val confirmedMessageIdHex: String,
@@ -74,6 +75,7 @@ internal fun recordPendingSharedMediaRebind(
  * Throws [IOException] (and deletes [file]) if durable persistence fails so an untracked URI is never handed off.
  * Call from disk IO while holding the shared-plaintext write lock.
  */
+@Suppress("LongParameterList")
 @Throws(IOException::class)
 internal fun recordSharedMediaMessageFile(
     context: Context,
@@ -81,9 +83,16 @@ internal fun recordSharedMediaMessageFile(
     messageIdHex: String? = null,
     ciphertextSha256: String? = null,
     attachmentIndex: Int = UNKNOWN_ATTACHMENT_INDEX,
+    messageFenceGeneration: Long = AttachmentCachePublication.captureMessageFence(),
 ) {
     if (file.parentFile?.name != MediaCacheDirs.SHARED) return
     val resolved = resolveReboundIdentity(messageIdHex, ciphertextSha256, attachmentIndex)
+    if (resolved.first != messageIdHex &&
+        !AttachmentCachePublication.isMessageFenceCurrent(messageFenceGeneration, resolved.first, resolved.second)
+    ) {
+        runCatching { file.delete() }
+        throw IOException("shared message was removed during rebind")
+    }
     val messageTag = resolved.first?.let { sharedPlaintextIdentifierTag(context, MESSAGE_TAG_DOMAIN, it) }.orEmpty()
     val ciphertextTag =
         resolved.second?.let { sharedPlaintextIdentifierTag(context, CIPHERTEXT_TAG_DOMAIN, it) }.orEmpty()
@@ -95,9 +104,11 @@ internal fun recordSharedMediaMessageFile(
         val retained = evictOverflowEntries(context, sharedDir, live, MAX_TRACKED_SHARED_MEDIA - 1)
         val updated = retained + TrackedSharedMediaEntry(file.name, messageTag, ciphertextTag, attachmentIndex)
         if (!writeTrackedEntries(context, updated)) {
+            stagedMessageFenceGenerations.remove(file.name)
             runCatching { file.delete() }
             throw IOException("could not persist shared media message index")
         }
+        stagedMessageFenceGenerations[file.name] = messageFenceGeneration
     }
 }
 
@@ -145,11 +156,13 @@ private fun rebindTrackedEntriesLocked(
     synchronized(sharedMediaIndexLock) {
         val existing = readTrackedEntries(context)
         var changed = false
+        val reboundFiles = mutableListOf<File>()
         val updated =
             existing.mapNotNull { entry ->
                 val file = File(sharedDir, entry.fileName)
                 if (!file.isFile) {
                     changed = true
+                    stagedMessageFenceGenerations.remove(entry.fileName)
                     null
                 } else if (entry.messageTag == tempTag) {
                     changed = true
@@ -157,21 +170,43 @@ private fun rebindTrackedEntriesLocked(
                     val boundHash =
                         ciphertextSha256ByIndex.getOrNull(entry.attachmentIndex)
                             ?: ciphertextSha256ByIndex.singleOrNull()
-                    val alreadyRemoved =
-                        !AttachmentCachePublication.isMessageFenceCurrent(0L, confirmedMessageIdHex, boundHash)
-                    if (alreadyRemoved) {
-                        revokeSharedPlaintextGrant(context, file, MediaCacheDirs.SHARED) { _, _ -> }
-                        runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(file) }
+                    if (isReboundEntryRemoved(entry.fileName, confirmedMessageIdHex, boundHash)) {
+                        retireSharedMediaFile(context, file)
                         if (file.isFile) entry.copy(messageTag = confirmedTag, ciphertextTag = boundHashTag) else null
                     } else {
+                        reboundFiles += file
                         entry.copy(messageTag = confirmedTag, ciphertextTag = boundHashTag)
                     }
                 } else {
                     entry
                 }
             }
-        if (changed) writeTrackedEntries(context, updated)
+        if (changed && !writeTrackedEntries(context, updated)) {
+            reboundFiles.forEach { file -> retireSharedMediaFile(context, file) }
+        }
     }
+}
+
+private fun isReboundEntryRemoved(
+    fileName: String,
+    confirmedMessageIdHex: String,
+    boundHash: String?,
+): Boolean {
+    val capturedGeneration = stagedMessageFenceGenerations[fileName]
+    return if (capturedGeneration != null) {
+        !AttachmentCachePublication.isMessageFenceCurrent(capturedGeneration, confirmedMessageIdHex, boundHash)
+    } else {
+        AttachmentCachePublication.hasExactMessageRemoval(confirmedMessageIdHex, boundHash)
+    }
+}
+
+private fun retireSharedMediaFile(
+    context: Context,
+    file: File,
+) {
+    revokeSharedPlaintextGrant(context, file, MediaCacheDirs.SHARED) { _, _ -> }
+    runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(file) }
+    if (!file.isFile) stagedMessageFenceGenerations.remove(file.name)
 }
 
 private fun reboundCiphertextTag(
@@ -223,8 +258,7 @@ private fun evictOverflowEntries(
     val kept = ordered.drop(overflowCount).toMutableList()
     evicted.forEach { entry ->
         val file = File(sharedDir, entry.fileName)
-        revokeSharedPlaintextGrant(context, file, MediaCacheDirs.SHARED) { _, _ -> }
-        runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(file) }
+        retireSharedMediaFile(context, file)
         if (file.isFile) kept.add(0, entry)
     }
     return kept
@@ -238,6 +272,7 @@ internal fun forgetSharedMediaMessageFiles(
     val names = files.mapTo(HashSet()) { it.name }
     if (names.isEmpty()) return
     synchronized(sharedMediaIndexLock) {
+        names.forEach(stagedMessageFenceGenerations::remove)
         val existing = readTrackedEntries(context)
         val remaining = existing.filterNot { it.fileName in names }
         if (remaining.size != existing.size) writeTrackedEntries(context, remaining)
@@ -249,7 +284,12 @@ internal fun pruneMissingSharedMediaIndexEntries(context: Context) {
     val sharedDir = File(context.cacheDir, MediaCacheDirs.SHARED)
     synchronized(sharedMediaIndexLock) {
         val existing = readTrackedEntries(context)
-        val live = existing.filter { entry -> File(sharedDir, entry.fileName).isFile }
+        val live =
+            existing.filter { entry ->
+                val exists = File(sharedDir, entry.fileName).isFile
+                if (!exists) stagedMessageFenceGenerations.remove(entry.fileName)
+                exists
+            }
         if (live.size != existing.size) writeTrackedEntries(context, live)
     }
 }
@@ -340,9 +380,12 @@ private fun purgeTrackedSharedMediaLocked(
                     revokeSharedPlaintextGrant(context, file, MediaCacheDirs.SHARED, onFailure)
                     runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(file) }
                         .onFailure { onFailure(MediaCacheDirs.SHARED, it) }
+                    stagedMessageFenceGenerations.remove(entry.fileName)
                     purged += entry.fileName
                 } else if (file.isFile) {
                     remaining += entry
+                } else {
+                    stagedMessageFenceGenerations.remove(entry.fileName)
                 }
             }
             if (remaining.size != existing.size) writeTrackedEntries(context, remaining)

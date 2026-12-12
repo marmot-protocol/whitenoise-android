@@ -269,7 +269,7 @@ internal suspend fun stageMessageShareStreams(
                             throw CancellationException("shared message was removed")
                         }
                         totalBytes = boundedShareTotal(totalBytes, plaintext.size)
-                        stageShareFile(context, accountRef, source, plaintext, protectedFiles)
+                        stageShareFile(context, accountRef, source, plaintext, messageFence, protectedFiles)
                     }
                 } finally {
                     withContext(NonCancellable + Dispatchers.IO) { plaintext.close() }
@@ -303,11 +303,13 @@ internal suspend fun stageMessageShareStreams(
  * file lease is moved into place when it can be, so a large attachment is not copied twice. A failure reading the
  * source while it is copied, rather than writing the staged file, is raised as [ShareSourceReadException].
  */
+@Suppress("LongParameterList")
 private suspend fun stageShareFile(
     context: Context,
     accountRef: String,
     source: MessageShareAttachmentSource,
     plaintext: AttachmentPlaintext,
+    messageFence: Long,
     protectedFiles: MutableList<File>,
 ): OutboundShareStream {
     val job = currentCoroutineContext()[Job]
@@ -339,6 +341,7 @@ private suspend fun stageShareFile(
                 messageIdHex = source.messageIdHex,
                 ciphertextSha256 = source.ciphertextSha256,
                 attachmentIndex = source.attachmentIndex,
+                messageFenceGeneration = messageFence,
             )
             // The cache file keeps its collision-safe generated name, while the
             // receiving app is told the attachment's own sanitized name, so

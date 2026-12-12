@@ -164,6 +164,25 @@ internal fun ConversationController.rebindPendingSharedMedia(
     }
 }
 
+/**
+ * Synchronously aliases and durably persists the rebind of `shared_media/` copies staged under [tempMessageIdHex]
+ * onto [confirmedMessageIdHex] and [references] before returning, so a process restart between local acceptance and
+ * timeline projection cannot leave a staged share orphaned under its temporary ID.
+ */
+internal suspend fun ConversationController.rebindPendingSharedMediaNow(
+    tempMessageIdHex: String,
+    confirmedMessageIdHex: String,
+    references: List<MediaAttachmentReferenceFfi> = emptyList(),
+) {
+    if (tempMessageIdHex.isBlank() || confirmedMessageIdHex.isBlank()) return
+    if (tempMessageIdHex.equals(confirmedMessageIdHex, ignoreCase = true) && references.isEmpty()) return
+    val hashes = references.map { it.ciphertextSha256 }
+    recordPendingSharedMediaRebind(tempMessageIdHex, confirmedMessageIdHex, hashes)
+    withContext(NonCancellable) {
+        rebindSharedMediaMessageId(appState.appContext, tempMessageIdHex, confirmedMessageIdHex, hashes)
+    }
+}
+
 /** Hands off own-sent media caches and pending shared-media copies onto [record]'s confirmed ID and hashes. */
 internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
     optimisticKey: String,

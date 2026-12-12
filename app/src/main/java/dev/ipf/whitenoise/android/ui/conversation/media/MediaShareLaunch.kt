@@ -53,7 +53,15 @@ internal suspend fun shareVideo(
                 withSharedPlaintextWrite(writePermit) {
                     requireVideoMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
                     val (file, providerUri) =
-                        stageSharedVideoFile(context, source, fileName, accountRef, messageIdHex, ciphertextSha256)
+                        stageSharedVideoFile(
+                            context,
+                            source,
+                            fileName,
+                            accountRef,
+                            messageIdHex,
+                            ciphertextSha256,
+                            messageFence,
+                        )
                     stagedFile = file
                     providerUri
                 }
@@ -92,6 +100,7 @@ private fun stageSharedVideoFile(
     accountRef: String,
     messageIdHex: String?,
     ciphertextSha256: String?,
+    messageFence: Long,
 ): Pair<java.io.File, Uri> {
     val dir = java.io.File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
     val safeName = MediaPipeline.safeDisplayName(fileName)
@@ -103,7 +112,13 @@ private fun stageSharedVideoFile(
         )
     writeSharedMediaFile(file, source)
     try {
-        recordSharedMediaMessageFile(context, file, messageIdHex, ciphertextSha256)
+        recordSharedMediaMessageFile(
+            context = context,
+            file = file,
+            messageIdHex = messageIdHex,
+            ciphertextSha256 = ciphertextSha256,
+            messageFenceGeneration = messageFence,
+        )
     } catch (failure: java.io.IOException) {
         runCatching { file.delete() }
         throw failure

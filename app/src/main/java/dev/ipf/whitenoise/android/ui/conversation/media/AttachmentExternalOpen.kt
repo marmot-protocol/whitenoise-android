@@ -140,6 +140,7 @@ internal suspend fun materializeDocumentAttachmentSource(
                             messageIdHex = messageIdHex,
                             ciphertextSha256 = reference.ciphertextSha256,
                             attachmentIndex = attachmentIndex,
+                            messageFenceGeneration = permit.messageGeneration,
                         )
                         file
                     }

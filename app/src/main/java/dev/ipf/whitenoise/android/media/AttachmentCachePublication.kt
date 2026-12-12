@@ -262,6 +262,18 @@ internal object AttachmentCachePublication {
         return messageCurrent && ciphertextCurrent
     }
 
+    /** True when [messageIdHex] or [ciphertextSha256] has an exact removal record, ignoring overflow floor. */
+    fun hasExactMessageRemoval(
+        messageIdHex: String? = null,
+        ciphertextSha256: String? = null,
+    ): Boolean {
+        val messageRemoved = !messageIdHex.isNullOrBlank() && messageFence.hasExactFence(messageIdHex)
+        val ciphertextRemoved =
+            !ciphertextSha256.isNullOrBlank() &&
+                messageFence.hasExactFence(MessagePublicationFence.ciphertextId(ciphertextSha256))
+        return messageRemoved || ciphertextRemoved
+    }
+
     /**
      * Rejects every publication of [messageIdsHex], or of an attachment with one of [ciphertextSha256], whose permit
      * was captured before this call, file or not.

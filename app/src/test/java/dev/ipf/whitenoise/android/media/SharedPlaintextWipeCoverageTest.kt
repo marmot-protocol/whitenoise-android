@@ -412,6 +412,84 @@ class SharedPlaintextWipeCoverageTest {
             assertEquals(before, sharedDir.listFiles().orEmpty().mapTo(HashSet()) { it.name })
         }
 
+    /** Rebind uses the share's own fence generation so unrelated purges do not delete fresh shares. */
+    @Test
+    fun rebindPreservesFreshPendingShareAfterUnrelatedPurgesRaiseFenceFloor() =
+        runBlocking {
+            val context = RecordingRevocations(application)
+            val sharedDir = File(context.cacheDir, MediaCacheDirs.SHARED)
+            AttachmentCachePublication.fenceMessagePublications((0..1030).map { "unrelated-purge-$it" })
+            val before = sharedDir.listFiles().orEmpty().mapTo(HashSet()) { it.name }
+            val pending =
+                PendingAttachment(
+                    plaintextBytes = "fresh".encodeToByteArray(),
+                    mediaType = "image/png",
+                    fileName = "fresh.png",
+                )
+            stageMessageShareStreams(
+                context,
+                "alice",
+                listOf(MessageShareAttachmentSource.Retained(0, pending, "temp-after-floor")),
+            ) { AttachmentPlaintext.Bytes("fresh".encodeToByteArray()) }
+            val staged = sharedDir.listFiles().orEmpty().single { it.name !in before }
+            val hash = "77".repeat(32)
+
+            rebindSharedMediaMessageId(context, "temp-after-floor", "confirmed-after-floor", listOf(hash))
+
+            assertTrue("fresh share staged after floor advance must survive rebind", staged.exists())
+            assertFalse(staged.name in context.revoked)
+            val purged = purgeMessageSharedPlaintext(context, setOf("confirmed-after-floor"))
+            assertEquals(setOf(staged.name), purged)
+            assertFalse(staged.exists())
+        }
+
+    /** Failed durable persistence during rebind revokes and deletes affected pending shares. */
+    @Test
+    fun failedRebindCommitRevokesAndDeletesAffectedPendingShares() =
+        runBlocking {
+            val recording = RecordingRevocations(application)
+            val sharedDir = File(recording.cacheDir, MediaCacheDirs.SHARED)
+            val before = sharedDir.listFiles().orEmpty().mapTo(HashSet()) { it.name }
+            val pending =
+                PendingAttachment(
+                    plaintextBytes = "secret".encodeToByteArray(),
+                    mediaType = "image/png",
+                    fileName = "secret.png",
+                )
+            stageMessageShareStreams(
+                recording,
+                "alice",
+                listOf(MessageShareAttachmentSource.Retained(0, pending, "temp-fail-rebind")),
+            ) { AttachmentPlaintext.Bytes("secret".encodeToByteArray()) }
+            val staged = sharedDir.listFiles().orEmpty().single { it.name !in before }
+            val failingContext = FailingIndexCommitContext(recording)
+
+            rebindSharedMediaMessageId(
+                failingContext,
+                "temp-fail-rebind",
+                "confirmed-fail-rebind",
+                listOf("88".repeat(32)),
+            )
+
+            assertFalse("affected copy must be deleted when rebind persistence fails", staged.exists())
+            assertTrue("affected grant must be revoked when rebind persistence fails", staged.name in recording.revoked)
+        }
+
+    /** Local ACCEPTED_PENDING acceptance persists the canonical rebind before returning to prevent restart orphans. */
+    @Test
+    fun acceptedPendingPersistsPendingSharedMediaRebindAtAcceptance() {
+        val mediaSource =
+            appModuleFile("src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMedia.kt").readText()
+        val acceptedBlock =
+            mediaSource
+                .substringAfter("SendAcceptDispositionFfi.ACCEPTED_PENDING")
+                .substringBefore("val imetaTags")
+        assertTrue(
+            "ACCEPTED_PENDING must persist pending shared media rebind with canonical id and references",
+            "rebindPendingSharedMediaNow(tempId, it, references)" in acceptedBlock,
+        )
+    }
+
     /** FileProvider XML must not export the unused video_attachments cache directory. */
     @Test
     fun filePathsXmlOmitsVideoAttachments() {
