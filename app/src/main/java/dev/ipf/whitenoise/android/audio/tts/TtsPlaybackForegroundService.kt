@@ -351,7 +351,8 @@ class TtsPlaybackForegroundService : Service() {
                         }
                 val sourceFlow = host.conversationSource ?: MutableStateFlow<TtsConversationSource?>(null)
                 combine(boundaryStates, host.controller.appliedPlaybackSpeed, sourceFlow) { state, speed, source ->
-                    state.sessionId to TtsPlaybackSessionModel.from(state, messageNavigationSupported(state, source), speed)
+                    val canJump = messageNavigationSupported(state, source)
+                    state.sessionId to TtsPlaybackSessionModel.from(state, canJump, speed)
                 }
                     // Sentence transitions with unchanged transport state, speed, and capabilities
                     // collapse before reposting.

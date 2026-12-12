@@ -30,7 +30,11 @@ internal interface TtsPlaybackSessionHost {
      * Whether message-level jumps (fast-forward/rewind) are supported for the current session.
      * Single-attachment playback suppresses them so fast-forward cannot terminate playback.
      */
-    fun supportsMessageNavigation(): Boolean = messageNavigationSupported(controller.state.value, conversationSource?.value)
+    fun supportsMessageNavigation(): Boolean =
+        messageNavigationSupported(
+            state = controller.state.value,
+            source = conversationSource?.value,
+        )
 
     /** Ends playback and clears the shared history session. */
     fun stopSession()
