@@ -45,7 +45,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.SafeHttpsGet
@@ -57,13 +56,13 @@ import dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.shouldAutoDownloadRemoteGiphy
 import dev.ipf.whitenoise.android.ui.common.rememberTransientNoticeOf
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageInlineFooter
 import dev.ipf.whitenoise.android.ui.conversation.messages.editedLabelTarget
+import dev.ipf.whitenoise.android.ui.conversation.rememberRemoteGiphyAutoLoadAllowed
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
 import kotlinx.coroutines.CancellationException
@@ -171,28 +170,6 @@ internal fun remoteGiphyNetworkAllowed(
     )
 }
 
-/** Observes per-account remote GIPHY consent and session approvals so retained rows react to changes. */
-@Composable
-private fun rememberRemoteGiphyAutoLoadAllowed(
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
-    mediaUrl: String,
-): Boolean {
-    val choices by appState.remoteGiphyAutoLoadPreferences.state.collectAsStateWithLifecycle()
-    val sessionRevision by RemoteGiphyAutoLoadSession.revision.collectAsStateWithLifecycle()
-    return choices.let {
-        sessionRevision.let {
-            appState.shouldAutoDownloadRemoteGiphy(controller.boundAccountRef) ||
-                RemoteGiphyAutoLoadSession.isApproved(controller.boundAccountRef, controller.group.groupIdHex, mediaUrl)
-        }
-    }
-}
-
-private fun approveSessionGiphy(
-    controller: ConversationController,
-    url: String,
-) = RemoteGiphyAutoLoadSession.approve(controller.boundAccountRef, controller.group.groupIdHex, url)
-
 /** Loads and renders one GIPHY envelope through Android's remote-GIF consent and media policy. */
 @Composable
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList") // One row owns decoding and playback policy.
@@ -269,7 +246,7 @@ internal fun RemoteGiphyMediaBubble(
         loading = shouldLoad && presentation == null && !failed,
         failed = failed,
         onLoad = {
-            approveSessionGiphy(controller, media.url)
+            RemoteGiphyAutoLoadSession.approve(controller.boundAccountRef, controller.group.groupIdHex, media.url)
             manualRequest = true
             failed = false
             retryToken++

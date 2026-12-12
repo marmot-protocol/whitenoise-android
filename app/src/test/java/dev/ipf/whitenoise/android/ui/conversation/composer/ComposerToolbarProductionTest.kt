@@ -795,12 +795,12 @@ class ComposerToolbarProductionTest {
                                     onCaptureFromCamera = if (attachments) ({ cameraCalls++ }) else null,
                                     onPickFromGallery = if (attachments) ({ galleryCalls++ }) else null,
                                     onPickDocument = if (attachments) ({ fileCalls++ }) else null,
-                                    onShareLocation = if (extraInventory) ({ recordExtra("location") }) else null,
-                                    onShareUser = if (extraInventory) ({ recordExtra("person") }) else null,
-                                    onShareContact = if (extraInventory) ({ recordExtra("contact") }) else null,
-                                    onCreatePoll = if (extraInventory || pollOnly) ({ recordExtra("poll") }) else null,
-                                    onOpenStickers = if (extraInventory) ({ recordExtra("sticker") }) else null,
-                                    onSearchGifs = if (extraInventory) ({ recordExtra("gif") }) else null,
+                                    onShareLocation = extraAction(extraInventory, "location"),
+                                    onShareUser = extraAction(extraInventory, "person"),
+                                    onShareContact = extraAction(extraInventory, "contact"),
+                                    onCreatePoll = extraAction(extraInventory || pollOnly, "poll"),
+                                    onOpenStickers = extraAction(extraInventory, "sticker"),
+                                    onSearchGifs = extraAction(extraInventory, "gif"),
                                     textState = text,
                                     voiceRecordingController = voiceController,
                                     modifier = Modifier.testTag("composer.toolbar.production"),
@@ -826,6 +826,11 @@ class ComposerToolbarProductionTest {
     private fun recordExtra(id: String) {
         extraCalls[id] = (extraCalls[id] ?: 0) + 1
     }
+
+    private fun extraAction(
+        enabled: Boolean,
+        id: String,
+    ): (() -> Unit)? = if (enabled) ({ recordExtra(id) }) else null
 }
 
 /** The agent slot as the conversation binds it, with one agent whose session is still being read. */

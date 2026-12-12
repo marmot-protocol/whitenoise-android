@@ -165,15 +165,10 @@ internal fun decodeGiphySearchPage(
     body: String,
     requestedOffset: Int = 0,
 ): GiphySearchPage? {
-    val root =
+    val (root, data) =
         try {
-            JSONObject(body)
-        } catch (_: JSONException) {
-            return null
-        }
-    val data =
-        try {
-            root.getJSONArray("data")
+            val parsed = JSONObject(body)
+            parsed to parsed.getJSONArray("data")
         } catch (_: JSONException) {
             return null
         }
@@ -237,15 +232,13 @@ private fun selectGiphyRendition(images: JSONObject): String? {
         listOf("original", "downsized_medium", "downsized", "fixed_height", "fixed_width", "fixed_width_small")
             .mapNotNull { images.optJSONObject(it) }
             .mapNotNull { boundedGiphyRendition(it, originalFrames) }
-    val preferredFull = fullCandidates.filter { it.bytes <= GIPHY_PREFERRED_MEDIA_BYTES }
-    preferredFull.maxByOrNull { it.pixels }?.let { return it.url }
     val downsampledCandidates =
         listOf("fixed_height_downsampled", "fixed_width_downsampled")
             .mapNotNull { images.optJSONObject(it) }
             .mapNotNull { boundedGiphyRendition(it, originalFrames) }
-    val preferredDownsampled = downsampledCandidates.filter { it.bytes <= GIPHY_PREFERRED_MEDIA_BYTES }
-    preferredDownsampled.maxByOrNull { it.pixels }?.let { return it.url }
-    return (fullCandidates + downsampledCandidates).minByOrNull { it.bytes }?.url
+    return fullCandidates.filter { it.bytes <= GIPHY_PREFERRED_MEDIA_BYTES }.maxByOrNull { it.pixels }?.url
+        ?: downsampledCandidates.filter { it.bytes <= GIPHY_PREFERRED_MEDIA_BYTES }.maxByOrNull { it.pixels }?.url
+        ?: (fullCandidates + downsampledCandidates).minByOrNull { it.bytes }?.url
 }
 
 /**

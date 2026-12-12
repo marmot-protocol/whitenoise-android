@@ -594,52 +594,7 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         assertTrue(groupController.automaticAttachmentDownloadsPaused(SENDER_HEX))
         assertFalse(groupController.automaticAttachmentDownloadsPaused(SECOND_MEMBER_HEX))
         assertTrue(blockedDmController.automaticAttachmentDownloadsPaused(SECOND_MEMBER_HEX))
-        assertFalse(
-            remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX),
-        )
-        val approvedUrl = "https://media.giphy.com/media/blockedcheck/giphy.gif"
-        dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession.approve(
-            groupController.boundAccountRef,
-            groupController.group.groupIdHex,
-            approvedUrl,
-        )
-        assertFalse(
-            remoteGiphyNetworkAllowed(
-                groupController,
-                manualRequest = false,
-                senderPubkeyHex = SENDER_HEX,
-                mediaUrl = approvedUrl,
-            ),
-        )
-        assertTrue(
-            remoteGiphyNetworkAllowed(
-                groupController,
-                manualRequest = false,
-                senderPubkeyHex = SECOND_MEMBER_HEX,
-                mediaUrl = approvedUrl,
-            ),
-        )
-        dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
-            .clear()
-        val accountId =
-            requireNotNull(
-                groupController.appState.accounts
-                    .firstOrNull { it.label == groupController.boundAccountRef }
-                    ?.accountIdHex,
-            )
-        assertTrue(
-            kotlinx.coroutines.runBlocking {
-                groupController.appState.remoteGiphyAutoLoadPreferences.setEnabled(accountId, true)
-            },
-        )
-        assertFalse(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SENDER_HEX))
-        assertTrue(remoteGiphyNetworkAllowed(groupController, manualRequest = true, senderPubkeyHex = SENDER_HEX))
-        assertTrue(
-            remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX),
-        )
-        assertFalse(
-            remoteGiphyNetworkAllowed(blockedDmController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX),
-        )
+        assertRemoteGiphyBlockedAndSessionGuard(groupController, blockedDmController)
     }
 
     private suspend fun assertBlockedAttachmentDownloadDeferred(
@@ -756,4 +711,52 @@ class OpenedInviteBlockedZeroFetchGuardTest {
             predicate()
         }
     }
+}
+
+private fun assertRemoteGiphyBlockedAndSessionGuard(
+    groupController: ConversationController,
+    blockedDmController: ConversationController,
+) {
+    assertFalse(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX))
+    val approvedUrl = "https://media.giphy.com/media/blockedcheck/giphy.gif"
+    dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession.approve(
+        groupController.boundAccountRef,
+        groupController.group.groupIdHex,
+        approvedUrl,
+    )
+    assertFalse(
+        remoteGiphyNetworkAllowed(
+            groupController,
+            manualRequest = false,
+            senderPubkeyHex = SENDER_HEX,
+            mediaUrl = approvedUrl,
+        ),
+    )
+    assertTrue(
+        remoteGiphyNetworkAllowed(
+            groupController,
+            manualRequest = false,
+            senderPubkeyHex = SECOND_MEMBER_HEX,
+            mediaUrl = approvedUrl,
+        ),
+    )
+    dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
+        .clear()
+    val accountId =
+        requireNotNull(
+            groupController.appState.accounts
+                .firstOrNull { it.label == groupController.boundAccountRef }
+                ?.accountIdHex,
+        )
+    assertTrue(
+        runBlocking {
+            groupController.appState.remoteGiphyAutoLoadPreferences.setEnabled(accountId, true)
+        },
+    )
+    assertFalse(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SENDER_HEX))
+    assertTrue(remoteGiphyNetworkAllowed(groupController, manualRequest = true, senderPubkeyHex = SENDER_HEX))
+    assertTrue(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX))
+    assertFalse(
+        remoteGiphyNetworkAllowed(blockedDmController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX),
+    )
 }

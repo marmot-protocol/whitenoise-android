@@ -139,6 +139,7 @@ class GiphySearchDebounceTest {
         scheduler.runCurrent()
         composeRule.mainClock.advanceTimeByFrame()
         scheduler.runCurrent()
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
     }
 

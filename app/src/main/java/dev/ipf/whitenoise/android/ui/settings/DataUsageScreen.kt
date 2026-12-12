@@ -405,67 +405,40 @@ private fun DataUsageRemoteMediaPreviewsGroup(appState: WhiteNoiseAppState) {
     val remoteGiphyChoices by remoteGiphyPreferences.state.collectAsStateWithLifecycle()
     val previewAccount = appState.activeAccountRef
     val previewAccountId = appState.accounts.firstOrNull { it.label == previewAccount }?.accountIdHex
-    val scope = rememberCoroutineScope()
-    var savingPreview by remember(previewAccount) { mutableStateOf(false) }
-    var savingRemoteGiphy by remember(previewAccount) { mutableStateOf(false) }
     SettingsGroup {
         row("public_jpeg_previews") { context ->
             DataUsageRemoteToggleRow(
                 context = context,
+                appState = appState,
+                accountRef = previewAccount,
+                accountId = previewAccountId,
                 title = stringResource(R.string.public_jpeg_previews_title),
                 subtitle = stringResource(R.string.public_jpeg_previews_privacy),
                 explanation = stringResource(R.string.explanation_privacy_data_jpeg_previews),
                 iconRes = R.drawable.ic_imagesmode,
                 testTag = "data_usage.public_jpeg_previews",
                 checked = previewChoices[previewAccountId] == true,
-                enabled = previewAccountId != null && !savingPreview,
-                onToggle = { enabled ->
-                    if (previewAccountId != null && !savingPreview) {
-                        if (!enabled) {
-                            previewPreferences.revoke(previewAccountId)
-                            appState.publicJpegPreviewLoader.clearPixels(previewAccountId)
-                        }
-                        savingPreview = true
-                        scope.launch {
-                            try {
-                                val saved = previewPreferences.setEnabled(previewAccountId, enabled)
-                                if (!saved && appState.activeAccountRef == previewAccount) {
-                                    appState.present(R.string.public_jpeg_preview_save_failed)
-                                }
-                            } finally {
-                                savingPreview = false
-                            }
-                        }
-                    }
+                onBeforeDisable = { accountId ->
+                    previewPreferences.revoke(accountId)
+                    appState.publicJpegPreviewLoader.clearPixels(accountId)
                 },
+                onSave = previewPreferences::setEnabled,
             )
         }
         row("remote_giphy_auto_load") { context ->
             DataUsageRemoteToggleRow(
                 context = context,
+                appState = appState,
+                accountRef = previewAccount,
+                accountId = previewAccountId,
                 title = stringResource(R.string.remote_giphy_auto_load_title),
                 subtitle = stringResource(R.string.remote_giphy_auto_load_privacy),
                 explanation = stringResource(R.string.explanation_privacy_data_remote_giphy),
                 iconRes = R.drawable.ic_gif,
                 testTag = "data_usage.remote_giphy_auto_load",
                 checked = remoteGiphyChoices[previewAccountId] == true,
-                enabled = previewAccountId != null && !savingRemoteGiphy,
-                onToggle = { enabled ->
-                    if (previewAccountId != null && !savingRemoteGiphy) {
-                        if (!enabled) remoteGiphyPreferences.revoke(previewAccountId)
-                        savingRemoteGiphy = true
-                        scope.launch {
-                            try {
-                                val saved = remoteGiphyPreferences.setEnabled(previewAccountId, enabled)
-                                if (!saved && appState.activeAccountRef == previewAccount) {
-                                    appState.present(R.string.public_jpeg_preview_save_failed)
-                                }
-                            } finally {
-                                savingRemoteGiphy = false
-                            }
-                        }
-                    }
-                },
+                onBeforeDisable = remoteGiphyPreferences::revoke,
+                onSave = remoteGiphyPreferences::setEnabled,
             )
         }
     }
@@ -475,24 +448,44 @@ private fun DataUsageRemoteMediaPreviewsGroup(appState: WhiteNoiseAppState) {
 @Suppress("LongParameterList")
 private fun DataUsageRemoteToggleRow(
     context: SettingsRowContext,
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    accountId: String?,
     title: String,
     subtitle: String,
     explanation: String,
     @DrawableRes iconRes: Int,
     testTag: String,
     checked: Boolean,
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
+    onBeforeDisable: (String) -> Unit,
+    onSave: suspend (String, Boolean) -> Boolean,
 ) {
+    val scope = rememberCoroutineScope()
+    var saving by remember(accountRef) { mutableStateOf(false) }
     SettingsSwitch(
         context = context,
         title = title,
         subtitle = subtitle,
         checked = checked,
-        enabled = enabled,
+        enabled = accountId != null && !saving,
         modifier = Modifier.testTag(testTag),
         explanation = explanation,
-        onCheckedChange = onToggle,
+        onCheckedChange = { enabled ->
+            if (accountId != null && !saving) {
+                if (!enabled) onBeforeDisable(accountId)
+                saving = true
+                scope.launch {
+                    try {
+                        val saved = onSave(accountId, enabled)
+                        if (!saved && appState.activeAccountRef == accountRef) {
+                            appState.present(R.string.public_jpeg_preview_save_failed)
+                        }
+                    } finally {
+                        saving = false
+                    }
+                }
+            }
+        },
         leading = { SettingsLeadingIcon(iconRes) },
     )
 }

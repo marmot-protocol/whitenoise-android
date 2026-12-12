@@ -35,14 +35,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,8 +65,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.media.GIPHY_MAX_PAGES
-import dev.ipf.whitenoise.android.media.GIPHY_MAX_TOTAL_RESULTS
 import dev.ipf.whitenoise.android.media.GIPHY_QUERY_MAX_LENGTH
 import dev.ipf.whitenoise.android.media.GiphySearchClient
 import dev.ipf.whitenoise.android.media.GiphySearchPage
@@ -79,46 +75,16 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
 
-internal const val GIPHY_SEARCH_DEBOUNCE_MS = 300L
 private const val PREVIEW_VISIBLE_FRACTION = 0.05f
 private const val SHEET_HEIGHT_SHARE = 0.82f
 private const val RESULT_TILE_ASPECT_RATIO = 1.25f
 private val ResultTileMinWidth = 132.dp
 private val PreviewIndicatorSize = 24.dp
-
-internal sealed interface GiphySearchState {
-    data object Idle : GiphySearchState
-
-    data object Loading : GiphySearchState
-
-    data object Failed : GiphySearchState
-
-    data class Results(
-        val items: List<GiphySearchResult>,
-        val hasMore: Boolean = false,
-        val loadingMore: Boolean = false,
-        val loadMoreFailed: Boolean = false,
-    ) : GiphySearchState
-}
-
-/** Identifies the active feed source: idle (zero network), explicit trending, or debounced search. */
-internal sealed interface GiphyFeedSource {
-    data object Idle : GiphyFeedSource
-
-    data object Trending : GiphyFeedSource
-
-    data class Search(
-        val query: String,
-    ) : GiphyFeedSource
-}
 
 /** Presents debounced GIPHY search, opt-in trending, and bounded pagination. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -179,130 +145,6 @@ internal fun GiphySearchSheet(
             modifier = Modifier.heightIn(max = configuration.screenHeightDp.dp * SHEET_HEIGHT_SHARE),
         )
     }
-}
-
-/** Cancels requests and removes stale results as soon as the search text changes. */
-@Composable
-internal fun rememberGiphySearchState(
-    query: String,
-    retryAttempt: Int,
-    search: suspend (String) -> List<GiphySearchResult>?,
-): GiphySearchState {
-    val state =
-        remember(query, retryAttempt, search) {
-            mutableStateOf<GiphySearchState>(if (query.isEmpty()) GiphySearchState.Idle else GiphySearchState.Loading)
-        }
-    LaunchedEffect(query, retryAttempt, search) {
-        if (query.isNotEmpty()) {
-            delay(GIPHY_SEARCH_DEBOUNCE_MS)
-            val results = search(query)
-            currentCoroutineContext().ensureActive()
-            state.value = results?.let { GiphySearchState.Results(it) } ?: GiphySearchState.Failed
-        }
-    }
-    return state.value
-}
-
-/**
- * Owns one feed's debounced initial load and single-flight bounded pagination (at most
- * [GIPHY_MAX_PAGES] pages and [GIPHY_MAX_TOTAL_RESULTS] unique items). Duplicate [loadMore]
- * taps while a page is in flight are ignored instead of cancelling the active append.
- */
-internal class GiphyPagedFeed(
-    private val source: GiphyFeedSource,
-    private val scope: CoroutineScope,
-    private val fetchPage: suspend (GiphyFeedSource, Int) -> GiphySearchPage?,
-) {
-    private val stateHolder =
-        mutableStateOf<GiphySearchState>(
-            if (source == GiphyFeedSource.Idle) GiphySearchState.Idle else GiphySearchState.Loading,
-        )
-    val state: GiphySearchState get() = stateHolder.value
-
-    private var nextOffset: Int? = null
-    private var pagesFetched = 0
-    private var appendJob: Job? = null
-    private var disposed = false
-
-    suspend fun loadInitial() {
-        if (source == GiphyFeedSource.Idle || disposed) return
-        if (source is GiphyFeedSource.Search) delay(GIPHY_SEARCH_DEBOUNCE_MS)
-        val page = fetchPage(source, 0)
-        currentCoroutineContext().ensureActive()
-        if (disposed) return
-        if (page == null) {
-            nextOffset = null
-            pagesFetched = 0
-            stateHolder.value = GiphySearchState.Failed
-        } else {
-            pagesFetched = 1
-            val items = page.results.take(GIPHY_MAX_TOTAL_RESULTS)
-            val canContinue =
-                page.hasMore &&
-                    page.nextOffset != null &&
-                    pagesFetched < GIPHY_MAX_PAGES &&
-                    items.size < GIPHY_MAX_TOTAL_RESULTS
-            nextOffset = if (canContinue) page.nextOffset else null
-            stateHolder.value = GiphySearchState.Results(items = items, hasMore = canContinue)
-        }
-    }
-
-    fun loadMore() {
-        if (disposed || source == GiphyFeedSource.Idle || appendJob?.isActive == true) return
-        val current = stateHolder.value as? GiphySearchState.Results ?: return
-        val offset = nextOffset ?: return
-        if (!current.hasMore || pagesFetched >= GIPHY_MAX_PAGES || current.items.size >= GIPHY_MAX_TOTAL_RESULTS) {
-            return
-        }
-        stateHolder.value = current.copy(loadingMore = true, loadMoreFailed = false)
-        appendJob =
-            scope.launch {
-                val page = fetchPage(source, offset)
-                currentCoroutineContext().ensureActive()
-                if (disposed) return@launch
-                if (page == null) {
-                    stateHolder.value = current.copy(loadingMore = false, loadMoreFailed = true)
-                    return@launch
-                }
-                pagesFetched += 1
-                val seen = current.items.mapTo(HashSet()) { it.media.url }
-                val uniqueNew = page.results.filter { seen.add(it.media.url) }
-                val merged = (current.items + uniqueNew).take(GIPHY_MAX_TOTAL_RESULTS)
-                val canContinue =
-                    page.hasMore &&
-                        page.nextOffset != null &&
-                        pagesFetched < GIPHY_MAX_PAGES &&
-                        merged.size < GIPHY_MAX_TOTAL_RESULTS
-                nextOffset = if (canContinue) page.nextOffset else null
-                stateHolder.value =
-                    GiphySearchState.Results(
-                        items = merged,
-                        hasMore = canContinue,
-                        loadingMore = false,
-                        loadMoreFailed = false,
-                    )
-            }
-    }
-
-    fun dispose() {
-        disposed = true
-        appendJob?.cancel()
-        appendJob = null
-    }
-}
-
-/** Remembers one [GiphyPagedFeed] per ([source], [retryAttempt]) and cancels its work on change or dispose. */
-@Composable
-internal fun rememberGiphyPagedFeed(
-    source: GiphyFeedSource,
-    retryAttempt: Int,
-    fetchPage: suspend (GiphyFeedSource, Int) -> GiphySearchPage?,
-): GiphyPagedFeed {
-    val scope = rememberCoroutineScope()
-    val feed = remember(source, retryAttempt, fetchPage) { GiphyPagedFeed(source, scope, fetchPage) }
-    DisposableEffect(feed) { onDispose { feed.dispose() } }
-    LaunchedEffect(feed) { feed.loadInitial() }
-    return feed
 }
 
 internal sealed interface GiphyPreviewState {
