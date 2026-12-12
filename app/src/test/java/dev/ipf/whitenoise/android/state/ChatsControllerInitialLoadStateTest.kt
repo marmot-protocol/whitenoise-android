@@ -38,7 +38,7 @@ class ChatsControllerInitialLoadStateTest {
         val appState =
             WhiteNoiseAppState(
                 context = app,
-                draftStore = DraftStore(InMemoryDraftPersistence()),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts = listOf(activeAccount(accountRef)),
                 activeAccountRef = accountRef,
@@ -172,7 +172,7 @@ class ChatsControllerInitialLoadStateTest {
             appState =
                 WhiteNoiseAppState(
                     context = ApplicationProvider.getApplicationContext(),
-                    draftStore = DraftStore(InMemoryDraftPersistence()),
+                    draftStore = DraftStore(NoOpDraftPersistence),
                     accountIdHexResolver = { null },
                     accounts = listOf(activeAccount(ACCOUNT_REF)),
                     activeAccountRef = ACCOUNT_REF,
@@ -228,15 +228,6 @@ class ChatsControllerInitialLoadStateTest {
 
     /** Builds the running active account summary with the given label. */
     private fun activeAccount(label: String) = StateRecords.accountSummary(label = label, accountIdHex = ACCOUNT_HEX)
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "acct-a"

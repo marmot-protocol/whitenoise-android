@@ -30,8 +30,8 @@ import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.GROUP_SYSTEM_ACTOR_LINK_TAG
 import dev.ipf.whitenoise.android.ui.conversation.GROUP_SYSTEM_SUBJECT_LINK_TAG
@@ -263,7 +263,7 @@ class GroupSystemProfileLinkScreenshotTest : ShotsComposeTest() {
     private fun testAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(ProfileLinkDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts =
                 listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
@@ -280,14 +280,3 @@ class GroupSystemProfileLinkScreenshotTest : ShotsComposeTest() {
 }
 
 private typealias LinkRange = AnnotatedString.Range<LinkAnnotation>
-
-private class ProfileLinkDraftPersistence : DraftPersistence {
-    /** No drafts are ever stored. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Writes are discarded. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}

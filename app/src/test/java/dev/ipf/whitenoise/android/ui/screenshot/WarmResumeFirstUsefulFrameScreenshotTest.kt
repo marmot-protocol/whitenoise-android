@@ -36,8 +36,8 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.ChatRow
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_BOTTOM_BAR_TAG
@@ -229,7 +229,7 @@ class WarmResumeFirstUsefulFrameScreenshotTest : ShotsComposeV2Test() {
     private fun appState() =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts =
                 listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
@@ -322,15 +322,6 @@ class WarmResumeFirstUsefulFrameScreenshotTest : ShotsComposeV2Test() {
             ).copy(
                 profilePresent = true,
             )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val SCREENSHOT_TAG = "warm-resume-chat-list-first-frame"

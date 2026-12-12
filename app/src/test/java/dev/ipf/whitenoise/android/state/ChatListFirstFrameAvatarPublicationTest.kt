@@ -173,7 +173,7 @@ class ChatListFirstFrameAvatarPublicationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(InMemoryDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts = listOf(activeAccount()),
             activeAccountRef = ACCOUNT_REF,
@@ -242,15 +242,6 @@ class ChatListFirstFrameAvatarPublicationTest {
         avatarUrl = avatarUrl,
         imageHashHex = imageHashHex,
     )
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "primary"

@@ -23,8 +23,8 @@ import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TIMELINE_VERTICAL_ARRANGEMENT
 import dev.ipf.whitenoise.android.ui.conversation.DaySeparator
@@ -326,7 +326,7 @@ class GroupSystemRetentionScreenshotTest : ShotsComposeTest() {
     private fun testAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(GroupSystemScreenshotDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts =
                 listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
@@ -382,13 +382,4 @@ class GroupSystemRetentionScreenshotTest : ShotsComposeTest() {
         val MESSAGE_ID = "cc".repeat(32)
         val ADDED_ID = "dd".repeat(32)
     }
-}
-
-private class GroupSystemScreenshotDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }
