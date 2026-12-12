@@ -42,6 +42,10 @@ internal class MessagePublicationFence(
         captured >= floor &&
             fencedAt[messageIdHex.lowercase()].let { fenced -> fenced == null || fenced <= captured }
 
+    /** Whether [messageIdHex] currently has an exact removal record, independent of overflow [floor]. */
+    @Synchronized
+    fun hasExactFence(messageIdHex: String): Boolean = messageIdHex.lowercase() in fencedAt
+
     internal companion object {
         private const val DEFAULT_MAX_TRACKED_MESSAGES = 1024
 

@@ -246,6 +246,34 @@ internal object AttachmentCachePublication {
         evictionError?.let { throw it }
     }
 
+    /** Captures the current message-removal fence generation for shared-media staging callers. */
+    fun captureMessageFence(): Long = messageFence.capture()
+
+    /** Verifies no removal of [messageIdHex] or [ciphertextSha256] occurred after [captured]. */
+    fun isMessageFenceCurrent(
+        captured: Long,
+        messageIdHex: String? = null,
+        ciphertextSha256: String? = null,
+    ): Boolean {
+        val messageCurrent = messageIdHex.isNullOrBlank() || messageFence.isCurrent(messageIdHex, captured)
+        val ciphertextCurrent =
+            ciphertextSha256.isNullOrBlank() ||
+                messageFence.isCurrent(MessagePublicationFence.ciphertextId(ciphertextSha256), captured)
+        return messageCurrent && ciphertextCurrent
+    }
+
+    /** True when [messageIdHex] or [ciphertextSha256] has an exact removal record, ignoring overflow floor. */
+    fun hasExactMessageRemoval(
+        messageIdHex: String? = null,
+        ciphertextSha256: String? = null,
+    ): Boolean {
+        val messageRemoved = !messageIdHex.isNullOrBlank() && messageFence.hasExactFence(messageIdHex)
+        val ciphertextRemoved =
+            !ciphertextSha256.isNullOrBlank() &&
+                messageFence.hasExactFence(MessagePublicationFence.ciphertextId(ciphertextSha256))
+        return messageRemoved || ciphertextRemoved
+    }
+
     /**
      * Rejects every publication of [messageIdsHex], or of an attachment with one of [ciphertextSha256], whose permit
      * was captured before this call, file or not.
