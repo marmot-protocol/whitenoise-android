@@ -48,6 +48,7 @@ import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationActivity
 import dev.ipf.whitenoise.android.core.GroupSystemPreviewNames
+import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WarmResumeInputTrace
@@ -56,6 +57,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.messagePreviewForRetention
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
+import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
 import dev.ipf.whitenoise.android.ui.common.longPressOrVerticalDrag
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
@@ -283,20 +285,15 @@ internal fun ChatRow(
         interactionsEnabled = interactionsEnabled,
         consumeSelectionLongPress = selectionMode && !rangeDragActive,
         titleMetadata = {
-            dictationActivity?.let { ChatRowDictationStatus(it) }
-            ChatRowVoiceStatus(appState.chatListVoiceActivity(accountRef, item))
-            if (isMuted) {
-                ChatRowTitleStatus(R.drawable.ic_notifications_off, stringResource(R.string.chat_muted_badge))
-            }
-            if (item.group.disappearingMessageSecs > 0uL) {
-                val duration = disappearingMessagesLabel(item.group.disappearingMessageSecs)
-                ChatRowTitleStatus(R.drawable.ic_timer, "${stringResource(R.string.disappearing_messages)}: $duration")
-            }
-            if (!item.group.pendingConfirmation) {
-                chatRowMembershipStatus(item, activeAccountIdHex)?.let { status ->
-                    ChatRowTitleStatus(R.drawable.ic_logout, stringResource(status))
-                }
-            }
+            ChatRowTitleMetadata(
+                item = item,
+                appState = appState,
+                accountRef = accountRef,
+                activeAccountIdHex = activeAccountIdHex,
+                officialDm = item.isDm() && OfficialAccounts.isOfficialAccount(avatarAccount),
+                dictationActivity = dictationActivity,
+                isMuted = isMuted,
+            )
         },
         title = title,
         timestampAt = timestampAt,
@@ -434,6 +431,35 @@ internal fun ChatRow(
             )
         },
     )
+}
+
+/** Title-adjacent markers for official DMs, live audio/dictation, mute, timer, and ended membership. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun ChatRowTitleMetadata(
+    item: ChatListItem,
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    activeAccountIdHex: String?,
+    officialDm: Boolean,
+    dictationActivity: ConversationDictationActivity?,
+    isMuted: Boolean,
+) {
+    if (officialDm) OfficialVerifiedBadge(compact = true)
+    dictationActivity?.let { ChatRowDictationStatus(it) }
+    ChatRowVoiceStatus(appState.chatListVoiceActivity(accountRef, item))
+    if (isMuted) {
+        ChatRowTitleStatus(R.drawable.ic_notifications_off, stringResource(R.string.chat_muted_badge))
+    }
+    if (item.group.disappearingMessageSecs > 0uL) {
+        val duration = disappearingMessagesLabel(item.group.disappearingMessageSecs)
+        ChatRowTitleStatus(R.drawable.ic_timer, "${stringResource(R.string.disappearing_messages)}: $duration")
+    }
+    if (!item.group.pendingConfirmation) {
+        chatRowMembershipStatus(item, activeAccountIdHex)?.let { status ->
+            ChatRowTitleStatus(R.drawable.ic_logout, stringResource(status))
+        }
+    }
 }
 
 /** Quiet title-adjacent native status marker; descriptions distinguish muted, timed and ended membership. */

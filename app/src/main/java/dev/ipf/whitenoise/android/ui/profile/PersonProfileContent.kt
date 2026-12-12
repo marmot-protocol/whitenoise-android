@@ -57,6 +57,7 @@ import dev.ipf.whitenoise.android.ui.common.IdentityName
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
+import dev.ipf.whitenoise.android.ui.common.OfficialAccountTrustStatus
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
@@ -478,6 +479,12 @@ private fun PersonProfileNames(
             textAlign = TextAlign.Center,
         )
     }
+    OfficialAccountTrustStatus(
+        accountIdHexOrNpub = person.seed.takeIf { it.isNotBlank() } ?: person.publicKey,
+        displayName = person.publishedName.takeUnless { person.publishedNameIsPublicKey },
+        nip05 = person.nip05,
+        allowImpersonationWarning = !person.self && person.hasTarget,
+    )
 }
 
 /** Pinned Message/Add action uses the prototype's scroll-reactive low/container surface and bounded shared button. */

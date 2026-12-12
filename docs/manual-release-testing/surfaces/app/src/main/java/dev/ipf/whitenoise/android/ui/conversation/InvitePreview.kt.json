@@ -12,9 +12,29 @@
         ]
       },
       {
+        "surface": "ConversationInviteActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
+        "anchor": "fun ConversationInviteActions(",
+        "test_ids": [
+          "CON-001",
+          "GRP-040",
+          "PRO-014"
+        ]
+      },
+      {
         "surface": "InvitationActions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
         "anchor": "fun InvitationActions(",
+        "test_ids": [
+          "CON-001",
+          "GRP-040",
+          "PRO-014"
+        ]
+      },
+      {
+        "surface": "InvitationActionButtons",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InvitePreview.kt",
+        "anchor": "fun InvitationActionButtons(",
         "test_ids": [
           "CON-001",
           "GRP-040"

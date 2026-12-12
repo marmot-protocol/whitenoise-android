@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.conversationHeaderTitle
 import dev.ipf.whitenoise.android.core.selectedChatPresentationTitle
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
@@ -69,11 +71,13 @@ import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.state.selectedAvatarIsPersonPicture
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchTopBar
+import dev.ipf.whitenoise.android.ui.common.BrandImpersonationBanner
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.common.HoldClaim
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
+import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.claimsHold
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -85,6 +89,7 @@ import dev.ipf.whitenoise.android.ui.navigation.conversationRouteHeaderMotion
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.Radii
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val CONVERSATION_TOP_BAR_TAG = "conversation-top-bar"
 
@@ -314,12 +319,11 @@ internal fun ConversationTopBar(
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(CONVERSATION_TITLE_LINE_SPACING_DP.dp),
                                 ) {
-                                    EmojiLabel(
-                                        presentedTitle,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag("conversation.header.name").directHitTarget(),
+                                    ConversationHeaderTitle(
+                                        title = presentedTitle,
+                                        official =
+                                            controller.isDm &&
+                                                OfficialAccounts.isOfficialAccount(presentedAvatarAccount),
                                     )
                                     val membersSubtitle =
                                         if (
@@ -422,14 +426,7 @@ internal fun ConversationTopBar(
                                 }
                             }
                         },
-                        navigationIcon = {
-                            IconButton(onClick = onBack) {
-                                Icon(
-                                    painterResource(R.drawable.ic_arrow_back),
-                                    contentDescription = stringResource(R.string.back),
-                                )
-                            }
-                        },
+                        navigationIcon = { ConversationHeaderBackButton(onBack) },
                         actions = { actions(shortcutCapacity) },
                         scrollBehavior = LocalWhiteNoiseHeaderScroll.current,
                         colors =
@@ -440,6 +437,7 @@ internal fun ConversationTopBar(
                     )
                 }
             }
+            ConversationHeaderImpersonationBanner(appState, controller, presentedAvatarAccount)
         }
     }
 }
@@ -484,6 +482,73 @@ private fun conversationMembersLabel(count: Int): String =
         1 -> stringResource(R.string.one_member)
         else -> pluralStringResource(R.plurals.members_count, count, count)
     }
+
+/** Back navigation icon for the conversation top app bar. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ConversationHeaderBackButton(onBack: () -> Unit) {
+    IconButton(onClick = onBack) {
+        Icon(
+            painterResource(R.drawable.ic_arrow_back),
+            contentDescription = stringResource(R.string.back),
+        )
+    }
+}
+
+/** Shows the impersonation caution callout below the header in open DMs with suspected brand impersonators. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ConversationHeaderImpersonationBanner(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    peerAccountId: String?,
+) {
+    val peer = peerAccountId?.takeIf { controller.isDm && !controller.group.pendingConfirmation } ?: return
+    val profile = appState.userProfileCached(peer)
+    val publishedName =
+        profile?.displayName?.takeIf { it.isNotBlank() }
+            ?: profile?.name?.takeIf { it.isNotBlank() }
+    if (!OfficialAccounts.isSuspectedBrandImpersonator(peer, publishedName, profile?.nip05)) return
+    BrandImpersonationBanner(
+        modifier =
+            Modifier.padding(
+                horizontal = WhiteNoiseSpacing.NoticeHorizontalInset,
+                vertical = WhiteNoiseSpacing.NoticeVerticalInset,
+            ),
+    )
+}
+
+/** Conversation title line with an optional compact verified chip for official DM accounts. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ConversationHeaderTitle(
+    title: String,
+    official: Boolean,
+) {
+    if (!official) {
+        EmojiLabel(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("conversation.header.name").directHitTarget(),
+        )
+        return
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        EmojiLabel(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).testTag("conversation.header.name").directHitTarget(),
+        )
+        OfficialVerifiedBadge(compact = true)
+    }
+}
 
 /** Read-only disappearing-messages indicator inside the header's chat-details tap target. */
 @Composable
