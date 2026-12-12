@@ -53,6 +53,7 @@ import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
+import dev.ipf.whitenoise.android.ui.clipPreviewDroppingSplitInlineContent
 import dev.ipf.whitenoise.android.ui.markdownDocumentProfileReferenceBech32s
 import dev.ipf.whitenoise.android.ui.markdownDocumentTimestamps
 import dev.ipf.whitenoise.android.ui.markdownDocumentToPreviewAnnotatedString
@@ -106,17 +107,15 @@ private fun focusedParagraphPreview(
                 ?.style
                 ?.let { style -> AnnotatedString.Range(style, range.start, range.end) }
         }
-    return EmojiShortcodes.annotate(
-        buildAnnotatedString {
-            append(styled.text)
-            (styled.spanStyles + inertLinkStyles).forEach { addStyle(it.item, it.start, it.end) }
-            styled
-                .getStringAnnotations(
-                    0,
-                    styled.length,
-                ).forEach { addStringAnnotation(it.tag, it.item, it.start, it.end) }
-        },
-    )
+    return buildAnnotatedString {
+        append(styled.text)
+        (styled.spanStyles + inertLinkStyles).forEach { addStyle(it.item, it.start, it.end) }
+        styled
+            .getStringAnnotations(
+                0,
+                styled.length,
+            ).forEach { addStringAnnotation(it.tag, it.item, it.start, it.end) }
+    }
 }
 
 /** Keeps authored block separators outside any fragment paragraph style. */
@@ -147,13 +146,7 @@ private fun focusedBlockFragment(
 ): AnnotatedString =
     when (block) {
         is MarkdownBlockFfi.Paragraph ->
-            focusedParagraphPreview(block.inlines, mentionDisplayName).let { rendered ->
-                if (rendered.length <= remaining) {
-                    rendered
-                } else {
-                    rendered.subSequence(0, rendered.text.previewTake(remaining).length)
-                }
-            }
+            focusedParagraphPreview(block.inlines, mentionDisplayName).clipPreviewDroppingSplitInlineContent(remaining)
         is MarkdownBlockFfi.CodeBlock -> focusedLiteralCodeBlockPreview(block.content, remaining)
         is MarkdownBlockFfi.MathBlock -> focusedLiteralCodeBlockPreview(block.content, remaining)
         else ->

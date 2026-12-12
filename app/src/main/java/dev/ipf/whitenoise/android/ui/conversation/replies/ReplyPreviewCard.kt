@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,7 +58,27 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedShap
 import dev.ipf.whitenoise.android.ui.previewTake
 import dev.ipf.whitenoise.android.ui.rememberMarkdownPreviewText
 import dev.ipf.whitenoise.android.ui.resolveMentionsInPlaintext
+import dev.ipf.whitenoise.android.ui.resolveMentionsInPlaintextAnnotated
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorderStroke
+
+/**
+ * Fallback reply preview used before async Markdown parsing completes: media labels stay literal
+ * so quoted custom emoji cannot hijack filenames, and plaintext bodies scope mention shortcodes
+ * to identity-only artwork.
+ */
+internal fun replyFallbackPreviewAnnotatedText(
+    body: String,
+    mediaLabel: String?,
+    mentionDisplayName: ((String) -> String?)?,
+): AnnotatedString =
+    if (mediaLabel != null) {
+        buildAnnotatedString {
+            append(mediaLabel)
+            if (length > 0) addStringAnnotation(EmojiShortcodes.LITERAL_TAG, "", 0, length)
+        }
+    } else {
+        resolveMentionsInPlaintextAnnotated(body, mentionDisplayName, MARKDOWN_PREVIEW_MAX_LENGTH)
+    }
 
 /** Resolves the current profile title for a reply sender. */
 internal fun senderTitleForReply(
@@ -209,12 +230,7 @@ internal fun ReplyPreviewCard(
                     dev.ipf.whitenoise.android.core.ReplyMediaKind.None -> null
                 }
         }
-    // Media path shows a label; only the plaintext body carries raw profile
-    // mention runs, so resolve them to match the bubble's rendering (#615/#1090).
-    val bodyText =
-        remember(body, mediaLabel, mentionDisplayName) {
-            mediaLabel ?: replyFallbackPreviewText(body, mentionDisplayName)
-        }
+    // Media labels stay literal; plaintext bodies resolve mentions with identity-only artwork (#5152).
     var bodyDocument by remember(body, appState, appState?.activeAccount?.accountIdHex) {
         mutableStateOf<MarkdownDocumentFfi?>(null)
     }
@@ -225,7 +241,9 @@ internal fun ReplyPreviewCard(
         bodyDocument?.takeIf { it.blocks.isNotEmpty() }?.let {
             rememberMarkdownPreviewText(it, mentionDisplayName = mentionDisplayName)
         }
-            ?: remember(bodyText) { EmojiShortcodes.annotate(AnnotatedString(bodyText)) }
+            ?: remember(body, mediaLabel, mentionDisplayName) {
+                replyFallbackPreviewAnnotatedText(body, mediaLabel, mentionDisplayName)
+            }
     val resolvedAccentColor =
         accentColor
             ?: if (isOwn) {
