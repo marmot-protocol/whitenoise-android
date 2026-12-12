@@ -7,6 +7,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -20,7 +21,6 @@ import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.DeviceLinkOfferStage
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.start
 import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 
@@ -76,6 +76,8 @@ private fun DeviceLinkOfferSteps(
     offers: DeviceLinkOffers,
 ) {
     val controller = rememberDeviceLinkController(appState) ?: return
+    val scope = rememberCoroutineScope()
+    val auth = rememberLinkedDevicesAuth(appState, controller, controller.accountRef to appState.runtimeGeneration)
     val failureMessage = rememberLinkFailureMessage(controller)
     DeviceLinkOfferSettled(appState, controller)
     LaunchedEffect(controller) {
@@ -83,7 +85,7 @@ private fun DeviceLinkOfferSteps(
         val state = controller.link?.newDevice
         val startable = !controller.linkReadFailed && !state.inProgress() && state !is NewDeviceLinkStateFfi.Linked
         // Only the tap that opened the steps starts a request. Redrawn steps show MDK's state, ended or not.
-        if (offers.takeStartRequest() && startable) controller.start()
+        if (offers.takeStartRequest() && startable) authorizeDeviceLinkStart(scope, controller, auth)
     }
     Dialog(
         onDismissRequest = offers::closeLinking,
@@ -95,7 +97,12 @@ private fun DeviceLinkOfferSteps(
             ),
     ) {
         ProtectDialogInput {
-            LinkThisDeviceRoute(controller, onClose = offers::closeLinking, failureMessage = failureMessage)
+            LinkThisDeviceRoute(
+                controller = controller,
+                onClose = offers::closeLinking,
+                failureMessage = failureMessage,
+                onStartNewLink = { authorizeDeviceLinkStart(scope, controller, auth) },
+            )
         }
     }
 }

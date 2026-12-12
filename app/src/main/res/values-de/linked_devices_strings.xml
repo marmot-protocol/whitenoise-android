@@ -215,7 +215,6 @@
     <string name="link_request_expired_attempt">Ein Gerät hat um %1$s versucht, sich zu verknüpfen.</string>
     <string name="link_consent_requested_at">Angefragt um %1$s</string>
     <string name="link_consent_access">Ein verknüpftes Gerät kann deine Chats lesen, den Chatverlauf abrufen und in deinem Namen Nachrichten senden.</string>
-    <string name="link_consent_have_device">Fahre nur fort, wenn du White Noise selbst auf einem Gerät vor dir einrichtest.</string>
     <string name="link_consent_scam">White Noise wird dich nie kontaktieren und dich bitten, ein Gerät zu verknüpfen oder Emojis zu prüfen. Wenn dich jemand darum gebeten hat, ist es ein Betrugsversuch.</string>
     <string name="link_consent_on_call">Du telefonierst gerade. Betrüger leiten Menschen oft am Telefon durch die Geräteverknüpfung.</string>
     <string name="link_consent_with_me">Ich habe das neue Gerät vor mir</string>
@@ -223,6 +222,10 @@
     <string name="link_consent_someone_asked">Jemand hat mich darum gebeten</string>
     <string name="link_consent_unlock">Entsperre dieses Telefon, um Emojis zu vergleichen</string>
     <string name="link_consent_lock_required">Richte auf diesem Telefon eine Displaysperre ein, um ein Gerät zu verknüpfen.</string>
+    <string name="link_device_auth_title">Bestätige deine Identität, um dieses Gerät zu verknüpfen</string>
+    <string name="device_move_auth_title">Bestätige deine Identität, um dieses Gerät zu verschieben</string>
+    <string name="device_detail_remove_auth_title">Bestätige deine Identität, um dieses Gerät zu entfernen</string>
+    <string name="devices_repair_auth_title">Bestätige deine Identität, um die Verknüpfung dieses Geräts zu reparieren</string>
     <string name="link_consent_report_guidance">Kopplung abgelehnt. Öffne die Anmeldung unter „Geräte“, um sie zu melden.</string>
     <string name="link_touch_blocked">Eine andere App verdeckt White Noise. Schließe ihr Fenster und versuche es erneut.</string>
 </resources>
