@@ -390,7 +390,10 @@ internal class ConversationDictationAudioChunkBuffer(
     private fun retryPrefixBytes(
         capacity: Int,
         available: Int,
-    ): Int = if (available <= capacity) available else minOf(capacity, (available - rotationLookaheadBytes).coerceAtLeast(0))
+    ): Int {
+        if (available <= capacity) return available
+        return minOf(capacity, (available - rotationLookaheadBytes).coerceAtLeast(0))
+    }
 
     /** Clears volatile audio after cancellation or an unrecoverable provider failure. */
     @Synchronized
