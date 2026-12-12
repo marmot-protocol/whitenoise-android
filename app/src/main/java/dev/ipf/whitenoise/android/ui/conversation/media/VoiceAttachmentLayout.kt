@@ -338,12 +338,17 @@ internal fun Modifier.voiceSeekGesture(
                     return if (mirrorRtl) 1f - raw else raw
                 }
                 onSeek(fractionFor(down.position.x))
-                while (true) {
+                var tracking = true
+                while (tracking) {
                     val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    change.consume()
-                    onSeek(fractionFor(change.position.x))
-                    if (change.changedToUp() || !change.pressed) break
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    if (change == null) {
+                        tracking = false
+                    } else {
+                        change.consume()
+                        onSeek(fractionFor(change.position.x))
+                        tracking = !change.changedToUp() && change.pressed
+                    }
                 }
             }
         }
