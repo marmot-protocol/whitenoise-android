@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.core
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,7 +15,7 @@ class ReceivedTimestampDateCoverageTest {
     fun everyRawStampConversionHasAnExplicitOwner() {
         val violations =
             mainSources().flatMap { file ->
-                val relative = file.invariantSeparatorsPath.substringAfter("whitenoise/android/")
+                val relative = file.relativeTo(mainSourceFile()).invariantSeparatorsPath
                 if (relative == "core/IdentityFormatter.kt") {
                     emptyList()
                 } else {
