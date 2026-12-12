@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.ui.conversation.reactions
 
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.theme.Typography
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -208,6 +210,17 @@ class ReactionDetailsPopupPlacementTest {
         )
         assertEquals(ReactionDetailsHorizontalAlignment.Start, reactionDetailsAlignmentForMessage(mine = false))
         assertEquals(ReactionDetailsHorizontalAlignment.End, reactionDetailsAlignmentForMessage(mine = true))
+    }
+
+    @Test
+    fun effectiveTextScaleCombinesAppTypographyAndSystemFontScale() {
+        val defaultStyle = Typography.bodyLarge
+        val enlargedStyle = TextStyle(fontSize = defaultStyle.fontSize * 1.25f)
+        assertEquals(1f, reactionDetailsEffectiveTextScale(defaultStyle, densityFontScale = 1f), 0.001f)
+        assertEquals(1.25f, reactionDetailsEffectiveTextScale(enlargedStyle, densityFontScale = 1f), 0.001f)
+        assertEquals(1.5f, reactionDetailsEffectiveTextScale(defaultStyle, densityFontScale = 1.5f), 0.001f)
+        assertEquals(1.875f, reactionDetailsEffectiveTextScale(enlargedStyle, densityFontScale = 1.5f), 0.001f)
+        assertEquals(1f, reactionDetailsEffectiveTextScale(defaultStyle, densityFontScale = 0.85f), 0.001f)
     }
 
     /** A 200 px card under a [summaryClearance] summary whose host sits at [hostY] in an 800 px window. */

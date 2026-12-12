@@ -6,10 +6,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
@@ -241,6 +238,10 @@ internal fun rememberReactionDetailsPlacement(
     }
 }
 
+private class PeakWidthHolder(
+    var width: Dp = 0.dp,
+)
+
 /**
  * Measures the widest resolved reactor display name (ignoring abbreviated public-key fallbacks) and retains the
  * monotonic maximum while the sheet stays open so async profile hydration never shrinks the card mid-read.
@@ -255,19 +256,27 @@ internal fun rememberReactionDetailsMeasuredContentWidth(
     val bodyStyle = MaterialTheme.typography.bodyLarge
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    var peakWidth by remember { mutableStateOf(0.dp) }
-    val currentWidth =
-        remember(participants, viewerAccountId, viewerAccountRef, bodyStyle, density, textMeasurer) {
-            var widestNamePx = 0
-            for (participant in participants) {
-                val isMine = viewerAccountId?.equals(participant.sender, ignoreCase = true) == true
-                val displayName =
-                    if (isMine) "" else appState.displayNameForAccount(viewerAccountRef, participant.sender)
+    val peak = remember { PeakWidthHolder() }
+    val resolvedNames =
+        participants
+            .asSequence()
+            .filter { viewerAccountId?.equals(it.sender, ignoreCase = true) != true }
+            .mapNotNull { participant ->
+                val displayName = appState.displayNameForAccount(viewerAccountRef, participant.sender)
                 val npub = if (displayName.isNotBlank()) appState.npubForDisplay(participant.sender) else ""
-                if (displayName.isNotBlank() && !abbreviatesPublicKey(displayName, npub)) {
-                    val measured = textMeasurer.measure(displayName, style = bodyStyle, softWrap = false, maxLines = 1)
-                    if (measured.size.width > widestNamePx) widestNamePx = measured.size.width
-                }
+                displayName.takeIf { it.isNotBlank() && !abbreviatesPublicKey(it, npub) }
+            }.distinct()
+            .toList()
+    val currentWidth =
+        remember(resolvedNames, bodyStyle, density, textMeasurer) {
+            val maxUsefulPx =
+                with(density) { (ReactionDetailsExpandedMaxWidth - ReactionDetailsRowChromeWidth).roundToPx() }
+                    .coerceAtLeast(0)
+            var widestNamePx = 0
+            for (displayName in resolvedNames) {
+                val measured = textMeasurer.measure(displayName, style = bodyStyle, softWrap = false, maxLines = 1)
+                if (measured.size.width > widestNamePx) widestNamePx = measured.size.width
+                if (widestNamePx >= maxUsefulPx) break
             }
             if (widestNamePx == 0) {
                 0.dp
@@ -275,8 +284,8 @@ internal fun rememberReactionDetailsMeasuredContentWidth(
                 with(density) { widestNamePx.toDp() } + ReactionDetailsRowChromeWidth
             }
         }
-    if (currentWidth > peakWidth) peakWidth = currentWidth
-    return peakWidth
+    if (currentWidth > peak.width) peak.width = currentWidth
+    return peak.width
 }
 
 /**
