@@ -48,13 +48,13 @@ class AgentOperationPresentationTest {
         assertEquals("test", arguments.getJSONArray("paths").getString(1))
     }
 
-    /** A deeply nested payload from a group member renders as text instead of overflowing the UI thread's stack. */
+    /** A deeply nested payload from a group member renders as bounded text instead of overflowing the UI stack. */
     @Test
     fun deeplyNestedPayloadFallsBackToText() {
         val nested = """{"text":"x","details":{"args":""" + "[".repeat(30_000) + "]".repeat(30_000) + "}}"
         val presentation = requireNotNull(AgentOperationProjector.project(agentOperation(nested)))
 
-        assertEquals(nested, presentation.text)
+        assertEquals(nested.take(4_096), presentation.text)
         assertEquals(null, presentation.argumentsJson)
     }
 
@@ -109,6 +109,21 @@ class AgentOperationPresentationTest {
         val nested = "[".repeat(65) + "0" + "]".repeat(65)
 
         assertEquals(nested, formatAgentOperationArguments(nested))
+    }
+
+    /** Legacy kind-1202 arguments stay capped at 8,192 chars while current kind-1201 tool inputs stay intact. */
+    @Test
+    fun legacyArgumentsRespectCapWhileCurrentToolInputPreservesLargeJson() {
+        val largePayload = "j".repeat(20_000)
+        val largeInput = JSONObject().put("payload", largePayload).put("complete", true).toString()
+
+        assertEquals(8_192, formatAgentOperationArguments(largeInput).length)
+
+        val formatted = formatAgentToolInputJson(largeInput)
+        assertTrue(formatted.contains('\n'))
+        val parsed = JSONObject(formatted)
+        assertEquals(largePayload, parsed.getString("payload"))
+        assertTrue(parsed.getBoolean("complete"))
     }
 
     @Test

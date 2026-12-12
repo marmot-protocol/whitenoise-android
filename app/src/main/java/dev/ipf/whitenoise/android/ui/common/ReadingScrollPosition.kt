@@ -2,16 +2,12 @@ package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.foundation.ScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -56,25 +52,6 @@ internal fun rememberReadingIndicatorAlpha(
         }
     }
     return alpha
-}
-
-/** Stays in the reader's existing text gutter and adds no pointer or accessibility target. */
-@Composable
-internal fun Modifier.readerScrollIndicator(
-    state: ScrollState,
-    owner: Any,
-    enabled: Boolean = true,
-): Modifier {
-    val alpha = rememberReadingIndicatorAlpha(owner, enabled) { state.isScrollInProgress }
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    return clipToBounds().drawWithContent {
-        drawContent()
-        if (enabled) {
-            readerScrollPosition(state.value, state.maxValue, state.viewportSize)?.let {
-                drawReadingScrollIndicator(it, color, alpha.value)
-            }
-        }
-    }
 }
 
 /** A thin rounded thumb; position follows measurement directly, only visibility animates. */

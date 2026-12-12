@@ -12,47 +12,6 @@
         ]
       },
       {
-        "surface": "Profile notification overview entry",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.notifications",
-        "test_ids": [
-          "NTF-033"
-        ]
-      },
-      {
-        "surface": "R.string.profile_mute_in_group",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.profile_mute_in_group",
-        "test_ids": [
-          "NTF-012"
-        ]
-      },
-      {
-        "surface": "R.string.profile_unmute_in_group",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.profile_unmute_in_group",
-        "test_ids": [
-          "NTF-012"
-        ]
-      },
-      {
-        "surface": "Profile block action",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.profile_block",
-        "test_ids": [
-          "ACC-002"
-        ]
-      },
-      {
-        "surface": "Profile unblock action",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.profile_unblock",
-        "test_ids": [
-          "ACC-002",
-          "SEC-014"
-        ]
-      },
-      {
         "surface": "PersonProfileBottomAction",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
         "anchor": "fun PersonProfileBottomAction(",
@@ -81,6 +40,16 @@
         ]
       },
       {
+        "surface": "PersonProfileLightningRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
+        "anchor": "fun PersonProfileLightningRow(",
+        "test_ids": [
+          "ACC-001",
+          "ACC-002",
+          "PRO-001"
+        ]
+      },
+      {
         "surface": "PersonProfileContent UI polish regression",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
         "anchor": "fun PersonProfileContent(",
@@ -102,7 +71,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
         "anchor": "private fun PersonProfileNames(",
         "test_ids": [
-          "ACC-001"
+          "ACC-001",
+          "PRO-014"
         ]
       }
     ],
@@ -134,23 +104,6 @@
         ]
       },
       {
-        "surface": "R.string.person_add_to_group",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.person_add_to_group",
-        "test_ids": [
-          "ACC-008",
-          "PRO-005"
-        ]
-      },
-      {
-        "surface": "R.string.person_groups_in_common",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.person_groups_in_common",
-        "test_ids": [
-          "ACC-008"
-        ]
-      },
-      {
         "surface": "R.string.person_lightning_display",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
         "anchor": "R.string.person_lightning_display",
@@ -168,33 +121,6 @@
         ]
       },
       {
-        "surface": "R.string.person_promote_groups",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.person_promote_groups",
-        "test_ids": [
-          "GRP-007",
-          "PRO-005"
-        ]
-      },
-      {
-        "surface": "R.string.person_start_group",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.person_start_group",
-        "test_ids": [
-          "PRO-005",
-          "NCH-002"
-        ]
-      },
-      {
-        "surface": "string:profile_actions",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.profile_actions",
-        "test_ids": [
-          "PRO-001",
-          "ACC-001"
-        ]
-      },
-      {
         "surface": "R.string.profile_banner",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
         "anchor": "R.string.profile_banner",
@@ -204,37 +130,12 @@
         ]
       },
       {
-        "surface": "R.string.profile_follow",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.profile_follow",
-        "test_ids": [
-          "PRO-003"
-        ]
-      },
-      {
-        "surface": "R.string.profile_nickname_and_notes",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.profile_nickname_and_notes",
-        "test_ids": [
-          "PRO-004",
-          "ACC-007"
-        ]
-      },
-      {
         "surface": "R.string.profile_nip05_verified",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
         "anchor": "R.string.profile_nip05_verified",
         "test_ids": [
           "ACC-001",
           "PRO-001"
-        ]
-      },
-      {
-        "surface": "R.string.profile_unfollow",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.profile_unfollow",
-        "test_ids": [
-          "PRO-003"
         ]
       },
       {
@@ -251,14 +152,6 @@
         "anchor": "R.string.profile",
         "test_ids": [
           "ACC-001"
-        ]
-      },
-      {
-        "surface": "Profile report to White Noise team action",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "R.string.report_team_action",
-        "test_ids": [
-          "ACC-002"
         ]
       }
     ],

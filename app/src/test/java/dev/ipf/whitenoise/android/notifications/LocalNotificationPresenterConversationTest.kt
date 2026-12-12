@@ -3,14 +3,13 @@ package dev.ipf.whitenoise.android.notifications
 import android.app.Notification
 import android.graphics.Bitmap
 import android.graphics.Color
-import androidx.core.app.NotificationCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.graphics.drawable.toBitmap
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.notifications.CONVERSATION_SHARE_TARGET_CATEGORY
+import dev.ipf.whitenoise.android.share.ShareShortcutPublisher
 import dev.ipf.whitenoise.android.share.ShareShortcutTarget
 import dev.ipf.whitenoise.android.share.buildShareShortcut
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
@@ -38,15 +37,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun firstPrivatePictureRefreshesAnOrdinaryPublishedShortcut() =
         runBlocking {
-            presenter =
-                LocalNotificationPresenter(
-                    context = context,
-                    postPacer = unpacedPostPacer(),
-                    groupReconciliation = {},
-                    contactAvatarOverride = { _, _ -> false to null },
-                    shortcutPublisher = { publishedShortcut = it },
-                )
-            presenter.ensureChannels()
+            presenter = avatarOverridePresenter { _, _ -> false to null }
             presenter.show(update(false).copy(isDm = true), previewTextOverride = "Original", shortNpub = { "Maya" })
             val posted = checkNotNull(manager.activeNotifications.firstOrNull()).notification
             assertEquals(
@@ -65,7 +56,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
                         cached = shortcuts.single()
                     }
                 }
-            val red = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+            val red = solidBitmap(Color.RED)
             refreshContactPictureShortcuts(
                 context,
                 "account-a",
@@ -82,21 +73,14 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun privateContactPixelsWinAndClearSilentlyRefreshesExistingCards() =
         runBlocking {
-            var pixels: Bitmap? = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
-            val public = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+            var pixels: Bitmap? = solidBitmap(Color.RED)
+            val public = solidBitmap(Color.BLUE)
             presenter =
-                LocalNotificationPresenter(
-                    context = context,
-                    postPacer = unpacedPostPacer(),
-                    groupReconciliation = {},
-                    contactAvatarOverride = { account, contact ->
-                        assertEquals(conversationShortcutAccountScope("account-a"), account)
-                        assertEquals(DEFAULT_NOTIFICATION_SENDER_ID, contact)
-                        true to pixels
-                    },
-                    shortcutPublisher = { publishedShortcut = it },
-                )
-            presenter.ensureChannels()
+                avatarOverridePresenter { account, contact ->
+                    assertEquals(conversationShortcutAccountScope("account-a"), account)
+                    assertEquals(DEFAULT_NOTIFICATION_SENDER_ID, contact)
+                    true to pixels
+                }
             presenter.show(
                 update(false).copy(isDm = true),
                 previewTextOverride = "First",
@@ -116,17 +100,12 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
             fun senderPixels(): Int {
                 val card =
                     manager.activeNotifications
-                        .single {
-                            (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
-                        }.notification
-                val style =
-                    checkNotNull(
-                        NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(
-                            card,
-                        ),
-                    )
+                        .single { (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 }
+                        .notification
                 return checkNotNull(
-                    style.messages
+                    card
+                        .messagingStyle()
+                        .messages
                         .last()
                         .person
                         ?.icon
@@ -148,17 +127,9 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun privateContactDoesNotReplaceTheGroupShortcutImage() =
         runBlocking {
-            val private = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
-            val group = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
-            presenter =
-                LocalNotificationPresenter(
-                    context = context,
-                    postPacer = unpacedPostPacer(),
-                    groupReconciliation = {},
-                    contactAvatarOverride = { _, _ -> true to private },
-                    shortcutPublisher = { publishedShortcut = it },
-                )
-            presenter.ensureChannels()
+            val private = solidBitmap(Color.RED)
+            val group = solidBitmap(Color.GREEN)
+            presenter = avatarOverridePresenter { _, _ -> true to private }
             presenter.show(
                 update(false),
                 previewTextOverride = "Group message",
@@ -173,15 +144,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     fun conversationShortcutRepublishPreservesDirectShareCategory() {
         val shareShortcut = buildShareShortcut(context, ShareShortcutTarget("account-a", "group-a", "General"))!!
         ShortcutManagerCompat.pushDynamicShortcut(context, shareShortcut)
-        presenter.ensureChannels()
-        runBlocking {
-            presenter.show(
-                update(false),
-                previewTextOverride = "hi",
-                directShareEligible = true,
-                shortNpub = { "npub1test" },
-            )
-        }
+        showCard(directShareEligible = true)
         assertFalse(checkNotNull(publishedShortcut).categories?.contains(CONVERSATION_SHARE_TARGET_CATEGORY) == true)
         assertTrue(
             ShortcutManagerCompat
@@ -192,15 +155,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
 
     @Test
     fun backgroundAccountShortcutOmitsDirectShareCategory() {
-        presenter.ensureChannels()
-        runBlocking {
-            presenter.show(
-                update(isMention = false),
-                previewTextOverride = "hi",
-                directShareEligible = false,
-                shortNpub = { "npub1test" },
-            )
-        }
+        showCard(directShareEligible = false)
         val shortcut = checkNotNull(publishedShortcut)
         assertTrue(conversationShortcutIsRich(shortcut))
         assertFalse(shortcut.categories?.contains(CONVERSATION_SHARE_TARGET_CATEGORY) == true)
@@ -212,21 +167,8 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
 
     @Test
     fun becomingActiveRepublishesShortcutWithDirectShareCategory() {
-        presenter.ensureChannels()
-        runBlocking {
-            presenter.show(
-                update(isMention = false),
-                previewTextOverride = "hi",
-                directShareEligible = false,
-                shortNpub = { "npub1test" },
-            )
-            presenter.show(
-                update(isMention = false),
-                previewTextOverride = "hi",
-                directShareEligible = true,
-                shortNpub = { "npub1test" },
-            )
-        }
+        showCard(directShareEligible = false)
+        showCard(directShareEligible = true)
 
         assertEquals(2, publishedShortcutCount)
         assertFalse(
@@ -236,26 +178,13 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
 
     @Test
     fun redactedPublicVersionCarriesGenericBodyText() {
-        presenter.ensureChannels()
-        runBlocking {
-            presenter.show(
-                update(isMention = false),
-                previewTextOverride = "hi",
-                directShareEligible = false,
-                shortNpub = { "npub1test" },
-            )
-        }
+        showCard(directShareEligible = false)
 
         // The public variant replaces the card when the OS hides sensitive
         // content. Without a body line it renders as an icon+header shell
         // that reads as a broken notification. The private card's
         // collapsed text is already guaranteed by MessagingStyle extras.
-        val publicVersion =
-            checkNotNull(
-                manager.activeNotifications
-                    .single()
-                    .notification.publicVersion,
-            )
+        val publicVersion = checkNotNull(activeNotification().publicVersion)
         assertEquals(
             context.getString(R.string.notification_hidden_content),
             publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
@@ -264,43 +193,20 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
 
     @Test
     fun clearingAccountShortcutsInvalidatesSnapshotForIdenticalRepublish() {
-        presenter.ensureChannels()
-        runBlocking {
-            presenter.show(
-                update(isMention = false),
-                previewTextOverride = "hi",
-                directShareEligible = true,
-                shortNpub = { "npub1test" },
-            )
-        }
+        showCard(directShareEligible = true)
         presenter.hideConversationShortcutsFromDirectShare()
-        runBlocking {
-            presenter.show(
-                update(isMention = false),
-                previewTextOverride = "hi",
-                directShareEligible = true,
-                shortNpub = { "npub1test" },
-            )
-        }
+        showCard(directShareEligible = true)
 
         assertEquals(2, publishedShortcutCount)
     }
 
     @Test
     fun shareShortcutPublisherPreservesRichNotificationShortcut() {
-        presenter.ensureChannels()
-        runBlocking {
-            presenter.show(
-                update(isMention = false),
-                previewTextOverride = "hi",
-                directShareEligible = true,
-                shortNpub = { "npub1test" },
-            )
-        }
+        showCard(directShareEligible = true)
         val rich = checkNotNull(publishedShortcut)
         var synced = emptyList<ShortcutInfoCompat>()
         val publisher =
-            dev.ipf.whitenoise.android.share.ShareShortcutPublisher(
+            ShareShortcutPublisher(
                 context = context,
                 maxShortcutCount = { 4 },
                 setDynamicShortcuts = { shortcuts -> true.also { synced = shortcuts } },
@@ -322,23 +228,10 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
 
     @Test
     fun groupMessagePostsOnTheGroupConversationChannelWithTheConversationShortcut() {
-        presenter.ensureChannels()
-
-        val posted =
-            runBlocking {
-                presenter.show(update(isMention = false), previewTextOverride = "hi", shortNpub = { "npub1test" })
-            }
-
-        assertTrue(posted)
+        assertTrue(showCard())
         val shortcutId = conversationShortcutId("account-a", "group-a")
-        val notification = manager.activeNotifications.single().notification
-        assertEquals(
-            ConversationNotificationChannels.conversationChannelId(
-                NotificationChannelSpec.GROUP_MESSAGES.id,
-                shortcutId!!,
-            ),
-            notification.channelId,
-        )
+        val notification = activeNotification()
+        assertEquals(groupConversationChannelId(shortcutId!!), notification.channelId)
         assertEquals(shortcutId, notification.shortcutId)
         val shortcut = checkNotNull(publishedShortcut)
         assertEquals(shortcutId, shortcut.id)
@@ -368,30 +261,17 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     private fun assertColdAvatarEnrichment(isMention: Boolean) {
         val posts = mutableListOf<Triple<String, Int, Notification>>()
         var pendingEnrichment: (suspend () -> Unit)? = null
-        var shortcutPublishCount = 0
         var shortcutWasPublishedBeforeFirstPost = false
         val resolvedAvatar = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         val twoStagePresenter =
-            LocalNotificationPresenter(
-                context = context,
-                postPacer = unpacedPostPacer(),
-                groupReconciliation = {},
-                shortcutPublisher = { shortcut ->
-                    publishedShortcut = shortcut
-                    shortcutPublishCount += 1
-                },
-                notificationPoster = { notificationManager, tag, id, notification ->
-                    if (posts.isEmpty()) {
-                        shortcutWasPublishedBeforeFirstPost = publishedShortcut != null
-                    }
+            recordingPresenter(
+                onPost = { tag, id, notification ->
+                    if (posts.isEmpty()) shortcutWasPublishedBeforeFirstPost = publishedShortcut != null
                     posts += Triple(tag, id, notification)
-                    notificationManager.notify(tag, id, notification)
                 },
-                cachedAvatarBitmap = { null },
-                avatarBitmapResolver = { resolvedAvatar },
-                enrichmentLauncher = { pendingEnrichment = it },
+                resolveAvatar = { resolvedAvatar },
+                launchEnrichment = { pendingEnrichment = it },
             )
-        twoStagePresenter.ensureChannels()
 
         assertTrue(
             runBlocking {
@@ -408,7 +288,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         assertUsefulInitialPost(posts)
         // #3311: the identity shortcut, here the monogram, exists before the first post so its card is a conversation.
         assertTrue(shortcutWasPublishedBeforeFirstPost)
-        assertEquals(1, shortcutPublishCount)
+        assertEquals(1, publishedShortcutCount)
 
         runBlocking { checkNotNull(pendingEnrichment).invoke() }
 
@@ -422,11 +302,8 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         assertEquals(0, posts[1].third.defaults)
         assertNull(posts[1].third.sound)
         assertNotNull(publishedShortcut)
-        assertEquals("the late picture republishes the shortcut once", 2, shortcutPublishCount)
-        val messages =
-            checkNotNull(
-                NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posts[1].third),
-            ).messages
+        assertEquals("the late picture republishes the shortcut once", 2, publishedShortcutCount)
+        val messages = posts[1].third.messagingStyle().messages
         assertEquals(listOf("hi"), messages.map { it.text.toString() })
         assertNotNull(messages.single().person?.icon)
     }
@@ -434,19 +311,14 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     private fun assertUsefulInitialPost(posts: List<Triple<String, Int, Notification>>) {
         assertEquals(1, posts.size)
         val notification = posts.single().third
-        assertEquals(
-            "hi",
-            notification.extras
-                .getCharSequence(Notification.EXTRA_TEXT)
-                ?.toString(),
-        )
+        assertEquals("hi", notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
         assertEquals(0, notification.flags and Notification.FLAG_ONLY_ALERT_ONCE)
         assertNotNull(
-            NotificationCompat.MessagingStyle
-                .extractMessagingStyleFromNotification(notification)
-                ?.messages
-                ?.single()
-                ?.person
+            notification
+                .messagingStyle()
+                .messages
+                .single()
+                .person
                 ?.icon,
         )
     }
@@ -459,17 +331,9 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     fun cachedAvatarsKeepTheAlertToOnePost() {
         val posts = mutableListOf<Notification>()
         val cachedAvatar = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
-        var publications = 0
         val cachedPresenter =
-            LocalNotificationPresenter(
-                context = context,
-                postPacer = unpacedPostPacer(),
-                groupReconciliation = {},
-                shortcutPublisher = { shortcut ->
-                    publishedShortcut = shortcut
-                    publications++
-                },
-                notificationPoster = { notificationManager, tag, id, notification ->
+            recordingPresenter(
+                onPost = { _, _, notification ->
                     assertNull("The group card leaves its image to the shortcut", notification.getLargeIcon())
                     assertEquals(
                         "The identity shortcut must exist before the first post",
@@ -477,13 +341,11 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
                         publishedShortcut?.icon?.type,
                     )
                     posts += notification
-                    notificationManager.notify(tag, id, notification)
                 },
-                cachedAvatarBitmap = { cachedAvatar },
-                avatarBitmapResolver = { error("cached avatars must not be fetched") },
-                enrichmentLauncher = { error("cached avatars must not launch detached work") },
+                cachedAvatar = { cachedAvatar },
+                resolveAvatar = { error("cached avatars must not be fetched") },
+                launchEnrichment = { error("cached avatars must not launch detached work") },
             )
-        cachedPresenter.ensureChannels()
 
         assertTrue(
             runBlocking {
@@ -497,13 +359,14 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         )
 
         assertEquals(1, posts.size)
-        assertEquals("an unchanged snapshot is not published again after the post", 1, publications)
+        assertEquals("an unchanged snapshot is not published again after the post", 1, publishedShortcutCount)
         assertNotNull(
-            NotificationCompat.MessagingStyle
-                .extractMessagingStyleFromNotification(posts.single())
-                ?.messages
-                ?.single()
-                ?.person
+            posts
+                .single()
+                .messagingStyle()
+                .messages
+                .single()
+                .person
                 ?.icon,
         )
     }
@@ -514,7 +377,6 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     fun carriedAvatarChangeRepublishesShortcutButUnchangedImageDoesNot() {
         val first = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         val second = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
-        presenter.ensureChannels()
         runBlocking {
             for (bitmap in listOf(first, first, second)) {
                 presenter.show(
@@ -535,20 +397,11 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         var successfulWriteCallbacks = 0
         val readyAvatar = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         val presenterWithCarriedAvatars =
-            LocalNotificationPresenter(
-                context = context,
-                postPacer = unpacedPostPacer(),
-                groupReconciliation = {},
-                shortcutPublisher = { shortcut -> publishedShortcut = shortcut },
-                notificationPoster = { notificationManager, tag, id, notification ->
-                    posts += notification
-                    notificationManager.notify(tag, id, notification)
-                },
-                cachedAvatarBitmap = { null },
-                avatarBitmapResolver = { error("a carried bitmap must not be re-fetched") },
-                enrichmentLauncher = { error("a carried bitmap must not launch detached work") },
+            recordingPresenter(
+                onPost = { _, _, notification -> posts += notification },
+                resolveAvatar = { error("a carried bitmap must not be re-fetched") },
+                launchEnrichment = { error("a carried bitmap must not launch detached work") },
             )
-        presenterWithCarriedAvatars.ensureChannels()
 
         assertTrue(
             runBlocking {
@@ -570,11 +423,12 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         assertEquals(1, successfulWriteCallbacks)
         assertNotNull(publishedShortcut)
         assertNotNull(
-            NotificationCompat.MessagingStyle
-                .extractMessagingStyleFromNotification(posts.single())
-                ?.messages
-                ?.single()
-                ?.person
+            posts
+                .single()
+                .messagingStyle()
+                .messages
+                .single()
+                .person
                 ?.icon,
         )
     }
@@ -585,20 +439,11 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         val posts = mutableListOf<Notification>()
         val pendingEnrichments = mutableListOf<suspend () -> Unit>()
         val twoStagePresenter =
-            LocalNotificationPresenter(
-                context = context,
-                postPacer = unpacedPostPacer(),
-                groupReconciliation = {},
-                shortcutPublisher = { },
-                notificationPoster = { notificationManager, tag, id, notification ->
-                    posts += notification
-                    notificationManager.notify(tag, id, notification)
-                },
-                cachedAvatarBitmap = { null },
-                avatarBitmapResolver = { Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888) },
-                enrichmentLauncher = { pendingEnrichments += it },
+            recordingPresenter(
+                onPost = { _, _, notification -> posts += notification },
+                resolveAvatar = { Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888) },
+                launchEnrichment = { pendingEnrichments += it },
             )
-        twoStagePresenter.ensureChannels()
 
         runBlocking {
             twoStagePresenter.show(
@@ -622,18 +467,12 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         }
 
         assertEquals(3, posts.size)
-        val active = manager.activeNotifications.single().notification
+        val active = activeNotification()
         assertEquals(
             "second",
             active.extras.getString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX),
         )
-        assertEquals(
-            listOf("first", "second"),
-            NotificationCompat.MessagingStyle
-                .extractMessagingStyleFromNotification(active)
-                ?.messages
-                ?.map { it.text.toString() },
-        )
+        assertEquals(listOf("first", "second"), active.messagingTexts())
     }
 
     /** Dismissing a group card while its picture loads keeps the late enrichment from posting it again. */
@@ -642,20 +481,11 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         val posts = mutableListOf<Notification>()
         var pendingEnrichment: (suspend () -> Unit)? = null
         val twoStagePresenter =
-            LocalNotificationPresenter(
-                context = context,
-                postPacer = unpacedPostPacer(),
-                groupReconciliation = {},
-                shortcutPublisher = { },
-                notificationPoster = { notificationManager, tag, id, notification ->
-                    posts += notification
-                    notificationManager.notify(tag, id, notification)
-                },
-                cachedAvatarBitmap = { null },
-                avatarBitmapResolver = { Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888) },
-                enrichmentLauncher = { pendingEnrichment = it },
+            recordingPresenter(
+                onPost = { _, _, notification -> posts += notification },
+                resolveAvatar = { Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888) },
+                launchEnrichment = { pendingEnrichment = it },
             )
-        twoStagePresenter.ensureChannels()
         runBlocking {
             twoStagePresenter.show(
                 update(isMention = false),
@@ -673,7 +503,6 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
     /** A resolved inviter refreshes the live invite in place without alerting again, and the card never names them. */
     @Test
     fun activeInviteIdentityRefreshUpdatesInPlaceWithoutAlertingAgain() {
-        presenter.ensureChannels()
         val invite = update(isMention = false, trigger = NotificationTriggerFfi.GROUP_INVITE)
 
         runBlocking {
@@ -685,7 +514,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
             )
         }
         assertTrue(presenter.isGroupInviteNotificationActive(invite))
-        val initial = manager.activeNotifications.single().notification
+        val initial = activeNotification()
         assertEquals("Work", initial.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
         assertNull(initial.getLargeIcon())
 
@@ -714,131 +543,54 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
 
     @Test
     fun futurePrimaryMessagesUseTheSelectedVersionedVibrationChannel() {
-        presenter.ensureChannels()
         // The presenter already exists: changing the preference must reroute it
         // without requiring a process restart.
-        ConversationVibrationPreferences(context).setPattern(
-            "account-a",
-            "group-a",
-            ConversationVibrationPattern.DOUBLE,
-        )
-
-        runBlocking {
-            presenter.show(update(isMention = false), previewTextOverride = "hi", shortNpub = { "npub1test" })
-        }
+        setVibrationPattern(ConversationVibrationPattern.DOUBLE)
+        showCard()
 
         val shortcutId = conversationShortcutId("account-a", "group-a")!!
         assertEquals(
-            ConversationNotificationChannels.conversationChannelId(
-                NotificationChannelSpec.GROUP_MESSAGES.id,
-                shortcutId,
-                ConversationVibrationPattern.DOUBLE,
-            ),
-            manager.activeNotifications
-                .single()
-                .notification.channelId,
+            groupConversationChannelId(shortcutId, ConversationVibrationPattern.DOUBLE),
+            activeNotification().channelId,
         )
     }
 
     @Test
     fun changingPatternReroutesAnExistingConversationCardToTheActiveChannel() {
-        presenter.ensureChannels()
-        assertTrue(
-            runBlocking {
-                presenter.show(
-                    update(isMention = false, messageIdHex = "first"),
-                    previewTextOverride = "first",
-                    shortNpub = { "npub1test" },
-                )
-            },
-        )
-        ConversationVibrationPreferences(context).setPattern(
-            "account-a",
-            "group-a",
-            ConversationVibrationPattern.DOUBLE,
-        )
-
-        assertTrue(
-            runBlocking {
-                presenter.show(
-                    update(isMention = false, messageIdHex = "second"),
-                    previewTextOverride = "second",
-                    shortNpub = { "npub1test" },
-                )
-            },
-        )
+        assertTrue(showCard(messageIdHex = "first", previewText = "first"))
+        setVibrationPattern(ConversationVibrationPattern.DOUBLE)
+        assertTrue(showCard(messageIdHex = "second", previewText = "second"))
 
         val shortcutId = conversationShortcutId("account-a", "group-a")!!
-        val active = manager.activeNotifications.single().notification
+        val active = activeNotification()
         assertEquals(
-            ConversationNotificationChannels.conversationChannelId(
-                NotificationChannelSpec.GROUP_MESSAGES.id,
-                shortcutId,
-                ConversationVibrationPattern.DOUBLE,
-            ),
+            groupConversationChannelId(shortcutId, ConversationVibrationPattern.DOUBLE),
             active.channelId,
         )
-        assertEquals(
-            listOf("first", "second"),
-            NotificationCompat.MessagingStyle
-                .extractMessagingStyleFromNotification(active)
-                ?.messages
-                ?.map { it.text.toString() },
-        )
+        assertEquals(listOf("first", "second"), active.messagingTexts())
     }
 
     @Test
     fun inheritedMentionUsesTheGlobalChannelRegardlessOfPrimaryVibration() {
-        presenter.ensureChannels()
-        ConversationVibrationPreferences(context).setPattern(
-            "account-a",
-            "group-a",
-            ConversationVibrationPattern.LONG,
-        )
+        setVibrationPattern(ConversationVibrationPattern.LONG)
+        showCard(isMention = true)
 
-        runBlocking {
-            presenter.show(update(isMention = true), previewTextOverride = "hi", shortNpub = { "npub1test" })
-        }
-
-        assertEquals(
-            NotificationChannelSpec.MENTIONS.id,
-            manager.activeNotifications
-                .single()
-                .notification.channelId,
-        )
+        assertEquals(NotificationChannelSpec.MENTIONS.id, activeNotification().channelId)
     }
 
     @Test
     fun systemDefaultRoutesBackToTheLegacyConversationChannel() {
-        presenter.ensureChannels()
-        val preferences = ConversationVibrationPreferences(context)
-        preferences.setPattern("account-a", "group-a", ConversationVibrationPattern.DOUBLE)
-        preferences.setPattern("account-a", "group-a", ConversationVibrationPattern.SYSTEM_DEFAULT)
-
-        runBlocking {
-            presenter.show(update(isMention = false), previewTextOverride = "hi", shortNpub = { "npub1test" })
-        }
+        setVibrationPattern(ConversationVibrationPattern.DOUBLE)
+        setVibrationPattern(ConversationVibrationPattern.SYSTEM_DEFAULT)
+        showCard()
 
         val shortcutId = conversationShortcutId("account-a", "group-a")!!
-        assertEquals(
-            ConversationNotificationChannels.conversationChannelId(
-                NotificationChannelSpec.GROUP_MESSAGES.id,
-                shortcutId,
-            ),
-            manager.activeNotifications
-                .single()
-                .notification.channelId,
-        )
+        assertEquals(groupConversationChannelId(shortcutId), activeNotification().channelId)
     }
 
     @Test
     fun processRestartKeepsPostingThroughThePersistedSelection() {
-        presenter.ensureChannels()
-        ConversationVibrationPreferences(context).setPattern(
-            "account-a",
-            "group-a",
-            ConversationVibrationPattern.LONG,
-        )
+        setVibrationPattern(ConversationVibrationPattern.LONG)
         val restartedPresenter =
             LocalNotificationPresenter(
                 context,
@@ -856,44 +608,18 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
 
         val shortcutId = conversationShortcutId("account-a", "group-a")!!
         assertEquals(
-            ConversationNotificationChannels.conversationChannelId(
-                NotificationChannelSpec.GROUP_MESSAGES.id,
-                shortcutId,
-                ConversationVibrationPattern.LONG,
-            ),
-            manager.activeNotifications
-                .single()
-                .notification.channelId,
+            groupConversationChannelId(shortcutId, ConversationVibrationPattern.LONG),
+            activeNotification().channelId,
         )
     }
 
     @Test
     fun accountSwitchDoesNotReuseAnotherAccountsSelectionForTheSameGroup() {
-        presenter.ensureChannels()
-        ConversationVibrationPreferences(context).setPattern(
-            "account-a",
-            "group-a",
-            ConversationVibrationPattern.DOUBLE,
-        )
-
-        runBlocking {
-            presenter.show(
-                update(isMention = false, accountRef = "account-b"),
-                previewTextOverride = "hi",
-                shortNpub = { "npub1test" },
-            )
-        }
+        setVibrationPattern(ConversationVibrationPattern.DOUBLE)
+        showCard(accountRef = "account-b")
 
         val shortcutId = conversationShortcutId("account-b", "group-a")!!
-        assertEquals(
-            ConversationNotificationChannels.conversationChannelId(
-                NotificationChannelSpec.GROUP_MESSAGES.id,
-                shortcutId,
-            ),
-            manager.activeNotifications
-                .single()
-                .notification.channelId,
-        )
+        assertEquals(groupConversationChannelId(shortcutId), activeNotification().channelId)
     }
 
     @Test
@@ -901,27 +627,17 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         val choices = listOf("🥳", "🔥", "😂", "👍", "😮", "😢")
         RecentEmojiPreferences.saveQuickReactions(context, choices)
         try {
-            presenter.ensureChannels()
+            showCard()
 
-            runBlocking {
-                presenter.show(update(isMention = false), previewTextOverride = "hi", shortNpub = { "npub1test" })
-            }
-
+            val actions = activeNotification().actions
             assertEquals(
                 listOf(
                     context.getString(R.string.reply),
                     context.getString(R.string.chat_row_action_mark_read),
                 ),
-                manager.activeNotifications
-                    .single()
-                    .notification.actions
-                    .map { it.title.toString() },
+                actions.map { it.title.toString() },
             )
-            val reply =
-                manager.activeNotifications
-                    .single()
-                    .notification.actions
-                    .single { it.title.toString() == context.getString(R.string.reply) }
+            val reply = actions.single { it.title.toString() == context.getString(R.string.reply) }
             assertEquals(
                 choices,
                 reply.remoteInputs
@@ -936,40 +652,25 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
 
     @Test
     fun inheritedMentionPostsOnTheGlobalChannelAndKeepsItsConversationShortcut() {
-        presenter.ensureChannels()
-
-        runBlocking {
-            presenter.show(update(isMention = true), previewTextOverride = "hi", shortNpub = { "npub1test" })
-        }
+        showCard(isMention = true)
 
         val shortcutId = conversationShortcutId("account-a", "group-a")
-        val notification = manager.activeNotifications.single().notification
+        val notification = activeNotification()
         assertEquals(NotificationChannelSpec.MENTIONS.id, notification.channelId)
         assertEquals(shortcutId, notification.shortcutId)
     }
 
     @Test
     fun inheritedReactionPostsOnTheGlobalReactionChannel() {
-        presenter.ensureChannels()
-
         runBlocking {
-            presenter.show(
-                update(isMention = false, reactionEmoji = "👍"),
-                shortNpub = { "npub1test" },
-            )
+            presenter.show(update(isMention = false, reactionEmoji = "👍"), shortNpub = { "npub1test" })
         }
 
-        assertEquals(
-            NotificationChannelSpec.REACTIONS.id,
-            manager.activeNotifications
-                .single()
-                .notification.channelId,
-        )
+        assertEquals(NotificationChannelSpec.REACTIONS.id, activeNotification().channelId)
     }
 
     @Test
     fun explicitReactionOverridePostsOnTheCustomConversationChannel() {
-        presenter.ensureChannels()
         val shortcutId = conversationShortcutId("account-a", "group-a")!!
         ConversationNotificationRouting(context)
             .setScope(
@@ -985,62 +686,29 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
             ).getOrThrow()
 
         runBlocking {
-            presenter.show(
-                update(isMention = false, reactionEmoji = "👍"),
-                shortNpub = { "npub1test" },
-            )
+            presenter.show(update(isMention = false, reactionEmoji = "👍"), shortNpub = { "npub1test" })
         }
 
         assertEquals(
-            ConversationNotificationChannels.conversationChannelId(
-                NotificationChannelSpec.REACTIONS.id,
-                shortcutId,
-            ),
-            manager.activeNotifications
-                .single()
-                .notification.channelId,
+            ConversationNotificationChannels.conversationChannelId(NotificationChannelSpec.REACTIONS.id, shortcutId),
+            activeNotification().channelId,
         )
     }
 
     @Test
     fun deletedConversationChannelIsRecreatedWithoutAProcessRestart() {
-        presenter.ensureChannels()
-        runBlocking {
-            presenter.show(
-                update(isMention = false),
-                previewTextOverride = "first",
-                shortNpub = { "npub1test" },
-            )
-        }
+        showCard(previewText = "first")
         val shortcutId = conversationShortcutId("account-a", "group-a")!!
-        val channelId =
-            ConversationNotificationChannels.conversationChannelId(
-                NotificationChannelSpec.GROUP_MESSAGES.id,
-                shortcutId,
-            )
+        val channelId = groupConversationChannelId(shortcutId)
         assertNotNull(manager.getNotificationChannel(channelId))
 
         manager.deleteNotificationChannel(channelId)
         assertNull(manager.getNotificationChannel(channelId))
         manager.cancelAll()
 
-        val reposted =
-            runBlocking {
-                presenter.show(
-                    update(isMention = false),
-                    previewTextOverride = "second",
-                    shortNpub = { "npub1test" },
-                )
-            }
-
-        assertTrue(reposted)
+        assertTrue(showCard(previewText = "second"))
         assertNotNull(manager.getNotificationChannel(channelId))
-        assertEquals(
-            channelId,
-            manager.activeNotifications
-                .single()
-                .notification.channelId,
-        )
+        assertEquals(channelId, activeNotification().channelId)
     }
 
     @Test
@@ -1083,4 +751,20 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         assertEquals(32, bitmap.height)
         assertEquals(IconCompat.TYPE_BITMAP, icon.type)
     }
+
+    private fun showCard(
+        isMention: Boolean = false,
+        previewText: String? = "hi",
+        directShareEligible: Boolean = false,
+        messageIdHex: String = "message",
+        accountRef: String = "account-a",
+    ): Boolean =
+        runBlocking {
+            presenter.show(
+                update(isMention = isMention, messageIdHex = messageIdHex, accountRef = accountRef),
+                previewTextOverride = previewText,
+                directShareEligible = directShareEligible,
+                shortNpub = { "npub1test" },
+            )
+        }
 }

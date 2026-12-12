@@ -35,6 +35,24 @@
           "GRP-001",
           "GRP-053"
         ]
+      },
+      {
+        "surface": "GroupMlsDiagnosticsPanel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "fun GroupMlsDiagnosticsPanel(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-053"
+        ]
+      },
+      {
+        "surface": "developerPanels",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "fun developerPanels(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-053"
+        ]
       }
     ],
     "settings_controls": [
@@ -84,6 +102,74 @@
         "anchor": "R.string.members",
         "test_ids": [
           "GRP-053"
+        ]
+      },
+      {
+        "surface": "string:chat_transcript_section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.chat_transcript_section",
+        "test_ids": [
+          "GRP-001",
+          "GRP-053"
+        ]
+      },
+      {
+        "surface": "string:mls",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.mls",
+        "test_ids": [
+          "GRP-001",
+          "GRP-053"
+        ]
+      },
+      {
+        "surface": "string:loading_mls_state",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.loading_mls_state",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:mls_state_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.mls_state_unavailable",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:group_id",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.group_id",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:epoch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.epoch",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:mls_members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.mls_members",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:required_components",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+        "anchor": "R.string.required_components",
+        "test_ids": [
+          "GRP-001",
+          "GRP-004",
+          "GRP-007"
         ]
       }
     ],

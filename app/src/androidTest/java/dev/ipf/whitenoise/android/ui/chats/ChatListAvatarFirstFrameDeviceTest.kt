@@ -189,7 +189,10 @@ class ChatListAvatarFirstFrameDeviceTest {
             if (index == CONTROL_ROW) return@forEachIndexed
             val bitmap = Bitmap.createBitmap(edgePx, edgePx, Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(rowColor(index))
-            assertTrue("tier accepts row $index", ChatRowAvatarPixels.put(key, bitmap.asImageBitmap(), edgePx, epoch))
+            assertTrue(
+                "tier accepts row $index",
+                ChatRowAvatarPixels.put(key, ChatRowAvatarPixels.Entry(bitmap.asImageBitmap(), edgePx), epoch),
+            )
         }
     }
 

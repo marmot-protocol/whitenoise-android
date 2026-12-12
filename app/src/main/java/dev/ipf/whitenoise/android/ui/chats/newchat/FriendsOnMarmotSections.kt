@@ -141,6 +141,7 @@ internal fun FriendsOnMarmotPersonRow(
         index = index,
         count = count,
         isFollowed = candidate.isFollowing,
+        officialAccount = candidate.accountIdHex,
         enabled = creatingHex == null,
         onClick = chatClick,
         onLongClick = profileClick,

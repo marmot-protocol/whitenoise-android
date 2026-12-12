@@ -33,6 +33,10 @@ import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.defaultComposerShortcuts
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_SECRET_BANNER_REMOVE_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_SECRET_BANNER_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_SECRET_DIALOG_CANCEL_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_SECRET_DIALOG_SEND_ANYWAY_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -202,6 +206,102 @@ class ConversationSendFirstFrameTest {
         }
     }
 
+    /** Proves tapping real Send in ConversationScreen guards an nsec draft until Send anyway is confirmed. */
+    @Test
+    fun secretDraftShowsBannerAndBlocksRealComposerSendUntilConfirmed() {
+        val published = mutableListOf<String>()
+        val appState = appState()
+        val controller = testController(appState) { published += it }
+        val secretDraft = "Check this $SAMPLE_NSEC"
+        try {
+            renderConversation(appState, controller)
+            val composer = composeRule.onNode(hasSetTextAction())
+            composer.performClick()
+            composer.performTextInput(secretDraft)
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(COMPOSER_SECRET_BANNER_TAG).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(context.getString(R.string.composer_secret_send_title_nsec)).assertIsDisplayed()
+            assertEquals("Send must not dispatch before confirmation", emptyList<String>(), published)
+
+            composeRule.onNodeWithTag(COMPOSER_SECRET_DIALOG_CANCEL_TAG).performClick()
+            composeRule.waitForIdle()
+            assertEquals("Cancel must leave send blocked", emptyList<String>(), published)
+            assertEquals(secretDraft, composerText(composer))
+
+            composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(COMPOSER_SECRET_DIALOG_SEND_ANYWAY_TAG).performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(secretDraft), published)
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** Proves Remove key on the real ConversationScreen banner strips the nsec and hides the warning. */
+    @Test
+    fun secretBannerRemoveKeyStripsSecretInRealConversationScreen() {
+        val appState = appState()
+        val controller = testController(appState)
+        try {
+            renderConversation(appState, controller)
+            val composer = composeRule.onNode(hasSetTextAction())
+            composer.performClick()
+            composer.performTextInput("Keep me $SAMPLE_NSEC")
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(COMPOSER_SECRET_BANNER_REMOVE_TAG).performClick()
+            composeRule.waitForIdle()
+            assertEquals("Keep me", composerText(composer))
+            composeRule.onNodeWithTag(COMPOSER_SECRET_BANNER_TAG).assertDoesNotExist()
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** Builds a published ConversationController recording any outgoing text passed to [onPublished]. */
+    private fun testController(
+        appState: dev.ipf.whitenoise.android.state.WhiteNoiseAppState,
+        onPublished: (String) -> Unit = {},
+    ): ConversationController =
+        ConversationController(
+            appState = appState,
+            initialGroup = group(),
+            textPublisher = { _, _, _, text ->
+                onPublished(text)
+                sentSummary()
+            },
+            markdownParser = {
+                MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0))
+            },
+        ).also { it.markAuthoritativeTimelinePublishedForTest() }
+
+    /** Renders the production ConversationScreen for [controller] and settles initial composition. */
+    private fun renderConversation(
+        appState: dev.ipf.whitenoise.android.state.WhiteNoiseAppState,
+        controller: ConversationController,
+    ) {
+        composeRule.setUiOtherContent {
+            ConversationScreen(
+                appState = appState,
+                chat =
+                    ChatListItem(
+                        group = group(),
+                        latest = null,
+                        otherMemberAccount = null,
+                        memberCount = 2,
+                        memberSnapshot = null,
+                    ),
+                controller = controller,
+                onBack = {},
+            )
+        }
+        composeRule.waitForIdle()
+    }
+
     private class RecordingPasteKeyboard : SoftwareKeyboardController {
         var shows = 0
         var hides = 0
@@ -256,6 +356,7 @@ class ConversationSendFirstFrameTest {
     private companion object {
         const val ACCOUNT_REF = "alice"
         const val SENT_TEXT = "first frame message"
+        val SAMPLE_NSEC = "nsec1" + "q".repeat(58)
         val ACCOUNT_ID = "a1".repeat(32)
         val GROUP_ID = "b2".repeat(32)
     }

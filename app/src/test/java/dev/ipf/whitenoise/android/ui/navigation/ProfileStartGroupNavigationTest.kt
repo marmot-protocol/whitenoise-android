@@ -295,7 +295,7 @@ class ProfileStartGroupNavigationTest {
             armShellProfileForeground(ShellNavigationState(), foregroundState)
             fixture.appState.presentProfile(REPLACEMENT_NPROFILE)
         }
-        composeRule.onNodeWithText(app.getString(R.string.person_start_group), substring = false).assertIsDisplayed()
+        composeRule.onNodeWithTag("person_profile.groups_hub").assertIsDisplayed()
         composeRule.onAllNodesWithText(fixture.replacementLabel!!).onFirst().assertIsDisplayed()
         composeRule.onNodeWithText(fixture.targetLabel).assertDoesNotExist()
         composeRule.onNodeWithText(app.getString(R.string.new_group)).assertDoesNotExist()
@@ -415,12 +415,14 @@ class ProfileStartGroupNavigationTest {
         )
 
     private fun assertProfileActionVisible(scrollToAction: Boolean) {
-        val action = composeRule.onNodeWithText(app.getString(R.string.person_start_group))
+        val action = composeRule.onNodeWithTag("person_profile.groups_hub")
         if (scrollToAction) action.performScrollTo()
         action.assertIsDisplayed().assertIsEnabled()
     }
 
     private fun startGroupFromProfile() {
+        composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText(app.getString(R.string.person_start_group)).assertIsEnabled().performClick()
         composeRule.waitForIdle()
     }
@@ -433,6 +435,7 @@ class ProfileStartGroupNavigationTest {
     }
 
     private fun assertProfileOverlayAbsent() {
+        composeRule.onNodeWithTag("person_profile.groups_hub").assertDoesNotExist()
         composeRule.onNodeWithText(app.getString(R.string.person_start_group)).assertDoesNotExist()
     }
 

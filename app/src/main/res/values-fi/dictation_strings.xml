@@ -20,12 +20,7 @@
     <string name="dictation_incomplete_title">Keskeneräinen sanelu</string>
     <string name="dictation_incomplete_text">Litterointi pysähtyi ennen kuin se valmistui. Tarkista tunnistettu teksti luonnoksessa ennen lähettämistä.</string>
     <string name="dictation_send_recognized_text">Lähetä tunnistettu teksti</string>
-    <string name="dictation_remaining_audio">Jäljellä oleva saneluääni</string>
     <string name="dictation_stopped_remaining">Nauhoitus pysähtyi. Osaa äänestä ei ole litteroitu.</string>
-    <string name="dictation_remaining_explanation">Uusi yritys litteroi säilytetyn äänen nauhoittamatta tai lähettämättä. Ääni on väliaikainen ja voi kadota, jos Android pysäyttää sovelluksen.</string>
-    <string name="dictation_retry_remaining">Litteroi jäljellä oleva ääni uudelleen</string>
-    <string name="dictation_keep_later">Säilytä myöhempää varten</string>
-    <string name="dictation_discard_remaining">Hylätäänkö litteroimaton ääni? Kirjoituskentässä jo oleva teksti säilyy.</string>
     <string name="dictation_finishing_microphone">Suljetaan mikrofonia…</string>
     <string name="dictation_audio_state_unavailable">Säilytettyä ääntä ei voitu tarkistaa. Säilytä se ja yritä uudelleen.</string>
     <string name="dictation_original_conversation">Viimeistele sanelu alkuperäisessä keskustelussa.</string>

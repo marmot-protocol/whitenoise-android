@@ -183,11 +183,6 @@ internal fun GroupDetailsSheets(
         return true
     }
 
-    if (showGroupInfo) {
-        inputs.GroupInfoRoute()
-        return true
-    }
-
     GroupDetailsReviewDialogs(inputs, actions)
     return false
 }

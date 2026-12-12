@@ -248,6 +248,7 @@ internal fun GroupMemberRosterRow(
             avatarSeed = member.memberIdHex,
             avatarUrl = controller.memberAvatarUrl(member),
             followedAccount = member.memberIdHex,
+            officialAccount = member.memberIdHex,
             modifier =
                 if (index == 0) {
                     profileLaunch.first.performanceTestTag(PerformanceTestTags.MEMBER_LIST)
@@ -255,12 +256,7 @@ internal fun GroupMemberRosterRow(
                     profileLaunch.first
                 },
             onClick = if (opensProfile) profileLaunch.second else null,
-            trailing =
-                if (opensProfile) {
-                    { ChatInfoRowChevron() }
-                } else {
-                    null
-                },
+            trailing = if (opensProfile) ({ ChatInfoRowChevron() }) else null,
             avatarDomain = AvatarImageLoader.publicProfiles(),
         )
     }

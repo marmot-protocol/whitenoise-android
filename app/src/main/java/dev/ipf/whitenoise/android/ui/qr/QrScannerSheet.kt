@@ -40,6 +40,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.SensitiveQrKind
+import dev.ipf.whitenoise.android.core.SensitiveQrUriGuard
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import java.util.concurrent.Executor
@@ -60,6 +62,7 @@ internal fun QrScannerDialog(
     onDismiss: () -> Unit,
     onScan: (String) -> Unit,
     @StringRes permissionDetailRes: Int = R.string.camera_access_required,
+    allowedSensitivePayloads: Set<SensitiveQrKind> = emptySet(),
     cameraContent: @Composable ((String) -> Unit, (String) -> Unit, (Camera?) -> Unit) -> Unit = { scan, error, bound ->
         CameraQrScanner(onScan = scan, onError = error, onCameraBound = bound)
     },
@@ -70,6 +73,7 @@ internal fun QrScannerDialog(
     var permissionGranted by remember { mutableStateOf(context.scannerCameraPermission()) }
     var permissionFinished by rememberSaveable { mutableStateOf(permissionGranted) }
     var scannerError by remember { mutableStateOf<String?>(null) }
+    var blockedSensitivePayload by remember { mutableStateOf<SensitiveQrKind?>(null) }
     var settingsOpenFailed by remember { mutableStateOf(false) }
     val torch = remember(context) { QrScannerTorch(ContextCompat.getMainExecutor(context)) }
     val currentScan by rememberUpdatedState(onScan)
@@ -121,22 +125,8 @@ internal fun QrScannerDialog(
             onRequestPermission = { permissionFinished = false },
             modifier = Modifier.fillMaxSize(),
             permissionPending = !permissionFinished,
-            openSettings =
-                permissionFinished &&
-                    activity?.let {
-                        !ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.CAMERA)
-                    } == true,
-            onOpenSettings = {
-                settingsOpenFailed =
-                    runCatching {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null),
-                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }.isFailure
-            },
+            openSettings = activity.shouldOpenCameraSettings(permissionFinished),
+            onOpenSettings = { settingsOpenFailed = !context.openScannerAppSettings() },
             permissionDetailRes =
                 if (settingsOpenFailed) R.string.android_settings_open_failed else permissionDetailRes,
             hasFlashUnit = torch.available,
@@ -144,10 +134,23 @@ internal fun QrScannerDialog(
             torchPending = torch.pending,
             onToggleTorch = torch::toggle,
             onRetry = { scannerError = null },
+            blockedSensitivePayload = blockedSensitivePayload,
+            onScanAgain = { blockedSensitivePayload = null },
             cameraPreview = {
-                if (active) {
+                if (active && blockedSensitivePayload == null) {
                     cameraContent(
-                        { raw -> finish { currentScan(raw) } },
+                        { raw ->
+                            handleScannerIngress(
+                                active = active,
+                                raw = raw,
+                                allowed = allowedSensitivePayloads,
+                                onBlocked = { kind ->
+                                    torch.bind(null)
+                                    blockedSensitivePayload = kind
+                                },
+                                onAccept = { finish { currentScan(it) } },
+                            )
+                        },
                         { if (active) scannerError = it },
                         { if (active) torch.bind(it) },
                     )
@@ -156,6 +159,35 @@ internal fun QrScannerDialog(
         )
     }
 }
+
+/** Routes a decoded QR frame to the anti-phishing block state or the caller's terminal scan callback. */
+private fun handleScannerIngress(
+    active: Boolean,
+    raw: String,
+    allowed: Set<SensitiveQrKind>,
+    onBlocked: (SensitiveQrKind) -> Unit,
+    onAccept: (String) -> Unit,
+) {
+    if (!active) return
+    val blocked = SensitiveQrUriGuard.classify(raw)?.takeUnless { it in allowed }
+    if (blocked != null) onBlocked(blocked) else onAccept(raw)
+}
+
+/** True when camera permission was permanently denied and Android Settings is the remaining recovery path. */
+private fun Activity?.shouldOpenCameraSettings(permissionFinished: Boolean): Boolean =
+    permissionFinished &&
+        this?.let { !ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.CAMERA) } == true
+
+/** Opens Android's app details screen for camera-permission recovery; returns true when launched. */
+private fun Context.openScannerAppSettings(): Boolean =
+    runCatching {
+        startActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
 
 /** Read Android's current grant again after returning from application settings. */
 private fun Context.scannerCameraPermission(): Boolean =

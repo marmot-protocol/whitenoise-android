@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationDraftWrite
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
+import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
 import kotlinx.coroutines.CoroutineScope
@@ -187,6 +188,40 @@ internal class AppConversationDictation(
      */
     internal suspend fun sendDictationTranscriptIfOriginUnchanged(request: ConversationDictationSendRequest): Boolean {
         warmAgentTargetNpub(host.newestMatchingController(request.accountRef, request.groupIdHex))
+        if (!canBeginDictationDispatch(request)) return false
+        return if (OutgoingSecretDetector.detect(request.payload) != null) {
+            // Dictation cannot show the composer's confirmation dialog; refuse before transport
+            // so the text stays in the draft under the inline warning banner.
+            host.presentDictationSendBlocked()
+            rejectDictationDispatchBeforeTransport(request)
+        } else {
+            when (
+                val liveReply =
+                    host.replyTargetResolution(
+                        request.accountRef,
+                        request.groupIdHex,
+                        request.replyToMessageIdHex,
+                    )
+            ) {
+                ConversationDictationReplyTargetResolution.Detached ->
+                    when {
+                        request.replyToMessageIdHex != null -> rejectDictationDispatchBeforeTransport(request)
+                        // No composer is mounted to refuse it, and this path sends straight to MDK.
+                        exceedsOutgoingMessageLimit(request.payload.trim()) -> {
+                            host.presentMessageTooLong()
+                            rejectDictationDispatchBeforeTransport(request)
+                        }
+                        else -> host.sendDetachedDictationText(request)
+                    }
+                ConversationDictationReplyTargetResolution.Mismatch -> rejectDictationDispatchBeforeTransport(request)
+                is ConversationDictationReplyTargetResolution.Mounted ->
+                    sendDictationThroughMountedController(liveReply.controller, request)
+            }
+        }
+    }
+
+    /** Verifies draft revision, reply origin, and claims the dictation dispatch before any send checks run. */
+    private fun canBeginDictationDispatch(request: ConversationDictationSendRequest): Boolean {
         val current = conversationDictationDraftSnapshot(request.accountRef, request.groupIdHex)
         val initialReply =
             host.replyTargetResolution(
@@ -203,30 +238,7 @@ internal class AppConversationDictation(
                 ConversationDictationReplyTargetResolution.Mismatch -> false
                 is ConversationDictationReplyTargetResolution.Mounted -> true
             }
-        val dispatchStarted = draftMatches && replyOriginAvailable && request.beginDispatch()
-        if (!dispatchStarted) return false
-        return when (
-            val liveReply =
-                host.replyTargetResolution(
-                    request.accountRef,
-                    request.groupIdHex,
-                    request.replyToMessageIdHex,
-                )
-        ) {
-            ConversationDictationReplyTargetResolution.Detached ->
-                when {
-                    request.replyToMessageIdHex != null -> rejectDictationDispatchBeforeTransport(request)
-                    // No composer is mounted to refuse it, and this path sends straight to MDK.
-                    exceedsOutgoingMessageLimit(request.payload.trim()) -> {
-                        host.presentMessageTooLong()
-                        rejectDictationDispatchBeforeTransport(request)
-                    }
-                    else -> host.sendDetachedDictationText(request)
-                }
-            ConversationDictationReplyTargetResolution.Mismatch -> rejectDictationDispatchBeforeTransport(request)
-            is ConversationDictationReplyTargetResolution.Mounted ->
-                sendDictationThroughMountedController(liveReply.controller, request)
-        }
+        return draftMatches && replyOriginAvailable && request.beginDispatch()
     }
 
     private fun rejectDictationDispatchBeforeTransport(request: ConversationDictationSendRequest): Boolean {

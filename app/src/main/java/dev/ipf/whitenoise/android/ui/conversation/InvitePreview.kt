@@ -35,12 +35,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.signedInSigningAccountIds
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.OfficialAccountTrustStatus
+import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
@@ -49,8 +52,12 @@ import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
+/** Empty-history invitation placeholder naming the inviter and showing an official badge when verified. */
 @Composable
-internal fun InvitePreviewPlaceholder(inviterName: String?) {
+internal fun InvitePreviewPlaceholder(
+    inviterName: String?,
+    inviterAccountId: String? = null,
+) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(
@@ -68,6 +75,9 @@ internal fun InvitePreviewPlaceholder(inviterName: String?) {
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
             )
+            if (OfficialAccounts.isOfficialAccount(inviterAccountId)) {
+                OfficialVerifiedBadge()
+            }
         }
     }
 }
@@ -90,8 +100,37 @@ internal fun inviteReceivingAccount(
     return InviteReceivingAccount(boundId, appState.accountDisplayNameCached(boundId), appState.avatarUrl(boundId))
 }
 
-/** Shows the inviter, receiving account when needed, and the consent actions. */
+/** Connects the live invitation consent gate with the inviter's verified/impersonation trust status. */
 @Suppress("FunctionNaming")
+@Composable
+internal fun ConversationInviteActions(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    onAccept: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val inviterAccount = controller.inviteAccount
+    val inviterName = inviterAccount?.let(appState::chatMemberTitle)
+    val inviterProfile = inviterAccount?.let(appState::userProfileCached)
+    val inviterPublishedName =
+        inviterProfile?.displayName?.takeIf { it.isNotBlank() }
+            ?: inviterProfile?.name?.takeIf { it.isNotBlank() }
+    InviteDeclineGate(appState, controller, onDeclined = onBack) { onDecline ->
+        InvitationActions(
+            inviterName = inviterName,
+            receivingAccount = inviteReceivingAccount(appState, controller),
+            mutationInFlight = controller.mutationInFlight,
+            inviterAccountId = inviterAccount,
+            inviterPublishedName = inviterPublishedName,
+            inviterNip05 = inviterProfile?.nip05,
+            onAccept = onAccept,
+            onDecline = onDecline,
+        )
+    }
+}
+
+/** Shows the inviter, trust status, receiving account when needed, and the consent actions. */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun InvitationActions(
     inviterName: String?,
@@ -100,8 +139,10 @@ internal fun InvitationActions(
     onDecline: () -> Unit,
     modifier: Modifier = Modifier,
     receivingAccount: InviteReceivingAccount? = null,
+    inviterAccountId: String? = null,
+    inviterPublishedName: String? = null,
+    inviterNip05: String? = null,
 ) {
-    val acceptLabel = stringResource(R.string.accept)
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Box(
             modifier =
@@ -125,30 +166,51 @@ internal fun InvitationActions(
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                OfficialAccountTrustStatus(
+                    accountIdHexOrNpub = inviterAccountId,
+                    displayName = inviterPublishedName ?: inviterName,
+                    nip05 = inviterNip05,
+                )
                 if (receivingAccount != null) {
                     InvitationReceivingAccountRow(receivingAccount)
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-                ) {
-                    WhiteNoiseOutlinedButton(
-                        onClick = onDecline,
-                        modifier = Modifier.weight(1f),
-                        enabled = !mutationInFlight,
-                    ) {
-                        Text(stringResource(R.string.decline), color = MaterialTheme.colorScheme.error)
-                    }
-                    WhiteNoiseButton(
-                        onClick = onAccept,
-                        modifier = Modifier.weight(1f).performanceTestTag(PerformanceTestTags.JOIN_INVITE),
-                        loading = mutationInFlight,
-                        loadingLabel = acceptLabel,
-                    ) {
-                        Text(acceptLabel)
-                    }
-                }
+                InvitationActionButtons(
+                    mutationInFlight = mutationInFlight,
+                    onAccept = onAccept,
+                    onDecline = onDecline,
+                )
             }
+        }
+    }
+}
+
+/** Decline and Accept consent buttons for pending conversation invitations. */
+@Suppress("FunctionNaming")
+@Composable
+private fun InvitationActionButtons(
+    mutationInFlight: Boolean,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+) {
+    val acceptLabel = stringResource(R.string.accept)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        WhiteNoiseOutlinedButton(
+            onClick = onDecline,
+            modifier = Modifier.weight(1f),
+            enabled = !mutationInFlight,
+        ) {
+            Text(stringResource(R.string.decline), color = MaterialTheme.colorScheme.error)
+        }
+        WhiteNoiseButton(
+            onClick = onAccept,
+            modifier = Modifier.weight(1f).performanceTestTag(PerformanceTestTags.JOIN_INVITE),
+            loading = mutationInFlight,
+            loadingLabel = acceptLabel,
+        ) {
+            Text(acceptLabel)
         }
     }
 }

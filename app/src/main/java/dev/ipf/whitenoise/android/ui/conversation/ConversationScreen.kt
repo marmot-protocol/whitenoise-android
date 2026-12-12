@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -1243,7 +1242,7 @@ internal fun ConversationScreen(
             mutableStateOf<Rect?>(null)
         }
     var attachmentRouteOrigin by attachmentRouteOriginState
-    val attachmentRouteStates = remember(chat.id) { ConversationAttachmentRouteStates() }
+    val attachmentRouteStates = remember(attachmentOrigin) { ConversationAttachmentRouteStates() }
     var locationPickerOpen by attachmentRouteStates.locationPickerOpen
     // "Share user" (npub) — the identity-native counterpart to a phone contact.
     // Reuses the recipient picker; the selection sends a `nostr:npub…` reference
@@ -1284,14 +1283,14 @@ internal fun ConversationScreen(
     fun hasLocationGrant(permission: String): Boolean = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     val locationPermissionLauncher =
-        rememberLauncherForActivityResult(
+        rememberOriginGuardedResultLauncher(
             ActivityResultContracts.RequestMultiplePermissions(),
+            attachmentOrigin,
+            attachmentOwnerCurrent,
         ) { grants ->
-            if (locationGrantAllowsSharing(grants)) {
-                locationPickerOpen = true
-            } else {
-                appState.present(R.string.location_permission_denied)
-            }
+            val allowed = locationGrantAllowsSharing(grants)
+            if (allowed) locationPickerOpen = true
+            if (!allowed) appState.present(R.string.location_permission_denied)
         }
 
     /** Sends the canonical bare reference so receiving clients cannot infer a title from prose. */

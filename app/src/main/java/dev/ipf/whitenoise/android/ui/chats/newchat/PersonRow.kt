@@ -26,9 +26,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -36,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.common.FollowedPersonBadge
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
+import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
@@ -91,6 +94,7 @@ internal fun PersonRow(
     isFollowed: Boolean = false,
     followedAccount: String? = null,
     readyAccount: String? = null,
+    officialAccount: String? = null,
     selectionState: Boolean? = null,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
@@ -139,28 +143,16 @@ internal fun PersonRow(
         }
     }
     val headline: @Composable () -> Unit = {
-        val titleStyle = MaterialTheme.typography.bodyLarge
-        NameWithReadyToChat(ready, titleStyle) { nameModifier ->
-            if (publicKey != null && publicKeyInTitle) {
-                PublicKeyCopyText(
-                    title,
-                    publicKey,
-                    nameModifier,
-                    style = titleStyle,
-                    maxLines = titleMaxLines,
-                    enabled = publicKeyCopyEnabled,
-                    keyboardFocusable = keyFocusable,
-                )
-            } else {
-                EmojiLabel(
-                    title,
-                    nameModifier,
-                    style = titleStyle,
-                    maxLines = titleMaxLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        PersonRowHeadline(
+            title = title,
+            ready = ready,
+            official = OfficialAccounts.isOfficialAccount(officialAccount),
+            publicKey = publicKey,
+            publicKeyInTitle = publicKeyInTitle,
+            titleMaxLines = titleMaxLines,
+            publicKeyCopyEnabled = publicKeyCopyEnabled,
+            keyFocusable = keyFocusable,
+        )
     }
     val supporting: (@Composable () -> Unit)? =
         if (subtitle == null && secondaryContent == null) {
@@ -237,6 +229,84 @@ private fun PersonRowAvatar(
         pictureDomain = domain,
         allowRemoteFetch = allowRemoteFetch,
     )
+}
+
+/** Headline text with optional Ready-to-chat marker and compact official badge for verified accounts. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun PersonRowHeadline(
+    title: String,
+    ready: Boolean,
+    official: Boolean,
+    publicKey: String?,
+    publicKeyInTitle: Boolean,
+    titleMaxLines: Int,
+    publicKeyCopyEnabled: Boolean,
+    keyFocusable: Boolean,
+) {
+    val titleStyle = MaterialTheme.typography.bodyLarge
+    NameWithReadyToChat(ready, titleStyle) { nameModifier ->
+        PersonRowTitleContent(
+            title = title,
+            official = official,
+            titleStyle = titleStyle,
+            publicKey = publicKey,
+            publicKeyInTitle = publicKeyInTitle,
+            titleMaxLines = titleMaxLines,
+            publicKeyCopyEnabled = publicKeyCopyEnabled,
+            keyFocusable = keyFocusable,
+            modifier = nameModifier,
+        )
+    }
+}
+
+/** Renders the row's display name or copyable key alongside an optional compact official badge. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun PersonRowTitleContent(
+    title: String,
+    official: Boolean,
+    titleStyle: TextStyle,
+    publicKey: String?,
+    publicKeyInTitle: Boolean,
+    titleMaxLines: Int,
+    publicKeyCopyEnabled: Boolean,
+    keyFocusable: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val textContent: @Composable (Modifier) -> Unit = { textModifier ->
+        if (publicKey != null && publicKeyInTitle) {
+            PublicKeyCopyText(
+                title,
+                publicKey,
+                textModifier,
+                style = titleStyle,
+                maxLines = titleMaxLines,
+                enabled = publicKeyCopyEnabled,
+                keyboardFocusable = keyFocusable,
+            )
+        } else {
+            EmojiLabel(
+                title,
+                textModifier,
+                style = titleStyle,
+                maxLines = titleMaxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (!official) {
+        textContent(modifier)
+        return
+    }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        textContent(Modifier.weight(1f, fill = false))
+        OfficialVerifiedBadge(compact = true)
+    }
 }
 
 /** The shared selection checkbox, when the row has one, then the [avatar] with its followed badge. */
