@@ -19,13 +19,12 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.ContentReportFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.ReportReasonFfi
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.REPORT_EXPLANATION_LIMIT
 import dev.ipf.whitenoise.android.state.REPORT_REASONS
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.reportReasonLabel
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.REPORT_BODY_TEST_TAG
@@ -197,22 +196,13 @@ class ContentReportScreenshotTest : ShotsComposeTest() {
     }
 
     private fun record() =
-        AppMessageRecordFfi(
-            invalidated = false,
+        StateRecords.messageRecord(
             messageIdHex = "aa".repeat(32),
-            direction = "received",
             groupIdHex = "bb".repeat(32),
             sender = "cc".repeat(32),
             plaintext = "Free coins, click here",
-            contentTokens = EMPTY_DOCUMENT,
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
             recordedAt = 1_800_000_000uL,
             receivedAt = 1_800_000_000uL,
-            sticker = null,
         )
 
     private fun report(
@@ -232,8 +222,6 @@ class ContentReportScreenshotTest : ShotsComposeTest() {
     )
 
     private companion object {
-        val EMPTY_DOCUMENT =
-            MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = byteArrayOf())
         const val REPORTER = "dd00000000000000000000000000000000000000000000000000000000000000"
         const val SHEET_BASELINE = "src/test/snapshots/message_report_sheet_light.png"
     }

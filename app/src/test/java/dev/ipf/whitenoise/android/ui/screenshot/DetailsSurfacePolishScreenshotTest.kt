@@ -34,7 +34,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_HEX
@@ -47,6 +46,14 @@ import dev.ipf.whitenoise.android.ui.group.ConversationMuteControl
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.profile.PROFILE_MESSAGE_ACTION_TAG
 import dev.ipf.whitenoise.android.ui.profile.ProfileSheet
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsDetailsFixture.ACCOUNT_REF
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsDetailsFixture.GROUP_HEX
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsDetailsFixture.PEER_HEX
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsDetailsFixture.PEER_NPUB
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsDetailsFixture.SELF_HEX
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsDetailsFixture.SELF_NPUB
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsDetailsFixture.groupMembers
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsDetailsFixture.member
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -174,16 +181,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
         captureProfile(
             snapshot = "profile_sheet_other_full_light.png",
             targetHex = PEER_HEX,
-            profile =
-                UserProfileMetadataFfi(
-                    name = "wise-bee",
-                    displayName = "Wise Bee",
-                    about = LONG_BIO,
-                    picture = null,
-                    banner = null,
-                    nip05 = null,
-                    lud16 = "wisebee@example.com",
-                ),
+            profile = wiseBeeProfile(about = LONG_BIO),
             darkTheme = false,
         )
 
@@ -192,16 +190,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
         captureProfile(
             snapshot = "profile_sheet_from_group_admin_light.png",
             targetHex = PEER_HEX,
-            profile =
-                UserProfileMetadataFfi(
-                    name = "wise-bee",
-                    displayName = "Wise Bee",
-                    about = "Trail runner and weekend organizer.",
-                    picture = null,
-                    banner = null,
-                    nip05 = null,
-                    lud16 = "wisebee@example.com",
-                ),
+            profile = wiseBeeProfile(),
             darkTheme = false,
             groupContextAdmin = true,
         )
@@ -211,16 +200,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
         captureProfile(
             snapshot = "profile_sheet_from_group_member_amoled.png",
             targetHex = PEER_HEX,
-            profile =
-                UserProfileMetadataFfi(
-                    name = "wise-bee",
-                    displayName = "Wise Bee",
-                    about = "Trail runner and weekend organizer.",
-                    picture = null,
-                    banner = null,
-                    nip05 = null,
-                    lud16 = "wisebee@example.com",
-                ),
+            profile = wiseBeeProfile(),
             darkTheme = true,
             amoled = true,
             groupContextAdmin = false,
@@ -231,14 +211,10 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
             snapshot = "profile_sheet_own_full_amoled.png",
             targetHex = SELF_HEX,
             profile =
-                UserProfileMetadataFfi(
+                ShotsFixtures.userProfile(
                     name = "festive-panda",
                     displayName = "Festive Panda",
                     about = "Your public profile, presented without contact-only actions.",
-                    picture = null,
-                    banner = null,
-                    nip05 = null,
-                    lud16 = null,
                 ),
             darkTheme = true,
             amoled = true,
@@ -267,15 +243,10 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
 
     /** Group management's reset row and its review, which names the acting account, lead to the local reset. */
     @Test fun groupAdminResetConfirmationLight() {
-        val selfProfile = UserProfileMetadataFfi("Alice", "Alice", null, null, null, null, null)
+        val selfProfile = ShotsFixtures.userProfile("Alice")
         val state = appState(SELF_HEX, selfProfile).withGroupReviewActorNpub(SELF_HEX, SELF_NPUB)
         state.presentDiscoveredProfile(SELF_NPUB, selfProfile)
-        renderGroupDetails(
-            group = group(admin = true),
-            members = groupMembers(),
-            darkTheme = false,
-            state = state,
-        )
+        renderGroupDetails(group(admin = true), groupMembers(), darkTheme = false, state = state)
         composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
         val reset = app.getString(R.string.group_reset_action)
         composeRule.onNodeWithText(reset).performScrollTo()
@@ -305,27 +276,16 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
 
     /** Full-viewport view of the dedicated Group management sub-page for an admin. */
     @Test fun groupManagementAdminLight() {
-        renderGroupDetails(group(admin = true), groupMembers(), darkTheme = false)
-        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/group_management_admin_light.png")
+        captureDetailsSubpage("chat_info.group_management", "group_management_admin_light.png")
     }
 
     /** Full-viewport view of Group management for a non-admin member (read-only policy without dead chevron). */
     @Test fun groupManagementMemberLight() {
-        renderGroupDetails(group(admin = false), groupMembers(), darkTheme = false)
-        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/group_management_member_light.png")
+        captureDetailsSubpage("chat_info.group_management", "group_management_member_light.png", admin = false)
     }
 
     /** Full-viewport view of the Layer 2 Chat settings sub-page. */
-    @Test fun chatSettingsLight() {
-        renderGroupDetails(group(admin = true), groupMembers(), darkTheme = false)
-        composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_settings_light.png")
-    }
+    @Test fun chatSettingsLight() = captureDetailsSubpage("chat_info.chat_settings", "chat_settings_light.png")
 
     /** Full-viewport view of the dedicated Reading & language sub-page opened from Chat settings. */
     @Test fun chatReadingLanguageLight() {
@@ -338,31 +298,13 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
 
     /** Full-viewport view of Developer tools with developer mode enabled (Transcript, MLS, Push panels inside). */
     @Test fun groupInfoDeveloperLight() {
-        val state = appState()
-        state.updateDeveloperMode(true)
-        renderGroupDetails(group(admin = true), groupMembers(), darkTheme = false, state = state)
-        composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/group_info_developer_light.png")
+        val state = appState().apply { updateDeveloperMode(true) }
+        captureDetailsSubpage("chat_info.developer_tools", "group_info_developer_light.png", state = state)
     }
 
     /** Scrolled bottom of User Profile showing Layer 1 primary card and isolated Safety card above Message. */
     @Test fun otherProfileBottomLight() {
-        captureProfile(
-            snapshot = null,
-            targetHex = PEER_HEX,
-            profile =
-                UserProfileMetadataFfi(
-                    name = "wise-bee",
-                    displayName = "Wise Bee",
-                    about = "Trail runner and weekend organizer.",
-                    picture = null,
-                    banner = null,
-                    nip05 = null,
-                    lud16 = "wisebee@example.com",
-                ),
-            darkTheme = false,
-        )
+        captureProfile(snapshot = null, targetHex = PEER_HEX, profile = wiseBeeProfile(), darkTheme = false)
         composeRule.onNodeWithTag("person_profile.safety").performScrollTo()
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_sheet_other_bottom_light.png")
@@ -370,46 +312,12 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
 
     /** Layer 2 Contact settings sub-screen opened from User Profile. */
     @Test fun profileContactSettingsLight() {
-        captureProfile(
-            snapshot = null,
-            targetHex = PEER_HEX,
-            profile =
-                UserProfileMetadataFfi(
-                    name = "wise-bee",
-                    displayName = "Wise Bee",
-                    about = "Trail runner and weekend organizer.",
-                    picture = null,
-                    banner = null,
-                    nip05 = null,
-                    lud16 = "wisebee@example.com",
-                ),
-            darkTheme = false,
-        )
-        composeRule.onNodeWithTag("person_profile.contact_settings").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_contact_settings_light.png")
+        captureProfileSubpage("person_profile.contact_settings", "profile_contact_settings_light.png")
     }
 
     /** Layer 2 Groups sub-screen opened from User Profile. */
     @Test fun profileGroupsHubLight() {
-        captureProfile(
-            snapshot = null,
-            targetHex = PEER_HEX,
-            profile =
-                UserProfileMetadataFfi(
-                    name = "wise-bee",
-                    displayName = "Wise Bee",
-                    about = "Trail runner and weekend organizer.",
-                    picture = null,
-                    banner = null,
-                    nip05 = null,
-                    lud16 = "wisebee@example.com",
-                ),
-            darkTheme = false,
-        )
-        composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_groups_hub_light.png")
+        captureProfileSubpage("person_profile.groups_hub", "profile_groups_hub_light.png")
     }
 
     /** Full uncut vertical capture of Layer 1 Group Details so the entire screen is visible in one frame. */
@@ -566,44 +474,42 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText(app.getString(R.string.quick_action_video)).assertDoesNotExist()
     }
 
+    private fun captureDetailsSubpage(
+        rowTag: String,
+        snapshot: String,
+        admin: Boolean = true,
+        state: WhiteNoiseAppState = appState(),
+    ) {
+        renderGroupDetails(group(admin), groupMembers(), darkTheme = false, state = state)
+        composeRule.onNodeWithTag(rowTag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot")
+    }
+
+    private fun captureProfileSubpage(
+        rowTag: String,
+        snapshot: String,
+    ) {
+        captureProfile(snapshot = null, targetHex = PEER_HEX, profile = wiseBeeProfile(), darkTheme = false)
+        composeRule.onNodeWithTag(rowTag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot")
+    }
+
+    private fun wiseBeeProfile(about: String = "Trail runner and weekend organizer.") =
+        ShotsFixtures.userProfile(
+            name = "wise-bee",
+            displayName = "Wise Bee",
+            about = about,
+            lud16 = "wisebee@example.com",
+        )
+
     private fun appState(
         profileHex: String? = null,
         profile: UserProfileMetadataFfi? = null,
-    ): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = app,
-            draftStore = DraftStore(ShotsFixtures.NoDrafts),
-            accountIdHexResolver = { reference ->
-                when {
-                    reference.equals(SELF_HEX, ignoreCase = true) || reference == SELF_NPUB -> SELF_HEX
-                    profileHex != null &&
-                        (reference.equals(profileHex, ignoreCase = true) || reference == PEER_NPUB) -> profileHex
-                    else -> null
-                }
-            },
-            accounts = listOf(account()),
-            activeAccountRef = ACCOUNT_REF,
-            profileReader = { accountIdHex -> profile.takeIf { accountIdHex == profileHex } },
-            profileDisplayNameReader = { accountIdHex ->
-                if (accountIdHex != profileHex) null else profile?.displayName ?: PEER_SHORT_NPUB
-            },
-        )
+    ): WhiteNoiseAppState = ShotsDetailsFixture.appState(app, profileHex = profileHex, profile = profile)
 
-    private fun account() = ShotsFixtures.account(ACCOUNT_REF, SELF_HEX)
-
-    private fun group(admin: Boolean) =
-        ShotsFixtures
-            .group(
-                groupIdHex = GROUP_HEX,
-                name = "Weekend hikers",
-                admins = if (admin) listOf(SELF_HEX) else listOf(PEER_HEX),
-                nostrGroupIdHex = "nostr-$GROUP_HEX",
-                encryptedMedia = ShotsFixtures.encryptedMedia("https://blossom.primal.net"),
-            ).copy(
-                endpoint = "endpoint",
-                description = "Plans, trail conditions, carpools, and photos for the next weekend hike.",
-                relays = listOf("wss://relay.example.com"),
-            )
+    private fun group(admin: Boolean) = ShotsDetailsFixture.group(admin, blobBaseUrl = "https://blossom.primal.net")
 
     private fun dmGroup() =
         ShotsFixtures
@@ -618,34 +524,8 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
                 relays = listOf("wss://relay.example.com"),
             )
 
-    private fun groupMembers(): List<AppGroupMemberRecordFfi> =
-        listOf(
-            member(SELF_HEX, local = true),
-            member(PEER_HEX),
-            member("b".repeat(64)),
-            member("c".repeat(64)),
-            member("d".repeat(64)),
-            member("e".repeat(64)),
-        )
-
-    private fun member(
-        memberId: String,
-        local: Boolean = false,
-    ) = AppGroupMemberRecordFfi(
-        memberIdHex = memberId,
-        account = if (local) ACCOUNT_REF else null,
-        local = local,
-    )
-
     private companion object {
-        const val ACCOUNT_REF = "account-a"
-        const val SELF_HEX = "1111111111111111111111111111111111111111111111111111111111111111"
-        const val SELF_NPUB = "npub1zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygse4sl3h"
-        const val PEER_HEX = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        const val PEER_NPUB = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
         const val UNRESOLVED_NPUB = "npub1unresolvedprofile"
-        const val PEER_SHORT_NPUB = "npub14242424...4qamrcaj"
-        const val GROUP_HEX = "group-a"
         const val DM_HEX = "dm-a"
         const val LONG_BIO =
             "Product designer, trail runner, and community organizer. " +

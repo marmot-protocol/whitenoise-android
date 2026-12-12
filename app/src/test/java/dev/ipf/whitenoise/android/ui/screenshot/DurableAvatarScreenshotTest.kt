@@ -24,9 +24,6 @@ import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.twoFrameGif
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.ui.common.ANIMATED_PROFILE_AVATAR_TAG
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
@@ -124,15 +121,7 @@ class DurableAvatarScreenshotTest : ShotsComposeTest() {
             byteCount = 1_024uL,
         )
 
-    private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(NoOpDraftPersistence),
-            accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
-            activeAccountRef = ACCOUNT_REF,
-        )
+    private fun appState() = ShotsFixtures.singleAccountAppState(ACCOUNT_REF, ACCOUNT_ID, context)
 
     private fun group() =
         ShotsFixtures
@@ -141,9 +130,7 @@ class DurableAvatarScreenshotTest : ShotsComposeTest() {
                 name = GROUP_NAME,
                 admins = listOf(ACCOUNT_ID),
                 nostrGroupIdHex = "03".repeat(32),
-            ).copy(
-                profilePresent = true,
-            )
+            ).copy(profilePresent = true)
 
     private companion object {
         const val TAG = "durable-avatar"
