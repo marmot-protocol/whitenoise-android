@@ -9,14 +9,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +27,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -50,7 +45,6 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.navigation.DictationLauncherOrigin
 import dev.ipf.whitenoise.android.ui.navigation.LocalDictationLauncherOrigin
@@ -202,7 +196,6 @@ internal fun ComposerAttachmentMenu(
                 edgePx = with(density) { 8.dp.roundToPx() },
             )
         }
-    // Tracks a tapped item's post-exit action so Back pressed while Plus is closing cancels it.
     val queuedAction = remember(expanded) { QueuedComposerMenuAction() }
     val backRegistration = remember(overlayBackRegistrar) { overlayBackRegistrar?.let { it::register } }
     KeyboardSafePopup(
@@ -210,14 +203,7 @@ internal fun ComposerAttachmentMenu(
         onDismissRequest = onDismiss,
         popupPositionProvider = position,
         backRegistration = backRegistration,
-        consumeBack = {
-            if (queuedAction.run != null) {
-                queuedAction.run = null
-                true
-            } else {
-                false
-            }
-        },
+        consumeBack = queuedAction::cancel,
     ) {
         val popupMotion = this
         BoxWithConstraints {
@@ -240,29 +226,7 @@ internal fun ComposerAttachmentMenu(
             ) {
                 Column(Modifier.fadingVerticalScroll(rememberScrollState())) {
                     items.forEachIndexed { index, item ->
-                        val (originModifier, activate) =
-                            rememberMeasuredControlClick { origin ->
-                                if (popupMotion.acceptsInput && item.enabled) {
-                                    item.onOrigin?.invoke(origin)
-                                    queuedAction.run = item.onClick
-                                    popupMotion.close {
-                                        val pending = queuedAction.run
-                                        queuedAction.run = null
-                                        onDismiss()
-                                        pending?.invoke()
-                                    }
-                                }
-                            }
-                        DropdownMenuItem(
-                            text = { Text(item.label) },
-                            leadingIcon = {
-                                item.icon?.let { Icon(painterResource(it), null, Modifier.size(24.dp)) }
-                            },
-                            shape = MenuDefaults.itemShape(index, items.size).shape,
-                            colors = MenuDefaults.selectableItemColors(),
-                            onClick = activate,
-                            modifier = item.modifier.then(originModifier),
-                        )
+                        ComposerAttachmentMenuRow(popupMotion, index, items.size, item, queuedAction, onDismiss)
                     }
                 }
             }
@@ -435,8 +399,4 @@ private fun composerMenuShortcutItem(
     onClick,
     shortcut.iconRes,
     modifier = modifier.testTag("conversation.attachment.menu.${shortcut.id}"),
-)
-
-private class QueuedComposerMenuAction(
-    var run: (() -> Unit)? = null,
 )
