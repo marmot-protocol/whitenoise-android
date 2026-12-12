@@ -178,7 +178,8 @@ private class BlockScanner(
     private val lastBlockCommentClose: Int,
 ) {
     private val lang = languageTag?.trim()?.lowercase(Locale.ROOT)
-    private val allowSlash = lang !in CodeSyntaxRules.noSlashCommentLanguages
+    private val allowSlashLine = lang !in CodeSyntaxRules.noSlashLineCommentLanguages
+    private val allowBlockComment = lang !in CodeSyntaxRules.noBlockCommentLanguages
     private val allowHash = lang == null || lang in CodeSyntaxRules.hashCommentLanguages
     private val allowDash = lang in CodeSyntaxRules.dashCommentLanguages
     private val rawBacktick = lang in CodeSyntaxRules.rawBacktickLanguages
@@ -196,6 +197,7 @@ private class BlockScanner(
         currentLineStart = lineStart
         val segments = mutableListOf<CodeSegment>()
         when {
+            isDiff && CodeSyntaxRules.tryDiffLine(line, segments) -> Unit
             state == CodeLexerState.BlockComment -> scanBlockComment(line, 0, segments)
             state == CodeLexerState.TripleDouble -> scanTripleQuote(line, 0, TRIPLE_DOUBLE, segments)
             state == CodeLexerState.TripleSingle -> scanTripleQuote(line, 0, TRIPLE_SINGLE, segments)
@@ -207,7 +209,6 @@ private class BlockScanner(
                     segments += CodeSegment(CodeSegmentKind.Code, SHEBANG_LENGTH, line.length)
                 }
             }
-            isDiff && CodeSyntaxRules.tryDiffLine(line, segments) -> Unit
             else -> scanNormal(line, 0, segments)
         }
         return CodeLineLex(lineStart, lineStart + line.length, segments)
@@ -246,10 +247,10 @@ private class BlockScanner(
         codeStart: Int,
         segments: MutableList<CodeSegment>,
     ): Int? {
-        val opensBlock = allowSlash && line.startsWith("/*", index)
+        val opensBlock = allowBlockComment && line.startsWith("/*", index)
         val close = if (opensBlock) line.indexOf("*/", index + BLOCK_MARKER_LEN) else -1
-        val hasClosing = close >= 0 || currentLineStart + index + BLOCK_MARKER_LEN <= lastBlockCommentClose
-        if (!opensBlock || !hasClosing) return null
+        val closesLater = !isDiff && currentLineStart + index + BLOCK_MARKER_LEN <= lastBlockCommentClose
+        if (!opensBlock || (close < 0 && !closesLater)) return null
         if (codeStart < index) segments += CodeSegment(CodeSegmentKind.Code, codeStart, index)
         if (close < 0) state = CodeLexerState.BlockComment
         return appendOpenedBlockComment(line, index, close, segments)
@@ -299,7 +300,7 @@ private class BlockScanner(
     ): Int? {
         val markerLen =
             when {
-                allowSlash && CodeSyntaxRules.isSlashCommentStart(line, index) ->
+                allowSlashLine && CodeSyntaxRules.isSlashCommentStart(line, index) ->
                     if (line.startsWith("///", index) || line.startsWith("//!", index)) DOC_MARKER_LEN else 2
                 CodeSyntaxRules.isHashCommentStart(line, index, allowHash, isPython) -> 1
                 CodeSyntaxRules.isDashCommentStart(line, index, allowDash) -> 2

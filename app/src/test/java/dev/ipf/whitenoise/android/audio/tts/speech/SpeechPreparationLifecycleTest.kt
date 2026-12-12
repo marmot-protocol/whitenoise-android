@@ -160,6 +160,54 @@ class SpeechPreparationLifecycleTest {
         )
     }
 
+    /** Verifies resumed braceless code-block continuations match unbudgeted indent cues across blank comment lines. */
+    @Test
+    fun resumedCodeBlockContinuationMatchesUnbudgetedIndentCuesAcrossBlankCommentMargin() {
+        val docSource = "/**\n * Note.\n *\n */\nval x = 1"
+        val docRun = sourceRun(docSource, SpeechRole.CodeBlock, leafId = "b0/code", languageTag = "kotlin")
+        val fullDoc = prepareMessage(docRun).sentences.map { it.utterance.engineText }
+        val (resumedDoc, docBatches) = prepareAllContinuations(docRun, maxOutputChars = 20)
+
+        assertTrue("expected multiple continuation batches, got $docBatches", docBatches >= 3)
+        assertEquals(fullDoc, resumedDoc)
+        assertTrue(resumedDoc.none { it.contains("Dedent") || it.contains("Indent") })
+
+        val pySource = "if ready:\n    run()\nstop()"
+        val pyRun = sourceRun(pySource, SpeechRole.CodeBlock, leafId = "b0/code", languageTag = "python")
+        val fullPy = prepareMessage(pyRun).sentences.map { it.utterance.engineText }
+        val (resumedPy, pyBatches) = prepareAllContinuations(pyRun, maxOutputChars = 22)
+
+        assertTrue("expected multiple python continuation batches, got $pyBatches", pyBatches >= 2)
+        assertEquals(fullPy, resumedPy)
+    }
+
+    private fun prepareAllContinuations(
+        run: SpeechSourceRun,
+        maxOutputChars: Int,
+    ): Pair<List<String>, Int> {
+        val sentences = mutableListOf<PreparedSentence>()
+        var cursor: SpeechPreparationCursor? = null
+        var batches = 0
+        do {
+            val request = preparationRequest(run, maxOutputChars = maxOutputChars, cursor = cursor)
+            val result = SpeechPreparation.prepare(request)
+            batches += 1
+            for (sentence in result.messageOrFail().sentences) {
+                val previous = sentences.lastOrNull()
+                if (previous?.sentenceId == sentence.sentenceId) {
+                    val combined = previous.utterance.engineText + sentence.utterance.engineText
+                    sentences[sentences.lastIndex] =
+                        previous.copy(utterance = previous.utterance.copy(engineText = combined))
+                } else {
+                    sentences += sentence
+                }
+            }
+            cursor = (result as? SpeechPreparationResult.Continuation)?.cursor
+            assertTrue("bounded continuation must terminate", batches < 20)
+        } while (cursor != null)
+        return sentences.map { it.utterance.engineText } to batches
+    }
+
     private fun SpeechPreparationResult.messageOrFail(): PreparedSpeechMessage =
         when (this) {
             is SpeechPreparationResult.Complete -> message

@@ -97,6 +97,7 @@ private class PreparationTraversal(
             request.runs.toList(),
         )
 
+    /** Checks cancellation and skips blank narration before appending or splitting a prepared sentence. */
     private fun accept(
         value: VerbalizedText,
         role: SpeechRole,

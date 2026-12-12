@@ -1,15 +1,27 @@
 package dev.ipf.whitenoise.android.ui
 
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
@@ -20,6 +32,9 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaF
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsHighlightProjectionResolver
 import dev.ipf.whitenoise.android.ui.conversation.messages.preparedHighlightSpeech
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -150,6 +165,132 @@ class MarkdownTtsFollowTest {
         assertTrue(
             "wide code block must pan to reveal finalTargetToken: ${scrolledRange.value()}/${scrolledRange.maxValue()}",
             scrolledRange.value() > 50f,
+        )
+    }
+
+    /** Verifies a target arriving during an active programmatic pan is still revealed on settle even if paused. */
+    @Test
+    fun overlappingHorizontalScrollRevealsLatestTargetAfterSettleEvenWhenPaused() {
+        val code =
+            "val firstIdentifier = 1; val secondIdentifier = 2; val thirdIdentifier = 3; val finalTargetToken = 42"
+        val tokenStart = code.indexOf("finalTargetToken")
+        val tokenEnd = tokenStart + "finalTargetToken".length
+        var highlight by mutableStateOf<TtsLeafHighlight?>(
+            TtsLeafHighlight(sentenceRanges = listOf(0 until code.length), word = 0 until 3),
+        )
+        lateinit var scrollState: ScrollState
+        lateinit var scope: CoroutineScope
+        var measuredLayout: TextLayoutResult? = null
+        var viewportPx = 0
+        var fadePx = 0f
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                scrollState = rememberScrollState()
+                scope = rememberCoroutineScope()
+                var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                val density = LocalDensity.current
+                viewportPx = with(density) { 180.dp.roundToPx() }
+                fadePx = with(density) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() }
+                MarkdownCodeHorizontalFollowEffect(scrollState, layout, highlight, viewportPx, fadePx)
+                Text(
+                    text = code,
+                    maxLines = 1,
+                    softWrap = false,
+                    onTextLayout = {
+                        layout = it
+                        measuredLayout = it
+                    },
+                    modifier = Modifier.width(180.dp).horizontalScroll(scrollState),
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) { scrollState.maxValue > 100 && measuredLayout != null }
+
+        val scrollStarted = CompletableDeferred<Unit>()
+        val releaseScroll = CompletableDeferred<Unit>()
+        scope.launch {
+            scrollState.scroll(MutatePriority.Default) {
+                scrollBy(40f)
+                scrollStarted.complete(Unit)
+                releaseScroll.await()
+            }
+        }
+        composeRule.waitUntil(5_000) { scrollStarted.isCompleted }
+
+        // A new target arrives while scrolling and playback immediately pauses (no subsequent updates).
+        composeRule.runOnIdle {
+            highlight = TtsLeafHighlight(sentenceRanges = listOf(0 until code.length), word = tokenStart until tokenEnd)
+        }
+        composeRule.waitForIdle()
+        assertEquals(40, scrollState.value)
+
+        // Once the overlapping scroll completes, horizontal follow must still reveal finalTargetToken.
+        composeRule.runOnIdle { releaseScroll.complete(Unit) }
+        composeRule.waitUntil(5_000) { scrollState.value > 100 }
+        composeRule.waitForIdle()
+        val (leftPx, rightPx) =
+            requireNotNull(codeHighlightHorizontalSpan(requireNotNull(measuredLayout), tokenStart until tokenEnd))
+        assertNull(
+            "finalTargetToken must sit inside the clear horizontal viewport after settle",
+            codeHorizontalFollowTargetX(scrollState.value, scrollState.maxValue, viewportPx, fadePx, leftPx, rightPx),
+        )
+    }
+
+    /** Verifies an active manual horizontal drag is not overridden by a target arriving mid-drag. */
+    @Test
+    fun manualHorizontalDragIsNotOverriddenByMidDragTarget() {
+        val code =
+            "val firstIdentifier = 1; val secondIdentifier = 2; val thirdIdentifier = 3; val finalTargetToken = 42"
+        val midStart = code.indexOf("secondIdentifier")
+        val midEnd = midStart + "secondIdentifier".length
+        var highlight by mutableStateOf<TtsLeafHighlight?>(
+            TtsLeafHighlight(sentenceRanges = listOf(0 until code.length), word = midStart until midEnd),
+        )
+        lateinit var scrollState: ScrollState
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                scrollState = rememberScrollState()
+                var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                val density = LocalDensity.current
+                val viewportPx = with(density) { 180.dp.roundToPx() }
+                val fadePx = with(density) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() }
+                MarkdownCodeHorizontalFollowEffect(scrollState, layout, highlight, viewportPx, fadePx)
+                Text(
+                    text = code,
+                    maxLines = 1,
+                    softWrap = false,
+                    onTextLayout = { layout = it },
+                    modifier = Modifier.width(180.dp).horizontalScroll(scrollState),
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) { scrollState.maxValue > 100 && scrollState.value > 0 }
+        composeRule.waitForIdle()
+        val initialAutoOffset = scrollState.value
+
+        composeRule.onNodeWithText(code).performTouchInput {
+            down(centerRight)
+            moveBy(Offset(-140f, 0f))
+        }
+        composeRule.waitForIdle()
+        val draggedOffset = scrollState.value
+        assertTrue(
+            "manual drag must advance past initial follow ($initialAutoOffset), got $draggedOffset",
+            draggedOffset > initialAutoOffset + 30,
+        )
+
+        // Target update to offset 0 arrives while the user is actively dragging; releasing must not snap back.
+        composeRule.runOnIdle {
+            highlight = TtsLeafHighlight(sentenceRanges = listOf(0 until code.length), word = 0 until 3)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(code).performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue(
+            "manual drag position must be preserved after release, got ${scrollState.value} vs $draggedOffset",
+            scrollState.value >= draggedOffset - 5,
         )
     }
 }
