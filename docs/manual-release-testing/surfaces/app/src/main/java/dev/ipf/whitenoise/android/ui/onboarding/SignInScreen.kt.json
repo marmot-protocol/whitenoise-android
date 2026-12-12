@@ -12,6 +12,15 @@
           "ONB-004",
           "ONB-032"
         ]
+      },
+      {
+        "surface": "SignInOptions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
+        "anchor": "fun SignInOptions(",
+        "test_ids": [
+          "ONB-004",
+          "ONB-027"
+        ]
       }
     ],
     "settings_controls": [

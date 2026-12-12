@@ -419,6 +419,10 @@ class WelcomeSignInPresentationTest {
         composeRule.onNodeWithText(context.getString(R.string.sign_in_error_public_key)).assertIsDisplayed()
         composeRule.onAllNodes(isDialog()).assertCountEquals(0)
         composeRule.runOnIdle { assertEquals(SECRET, key.text.toString()) }
+        composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
+        composeRule.runOnIdle { checkNotNull(deliver)(SECRET) }
+        composeRule.onNodeWithText(context.getString(R.string.sign_in_error_public_key)).assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(SECRET, key.text.toString()) }
     }
 
     /** A late camera callback cannot edit credentials once import or an external signer owns the form. */

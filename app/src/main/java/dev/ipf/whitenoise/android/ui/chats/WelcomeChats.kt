@@ -104,10 +104,14 @@ internal fun WelcomeChats(
     }
 }
 
-/** Looks like New Message's search field and opens it, with the field focused, from where it was tapped. */
+/** Shared search entry for Chats and first launch. Passes the tap origin to the destination. */
 @Composable
 @Suppress("FunctionNaming")
-private fun WelcomeSearch(onOpen: (Rect?) -> Unit) {
+internal fun WelcomeSearch(
+    @StringRes label: Int = WelcomeAction.Search.title,
+    tag: String = "welcome.search",
+    onOpen: (Rect?) -> Unit,
+) {
     val (origin, open) = rememberMeasuredControlClick(onOpen)
     Surface(
         onClick = open,
@@ -118,7 +122,7 @@ private fun WelcomeSearch(onOpen: (Rect?) -> Unit) {
                 .fillMaxWidth()
                 .heightIn(min = SEARCH_HEIGHT.dp)
                 .semantics { role = Role.Button }
-                .testTag("welcome.search"),
+                .testTag(tag),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = amoledOutlineBorder(),
@@ -130,7 +134,7 @@ private fun WelcomeSearch(onOpen: (Rect?) -> Unit) {
             val tint = MaterialTheme.colorScheme.onSurfaceVariant
             Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = tint)
             Text(
-                text = stringResource(WelcomeAction.Search.title),
+                text = stringResource(label),
                 modifier = Modifier.padding(start = SEARCH_INSET.dp, top = SEARCH_INSET.dp, bottom = SEARCH_INSET.dp),
                 color = tint,
                 style = MaterialTheme.typography.bodyLarge,

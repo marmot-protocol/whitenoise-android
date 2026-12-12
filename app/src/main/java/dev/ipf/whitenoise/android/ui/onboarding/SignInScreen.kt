@@ -1,7 +1,11 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,14 +19,21 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityEntryInput
 import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.isBunkerLink
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
+import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
+import dev.ipf.whitenoise.android.ui.settings.SettingsLink
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.drop
 
@@ -99,13 +110,28 @@ internal fun SignInContent(
             }
         }
     }
-    BackHandler {
-        if (busy) onSystemBackWhileBusy?.invoke() else onBack()
-    }
+    val back: () -> Unit = { if (busy) onSystemBackWhileBusy?.invoke() else onBack() }
+    BackHandler(onBack = back)
     OnboardingPinnedActionPage(
         title = stringResource(R.string.sign_in),
-        onBack = { if (!busy) onBack() },
-        actions = {
+        onBack = back,
+        actions = null,
+        contentHorizontalPadding = 0.dp,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+        ) {
+            SignInKeyField(
+                key,
+                busy,
+                errorRes,
+                ::reportKeyEdit,
+                onErrorChange,
+                ::submit,
+                onBunkerClipboardPaste = { field.clipboardPaste = it },
+                signerAvailable = onUseRemoteSigner != null || amberSignerAvailable,
+            )
             WhiteNoiseButton(
                 onClick = ::submit,
                 enabled = canSignIn,
@@ -113,44 +139,15 @@ internal fun SignInContent(
                 loadingLabel = stringResource(R.string.onboarding_signing_in),
                 modifier = Modifier.fillMaxWidth().testTag("onboarding.sign_in.action"),
             ) { Text(stringResource(R.string.sign_in)) }
-        },
-    ) {
-        SignInKeyField(
-            key,
-            busy,
-            errorRes,
-            ::reportKeyEdit,
-            onErrorChange,
-            ::submit,
-            onBunkerClipboardPaste = { field.clipboardPaste = it },
+            if (offlineErrorVisible) OnboardingOfflineNotice(onOfflineRetry)
+        }
+        SignInOptions(
+            busy = busy,
+            onUseRemoteSigner = onUseRemoteSigner,
+            onLoginWithAmber = onLoginWithAmber.takeIf { amberSignerAvailable },
+            loggingInWithAmber = loggingInWithAmber,
+            amberSignInStage = amberSignInStage,
         )
-        if (onUseRemoteSigner != null) {
-            WhiteNoiseOutlinedButton(
-                onClick = { onUseRemoteSigner(RemoteSignerEntry()) },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth().testTag("onboarding.sign_in.remote_signer"),
-            ) { Text(stringResource(R.string.remote_signer_use)) }
-        }
-        if (amberSignerAvailable) {
-            WhiteNoiseOutlinedButton(
-                onClick = onLoginWithAmber,
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth().testTag("onboarding.sign_in.amber"),
-            ) {
-                Text(
-                    stringResource(
-                        when {
-                            loggingInWithAmber && amberSignInStage == 1 ->
-                                R.string.amber_signin_waiting_request
-                            loggingInWithAmber && amberSignInStage != null ->
-                                R.string.amber_signin_waiting_proof
-                            else -> R.string.onboarding_login_with_amber
-                        },
-                    ),
-                )
-            }
-        }
-        if (offlineErrorVisible) OnboardingOfflineNotice(onOfflineRetry)
     }
     if (recoveryConsentVisible && !busy) {
         WhiteNoiseAlertDialog(
@@ -166,6 +163,59 @@ internal fun SignInContent(
             dismissButton = {
                 TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
             },
+        )
+    }
+}
+
+/** Keep available signers together. An active signer's instructions stay readable while actions are disabled. */
+@Composable
+@Suppress("FunctionNaming")
+private fun SignInOptions(
+    busy: Boolean,
+    onUseRemoteSigner: ((RemoteSignerEntry) -> Unit)?,
+    onLoginWithAmber: (() -> Unit)?,
+    loggingInWithAmber: Boolean,
+    amberSignInStage: Int?,
+) {
+    if (onUseRemoteSigner == null && onLoginWithAmber == null) return
+    SettingsGroup(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
+        if (onUseRemoteSigner != null) {
+            row("remote_signer") { context ->
+                SettingsLink(
+                    context,
+                    stringResource(R.string.remote_signer_use),
+                    onClick = { onUseRemoteSigner(RemoteSignerEntry()) },
+                    enabled = !busy,
+                    modifier = Modifier.testTag("onboarding.sign_in.remote_signer"),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_devices) },
+                )
+            }
+        }
+        if (onLoginWithAmber != null) {
+            row("amber") { context ->
+                SettingsLink(
+                    context,
+                    stringResource(R.string.onboarding_login_with_amber),
+                    onClick = onLoginWithAmber,
+                    enabled = !busy,
+                    busy = loggingInWithAmber,
+                    modifier = Modifier.testTag("onboarding.sign_in.amber"),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_settings_key) },
+                )
+            }
+        }
+    }
+    if (onLoginWithAmber != null && loggingInWithAmber && amberSignInStage != null) {
+        val message =
+            if (amberSignInStage == 1) R.string.amber_signin_waiting_request else R.string.amber_signin_waiting_proof
+        Text(
+            stringResource(message),
+            modifier =
+                Modifier
+                    .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }

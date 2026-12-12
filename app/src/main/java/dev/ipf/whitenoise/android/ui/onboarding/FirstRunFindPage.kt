@@ -3,24 +3,20 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
 import android.content.ClipboardManager
-import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,28 +27,34 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.plainText
+import dev.ipf.whitenoise.android.ui.common.rememberClipboardCanOfferPaste
 import dev.ipf.whitenoise.android.ui.common.withPrimaryClipForPaste
 import dev.ipf.whitenoise.android.ui.qr.AccountIdHexResolver
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
+import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
+import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * Finds a friend before the account exists. A contact link or key from the paste button, Go or a scan is checked on
- * the device, and only a valid one reaches [onContact], which creates the account and opens that profile. Typing stays
- * a draft until Go. Search by name needs an
- * account to search from, so [onSearchByName] creates it first and opens New Message search.
+ * Check a submitted or scanned contact on the device. Only a valid one reaches [onContact], which creates the
+ * account and opens that profile. Typing and pasting stay drafts until Go or Open profile. [onSearchByName]
+ * creates the account first and opens New Message search.
  */
 @Composable
 internal fun FirstRunFindPage(
@@ -60,13 +62,15 @@ internal fun FirstRunFindPage(
     onBack: () -> Unit,
     onContact: (String) -> Unit,
     onSearchByName: () -> Unit,
+    scannerContent: @Composable (() -> Unit, (String) -> Unit) -> Unit = { dismiss, scan ->
+        QrScannerDialog(onDismiss = dismiss, onScan = scan)
+    },
 ) {
     val context = LocalContext.current
     val clipboard = remember(context) { ContextCompat.getSystemService(context, ClipboardManager::class.java) }
     val contact = rememberTextFieldState()
     // An error belongs to the field text it was shown for, so any edit clears it.
-    var invalid by rememberSaveable { mutableStateOf<Int?>(null) }
-    var invalidText by rememberSaveable { mutableStateOf("") }
+    var invalid by rememberSaveable(contact.text.toString()) { mutableStateOf<Int?>(null) }
     var scanning by rememberSaveable { mutableStateOf(false) }
 
     /** Opens [raw] when it is a contact, or shows [error] for the current field text. */
@@ -79,83 +83,145 @@ internal fun FirstRunFindPage(
             onContact(found)
         } else if (raw.isNotBlank()) {
             invalid = error
-            invalidText = contact.text.toString()
         }
     }
 
     OnboardingPinnedActionPage(
         title = stringResource(R.string.first_run_find_people),
         onBack = onBack,
-        actions = {
-            TextButton(onSearchByName, Modifier.fillMaxWidth().testTag("first_run.search_by_name")) {
-                FirstRunButtonLabel(R.drawable.ic_search, R.string.first_run_search_by_name)
-            }
-        },
+        actions = null,
+        contentHorizontalPadding = 0.dp,
     ) {
         Text(
             stringResource(R.string.first_run_find_detail),
+            modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
         )
         FirstRunContactField(
             state = contact,
-            error = invalid?.takeIf { invalidText == contact.text.toString() },
+            canPaste = rememberClipboardCanOfferPaste(clipboard),
+            error = invalid?.takeIf { it == R.string.first_run_contact_invalid },
             onPaste = {
                 clipboard.withPrimaryClipForPaste { clip ->
                     val pasted = clip.plainText(context)?.trim().orEmpty()
-                    contact.setTextAndPlaceCursorAtEnd(pasted)
-                    submit(pasted, R.string.first_run_contact_invalid)
+                    if (pasted.isNotEmpty()) contact.setTextAndPlaceCursorAtEnd(pasted)
                 }
             },
             onSubmit = { submit(contact.text.toString(), R.string.first_run_contact_invalid) },
         )
-        WhiteNoiseOutlinedButton({ scanning = true }, Modifier.fillMaxWidth().testTag("first_run.scan")) {
-            FirstRunButtonLabel(R.drawable.ic_settings_qr_code_2, R.string.scan_qr_code)
+        FindPeopleOptions(
+            onScan = {
+                if (invalid == R.string.error_not_white_noise_profile_qr) invalid = null
+                scanning = true
+            },
+            onSearchByName = onSearchByName,
+        )
+        if (invalid == R.string.error_not_white_noise_profile_qr) {
+            InvalidContactScan()
         }
     }
 
     if (scanning) {
-        QrScannerDialog(onDismiss = { scanning = false }, onScan = { raw ->
-            scanning = false
-            submit(raw, R.string.error_not_white_noise_profile_qr)
-        })
+        // A dismissed scanner must never commit a contact after the page or scanner has reopened.
+        var active by remember { mutableStateOf(true) }
+        DisposableEffect(Unit) { onDispose { active = false } }
+        scannerContent({ if (active) scanning = false }) { raw ->
+            if (active && scanning) {
+                scanning = false
+                submit(raw, R.string.error_not_white_noise_profile_qr)
+            }
+        }
     }
 }
 
-/** A button's leading icon and label. */
+/** A scan failure belongs to the scanner, independent of the contact the user typed. */
 @Composable
-private fun FirstRunButtonLabel(
-    @DrawableRes icon: Int,
-    @StringRes label: Int,
+private fun InvalidContactScan() {
+    Text(
+        stringResource(R.string.error_not_white_noise_profile_qr),
+        color = MaterialTheme.colorScheme.error,
+        modifier =
+            Modifier
+                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+/** Keeps both alternatives next to the contact field even when the keyboard is visible. */
+@Composable
+private fun FindPeopleOptions(
+    onScan: () -> Unit,
+    onSearchByName: () -> Unit,
 ) {
-    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-    Spacer(Modifier.width(WhiteNoiseSpacing.Related))
-    Text(stringResource(label))
+    SettingsGroup(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
+        row("scan") { context ->
+            SettingsLink(
+                context,
+                stringResource(R.string.scan_qr_code),
+                onClick = onScan,
+                modifier = Modifier.testTag("first_run.scan"),
+                leading = { SettingsLeadingIcon(R.drawable.ic_settings_qr_code_2) },
+            )
+        }
+        row("search") { context ->
+            SettingsLink(
+                context,
+                stringResource(R.string.first_run_search_by_name),
+                onClick = onSearchByName,
+                modifier = Modifier.testTag("first_run.search_by_name"),
+                leading = { SettingsLeadingIcon(R.drawable.ic_search) },
+            )
+        }
+    }
 }
 
 /** The contact link or key field, with a paste button and Go to submit what was typed. */
 @Composable
 private fun FirstRunContactField(
     state: TextFieldState,
+    canPaste: Boolean,
     @StringRes error: Int?,
     onPaste: () -> Boolean,
     onSubmit: () -> Unit,
 ) {
     WhiteNoiseTextField(
         state = state,
-        modifier = Modifier.fillMaxWidth().testTag("first_run.contact"),
+        modifier =
+            Modifier
+                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                .fillMaxWidth()
+                .testTag("first_run.contact"),
         label = { Text(stringResource(R.string.first_run_contact_field)) },
+        placeholder = { Text(stringResource(R.string.first_run_contact_example)) },
         trailingIcon = {
-            SystemPasteIconButton(onPaste = onPaste, modifier = Modifier.padding(horizontal = 4.dp)) {
-                Icon(painterResource(R.drawable.ic_content_paste), stringResource(R.string.paste))
+            val inset = Modifier.padding(horizontal = 4.dp)
+            if (state.text.isNotEmpty()) {
+                IconButton(onClick = { state.setTextAndPlaceCursorAtEnd("") }, modifier = inset) {
+                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear))
+                }
+            } else if (canPaste) {
+                SystemPasteIconButton(onPaste = onPaste, modifier = inset) {
+                    Icon(painterResource(R.drawable.ic_content_paste), stringResource(R.string.paste))
+                }
             }
         },
-        supportingText = error?.let { { Text(stringResource(it)) } },
+        supportingText = error?.let { { Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
         errorMessage = error?.let { stringResource(it) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         onKeyboardAction = { onSubmit() },
         lineLimits = TextFieldLineLimits.SingleLine,
     )
+    if (state.text.isNotBlank()) {
+        WhiteNoiseButton(
+            onClick = onSubmit,
+            modifier =
+                Modifier
+                    .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                    .fillMaxWidth()
+                    .testTag("first_run.open_contact"),
+        ) { Text(stringResource(R.string.chat_list_search_open_profile)) }
+    }
 }
 
 /** The npub or nprofile a pasted or scanned [raw] names, decoded on the device, or null when it names no profile. */

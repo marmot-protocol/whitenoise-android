@@ -48,7 +48,7 @@ class OnboardingOfflineSetupTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         composeRule.onNodeWithTag("onboarding.sign_in.remote_signer").assertExists()
         composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
-        composeRule.onNodeWithText("Hi, Apricot Heron!").assertIsDisplayed()
+        composeRule.onNodeWithText("Apricot Heron").assertIsDisplayed()
         assertEquals(0, engine.logins.size)
     }
 
@@ -86,7 +86,7 @@ class OnboardingOfflineSetupTest {
         composeRule.onNodeWithText(context.getString(R.string.onboarding_login)).performClick()
         composeRule.onNodeWithTag("onboarding.sign_in.private_key").performTextInput("not-a-key")
         composeRule.onNodeWithTag("onboarding.sign_in.action").performClick()
-        composeRule.onNodeWithText(context.getString(R.string.identity_entry_error_invalid_key)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.sign_in_error_invalid_key)).assertExists()
         composeRule.onNodeWithTag(ONBOARDING_OFFLINE_NOTICE_TAG).assertDoesNotExist()
         assertEquals(0, engine.logins.size)
     }

@@ -15,6 +15,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -58,7 +60,24 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("onboarding.sign_in.scan").assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithTag("onboarding.sign_in.remote_signer").assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithTag("onboarding.sign_in.amber").assertIsDisplayed().assertIsEnabled()
+        assertSignInAlignment()
     }
+
+    /** At mdpi, the key action and signer group share edges and stay within one form-field gap. */
+    private fun assertSignInAlignment() {
+        val button = composeRule.onNodeWithTag("onboarding.sign_in.action").fetchSemanticsNode().boundsInRoot
+        val remote = composeRule.onNodeWithTag("onboarding.sign_in.remote_signer").fetchSemanticsNode().boundsInRoot
+        val amber = composeRule.onNodeWithTag("onboarding.sign_in.amber").fetchSemanticsNode().boundsInRoot
+        assertEquals(button.left, remote.left, 0.5f)
+        assertEquals(button.right, remote.right, 0.5f)
+        assertEquals(remote.left, amber.left, 0.5f)
+        assertEquals(remote.right, amber.right, 0.5f)
+        assertTrue(remote.top - button.bottom in 0f..16f)
+        assertTrue(amber.top - remote.bottom in 0f..8f)
+    }
+
+    /** All available sign-in options together on true black. */
+    @Test fun signInAmoled() = render("sign_in_amoled", dark = true, amoled = true, signIn = true, amber = true)
 
     @Test fun signInAmberBusyDark() =
         render(
@@ -69,7 +88,7 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
             dark = true,
         )
 
-    /** Inline invalid key and outlined actions on true black. */
+    /** Inline invalid key and signer row on true black. */
     @Test fun signInInvalidAmoled() =
         render(
             "sign_in_invalid_amoled",

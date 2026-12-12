@@ -21,7 +21,7 @@ name: signin-long-invalid
 - hideKeyboard
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "That doesn't look like a valid nsec or npub key."
+- assertVisible: "Enter a valid Nostr secret key."
 - tapOn: "Clear"
 - assertVisible:
     id: "onboarding.sign_in.action"

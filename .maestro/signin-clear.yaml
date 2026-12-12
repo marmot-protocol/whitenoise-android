@@ -22,13 +22,13 @@ name: signin-clear
 - hideKeyboard
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "That doesn't look like a valid nsec or npub key."
+- assertVisible: "Enter a valid Nostr secret key."
 - tapOn: "Clear"
 - assertVisible:
     id: "onboarding.sign_in.action"
     enabled: false
-- assertNotVisible: "That doesn't look like a valid nsec or npub key."
-- assertVisible: "Enter your Nostr secret key to use an existing identity on this device."
+- assertNotVisible: "Enter a valid Nostr secret key."
+- assertVisible: "Use your Nostr secret key or a signer."
 - tapOn: "Back"
 - assertVisible: "Sign up"
 - assertVisible: "Sign in"

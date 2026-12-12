@@ -29,6 +29,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,6 +66,7 @@ internal fun SignInKeyField(
     onErrorChange: (Int?) -> Unit,
     onSubmit: () -> Unit,
     onBunkerClipboardPaste: (BunkerClipboardPaste?) -> Unit = {},
+    signerAvailable: Boolean = false,
     scannerContent: @Composable (() -> Unit, (String) -> Unit) -> Unit = { dismiss, scan ->
         QrScannerDialog(
             onDismiss = dismiss,
@@ -87,6 +91,11 @@ internal fun SignInKeyField(
     val context = LocalContext.current
     val clipboard = remember(context) { ContextCompat.getSystemService(context, ClipboardManager::class.java) }
     val canPaste = rememberClipboardCanOfferPaste(clipboard)
+    // The shared identity form also accepts public keys. This field only signs in.
+    val errorText =
+        errorRes?.let {
+            stringResource(if (it == R.string.identity_entry_error_invalid_key) R.string.sign_in_error_invalid_key else it)
+        }
 
     /** Replaces the active field and reports whether the new value came from a provider paste. */
     fun replaceKey(
@@ -113,8 +122,8 @@ internal fun SignInKeyField(
                     .testTag("onboarding.sign_in.private_key"),
             label = { Text(stringResource(R.string.private_key)) },
             placeholder = { Text(stringResource(R.string.onboarding_enter_private_key)) },
-            errorMessage = errorRes?.let { stringResource(it) },
-            supportingText = { Text(stringResource(errorRes ?: R.string.sign_in_secret_key_help)) },
+            errorMessage = errorText,
+            supportingText = { SignInHint(errorText, signerAvailable) },
             trailingIcon = {
                 if (!busy && (key.text.isNotEmpty() || canPaste)) {
                     val empty = key.text.isEmpty()
@@ -176,21 +185,45 @@ internal fun SignInKeyField(
                     scannerSession = null
                     // A scanned bunker link fills the field like a pasted one; Sign in then opens the remote signer.
                     val scanned = IdentityEntryInput.scannedValue(raw) ?: raw.trim().takeIf(::isBunkerLink)
-                    val error =
-                        when {
-                            scanned == null -> R.string.identity_entry_error_invalid_key
-                            IdentityEntryInput.classify(scanned) == IdentityEntryInput.Kind.PublicKey ->
-                                R.string.sign_in_error_public_key
-                            else -> null
-                        }
+                    val error = signInScanError(scanned)
                     // A rejected scan reports through the field's supporting text, like a rejected paste.
-                    if (error != null) {
-                        onErrorChange(error)
-                    } else if (scanned != null) {
-                        replaceKey(scanned)
-                    }
+                    if (error != null || errorRes.isScanRejection()) onErrorChange(error)
+                    if (scanned != null && error == null) replaceKey(scanned)
                 }
             },
         )
     }
 }
+
+/** Announce a rejected entry even when focus is on the submit button or returning from the scanner. */
+@Composable
+@Suppress("FunctionNaming")
+private fun SignInHint(
+    errorText: String?,
+    signerAvailable: Boolean,
+) {
+    if (errorText == null) {
+        Text(stringResource(keyHelp(signerAvailable)))
+    } else {
+        Text(errorText, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}
+
+/** Mention alternative signers only when this entry point can actually open one. */
+private fun keyHelp(signerAvailable: Boolean): Int =
+    if (signerAvailable) {
+        R.string.sign_in_secret_key_or_signer
+    } else {
+        R.string.sign_in_secret_key_help
+    }
+
+/** Clear a prior scan error even when re-scanning the same value produces no text edit. */
+private fun Int?.isScanRejection(): Boolean = this == R.string.identity_entry_error_invalid_key || this == R.string.sign_in_error_public_key
+
+/** Classify the scan before replacing the draft. A public key cannot sign in. */
+private fun signInScanError(scanned: String?): Int? =
+    when {
+        scanned == null -> R.string.identity_entry_error_invalid_key
+        IdentityEntryInput.classify(scanned) == IdentityEntryInput.Kind.PublicKey -> R.string.sign_in_error_public_key
+        else -> null
+    }

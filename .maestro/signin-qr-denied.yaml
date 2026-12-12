@@ -39,10 +39,10 @@ name: signin-qr-denied
 - assertVisible: "Private key"
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "That doesn't look like a valid nsec or npub key."
+- assertVisible: "Enter a valid Nostr secret key."
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "That doesn't look like a valid nsec or npub key."
+- assertVisible: "Enter a valid Nostr secret key."
 - tapOn:
     id: "onboarding.sign_in.scan"
 - runFlow:
@@ -61,7 +61,7 @@ name: signin-qr-denied
 - tapOn: "Close"
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "That doesn't look like a valid nsec or npub key."
+- assertVisible: "Enter a valid Nostr secret key."
 - tapOn: "Back"
 - assertVisible: "Sign up"
 - assertVisible: "Sign in"

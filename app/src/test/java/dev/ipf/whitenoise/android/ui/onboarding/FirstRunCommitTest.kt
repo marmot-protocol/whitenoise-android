@@ -1,14 +1,19 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -41,6 +46,122 @@ class FirstRunCommitTest {
         assertEquals(listOf(FRIEND), opened)
     }
 
+    /** A user without a keyboard action can open a typed contact from the field. */
+    @Test fun aTypedContactHasAnExplicitOpenAction() {
+        val opened = mutableListOf<String>()
+        composeRule.setUiOtherContent {
+            FirstRunFindPage(
+                resolve = { raw -> raw.takeIf { it == FRIEND } },
+                onBack = {},
+                onContact = { opened += it },
+                onSearchByName = {},
+            )
+        }
+        composeRule.onNodeWithTag("first_run.open_contact").assertDoesNotExist()
+        composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true).performTextInput(FRIEND)
+        assertEquals(emptyList<String>(), opened)
+        composeRule.onNodeWithContentDescription("Clear").assertExists()
+        composeRule.onNodeWithTag("first_run.open_contact").performClick()
+        assertEquals(listOf(FRIEND), opened)
+    }
+
+    /** Clearing a draft makes Paste available again. Neither operation creates an account. */
+    @Test fun pasteWaitsForExplicitOpen() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        val opened = mutableListOf<String>()
+        composeRule.setUiOtherContent {
+            FirstRunFindPage(
+                resolve = { raw -> raw.takeIf { it == FRIEND } },
+                onBack = {},
+                onContact = { opened += it },
+                onSearchByName = {},
+            )
+        }
+        composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true).performTextInput("invalid")
+        composeRule.onNodeWithTag("first_run.open_contact").performClick()
+        composeRule.onNodeWithContentDescription("Clear").performClick()
+        composeRule.onNodeWithTag("first_run.open_contact").assertDoesNotExist()
+        clipboard.clearPrimaryClip()
+        composeRule.onNodeWithContentDescription("Paste").assertDoesNotExist()
+        clipboard.setPrimaryClip(ClipData.newPlainText("contact", FRIEND))
+        try {
+            composeRule.onNodeWithContentDescription("Paste").performClick()
+            composeRule.onNodeWithText("That isn’t a White Noise contact", substring = true).assertDoesNotExist()
+            assertEquals(emptyList<String>(), opened)
+            composeRule.onNodeWithTag("first_run.open_contact").performClick()
+            assertEquals(listOf(FRIEND), opened)
+        } finally {
+            clipboard.clearPrimaryClip()
+        }
+    }
+
+    /** A rejected scan must not invalidate or submit a contact already in the field. */
+    @Test fun invalidScanLeavesTypedContactAvailable() {
+        val opened = mutableListOf<String>()
+        var deliver: ((String) -> Unit)? = null
+        composeRule.setUiOtherContent {
+            FirstRunFindPage(
+                resolve = { it.takeIf { value -> value == FRIEND } },
+                onBack = {},
+                onContact = { opened += it },
+                onSearchByName = {},
+                scannerContent = { _, scan -> deliver = scan },
+            )
+        }
+        composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true).performTextInput(FRIEND)
+        composeRule.onNodeWithTag("first_run.scan").performClick()
+        composeRule.runOnIdle { checkNotNull(deliver)("unrelated QR") }
+        composeRule.onNodeWithText("That QR code doesn’t contain a White Noise profile.").assertExists()
+        composeRule.onNodeWithText("That isn’t a White Noise contact", substring = true).assertDoesNotExist()
+        assertEquals(emptyList<String>(), opened)
+        composeRule.onNodeWithContentDescription("Clear").performClick()
+        composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true).performTextInput(FRIEND)
+        composeRule.onNodeWithText("That QR code doesn’t contain a White Noise profile.").assertDoesNotExist()
+        composeRule.onNodeWithTag("first_run.open_contact").performClick()
+        assertEquals(listOf(FRIEND), opened)
+    }
+
+    /** Reopening the scanner clears its error and only the active scan can open a profile. */
+    @Test fun scannerRetryIgnoresOldResults() {
+        val opened = mutableListOf<String>()
+        var deliver: ((String) -> Unit)? = null
+        var dismiss: (() -> Unit)? = null
+        composeRule.setUiOtherContent {
+            FirstRunFindPage(
+                resolve = { raw -> raw.takeIf { it == FRIEND } },
+                onBack = {},
+                onContact = { opened += it },
+                onSearchByName = {},
+                scannerContent = { close, scan ->
+                    dismiss = close
+                    deliver = scan
+                },
+            )
+        }
+        val scan = composeRule.onNodeWithTag("first_run.scan")
+        val error = composeRule.onNodeWithText("That QR code doesn’t contain a White Noise profile.")
+        scan.performClick()
+        composeRule.runOnIdle { checkNotNull(deliver)("unrelated QR") }
+        error.assertExists()
+        scan.performClick()
+        error.assertDoesNotExist()
+        val previous =
+            composeRule.runOnIdle {
+                checkNotNull(dismiss)()
+                checkNotNull(deliver)
+            }
+        composeRule.waitForIdle()
+        scan.performClick()
+        composeRule.runOnIdle {
+            previous(FRIEND)
+            assertEquals(emptyList<String>(), opened)
+            checkNotNull(deliver)(FRIEND)
+            checkNotNull(deliver)(FRIEND)
+            assertEquals(listOf(FRIEND), opened)
+        }
+    }
+
     @Test fun anInvalidContactShowsAnErrorAndOpensNothing() {
         val opened = mutableListOf<String>()
         composeRule.setUiOtherContent {
@@ -62,6 +183,7 @@ class FirstRunCommitTest {
                 failed = false,
                 suggestName = { "Cedar Wren" },
                 onRename = { saved += it },
+                onSettings = {},
                 onAction = {},
             )
         }

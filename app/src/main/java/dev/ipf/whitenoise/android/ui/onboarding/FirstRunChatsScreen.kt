@@ -3,14 +3,16 @@ package dev.ipf.whitenoise.android.ui.onboarding
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,9 +20,9 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,15 +33,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -47,35 +53,39 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.ui.chats.WelcomeAction
+import dev.ipf.whitenoise.android.ui.chats.WelcomeSearch
 import dev.ipf.whitenoise.android.ui.common.RandomProfileNameButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
+import dev.ipf.whitenoise.android.ui.icons.Icons
+import dev.ipf.whitenoise.android.ui.icons.filled.Settings
+import dev.ipf.whitenoise.android.ui.settings.SettingsAction
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
+import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
+import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-private enum class FirstRunPage { Chats, Find, SignIn }
+private enum class FirstRunPage { Chats, Find, SignIn, Settings }
 
 /** The choices on the first-run page, in reading order. */
 internal enum class FirstRunAction(
     @param:StringRes val title: Int,
-    @param:DrawableRes val icon: Int?,
+    @param:DrawableRes val icon: Int,
 ) {
     Find(R.string.first_run_find_people, R.drawable.ic_search),
     Share(R.string.first_run_share_contact, R.drawable.ic_settings_qr_code_2),
     Team(R.string.first_run_say_hi_team, R.drawable.ic_settings_chat_bubble_outline),
-    SignIn(R.string.first_run_sign_in_existing, null),
+    SignIn(R.string.first_run_sign_in_existing, R.drawable.ic_settings_key),
     Retry(R.string.retry, R.drawable.ic_refresh),
 }
 
 /**
  * A fresh install opens on its suggested name with nothing created or published. The account is created, and its
- * profile published, only by a committing tap: Share, Say hi to the team, saving a new name, or opening a pasted or
- * scanned contact on the Find page. Each one then opens where it was headed once Chats appears. Opening Find or Sign
- * in creates nothing, so signing in to an existing account first leaves no trace of the suggested one.
+ * profile published, only by a committing tap: Share, Message the team, opening a pasted or
+ * scanned contact or searching by name on the Find page. Opening Find, Settings or Sign in creates nothing.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -105,10 +115,8 @@ internal fun FirstRunChatsScreen(
                 connecting = setup.connecting,
                 failed = setup.failed && !setup.connecting,
                 suggestName = appState::randomProfilePseudonym,
-                onRename = { name ->
-                    setup.updateNickname(name)
-                    commit(null)
-                },
+                onSettings = { page = FirstRunPage.Settings },
+                onRename = setup::updateNickname,
             ) { action ->
                 when (action) {
                     FirstRunAction.Find -> page = FirstRunPage.Find
@@ -118,6 +126,7 @@ internal fun FirstRunChatsScreen(
                     FirstRunAction.Retry -> appState.startFirstRunSetup()
                 }
             }
+        FirstRunPage.Settings -> FirstRunSettings(appState, onBack = { page = FirstRunPage.Chats })
         FirstRunPage.Find ->
             FirstRunFindPage(
                 resolve = { raw -> firstRunContact(raw, appState::accountIdHexForMention) },
@@ -130,9 +139,9 @@ internal fun FirstRunChatsScreen(
 }
 
 /**
- * Stateless first-run page: the suggested name with Change name, then Find people, Share your contact, Say hi to the
- * team and Sign in. While the account is being created a progress label replaces the choices; after a failure only
- * Retry and Sign in remain.
+ * Stateless first-run page: the suggested name with Change name, then Find people, Share your contact, Message the team
+ * and Use an existing account. While the account is being created a progress label replaces the choices; after a failure Retry
+ * and Sign in remain available alongside Settings.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
@@ -142,31 +151,39 @@ internal fun FirstRunChatsContent(
     failed: Boolean,
     suggestName: (String?) -> String,
     onRename: (String) -> Unit,
+    onSettings: () -> Unit,
     onAction: (FirstRunAction) -> Unit,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     WhiteNoiseScaffold(modifier = Modifier.fillMaxSize()) { padding ->
-        Column(
-            modifier =
-                Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .whiteNoiseVerticalScroll(rememberScrollState())
-                    .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = WhiteNoiseSpacing.Section),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section, Alignment.CenterVertically),
-        ) {
-            val width = Modifier.widthIn(max = WhiteNoiseSizes.StatePageMaxWidth).fillMaxWidth()
-            FirstRunGreeting(nickname, failed, width) { if (!connecting) renaming = true }
+        Column(Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = WhiteNoiseSpacing.Related)) {
+                if (!connecting) {
+                    IconButton(
+                        onClick = onSettings,
+                        modifier = Modifier.align(Alignment.CenterEnd).testTag("first_run.settings"),
+                    ) {
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.open_settings))
+                    }
+                }
+            }
+            val compact = LocalDensity.current.fontScale >= 1.5f
+            val spacing = if (compact) WhiteNoiseSpacing.Related else WhiteNoiseSpacing.Section
             Column(
-                width,
+                modifier =
+                    Modifier
+                        .widthIn(max = WhiteNoiseSizes.StatePageMaxWidth)
+                        .fillMaxSize()
+                        .whiteNoiseVerticalScroll(rememberScrollState())
+                        .padding(vertical = spacing),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+                verticalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterVertically),
             ) {
-                when {
-                    connecting -> FirstRunProgress()
-                    failed -> FailedActions.forEach { FirstRunButton(it, onAction) }
-                    else -> ReadyActions.forEach { FirstRunButton(it, onAction) }
+                FirstRunGreeting(nickname, failed, connecting, compact) { renaming = true }
+                if (connecting) {
+                    FirstRunProgress()
+                } else {
+                    FirstRunChoices(failed, onAction)
                 }
             }
         }
@@ -183,73 +200,148 @@ internal fun FirstRunChatsContent(
     }
 }
 
+/** Use the same search entry and grouped actions as empty Chats, with a separate existing-account route. */
+@Composable
+@Suppress("FunctionNaming")
+private fun FirstRunChoices(
+    failed: Boolean,
+    onAction: (FirstRunAction) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
+        if (!failed) {
+            WelcomeSearch(FirstRunAction.Find.title, "first_run.find") { onAction(FirstRunAction.Find) }
+        }
+        if (failed) {
+            SettingsGroup {
+                row("retry") { context ->
+                    SettingsAction(
+                        context,
+                        stringResource(FirstRunAction.Retry.title),
+                        onClick = { onAction(FirstRunAction.Retry) },
+                        modifier = Modifier.testTag("first_run.retry"),
+                        leading = { SettingsLeadingIcon(FirstRunAction.Retry.icon) },
+                    )
+                }
+            }
+        } else {
+            FirstRunLinks(listOf(FirstRunAction.Share, FirstRunAction.Team), onAction)
+        }
+        FirstRunLinks(listOf(FirstRunAction.SignIn), onAction, Modifier.padding(top = WhiteNoiseSpacing.Related))
+    }
+}
+
+/** Keep row labels, icons and focus order consistent across first launch and retry. */
+@Composable
+@Suppress("FunctionNaming")
+private fun FirstRunLinks(
+    choices: List<FirstRunAction>,
+    onAction: (FirstRunAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SettingsGroup(modifier) {
+        choices.forEach { action ->
+            row(action.name) { context ->
+                SettingsLink(
+                    context,
+                    stringResource(action.title),
+                    onClick = { onAction(action) },
+                    modifier = Modifier.testTag("first_run.${action.name.lowercase()}"),
+                    leading = { SettingsLeadingIcon(action.icon) },
+                )
+            }
+        }
+    }
+}
+
 /** The White Noise mark and suggested name appear before the user creates or imports an account. */
 @Composable
 @Suppress("FunctionNaming")
 private fun FirstRunGreeting(
     nickname: String,
     failed: Boolean,
-    modifier: Modifier,
+    connecting: Boolean,
+    compact: Boolean,
     onChangeName: () -> Unit,
 ) {
     Column(
-        modifier,
+        Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
         Icon(
             painterResource(R.drawable.ic_white_noise_mark),
             contentDescription = stringResource(R.string.white_noise),
-            modifier = Modifier.size(FIRST_RUN_MARK_WIDTH, FIRST_RUN_MARK_HEIGHT),
+            modifier =
+                if (compact) {
+                    Modifier.size(48.dp, 37.dp)
+                } else {
+                    Modifier.size(FIRST_RUN_MARK_WIDTH, FIRST_RUN_MARK_HEIGHT)
+                },
         )
-        Text(
-            stringResource(R.string.first_run_greeting, nickname),
-            modifier = Modifier.fillMaxWidth().semantics { heading() },
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Text(
-            stringResource(
-                if (failed) R.string.first_run_account_failed else R.string.first_run_change_name_detail,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        if (!failed) {
-            TextButton(onClick = onChangeName, modifier = Modifier.testTag("first_run.change_name")) {
-                Icon(
-                    painterResource(R.drawable.ic_edit),
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize),
-                )
-                Spacer(Modifier.width(WhiteNoiseSpacing.Related))
-                Text(stringResource(R.string.first_run_change_name))
-            }
+        FirstRunName(nickname, editable = !failed && !connecting, onChangeName = onChangeName)
+        if (!connecting) {
+            Text(
+                stringResource(if (failed) R.string.first_run_account_failed else R.string.first_run_instant_setup),
+                modifier = if (failed) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+                textAlign = TextAlign.Center,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
+            )
         }
     }
 }
 
-/** One first-run choice: filled for the first, outlined for the next ones, and a text button for Sign in. */
+/** Label the suggested public name and make the whole name a single accessible edit target. */
 @Composable
 @Suppress("FunctionNaming")
-private fun FirstRunButton(
-    action: FirstRunAction,
-    onAction: (FirstRunAction) -> Unit,
+private fun FirstRunName(
+    nickname: String,
+    editable: Boolean,
+    onChangeName: () -> Unit,
 ) {
-    val modifier = Modifier.fillMaxWidth().testTag("first_run.${action.name.lowercase()}")
-    val label: @Composable () -> Unit = {
-        action.icon?.let {
-            Icon(painterResource(it), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-            Spacer(Modifier.width(WhiteNoiseSpacing.Related))
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (editable) {
+            Text(
+                stringResource(R.string.first_run_suggested_name),
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
-        Text(stringResource(action.title), textAlign = TextAlign.Center)
-    }
-    when (action) {
-        FirstRunAction.Find, FirstRunAction.Retry -> WhiteNoiseButton({ onAction(action) }, modifier) { label() }
-        FirstRunAction.SignIn -> TextButton({ onAction(action) }, modifier) { label() }
-        else -> WhiteNoiseOutlinedButton({ onAction(action) }, modifier) { label() }
+        val edit =
+            if (editable) {
+                Modifier
+                    .testTag("first_run.change_name")
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.first_run_change_name),
+                        onClick = onChangeName,
+                    ).padding(horizontal = WhiteNoiseSpacing.Related)
+            } else {
+                Modifier.semantics { heading() }
+            }
+        Row(
+            edit.heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+        ) {
+            Text(
+                nickname,
+                modifier = Modifier.weight(1f, fill = false),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            if (editable) {
+                Icon(
+                    painterResource(R.drawable.ic_edit),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }
 
@@ -257,17 +349,22 @@ private fun FirstRunButton(
 @Composable
 @Suppress("FunctionNaming")
 private fun FirstRunProgress() {
-    CircularProgressIndicator()
-    Text(
-        stringResource(R.string.first_run_setting_up),
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        style = MaterialTheme.typography.bodyMedium,
-    )
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        CircularProgressIndicator()
+        Text(
+            stringResource(R.string.first_run_setting_up),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
 }
 
-/** Edits the suggested name; Save creates the account with the new name. */
+/** Saves a new name on this device without creating an account. */
 @Composable
 @Suppress("FunctionNaming")
 private fun FirstRunRenameDialog(
@@ -278,7 +375,7 @@ private fun FirstRunRenameDialog(
 ) {
     val name: TextFieldState = rememberTextFieldState(nickname)
 
-    // Saving publishes the account, so only a new name counts; Cancel keeps the suggestion unpublished.
+    // Save only a changed name. Cancel keeps the previous suggestion.
     fun changedName() = ProfileSanitizer.displayName(name.text.toString())?.takeIf { it != nickname }
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
@@ -311,7 +408,5 @@ private fun FirstRunRenameDialog(
     )
 }
 
-private val ReadyActions = listOf(FirstRunAction.Find, FirstRunAction.Share, FirstRunAction.Team, FirstRunAction.SignIn)
-private val FailedActions = listOf(FirstRunAction.Retry, FirstRunAction.SignIn)
-private val FIRST_RUN_MARK_WIDTH = 112.dp
-private val FIRST_RUN_MARK_HEIGHT = 88.dp
+private val FIRST_RUN_MARK_WIDTH = 96.dp
+private val FIRST_RUN_MARK_HEIGHT = 74.dp

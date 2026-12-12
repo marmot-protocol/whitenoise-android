@@ -46,7 +46,7 @@ internal val MinPinnedContentHeight = 120.dp
  * 16 dp margins, and [actions] pinned above the navigation bar and keyboard at the same width. When the height left
  * after the keyboard cannot hold the actions and [MinPinnedContentHeight] of content, as in a landscape phone with
  * the keyboard open, the actions follow the content inside the scrolling column instead. Without actions nothing is
- * pinned, so no empty action band remains.
+ * pinned, so no empty action band remains. Use zero [contentHorizontalPadding] for self-insetting groups.
  */
 @Composable
 internal fun OnboardingPinnedActionPage(
@@ -54,6 +54,7 @@ internal fun OnboardingPinnedActionPage(
     onBack: () -> Unit,
     actions: (@Composable ColumnScope.() -> Unit)?,
     modifier: Modifier = Modifier,
+    contentHorizontalPadding: Dp = WhiteNoiseSpacing.CompactScreenMargin,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     WhiteNoiseScaffold(
@@ -92,7 +93,7 @@ internal fun OnboardingPinnedActionPage(
                     .widthIn(max = OnboardingMaxContentWidth)
                     .fillMaxWidth()
                     .whiteNoiseVerticalScroll(rememberScrollState())
-                    .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = WhiteNoiseSpacing.Section),
+                    .padding(horizontal = contentHorizontalPadding, vertical = WhiteNoiseSpacing.Section),
                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
             ) {
                 content()

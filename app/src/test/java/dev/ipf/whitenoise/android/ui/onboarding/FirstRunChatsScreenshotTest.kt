@@ -3,11 +3,21 @@ package dev.ipf.whitenoise.android.ui.onboarding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -20,47 +30,90 @@ import org.robolectric.annotation.Config
 class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     @Test fun light() {
         renderChats("first_run_chats_light", failed = false)
-        composeRule.onNodeWithText("People see this name", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("No phone number or email needed", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Your account is ready", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("Change name").assertIsEnabled()
+        composeRule.onNodeWithText("Your public name").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("first_run.change_name")
+            .assertIsEnabled()
+            .assertTextEquals("Apricot Heron")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+            .assert(SemanticsMatcher("announces Change name") { it.config[SemanticsActions.OnClick].label == "Change name" })
+        composeRule.onNodeWithTag("first_run.settings").assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithText("Find people").assertIsEnabled()
         composeRule.onNodeWithText("Share your contact").assertIsEnabled()
-        composeRule.onNodeWithText("Say hi to the White Noise team").assertIsEnabled()
-        composeRule.onNodeWithText("Sign in with an existing account").assertIsEnabled()
+        composeRule.onNodeWithText("Message the team").assertIsEnabled()
+        composeRule.onNodeWithText("Use an existing account").assertIsEnabled()
     }
 
     @Test fun amoled() = renderChats("first_run_chats_amoled", failed = false, amoled = true)
 
-    @Test fun rtlLargeText() = renderChats("first_run_chats_rtl_200", failed = false, amoled = true, rtl = true)
+    /** Capture the initial viewport, then check that the final row can always be reached. */
+    @Test fun rtlLargeText() {
+        renderChats("first_run_chats_rtl_200", failed = false, amoled = true, rtl = true)
+        composeRule
+            .onNodeWithTag("first_run.signin")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+    }
 
     @Test fun retryKeepsSignInAvailable() {
         renderChats("first_run_chats_retry", failed = true)
         composeRule.onNodeWithText("Couldn’t create your account", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Retry").assertIsEnabled()
         composeRule.onNodeWithText("Share your contact").assertDoesNotExist()
-        composeRule.onNodeWithText("Sign in with an existing account").assertIsEnabled()
+        composeRule.onNodeWithText("Use an existing account").assertIsEnabled()
     }
 
     @Test fun settingUpReplacesTheChoices() {
         renderChats("first_run_chats_setting_up", failed = false, connecting = true)
         composeRule.onNodeWithText("Setting up your account…").assertIsDisplayed()
+        composeRule.onNodeWithTag("first_run.change_name").assertDoesNotExist()
+        composeRule.onNodeWithTag("first_run.settings").assertDoesNotExist()
         composeRule.onNodeWithText("Share your contact").assertDoesNotExist()
     }
 
-    @Test fun findPage() {
+    /** Contact entry, scan and search use one column. */
+    @Test fun findPage() = renderFind("first_run_find_light", amoled = false)
+
+    /** Check the contact field and option rows against the black background. */
+    @Test fun findPageAmoled() = renderFind("first_run_find_amoled", amoled = true)
+
+    /** The name is a local draft, with Save and Cancel in the standard dialog. */
+    @Test fun editSuggestedName() {
+        renderChats(null, failed = false, amoled = true)
+        composeRule.onNodeWithTag("first_run.change_name").performClick()
+        composeRule.onNodeWithText("Save").assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/first_run_edit_name_amoled.png")
+    }
+
+    /** Only a filled contact field offers Open profile, outside the input. */
+    @Test fun contactDraft() {
+        renderFind(null, amoled = true)
+        composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true).performTextInput("npub1friend")
+        composeRule.onNodeWithText("Open profile").assertIsEnabled()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_contact_draft_amoled.png")
+    }
+
+    /** Capture the same contact entry options in both themes. */
+    private fun renderFind(
+        name: String?,
+        amoled: Boolean,
+    ) {
         composeRule.setContent {
-            WhiteNoiseTheme {
+            WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) {
                 FirstRunFindPage(resolve = { null }, onBack = {}, onContact = {}, onSearchByName = {})
             }
         }
-        composeRule.onNodeWithText("Ask your friend", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Opening a contact", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Scan QR code").assertIsEnabled()
         composeRule.onNodeWithText("Search by name").assertIsEnabled()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_find_light.png")
+        if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private fun renderChats(
-        name: String,
+        name: String?,
         failed: Boolean,
         amoled: Boolean = false,
         rtl: Boolean = false,
@@ -78,13 +131,14 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
                         failed = failed,
                         suggestName = { "Cedar Wren" },
                         onRename = {},
+                        onSettings = {},
                         onAction = {},
                     )
                 }
             }
         }
         composeRule.onNodeWithContentDescription("White Noise").assertIsDisplayed()
-        composeRule.onNodeWithText("Hi, Apricot Heron!").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        composeRule.onNodeWithText("Apricot Heron").assertIsDisplayed()
+        if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 }
