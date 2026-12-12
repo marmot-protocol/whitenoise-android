@@ -20,8 +20,10 @@ import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.InstalledEmojiPicker
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.composerEmojiArtwork
+import dev.ipf.whitenoise.android.ui.identityEmojiInlineId
 import dev.ipf.whitenoise.android.ui.rememberComposerEmojiLibrary
 import dev.ipf.whitenoise.android.ui.rememberEmojiArtPainter
+import java.util.Locale
 
 /** Marks the visible slot that draws one shortcode's artwork; the item is the shortcode. */
 internal const val COMPOSER_EMOJI_TAG = "composer-emoji"
@@ -39,11 +41,12 @@ internal class ComposerVisualText(
     val emoji: List<AnnotatedString.Range<String>>,
 )
 
-/** One stored run and the visible text that replaces it; [shortcode] is set for emoji slots. */
+/** One stored run and the visible text that replaces it; [shortcode] is set for body emoji slots. */
 private data class VisibleRun(
     val original: IntRange,
     val replacement: String,
     val shortcode: String?,
+    val mentionEmojiSlots: List<AnnotatedString.Range<String>> = emptyList(),
 )
 
 private val BuiltinComposerEmojiShortcodes: Set<String> by lazy { EmojiShortcodes.builtins.toSet() }
@@ -87,40 +90,49 @@ internal fun activeComposerEmojiRanges(
 }
 
 /**
- * Combines [mentions] with one [COMPOSER_EMOJI_SLOT] per range in [emoji]. The stored draft keeps the canonical
- * `:shortcode:` for sending; only the visible text changes, the same way mention chips show labels.
+ * Combines [mentions] with one [COMPOSER_EMOJI_SLOT] per range in [emoji], and projects identity-scoped
+ * shortcodes inside mention labels when present in [mentionEmojiShortcodes]. The stored draft keeps the
+ * canonical `@npub` and `:shortcode:` for sending; only the visible text changes.
  */
 internal fun composerVisualText(
     text: String,
     mentions: MentionComposer.ChipVisualText,
     emoji: List<AnnotatedString.Range<String>>,
+    mentionEmojiShortcodes: Set<String> = emptySet(),
 ): ComposerVisualText {
     val labels =
-        mentions.ranges.map {
-            VisibleRun(it.original, mentions.text.substring(it.transformed.first, it.transformed.last + 1), null)
+        mentions.ranges.map { range ->
+            val rawLabel = mentions.text.substring(range.transformed.first, range.transformed.last + 1)
+            projectMentionLabel(range.original, rawLabel, mentionEmojiShortcodes)
         }
     val slots =
         emoji
             .filter { code -> mentions.ranges.none { code.start <= it.original.last && code.end > it.original.first } }
             .map { VisibleRun(it.start until it.end, COMPOSER_EMOJI_SLOT, it.item) }
-    if (slots.isEmpty()) return ComposerVisualText(mentions, mentions.ranges.map { it.transformed }, emptyList())
+    val hasMentionEmoji = labels.any { it.mentionEmojiSlots.isNotEmpty() }
+    if (slots.isEmpty() && !hasMentionEmoji) {
+        return ComposerVisualText(mentions, mentions.ranges.map { it.transformed }, emptyList())
+    }
     val visible = StringBuilder()
     val ranges = mutableListOf<MentionComposer.ChipVisualRange>()
     val mentionRanges = mutableListOf<IntRange>()
     val slotRanges = mutableListOf<AnnotatedString.Range<String>>()
     var source = 0
-    for ((original, replacement, shortcode) in (labels + slots).sortedBy { it.original.first }) {
-        visible.append(text, source, original.first)
+    for (run in (labels + slots).sortedBy { it.original.first }) {
+        visible.append(text, source, run.original.first)
         val start = visible.length
-        visible.append(replacement)
+        visible.append(run.replacement)
         val transformed = start until visible.length
-        ranges += MentionComposer.ChipVisualRange(original, transformed)
-        if (shortcode != null) {
-            slotRanges += AnnotatedString.Range(shortcode, start, start + 1)
+        ranges += MentionComposer.ChipVisualRange(run.original, transformed)
+        if (run.shortcode != null) {
+            slotRanges += AnnotatedString.Range(run.shortcode, start, start + 1)
         } else {
             mentionRanges += transformed
+            for (slot in run.mentionEmojiSlots) {
+                slotRanges += AnnotatedString.Range(slot.item, start + slot.start, start + slot.end)
+            }
         }
-        source = original.last + 1
+        source = run.original.last + 1
     }
     visible.append(text, source, text.length)
     return ComposerVisualText(
@@ -128,6 +140,80 @@ internal fun composerVisualText(
         mentionRanges,
         slotRanges,
     )
+}
+
+/** Projects identity-allowed `:shortcode:` spans inside one mention label into single-em composer emoji slots. */
+private fun projectMentionLabel(
+    original: IntRange,
+    rawLabel: String,
+    mentionEmojiShortcodes: Set<String>,
+): VisibleRun {
+    val matches =
+        if (mentionEmojiShortcodes.isEmpty() || ':' !in rawLabel) {
+            emptyList()
+        } else {
+            EmojiShortcodes.presentationRanges(rawLabel).filter { it.item in mentionEmojiShortcodes }
+        }
+    if (matches.isEmpty()) return VisibleRun(original, rawLabel, null)
+    val projected = StringBuilder()
+    val slots = mutableListOf<AnnotatedString.Range<String>>()
+    var cursor = 0
+    for (match in matches) {
+        projected.append(rawLabel, cursor, match.start)
+        val slotStart = projected.length
+        projected.append(COMPOSER_EMOJI_SLOT)
+        slots += AnnotatedString.Range(identityEmojiInlineId(match.item), slotStart, slotStart + 1)
+        cursor = match.end
+    }
+    projected.append(rawLabel, cursor, rawLabel.length)
+    return VisibleRun(original, projected.toString(), null, slots)
+}
+
+/** Bundled and device-local emoji artwork for resolved mention chips, isolated from chat/installed sets. */
+internal class MentionIdentityEmoji(
+    val shortcodes: Set<String>,
+    val painters: Map<String, Painter>,
+) {
+    companion object {
+        val Empty = MentionIdentityEmoji(emptySet(), emptyMap())
+    }
+}
+
+/** Resolves identity-only emoji painters for mention chips currently referenced in [text]. */
+@Composable
+internal fun rememberMentionIdentityEmoji(
+    text: String,
+    highlightMentionChips: Boolean,
+    mentionCandidates: List<MentionComposer.Candidate>,
+): MentionIdentityEmoji {
+    val codes =
+        remember(text, highlightMentionChips, mentionCandidates) {
+            if (!highlightMentionChips || '@' !in text || mentionCandidates.isEmpty()) {
+                emptyList()
+            } else {
+                val lookup = MentionComposer.candidatesByNpub(mentionCandidates)
+                MentionComposer
+                    .chipRanges(text)
+                    .mapNotNull { range ->
+                        val npub = text.substring(range.first + 1, range.last + 1).lowercase(Locale.ROOT)
+                        lookup[npub]?.displayName?.takeIf { ':' in it }
+                    }.flatMap { name -> EmojiShortcodes.presentationRanges(name).map { it.item } }
+                    .distinct()
+            }
+        }
+    if (codes.isEmpty()) return MentionIdentityEmoji.Empty
+    val custom = LocalCustomEmoji.current
+    val shortcodes = LinkedHashSet<String>(codes.size)
+    val painters = LinkedHashMap<String, Painter>(codes.size)
+    for (code in codes) {
+        key(code) {
+            EmojiShortcodes.art(code, custom, emptyMap())?.let { art ->
+                shortcodes += code
+                painters[identityEmojiInlineId(code)] = rememberEmojiArtPainter(art)
+            }
+        }
+    }
+    return if (shortcodes.isEmpty()) MentionIdentityEmoji.Empty else MentionIdentityEmoji(shortcodes, painters)
 }
 
 /** The composer's drawn emoji: painters for its field and the codes its edit repair keeps whole. */

@@ -2,16 +2,62 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
+
+/** Combined composer visual transformation, pre-filtered text, and body + identity emoji painters. */
+internal class ComposerPillText(
+    val visualTransformation: VisualTransformation,
+    val transformedText: TransformedText,
+    val drawnPainters: Map<String, Painter>,
+)
+
+/** Builds the composer's visual transformation, transformed text, and combined painters for body and mention chips. */
+@Composable
+@Suppress("LongParameterList")
+internal fun rememberComposerPillText(
+    textFieldValue: TextFieldValue,
+    highlightMentionChips: Boolean,
+    mentionCandidates: List<MentionComposer.Candidate>,
+    actionColors: AccountActionColors,
+    emojiPainters: Map<String, Painter>,
+    imeSelection: ComposerImeSelection?,
+): ComposerPillText {
+    val emojiCodes = emojiPainters.keys.toSet()
+    val emojiRanges = remember(textFieldValue, emojiCodes) { activeComposerEmojiRanges(textFieldValue, emojiCodes) }
+    val mentionEmoji = rememberMentionIdentityEmoji(textFieldValue.text, highlightMentionChips, mentionCandidates)
+    val drawnPainters =
+        if (mentionEmoji.painters.isEmpty()) {
+            emojiPainters
+        } else {
+            remember(emojiPainters, mentionEmoji.painters) { emojiPainters + mentionEmoji.painters }
+        }
+    val visualTransformation =
+        rememberComposerVisualTransformation(
+            highlightMentionChips = highlightMentionChips,
+            mentionCandidates = mentionCandidates,
+            actionColors = actionColors,
+            composition = textFieldValue.composition,
+            emoji = emojiRanges,
+            imeSelection = imeSelection,
+            mentionEmojiShortcodes = mentionEmoji.shortcodes,
+        )
+    val transformedText =
+        remember(textFieldValue.text, visualTransformation) {
+            visualTransformation.filter(AnnotatedString(textFieldValue.text))
+        }
+    return ComposerPillText(visualTransformation, transformedText, drawnPainters)
+}
 
 /**
  * #414/#442: paint stored `@npub1…` chip runs as friendly visible labels (`@alice` when the profile is resolved,
@@ -28,6 +74,7 @@ internal fun rememberComposerVisualTransformation(
     composition: TextRange?,
     emoji: List<AnnotatedString.Range<String>>,
     imeSelection: ComposerImeSelection? = null,
+    mentionEmojiShortcodes: Set<String> = emptySet(),
 ): VisualTransformation {
     val chipColor = actionColors.container
     val chipContentColor = actionColors.content
@@ -43,6 +90,7 @@ internal fun rememberComposerVisualTransformation(
         composition,
         emoji,
         imeSelection,
+        mentionEmojiShortcodes,
     ) {
         if (!highlightMentionChips && emoji.isEmpty()) {
             VisualTransformation.None
@@ -53,6 +101,7 @@ internal fun rememberComposerVisualTransformation(
                 composition = composition,
                 emoji = emoji,
                 readPreservedSelection = { imeSelection?.preservedChipSelection() },
+                mentionEmojiShortcodes = mentionEmojiShortcodes,
             )
         }
     }
@@ -65,6 +114,7 @@ internal class ComposerVisualTransformation(
     private val composition: TextRange?,
     private val emoji: List<AnnotatedString.Range<String>>,
     private val readPreservedSelection: () -> TextRange? = { null },
+    private val mentionEmojiShortcodes: Set<String> = emptySet(),
 ) : VisualTransformation {
     @Volatile
     private var lastFilter: Pair<AnnotatedString, TransformedText>? = null
@@ -92,7 +142,7 @@ internal class ComposerVisualTransformation(
                 ?: MentionComposer.ChipVisualText(source, emptyList(), source.length)
         // Ranges come from the field value; skip any that no longer match the text being transformed.
         val slots = emoji.filter { source.regionMatches(it.start, it.item, 0, it.item.length) }
-        val composer = composerVisualText(source, mentions, slots)
+        val composer = composerVisualText(source, mentions, slots, mentionEmojiShortcodes)
         val visual = composer.mapping
         // Legacy BasicTextField reports the IME's composing-character
         // bounds through CursorAnchorInfo. A shortened mention label can

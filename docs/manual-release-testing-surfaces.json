@@ -1666,6 +1666,12 @@
         "test_ids": ["MSG-022", "MSG-023", "MSG-024"]
       },
       {
+        "surface": "Identity-scoped emoji shortcodes in mention previews",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownPreviewAnnotated.kt",
+        "anchor": "fun buildPreviewAnnotatedString(",
+        "test_ids": ["MSG-023"]
+      },
+      {
         "surface": "Private share send lease storage failure feedback",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaSender.kt",
         "anchor": "R.string.share_import_storage",
