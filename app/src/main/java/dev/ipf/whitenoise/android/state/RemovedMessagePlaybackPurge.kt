@@ -164,6 +164,16 @@ internal fun ConversationController.rebindPendingSharedMedia(
     }
 }
 
+/** Hands off own-sent media caches and pending shared-media copies onto [record]'s confirmed ID and hashes. */
+internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
+    optimisticKey: String,
+    record: TimelineMessageRecordFfi,
+) = handoffOwnMediaCacheOnReconcile(
+    optimisticKey,
+    record.messageIdHex,
+    MessageAttachments.acceptedReferences(record.media),
+)
+
 /** The shared prefix of every attachment key of [messageIdHex], ending at the index separator. */
 private fun messageMediaKeyPrefix(
     account: String,
