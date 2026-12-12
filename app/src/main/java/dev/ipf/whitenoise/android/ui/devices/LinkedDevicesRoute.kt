@@ -98,7 +98,10 @@ private fun LinkedDevicesPages(
     val visibleRoster = remember(roster, progress) { roster.copy(roster = roster.roster?.withChatProgress(progress)) }
     val openDevice = deviceSlot?.let { visibleRoster.roster?.device(it) }
     val mine = appState.signInsMarkedMine(controller.accountRef)
-    val missed = appState.deviceLinkRequests.attempts?.missed(controller.accountRef).orEmpty()
+    val missed =
+        appState.deviceLinkRequests.attempts
+            ?.missed(controller.accountRef)
+            .orEmpty()
     val firstRead = linkedDevicesFirstRead(controller, management)
     when {
         linking -> LinkThisDeviceRoute(controller, { linking = false }, stepFailureMessage, deviceAuth)
