@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unsupported_event_title">Unsupported event</string>
+    <string name="unsupported_event_kind">Kind %1$d</string>
+    <string name="unsupported_event_view_details">View details</string>
+    <string name="unsupported_event_details_title">Event details</string>
+    <string name="unsupported_event_details_description">This version of White Noise cannot display this event type directly.</string>
+    <string name="unsupported_event_field_kind">Event kind</string>
+    <string name="unsupported_event_field_sender">Sender</string>
+    <string name="unsupported_event_field_id">Event ID</string>
+    <string name="unsupported_event_field_content">Content</string>
+    <string name="unsupported_event_field_tags">Tags</string>
+    <string name="unsupported_event_content_truncated">Content truncated for display.</string>
+    <string name="unsupported_event_tags_omitted">+%1$d more tags not shown</string>
+    <string name="unsupported_event_copy_details">Copy details</string>
+    <string name="unsupported_event_empty_content">No text content</string>
+</resources>

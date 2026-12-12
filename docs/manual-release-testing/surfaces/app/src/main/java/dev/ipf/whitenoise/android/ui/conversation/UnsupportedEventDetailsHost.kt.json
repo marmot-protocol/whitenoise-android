@@ -1,0 +1,153 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "UnsupportedEventDetailsHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "fun UnsupportedEventDetailsHost(",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "UnsupportedEventDetailsSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "fun UnsupportedEventDetailsSheet(",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "UnsupportedEventDetailsBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "fun UnsupportedEventDetailsBody(",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "UnsupportedEventContentField",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "fun UnsupportedEventContentField(",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "UnsupportedEventField",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "fun UnsupportedEventField(",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.unsupported_event_copy_details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.unsupported_event_copy_details",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.unsupported_event_details_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.unsupported_event_details_title",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.unsupported_event_details_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.unsupported_event_details_description",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.unsupported_event_field_kind",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.unsupported_event_field_kind",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.unsupported_event_kind",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.unsupported_event_kind",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.unsupported_event_field_sender",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.unsupported_event_field_sender",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.unsupported_event_field_id",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.unsupported_event_field_id",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.unsupported_event_field_tags",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.unsupported_event_field_tags",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.unsupported_event_tags_omitted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.unsupported_event_tags_omitted",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.unsupported_event_field_content",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.unsupported_event_field_content",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.unsupported_event_empty_content",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.unsupported_event_empty_content",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.unsupported_event_content_truncated",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.unsupported_event_content_truncated",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "R.string.close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "CON-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

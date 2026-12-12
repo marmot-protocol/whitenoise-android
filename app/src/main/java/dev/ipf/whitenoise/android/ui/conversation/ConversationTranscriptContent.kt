@@ -88,11 +88,14 @@ internal fun ConversationTranscriptContent(
     val messageNavigator = transcript.list.rows.messageNavigator
     val composerAttachmentSheet = transcript.attachments.sheet
     val reactionArtwork = remember(appState, controller) { conversationReactionArtwork(appState, controller) }
+    val unsupportedEventDetailsHost =
+        remember(controller, conversationAccountRef) { UnsupportedEventDetailsHostState() }
     CompositionLocalProvider(
         dev.ipf.whitenoise.android.translation.LocalConversationTranslation provides translator,
         dev.ipf.whitenoise.android.translation.LocalTranslationPreferences provides translationPreferences,
         LocalVoiceTranscription provides rememberVoiceTranscription(appState, controller),
         LocalPollVotesHost provides pollVotesHost,
+        LocalUnsupportedEventDetailsHost provides unsupportedEventDetailsHost,
         LocalKeptMessages provides keptMessagesController,
         LocalReactionArtworkSource provides reactionArtwork,
         LocalReactionDetailsBottomEdge provides remember { ReactionDetailsBottomEdge() },
@@ -107,6 +110,7 @@ internal fun ConversationTranscriptContent(
                 ?.let { ConversationSearchMarking(it, effectiveSearchMatchIds.toSet()) },
     ) {
         agentActivity.ActivitySheet(appState, readOnly = transcript.list.rows.composerGate != ComposerGate.COMPOSER)
+        UnsupportedEventDetailsHost(unsupportedEventDetailsHost, controller, appState)
         // The bottom chrome height moves every keyboard frame; the overlap it caps usually does not.
         val overlayPaddingState =
             remember(timelineViewport, density, timelineUnderlayEnabled) {

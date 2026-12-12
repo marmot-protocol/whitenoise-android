@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unsupported_event_title">Evento no compatible</string>
+    <string name="unsupported_event_kind">Tipo %1$d</string>
+    <string name="unsupported_event_view_details">Ver detalles</string>
+    <string name="unsupported_event_details_title">Detalles del evento</string>
+    <string name="unsupported_event_details_description">Esta versión de White Noise no puede mostrar este tipo de evento directamente.</string>
+    <string name="unsupported_event_field_kind">Tipo de evento</string>
+    <string name="unsupported_event_field_sender">Remitente</string>
+    <string name="unsupported_event_field_id">ID del evento</string>
+    <string name="unsupported_event_field_content">Contenido</string>
+    <string name="unsupported_event_field_tags">Etiquetas</string>
+    <string name="unsupported_event_content_truncated">Contenido recortado para mostrar.</string>
+    <string name="unsupported_event_tags_omitted">+%1$d etiquetas más sin mostrar</string>
+    <string name="unsupported_event_copy_details">Copiar detalles</string>
+    <string name="unsupported_event_empty_content">Sin contenido de texto</string>
+</resources>

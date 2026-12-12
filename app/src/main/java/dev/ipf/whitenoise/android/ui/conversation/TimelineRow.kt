@@ -159,7 +159,13 @@ internal fun TimelineRow(
                 }.measureConversationSenderGap(senderGapMeasurements, item.presentationId, senderGap)
                 .padding(top = senderGap),
         ) {
-            when (timelineRowKind(item.record, appState.streamingDebugEnabled)) {
+            when (
+                timelineRowKind(
+                    item.record,
+                    appState.streamingDebugEnabled,
+                    inThread = item.projected?.thread != null,
+                )
+            ) {
                 TimelineRowKind.GroupSystem -> {
                     GroupSystemTimelineRow(
                         item = item,
@@ -239,6 +245,23 @@ internal fun TimelineRow(
                         record = item.record,
                     )
                     return@Column
+                }
+                TimelineRowKind.UnsupportedEvent -> {
+                    val projectedDeleted = item.projected?.deleted == true
+                    val optimisticallyDeleted =
+                        MessageProjector.isDeleted(
+                            item.record.messageIdHex,
+                            controller.deletedMessageIds,
+                        )
+                    val invalidated = item.projected?.invalidationStatus != null
+                    if (!projectedDeleted && !optimisticallyDeleted && !invalidated) {
+                        UnsupportedEventTimelineRow(
+                            item = item,
+                            controller = controller,
+                            appState = appState,
+                        )
+                        return@Column
+                    }
                 }
                 TimelineRowKind.Bubble -> Unit
             }
