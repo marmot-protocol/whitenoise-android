@@ -101,4 +101,24 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(DEVICE_LINK_SOMEONE_ASKED_TAG).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_dark_rtl_large_font.png")
     }
+
+    @Test
+    fun lockRequiredAmoled() {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                DeviceLinkConsentPage(
+                    profile = DeviceLinkConsentProfile("Work profile", "work", null),
+                    time = "2:18 PM",
+                    onCall = false,
+                    canContinue = true,
+                    error = R.string.link_consent_lock_required,
+                    onContinue = {},
+                    onClose = {},
+                    onReport = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_lock_required_amoled.png")
+    }
 }
