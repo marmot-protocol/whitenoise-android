@@ -218,14 +218,12 @@
     <string name="link_request_expired_attempt">Un dispositivo intentó vincularse el %1$s.</string>
     <string name="link_consent_requested_at">Solicitud a las %1$s</string>
     <string name="link_consent_access">Un dispositivo vinculado puede leer tus chats, recibir tu historial y enviar mensajes en tu nombre.</string>
-    <string name="link_consent_have_device">Continúa solo si tú empezaste a configurar White Noise en un dispositivo que tienes delante.</string>
-    <string name="link_consent_scam">White Noise nunca se pondrá en contacto contigo para pedirte que vincules un dispositivo o compruebes emojis. Si alguien te lo pidió, es una estafa.</string>
+    <string name="link_consent_scam">White Noise nunca te pedirá que vincules un dispositivo. Si alguien te lo pidió, es una estafa.</string>
     <string name="link_consent_on_call">Estás en una llamada. Los estafadores suelen guiar a sus víctimas por teléfono para vincular un dispositivo.</string>
     <string name="link_consent_with_me">Tengo el dispositivo nuevo conmigo</string>
     <string name="link_consent_did_not_start">Yo no inicié esto</string>
     <string name="link_consent_someone_asked">Alguien me pidió que lo hiciera</string>
     <string name="link_consent_unlock">Desbloquea este teléfono para comparar los emojis</string>
-    <string name="link_consent_lock_required">Configura un bloqueo de pantalla en este teléfono para vincular un dispositivo.</string>
     <string name="link_device_auth_title">Confirma tu identidad para vincular este dispositivo</string>
     <string name="device_move_auth_title">Confirma tu identidad para mover este dispositivo</string>
     <string name="device_detail_remove_auth_title">Confirma tu identidad para eliminar este dispositivo</string>

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,12 +53,14 @@ import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.common.SecretSurfaceProtection
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -174,9 +177,9 @@ internal fun DeviceLinkConsentGate(
                 if (currentCall.canContinue && canReveal()) {
                     device.request { outcome ->
                         if (canReveal()) {
-                            verified = outcome == CredentialOutcome.Verified
+                            verified = outcome.allowsAction
                             error =
-                                R.string.link_consent_lock_required.takeIf {
+                                R.string.link_device_action_failed.takeIf {
                                     outcome == CredentialOutcome.Unavailable
                                 }
                         }
@@ -307,45 +310,101 @@ internal fun DeviceLinkConsentPage(
                     .padding(padding)
                     .whiteNoiseVerticalScroll()
                     .padding(WhiteNoiseSpacing.CompactScreenMargin),
-            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
+            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Avatar(
-                    title = profile.name,
-                    seed = profile.seed,
-                    size = 40.dp,
-                    pictureUrl = profile.avatarUrl,
-                    pictureDomain = AvatarImageLoader.publicProfiles(),
-                )
-                Column {
-                    Text(profile.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(R.string.link_consent_requested_at, time),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            Text(stringResource(R.string.link_consent_access))
-            Text(stringResource(R.string.link_consent_have_device))
-            Text(stringResource(R.string.link_consent_scam))
+            DeviceLinkConsentProfileCard(profile = profile, time = time)
+            Text(
+                text = stringResource(R.string.link_consent_access),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            WhiteNoiseCallout(
+                text = stringResource(R.string.link_consent_scam),
+                icon = R.drawable.ic_warning,
+            )
             if (onCall) {
-                Text(stringResource(R.string.link_consent_on_call), color = MaterialTheme.colorScheme.error)
+                WhiteNoiseCallout(
+                    text = stringResource(R.string.link_consent_on_call),
+                    icon = R.drawable.ic_warning,
+                    isError = true,
+                )
             }
-            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-            WhiteNoiseButton(
-                onClick = onContinue,
-                enabled = canContinue,
-                modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_WITH_ME_TAG),
-            ) { Text(stringResource(R.string.link_consent_with_me)) }
-            TextButton(
-                onClick = onReport,
-                modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_DID_NOT_START_TAG),
-            ) { Text(stringResource(R.string.link_consent_did_not_start)) }
-            TextButton(
-                onClick = onReport,
-                modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_SOMEONE_ASKED_TAG),
-            ) { Text(stringResource(R.string.link_consent_someone_asked)) }
+            error?.let {
+                WhiteNoiseCallout(
+                    text = stringResource(it),
+                    icon = R.drawable.ic_error,
+                    isError = true,
+                )
+            }
+            DeviceLinkConsentActions(
+                canContinue = canContinue,
+                onContinue = onContinue,
+                onReport = onReport,
+            )
         }
+    }
+}
+
+/** Summarizes the profile and request timestamp on a quiet card at the top of consent. */
+@Composable
+private fun DeviceLinkConsentProfileCard(
+    profile: DeviceLinkConsentProfile,
+    time: String,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = amoledOutlineBorder(),
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Row(
+            modifier = Modifier.padding(WhiteNoiseSpacing.CompactScreenMargin),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Avatar(
+                title = profile.name,
+                seed = profile.seed,
+                size = 44.dp,
+                pictureUrl = profile.avatarUrl,
+                pictureDomain = AvatarImageLoader.publicProfiles(),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.link_consent_requested_at, time),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Primary proceed action above the two anti-scam report actions. */
+@Composable
+private fun DeviceLinkConsentActions(
+    canContinue: Boolean,
+    onContinue: () -> Unit,
+    onReport: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        WhiteNoiseButton(
+            onClick = onContinue,
+            enabled = canContinue,
+            modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_WITH_ME_TAG),
+        ) { Text(stringResource(R.string.link_consent_with_me)) }
+        TextButton(
+            onClick = onReport,
+            modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_DID_NOT_START_TAG),
+        ) { Text(stringResource(R.string.link_consent_did_not_start)) }
+        TextButton(
+            onClick = onReport,
+            modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_SOMEONE_ASKED_TAG),
+        ) { Text(stringResource(R.string.link_consent_someone_asked)) }
     }
 }
 

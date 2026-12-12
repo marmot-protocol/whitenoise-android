@@ -20,15 +20,26 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.KeystoreAuthCryptoGate
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.APP_LOCK_ALLOWED_AUTHENTICATORS
+import dev.ipf.whitenoise.android.state.DeviceLinkController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAppLockCredentialAvailable
+import dev.ipf.whitenoise.android.state.start
 import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.verifyExpectedAuthCipher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import javax.crypto.Cipher
 
 internal enum class CredentialOutcome {
     Verified,
+    NoCredentialConfigured,
     Cancelled,
     Unavailable,
+    ;
+
+    /** True when the user authenticated or when no screen lock / biometric is configured on this device. */
+    val allowsAction: Boolean
+        get() = this == Verified || this == NoCredentialConfigured
 }
 
 private val DEVICE_LINK_CONSENT_CHALLENGE = "white-noise-device-link-consent".toByteArray(Charsets.UTF_8)
@@ -77,13 +88,25 @@ internal class DeviceLinkCredentialPrompt(
 ) {
     private var active: CancellationSignal? = null
 
+    /**
+     * Launches a fresh CryptoObject-bound prompt when a screen lock or strong biometric is enrolled, or returns
+     * [CredentialOutcome.NoCredentialConfigured] immediately when none is configured.
+     */
     fun request(onResult: (CredentialOutcome) -> Unit) {
         if (active != null) return
         val host = activity?.takeUnless { it.isFinishing || it.isDestroyed }
-        if (host == null || !isDeviceSecure(host)) {
-            onResult(CredentialOutcome.Unavailable)
-            return
+        when {
+            host == null -> onResult(CredentialOutcome.Cancelled)
+            !isDeviceSecure(host) -> onResult(CredentialOutcome.NoCredentialConfigured)
+            else -> launchPrompt(host, onResult)
         }
+    }
+
+    /** Allocates a fresh cipher and launches [authenticate] for [host]. */
+    private fun launchPrompt(
+        host: Activity,
+        onResult: (CredentialOutcome) -> Unit,
+    ) {
         val session = CancellationSignal()
         active = session
         runCatching {
@@ -97,12 +120,14 @@ internal class DeviceLinkCredentialPrompt(
         }.onFailure { finish(session, CredentialOutcome.Unavailable, onResult) }
     }
 
+    /** Cancels any active prompt and retires its callback synchronously. */
     fun cancel() {
         val session = active
         active = null
         session?.cancel()
     }
 
+    /** Bridges framework biometric callbacks to [verifyDeviceLinkConsentResult] for this exact [session]. */
     private fun callbackFor(
         session: CancellationSignal,
         expectedCipher: Cipher,
@@ -126,6 +151,7 @@ internal class DeviceLinkCredentialPrompt(
         }
     }
 
+    /** Delivers only the first terminal outcome for [session]. */
     private fun finish(
         session: CancellationSignal,
         outcome: CredentialOutcome,
@@ -137,11 +163,12 @@ internal class DeviceLinkCredentialPrompt(
     }
 }
 
+/** Maps framework prompt errors so missing credentials match the unenrolled path while other errors fail closed. */
 private fun deviceLinkAuthErrorOutcome(errorCode: Int): CredentialOutcome =
     when (errorCode) {
         BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL,
         BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS,
-        -> CredentialOutcome.Unavailable
+        -> CredentialOutcome.NoCredentialConfigured
         else -> CredentialOutcome.Cancelled
     }
 
@@ -167,12 +194,11 @@ internal fun authenticateDeviceLinkPrompt(
 /** One-shot CryptoObject-bound biometric-or-PIN gate for a high-privilege device-linking or management action. */
 internal fun interface DeviceLinkActionAuth {
     /**
-     * Requests fresh authentication titled [title], running [onVerified] only after verified success and failing
-     * closed with [unavailableMessage] when no screen lock is configured.
+     * Requests fresh authentication titled [title] when a screen lock or strong biometric is enrolled, running
+     * [onVerified] on verified success (or directly when no screen lock is configured).
      */
     fun authorize(
         @StringRes title: Int,
-        @StringRes unavailableMessage: Int,
         onVerified: () -> Unit,
     )
 
@@ -187,13 +213,12 @@ internal fun interface DeviceLinkActionAuth {
 internal class DeviceLinkActionGate(
     private val createPrompt: (Int) -> DeviceLinkCredentialPrompt,
     private val canCommit: () -> Boolean,
-    private val onUnavailable: (Int) -> Unit,
+    private val onUnavailable: () -> Unit,
 ) : DeviceLinkActionAuth {
     private var active: DeviceLinkCredentialPrompt? = null
 
     override fun authorize(
         @StringRes title: Int,
-        @StringRes unavailableMessage: Int,
         onVerified: () -> Unit,
     ) {
         if (active != null || !canCommit()) return
@@ -203,10 +228,9 @@ internal class DeviceLinkActionGate(
             if (active !== prompt) return@request
             active = null
             if (!canCommit()) return@request
-            when (outcome) {
-                CredentialOutcome.Verified -> onVerified()
-                CredentialOutcome.Unavailable -> onUnavailable(unavailableMessage)
-                CredentialOutcome.Cancelled -> Unit
+            when {
+                outcome.allowsAction -> onVerified()
+                outcome == CredentialOutcome.Unavailable -> onUnavailable()
             }
         }
     }
@@ -227,7 +251,7 @@ internal class DeviceLinkActionGate(
 internal fun rememberDeviceLinkActionAuth(
     ownerKey: Any?,
     stillCurrent: () -> Boolean,
-    onUnavailable: (Int) -> Unit,
+    onUnavailable: () -> Unit,
 ): DeviceLinkActionAuth {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -246,10 +270,40 @@ internal fun rememberDeviceLinkActionAuth(
                     )
                 },
                 canCommit = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && latestStillCurrent() },
-                onUnavailable = { message -> latestOnUnavailable(message) },
+                onUnavailable = { latestOnUnavailable() },
             )
         }
     DisposableEffect(gate) { onDispose(gate::cancel) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { gate.cancel() }
     return gate
+}
+
+/** Remembers the active account's device-linking auth gate for Settings -> Devices. */
+@Composable
+internal fun rememberLinkedDevicesAuth(
+    appState: WhiteNoiseAppState,
+    controller: DeviceLinkController,
+    key: Pair<String, Int>,
+): DeviceLinkActionAuth =
+    rememberDeviceLinkActionAuth(
+        ownerKey = key,
+        stillCurrent = {
+            appState.activeAccountRef == controller.accountRef && appState.runtimeGeneration == key.second
+        },
+        onUnavailable = { appState.present(R.string.link_device_action_failed) },
+    )
+
+/** Gates starting a fresh link or move behind biometric-or-PIN verification when a screen lock is set. */
+internal fun authorizeDeviceLinkStart(
+    scope: CoroutineScope,
+    controller: DeviceLinkController,
+    auth: DeviceLinkActionAuth,
+    onOpened: () -> Unit = {},
+) {
+    val moving = controller.roster.roster?.hasOtherDevices == true
+    val title = if (moving) R.string.device_move_auth_title else R.string.link_device_auth_title
+    auth.authorize(title) {
+        onOpened()
+        if (!controller.link?.newDevice.inProgress()) scope.launch { controller.start() }
+    }
 }

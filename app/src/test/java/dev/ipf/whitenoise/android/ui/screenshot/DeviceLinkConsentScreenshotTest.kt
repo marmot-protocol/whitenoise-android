@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import android.hardware.biometrics.BiometricManager
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -15,7 +16,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.DeviceLinkPromptFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_DID_NOT_START_TAG
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_SOMEONE_ASKED_TAG
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_LINK_WITH_ME_TAG
@@ -27,10 +27,15 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
 
 @Config(qualifiers = "en-rUS-w360dp-h900dp-mdpi")
 class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
-    @Test fun noScreenLockCannotRevealTheComparison() {
+    /** A device without a screen lock configured proceeds directly to the comparison without requiring one. */
+    @Test fun noScreenLockProceedsDirectlyToComparison() {
+        val biometricManager = RuntimeEnvironment.getApplication().getSystemService(BiometricManager::class.java)
+        Shadow.extract<ShadowBiometricManager>(biometricManager).setCanAuthenticate(false)
         composeRule.setContent {
             WhiteNoiseTheme {
                 DeviceLinkConsentGate(
@@ -50,10 +55,7 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
         }
         composeRule.onNodeWithText("Comparison").assertDoesNotExist()
         composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).performClick()
-        composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).assertIsDisplayed()
-        val lockRequired = RuntimeEnvironment.getApplication().getString(R.string.link_consent_lock_required)
-        composeRule.onNodeWithText(lockRequired).assertIsDisplayed()
-        composeRule.onNodeWithText("Comparison").assertDoesNotExist()
+        composeRule.onNodeWithText("Comparison").assertIsDisplayed()
     }
 
     @Test fun beforeCredential() {
@@ -75,6 +77,26 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
     }
 
     @Test
+    fun beforeCredentialAmoled() {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                DeviceLinkConsentPage(
+                    profile = DeviceLinkConsentProfile("Work profile", "work", null),
+                    time = "2:18 PM",
+                    onCall = false,
+                    canContinue = true,
+                    error = null,
+                    onContinue = {},
+                    onClose = {},
+                    onReport = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_amoled.png")
+    }
+
+    @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2200dp-mdpi")
     fun onCallRtlAtLargeFont() {
         composeRule.setContent {
@@ -88,7 +110,7 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
                         time = "2:18 PM",
                         onCall = true,
                         canContinue = false,
-                        error = R.string.link_consent_lock_required,
+                        error = null,
                         onContinue = {},
                         onClose = {},
                         onReport = {},
@@ -100,25 +122,5 @@ class DeviceLinkConsentScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(DEVICE_LINK_DID_NOT_START_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(DEVICE_LINK_SOMEONE_ASKED_TAG).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_dark_rtl_large_font.png")
-    }
-
-    @Test
-    fun lockRequiredAmoled() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                DeviceLinkConsentPage(
-                    profile = DeviceLinkConsentProfile("Work profile", "work", null),
-                    time = "2:18 PM",
-                    onCall = false,
-                    canContinue = true,
-                    error = R.string.link_consent_lock_required,
-                    onContinue = {},
-                    onClose = {},
-                    onReport = {},
-                )
-            }
-        }
-        composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/device_link_consent_lock_required_amoled.png")
     }
 }

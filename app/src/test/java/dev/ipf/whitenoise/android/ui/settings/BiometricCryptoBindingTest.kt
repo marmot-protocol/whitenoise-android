@@ -200,55 +200,36 @@ class BiometricCryptoBindingTest {
                 },
             )
 
-        // Unknown result type is rejected even with the exact cipher.
-        prompt.request { outcomes += it }
-        assertSame(cipherToIssue, boundCrypto?.cipher)
-        callback!!.onAuthenticationSucceeded(
-            authResult(boundCrypto, UNKNOWN_AUTH_RESULT_TYPE),
-        )
-        assertEquals(listOf(CredentialOutcome.Cancelled), outcomes)
+        fun attempt(
+            crypto: () -> BiometricPrompt.CryptoObject?,
+            type: Int,
+        ) {
+            cipherToIssue = encryptCipher()
+            prompt.request { outcomes += it }
+            assertSame(cipherToIssue, boundCrypto?.cipher)
+            callback!!.onAuthenticationSucceeded(authResult(crypto(), type))
+        }
 
-        // Biometric with a forged cipher is rejected.
-        cipherToIssue = encryptCipher()
-        prompt.request { outcomes += it }
-        callback!!.onAuthenticationSucceeded(
-            authResult(
-                BiometricPrompt.CryptoObject(encryptCipher()),
-                BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC,
-            ),
+        // Unknown result type and forged ciphers are rejected.
+        attempt({ boundCrypto }, UNKNOWN_AUTH_RESULT_TYPE)
+        attempt({ BiometricPrompt.CryptoObject(encryptCipher()) }, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC)
+        attempt(
+            { BiometricPrompt.CryptoObject(encryptCipher()) },
+            BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL,
         )
-        assertEquals(listOf(CredentialOutcome.Cancelled, CredentialOutcome.Cancelled), outcomes)
-
-        // Device credential with a forged cipher is rejected.
-        cipherToIssue = encryptCipher()
-        prompt.request { outcomes += it }
-        callback!!.onAuthenticationSucceeded(
-            authResult(
-                BiometricPrompt.CryptoObject(encryptCipher()),
-                BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL,
-            ),
-        )
+        // Exact bound cipher verifies for both biometric and device credential.
+        attempt({ boundCrypto }, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC)
+        attempt({ boundCrypto }, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL)
         assertEquals(
-            listOf(CredentialOutcome.Cancelled, CredentialOutcome.Cancelled, CredentialOutcome.Cancelled),
+            listOf(
+                CredentialOutcome.Cancelled,
+                CredentialOutcome.Cancelled,
+                CredentialOutcome.Cancelled,
+                CredentialOutcome.Verified,
+                CredentialOutcome.Verified,
+            ),
             outcomes,
         )
-
-        // Biometric with the exact bound cipher verifies.
-        cipherToIssue = encryptCipher()
-        prompt.request { outcomes += it }
-        callback!!.onAuthenticationSucceeded(
-            authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC),
-        )
-        assertEquals(CredentialOutcome.Verified, outcomes.last())
-
-        // Device credential with the exact bound cipher verifies.
-        cipherToIssue = encryptCipher()
-        prompt.request { outcomes += it }
-        callback!!.onAuthenticationSucceeded(
-            authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL),
-        )
-        assertEquals(CredentialOutcome.Verified, outcomes.last())
-        assertEquals(5, outcomes.size)
 
         // Cancelled prompt ignores late callbacks.
         cipherToIssue = encryptCipher()
@@ -260,17 +241,22 @@ class BiometricCryptoBindingTest {
         assertEquals(5, outcomes.size)
     }
 
-    /** DeviceLinkCredentialPrompt fails closed with Unavailable when no screen lock or keystore key is available. */
+    /**
+     * DeviceLinkCredentialPrompt proceeds without a lock prompt when no screen lock is enrolled, and fails closed
+     * when a screen lock is enrolled but keystore setup fails or the user cancels.
+     */
     @Test
-    fun deviceLinkCredentialPromptFailsClosedWhenLockOrKeystoreUnavailable() {
+    fun deviceLinkCredentialPromptProceedsWhenUnenrolledAndFailsClosedOnEnrolledErrors() {
         val activity = Robolectric.buildActivity(Activity::class.java).create().get()
         val outcomes = mutableListOf<CredentialOutcome>()
 
+        // Unenrolled device (no screen lock / biometrics) proceeds without requiring the user to add one.
         DeviceLinkCredentialPrompt(
             activity = activity,
             isDeviceSecure = { false },
         ).request { outcomes += it }
 
+        // Enrolled device with broken keystore fails closed.
         DeviceLinkCredentialPrompt(
             activity = activity,
             isDeviceSecure = { true },
@@ -296,10 +282,10 @@ class BiometricCryptoBindingTest {
 
         assertEquals(
             listOf(
+                CredentialOutcome.NoCredentialConfigured,
                 CredentialOutcome.Unavailable,
-                CredentialOutcome.Unavailable,
-                CredentialOutcome.Unavailable,
-                CredentialOutcome.Unavailable,
+                CredentialOutcome.NoCredentialConfigured,
+                CredentialOutcome.NoCredentialConfigured,
                 CredentialOutcome.Cancelled,
             ),
             outcomes,

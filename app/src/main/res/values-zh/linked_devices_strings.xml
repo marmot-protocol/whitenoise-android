@@ -217,14 +217,12 @@
     <string name="link_request_expired_attempt">%1$s 有设备尝试关联。</string>
     <string name="link_consent_requested_at">请求时间：%1$s</string>
     <string name="link_consent_access">关联设备可以读取你的聊天、获取聊天记录，还能以你的名义发送消息。</string>
-    <string name="link_consent_have_device">仅当你亲自在眼前的设备上开始设置 White Noise 时才继续。</string>
-    <string name="link_consent_scam">White Noise 不会联系你要求关联设备或核对表情符号。如果有人要求你这么做，那是诈骗。</string>
+    <string name="link_consent_scam">White Noise 不会要求你关联设备。如果有人要求你这样做，那是诈骗。</string>
     <string name="link_consent_on_call">你正在通话。诈骗者常在电话里指导受害者关联设备。</string>
     <string name="link_consent_with_me">新设备就在我手边</string>
     <string name="link_consent_did_not_start">这不是我发起的</string>
     <string name="link_consent_someone_asked">有人要求我这么做</string>
     <string name="link_consent_unlock">解锁这部手机以核对表情符号</string>
-    <string name="link_consent_lock_required">请先在这部手机上设置屏幕锁，再关联设备。</string>
     <string name="link_device_auth_title">验证身份以关联此设备</string>
     <string name="device_move_auth_title">验证身份以移动此设备</string>
     <string name="device_detail_remove_auth_title">验证身份以移除此设备</string>
