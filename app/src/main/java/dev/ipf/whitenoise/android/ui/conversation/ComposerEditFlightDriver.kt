@@ -27,10 +27,10 @@ internal const val EDIT_DEFAULT_IME_HEIGHT_RATIO = 0.35f
 internal const val EDIT_SURFACE_ALIGN_TOLERANCE_PX = 2f
 private const val EDIT_PHASE1_PRIMARY_PROGRESS = 0.35f
 private const val EDIT_PHASE1_PRIMARY_MILLIS = 220
-private const val EDIT_PHASE1_CREEP_PROGRESS = 0.46f
-private const val EDIT_PHASE1_CREEP_MILLIS = 300
-private const val EDIT_IME_WAKE_TIMEOUT_MILLIS = 520L
-private const val EDIT_IME_SETTLE_TIMEOUT_MILLIS = 520L
+private const val EDIT_PHASE1_CREEP_PROGRESS = 0.52f
+private const val EDIT_PHASE1_CREEP_MILLIS = 680
+private const val EDIT_IME_WAKE_TIMEOUT_MILLIS = 900L
+private const val EDIT_IME_SETTLE_TIMEOUT_MILLIS = 560L
 private const val EDIT_IME_COUPLED_CAP_PROGRESS = 0.94f
 private const val EDIT_IME_CHASE_SPAN_NANOS = 160_000_000f
 private const val EDIT_MIN_MOTION_SCALE = 0.1f
@@ -107,20 +107,20 @@ internal class EditFlightImeState(
         progress: Float,
         maxSafeLiftPx: Float,
     ): Float {
-        if (!imeCoupled) return 0f
         val decay = fallbackDecay.value.coerceIn(0f, 1f)
-        if (decay <= 0f) return 0f
         val raw =
-            if (!imeWoken) {
-                predictedLiftPx * decay
-            } else {
-                val u =
-                    if (wakeProgress >= 1f) {
-                        1f
-                    } else {
-                        ((progress - wakeProgress) / (1f - wakeProgress)).coerceIn(0f, 1f)
-                    }
-                (metrics.remainingLiftPx + predictionDeltaPx * (1f - u)) * decay
+            when {
+                !imeCoupled || decay <= 0f -> 0f
+                !imeWoken -> predictedLiftPx * decay
+                else -> {
+                    val u =
+                        if (wakeProgress >= 1f) {
+                            1f
+                        } else {
+                            ((progress - wakeProgress) / (1f - wakeProgress)).coerceIn(0f, 1f)
+                        }
+                    (metrics.remainingLiftPx + predictionDeltaPx * (1f - u)) * decay
+                }
             }
         return raw.coerceIn(0f, maxSafeLiftPx.coerceAtLeast(0f))
     }
@@ -162,7 +162,9 @@ internal suspend fun runUnifiedEditFlight(
     val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val scaledBaseMillis = COMPOSER_EDIT_MOTION_MILLIS.toDouble() * scale
     if (!scale.isFinite() || scale <= 0f || scaledBaseMillis > EDIT_MAX_SCALED_FLIGHT_MILLIS) return
-    // Let frame 0 (handoff overlay + prefilled composer) commit before starting the flight clock.
+    // Let frame 0 (handoff + prefill) and frame 1 (composer focus + IME request) finish so the
+    // animation clock starts after any synchronous InputMethodManager IPC rather than skipping ahead.
+    withFrameNanos {}
     withFrameNanos {}
     if (!imeState.imeCoupled) {
         val deadline = ceil(scaledBaseMillis).toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS
@@ -220,22 +222,25 @@ private suspend fun trackRisingImeToLanding(
     var settled = false
     withTimeoutOrNull(settleBudget) {
         var lastFrameNanos = withFrameNanos { it }
-        while (true) {
+        var tracking = true
+        while (tracking) {
             val metrics = readMetrics()
             if (metrics.remainingLiftPx <= EDIT_SURFACE_ALIGN_TOLERANCE_PX) {
                 settled = true
-                break
+                tracking = false
+            } else if (!metrics.wakeDetected) {
+                tracking = false
+            } else {
+                val targetProgress = lerpFloat(startProgress, EDIT_IME_COUPLED_CAP_PROGRESS, metrics.riseFraction)
+                val now = withFrameNanos { it }
+                val dtNanos = (now - lastFrameNanos).coerceAtLeast(0L).toFloat()
+                lastFrameNanos = now
+                val maxStep =
+                    (dtNanos / (EDIT_IME_CHASE_SPAN_NANOS * scale.coerceAtLeast(EDIT_MIN_MOTION_SCALE)))
+                        .coerceAtLeast(EDIT_MIN_FRAME_PROGRESS_STEP)
+                val next = targetProgress.coerceAtMost(progress.value + maxStep).coerceAtLeast(progress.value)
+                if (next > progress.value) progress.snapTo(next)
             }
-            if (!metrics.wakeDetected) break
-            val targetProgress = lerpFloat(startProgress, EDIT_IME_COUPLED_CAP_PROGRESS, metrics.riseFraction)
-            val now = withFrameNanos { it }
-            val dtNanos = (now - lastFrameNanos).coerceAtLeast(0L).toFloat()
-            lastFrameNanos = now
-            val maxStep =
-                (dtNanos / (EDIT_IME_CHASE_SPAN_NANOS * scale.coerceAtLeast(EDIT_MIN_MOTION_SCALE)))
-                    .coerceAtLeast(EDIT_MIN_FRAME_PROGRESS_STEP)
-            val next = targetProgress.coerceAtMost(progress.value + maxStep).coerceAtLeast(progress.value)
-            if (next > progress.value) progress.snapTo(next)
         }
     }
     if (settled) {

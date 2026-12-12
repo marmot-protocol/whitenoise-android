@@ -161,7 +161,7 @@ class ComposerEditMotionTest {
             earlyFrame.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA,
         )
 
-        composeRule.mainClock.advanceTimeBy(850)
+        composeRule.mainClock.advanceTimeBy(1250)
         composeRule.waitForIdle()
         assertFalse("Flight must clear once animation finishes", editMotion.hidesEditorText)
         assertEquals("Shared backdrop blur must release to zero once flight ends", 0f, backdrop.presence, 0.001f)
@@ -185,10 +185,10 @@ class ComposerEditMotionTest {
             Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(700)
+        composeRule.mainClock.advanceTimeBy(1100)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
-        composeRule.mainClock.advanceTimeBy(160)
+        composeRule.mainClock.advanceTimeBy(200)
         composeRule.waitForIdle()
 
         val landing = checkNotNull(observed.lastOrNull())
@@ -226,7 +226,7 @@ class ComposerEditMotionTest {
             Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(96)
+        composeRule.mainClock.advanceTimeBy(128)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
         val early = checkNotNull(observed.lastOrNull())
@@ -240,22 +240,7 @@ class ComposerEditMotionTest {
 
         // Simulate keyboard waking and rising smoothly 0 -> 220px.
         val raisedTop = restingBottomTop - 220f
-        for (step in listOf(40, 100, 160, 200)) {
-            composeRule.runOnIdle {
-                imeTarget.intValue = 220
-                imeBottom.intValue = step
-                Snapshot.sendApplyNotifications()
-            }
-            composeRule.mainClock.advanceTimeBy(32)
-            composeRule.waitForIdle()
-            composeRule.onRoot().captureToImage()
-            assertEquals(
-                "Real composer pill must stay hidden mid-keyboard rise",
-                0f,
-                editMotion.composerSurfaceAlpha,
-                0.001f,
-            )
-        }
+        stepSimulatedImeRise(editMotion, imeTarget, imeBottom, targetPx = 220, steps = listOf(40, 100, 160, 200))
         val maxTopDuringRise = observed.maxOf { it.bounds.top }
         assertTrue(
             "Bubble must never plunge to resting bottom ($restingBottomTop); peak top was $maxTopDuringRise",
@@ -279,6 +264,26 @@ class ComposerEditMotionTest {
         )
         assertFalse("Flight must clear cleanly once aligned with raised composer", editMotion.hidesEditorText)
         assertEquals("Composer pill returns to full opacity on completion", 1f, editMotion.composerSurfaceAlpha, 0.001f)
+    }
+
+    private fun stepSimulatedImeRise(
+        editMotion: ComposerEditMotion,
+        imeTarget: MutableState<Int>,
+        imeBottom: MutableState<Int>,
+        targetPx: Int,
+        steps: List<Int>,
+    ) {
+        for (step in steps) {
+            composeRule.runOnIdle {
+                imeTarget.value = targetPx
+                imeBottom.value = step
+                Snapshot.sendApplyNotifications()
+            }
+            composeRule.mainClock.advanceTimeBy(32)
+            composeRule.waitForIdle()
+            composeRule.onRoot().captureToImage()
+            assertEquals("Composer pill must stay hidden mid-rise", 0f, editMotion.composerSurfaceAlpha, 0.001f)
+        }
     }
 
     /** First genuine user draft change during IME wait must cancel the flight and reveal the real editor. */
