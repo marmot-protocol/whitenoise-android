@@ -84,6 +84,7 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { DeviceLinkOffers.shared(appContext).removeAccounts(it::accountId) },
         AccountResidueStore { notificationProfiles.removeAccounts(it) },
         AccountResidueStore { memberMutePreferences.removeAccounts(it::trimmedLabel) },
+        AccountResidueStore { lookalikeDismissalPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { removeHiddenMessagesForAccounts(it) },
         AccountResidueStore { knownAgentAccountsStore.removeAccounts(it) },
         AccountResidueStore { removeRemoteSignerAccounts(it) },

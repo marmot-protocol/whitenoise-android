@@ -54,6 +54,12 @@ internal class FollowedPeople(
     /** Whether [accountIdHex] is followed; null, npub and non-canonical references are never matched. */
     fun contains(accountIdHex: String?): Boolean = accountIdHex != null && accountIdHex in accountIdsHex
 
+    /** Followed account hex IDs when this snapshot belongs to [accountRef], or null before it has loaded. */
+    fun idsForAccount(accountRef: String?): Set<String>? {
+        val matchesAccount = accountRef != null && accountRef == this.accountRef
+        return if (matchesAccount) accountIdsHex else null
+    }
+
     /**
      * Whether [accountRef] follows [accountIdHex] according to this read, or null when the snapshot holds no list for
      * that account or was read before the follow change that set [relationshipRevision]. Unlike [contains], a read

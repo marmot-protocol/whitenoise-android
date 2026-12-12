@@ -91,6 +91,8 @@ class AccountResidueCoverageTest {
             "whitenoise.known_agent_accounts" to Decision.Registry("knownAgentAccountsStore.removeAccounts("),
             "whitenoise.linked_device_notices" to
                 Decision.Own("LinkedDeviceNotices.shared(appContext).forgetAccount(account)"),
+            "whitenoise.lookalike_dismissals" to
+                Decision.Registry("lookalikeDismissalPreferences.removeAccounts("),
             "whitenoise.member_mute" to Decision.Registry("memberMutePreferences.removeAccounts("),
             "whitenoise.member_mute.keystore" to Decision.Registry("memberMutePreferences.removeAccounts("),
             "whitenoise.notification_action_retries" to
