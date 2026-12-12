@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageOverlayFrameProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -241,12 +242,7 @@ class KeyboardSafePopupCoverageTest {
 
     private fun reactionsSource(): File = sourceFile("ui/conversation/reactions/Reactions.kt")
 
-    private fun sourceFile(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing source file $relativePath")
+    private fun sourceFile(relativePath: String): File = mainSourceFile(relativePath)
 
     private fun bottomAnchoredPosition(
         windowSize: IntSize,

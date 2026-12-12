@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.toSize
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -49,7 +50,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /** #3553: the composer's "Sending as" confirmation is a non-focusable popup in its own window. */
 @RunWith(RobolectricTestRunner::class)
@@ -254,11 +254,7 @@ class ComposerSendingIdentityDismissCoverageTest {
     }
 
     /** Production source of the sending-identity composable, from the module or repository root. */
-    private fun sendingIdentitySource(): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendingIdentity.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendingIdentity.kt"),
-        ).first { it.exists() }.readText()
+    private fun sendingIdentitySource(): String = mainSource("ui/conversation/composer/ComposerSendingIdentity.kt")
 
     /** Composes a two-account composer bound to alice that counts its sends. */
     private fun render() {

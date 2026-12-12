@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,7 +13,6 @@ import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.ui.group.ConversationNotificationCategoriesList
 import dev.ipf.whitenoise.android.ui.settings.GlobalNotificationCategories
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -96,12 +94,8 @@ class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
     }
 
     private fun renderGlobal(onOpen: (NotificationChannelSpec) -> Unit = {}) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(modifier = Modifier.width(360.dp).testTag(GLOBAL_TAG)) {
-                    GlobalNotificationCategories(onOpenChannel = onOpen)
-                }
-            }
+        composeRule.setThemedSurface(modifier = Modifier.width(360.dp).testTag(GLOBAL_TAG)) {
+            GlobalNotificationCategories(onOpenChannel = onOpen)
         }
     }
 
@@ -109,22 +103,18 @@ class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
         onOpen: (ConversationNotificationCategorySetting) -> Unit = {},
         onAlertChange: (ConversationNotificationCategorySetting, Boolean) -> Unit = { _, _ -> },
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(modifier = Modifier.width(360.dp).testTag(CONVERSATION_TAG)) {
-                    ConversationNotificationCategoriesList(
-                        settings = conversationSettings(),
-                        onOpen = onOpen,
-                        onAlertChange = onAlertChange,
-                        alertEnabled =
-                            mapOf(
-                                NotificationChannelSpec.GROUP_MESSAGES to true,
-                                NotificationChannelSpec.MENTIONS to true,
-                                NotificationChannelSpec.REACTIONS to false,
-                            ),
-                    )
-                }
-            }
+        composeRule.setThemedSurface(modifier = Modifier.width(360.dp).testTag(CONVERSATION_TAG)) {
+            ConversationNotificationCategoriesList(
+                settings = conversationSettings(),
+                onOpen = onOpen,
+                onAlertChange = onAlertChange,
+                alertEnabled =
+                    mapOf(
+                        NotificationChannelSpec.GROUP_MESSAGES to true,
+                        NotificationChannelSpec.MENTIONS to true,
+                        NotificationChannelSpec.REACTIONS to false,
+                    ),
+            )
         }
     }
 

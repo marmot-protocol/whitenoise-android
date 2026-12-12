@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -103,12 +104,7 @@ class GroupChangeAdmissionCoverageTest {
     }
 
     /** Production Kotlin sources under the app package. */
-    private fun sources(): List<File> =
-        listOf(File("src/main/java"), File("app/src/main/java"))
-            .first(File::isDirectory)
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .toList()
+    private fun sources(): List<File> = appMainKotlinFiles()
 
     private companion object {
         /** Binding methods whose MDK operation runs the group-change admission check (mdk#2258, mdk#2255). */

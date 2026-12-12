@@ -2,49 +2,24 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.mediaCacheKey
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import org.junit.After
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * A `.vcf` sent without the contact picker's caption, as older builds and other clients send it.
  * It stays a file card until its bytes are on this device, then draws the picker's contact card.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h560dp-mdpi")
-@OptIn(ExperimentalCoroutinesApi::class)
-class MessageBubbleRawVCardScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
-
-    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-    private val appState = fileFooterAppState(context)
-    private val controller = fixtureController(appState)
-
-    @get:Rule val clock = ShotsClockRule(timeFormat = "12")
-
-    @After fun releaseController() = controller.onCleared()
-
+@Config(qualifiers = "en-rUS-w360dp-h560dp-mdpi")
+class MessageBubbleRawVCardScreenshotTest : MessageBubbleV1ClockedScreenshotTest() {
     /**
      * The cached file becomes a contact card with its footer, a sender's caption that mentions a number stays
      * visible beside the card drawn from the file, and the remote file stays a file card.
@@ -57,9 +32,9 @@ class MessageBubbleRawVCardScreenshotTest : MessageBubbleFileAttachmentFixtures(
         composeRule.setContent {
             WhiteNoiseTheme {
                 Column(Modifier.width(360.dp)) {
-                    FileMessage(cached)
-                    FileMessage(captioned)
-                    FileMessage(remote)
+                    Bubble(cached)
+                    Bubble(captioned)
+                    Bubble(remote)
                 }
             }
         }
@@ -89,9 +64,6 @@ class MessageBubbleRawVCardScreenshotTest : MessageBubbleFileAttachmentFixtures(
         composeRule.onAllNodesWithText(CACHED_TIME, useUnmergedTree = true).assertCountEquals(1)
         composeRule.onRoot().captureRoboImage(SNAPSHOT_PATH)
     }
-
-    @Composable
-    private fun FileMessage(item: TimelineMessage) = InertMessageBubble(item, controller, appState)
 }
 
 private const val CACHED_FILE = "ada.vcf"

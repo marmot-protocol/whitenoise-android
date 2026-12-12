@@ -4,10 +4,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,7 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -28,8 +26,9 @@ import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.whitenoise.android.state.POLL_FIVE_MINUTES_SECONDS
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
+import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,152 +38,88 @@ import org.robolectric.annotation.Config
 class PollScreenshotTest : ShotsComposeTest() {
     /** The open card keeps the tally and both available actions together at normal text size. */
     @Test fun openPollLight() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(Modifier.width(360.dp).testTag("poll-card")) {
-                    PollVotingCard(
-                        poll(),
-                        "account" to "received-poll",
-                        canVote = true,
-                        submitVote = { _, _ -> },
-                        onViewVotes = {},
-                    )
-                }
-            }
+        setPollCard {
+            PollVotingCard(poll(), "account" to "received-poll", canVote = true, { _, _ -> }, onViewVotes = {})
         }
-        composeRule.onNodeWithTag("poll-card").captureRoboImage("src/test/snapshots/poll_card_open_light.png")
+        composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/poll_card_open_light.png")
     }
 
     /** An RTL closed poll keeps its tally readable without active voting controls. */
     @Test fun closedPollDarkRtl() {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = true, rtl = true) {
-                Surface(Modifier.width(360.dp).testTag("poll-card")) {
-                    PollCard(poll().copy(open = false), canVote = false, onVote = {})
-                }
-            }
+        setPollCard(darkTheme = true, rtl = true) {
+            PollCard(poll().copy(open = false), canVote = false, onVote = {})
         }
-        composeRule.onNodeWithTag("poll-card").captureRoboImage("src/test/snapshots/poll_card_closed_dark_rtl.png")
+        composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/poll_card_closed_dark_rtl.png")
     }
 
     /** A selected received poll stays clearly outlined against the AMOLED black surface. */
     @Test fun selectedPollAmoled() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                Surface(Modifier.width(360.dp).testTag("poll-card")) {
-                    PollCard(poll(), canVote = true, onVote = {})
-                }
-            }
+        setPollCard(darkTheme = true, amoled = true) {
+            PollCard(poll(), canVote = true, onVote = {})
         }
-        composeRule.onNodeWithTag("poll-card").captureRoboImage("src/test/snapshots/poll_card_selected_amoled.png")
+        composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/poll_card_selected_amoled.png")
     }
 
     /** A voter can read the withdrawal action on a narrow dark card at double font scale in RTL. */
     @Test fun withdrawVoteDarkRtlLargeFont() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                val density = LocalDensity.current
-                CompositionLocalProvider(
-                    LocalDensity provides Density(density.density, 2f),
-                    LocalLayoutDirection provides LayoutDirection.Rtl,
-                ) {
-                    Surface(Modifier.width(320.dp).testTag("poll-card")) {
-                        PollVotingCard(
-                            poll(),
-                            "account" to "received-poll",
-                            canVote = true,
-                            submitVote = { _, _ -> },
-                            onViewVotes = {},
-                        )
-                    }
-                }
-            }
+        setPollCard(darkTheme = true, scaledLargeRtl = true, width = 320.dp) {
+            PollVotingCard(poll(), "account" to "received-poll", canVote = true, { _, _ -> }, onViewVotes = {})
         }
         composeRule.onNodeWithText("Withdraw vote").assertIsDisplayed()
-        composeRule.onNodeWithTag("poll-card").captureRoboImage("src/test/snapshots/poll_card_withdraw_dark_rtl.png")
+        composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/poll_card_withdraw_dark_rtl.png")
     }
 
     /** The disabled withdrawal action remains visible with its spinner while the vote clears. */
     @Test fun pendingWithdrawalAmoled() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                Surface(Modifier.width(360.dp).testTag("poll-card")) {
-                    val projection = poll()
-                    PollCard(
-                        optimisticPollProjection(projection, emptyList()),
-                        canVote = false,
-                        onVote = {},
-                        onViewVotes = {},
-                        onWithdraw = {},
-                        pendingOptions = projection.localSelection.toSet(),
-                        withdrawalPending = true,
-                    )
-                }
-            }
+        setPollCard(darkTheme = true, amoled = true) {
+            val projection = poll()
+            PollCard(
+                optimisticPollProjection(projection, emptyList()),
+                canVote = false,
+                onVote = {},
+                onViewVotes = {},
+                onWithdraw = {},
+                pendingOptions = projection.localSelection.toSet(),
+                withdrawalPending = true,
+            )
         }
-        composeRule.onNodeWithTag("poll-card").captureRoboImage("src/test/snapshots/poll_card_pending_amoled.png")
+        composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/poll_card_pending_amoled.png")
     }
 
     /** Failed votes keep an inline explanation and allow tapping an option to try again. */
     @Test fun failedPollAmoled() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                Surface(Modifier.width(360.dp).testTag("poll-card")) {
-                    PollCard(
-                        poll().copy(localSelection = emptyList()),
-                        canVote = true,
-                        onVote = {},
-                        status = PollVoteStatus.FAILED,
-                    )
-                }
-            }
+        setPollCard(darkTheme = true, amoled = true) {
+            PollCard(
+                poll().copy(localSelection = emptyList()),
+                canVote = true,
+                onVote = {},
+                status = PollVoteStatus.FAILED,
+            )
         }
-        composeRule.onNodeWithTag("poll-card").captureRoboImage("src/test/snapshots/poll_card_failed_amoled.png")
+        composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/poll_card_failed_amoled.png")
     }
 
     /** An ambiguous native completion must not look like a confirmed publication. */
     @Test fun unconfirmedPollAmoled() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                Surface(Modifier.width(360.dp).testTag("poll-card")) {
-                    PollCard(poll(), canVote = true, onVote = {}, status = PollVoteStatus.UNCONFIRMED)
-                }
-            }
+        setPollCard(darkTheme = true, amoled = true) {
+            PollCard(poll(), canVote = true, onVote = {}, status = PollVoteStatus.UNCONFIRMED)
         }
-        composeRule.onNodeWithTag("poll-card").captureRoboImage("src/test/snapshots/poll_card_unconfirmed_amoled.png")
+        composeRule.onNodeWithTag(CARD_TAG).captureRoboImage("src/test/snapshots/poll_card_unconfirmed_amoled.png")
     }
 
     /** The group composer offers question, options and choice type before publishing. */
     @Test fun createFormLight() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(Modifier.width(320.dp).testTag("poll-create-form")) {
-                    PollCreateForm(
-                        question = TextFieldState("Where should we meet?"),
-                        options = listOf("Coffee shop", "Library").map { TextFieldState(it) },
-                        multiple = false,
-                        deadlineSelection = PollDeadlineSelection(presetSeconds = POLL_FIVE_MINUTES_SECONDS),
-                        enabled = true,
-                        onRemoveOption = {},
-                        onAddOption = {},
-                        onMultipleChange = {},
-                        onDeadlineChange = {},
-                    )
-                }
-            }
-        }
+        setCreateForm(deadlineSelection = PollDeadlineSelection(presetSeconds = POLL_FIVE_MINUTES_SECONDS))
         val form = composeRule.onNodeWithTag("poll.create.form").fetchSemanticsNode()
         assertTrue(form.boundsInRoot.height > 400f)
         assertEquals(0f, form.config[SemanticsProperties.VerticalScrollAxisRange].maxValue(), 0f)
-        composeRule.onNodeWithTag("poll-create-form").captureRoboImage("src/test/snapshots/poll_create_form_light.png")
+        composeRule.onNodeWithTag(FORM_TAG).captureRoboImage("src/test/snapshots/poll_create_form_light.png")
     }
 
     @Test
     @Config(qualifiers = "en-w360dp-h1000dp-mdpi")
     fun tallCreateDialogUsesAvailableHeight() {
-        composeRule.setContent {
-            WhiteNoiseTheme { PollCreateDialog({}, { _, _, _, _, _ -> }) }
-        }
+        composeRule.setFeatureShotContent { PollCreateDialog({}, { _, _, _, _, _ -> }) }
         val form = composeRule.onNodeWithTag("poll.create.form").fetchSemanticsNode()
         assertTrue(form.boundsInRoot.height > 400f)
         assertEquals(0f, form.config[SemanticsProperties.VerticalScrollAxisRange].maxValue(), 0f)
@@ -195,9 +130,7 @@ class PollScreenshotTest : ShotsComposeTest() {
     @Test
     @Config(qualifiers = "en-w360dp-h320dp-mdpi")
     fun compactCreateDialogScrollsWithVisibleActions() {
-        composeRule.setContent {
-            WhiteNoiseTheme { PollCreateDialog({}, { _, _, _, _, _ -> }) }
-        }
+        composeRule.setFeatureShotContent { PollCreateDialog({}, { _, _, _, _, _ -> }) }
         val form = composeRule.onNodeWithTag("poll.create.form").fetchSemanticsNode()
         assertTrue(form.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f)
         composeRule.onNodeWithText("Cancel").assertIsDisplayed()
@@ -214,14 +147,12 @@ class PollScreenshotTest : ShotsComposeTest() {
         largeRtl: Boolean = false,
     ) {
         var dismissed = false
-        composeRule.setContent {
-            ShotsTheme(fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
-                PollCreateDialog(
-                    onDismiss = { dismissed = true },
-                    onSubmit = { _, _, _, _, _ -> error("No poll should be posted") },
-                    viewportInsets = WindowInsets(bottom = 300.dp),
-                )
-            }
+        composeRule.setFeatureShotContent(fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+            PollCreateDialog(
+                onDismiss = { dismissed = true },
+                onSubmit = { _, _, _, _, _ -> error("No poll should be posted") },
+                viewportInsets = WindowInsets(bottom = 300.dp),
+            )
         }
         val dialogRoot = composeRule.onNode(isRoot() and hasAnyDescendant(hasText("Create poll")))
         val root = dialogRoot.fetchSemanticsNode().boundsInRoot
@@ -241,124 +172,110 @@ class PollScreenshotTest : ShotsComposeTest() {
 
     /** A rejected duplicate option shows the reason without hiding the form controls. */
     @Test fun createFormDuplicateOptionError() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(Modifier.width(320.dp).testTag("poll-create-form")) {
-                    PollCreateForm(
-                        question = TextFieldState("Where should we meet?"),
-                        options = listOf("Cafe", "café").map { TextFieldState(it) },
-                        multiple = false,
-                        deadlineSelection = PollDeadlineSelection(),
-                        enabled = true,
-                        issue = PollDraftIssue.DUPLICATE_OPTION,
-                        onRemoveOption = {},
-                        onAddOption = {},
-                        onMultipleChange = {},
-                        onDeadlineChange = {},
-                    )
-                }
-            }
-        }
-        composeRule
-            .onNodeWithTag("poll-create-form")
-            .captureRoboImage("src/test/snapshots/poll_create_form_duplicate_error.png")
+        setCreateForm(options = listOf("Cafe", "café"), issue = PollDraftIssue.DUPLICATE_OPTION)
+        composeRule.onNodeWithTag(FORM_TAG).captureRoboImage("src/test/snapshots/poll_create_form_duplicate_error.png")
     }
 
     /** Large text and RTL keep both choice controls reachable on a narrow window. */
     @Test fun createFormLargeRtl() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides LayoutDirection.Rtl,
-                    LocalDensity provides Density(1f, 2f),
-                ) {
-                    Surface(Modifier.width(320.dp).testTag("poll-create-form")) {
-                        PollCreateForm(
-                            question = TextFieldState("Where should we meet?"),
-                            options = listOf("Coffee shop", "Library").map { TextFieldState(it) },
-                            multiple = true,
-                            deadlineSelection = PollDeadlineSelection(),
-                            enabled = true,
-                            onRemoveOption = {},
-                            onAddOption = {},
-                            onMultipleChange = {},
-                            onDeadlineChange = {},
-                        )
-                    }
-                }
-            }
-        }
-        composeRule
-            .onNodeWithTag("poll-create-form")
-            .captureRoboImage("src/test/snapshots/poll_create_form_large_rtl.png")
+        setCreateForm(darkTheme = true, scaledLargeRtl = true, multiple = true)
+        composeRule.onNodeWithTag(FORM_TAG).captureRoboImage("src/test/snapshots/poll_create_form_large_rtl.png")
         composeRule.onNodeWithText("30 days").performScrollTo().assertIsDisplayed()
         composeRule
-            .onNodeWithTag("poll-create-form")
+            .onNodeWithTag(FORM_TAG)
             .captureRoboImage("src/test/snapshots/poll_create_form_large_rtl_choices.png")
     }
 
     /** A custom duration and normalized preview remain readable in the compact dialog. */
     @Test fun createFormCustomTime() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(Modifier.width(320.dp).testTag("poll-create-form")) {
-                    PollCreateForm(
-                        question = TextFieldState("Where should we meet?"),
-                        options = listOf("Coffee shop", "Library").map { TextFieldState(it) },
-                        multiple = false,
-                        deadlineSelection =
-                            PollDeadlineSelection(
-                                customSelected = true,
-                                customValue = "25",
-                                customUnit = PollDurationUnit.HOURS,
-                            ),
-                        enabled = true,
-                        onRemoveOption = {},
-                        onAddOption = {},
-                        onMultipleChange = {},
-                        onDeadlineChange = {},
-                    )
-                }
-            }
-        }
+        setCreateForm(
+            deadlineSelection =
+                PollDeadlineSelection(customSelected = true, customValue = "25", customUnit = PollDurationUnit.HOURS),
+        )
         composeRule.onNodeWithText("Use previous deadline").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("poll-create-form").captureRoboImage("src/test/snapshots/poll_create_custom_time.png")
+        composeRule.onNodeWithTag(FORM_TAG).captureRoboImage("src/test/snapshots/poll_create_custom_time.png")
     }
 
     /** Invalid custom input shows inline feedback without hiding the unit choice. */
     @Test fun createFormCustomTimeErrorAmoledLargeRtl() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides LayoutDirection.Rtl,
-                    LocalDensity provides Density(1f, 2f),
-                ) {
-                    Surface(Modifier.width(320.dp).testTag("poll-create-form")) {
-                        PollCreateForm(
-                            question = TextFieldState("Where should we meet?"),
-                            options = listOf("Coffee shop", "Library").map { TextFieldState(it) },
-                            multiple = false,
-                            deadlineSelection =
-                                PollDeadlineSelection(
-                                    customSelected = true,
-                                    customValue = "31",
-                                    customUnit = PollDurationUnit.DAYS,
-                                ),
-                            enabled = true,
-                            deadlineIssue = PollDeadlineIssue.TOO_LONG,
-                            onRemoveOption = {},
-                            onAddOption = {},
-                            onMultipleChange = {},
-                            onDeadlineChange = {},
-                        )
-                    }
-                }
-            }
-        }
+        setCreateForm(
+            darkTheme = true,
+            amoled = true,
+            scaledLargeRtl = true,
+            deadlineSelection =
+                PollDeadlineSelection(customSelected = true, customValue = "31", customUnit = PollDurationUnit.DAYS),
+            deadlineIssue = PollDeadlineIssue.TOO_LONG,
+        )
         composeRule.onNodeWithText("Use previous deadline").performScrollTo().assertIsDisplayed()
         composeRule
-            .onNodeWithTag("poll-create-form")
+            .onNodeWithTag(FORM_TAG)
             .captureRoboImage("src/test/snapshots/poll_create_custom_time_error_amoled_large_rtl.png")
+    }
+
+    private fun setPollCard(
+        darkTheme: Boolean = false,
+        amoled: Boolean = false,
+        rtl: Boolean? = null,
+        scaledLargeRtl: Boolean = false,
+        width: Dp = 360.dp,
+        tag: String = CARD_TAG,
+        content: @Composable () -> Unit,
+    ) {
+        val surfaceModifier = Modifier.width(width).testTag(tag)
+        if (scaledLargeRtl) {
+            composeRule.setContent {
+                ShotsScaledTheme(
+                    darkTheme = darkTheme,
+                    amoled = amoled,
+                    fontScale = 2f,
+                    layoutDirection = LayoutDirection.Rtl,
+                ) {
+                    Surface(surfaceModifier, content = content)
+                }
+            }
+        } else {
+            composeRule.setFeatureShotSurface(
+                darkTheme = darkTheme,
+                amoled = amoled,
+                rtl = rtl,
+                modifier = surfaceModifier,
+                content = content,
+            )
+        }
+    }
+
+    @Suppress("LongParameterList")
+    private fun setCreateForm(
+        darkTheme: Boolean = false,
+        amoled: Boolean = false,
+        scaledLargeRtl: Boolean = false,
+        options: List<String> = listOf("Coffee shop", "Library"),
+        multiple: Boolean = false,
+        deadlineSelection: PollDeadlineSelection = PollDeadlineSelection(),
+        issue: PollDraftIssue? = null,
+        deadlineIssue: PollDeadlineIssue? = null,
+    ) {
+        setPollCard(
+            darkTheme = darkTheme,
+            amoled = amoled,
+            scaledLargeRtl = scaledLargeRtl,
+            width = 320.dp,
+            tag = FORM_TAG,
+        ) {
+            PollCreateForm(
+                question = TextFieldState("Where should we meet?"),
+                options = options.map(::TextFieldState),
+                multiple = multiple,
+                deadlineSelection = deadlineSelection,
+                enabled = true,
+                issue = issue,
+                deadlineIssue = deadlineIssue,
+                onRemoveOption = {},
+                onAddOption = {},
+                onMultipleChange = {},
+                onDeadlineChange = {},
+            )
+        }
     }
 
     private fun poll() =
@@ -376,4 +293,9 @@ class PollScreenshotTest : ShotsComposeTest() {
             endsAt = null,
             open = true,
         )
+
+    private companion object {
+        const val CARD_TAG = "poll-card"
+        const val FORM_TAG = "poll-create-form"
+    }
 }

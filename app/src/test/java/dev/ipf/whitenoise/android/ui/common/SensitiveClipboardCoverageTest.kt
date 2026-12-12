@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
@@ -15,9 +16,7 @@ class SensitiveClipboardCoverageTest {
     @Test fun onlyTheTimedHelperWritesSensitiveClips() {
         val root = appModuleFile("src/main/java")
         val writers =
-            root
-                .walkTopDown()
-                .filter { it.extension == "kt" }
+            appMainKotlinFiles()
                 .filter { file ->
                     file.motionOwnerSource().let { "EXTRA_IS_SENSITIVE" in it && "setPrimaryClip" in it }
                 }.flatMap { file ->
@@ -25,7 +24,7 @@ class SensitiveClipboardCoverageTest {
                     blockFunctions(source)
                         .filter { (_, body) -> "EXTRA_IS_SENSITIVE" in body && "setPrimaryClip" in body }
                         .map { (name, _) -> "${file.relativeTo(root).invariantSeparatorsPath}#$name" }
-                }.toList()
+                }
         assertEquals(listOf(HELPER), writers)
     }
 
@@ -54,12 +53,10 @@ class SensitiveClipboardCoverageTest {
         val root = appModuleFile("src/main/java")
         val direct = Regex("""LocalClipboardManager|setClipEntry|setPrimaryClip|\bLocalClipboard\b""")
         val writers =
-            root
-                .walkTopDown()
-                .filter { it.extension == "kt" && direct.containsMatchIn(it.motionOwnerSource()) }
+            appMainKotlinFiles()
+                .filter { direct.containsMatchIn(it.motionOwnerSource()) }
                 .map { it.relativeTo(root).invariantSeparatorsPath.removePrefix("dev/ipf/whitenoise/android/ui/") }
                 .sorted()
-                .toList()
         assertEquals(DIRECT_WRITERS, writers)
     }
 
@@ -71,12 +68,10 @@ class SensitiveClipboardCoverageTest {
         val root = appModuleFile("src/main/java")
         val unconditionalCall = Regex("""(?<!\bfun\s)\bclearSensitiveClipboard\s*\(""")
         val callers =
-            root
-                .walkTopDown()
-                .filter { it.extension == "kt" && unconditionalCall.containsMatchIn(it.motionOwnerSource()) }
+            appMainKotlinFiles()
+                .filter { unconditionalCall.containsMatchIn(it.motionOwnerSource()) }
                 .map { it.relativeTo(root).invariantSeparatorsPath.removePrefix("dev/ipf/whitenoise/android/") }
                 .sorted()
-                .toList()
         assertEquals(UNCONDITIONAL_CLEAR_CALLERS, callers)
 
         val clipboardFunctions =

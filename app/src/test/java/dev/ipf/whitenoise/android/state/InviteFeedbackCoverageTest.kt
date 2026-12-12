@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -10,11 +10,10 @@ class InviteFeedbackCoverageTest {
     @Test
     fun noProductionPathReportsAnInvitationAsSent() {
         val offenders =
-            appModuleFile("src/main/java")
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
-                .flatMap { file -> SENT_INVITE_TITLE.findAll(file.readText()).map { "${file.name}: ${it.value}" } }
-                .toList()
+            appMainKotlinFiles()
+                .flatMap { file ->
+                    SENT_INVITE_TITLE.findAll(file.readText()).map { "${file.name}: ${it.value}" }.toList()
+                }
         assertEquals(emptyList<String>(), offenders)
     }
 

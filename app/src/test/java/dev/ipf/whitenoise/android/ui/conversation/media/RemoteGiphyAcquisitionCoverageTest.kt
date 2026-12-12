@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -17,7 +18,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.io.IOException
 
 /** Enforces shared transport, bounded ownership and independent row cancellation through the production owner. */
@@ -325,11 +325,7 @@ class RemoteGiphyAcquisitionCoverageTest {
     /** Production rows use the tested owner without weakening HTTPS, consent or local-only animation. */
     @Test
     fun everyGiphyRowUsesSharedAcquisitionAndLivePermission() {
-        val source =
-            listOf(File("src/main/java"), File("app/src/main/java"))
-                .map { File(it, "dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaBubble.kt") }
-                .first(File::exists)
-                .readText()
+        val source = mainSource("ui/conversation/media/RemoteGiphyMediaBubble.kt")
         val row = source.functionBody("RemoteGiphyMediaBubble")
         assertTrue("giphyAcquisition.useBytes(" in row)
         assertTrue("mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex) }" in row)

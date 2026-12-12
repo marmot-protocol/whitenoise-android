@@ -19,7 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
@@ -35,7 +35,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * A two-finger swipe down on a production message row drives read-aloud: it starts reading the message, then holds
@@ -325,11 +324,7 @@ class TtsQuickTransportWiringCoverageTest {
         up(1)
     }
 
-    private fun source(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists)?.motionOwnerSource() ?: error("Missing source file: $relativePath")
+    private fun source(relativePath: String): String = mainMotionSource(relativePath)
 
     /** Who owns the row's pointer input besides the message itself. */
     private enum class RowMode { Normal, TextSelecting, Deleted }

@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +32,6 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTransitions
 import dev.ipf.whitenoise.android.ui.conversation.MessageSelectionBar
 import dev.ipf.whitenoise.android.ui.conversation.conversationSearchPreset
 import dev.ipf.whitenoise.android.ui.conversation.messages.EditHistoryDialog
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -49,22 +47,18 @@ class ConversationReaderChromeScreenshotTest : ShotsComposeV2Test() {
      * MarmotKit's own history stands in for the window's edits: its revisions render newest first with no
      * Original row, because the bubble already shows the edited body.
      */
-    @Test fun historyLight() = captureHistory("conversation_edit_history_light", dark = false, authoritative = true)
+    @Test fun historyLight() = captureHistory("conversation_edit_history_light", authoritative = true)
 
     /** The conversation entry reuses the shared filter action and removable chat preset. */
-    @Test fun searchLight() = captureSearch("conversation_search_header_light", largeRtl = false)
+    @Test fun searchLight() = captureSearch("conversation_search_header_light")
 
     /** Large RTL search retains the real query and exposes all native navigation targets. */
-    @Test fun searchLargeRtl() = captureSearch("conversation_search_header_large_rtl", largeRtl = true)
+    @Test fun searchLargeRtl() = captureSearch("conversation_search_header_large_rtl", ShotsLook.LargeRtl)
 
     /** Selection uses the prototype title while native count remains an accessible state. */
     @Test fun selectionDark() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                Surface(Modifier.fillMaxWidth().testTag("reader.chrome")) {
-                    MessageSelectionBar(count = 3, onClose = {})
-                }
-            }
+        composeRule.setThemedSurface(ShotsLook.Dark, modifier = Modifier.fillMaxWidth().testTag("reader.chrome")) {
+            MessageSelectionBar(count = 3, onClose = {})
         }
         composeRule.onNodeWithText("Select messages").assertIsDisplayed()
         composeRule.onNodeWithTag("reader.chrome").captureRoboImage(
@@ -75,14 +69,12 @@ class ConversationReaderChromeScreenshotTest : ShotsComposeV2Test() {
     /**
      * Uses accepted native versions with exact timestamps, never a prototype history controller. With
      * [authoritative] the dialog loads MarmotKit's complete history, which differs from the window's edits
-     * and carries no original body. [largeRtl] defaults to [dark], so the dark capture is also the large RTL one.
+     * and carries no original body.
      */
     private fun captureHistory(
         name: String,
-        dark: Boolean,
+        look: ShotsLook = ShotsLook.Light,
         authoritative: Boolean = false,
-        amoled: Boolean = false,
-        largeRtl: Boolean = dark,
     ) {
         var dismissed = 0
         val first = "First accepted revision"
@@ -93,24 +85,22 @@ class ConversationReaderChromeScreenshotTest : ShotsComposeV2Test() {
                 EditVersion("first", first, 1_800_000_060uL),
                 EditVersion("latest", latest, 1_800_000_120uL),
             )
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
-                EditHistoryDialog(
-                    original = "Original message".takeUnless { authoritative },
-                    originalTimestamp = 1_800_000_000uL,
-                    editState =
-                        EditState(
-                            latest,
-                            if (authoritative) 3 else 2,
-                            listOf(
-                                EditVersion("first", first, 1_800_000_060uL),
-                                EditVersion("latest", latest, 1_800_000_120uL),
-                            ),
+        composeRule.setThemedContent(look) {
+            EditHistoryDialog(
+                original = "Original message".takeUnless { authoritative },
+                originalTimestamp = 1_800_000_000uL,
+                editState =
+                    EditState(
+                        latest,
+                        if (authoritative) 3 else 2,
+                        listOf(
+                            EditVersion("first", first, 1_800_000_060uL),
+                            EditVersion("latest", latest, 1_800_000_120uL),
                         ),
-                    onDismissRequest = { dismissed++ },
-                    loadAuthoritativeHistory = if (authoritative) ({ engineHistory }) else null,
-                )
-            }
+                    ),
+                onDismissRequest = { dismissed++ },
+                loadAuthoritativeHistory = if (authoritative) ({ engineHistory }) else null,
+            )
         }
         val newest = composeRule.onNodeWithTag("message.history.version.2").fetchSemanticsNode().boundsInRoot
         val older = composeRule.onNodeWithTag("message.history.version.1").fetchSemanticsNode().boundsInRoot
@@ -129,50 +119,44 @@ class ConversationReaderChromeScreenshotTest : ShotsComposeV2Test() {
 
     private fun captureSearch(
         name: String,
-        largeRtl: Boolean,
-        dark: Boolean = false,
-        amoled: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
     ) {
         val callbacks = mutableListOf<String>()
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
-                var query by remember { mutableStateOf("Native message") }
-                var filters by remember {
-                    mutableStateOf(conversationSearchPreset("account", 1, "group", "Community"))
-                }
-                Surface(Modifier.fillMaxWidth().testTag("reader.chrome")) {
-                    Column {
-                        ConversationSearchTopBar(
-                            query = query,
-                            onQueryChange = { query = it },
-                            onClear = {
-                                query = ""
-                                callbacks += "clear"
+        composeRule.setThemedSurface(look, modifier = Modifier.fillMaxWidth().testTag("reader.chrome")) {
+            var query by remember { mutableStateOf("Native message") }
+            var filters by remember {
+                mutableStateOf(conversationSearchPreset("account", 1, "group", "Community"))
+            }
+            Column {
+                ConversationSearchTopBar(
+                    query = query,
+                    onQueryChange = { query = it },
+                    onClear = {
+                        query = ""
+                        callbacks += "clear"
+                    },
+                    onClose = { callbacks += "close" },
+                    onSearchAction = { callbacks += "search" },
+                    focusRequester = remember { FocusRequester() },
+                    filterAction = {
+                        ChatListSearchFilterAction(
+                            state = filters,
+                            onCategory = { category ->
+                                filters = GlobalSearchTransitions.openFilterCategory(filters, category)
                             },
-                            onClose = { callbacks += "close" },
-                            onSearchAction = { callbacks += "search" },
-                            focusRequester = remember { FocusRequester() },
-                            filterAction = {
-                                ChatListSearchFilterAction(
-                                    state = filters,
-                                    onCategory = { category ->
-                                        filters = GlobalSearchTransitions.openFilterCategory(filters, category)
-                                    },
-                                    onClearAll = { filters = GlobalSearchTransitions.clearAllFilters(filters) },
-                                )
-                            },
+                            onClearAll = { filters = GlobalSearchTransitions.clearAllFilters(filters) },
                         )
-                        GlobalSearchAttachmentModes(
-                            filters,
-                            { filters = filters.copy(contentFilterSelection = it) },
-                        )
-                        GlobalSearchFilterControlsRow(
-                            filters,
-                            { filters = GlobalSearchTransitions.removeFilter(filters, it) },
-                            { filters = GlobalSearchTransitions.clearAllFilters(filters) },
-                        )
-                    }
-                }
+                    },
+                )
+                GlobalSearchAttachmentModes(
+                    filters,
+                    { filters = filters.copy(contentFilterSelection = it) },
+                )
+                GlobalSearchFilterControlsRow(
+                    filters,
+                    { filters = GlobalSearchTransitions.removeFilter(filters, it) },
+                    { filters = GlobalSearchTransitions.clearAllFilters(filters) },
+                )
             }
         }
         composeRule.onNodeWithTag(CHAT_LIST_SEARCH_FILTERS_ACTION_TAG).assertIsEnabled()

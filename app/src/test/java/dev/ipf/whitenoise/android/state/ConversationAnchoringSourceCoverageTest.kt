@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -164,10 +165,5 @@ class ConversationAnchoringSourceCoverageTest {
 
     private fun String.containsAll(vararg fragments: String): Boolean = fragments.all(::contains)
 
-    private fun conversationScreenSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing ConversationScreen.kt source file")
+    private fun conversationScreenSource(): File = mainSourceFile("ui/conversation/ConversationScreen.kt")
 }

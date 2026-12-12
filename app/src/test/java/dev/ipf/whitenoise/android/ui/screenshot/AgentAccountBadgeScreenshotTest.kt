@@ -15,16 +15,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
@@ -40,7 +36,6 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderNameHead
 import dev.ipf.whitenoise.android.ui.profile.PersonProfileContent
 import dev.ipf.whitenoise.android.ui.profile.PersonProfilePresentation
 import dev.ipf.whitenoise.android.ui.profile.ProfileFollowRowState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -54,125 +49,99 @@ class AgentAccountBadgeScreenshotTest : ShotsComposeV2Test() {
     @get:Rule val clock = ShotsClockRule()
 
     @Test fun agentAccountBadgesLight() {
-        renderSurfaces(darkTheme = false, amoled = false)
+        renderSurfaces(ShotsLook.Light)
         capture("agent_account_badges_light.png")
     }
 
     @Test fun agentAccountBadgesDark() {
-        renderSurfaces(darkTheme = true, amoled = false)
+        renderSurfaces(ShotsLook.Dark)
         capture("agent_account_badges_dark.png")
     }
 
     @Test fun agentAccountBadgesAmoled() {
-        renderSurfaces(darkTheme = true, amoled = true)
+        renderSurfaces(ShotsLook.Amoled)
         capture("agent_account_badges_amoled.png")
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "en-w360dp-h1600dp-mdpi")
     fun agentAccountBadgesLargeFontRtl() {
-        renderSurfaces(darkTheme = false, amoled = false, fontScale = 2f, rtl = true)
+        renderSurfaces(ShotsLook.LargeRtl)
         capture("agent_account_badges_large_font_rtl.png")
     }
 
     @Test
     @Config(qualifiers = "en-w360dp-h780dp-mdpi")
     fun agentProfileLight() {
-        renderProfile(darkTheme = false, amoled = false)
+        renderProfile(ShotsLook.Light)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/agent_account_badge_profile_light.png")
     }
 
     @Test
     @Config(qualifiers = "en-w360dp-h780dp-mdpi")
     fun agentProfileAmoled() {
-        renderProfile(darkTheme = true, amoled = true)
+        renderProfile(ShotsLook.Amoled)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/agent_account_badge_profile_amoled.png")
     }
 
-    private fun renderSurfaces(
-        darkTheme: Boolean,
-        amoled: Boolean,
-        fontScale: Float = 1f,
-        rtl: Boolean = false,
-    ) {
+    private fun renderSurfaces(look: ShotsLook) {
         val knownAgents = KnownAgentAccounts.of(listOf(AGENT_ID, SECOND_AGENT_ID, OWN_ID), ownAccountIdHex = OWN_ID)
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(density = 1f, fontScale = fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalKnownAgentAccounts provides knownAgents,
-            ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                    Surface(color = MaterialTheme.colorScheme.background) {
-                        Column(Modifier.width(360.dp).testTag(ROOT_TAG)) {
-                            AgentBadgeSurfacesFixture()
-                        }
-                    }
+        composeRule.setScaledContent(look) {
+            CompositionLocalProvider(LocalKnownAgentAccounts provides knownAgents) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Column(Modifier.width(360.dp).testTag(ROOT_TAG)) { AgentBadgeSurfacesFixture() }
                 }
             }
         }
         // Pill + compact (2), DM chat (1), msg header (1), 2 agent members (2), invite banner (1) = 7.
-        composeRule
-            .onAllNodesWithTag(AGENT_ACCOUNT_BADGE_TEST_TAG, useUnmergedTree = true)
-            .assertCountEquals(7)
-        composeRule
-            .onAllNodesWithContentDescription("AI agent", useUnmergedTree = true)
-            .assertCountEquals(7)
+        composeRule.onAllNodesWithTag(AGENT_ACCOUNT_BADGE_TEST_TAG, useUnmergedTree = true).assertCountEquals(7)
+        composeRule.onAllNodesWithContentDescription("AI agent", useUnmergedTree = true).assertCountEquals(7)
     }
 
-    private fun renderProfile(
-        darkTheme: Boolean,
-        amoled: Boolean,
-    ) {
+    private fun renderProfile(look: ShotsLook) {
         val knownAgents = KnownAgentAccounts.of(listOf(AGENT_ID))
-        composeRule.setContent {
+        composeRule.setThemedContent(look) {
             CompositionLocalProvider(LocalKnownAgentAccounts provides knownAgents) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                    PersonProfileContent(
-                        person =
-                            PersonProfilePresentation(
-                                title = "Codex",
-                                publishedName = "Codex",
-                                seed = AGENT_ID,
-                                pictureUrl = null,
-                                bannerUrl = null,
-                                avatarClickable = false,
-                                about = "Automated coding assistant for Marmot workspaces.",
-                                publicKey = "npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaasyujmmd",
-                                nip05 = "codex@example.com",
-                                nip05Verified = true,
-                                lightningAddress = null,
-                                hasTarget = true,
-                                self = false,
-                            ),
-                        scroll = rememberScrollState(),
-                        follow = ProfileFollowRowState(showsUnfollow = true, inProgress = false, enabled = true),
-                        busy = false,
-                        fromGroup = false,
-                        canPromote = false,
-                        showSharedGroups = false,
-                        copied = false,
-                        onBack = {},
-                        onMessage = {},
-                        onFollow = {},
-                        onPrivateDetails = {},
-                        onStartGroup = {},
-                        onGroupEntry = {},
-                        onPromote = {},
-                        onCopy = {},
-                        onAvatar = {},
-                        onBanner = {},
-                        onCopyLightning = {},
-                    )
-                }
+                PersonProfileContent(
+                    person =
+                        PersonProfilePresentation(
+                            title = "Codex",
+                            publishedName = "Codex",
+                            seed = AGENT_ID,
+                            pictureUrl = null,
+                            bannerUrl = null,
+                            avatarClickable = false,
+                            about = "Automated coding assistant for Marmot workspaces.",
+                            publicKey = "npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaasyujmmd",
+                            nip05 = "codex@example.com",
+                            nip05Verified = true,
+                            lightningAddress = null,
+                            hasTarget = true,
+                            self = false,
+                        ),
+                    scroll = rememberScrollState(),
+                    follow = ProfileFollowRowState(showsUnfollow = true, inProgress = false, enabled = true),
+                    busy = false,
+                    fromGroup = false,
+                    canPromote = false,
+                    showSharedGroups = false,
+                    copied = false,
+                    onBack = {},
+                    onMessage = {},
+                    onFollow = {},
+                    onPrivateDetails = {},
+                    onStartGroup = {},
+                    onGroupEntry = {},
+                    onPromote = {},
+                    onCopy = {},
+                    onAvatar = {},
+                    onBanner = {},
+                    onCopyLightning = {},
+                )
             }
         }
-        composeRule
-            .onAllNodesWithTag(AGENT_ACCOUNT_BADGE_TEST_TAG, useUnmergedTree = true)
-            .assertCountEquals(1)
-        composeRule
-            .onAllNodesWithContentDescription("AI agent", useUnmergedTree = true)
-            .assertCountEquals(1)
+        composeRule.onAllNodesWithTag(AGENT_ACCOUNT_BADGE_TEST_TAG, useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithContentDescription("AI agent", useUnmergedTree = true).assertCountEquals(1)
     }
 
     private fun capture(fileName: String) {
@@ -221,36 +190,8 @@ class AgentAccountBadgeScreenshotTest : ShotsComposeV2Test() {
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MessageSenderNameHeader(
-                        displayName = "Codex Assistant",
-                        senderAccountIdHex = AGENT_ID,
-                        insideBubble = true,
-                        bubbleContentColor = MaterialTheme.colorScheme.onSurface,
-                        rowMerged = false,
-                        clickableEnabled = false,
-                        onClick = {},
-                        onLongClick = {},
-                    )
-                    Text("Tests passed on the latest revision.")
-                }
-            }
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MessageSenderNameHeader(
-                        displayName = "Ada Lovelace",
-                        senderAccountIdHex = HUMAN_ID,
-                        insideBubble = true,
-                        bubbleContentColor = MaterialTheme.colorScheme.onSurface,
-                        rowMerged = false,
-                        clickableEnabled = false,
-                        onClick = {},
-                        onLongClick = {},
-                    )
-                    Text("Looks good, thanks!")
-                }
-            }
+            SenderHeaderCard("Codex Assistant", AGENT_ID, "Tests passed on the latest revision.")
+            SenderHeaderCard("Ada Lovelace", HUMAN_ID, "Looks good, thanks!")
         }
         HorizontalDivider()
         Column(Modifier.padding(vertical = 8.dp)) {
@@ -290,6 +231,30 @@ class AgentAccountBadgeScreenshotTest : ShotsComposeV2Test() {
             onAccept = {},
             onDecline = {},
         )
+    }
+
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun SenderHeaderCard(
+        displayName: String,
+        senderId: String,
+        body: String,
+    ) {
+        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                MessageSenderNameHeader(
+                    displayName = displayName,
+                    senderAccountIdHex = senderId,
+                    insideBubble = true,
+                    bubbleContentColor = MaterialTheme.colorScheme.onSurface,
+                    rowMerged = false,
+                    clickableEnabled = false,
+                    onClick = {},
+                    onLongClick = {},
+                )
+                Text(body)
+            }
+        }
     }
 
     private companion object {

@@ -2,19 +2,13 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
@@ -33,7 +27,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsSwitch
 import dev.ipf.whitenoise.android.ui.settings.speechEngineChoices
 import dev.ipf.whitenoise.android.ui.settings.speechRateChoices
 import dev.ipf.whitenoise.android.ui.settings.speechVoiceChoice
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -44,11 +37,7 @@ import java.util.Locale
 class TtsVoiceMediaSettingsScreenshotTest : ShotsComposeTest() {
     /** The speech preference group: auto-read, speak-over-media and the mix volume value row. */
     @Test fun voiceAndMediaMixRowsLight() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface { SettingsGallery(360.dp) }
-            }
-        }
+        composeRule.setScaledSurface { SettingsGallery(360.dp) }
         composeRule.onNodeWithTag(GALLERY_TAG).captureRoboImage(
             "src/test/snapshots/tts_voice_media_settings_light.png",
         )
@@ -58,16 +47,7 @@ class TtsVoiceMediaSettingsScreenshotTest : ShotsComposeTest() {
     @Test
     @Config(sdk = [36], qualifiers = "w320dp-h1400dp-mdpi")
     fun voiceAndMediaMixRowsRtlLargeFont() {
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides LayoutDirection.Rtl,
-                LocalDensity provides Density(density = 1f, fontScale = 2f),
-            ) {
-                WhiteNoiseTheme(darkTheme = false) {
-                    Surface { SettingsGallery(320.dp) }
-                }
-            }
-        }
+        composeRule.setScaledSurface(ShotsLook.LargeRtl) { SettingsGallery(320.dp) }
         composeRule.onNodeWithTag(GALLERY_TAG).captureRoboImage(
             "src/test/snapshots/tts_voice_media_settings_rtl_large_font.png",
         )
@@ -113,17 +93,14 @@ class TtsVoiceMediaSettingsScreenshotTest : ShotsComposeTest() {
                         TtsEngineInfo("com.example.vendor.tts", "Vendor speech", EngineTrust.Unknown),
                     ),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                SpeechChoiceDialog(
-                    title = stringResource(R.string.tts_settings_engine_title),
-                    choices = speechEngineChoices(choice, resolvedPackage = null) {},
-                    onDismiss = {},
-                )
-            }
+        composeRule.setThemedContent {
+            SpeechChoiceDialog(
+                title = stringResource(R.string.tts_settings_engine_title),
+                choices = speechEngineChoices(choice, resolvedPackage = null) {},
+                onDismiss = {},
+            )
         }
-        composeRule.mainClock.advanceTimeBy(PAGE_SETTLE_MS)
-        composeRule.waitForIdle()
+        settleDialog()
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/tts_engine_dialog_system_default_light.png")
     }
 
@@ -140,17 +117,14 @@ class TtsVoiceMediaSettingsScreenshotTest : ShotsComposeTest() {
                 .getApplication()
                 .resources.configuration.fontScale
         check(rtlLarge == (platformScale == 2f)) { "rtlLarge needs @Config(fontScale = 2f)" }
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, rtl = rtlLarge) {
-                SpeechChoiceDialog(
-                    title = stringResource(R.string.tts_settings_rate_title),
-                    choices = speechRateChoices(rateOverride, Locale.US, onPick = {}, onCustom = {}),
-                    onDismiss = {},
-                )
-            }
+        composeRule.setThemedContent(ShotsLook(darkTheme = dark, rtl = rtlLarge)) {
+            SpeechChoiceDialog(
+                title = stringResource(R.string.tts_settings_rate_title),
+                choices = speechRateChoices(rateOverride, Locale.US, onPick = {}, onCustom = {}),
+                onDismiss = {},
+            )
         }
-        composeRule.mainClock.advanceTimeBy(PAGE_SETTLE_MS)
-        composeRule.waitForIdle()
+        settleDialog()
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
 
@@ -158,27 +132,24 @@ class TtsVoiceMediaSettingsScreenshotTest : ShotsComposeTest() {
         name: String,
         rtlLarge: Boolean = false,
     ) {
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalDensity provides Density(density = 1f, fontScale = if (rtlLarge) 2f else 1f),
-            ) {
-                WhiteNoiseTheme(darkTheme = false) {
-                    SpeechChoicePage(
-                        title = stringResource(R.string.tts_voice_title),
-                        choices =
-                            listOf(
-                                speechVoiceChoice(offlineVoice(), Locale.US, selected = true) {},
-                                speechVoiceChoice(networkVoice(), Locale.US, selected = false) {},
-                            ),
-                        onDismiss = {},
-                    )
-                }
-            }
+        composeRule.setScaledContent(if (rtlLarge) ShotsLook.LargeRtl else ShotsLook.Light) {
+            SpeechChoicePage(
+                title = stringResource(R.string.tts_voice_title),
+                choices =
+                    listOf(
+                        speechVoiceChoice(offlineVoice(), Locale.US, selected = true) {},
+                        speechVoiceChoice(networkVoice(), Locale.US, selected = false) {},
+                    ),
+                onDismiss = {},
+            )
         }
+        settleDialog()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
+    }
+
+    private fun settleDialog() {
         composeRule.mainClock.advanceTimeBy(PAGE_SETTLE_MS)
         composeRule.waitForIdle()
-        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
 
     @Composable

@@ -5,12 +5,10 @@ import android.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -31,39 +29,29 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.updateAccountUnreadCount
+import dev.ipf.whitenoise.android.ui.AvatarLoaderResetRule
+import dev.ipf.whitenoise.android.ui.FeatureChatListTopBar
 import dev.ipf.whitenoise.android.ui.chats.AvatarScreenshotFixtures
-import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
-import dev.ipf.whitenoise.android.ui.chats.ConnectivityBannerState
+import dev.ipf.whitenoise.android.ui.featureUserProfile
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 /** Visual contract for #2155: account-switch profile seeds own the first top-bar frame. */
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class AccountSwitchFirstFrameTopBarScreenshotTest : ShotsComposeV2Test() {
+    @get:Rule val avatarReset = AvatarLoaderResetRule()
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
-
-    @Before fun resetAvatarLoader() {
-        AvatarImageLoader.clear()
-        AvatarImageLoader.resetProfileImageFetcherForTests()
-    }
-
-    @After fun clearAvatarLoader() {
-        AvatarImageLoader.clear()
-        AvatarImageLoader.resetProfileImageFetcherForTests()
-    }
 
     /** Locally seeded active and other account profiles own first frame. */
     @Test
@@ -83,27 +71,7 @@ class AccountSwitchFirstFrameTopBarScreenshotTest : ShotsComposeV2Test() {
             assertEquals(STUDIO_AVATAR, appState.avatarUrl(STUDIO_ID))
             assertEquals(WORK_AVATAR, appState.avatarUrl(WORK_ID))
 
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = false) {
-                    Surface(color = MaterialTheme.colorScheme.background) {
-                        Box(Modifier.fillMaxWidth().testTag(SCREENSHOT_TAG)) {
-                            ChatListTopBar(
-                                appState = remember { appState },
-                                searchOpen = false,
-                                searchQuery = "",
-                                searchFocusRequester = remember { FocusRequester() },
-                                onSearchQueryChange = {},
-                                onSearchOpen = {},
-                                onSearchClose = {},
-                                onMic = {},
-                                onOpenSettings = {},
-                                onSwitchAccount = {},
-                                connectivityState = ConnectivityBannerState.Hidden,
-                            )
-                        }
-                    }
-                }
-            }
+            renderTopBarBox(appState, SCREENSHOT_TAG)
 
             composeRule.onNodeWithContentDescription(ACTIVE_NAME, substring = true).assertIsDisplayed()
             assertEquals(ACTIVE_REF, appState.activeAccountRef)
@@ -117,9 +85,7 @@ class AccountSwitchFirstFrameTopBarScreenshotTest : ShotsComposeV2Test() {
             composeRule.onNodeWithTag(profileRowTag(ACTIVE_REF)).assertIsDisplayed().assertIsSelected()
             composeRule.onNodeWithTag(profileRowTag(STUDIO_REF)).assertIsDisplayed().assertIsNotSelected()
             composeRule.onNodeWithTag(profileRowTag(WORK_REF)).assertIsDisplayed().assertIsNotSelected()
-            composeRule.onNodeWithText(ACTIVE_NAME).assertIsDisplayed()
-            composeRule.onNodeWithText(STUDIO_NAME).assertIsDisplayed()
-            composeRule.onNodeWithText(WORK_NAME).assertIsDisplayed()
+            listOf(ACTIVE_NAME, STUDIO_NAME, WORK_NAME).forEach { composeRule.onNodeWithText(it).assertIsDisplayed() }
             assertEquals(ACTIVE_AVATAR, appState.avatarUrl(ACTIVE_ID))
             assertEquals(STUDIO_AVATAR, appState.avatarUrl(STUDIO_ID))
             assertEquals(WORK_AVATAR, appState.avatarUrl(WORK_ID))
@@ -146,14 +112,10 @@ class AccountSwitchFirstFrameTopBarScreenshotTest : ShotsComposeV2Test() {
             photoState.updateAccountUnreadCount(ACTIVE_REF, 1uL)
             generatedState.updateAccountUnreadCount(ACTIVE_REF, 1uL)
 
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                    Surface(color = MaterialTheme.colorScheme.background) {
-                        Column(Modifier.fillMaxWidth().testTag(UNREAD_SCREENSHOT_TAG)) {
-                            AccountTopBar(photoState, LayoutDirection.Ltr)
-                            AccountTopBar(generatedState, LayoutDirection.Rtl)
-                        }
-                    }
+            composeRule.setFeatureShotSurface(darkTheme = true, amoled = true, useBackgroundColor = true) {
+                Column(Modifier.fillMaxWidth().testTag(UNREAD_SCREENSHOT_TAG)) {
+                    AccountTopBar(photoState, LayoutDirection.Ltr)
+                    AccountTopBar(generatedState, LayoutDirection.Rtl)
                 }
             }
 
@@ -165,25 +127,13 @@ class AccountSwitchFirstFrameTopBarScreenshotTest : ShotsComposeV2Test() {
                 .captureRoboImage("src/test/snapshots/account_switch_active_unread_dot_amoled_ltr_rtl.png")
         }
 
-    @androidx.compose.runtime.Composable
+    @Composable
     private fun AccountTopBar(
         appState: WhiteNoiseAppState,
         layoutDirection: LayoutDirection,
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-            ChatListTopBar(
-                appState = remember { appState },
-                searchOpen = false,
-                searchQuery = "",
-                searchFocusRequester = remember { FocusRequester() },
-                onSearchQueryChange = {},
-                onSearchOpen = {},
-                onSearchClose = {},
-                onMic = {},
-                onOpenSettings = {},
-                onSwitchAccount = {},
-                connectivityState = ConnectivityBannerState.Hidden,
-            )
+            FeatureChatListTopBar(remember { appState })
         }
     }
 
@@ -198,13 +148,12 @@ class AccountSwitchFirstFrameTopBarScreenshotTest : ShotsComposeV2Test() {
     /** A constrained bar trades quick targets for the overflow chip rather than compressing them (#2796). */
     @Test
     @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
-    fun quickSwitchAvatarsCollapseIntoOverflowAtConstrainedWidth() {
+    fun quickSwitchAvatarsCollapseIntoOverflowAtConstrainedWidth() =
         captureQuickSwitchStack(
             snapshotName = "account_switch_quick_switch_spacing_constrained_width.png",
             surplusAccounts = 2,
             expectOverflow = true,
         )
-    }
 
     private fun captureQuickSwitchStack(
         snapshotName: String,
@@ -213,27 +162,19 @@ class AccountSwitchFirstFrameTopBarScreenshotTest : ShotsComposeV2Test() {
     ) {
         val surplus =
             (1..surplusAccounts).map { index ->
-                account("surplus-$index", (0x44 + index).toString(16).repeat(32))
+                ShotsFixtures.account("surplus-$index", (0x44 + index).toString(16).repeat(32))
             }
         val appState =
             appState(
                 otherAccounts =
                     listOf(
-                        account(STUDIO_REF, STUDIO_ID),
-                        account(WORK_REF, WORK_ID),
-                        account("travel", "44".repeat(32)),
+                        ShotsFixtures.account(STUDIO_REF, STUDIO_ID),
+                        ShotsFixtures.account(WORK_REF, WORK_ID),
+                        ShotsFixtures.account("travel", "44".repeat(32)),
                     ) + surplus,
             )
         appState.updateAccountUnreadCount(WORK_REF, 2uL)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Box(Modifier.fillMaxWidth().testTag(SPACING_SCREENSHOT_TAG)) {
-                        AccountTopBar(appState, LayoutDirection.Ltr)
-                    }
-                }
-            }
-        }
+        renderTopBarBox(appState, SPACING_SCREENSHOT_TAG, layoutDirection = LayoutDirection.Ltr)
         composeRule.onNodeWithTag(OTHER_ACCOUNT_STACK_TAG).assertIsDisplayed()
         val overflow = composeRule.onNodeWithTag(OTHER_ACCOUNT_OVERFLOW_TAG, useUnmergedTree = true)
         if (expectOverflow) overflow.assertExists() else overflow.assertDoesNotExist()
@@ -242,7 +183,6 @@ class AccountSwitchFirstFrameTopBarScreenshotTest : ShotsComposeV2Test() {
             .captureRoboImage("src/test/snapshots/$snapshotName")
     }
 
-    @Suppress("LongMethod") // Keep both directions on the same real header-to-selector route.
     private fun captureAllAccountTargets(
         layoutDirection: LayoutDirection,
         snapshotName: String,
@@ -251,34 +191,14 @@ class AccountSwitchFirstFrameTopBarScreenshotTest : ShotsComposeV2Test() {
             appState(
                 otherAccounts =
                     listOf(
-                        account(STUDIO_REF, STUDIO_ID),
-                        account(WORK_REF, WORK_ID),
-                        account("travel", "44".repeat(32)),
-                        account("community", "55".repeat(32)),
-                        account("archive", "66".repeat(32)),
+                        ShotsFixtures.account(STUDIO_REF, STUDIO_ID),
+                        ShotsFixtures.account(WORK_REF, WORK_ID),
+                        ShotsFixtures.account("travel", "44".repeat(32)),
+                        ShotsFixtures.account("community", "55".repeat(32)),
+                        ShotsFixtures.account("archive", "66".repeat(32)),
                     ),
             )
-        composeRule.setContent {
-            ShotsTheme(darkTheme = false, rtl = layoutDirection == LayoutDirection.Rtl) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Box(Modifier.fillMaxWidth().testTag(SCREENSHOT_TAG)) {
-                        ChatListTopBar(
-                            appState = remember { appState },
-                            searchOpen = false,
-                            searchQuery = "",
-                            searchFocusRequester = remember { FocusRequester() },
-                            onSearchQueryChange = {},
-                            onSearchOpen = {},
-                            onSearchClose = {},
-                            onMic = {},
-                            onOpenSettings = {},
-                            onSwitchAccount = {},
-                            connectivityState = ConnectivityBannerState.Hidden,
-                        )
-                    }
-                }
-            }
-        }
+        renderTopBarBox(appState, SCREENSHOT_TAG, rtl = layoutDirection == LayoutDirection.Rtl)
         assertEquals(ACTIVE_REF, appState.activeAccountRef)
         composeRule
             .onNodeWithTag(OTHER_ACCOUNT_OVERFLOW_TAG, useUnmergedTree = true)
@@ -302,63 +222,57 @@ class AccountSwitchFirstFrameTopBarScreenshotTest : ShotsComposeV2Test() {
             .captureRoboImage("src/test/snapshots/$snapshotName")
     }
 
+    private fun renderTopBarBox(
+        appState: WhiteNoiseAppState,
+        tag: String,
+        rtl: Boolean? = null,
+        layoutDirection: LayoutDirection? = null,
+    ) {
+        composeRule.setFeatureShotSurface(darkTheme = false, rtl = rtl, useBackgroundColor = true) {
+            Box(Modifier.fillMaxWidth().testTag(tag)) {
+                if (layoutDirection != null) {
+                    AccountTopBar(appState, layoutDirection)
+                } else {
+                    FeatureChatListTopBar(remember { appState })
+                }
+            }
+        }
+    }
+
     private fun profileRowTag(label: String): String = "profile_switcher.profile.$label"
 
     private fun appState(
         otherAccounts: List<AccountSummaryFfi> =
             listOf(
-                account(STUDIO_REF, STUDIO_ID),
-                account(WORK_REF, WORK_ID),
+                ShotsFixtures.account(STUDIO_REF, STUDIO_ID),
+                ShotsFixtures.account(WORK_REF, WORK_ID),
             ),
         includeActiveProfile: Boolean = false,
     ) = WhiteNoiseAppState(
         context = context,
         draftStore = DraftStore(ShotsFixtures.NoDrafts),
         accountIdHexResolver = { ACTIVE_ID },
-        accounts =
-            listOf(account(ACTIVE_REF, ACTIVE_ID)) + otherAccounts,
+        accounts = listOf(ShotsFixtures.account(ACTIVE_REF, ACTIVE_ID)) + otherAccounts,
         activeAccountRef = ACTIVE_REF,
-        profileReader = { accountId -> profile(accountId, includeActiveProfile) },
-        profileDisplayNameReader = { accountId -> profileName(accountId, includeActiveProfile) },
+        profileReader = { accountId ->
+            profileSpec(accountId, includeActiveProfile)?.let { (name, picture) ->
+                featureUserProfile(displayName = name, picture = picture)
+            }
+        },
+        profileDisplayNameReader = { accountId -> profileSpec(accountId, includeActiveProfile)?.first },
         profileRefreshRequest = {},
     )
 
-    private fun account(
-        label: String,
-        accountIdHex: String,
-    ) = ShotsFixtures.account(label, accountIdHex)
-
-    private fun profile(
+    private fun profileSpec(
         accountIdHex: String,
         includeActiveProfile: Boolean,
-    ) = when (accountIdHex) {
-        ACTIVE_ID -> userProfile(ACTIVE_NAME, ACTIVE_AVATAR).takeIf { includeActiveProfile }
-        STUDIO_ID -> userProfile(STUDIO_NAME, STUDIO_AVATAR)
-        WORK_ID -> userProfile(WORK_NAME, WORK_AVATAR)
-        else -> null
-    }
-
-    private fun profileName(
-        accountIdHex: String,
-        includeActiveProfile: Boolean,
-    ) = when (accountIdHex) {
-        ACTIVE_ID -> ACTIVE_NAME.takeIf { includeActiveProfile }
-        STUDIO_ID -> STUDIO_NAME
-        WORK_ID -> WORK_NAME
-        else -> null
-    }
-
-    private fun userProfile(
-        displayName: String,
-        picture: String,
-    ) = UserProfileMetadataFfi(
-        name = displayName.lowercase(),
-        displayName = displayName,
-        about = null,
-        picture = picture,
-        nip05 = null,
-        lud16 = null,
-    )
+    ): Pair<String, String>? =
+        when (accountIdHex) {
+            ACTIVE_ID -> (ACTIVE_NAME to ACTIVE_AVATAR).takeIf { includeActiveProfile }
+            STUDIO_ID -> STUDIO_NAME to STUDIO_AVATAR
+            WORK_ID -> WORK_NAME to WORK_AVATAR
+            else -> null
+        }
 
     private companion object {
         const val SCREENSHOT_TAG = "account-switch-first-frame-seeded-profiles"

@@ -28,7 +28,6 @@ import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.WCAG_AA_NORMAL_TEXT_CONTRAST
 import dev.ipf.whitenoise.android.state.contrastRatio
 import dev.ipf.whitenoise.android.state.readableTextArgb
-import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleFrame
 import dev.ipf.whitenoise.android.ui.conversation.messages.colorFromArgb
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageReplyQuoteColors
@@ -45,13 +44,13 @@ class ReplyQuoteContrastScreenshotTest : ShotsComposeTest() {
     @Test fun replyQuotesLight() = captureMatrix("light")
 
     /** Identical direction/author cases in Dark preserve readable custom and default roles. */
-    @Test fun replyQuotesDark() = captureMatrix("dark", dark = true)
+    @Test fun replyQuotesDark() = captureMatrix("dark", ShotsLook.Dark)
 
     /** AMOLED retains its pure-black fill and existing quote outlines. */
-    @Test fun replyQuotesAmoled() = captureMatrix("amoled", dark = true, amoled = true)
+    @Test fun replyQuotesAmoled() = captureMatrix("amoled", ShotsLook.Amoled)
 
     /** Narrow bubbles retain author labels and inset geometry at 200% in RTL. */
-    @Test fun replyQuotesLargeRtl() = captureMatrix("large_rtl", largeRtl = true)
+    @Test fun replyQuotesLargeRtl() = captureMatrix("large_rtl", ShotsLook.LargeRtl)
 
     /** A broad palette catches contrast regressions near the black/white text-selection boundary. */
     @Test fun customFillAndSecondaryTextRemainReadableAfterComposition() {
@@ -114,35 +113,31 @@ class ReplyQuoteContrastScreenshotTest : ShotsComposeTest() {
 
     private fun captureMatrix(
         name: String,
-        dark: Boolean = false,
-        amoled: Boolean = false,
-        largeRtl: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
     ) {
-        val palette = if (largeRtl) listOf(null, 0xFFFFFFFFL, 0xFF000000L) else PALETTE
+        val palette = if (look.rtl) listOf(null, 0xFFFFFFFFL, 0xFF000000L) else PALETTE
         val cases =
             palette.flatMap { color ->
                 listOf(false, true).flatMap { own ->
                     listOf(false, true).map { mine -> QuoteCase(color, mine, own) }
                 }
             }
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Column(
-                        Modifier.padding(12.dp).testTag(ROOT),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        cases.withIndex().chunked(2).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                row.forEach { (index, case) -> QuoteBubble(case, index, amoled) }
-                            }
+        composeRule.setThemedContent(look) {
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Column(
+                    Modifier.padding(12.dp).testTag(ROOT),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    cases.withIndex().chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEach { (index, case) -> QuoteBubble(case, index, look.amoled) }
                         }
                     }
                 }
             }
         }
         composeRule.onNodeWithTag(ROOT).captureRoboImage("src/test/snapshots/reply_quote_contrast_$name.png")
-        if (!amoled) assertPaintedQuoteFills(cases)
+        if (!look.amoled) assertPaintedQuoteFills(cases)
     }
 
     /** Samples production paint rather than accepting merely different policy color values. */
@@ -180,12 +175,9 @@ class ReplyQuoteContrastScreenshotTest : ShotsComposeTest() {
                 content = content,
                 colorScheme = MaterialTheme.colorScheme,
             )
-        MessageBubbleFrame(
-            presentation = presentation,
-            highlighted = false,
+        ShotsBubbleFrame(
             mine = case.mine,
-            mentionedSelf = false,
-            mentionedYouLabel = "Mentioned you",
+            presentation = presentation,
             modifier = Modifier.width(156.dp).testTag("frame-$index"),
         ) {
             Column(Modifier.padding(12.dp)) {

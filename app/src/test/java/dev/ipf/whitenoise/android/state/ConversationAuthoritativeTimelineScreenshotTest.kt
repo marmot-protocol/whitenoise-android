@@ -1,10 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -13,65 +10,47 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_BOTTOM_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TIMELINE_TAIL_GAP
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
+import dev.ipf.whitenoise.android.ui.featureRecoveryStatus
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
-import java.util.TimeZone
 
 /** Compose-level proof that authoritative and unresolved-local row order reaches visible rows. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ConversationAuthoritativeTimelineScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ConversationAuthoritativeTimelineScreenshotTest : ShotsComposeTest() {
+    @get:Rule val clock = ShotsClockRule()
 
     /** Keeps the projected order and one tail interval above the composer. */
-    @Test
-    fun oldUnconfirmedRowRendersBeforeTheAuthoritativePairWithATightTailGap() {
-        val fixture = screenshotFixture()
-        val originalTimeZone = TimeZone.getDefault()
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-        try {
-            awaitConversationCondition { fixture.controller.timeline.size == 3 }
+    @Test fun oldUnconfirmedRowRendersBeforeTheAuthoritativePairWithATightTailGap() =
+        withFixture { fixture ->
             showConversation(fixture)
             assertRowsAndCapture()
-        } finally {
-            TimeZone.setDefault(originalTimeZone)
-            fixture.controller.onCleared()
-            awaitOpenedTimelineSubscriptionsClosed(fixture.scripted)
         }
-    }
 
     /** Automatic older-history timeouts keep the actual transcript visible, without red retry chrome. */
-    @Test
-    fun quietOlderTimeoutLight() = captureQuietOlderTimeout("light", dark = false)
+    @Test fun quietOlderTimeoutLight() = captureQuietOlderTimeout("light", dark = false)
 
     /** Pins quiet recovery against the dark conversation background. */
-    @Test
-    fun quietOlderTimeoutDark() = captureQuietOlderTimeout("dark", dark = true)
+    @Test fun quietOlderTimeoutDark() = captureQuietOlderTimeout("dark", dark = true)
 
     /** The same recovery must not disturb reading order at RTL and 200% text. */
-    @Test
-    fun quietOlderTimeoutRtlLargeText() {
+    @Test fun quietOlderTimeoutRtlLargeText() {
         captureQuietOlderTimeout("rtl_200", dark = false, fontScale = 2f, layoutDirection = LayoutDirection.Rtl)
     }
 
@@ -81,41 +60,42 @@ class ConversationAuthoritativeTimelineScreenshotTest {
         dark: Boolean,
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-    ) {
+    ) = withFixture { fixture ->
+        showConversation(fixture, dark, fontScale, layoutDirection)
+        val row = composeRule.onNodeWithTag(messageBubbleRowTestTag(APP_MESSAGE_ID), useUnmergedTree = true)
+        val topBefore = row.fetchSemanticsNode().boundsInRoot.top
+        fixture.subscription.emitWindow(
+            timelinePage(membershipRecord(), appRecord(), unconfirmedLocalRecord()).copy(hasMoreBefore = true),
+        )
+        awaitConversationCondition { fixture.subscription.nextWindowCallCount >= 2 }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+        composeRule.waitUntil(5_000L) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+            // The guard is published before the paging coroutine's finally clears loading.
+            fixture.controller.automaticOlderPagingBlocked && !fixture.controller.isLoadingOlder
+        }
+        composeRule.runOnIdle {
+            assertNull(fixture.controller.error)
+            assertFalse(fixture.controller.isLoadingOlder)
+            assertEquals(3, fixture.controller.timeline.size)
+        }
+        assertEquals(
+            "quiet failure must not move the visible row",
+            topBefore,
+            row.fetchSemanticsNode().boundsInRoot.top,
+            1f,
+        )
+        composeRule.onNodeWithText("Couldn't load more", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Retry").assertDoesNotExist()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_quiet_older_timeout_$suffix.png")
+    }
+
+    private fun withFixture(block: (ScreenshotFixture) -> Unit) {
         val fixture = screenshotFixture()
-        val originalTimeZone = TimeZone.getDefault()
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         try {
             awaitConversationCondition { fixture.controller.timeline.size == 3 }
-            showConversation(fixture, dark, fontScale, layoutDirection)
-            val row = composeRule.onNodeWithTag(messageBubbleRowTestTag(APP_MESSAGE_ID), useUnmergedTree = true)
-            val topBefore = row.fetchSemanticsNode().boundsInRoot.top
-            fixture.subscription.emitWindow(
-                timelinePage(membershipRecord(), appRecord(), unconfirmedLocalRecord()).copy(hasMoreBefore = true),
-            )
-            awaitConversationCondition { fixture.subscription.nextWindowCallCount >= 2 }
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
-            composeRule.waitUntil(5_000L) {
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
-                // The guard is published before the paging coroutine's finally clears loading.
-                fixture.controller.automaticOlderPagingBlocked && !fixture.controller.isLoadingOlder
-            }
-            composeRule.runOnIdle {
-                assertNull(fixture.controller.error)
-                assertFalse(fixture.controller.isLoadingOlder)
-                assertEquals(3, fixture.controller.timeline.size)
-            }
-            assertEquals(
-                "quiet failure must not move the visible row",
-                topBefore,
-                row.fetchSemanticsNode().boundsInRoot.top,
-                1f,
-            )
-            composeRule.onNodeWithText("Couldn't load more", substring = true).assertDoesNotExist()
-            composeRule.onNodeWithText("Retry").assertDoesNotExist()
-            composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_quiet_older_timeout_$suffix.png")
+            block(fixture)
         } finally {
-            TimeZone.setDefault(originalTimeZone)
             fixture.controller.onCleared()
             awaitOpenedTimelineSubscriptionsClosed(fixture.scripted)
         }
@@ -153,15 +133,7 @@ class ConversationAuthoritativeTimelineScreenshotTest {
                 initialMemberSnapshot = conversationTimelineMemberSnapshot(),
                 initialChatListRow = entryProjection,
                 groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
-                groupRecoveryStatusReader = { _, groupIdHex ->
-                    GroupRecoveryStatusFfi(
-                        groupIdHex = groupIdHex,
-                        automaticRecoveryFailed = false,
-                        pendingReinvites = 0u,
-                        failedReinvites = 0u,
-                        rejoinInvitations = emptyList(),
-                    )
-                },
+                groupRecoveryStatusReader = { _, groupIdHex -> featureRecoveryStatus(groupIdHex) },
                 startOnConstruction = true,
             )
         val chat =
@@ -183,17 +155,17 @@ class ConversationAuthoritativeTimelineScreenshotTest {
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
-                    ConversationScreen(
-                        appState = fixture.controller.appState,
-                        chat = fixture.chat,
-                        controller = fixture.controller,
-                        onBack = {},
-                    )
-                }
-            }
+        composeRule.setFeatureShotContent(
+            darkTheme = dark,
+            fontScale = fontScale,
+            rtl = layoutDirection == LayoutDirection.Rtl,
+        ) {
+            ConversationScreen(
+                appState = fixture.controller.appState,
+                chat = fixture.chat,
+                controller = fixture.controller,
+                onBack = {},
+            )
         }
         composeRule.waitForIdle()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -271,10 +243,8 @@ class ConversationAuthoritativeTimelineScreenshotTest {
 
     /** Builds the earlier-timestamp app message that MDK ranks after membership. */
     private fun appRecord() =
-        timelineRecord(
-            messageId = APP_MESSAGE_ID,
-            timelineAt = 100uL,
-        ).copy(sourceEpoch = SOURCE_EPOCH)
+        timelineRecord(messageId = APP_MESSAGE_ID, timelineAt = 100uL)
+            .copy(sourceEpoch = SOURCE_EPOCH)
 
     /** Builds a failed send inside the authoritative timestamp inversion range. */
     private fun unconfirmedLocalRecord() =

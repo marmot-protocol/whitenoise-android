@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureReview
 import dev.ipf.whitenoise.android.ui.group.groupDetailsSubtitle
 import dev.ipf.whitenoise.android.ui.group.requiredPluralQuantities
@@ -122,9 +123,7 @@ class CountLabelPluralCoverageTest {
 
     /** Every locale's resource text, keyed by its `values` directory, from all of its XML files. */
     private fun localeResources(): Map<String, String> {
-        val res =
-            sequenceOf(File("src/main/res"), File("app/src/main/res")).firstOrNull(File::isDirectory)
-                ?: error("Missing res directory")
+        val res = appModuleFile("src/main/res")
         return res
             .listFiles { f -> f.isDirectory && f.name.startsWith("values") && File(f, "strings.xml").isFile }
             .orEmpty()

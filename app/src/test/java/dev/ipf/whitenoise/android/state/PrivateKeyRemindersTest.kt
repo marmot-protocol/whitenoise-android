@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
@@ -130,11 +131,9 @@ class PrivateKeyRemindersTest {
     @Test
     fun onlySignUpRecordsAndSignOutOrWipeForgets() {
         val recorders =
-            appModuleFile("src/main/java")
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" && it.readText().contains(".recordSignUp(") }
+            appMainKotlinFiles()
+                .filter { it.readText().contains(".recordSignUp(") }
                 .map { it.name }
-                .toList()
         assertEquals(listOf("AppProfileSignUp.kt"), recorders)
         val create = stateSource("AppProfileSignUp.kt").functionBody("createOwnedIdentity")
         assertTrue(create.contains("privateKeyReminders.recordSignUp(it.accountIdHex)"))

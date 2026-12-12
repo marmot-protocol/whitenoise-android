@@ -1,11 +1,6 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
@@ -23,7 +18,6 @@ import dev.ipf.whitenoise.android.ui.settings.health
 import dev.ipf.whitenoise.android.ui.settings.healthRow
 import dev.ipf.whitenoise.android.ui.settings.relayLists
 import dev.ipf.whitenoise.android.ui.settings.warning
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -163,32 +157,24 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1300dp-mdpi")
     fun relayStatusRtlLargeFont() {
-        captureDetails(FAILING_ROW, "relay_health_details_rtl_large_font.png", rtlLargeFont = true)
+        captureDetails(FAILING_ROW, "relay_health_details_rtl_large_font.png", ShotsLook.LargeRtl)
     }
 
     private fun captureDetails(
         row: RelayHealthRowFfi,
         name: String,
-        rtlLargeFont: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
     ) {
-        composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (rtlLargeFont) 2f else density.fontScale),
-                LocalLayoutDirection provides if (rtlLargeFont) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = false, amoled = false) {
-                    RelayDetailsScreen(
-                        relay = AccountRelay(FAILING, setOf(AccountRelayRole.Inbox)),
-                        lists = relayLists(nip65 = listOf(WORKING), inbox = listOf(WORKING, FAILING)),
-                        busy = false,
-                        onBack = {},
-                        onSetRole = { _, _ -> },
-                        onRemove = {},
-                        health = row,
-                    )
-                }
-            }
+        composeRule.setScaledContent(look) {
+            RelayDetailsScreen(
+                relay = AccountRelay(FAILING, setOf(AccountRelayRole.Inbox)),
+                lists = relayLists(nip65 = listOf(WORKING), inbox = listOf(WORKING, FAILING)),
+                busy = false,
+                onBack = {},
+                onSetRole = { _, _ -> },
+                onRemove = {},
+                health = row,
+            )
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
     }
@@ -198,25 +184,17 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         view: RelayHealthView = DEFAULT_VIEW,
         inbox: List<String> = listOf(WORKING, FAILING),
     ) {
-        composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, density.fontScale),
-                LocalLayoutDirection provides LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = false, amoled = false) {
-                    RelaysContent(
-                        state = RelaysUiState(lists = relayLists(nip65 = listOf(WORKING), inbox = inbox)),
-                        onBack = {},
-                        onOpenRelay = {},
-                        onAdd = {},
-                        onRefresh = {},
-                        onPublishMissing = {},
-                        onRestore = {},
-                        health = view,
-                    )
-                }
-            }
+        composeRule.setScaledContent {
+            RelaysContent(
+                state = RelaysUiState(lists = relayLists(nip65 = listOf(WORKING), inbox = inbox)),
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onPublishMissing = {},
+                onRestore = {},
+                health = view,
+            )
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
     }

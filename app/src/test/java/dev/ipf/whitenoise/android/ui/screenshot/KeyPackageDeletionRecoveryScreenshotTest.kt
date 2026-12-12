@@ -6,34 +6,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.KeyPackageDeletionResult
 import dev.ipf.whitenoise.android.state.ToastMessage
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentKeyPackageDeletionResult
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -43,25 +34,23 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class KeyPackageDeletionRecoveryScreenshotTest : ShotsComposeV2Test() {
     /** Shows the no-safe-source explanation without a diagnostic Copy action at ordinary size. */
-    @Test fun noUsableRelayLight() = capture(darkTheme = false, largeRtl = false, suffix = "light")
+    @Test fun noUsableRelayLight() = capture("light")
 
     /** Exercises localized DNS recovery in a long-language, narrow, doubled-font RTL snackbar. */
     @Test
     @Config(qualifiers = "de-w360dp-h780dp-mdpi")
     fun unavailableHostVerificationGermanDarkLargeRtl() =
         capture(
-            darkTheme = true,
-            largeRtl = true,
             suffix = "dns_unavailable_german_dark_large_rtl",
+            look = ShotsLook.DarkLargeRtl,
             result = KeyPackageDeletionResult.HostVerificationUnavailable,
             detailResource = R.string.error_couldnt_verify_relay_hosts,
         )
 
     /** Renders the actual AppState result through the same snackbar visuals used by the app shell. */
     private fun capture(
-        darkTheme: Boolean,
-        largeRtl: Boolean,
         suffix: String,
+        look: ShotsLook = ShotsLook.Light,
         result: KeyPackageDeletionResult = KeyPackageDeletionResult.NoUsableRelay,
         @StringRes detailResource: Int = R.string.error_no_safe_key_package_source_relay,
     ) {
@@ -72,9 +61,8 @@ class KeyPackageDeletionRecoveryScreenshotTest : ShotsComposeV2Test() {
             context.getString(R.string.toast_couldnt_delete_key_package) + "\n" +
                 context.getString(detailResource)
         assertEquals(expectedMessage, message)
-        composeRule.setContent {
+        composeRule.setScaledSurface(look, modifier = Modifier.width(if (look.rtl) 320.dp else 360.dp)) {
             val hostState = remember { SnackbarHostState() }
-            val density = LocalDensity.current
             LaunchedEffect(hostState) {
                 hostState.showSnackbar(
                     ToastSnackbarVisuals(
@@ -85,20 +73,11 @@ class KeyPackageDeletionRecoveryScreenshotTest : ShotsComposeV2Test() {
                     ),
                 )
             }
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (largeRtl) 2f else 1f),
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = darkTheme) {
-                    Surface(modifier = Modifier.width(if (largeRtl) 320.dp else 360.dp)) {
-                        Box(Modifier.fillMaxSize()) {
-                            WhiteNoiseSnackbarHost(
-                                hostState = hostState,
-                                modifier = Modifier.align(Alignment.TopCenter).testTag(SNACKBAR_TAG),
-                            )
-                        }
-                    }
-                }
+            Box(Modifier.fillMaxSize()) {
+                WhiteNoiseSnackbarHost(
+                    hostState = hostState,
+                    modifier = Modifier.align(Alignment.TopCenter).testTag(SNACKBAR_TAG),
+                )
             }
         }
         composeRule.onNodeWithText(expectedMessage).assertIsDisplayed()
@@ -114,14 +93,7 @@ class KeyPackageDeletionRecoveryScreenshotTest : ShotsComposeV2Test() {
         result: KeyPackageDeletionResult,
         @StringRes detailResource: Int,
     ): ToastMessage {
-        val appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore.forContext(context),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "test-account",
-            )
+        val appState = ShotsSettingsFixtures.settingsAppState(activeAccountRef = "test-account", context = context)
         assertFalse(
             appState.presentKeyPackageDeletionResult(
                 result = result,

@@ -45,7 +45,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.isCanonicalNpub
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorAccountState
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorState
 import dev.ipf.whitenoise.android.ui.account.ProfileSwitcherSheet
@@ -71,7 +71,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * Invariant gate for #3565: a person profile shows its public key once, completely and copyably, and every compact
@@ -643,11 +642,7 @@ class PublicKeyCopyPresentationCoverageTest {
     private fun copyLabel(npub: String): String = context.getString(R.string.public_key_copy_action_with_value, npub)
 
     /** One main source file by its path below the app package. */
-    private fun source(path: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$path"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$path"),
-        ).firstOrNull(File::exists)?.motionOwnerSource() ?: error("Missing $path")
+    private fun source(path: String): String = mainMotionSource(path)
 
     private companion object {
         const val FOCUS_SETTLE_MILLIS = 500L

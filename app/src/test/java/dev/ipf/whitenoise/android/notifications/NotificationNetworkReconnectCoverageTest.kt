@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.propertyInitializerCall
 import dev.ipf.whitenoise.android.state.AccountCatchUpOutcome
@@ -16,7 +17,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
+
+private const val STATE_SOURCE_DIR = "src/main/java/dev/ipf/whitenoise/android/state"
 
 /**
  * Network-reconnect wiring in AppState that no behavior test reaches yet. The edge itself is owned by
@@ -81,8 +83,8 @@ class NotificationNetworkReconnectCoverageTest {
     /** The restored edge reaches notification reconnect, which reuses the live receiver and skips a pending backoff. */
     @Test
     fun restoredEdgeReachesNotificationReconnectThroughTheLiveReceiver() {
-        val appState = appStateSource().readText()
-        val notificationContent = notificationContentSource().readText()
+        val appState = stateSource("AppState.kt")
+        val notificationContent = stateSource("AppStateNotificationContent.kt")
         val bridge = appState.propertyInitializerCall("notificationNetworkRecovery")
         val receiver = appState.functionBody("ensureNotificationReceiverForNetworkReconnect")
         val listenerLoop = notificationContent.functionBody("runNotificationListenerLoop")
@@ -122,8 +124,8 @@ class NotificationNetworkReconnectCoverageTest {
      */
     @Test
     fun usableInternetEdgeResumesPushWakeThroughTheProductionBridge() {
-        val appState = appStateSource().readText()
-        val networkConnectivity = networkConnectivitySource().readText()
+        val appState = stateSource("AppState.kt")
+        val networkConnectivity = stateSource("AppNetworkConnectivity.kt")
         val networkListener = networkConnectivity.functionBody("registerActiveNetworkListener")
         val networkSnapshot = networkConnectivity.functionBody("noteActiveNetworkSnapshot")
         val validatedListener = networkConnectivity.functionBody("registerValidatedInternetListener")
@@ -163,7 +165,7 @@ class NotificationNetworkReconnectCoverageTest {
     /** The reconnect receiver wait is capped at three seconds, below the startup budget. */
     @Test
     fun reconnectReceiverWaitIsCappedAtThreeSeconds() {
-        val appState = appStateSource().readText()
+        val appState = stateSource("AppState.kt")
         val reconnect = appState.functionBody("ensureNotificationReceiverForNetworkReconnect")
 
         assertTrue(
@@ -178,7 +180,7 @@ class NotificationNetworkReconnectCoverageTest {
     /** Foreground and reconnect catch-up acknowledge only the push-wake generation they observed. */
     @Test
     fun foregroundAndReconnectCatchUpAcknowledgeTheObservedWake() {
-        val recovery = pushWakeRecoverySource().readText()
+        val recovery = stateSource("PushWakeRecoveryController.kt")
         listOf("catchUpAfterForegroundActivation", "catchUpAfterNetworkReconnect").forEach { name ->
             assertTrue(
                 "$name must pass the generation it observed",
@@ -197,7 +199,7 @@ class NotificationNetworkReconnectCoverageTest {
      */
     @Test
     fun accountWipeRestartsRecoveryAndNeverLatchesSuppression() {
-        val appState = appStateSource().readText()
+        val appState = stateSource("AppState.kt")
         val prepare = appState.functionBody("prepareForDestructiveAccountWipe")
         val restore = appState.functionBody("restoreAfterFailedDestructiveAccountWipe")
         val wipe = appState.functionBody("finishRevokedAccountWipe")
@@ -251,33 +253,7 @@ class NotificationNetworkReconnectCoverageTest {
         )
     }
 
-    private fun appStateSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing AppState.kt source file")
-
-    private fun notificationContentSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing AppStateNotificationContent.kt source file")
-
-    private fun networkConnectivitySource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppNetworkConnectivity.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppNetworkConnectivity.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing AppNetworkConnectivity.kt source file")
-
-    private fun pushWakeRecoverySource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/PushWakeRecoveryController.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/PushWakeRecoveryController.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing PushWakeRecoveryController.kt source file")
+    private fun stateSource(fileName: String): String = appModuleSource("$STATE_SOURCE_DIR/$fileName")
 
     /**
      * Models [subscribeNotifications] at the pinned MDK revision: passive broadcast

@@ -1,41 +1,16 @@
 package dev.ipf.whitenoise.android.notifications
 
-import android.content.Context
-import android.content.SharedPreferences
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import dev.ipf.whitenoise.android.state.attachmentIdentityDigest
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class NotificationActionRetryStoreTest {
-    private val preferences: SharedPreferences =
-        RuntimeEnvironment
-            .getApplication()
-            .getSharedPreferences("notification-action-retry-test", Context.MODE_PRIVATE)
+    private val preferences = InMemorySharedPreferences()
     private var nowMillis = 1_000L
-    private lateinit var store: NotificationActionRetryStore
-
-    @Before
-    fun setUp() {
-        preferences.edit().clear().commit()
-        nowMillis = 1_000L
-        store = NotificationActionRetryStore(preferences) { nowMillis }
-    }
-
-    @After
-    fun tearDown() {
-        preferences.edit().clear().commit()
-    }
+    private val store = NotificationActionRetryStore(preferences) { nowMillis }
 
     @Test
     fun lockDeferralsDoNotConsumeOperationFailureAttempts() {

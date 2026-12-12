@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.ui.conversation.media.cachedVideoAttachmentFile
@@ -205,13 +206,7 @@ class VideoAttachmentCacheStateTest {
 
     /** A video bubble that already has a cached poster reads only duration metadata and extracts no poster frame. */
     @Test fun cachedPosterSkipsPosterFrameExtraction() {
-        val mediaDirectory =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media"),
-            ).firstOrNull { File(it, "MediaVideo.kt").isFile }
-                ?: error("Missing MediaVideo.kt source file")
-        val source = File(mediaDirectory, "MediaVideo.kt").readText()
+        val source = mainSource("ui/conversation/media/MediaVideo.kt")
         val bubbleStart = source.indexOf("internal fun MediaVideoBubble(")
         val bubbleEnd = source.indexOf("internal val VIDEO_PLAY_DISC_SIZE", bubbleStart)
         check(bubbleStart >= 0 && bubbleEnd > bubbleStart) {
@@ -228,7 +223,7 @@ class VideoAttachmentCacheStateTest {
             "the video bubble passes its cached-poster decision to the probe",
             Regex("""probeVideoPoster\(\s*f,\s*needsPoster,\s*domain\)""").containsMatchIn(bubble),
         )
-        val posterProbe = File(mediaDirectory, "ReceivedVideoPoster.kt").readText()
+        val posterProbe = mainSource("ui/conversation/media/ReceivedVideoPoster.kt")
         assertTrue(
             "the probe forwards the same decision to the isolated decoder while reading duration",
             Regex(
@@ -243,11 +238,7 @@ class VideoAttachmentCacheStateTest {
      * bubble do, so a probe made before MDK retained the bytes is asked again once a newer epoch arrives.
      */
     @Test fun videoBubbleProbesLocalAvailabilityPerSourceEpoch() {
-        val source =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt"),
-            ).first { it.exists() }.readText()
+        val source = mainSource("ui/conversation/media/MediaVideo.kt")
         val bubble =
             source
                 .substringAfter("internal fun MediaVideoBubble(")

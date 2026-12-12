@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,10 +83,5 @@ class KeyboardPreservingBottomSheetCoverageTest {
     /** The AppSheets source file under either working directory. */
     private fun appSheetsSource(): File = source("ui/design/AppSheets.kt")
 
-    private fun source(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing $relativePath source file")
+    private fun source(relativePath: String): File = mainSourceFile(relativePath)
 }

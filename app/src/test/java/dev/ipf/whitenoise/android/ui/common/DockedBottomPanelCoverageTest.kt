@@ -2,11 +2,13 @@ package dev.ipf.whitenoise.android.ui.common
 
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** Invariant gate for docked bottom panels (#3646). */
 class DockedBottomPanelCoverageTest {
@@ -47,7 +49,7 @@ class DockedBottomPanelCoverageTest {
                 "ui/conversation/MessageSelectionBottomBar.kt" to "MessageSelectionBottomBar",
             )
         owners.forEach { (path, function) ->
-            val body = File(sourceRoot(), path).readText().functionBody(function)
+            val body = mainSource(path).functionBody(function)
             assertTrue("$function must render on BottomPanelSurface", "BottomPanelSurface(" in body)
         }
     }
@@ -66,19 +68,10 @@ class DockedBottomPanelCoverageTest {
             }.toList()
 
     /** Every production Kotlin source with its path relative to the app package. */
-    private fun mainSources(): List<Pair<String, String>> =
-        sourceRoot()
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .map { it.relativeTo(sourceRoot()).invariantSeparatorsPath to it.readText() }
-            .toList()
-
-    /** The app package's source root, from either the module or the repository working directory. */
-    private fun sourceRoot(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android"),
-            File("app/src/main/java/dev/ipf/whitenoise/android"),
-        ).first(File::isDirectory)
+    private fun mainSources(): List<Pair<String, String>> {
+        val root = mainSourceFile()
+        return mainKotlinFiles().map { it.relativeTo(root).invariantSeparatorsPath to it.readText() }
+    }
 
     private companion object {
         /** Files allowed to use the docked tint, each reviewed against the shared panel. */

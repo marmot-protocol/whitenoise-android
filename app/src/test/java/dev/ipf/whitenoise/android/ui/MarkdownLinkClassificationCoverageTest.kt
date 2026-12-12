@@ -1,7 +1,8 @@
 package dev.ipf.whitenoise.android.ui
 
-import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,12 +64,8 @@ class MarkdownLinkClassificationCoverageTest {
     }
 
     private fun mainSources(): List<Pair<String, String>> {
-        val root = appModuleFile(MAIN)
-        return root
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .map { it.relativeTo(root).invariantSeparatorsPath to it.readText() }
-            .toList()
+        val root = mainSourceFile()
+        return mainKotlinFiles().map { it.relativeTo(root).invariantSeparatorsPath to it.readText() }
     }
 
     private companion object {

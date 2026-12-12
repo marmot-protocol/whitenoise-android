@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.invariantGateRepositoryRoot
 import org.junit.Assert.assertEquals
@@ -65,8 +65,5 @@ class MultiDeviceExperimentTest {
     }
 
     /** Every Kotlin file compiled into the app's main source set. */
-    private fun mainSources(): List<File> {
-        val sources = appModuleFile("src/main/java").walkTopDown()
-        return sources.filter { it.isFile && it.extension == "kt" }.toList()
-    }
+    private fun mainSources(): List<File> = appMainKotlinFiles()
 }

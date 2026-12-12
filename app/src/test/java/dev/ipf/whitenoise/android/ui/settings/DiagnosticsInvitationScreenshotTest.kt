@@ -1,12 +1,9 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.app.Application
-import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -26,14 +22,14 @@ import dev.ipf.whitenoise.android.ui.chats.DIAGNOSTICS_INVITATION_DECLINE_TAG
 import dev.ipf.whitenoise.android.ui.chats.DIAGNOSTICS_INVITATION_REVIEW_TAG
 import dev.ipf.whitenoise.android.ui.chats.DiagnosticsInvitationBanner
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
+import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
+import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /** The deferred diagnostics question: its chat-list card and the sheet it opens for a new install. */
@@ -61,9 +57,7 @@ class DiagnosticsInvitationScreenshotTest : ShotsComposeTest() {
     @Test fun startupWaitsForTheCardAndClosingDeclinesBoth() {
         val state = invitedState()
         val owner = StartupDiagnosticsCloseState()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) { StartupUsageDiagnosticsPrompt(state, owner) }
-        }
+        composeRule.setFeatureShotContent { StartupUsageDiagnosticsPrompt(state, owner) }
         composeRule.waitForIdle()
         assertEquals(StartupDiagnosticsPromptState.CLOSED, owner.prompt)
         state.diagnosticsInvitation.openRequested = true
@@ -71,8 +65,7 @@ class DiagnosticsInvitationScreenshotTest : ShotsComposeTest() {
         assertEquals(StartupDiagnosticsPromptState.CHOICE, owner.prompt)
         composeRule.onNodeWithText(context.getString(R.string.diagnostics_unshared_logs_note)).assertExists()
         composeRule.onNodeWithContentDescription(context.getString(R.string.close)).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeRule.waitUntilIdleLooper {
             owner.prompt == StartupDiagnosticsPromptState.CLOSED &&
                 !owner.busy &&
                 !state.diagnosticsInvitation.openRequested
@@ -98,17 +91,9 @@ class DiagnosticsInvitationScreenshotTest : ShotsComposeTest() {
     ) {
         var reviews = 0
         var declines = 0
-        composeRule.setContent {
-            val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = direction == LayoutDirection.Rtl) {
-                Surface(color = MaterialTheme.colorScheme.surface) {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
-                        DiagnosticsInvitationBanner(
-                            onReview = { reviews++ },
-                            onDecline = { declines++ },
-                        )
-                    }
-                }
+        composeRule.setFeatureShotSurface(darkTheme = dark, fontScale = fontScale, rtl = rtl) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+                DiagnosticsInvitationBanner(onReview = { reviews++ }, onDecline = { declines++ })
             }
         }
         composeRule.onNodeWithText(context.getString(R.string.diagnostics_invitation_body)).assertIsDisplayed()
@@ -126,10 +111,8 @@ class DiagnosticsInvitationScreenshotTest : ShotsComposeTest() {
     ) {
         val state = invitedState()
         assertTrue(state.diagnosticsInvitation.recording)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
-                UsageDiagnosticsPrompt(state, onCloseStarted = {}, onDone = {})
-            }
+        composeRule.setFeatureShotContent(darkTheme = dark, fontScale = fontScale) {
+            UsageDiagnosticsPrompt(state, onCloseStarted = {}, onDone = {})
         }
         composeRule.onNodeWithText(context.getString(R.string.diagnostics_prompt_intro)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.diagnostics_unshared_logs_note)).assertExists()

@@ -12,11 +12,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarkdownAlignmentFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
+import dev.ipf.whitenoise.android.ui.mdCell
+import dev.ipf.whitenoise.android.ui.mdCode
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdEmph
+import dev.ipf.whitenoise.android.ui.mdTable
+import dev.ipf.whitenoise.android.ui.mdText
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -30,28 +32,21 @@ class MarkdownTableScreenshotTest : ShotsComposeV2Test() {
     @Test fun bubbleTableLight() = captureBubble("light")
 
     /** Large RTL text mirrors the columns and wraps every column inside a narrow bubble. */
-    @Test fun bubbleTableLargeRtl() = captureBubble("large_rtl", scale = 1.5f, rtl = true)
+    @Test fun bubbleTableLargeRtl() = captureBubble("large_rtl", ShotsLook(fontScale = 1.5f, rtl = true))
 
     private fun captureBubble(
         name: String,
-        dark: Boolean = false,
-        amoled: Boolean = false,
-        scale: Float = 1f,
-        rtl: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
     ) {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = scale, rtl = rtl) {
-                Surface(Modifier.testTag(TAG)) {
-                    Box(Modifier.padding(16.dp)) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.width(280.dp),
-                        ) {
-                            MarkdownMessageBody(document = document(), modifier = Modifier.padding(12.dp))
-                        }
-                    }
+        composeRule.setThemedSurface(look, modifier = Modifier.testTag(TAG)) {
+            Box(Modifier.padding(16.dp)) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.width(280.dp),
+                ) {
+                    MarkdownMessageBody(document = document(), modifier = Modifier.padding(12.dp))
                 }
             }
         }
@@ -66,52 +61,38 @@ class MarkdownTableScreenshotTest : ShotsComposeV2Test() {
                 "| 1 | Draft the release notes and confirm every *linked* issue is closed | Ana | 3 |\n" +
                 "| 2 | Verify `checksums` | Bo | 12 |\n| 3 | Publish |"
 
-        fun cell(text: String) = MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text(text)))
-
         fun document() =
-            MarkdownDocumentFfi(
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Table(
-                            alignments =
-                                listOf(
-                                    MarkdownAlignmentFfi.NONE,
-                                    MarkdownAlignmentFfi.NONE,
-                                    MarkdownAlignmentFfi.CENTER,
-                                    MarkdownAlignmentFfi.RIGHT,
-                                ),
-                            header = listOf(cell("#"), cell("Task"), cell("Owner"), cell("Hours")),
-                            rows =
-                                listOf(
-                                    listOf(
-                                        cell("1"),
-                                        MarkdownTableCellFfi(
-                                            listOf(
-                                                MarkdownInlineFfi.Text("Draft the release notes and confirm every "),
-                                                MarkdownInlineFfi.Emph(listOf(MarkdownInlineFfi.Text("linked"))),
-                                                MarkdownInlineFfi.Text(" issue is closed"),
-                                            ),
-                                        ),
-                                        cell("Ana"),
-                                        cell("3"),
-                                    ),
-                                    listOf(
-                                        cell("2"),
-                                        MarkdownTableCellFfi(
-                                            listOf(
-                                                MarkdownInlineFfi.Text("Verify "),
-                                                MarkdownInlineFfi.Code("checksums"),
-                                            ),
-                                        ),
-                                        cell("Bo"),
-                                        cell("12"),
-                                    ),
-                                    listOf(cell("3"), cell("Publish")),
-                                ),
+            mdDoc(
+                mdTable(
+                    alignments =
+                        listOf(
+                            MarkdownAlignmentFfi.NONE,
+                            MarkdownAlignmentFfi.NONE,
+                            MarkdownAlignmentFfi.CENTER,
+                            MarkdownAlignmentFfi.RIGHT,
                         ),
-                    ),
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
+                    header = listOf(mdCell("#"), mdCell("Task"), mdCell("Owner"), mdCell("Hours")),
+                    rows =
+                        listOf(
+                            listOf(
+                                mdCell("1"),
+                                mdCell(
+                                    mdText("Draft the release notes and confirm every "),
+                                    mdEmph("linked"),
+                                    mdText(" issue is closed"),
+                                ),
+                                mdCell("Ana"),
+                                mdCell("3"),
+                            ),
+                            listOf(
+                                mdCell("2"),
+                                mdCell(mdText("Verify "), mdCode("checksums")),
+                                mdCell("Bo"),
+                                mdCell("12"),
+                            ),
+                            listOf(mdCell("3"), mdCell("Publish")),
+                        ),
+                ),
             )
     }
 }

@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -9,13 +9,7 @@ import org.junit.Test
 /** Guards the sole WebView construction/loading boundary and its fail-closed capabilities. */
 class LocalHtmlContainmentCoverageTest {
     @Test fun senderMarkupCannotReachAnotherBrowserEntryPoint() {
-        val root = appModuleFile("src/main/java")
-        val loaders =
-            root
-                .walkTopDown()
-                .filter {
-                    it.extension == "kt" && "loadDataWithBaseURL(" in it.readText()
-                }.toList()
+        val loaders = appMainKotlinFiles().filter { "loadDataWithBaseURL(" in it.readText() }
         assertEquals(listOf("LocalHtmlView.kt"), loaders.map { it.name })
         val source = loaders.single().readText()
         for (guard in listOf(

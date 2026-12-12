@@ -54,18 +54,15 @@ class SourceFileSizeRatchetTest {
      */
     private fun mainSourceLineCounts(): Map<String, Int> {
         val root = appModuleFile("src/main/java")
-        return root
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .associate {
-                it.relativeTo(root).invariantSeparatorsPath to
-                    it
-                        .readText()
-                        .removeSuffix("\n")
-                        .removeSuffix("\r")
-                        .lines()
-                        .size
-            }
+        return appMainKotlinFiles().associate {
+            it.relativeTo(root).invariantSeparatorsPath to
+                it
+                    .readText()
+                    .removeSuffix("\n")
+                    .removeSuffix("\r")
+                    .lines()
+                    .size
+        }
     }
 
     private companion object {

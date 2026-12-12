@@ -6,60 +6,33 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.media.fileAttachmentCardTestTag
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * A captioned file as MarmotKit 0.10 projects it: attachments as outcomes, no imeta tags. The caption
  * must render on both sides, and the time and delivery state sit on the caption, not in the file card.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h480dp-mdpi")
-@OptIn(ExperimentalCoroutinesApi::class)
-class MessageBubbleCaptionedFileScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
-
-    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-    private val appState = fileFooterAppState(context)
-    private val controller = fixtureController(appState)
-
-    @get:Rule val clock = ShotsClockRule(timeFormat = "12")
-
-    @After fun releaseController() = controller.onCleared()
-
+@Config(qualifiers = "en-rUS-w360dp-h480dp-mdpi")
+class MessageBubbleCaptionedFileScreenshotTest : MessageBubbleV1ClockedScreenshotTest() {
     /** Both directions keep their caption, and the caption carries the footer below the card. */
     @Test fun captionedFileProjectedWithoutEngineTagsKeepsItsCaptionAndFooterOnIt() {
         val sent =
@@ -86,8 +59,8 @@ class MessageBubbleCaptionedFileScreenshotTest : MessageBubbleFileAttachmentFixt
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    FileMessage(sent)
-                    FileMessage(received, showSenderAvatar = true)
+                    Bubble(sent)
+                    Bubble(received, showSenderAvatar = true)
                 }
             }
         }
@@ -106,11 +79,11 @@ class MessageBubbleCaptionedFileScreenshotTest : MessageBubbleFileAttachmentFixt
         }
         composeRule.onNodeWithText(SENT_CAPTION, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(RECEIVED_CAPTION, useUnmergedTree = true).assertIsDisplayed()
-        assertNodeBelowCard(sentCard, text = SENT_CAPTION)
-        assertNodeBelowCard(sentCard, text = SENT_TIME)
-        assertDescriptionBelowCard(sentCard, description = "Sent")
-        assertNodeBelowCard(receivedCard, text = RECEIVED_CAPTION)
-        assertNodeBelowCard(receivedCard, text = RECEIVED_TIME)
+        composeRule.assertNodeBelowCard(sentCard, text = SENT_CAPTION)
+        composeRule.assertNodeBelowCard(sentCard, text = SENT_TIME)
+        composeRule.assertDescriptionBelowCard(sentCard, description = "Sent")
+        composeRule.assertNodeBelowCard(receivedCard, text = RECEIVED_CAPTION)
+        composeRule.assertNodeBelowCard(receivedCard, text = RECEIVED_TIME)
         assertCardNamesOnlyTheFile(sentCard, SENT_FILE)
         assertCardNamesOnlyTheFile(receivedCard, RECEIVED_FILE)
         // The received card stays hidden until its cache refresh answers, which Compose idleness does not await.
@@ -150,33 +123,6 @@ class MessageBubbleCaptionedFileScreenshotTest : MessageBubbleFileAttachmentFixt
         assertEquals(1, mergedText.count { it == fileName })
         assertTrue("no time inside $cardTag: $mergedText", mergedText.none { it.endsWith("AM") || it.endsWith("PM") })
     }
-
-    /** Verifies a caption-owned footer element sits under the file card rather than inside it. */
-    private fun assertNodeBelowCard(
-        cardTag: String,
-        text: String,
-    ) {
-        val cardBounds = composeRule.onNodeWithTag(cardTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val nodeBounds = composeRule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertTrue("'$text' must sit below the file card", nodeBounds.top >= cardBounds.bottom)
-    }
-
-    /** Verifies a caption-owned glyph sits under the file card rather than inside it. */
-    private fun assertDescriptionBelowCard(
-        cardTag: String,
-        description: String,
-    ) {
-        val cardBounds = composeRule.onNodeWithTag(cardTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val nodeBounds =
-            composeRule.onNodeWithContentDescription(description, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertTrue("'$description' must sit below the file card", nodeBounds.top >= cardBounds.bottom)
-    }
-
-    @Composable
-    private fun FileMessage(
-        item: TimelineMessage,
-        showSenderAvatar: Boolean = false,
-    ) = InertMessageBubble(item, controller, appState, showSenderAvatar = showSenderAvatar)
 }
 
 private const val SENT_FILE = "story.pdf"

@@ -4,27 +4,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import dev.ipf.whitenoise.android.ui.settings.AccountHubGroup
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -33,9 +28,7 @@ import org.robolectric.annotation.Config
 
 /** Captures production Settings rows and editor checklist across content, theme, direction and font states. */
 @Config(qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
-class ProfileReadinessScreenshotTest : ShotsRobolectricTest() {
-    @get:Rule val composeRule = createComposeRule()
-
+class ProfileReadinessScreenshotTest : ShotsComposeTest() {
     @get:Rule val screenshotErrors = ErrorCollector()
 
     /** Every profile state keeps the editor action; optional fields never receive warning styling. */
@@ -54,19 +47,16 @@ class ProfileReadinessScreenshotTest : ShotsRobolectricTest() {
         val theme = mutableStateOf("light")
         var opened: SettingsDetail? = null
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(1f, if (theme.value == "large") 2f else 1f),
-                LocalLayoutDirection provides if (theme.value == "rtl") LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = theme.value == "dark" || theme.value == "amoled",
+                amoled = theme.value == "amoled",
+                fontScale = if (theme.value == "large") 2f else 1f,
+                layoutDirection = if (theme.value == "rtl") LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(
-                    darkTheme = theme.value == "dark" || theme.value == "amoled",
-                    amoled = theme.value == "amoled",
-                ) {
-                    Surface {
-                        Column(Modifier.width(if (theme.value == "narrow") 280.dp else 360.dp).padding(16.dp)) {
-                            AccountHubGroup(frame.value) { opened = it }
-                            ProfileReadinessChecklist(frame.value)
-                        }
+                Surface {
+                    Column(Modifier.width(if (theme.value == "narrow") 280.dp else 360.dp).padding(16.dp)) {
+                        AccountHubGroup(frame.value) { opened = it }
+                        ProfileReadinessChecklist(frame.value)
                     }
                 }
             }

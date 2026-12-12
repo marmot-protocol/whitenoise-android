@@ -1,14 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageActionKind
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageActionKinds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class MessageMultiSelectCoverageTest {
     @Test
@@ -230,19 +229,7 @@ class MessageMultiSelectCoverageTest {
     }
 
     /** Reads a conversation source file from either the module or the repository working directory. */
-    private fun source(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/$relativePath"),
-        ).firstOrNull { it.exists() }
-            ?.motionOwnerSource()
-            ?: error("Missing conversation source: $relativePath")
+    private fun source(relativePath: String): String = mainMotionSource("ui/conversation/$relativePath")
 
-    private fun mainShellSource(): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt"),
-        ).firstOrNull { it.exists() }
-            ?.motionOwnerSource()
-            ?: error("Missing MainShell.kt source file")
+    private fun mainShellSource(): String = mainMotionSource("ui/navigation/MainShell.kt")
 }

@@ -1,28 +1,21 @@
-@file:Suppress("FunctionNaming")
-
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Looper
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.marmotkit.MarmotInterface
@@ -33,20 +26,11 @@ import dev.ipf.marmotkit.StickerRefFfi
 import dev.ipf.whitenoise.android.state.AppThemeMode
 import dev.ipf.whitenoise.android.state.StickerKey
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import org.junit.After
 import org.junit.Assert.assertFalse
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.lang.reflect.Proxy
 
@@ -54,21 +38,8 @@ import java.lang.reflect.Proxy
  * Pins the real [MessageBubble] sticker rows: a bare sticker replaces the bubble and draws no text, and a captioned
  * one sits above its caption bubble. Stickers come from an installed pack served by a fake engine.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1100dp-mdpi")
-@OptIn(ExperimentalCoroutinesApi::class)
-class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
-
-    private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val appState = fileFooterAppState(context, marmot = stickerEngine())
-    private val controller = fixtureController(appState)
-
-    @get:Rule val clock = ShotsClockRule(timeFormat = "12")
-
-    @After fun releaseController() = controller.onCleared()
-
+@Config(qualifiers = "en-rUS-w360dp-h1100dp-mdpi")
+class MessageBubbleStickerScreenshotTest : MessageBubbleV2ClockedScreenshotTest(marmot = stickerEngine()) {
     /** Light rows: bare stickers sit on the background, captioned ones above a normal bubble. */
     @Test fun stickerRowsLight() = capture("light", AppThemeMode.Light)
 
@@ -90,11 +61,11 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
     /** The long-press overlay keeps a bare sticker's artwork instead of an empty bubble. */
     @Test fun focusedBareStickerKeepsItsArtwork() {
         appState.updateThemeMode(AppThemeMode.Amoled)
-        val item = fileTimelineMessage(230, "", mine = true, attachments = emptyList(), sticker = STICKERS[1])
+        val item = textTimelineMessage(230, mine = true, sticker = STICKERS[1])
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(12.dp)) {
-                    StickerMessage(item, isActionMenuOpen = true)
+                    Bubble(item, isActionMenuOpen = true)
                 }
             }
         }
@@ -108,15 +79,8 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
 
     /** A bare sticker whose message was invalidated shows the warning below the artwork. */
     @Test fun invalidatedBareStickerShowsItsWarning() {
-        val item =
-            fileTimelineMessage(
-                220,
-                "",
-                attachments = emptyList(),
-                invalidationStatus = "BeyondAppRetention",
-                sticker = STICKERS[0],
-            )
-        composeRule.setContent { WhiteNoiseTheme { StickerMessage(item) } }
+        val item = textTimelineMessage(220, invalidationStatus = "BeyondAppRetention", sticker = STICKERS[0])
+        composeRule.setContent { WhiteNoiseTheme { Bubble(item) } }
         composeRule.onNodeWithTag("sticker-message-warning", useUnmergedTree = true).assertExists()
     }
 
@@ -127,7 +91,7 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
         rtlLarge: Boolean = false,
     ) {
         val rows = stickerRows()
-        renderRows(rows, mode, rtlLarge)
+        setThemedBubbleRows(rows, mode, rtlLarge)
         // Robolectric reports no network, so auto-download is off: sent stickers load, received ones wait for a tap.
         val sent = StickerKey.from(STICKERS[1])
         awaitLoaded(sent)
@@ -148,9 +112,9 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
         val rows =
             listOf(false, true).map { mine ->
                 val (index, ref) = if (mine) 230 to STICKERS[1] else 220 to STICKERS[0]
-                fileTimelineMessage(index, "", mine = mine, attachments = emptyList(), hasReply = true, sticker = ref)
+                textTimelineMessage(index, mine = mine, hasReply = true, sticker = ref)
             }
-        renderRows(rows, mode, rtlLarge)
+        setThemedBubbleRows(rows, mode, rtlLarge)
         val sent = StickerKey.from(STICKERS[1])
         awaitLoaded(sent)
         assertFalse("The sent sticker failed to load", controller.stickerAssets.hasFailed(sent))
@@ -158,31 +122,6 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
         // The timestamp moves into the quote bubble, so no row draws the bare sticker's own footer.
         composeRule.onAllNodesWithTag("sticker-message-footer", useUnmergedTree = true).assertCountEquals(0)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/message_bubble_sticker_reply_$name.png")
-    }
-
-    /** Renders [rows] in a themed column, mirrored at 200% text when [rtlLarge] is set. */
-    private fun renderRows(
-        rows: List<TimelineMessage>,
-        mode: AppThemeMode,
-        rtlLarge: Boolean,
-    ) {
-        appState.updateThemeMode(mode)
-        composeRule.setContent {
-            val direction = if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr
-            ShotsTheme(
-                darkTheme = mode != AppThemeMode.Light,
-                amoled = mode == AppThemeMode.Amoled,
-                fontScale = if (rtlLarge) 2f else 1f,
-                rtl = direction == LayoutDirection.Rtl,
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    rows.forEach { StickerMessage(it) }
-                }
-            }
-        }
     }
 
     /**
@@ -201,44 +140,10 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
             val (index, caption) = if (mine) 230 to "Sent caption" else 220 to "Received caption"
             val ref = if (mine) STICKERS[1] else STICKERS[0]
             listOf(
-                fileTimelineMessage(index, "", mine = mine, attachments = emptyList(), sticker = ref),
-                fileTimelineMessage(index + 1, "", mine, caption, attachments = emptyList(), sticker = ref),
+                textTimelineMessage(index, mine = mine, sticker = ref),
+                textTimelineMessage(index + 1, caption, mine = mine, sticker = ref),
             )
         }
-
-    @androidx.compose.runtime.Composable
-    private fun StickerMessage(
-        item: TimelineMessage,
-        isActionMenuOpen: Boolean = false,
-    ) {
-        MessageBubble(
-            item = item,
-            controller = controller,
-            appState = appState,
-            highlighted = false,
-            selectionMode = false,
-            textSelectionMode = false,
-            onTextSelectionModeChange = {},
-            onTextSelectionBoundsChange = {},
-            batchSelectable = true,
-            selected = false,
-            onToggleSelection = {},
-            rangeDragActive = false,
-            onDragSelectionStart = {},
-            onDragSelection = { false },
-            onDragSelectionEnd = {},
-            onDragSelectionCancel = {},
-            quickReactionEmojis = emptyList(),
-            recentEmojis = emptyList(),
-            onEmojiUsed = {},
-            isActionMenuOpen = isActionMenuOpen,
-            onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
-            onReplyPreviewClick = {},
-            showSenderAvatar = false,
-            parseMarkdown = ::markdown,
-        )
-    }
 
     private companion object {
         const val LOAD_TIMEOUT_MS = 15_000L

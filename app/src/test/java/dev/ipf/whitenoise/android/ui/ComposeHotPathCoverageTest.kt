@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -518,10 +519,5 @@ class ComposeHotPathCoverageTest {
     }
 
     /** Resolves a main UI source file relative to `ui/`. */
-    private fun source(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/$relativePath"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing source file: $relativePath")
+    private fun source(relativePath: String): File = mainSourceFile("ui/$relativePath")
 }

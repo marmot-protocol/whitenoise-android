@@ -3,6 +3,9 @@ package dev.ipf.whitenoise.android.media.sandbox
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.invariantGateRepositoryRoot
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSourceFile
+import dev.ipf.whitenoise.android.repositorySource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,12 +44,7 @@ class AttachmentMediaContainmentCoverageTest {
 
     @Test
     fun pdfConstructionStaysInTheIsolatedService() {
-        val constructors =
-            source(".")
-                .walkTopDown()
-                .filter {
-                    it.extension == "kt" && "PdfRenderer(" in it.readText()
-                }.toList()
+        val constructors = mainKotlinFiles().filter { "PdfRenderer(" in it.readText() }
         org.junit.Assert.assertEquals(listOf("PdfPageDecoder.kt"), constructors.map { it.name })
         val service = source("media/sandbox/MediaDecodeService.kt").readText().functionBody("imageOperation")
         assertTrue(service.indexOf("PdfPageDecoder.execute") in 0 until service.indexOf("readDecoderInput"))
@@ -76,7 +74,7 @@ class AttachmentMediaContainmentCoverageTest {
     @Test
     fun attachmentEntryPointsCannotInstantiatePrivilegedCompressedParsers() {
         val files =
-            source("media/sandbox").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() +
+            mainKotlinFiles("media/sandbox") +
                 listOf(
                     "audio/AudioWaveformExtractor.kt",
                     "audio/VoicePlaybackController.kt",
@@ -372,10 +370,7 @@ class AttachmentMediaContainmentCoverageTest {
     /** Sonic Allocation Proof Requires The Exact Reviewed Media3 Implementation. */
     @Test
     fun sonicAllocationProofRequiresTheExactReviewedMedia3Implementation() {
-        val catalog =
-            listOf(File("../gradle/libs.versions.toml"), File("gradle/libs.versions.toml"))
-                .first(File::exists)
-                .readText()
+        val catalog = repositorySource("gradle/libs.versions.toml")
         val pinned = Regex("""(?m)^media3 = "1\.11\.1"$""").containsMatchIn(catalog)
         assertTrue("Re-prove Sonic allocations before changing Media3", pinned)
         val segment = source("media/sandbox/RawSonicSegment.kt").readText()
@@ -414,11 +409,7 @@ class AttachmentMediaContainmentCoverageTest {
             .joinToString("\n")
 
     /** Loads the checked-in source text used by the containment wiring assertion. */
-    private fun source(path: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$path"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$path"),
-        ).firstOrNull(File::exists) ?: File("src/main/java/dev/ipf/whitenoise/android/$path")
+    private fun source(path: String): File = if (path == ".") mainSourceFile() else mainSourceFile(path)
 
     private companion object {
         /** Plays bundled or system notification tones chosen in Settings, never attachment bytes. */

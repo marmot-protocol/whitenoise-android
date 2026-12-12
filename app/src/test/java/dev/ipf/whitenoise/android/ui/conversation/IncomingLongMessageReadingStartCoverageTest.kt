@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
@@ -45,7 +45,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** #3558 gate: an oversized live arrival lands at its beginning and stays a retained reading intent. */
@@ -341,11 +340,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
     }
 
     /** Reads a production source file from either the module or the repository root. */
-    private fun productionSource(name: String): String =
-        sequenceOf(File("src/main"), File("app/src/main"))
-            .map { File(it, "java/dev/ipf/whitenoise/android/ui/conversation/$name") }
-            .first(File::isFile)
-            .motionOwnerSource()
+    private fun productionSource(name: String): String = mainMotionSource("ui/conversation/$name")
 
     /** Strips every whitespace character so a source check survives reformatting. */
     private fun String.withoutWhitespace(): String = filterNot(Char::isWhitespace)

@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
@@ -30,27 +29,24 @@ import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTransientNoticeLayout
 import dev.ipf.whitenoise.android.ui.conversation.DaySeparator
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class MediaSaveConfirmationScreenshotTest : ShotsComposeTest() {
     @Test fun mediaSaveConfirmationGlobal() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                ShellTransientNoticeLayout(
-                    notice =
-                        TransientNotice(
-                            id = 1L,
-                            title = AppText.Resource(R.string.shared_media_saved),
-                            kind = TransientNoticeKind.Confirmation,
-                        ),
-                    modifier = Modifier.testTag(GLOBAL_TAG),
-                    persistentTopContent = { WhiteNoiseTopBar(title = "Media library", onBack = {}) },
-                ) {
-                    Surface(modifier = Modifier.fillMaxSize()) {}
-                }
+        composeRule.setThemedContent {
+            ShellTransientNoticeLayout(
+                notice =
+                    TransientNotice(
+                        id = 1L,
+                        title = AppText.Resource(R.string.shared_media_saved),
+                        kind = TransientNoticeKind.Confirmation,
+                    ),
+                modifier = Modifier.testTag(GLOBAL_TAG),
+                persistentTopContent = { WhiteNoiseTopBar(title = "Media library", onBack = {}) },
+            ) {
+                Surface(modifier = Modifier.fillMaxSize()) {}
             }
         }
         composeRule.onNodeWithTag(GLOBAL_TAG).captureRoboImage("src/test/snapshots/media_save_confirmation_global.png")
@@ -66,9 +62,7 @@ class MediaSaveConfirmationScreenshotTest : ShotsComposeTest() {
     /** The conversation confirmation keeps its layout with large text, dark theme and RTL direction. */
     @Test fun mediaSaveConfirmationConversationLargeTextDarkRtl() {
         renderConversationConfirmation(
-            darkTheme = true,
-            fontScale = 1.5f,
-            layoutDirection = LayoutDirection.Rtl,
+            look = ShotsLook(darkTheme = true, fontScale = 1.5f, rtl = true),
             contentHeight = 200,
         )
         composeRule
@@ -80,84 +74,48 @@ class MediaSaveConfirmationScreenshotTest : ShotsComposeTest() {
         // The real conversation scaffold gives this layout only the viewport
         // left above the IME. Keep that remaining height deliberately tight so
         // the notice, day separator, and latest row cannot hide an overlap.
-        renderConversationConfirmation(
-            darkTheme = true,
-            amoled = true,
-            contentHeight = 144,
-        )
+        renderConversationConfirmation(look = ShotsLook.Amoled, contentHeight = 144)
         composeRule
             .onNodeWithTag(CONVERSATION_TAG)
             .captureRoboImage("src/test/snapshots/media_save_confirmation_conversation_amoled_ime.png")
     }
 
     /** The loading screen shares the conversation transient-notice frame. */
-    @Test fun conversationTransientLoading() =
-        captureConversationState(
-            state = ConversationFixtureState.Loading,
-            fileName = "conversation_transient_loading.png",
-        )
+    @Test fun conversationTransientLoading() {
+        captureConversationState(ConversationFixtureState.Loading, "conversation_transient_loading.png")
+    }
 
     /** The empty conversation state shares the conversation transient-notice frame. */
-    @Test fun conversationTransientEmpty() =
-        captureConversationState(
-            state = ConversationFixtureState.Empty,
-            fileName = "conversation_transient_empty.png",
-        )
+    @Test fun conversationTransientEmpty() {
+        captureConversationState(ConversationFixtureState.Empty, "conversation_transient_empty.png")
+    }
 
     @Test fun conversationTransientControllerError() =
         captureConversationState(
-            state = ConversationFixtureState.ControllerError,
-            fileName = "conversation_transient_controller_error.png",
+            ConversationFixtureState.ControllerError,
+            "conversation_transient_controller_error.png",
         )
 
     private fun renderConversationConfirmation(
-        darkTheme: Boolean = false,
-        amoled: Boolean = false,
-        fontScale: Float = 1f,
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        look: ShotsLook = ShotsLook.Light,
         contentHeight: Int = 160,
     ) {
-        composeRule.setContent {
-            ShotsScaledTheme(
-                darkTheme = darkTheme,
-                amoled = amoled,
-                fontScale = fontScale,
-                layoutDirection = layoutDirection,
+        composeRule.setScaledSurface(look, modifier = Modifier.fillMaxWidth().testTag(CONVERSATION_TAG)) {
+            AlpineNoticeFrame(
+                noticeId = 1L,
+                contentModifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(contentHeight.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
-                Surface(modifier = Modifier.fillMaxWidth().testTag(CONVERSATION_TAG)) {
-                    Column {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Text("Alpine group", style = MaterialTheme.typography.titleMedium)
-                        }
-                        ConversationTransientNoticeLayout(
-                            notice =
-                                TransientNotice(
-                                    id = 1L,
-                                    title = AppText.Resource(R.string.shared_media_saved),
-                                    conversation = ConversationNoticeDestination("account-a", "group-a"),
-                                    kind = TransientNoticeKind.Confirmation,
-                                ),
-                            accountRef = "account-a",
-                            groupIdHex = "group-a",
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(contentHeight.dp)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                        ) {
-                            Column {
-                                DaySeparator("Today")
-                                Text(
-                                    "Latest message remains visible",
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
-                    }
+                Column {
+                    DaySeparator("Today")
+                    Text(
+                        "Latest message remains visible",
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             }
         }
@@ -167,37 +125,41 @@ class MediaSaveConfirmationScreenshotTest : ShotsComposeTest() {
         state: ConversationFixtureState,
         fileName: String,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(modifier = Modifier.fillMaxWidth().testTag(CONVERSATION_STATE_TAG)) {
-                    Column {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Text("Alpine group", style = MaterialTheme.typography.titleMedium)
-                        }
-                        ConversationTransientNoticeLayout(
-                            notice =
-                                TransientNotice(
-                                    id = 2L,
-                                    title = AppText.Resource(R.string.shared_media_saved),
-                                    conversation = ConversationNoticeDestination("account-a", "group-a"),
-                                    kind = TransientNoticeKind.Confirmation,
-                                ),
-                            accountRef = "account-a",
-                            groupIdHex = "group-a",
-                            modifier = Modifier.fillMaxWidth().height(240.dp),
-                        ) {
-                            ConversationFixtureContent(state)
-                        }
-                    }
-                }
+        composeRule.setThemedSurface(modifier = Modifier.fillMaxWidth().testTag(CONVERSATION_STATE_TAG)) {
+            AlpineNoticeFrame(noticeId = 2L, contentModifier = Modifier.fillMaxWidth().height(240.dp)) {
+                ConversationFixtureContent(state)
             }
         }
-        composeRule
-            .onNodeWithTag(CONVERSATION_STATE_TAG)
-            .captureRoboImage("src/test/snapshots/$fileName")
+        composeRule.onNodeWithTag(CONVERSATION_STATE_TAG).captureRoboImage("src/test/snapshots/$fileName")
+    }
+
+    @Composable
+    private fun AlpineNoticeFrame(
+        noticeId: Long,
+        contentModifier: Modifier,
+        content: @Composable () -> Unit,
+    ) {
+        Column {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text("Alpine group", style = MaterialTheme.typography.titleMedium)
+            }
+            ConversationTransientNoticeLayout(
+                notice =
+                    TransientNotice(
+                        id = noticeId,
+                        title = AppText.Resource(R.string.shared_media_saved),
+                        conversation = ConversationNoticeDestination("account-a", "group-a"),
+                        kind = TransientNoticeKind.Confirmation,
+                    ),
+                accountRef = "account-a",
+                groupIdHex = "group-a",
+                modifier = contentModifier,
+                content = content,
+            )
+        }
     }
 
     private companion object {
@@ -222,19 +184,14 @@ private fun ConversationFixtureContent(state: ConversationFixtureState) {
                 Text("No messages yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         ConversationFixtureState.ControllerError ->
-            ConversationFixtureError("Couldn't refresh this conversation")
+            ErrorContent(
+                title = "Couldn't load conversation",
+                error =
+                    ErrorPresentation(
+                        message = AppText.Plain("Couldn't refresh this conversation"),
+                        report = "operation=CONVERSATION_INITIAL_LOAD\nerror=CONNECTIVITY",
+                    ),
+                onRetry = {},
+            )
     }
-}
-
-@Composable
-private fun ConversationFixtureError(message: String) {
-    ErrorContent(
-        title = "Couldn't load conversation",
-        error =
-            ErrorPresentation(
-                message = AppText.Plain(message),
-                report = "operation=CONVERSATION_INITIAL_LOAD\nerror=CONNECTIVITY",
-            ),
-        onRetry = {},
-    )
 }

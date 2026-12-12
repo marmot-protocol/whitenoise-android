@@ -1,11 +1,12 @@
 package dev.ipf.whitenoise.android.diagnostics
 
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.repositorySource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class PerformanceDiagnosticSchemaTest {
     @Test
@@ -491,11 +492,7 @@ class PerformanceDiagnosticSchemaTest {
         return requireNotNull(trace)
     }
 
-    private fun source(relativePath: String): String =
-        sequenceOf(File(relativePath), File("app/$relativePath"))
-            .firstOrNull(File::isFile)
-            ?.readText()
-            ?: error("Missing $relativePath")
+    private fun source(relativePath: String): String = appModuleSource(relativePath)
 }
 
 class PerformanceDiagnosticBuildGateTest {
@@ -606,15 +603,7 @@ class PerformanceDiagnosticBuildGateTest {
         assertFalse("uninstall" in benchmark.lowercase())
     }
 
-    private fun source(relativePath: String): String =
-        sequenceOf(File(relativePath), File("app/$relativePath"))
-            .firstOrNull(File::isFile)
-            ?.readText()
-            ?: error("Missing $relativePath")
+    private fun source(relativePath: String): String = appModuleSource(relativePath)
 
-    private fun rootSource(relativePath: String): String =
-        sequenceOf(File(relativePath), File("../$relativePath"))
-            .firstOrNull(File::isFile)
-            ?.readText()
-            ?: error("Missing $relativePath")
+    private fun rootSource(relativePath: String): String = repositorySource(relativePath)
 }

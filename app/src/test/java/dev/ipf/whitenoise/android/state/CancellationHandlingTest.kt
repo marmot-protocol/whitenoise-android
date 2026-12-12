@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainSourceFile
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -145,12 +146,7 @@ class CancellationHandlingTest {
         rethrowIfCancellation(IllegalStateException("nope"))
     }
 
-    private fun sourceFile(fileName: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/$fileName"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/$fileName"),
-        ).firstOrNull(File::exists)
-            ?: error("Missing $fileName source file")
+    private fun sourceFile(fileName: String): File = mainSourceFile("state/$fileName")
 
     private fun appStateSource(): File = sourceFile("AppState.kt")
 

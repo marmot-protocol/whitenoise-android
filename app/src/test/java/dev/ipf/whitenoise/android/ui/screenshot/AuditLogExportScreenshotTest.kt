@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -21,15 +20,16 @@ import dev.ipf.whitenoise.android.ui.settings.AuditLogPickerDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
-import java.util.TimeZone
 
 /** The stored audit logs group: a plain export action above the destructive delete action. */
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class AuditLogExportScreenshotTest : ShotsComposeTest() {
+    @get:Rule val clockRule = ShotsClockRule()
+
     @Test fun auditLogControlsLight() {
         render()
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/audit_log_export_light.png")
@@ -42,29 +42,26 @@ class AuditLogExportScreenshotTest : ShotsComposeTest() {
     }
 
     /** The picker shows file metadata before any files are selected. */
-    @Test fun auditLogPickerLight() =
-        withUtc {
-            renderPicker()
-            composeRule.onNodeWithText("Export").assertIsNotEnabled()
-            composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_picker_light.png")
-        }
+    @Test fun auditLogPickerLight() {
+        renderPicker()
+        composeRule.onNodeWithText("Export").assertIsNotEnabled()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_picker_light.png")
+    }
 
     /** Selecting two files forwards exactly their paths and remains usable at larger text sizes in dark. */
-    @Test fun auditLogPickerLargeExportsSelection() =
-        withUtc {
-            var selected: Set<String> = emptySet()
-            renderPicker(fontScale = 1.5f, darkTheme = true) { selected = it }
-            composeRule.onNodeWithText("audit-segment-03-v5.jsonl").performClick()
-            composeRule.onNodeWithText("audit-segment-02-v5.jsonl").performClick()
-            composeRule.mainClock.advanceTimeBy(250)
-            composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_picker_dark_large.png")
-            composeRule.onNodeWithText("Export").performClick()
-            assertEquals(setOf("/synthetic/3", "/synthetic/2"), selected)
-        }
+    @Test fun auditLogPickerLargeExportsSelection() {
+        var selected: Set<String> = emptySet()
+        renderPicker(ShotsLook(darkTheme = true, amoled = true, fontScale = 1.5f)) { selected = it }
+        composeRule.onNodeWithText("audit-segment-03-v5.jsonl").performClick()
+        composeRule.onNodeWithText("audit-segment-02-v5.jsonl").performClick()
+        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/audit_log_picker_dark_large.png")
+        composeRule.onNodeWithText("Export").performClick()
+        assertEquals(setOf("/synthetic/3", "/synthetic/2"), selected)
+    }
 
     private fun renderPicker(
-        fontScale: Float = 1f,
-        darkTheme: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
         onExport: (Set<String>) -> Unit = {},
     ) {
         val files =
@@ -77,31 +74,16 @@ class AuditLogExportScreenshotTest : ShotsComposeTest() {
                     modifiedAtMs = 1_762_856_400_000uL + number.toULong() * 3_600_000uL,
                 )
             }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = darkTheme, fontScale = fontScale) {
-                Surface {
-                    Column(modifier = Modifier.width(360.dp)) {
-                        AuditLogPickerDialog(
-                            Result.success(files),
-                            false,
-                            onDismiss = {},
-                            onExport = { paths -> onExport(paths) },
-                            onRetry = {},
-                        )
-                    }
-                }
+        composeRule.setThemedSurface(look) {
+            Column(modifier = Modifier.width(360.dp)) {
+                AuditLogPickerDialog(
+                    Result.success(files),
+                    false,
+                    onDismiss = {},
+                    onExport = { paths -> onExport(paths) },
+                    onRetry = {},
+                )
             }
-        }
-    }
-
-    /** Keeps the timestamp labels reproducible across screenshot runners. */
-    private fun withUtc(block: () -> Unit) {
-        val previous = TimeZone.getDefault()
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-        try {
-            block()
-        } finally {
-            TimeZone.setDefault(previous)
         }
     }
 
@@ -110,59 +92,51 @@ class AuditLogExportScreenshotTest : ShotsComposeTest() {
      * parent, because Material 3 renders a dialog in its own window a parent tag cannot reach.
      */
     private fun renderDestination() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                // The host stays sized: an unconstrained dialog host renders into an unbounded
-                // window, and capturing that allocates a bitmap large enough to exhaust the heap.
-                Surface {
-                    Column(modifier = Modifier.width(360.dp)) {
-                        AuditLogExportDestinationDialog(onDismiss = {}, onSave = {}, onShare = {})
-                    }
-                }
+        // The host stays sized: an unconstrained dialog host renders into an unbounded
+        // window, and capturing that allocates a bitmap large enough to exhaust the heap.
+        composeRule.setThemedSurface {
+            Column(modifier = Modifier.width(360.dp)) {
+                AuditLogExportDestinationDialog(onDismiss = {}, onSave = {}, onShare = {})
             }
         }
     }
 
     private fun render() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface {
-                    Column(modifier = Modifier.width(360.dp).testTag(TAG)) {
-                        SettingsGroup {
-                            row("select_audit_files") { context ->
-                                SettingsAction(
-                                    context = context,
-                                    title = stringResource(R.string.choose_audit_files),
-                                    onClick = {},
-                                    subtitle = stringResource(R.string.choose_audit_files_subtitle),
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_file_open) },
+        composeRule.setThemedSurface {
+            Column(modifier = Modifier.width(360.dp).testTag(TAG)) {
+                SettingsGroup {
+                    row("select_audit_files") { context ->
+                        SettingsAction(
+                            context = context,
+                            title = stringResource(R.string.choose_audit_files),
+                            onClick = {},
+                            subtitle = stringResource(R.string.choose_audit_files_subtitle),
+                            leading = { SettingsLeadingIcon(R.drawable.ic_file_open) },
+                        )
+                    }
+                    row("export") { context ->
+                        SettingsAction(
+                            context = context,
+                            title = stringResource(R.string.export_audit_logs),
+                            onClick = {},
+                            subtitle = stringResource(R.string.export_audit_logs_subtitle),
+                            leading = { SettingsLeadingIcon(R.drawable.ic_upload_file) },
+                        )
+                    }
+                    row("delete") { context ->
+                        SettingsAction(
+                            context = context,
+                            title = stringResource(R.string.delete_audit_logs),
+                            onClick = {},
+                            subtitle = stringResource(R.string.delete_audit_logs_subtitle),
+                            destructive = true,
+                            leading = {
+                                SettingsLeadingIcon(
+                                    R.drawable.ic_delete,
+                                    tint = MaterialTheme.colorScheme.error,
                                 )
-                            }
-                            row("export") { context ->
-                                SettingsAction(
-                                    context = context,
-                                    title = stringResource(R.string.export_audit_logs),
-                                    onClick = {},
-                                    subtitle = stringResource(R.string.export_audit_logs_subtitle),
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_upload_file) },
-                                )
-                            }
-                            row("delete") { context ->
-                                SettingsAction(
-                                    context = context,
-                                    title = stringResource(R.string.delete_audit_logs),
-                                    onClick = {},
-                                    subtitle = stringResource(R.string.delete_audit_logs_subtitle),
-                                    destructive = true,
-                                    leading = {
-                                        SettingsLeadingIcon(
-                                            R.drawable.ic_delete,
-                                            tint = MaterialTheme.colorScheme.error,
-                                        )
-                                    },
-                                )
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }

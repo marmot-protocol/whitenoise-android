@@ -22,7 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,7 +31,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * Invariant gate: the full-screen viewer fits whole unzoomed media in one fixed safe-area rectangle. Every image uses
@@ -186,11 +185,7 @@ class MediaViewerContentBoundsCoverageTest {
             .map { it.groupValues[1] }
             .toList()
 
-    private fun source(name: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/$name"),
-        ).firstOrNull(File::exists)?.motionOwnerSource() ?: error("Missing $name")
+    private fun source(name: String): String = mainMotionSource("ui/conversation/media/$name")
 
     /** Synthetic safe-area insets for one display shape. */
     private data class Insets(

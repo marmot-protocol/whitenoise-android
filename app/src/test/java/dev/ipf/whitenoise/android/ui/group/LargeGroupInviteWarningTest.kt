@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import dev.ipf.whitenoise.android.appModuleFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -81,7 +82,7 @@ class LargeGroupInviteWarningTest {
 
     /** Every maintained translation names the same boundary used by the warning and confirmation. */
     @Test fun warningAndConfirmationCopyMatchTheThresholdInEveryLocale() {
-        val resDir = listOf(File("src/main/res"), File("app/src/main/res")).first { it.isDirectory }
+        val resDir = appModuleFile("src/main/res")
         val keys = setOf("large_group_invite_warning_message", "large_group_invite_confirm_message")
         val parser =
             DocumentBuilderFactory.newInstance().apply {

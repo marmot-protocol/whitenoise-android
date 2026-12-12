@@ -1,8 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.bracedBlockAfter
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResultsQuery
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.controller
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.page
@@ -215,11 +215,7 @@ class MessageSearchNativeGateCoverageTest {
     }
 
     /** The braces-matched body of the first [call], so a read placed after an empty gate block does not count. */
-    private fun String.gateBlock(call: String): String {
-        val start = indexOf(call)
-        assertTrue("missing $call", start >= 0)
-        return kotlinBlockFrom(start + call.length - 1, call)
-    }
+    private fun String.gateBlock(call: String): String = bracedBlockAfter(call)
 
     private companion object {
         const val OPEN_WAIT_PROBE_MILLIS = 200L

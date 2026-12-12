@@ -18,11 +18,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.DurablePendingEditIntent
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.OptimisticEdit
-import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleFrame
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageInlineFooter
-import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleTimestampColor
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -57,29 +54,20 @@ class MessageBubbleDeliveryScreenshotTest : ShotsComposeTest() {
         arrangement: Arrangement.Vertical,
         content: @Composable ColumnScope.() -> Unit,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Column(
-                        modifier = Modifier.width(360.dp).padding(16.dp).testTag(TAG),
-                        verticalArrangement = arrangement,
-                        content = content,
-                    )
-                }
+        composeRule.setThemedContent {
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Column(
+                    modifier = Modifier.width(360.dp).padding(16.dp).testTag(TAG),
+                    verticalArrangement = arrangement,
+                    content = content,
+                )
             }
         }
     }
 
     @Composable
     private fun ColumnScope.RevisionBubble(edit: OptimisticEdit) {
-        MessageBubbleFrame(
-            presentation = messageBubblePresentation(deleted = false, mine = true),
-            highlighted = false,
-            mine = true,
-            mentionedSelf = false,
-            mentionedYouLabel = "Mentioned you",
-            modifier = Modifier.align(Alignment.End),
-        ) {
+        ShotsBubbleFrame(mine = true, modifier = Modifier.align(Alignment.End)) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
                 Text(edit.text)
                 MessageInlineFooter(
@@ -101,13 +89,7 @@ class MessageBubbleDeliveryScreenshotTest : ShotsComposeTest() {
         time: String,
         mine: Boolean,
     ) {
-        MessageBubbleFrame(
-            presentation = messageBubblePresentation(deleted = false, mine = mine),
-            highlighted = false,
-            mine = mine,
-            mentionedSelf = false,
-            mentionedYouLabel = "Mentioned you",
-        ) {
+        ShotsBubbleFrame(mine = mine) {
             Column {
                 Text(text)
                 MessageInlineFooter(

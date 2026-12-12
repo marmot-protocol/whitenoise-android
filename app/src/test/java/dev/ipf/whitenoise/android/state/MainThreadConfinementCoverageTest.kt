@@ -1,9 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.chatsControllerSource
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -376,7 +377,7 @@ class MainThreadConfinementCoverageTest {
 
     private fun appStateSource(): File = sourceFile("AppState.kt")
 
-    private fun widgetSource(name: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/widget/$name")
+    private fun widgetSource(name: String) = mainSource("widget/$name")
 
     private fun profilePresentationsSource(): File = sourceFile("AppProfilePresentations.kt")
 
@@ -389,12 +390,7 @@ class MainThreadConfinementCoverageTest {
             sourceFile("ConversationAttachmentPresentation.kt").readText(),
         ).joinToString(separator = "\n")
 
-    private fun sourceFile(name: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/$name"),
-        ).firstOrNull(File::exists)
-            ?: error("Missing $name source file")
+    private fun sourceFile(name: String): File = mainSourceFile("state/$name")
 
     private companion object {
         /** Visibility and suspend modifiers between a function's annotations and its `fun` keyword. */

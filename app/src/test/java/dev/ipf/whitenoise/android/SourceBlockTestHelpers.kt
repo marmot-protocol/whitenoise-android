@@ -2,6 +2,16 @@ package dev.ipf.whitenoise.android
 
 import java.io.File
 
+private const val MAIN_KOTLIN_ROOT = "src/main/java/dev/ipf/whitenoise/android"
+
+/** Resolves a repository-relative path from either the module or repository working directory. */
+internal fun repositoryFile(path: String): File =
+    File(invariantGateRepositoryRoot(), path).takeIf(File::exists)
+        ?: error("Missing repository file: $path")
+
+/** Reads a repository-relative text file through [repositoryFile]. */
+internal fun repositorySource(path: String): String = repositoryFile(path).readText()
+
 /**
  * Resolves an app-module path such as `src/main/...` from either the module or the repository
  * test working directory, failing when it is missing so a source gate never reads nothing.
@@ -12,6 +22,32 @@ internal fun appModuleFile(path: String): File =
 
 /** Reads an app-module text file through [appModuleFile]. */
 internal fun appModuleSource(path: String): String = appModuleFile(path).readText()
+
+/** Resolves a file or directory under `app/src/main/java/dev/ipf/whitenoise/android`. */
+internal fun mainSourceFile(relativePath: String = ""): File =
+    appModuleFile(if (relativePath.isEmpty()) MAIN_KOTLIN_ROOT else "$MAIN_KOTLIN_ROOT/$relativePath")
+
+/** Reads a Kotlin source file under `app/src/main/java/dev/ipf/whitenoise/android`. */
+internal fun mainSource(relativePath: String): String = mainSourceFile(relativePath).readText()
+
+/** Reads a main Kotlin owner file and its split motion-owner parts together. */
+internal fun mainMotionSource(relativePath: String): String = mainSourceFile(relativePath).motionOwnerSource()
+
+/** Lists every Kotlin file under `app/src/main/java` in deterministic path order. */
+internal fun appMainKotlinFiles(): List<File> =
+    appModuleFile("src/main/java")
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "kt" }
+        .sortedBy { it.invariantSeparatorsPath }
+        .toList()
+
+/** Lists Kotlin files under [relativeDir] (relative to the main package root) in deterministic path order. */
+internal fun mainKotlinFiles(relativeDir: String = ""): List<File> =
+    mainSourceFile(relativeDir)
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "kt" }
+        .sortedBy { it.invariantSeparatorsPath }
+        .toList()
 
 internal fun String.functionBody(functionName: String): String {
     val start =
@@ -62,7 +98,24 @@ internal fun String.kotlinBlockFrom(
     opening: Char = '{',
     closing: Char = '}',
     searchForOpening: Boolean = false,
-): String {
+): String =
+    substring(
+        kotlinBlockRangeFrom(
+            openDelimiter = openDelimiter,
+            description = description,
+            opening = opening,
+            closing = closing,
+            searchForOpening = searchForOpening,
+        ),
+    )
+
+private fun String.kotlinBlockRangeFrom(
+    openDelimiter: Int,
+    description: String,
+    opening: Char = '{',
+    closing: Char = '}',
+    searchForOpening: Boolean = false,
+): IntRange {
     require(searchForOpening || getOrNull(openDelimiter) == opening) {
         "Missing opening delimiter for $description"
     }
@@ -155,7 +208,7 @@ internal fun String.kotlinBlockFrom(
                     current == closing && depth > 0 -> {
                         depth -= 1
                         index += 1
-                        if (depth == 0) return substring(blockStart, index)
+                        if (depth == 0) return blockStart until index
                     }
                     else -> index += 1
                 }
@@ -168,11 +221,61 @@ internal fun String.kotlinBlockFrom(
 }
 
 /**
+ * Returns the slice from the [occurrence]-th [start] marker (0-based) up to the next [end] marker,
+ * failing closed if either marker is empty, out of range, or absent.
+ */
+internal fun String.requiredSection(
+    start: String,
+    end: String,
+    occurrence: Int = 0,
+): String {
+    require(start.isNotEmpty()) { "Section start marker must not be empty" }
+    require(end.isNotEmpty()) { "Section end marker must not be empty" }
+    require(occurrence >= 0) { "Section occurrence must be non-negative: $occurrence" }
+    var searchFrom = 0
+    repeat(occurrence + 1) { index ->
+        val startIndex = indexOf(start, searchFrom)
+        require(startIndex >= 0) { "Missing section start: $start" }
+        if (index == occurrence) {
+            val endIndex = indexOf(end, startIndex + start.length)
+            require(endIndex >= 0) { "Missing section end: $end" }
+            return substring(startIndex, endIndex)
+        }
+        searchFrom = startIndex + start.length
+    }
+    error("Missing section start: $start")
+}
+
+/**
+ * Returns the balanced `{ ... }` block starting at the opening brace of [marker] (or the first
+ * opening brace after [marker] when [marker] does not end with `{`), skipping Kotlin strings,
+ * character literals, and comments. When [includeMarker] is true, the prefix from [marker] through
+ * the closing brace is returned.
+ */
+internal fun String.bracedBlockAfter(
+    marker: String,
+    includeMarker: Boolean = false,
+): String {
+    require(marker.isNotEmpty()) { "Block marker must not be empty" }
+    val start = indexOf(marker)
+    require(start >= 0) { "Missing block marker: $marker" }
+    val endsWithBrace = marker.endsWith('{')
+    val searchFrom = if (endsWithBrace) start + marker.length - 1 else start + marker.length
+    val range =
+        kotlinBlockRangeFrom(
+            openDelimiter = searchFrom,
+            description = marker,
+            searchForOpening = !endsWithBrace,
+        )
+    return if (includeMarker) substring(start, range.last + 1) else substring(range)
+}
+
+/**
  * Lists `ConversationController.kt` followed by its `ConversationController<Topic>.kt` extension files,
  * so source gates keep seeing the whole controller after implementation clusters moved out.
  */
 internal fun conversationControllerFiles(): List<File> {
-    val state = appModuleFile("src/main/java/dev/ipf/whitenoise/android/state")
+    val state = mainSourceFile("state")
     val topics =
         state
             .listFiles { file -> file.name.matches(Regex("""ConversationController\w+\.kt""")) }
