@@ -4,12 +4,17 @@ import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.GroupMemberDetailsFfi
+import dev.ipf.marmotkit.GroupRosterFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.isEligibleForwardTarget
 import dev.ipf.whitenoise.android.state.isForwardTargetDmPeerBlocked
 import dev.ipf.whitenoise.android.state.sendAgentRequest
@@ -60,7 +65,7 @@ class BlockedDmOutboundGateTest {
                         initialGroup = group(pending = false, name = ""),
                         initialIsDm = true,
                         initialMemberSnapshot = membersSnapshot(SENDER_HEX),
-                        groupRosterReader = { _, _ -> membersSnapshot(SENDER_HEX).members },
+                        groupRosterReader = { _, groupId -> dmRoster(groupId, SENDER_HEX) },
                     )
                 val ownMessage = timelineMessage(sender = ACCOUNT_ID).record
                 try {
@@ -168,6 +173,40 @@ class BlockedDmOutboundGateTest {
             fixture.close()
         }
     }
+
+    private fun dmRoster(
+        groupIdHex: String,
+        peerIdHex: String,
+    ): GroupRosterFfi =
+        GroupRosterFfi(
+            groupIdHex = groupIdHex,
+            members =
+                listOf(
+                    GroupMemberDetailsFfi(
+                        memberIdHex = ACCOUNT_ID,
+                        account = MediaDownloadIntegrationFixture.ACCOUNT,
+                        local = true,
+                        isAdmin = true,
+                        isSelf = true,
+                        npub = "npub-$ACCOUNT_ID",
+                        displayName = null,
+                    ),
+                    GroupMemberDetailsFfi(
+                        memberIdHex = peerIdHex,
+                        account = null,
+                        local = false,
+                        isAdmin = false,
+                        isSelf = false,
+                        npub = "npub-$peerIdHex",
+                        displayName = null,
+                    ),
+                ),
+            epoch = 1uL,
+            rosterRevision = 2uL,
+            selfMembership = SelfMembershipFfi.MEMBER,
+            memberCount = 2u,
+            lifecycleState = GroupLifecycleStateFfi.STABLE,
+        )
 
     private fun forwardTargetItem(
         name: String = "",
