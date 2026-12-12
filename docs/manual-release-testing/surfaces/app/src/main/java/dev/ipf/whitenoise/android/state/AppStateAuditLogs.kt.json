@@ -35,6 +35,22 @@
         ]
       },
       {
+        "surface": "Diagnostic export excludes key-reveal audit log",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateAuditLogs.kt",
+        "anchor": "auditLogExportCandidates(auditLogFiles())",
+        "test_ids": [
+          "SEC-009"
+        ]
+      },
+      {
+        "surface": "Clear diagnostic logs preserves key-reveal audit log",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateAuditLogs.kt",
+        "anchor": "it.fileName != KEY_REVEAL_AUDIT_FILE",
+        "test_ids": [
+          "SEC-010"
+        ]
+      },
+      {
         "surface": "string:toast_audit_logs_deleted",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateAuditLogs.kt",
         "anchor": "R.string.toast_audit_logs_deleted",
