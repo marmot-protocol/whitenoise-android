@@ -287,6 +287,7 @@ class ShellShareRouteContractTest {
                         groupIdHex = OFF_WINDOW_GROUP_ID,
                         title = OFF_WINDOW_TITLE,
                         groupName = OFF_WINDOW_TITLE,
+                        activitySortAt = OFF_WINDOW_SORT_AT,
                     )
                 fixture.appState.liveSubscriptionOverrides.chatList =
                     ChatListLiveSubscriptions(
@@ -303,6 +304,7 @@ class ShellShareRouteContractTest {
             val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcutId = null)) }
             shell.awaitCondition { holder.pendingShareRequest.value?.requestId == REQUEST_ID }
+            shell.settle()
             shell.awaitCondition {
                 composeRule.onAllNodesWithText(OFF_WINDOW_TITLE).fetchSemanticsNodes().isNotEmpty()
             }
@@ -336,6 +338,7 @@ class ShellShareRouteContractTest {
                                     groupIdHex = OFF_WINDOW_GROUP_ID,
                                     title = OFF_WINDOW_TITLE,
                                     groupName = OFF_WINDOW_TITLE,
+                                    activitySortAt = OFF_WINDOW_SORT_AT,
                                     selfMembership =
                                         if (offWindowRemoved) SelfMembershipFfi.REMOVED else SelfMembershipFfi.MEMBER,
                                 )
@@ -349,6 +352,7 @@ class ShellShareRouteContractTest {
             val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcutId = null)) }
             shell.awaitCondition { holder.pendingShareRequest.value?.requestId == REQUEST_ID }
+            shell.settle()
             shell.awaitCondition {
                 composeRule.onAllNodesWithText(OFF_WINDOW_TITLE).fetchSemanticsNodes().isNotEmpty()
             }
@@ -460,5 +464,6 @@ class ShellShareRouteContractTest {
         val HIDDEN_ROW_GROUP_ID = "ef".repeat(16)
         val OFF_WINDOW_GROUP_ID = "de".repeat(16)
         const val OFF_WINDOW_TITLE = "Beyond the window"
+        const val OFF_WINDOW_SORT_AT = 100uL
     }
 }
