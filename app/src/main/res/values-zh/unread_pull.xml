@@ -5,7 +5,5 @@
     <string name="pull_unread_show_all">显示全部</string>
     <string name="pull_unread_retry">重试加载未读聊天</string>
     <string name="pull_unread_load_failed">无法加载未读聊天，请重试。</string>
-    <string name="pull_unread_hint">下拉显示未读聊天</string>
-    <string name="pull_unread_release">松开显示未读聊天</string>
     <string name="pull_unread_filtered">已筛选未读聊天</string>
 </resources>
