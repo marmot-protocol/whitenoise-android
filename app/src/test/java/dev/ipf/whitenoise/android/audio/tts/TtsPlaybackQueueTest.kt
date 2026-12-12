@@ -9,23 +9,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TtsPlaybackQueueTest {
+    private val TtsQueueHarness.passage: TtsPassage? get() = state.passage
+    private val TtsQueueHarness.hasVisibleWord: Boolean get() = passage?.visibleWord?.isNotEmpty() == true
+
     /** Forced previous/next navigation never treats a document filename or its sender as spoken content. */
     @Test
     fun attachmentNavigationIsBodyFirstWhileMessageSendersRemainSpoken() {
-        val harness = TtsQueueHarness()
         val document =
-            ttsMessageWithId("attachment:m1:0", "alice", "Alice", "First sentence.", "Second sentence.")
+            aliceMessage("First sentence.", "Second sentence.", id = "attachment:m1:0")
                 .copy(attachmentDisplayName = "notes.txt")
-        val message = ttsMessageWithId("m2", "bob", "Bob", "A message.")
-        harness.queue.start(listOf(document, message))
+        val harness = startedQueue(document, bobMessage("A message.", id = "m2"))
         assertEquals(listOf("First sentence.", "Second sentence."), harness.enqueued.take(2).map { it.first.text })
         harness.queue.skipNextMessage()
-        assertEquals(
-            "Bob: A message.",
-            harness.enqueued
-                .last()
-                .first.text,
-        )
+        assertEquals("Bob: A message.", harness.lastSpokenText)
         val previousStart = harness.enqueued.size
         harness.queue.skipPreviousMessage()
         assertEquals(
@@ -40,25 +36,23 @@ class TtsPlaybackQueueTest {
         val submitted = harness.enqueued[sentenceStart].first
         assertEquals("Second sentence.", submitted.text)
         assertNull(submitted.senderPrefix)
-        assertEquals(0, harness.queue.state.value.messageIndex)
-        assertEquals(1, harness.queue.state.value.sentenceIndexWithinMessage)
+        assertEquals(0, harness.state.messageIndex)
+        assertEquals(1, harness.state.sentenceIndexWithinMessage)
     }
 
     /** A document is not a spoken sender introduction, including before a message from the same person. */
     @Test
     fun messageAfterAttachmentStillAnnouncesItsActualSender() {
-        val harness = TtsQueueHarness()
-        val document = ttsMessage("alice", "Alice", "Document body.").copy(attachmentDisplayName = "notes.txt")
-        harness.queue.start(listOf(document, ttsMessage("alice", "Alice", "A message.")))
+        val document = aliceMessage("Document body.").copy(attachmentDisplayName = "notes.txt")
+        val harness = startedQueue(document, aliceMessage("A message."))
         assertEquals(listOf("Document body.", "Alice: A message."), harness.lastSpokenTexts(2))
     }
 
     /** Remaining seconds fall as the active message advances and halve when the rate doubles. */
     @Test
     fun remainingTimeEstimateTracksTheActiveMessageProgressAndRate() {
-        val harness = TtsQueueHarness()
-        val message = mappedMessage("m1", "", "Hello world.")
-        harness.queue.start(listOf(message))
+        val message = mappedMessage(text = "Hello world.")
+        val harness = startedQueue(message)
         val units = message.chunks.sumOf { TtsWordTimingEstimate.weightedLengthOf(it.text) }
 
         assertEquals(units, harness.queue.estimatedMessageRemainingSeconds(msPerUnitAt1x = 1_000.0, rate = 1f))
@@ -73,13 +67,13 @@ class TtsPlaybackQueueTest {
 
     @Test
     fun restartingTheSamePassagePublishesANewSessionAndRetainsItsTimelinePosition() {
-        val harness = TtsQueueHarness()
-        val message = mappedMessage("m1", "Alice", "Hello.", timelineAt = 42uL)
+        val base = mappedMessage(text = "Hello.", sender = "Alice")
+        val message = base.copy(timelineAt = 42uL, chunks = base.chunks.map { it.copy(timelineAt = 42uL) })
+        val harness = startedQueue(message)
+        val first = harness.state
 
         harness.queue.start(listOf(message))
-        val first = harness.queue.state.value
-        harness.queue.start(listOf(message))
-        val restarted = harness.queue.state.value
+        val restarted = harness.state
 
         assertNotEquals(first.sessionId, restarted.sessionId)
         assertEquals(42uL, restarted.passage?.timelineAt)
@@ -87,16 +81,14 @@ class TtsPlaybackQueueTest {
 
     @Test
     fun activeRangePublishesAStableVisibleWordAfterSenderPrefixNormalization() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(listOf(mappedMessage("m1", "Alice", "Hello world.")))
+        val harness = startedQueue(mappedMessage(text = "Hello world.", sender = "Alice"))
         val submitted = harness.enqueued.single().first
 
         assertEquals("Alice: Hello world.", submitted.text)
         assertEquals(TtsTextRange(0, 7), submitted.senderPrefix)
-        assertEquals(TtsPassage("m1", 0), queue.state.value.passage)
+        assertEquals(TtsPassage("m1", 0), harness.passage)
 
-        queue.onRangeStart(harness.utteranceId(0), start = 13, end = 18, frame = 0)
+        harness.range(start = 13, end = 18)
 
         assertEquals(
             TtsPassage(
@@ -104,367 +96,244 @@ class TtsPlaybackQueueTest {
                 sentenceIndex = 0,
                 visibleWord = listOf(TtsVisibleTextSpan("plain", 6, 11)),
             ),
-            queue.state.value.passage,
+            harness.passage,
         )
     }
 
     @Test
     fun oneVisibleWordCanSpanFormattingLeaves() {
-        val harness = TtsQueueHarness()
-        val queued = mappedMessage("m1", "", "important.")
-        val message =
-            queued.copy(
-                chunks =
-                    listOf(
-                        queued.chunks.single().copy(
-                            visibleSpans =
-                                listOf(
-                                    TtsSpokenTextSpan(
-                                        TtsTextRange(0, 5),
-                                        TtsVisibleTextSpan("b0/n0", 0, 5),
-                                    ),
-                                    TtsSpokenTextSpan(
-                                        TtsTextRange(5, 9),
-                                        TtsVisibleTextSpan("b0/n1/n0", 0, 4),
-                                    ),
-                                ),
-                        ),
-                    ),
+        val queued = mappedMessage(text = "important.")
+        val spans =
+            listOf(
+                TtsSpokenTextSpan(TtsTextRange(0, 5), TtsVisibleTextSpan("b0/n0", 0, 5)),
+                TtsSpokenTextSpan(TtsTextRange(5, 9), TtsVisibleTextSpan("b0/n1/n0", 0, 4)),
             )
-        harness.queue.start(listOf(message))
+        val harness = startedQueue(queued.copy(chunks = listOf(queued.chunks.single().copy(visibleSpans = spans))))
 
-        harness.queue.onRangeStart(harness.utteranceId(0), 0, 9, 0)
+        harness.range(start = 0, end = 9)
 
         assertEquals(
-            listOf(
-                TtsVisibleTextSpan("b0/n0", 0, 5),
-                TtsVisibleTextSpan("b0/n1/n0", 0, 4),
-            ),
-            harness.queue.state.value.passage
-                ?.visibleWord,
+            listOf(TtsVisibleTextSpan("b0/n0", 0, 5), TtsVisibleTextSpan("b0/n1/n0", 0, 4)),
+            harness.passage?.visibleWord,
         )
     }
 
     @Test
     fun invalidActiveRangesFallBackWhileStaleRangesAreInert() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(listOf(mappedMessage("m1", "", "Hello e\u0301clair world.")))
+        val harness = startedQueue(mappedMessage(text = "Hello e\u0301clair world."))
         val staleId = harness.utteranceId(0)
 
-        queue.onRangeStart(staleId, 0, 5, 0)
-        val hello = queue.state.value.passage
-        assertTrue(hello?.visibleWord?.isNotEmpty() == true)
-        queue.onRangeStart("malformed", 0, 1, 0)
-        assertEquals(hello, queue.state.value.passage)
+        harness.range(start = 0, end = 5)
+        val hello = harness.passage
+        assertTrue(harness.hasVisibleWord)
+        harness.queue.onRangeStart("malformed", start = 0, end = 1, frame = 0)
+        assertEquals(hello, harness.passage)
 
         val sentenceFallback = TtsPassage("m1", 0)
-
-        listOf(
-            -1 to 2,
-            0 to 100,
-            0 to 11,
-            5 to 6,
-            6 to 7,
-            13 to 14,
-        ).forEach { (start, end) ->
-            queue.onRangeStart(staleId, start, end, 0)
-            assertEquals(sentenceFallback, queue.state.value.passage)
+        listOf(-1 to 2, 0 to 100, 0 to 11, 5 to 6, 6 to 7, 13 to 14).forEach { (start, end) ->
+            harness.queue.onRangeStart(staleId, start = start, end = end, frame = 0)
+            assertEquals(sentenceFallback, harness.passage)
         }
 
-        queue.pause()
-        val frozen = queue.state.value.passage
-        queue.resume()
-        assertEquals(TtsPassage("m1", 0), queue.state.value.passage)
-        queue.onRangeStart(staleId, 0, 5, 0)
-        assertEquals(TtsPassage("m1", 0), queue.state.value.passage)
+        harness.queue.pause()
+        val frozen = harness.passage
+        harness.queue.resume()
+        assertEquals(sentenceFallback, harness.passage)
+        harness.queue.onRangeStart(staleId, start = 0, end = 5, frame = 0)
+        assertEquals(sentenceFallback, harness.passage)
         assertTrue(frozen != null)
     }
 
     @Test
     fun pauseFreezesTheLastWordWhileResumeNavigationAndAppendResetToSentenceFallback() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(listOf(mappedMessage("m1", "", "First. Second.")))
+        val harness = startedQueue(mappedMessage(text = "First. Second."))
         val firstId = harness.utteranceId(0)
-        queue.onRangeStart(firstId, 0, 5, 0)
-        val word = queue.state.value.passage
+        harness.range(start = 0, end = 5)
+        val word = harness.passage
 
-        queue.pause()
-        assertEquals(word, queue.state.value.passage)
-        queue.resume()
-        assertEquals(TtsPassage("m1", 0), queue.state.value.passage)
-        queue.onRangeStart(firstId, 0, 5, 0)
-        assertEquals(TtsPassage("m1", 0), queue.state.value.passage)
+        harness.queue.pause()
+        assertEquals(word, harness.passage)
+        harness.queue.resume()
+        assertEquals(TtsPassage("m1", 0), harness.passage)
+        harness.queue.onRangeStart(firstId, start = 0, end = 5, frame = 0)
+        assertEquals(TtsPassage("m1", 0), harness.passage)
 
-        assertEquals(TtsNavigationOutcome.Moved, queue.skipNextSentence())
-        assertEquals(TtsPassage("m1", 1), queue.state.value.passage)
-        queue.onRangeStart(harness.enqueued.last().second, 0, 6, 0)
-        assertTrue(
-            queue.state.value.passage
-                ?.visibleWord
-                ?.isNotEmpty() == true,
-        )
+        assertEquals(TtsNavigationOutcome.Moved, harness.queue.skipNextSentence())
+        assertEquals(TtsPassage("m1", 1), harness.passage)
+        harness.range(start = 0, end = 6, position = harness.enqueued.lastIndex)
+        assertTrue(harness.hasVisibleWord)
 
-        assertTrue(queue.append(listOf(mappedMessage("m2", "Bob", "Third."))))
-        assertEquals(TtsPassage("m1", 1), queue.state.value.passage)
+        assertTrue(harness.queue.append(listOf(mappedMessage(text = "Third.", id = "m2", sender = "Bob"))))
+        assertEquals(TtsPassage("m1", 1), harness.passage)
     }
 
     @Test
     fun retainedPreparingStatePreservesTheFrozenPassageWhenSeekFails() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(listOf(mappedMessage("m1", "", "Word.")))
-        queue.onRangeStart(harness.utteranceId(0), 0, 4, 0)
-        val visibleWord = queue.state.value.passage
+        val harness = startedQueue(mappedMessage(text = "Word."))
+        harness.range(start = 0, end = 4)
+        val visibleWord = harness.passage
 
-        assertTrue(queue.deferForTargetSeek())
-        queue.onDone(harness.utteranceId(0))
-        assertTrue(queue.state.value is TtsState.Preparing)
+        assertTrue(harness.queue.deferForTargetSeek())
+        harness.complete(0)
+        assertTrue(harness.state is TtsState.Preparing)
 
-        queue.settleEdgeRequest(TtsEdgeSettlement.Retained)
+        harness.queue.settleEdgeRequest(TtsEdgeSettlement.Retained)
 
-        assertTrue(queue.state.value is TtsState.Paused)
-        assertEquals(visibleWord, queue.state.value.passage)
+        assertTrue(harness.state is TtsState.Paused)
+        assertEquals(visibleWord, harness.passage)
     }
 
     @Test
     fun completionErrorStopAndRequeueClearWordRangeState() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(listOf(mappedMessage("m1", "", "One. Two.")))
-        queue.onRangeStart(harness.utteranceId(0), 0, 3, 0)
-        assertTrue(
-            queue.state.value.passage
-                ?.visibleWord
-                ?.isNotEmpty() == true,
-        )
+        val harness = startedQueue(mappedMessage(text = "One. Two."))
+        harness.range(start = 0, end = 3)
+        assertTrue(harness.hasVisibleWord)
 
-        queue.onDone(harness.utteranceId(0))
-        assertEquals(TtsPassage("m1", 1), queue.state.value.passage)
-        val secondId = harness.utteranceId(1)
-        queue.onRangeStart(secondId, 0, 3, 0)
-        queue.refreshPendingChunksAtNextBoundary()
-        queue.onDone(secondId)
-        assertTrue(queue.state.value is TtsState.Idle)
-        assertEquals(null, queue.state.value.passage)
+        harness.complete(0)
+        assertEquals(TtsPassage("m1", 1), harness.passage)
+        harness.range(start = 0, end = 3, position = 1)
+        harness.queue.refreshPendingChunksAtNextBoundary()
+        harness.complete(1)
+        assertTrue(harness.state is TtsState.Idle)
+        assertNull(harness.passage)
 
-        queue.start(listOf(mappedMessage("m2", "", "Error.")))
-        queue.onRangeStart(harness.utteranceId(2), 0, 5, 0)
-        val frozenBeforeError = queue.state.value.passage
-        queue.onError(harness.utteranceId(2), TextToSpeech.ERROR)
-        assertEquals(frozenBeforeError, queue.state.value.passage)
-        queue.onRangeStart(harness.utteranceId(2), 0, 2, 0)
-        assertEquals(frozenBeforeError, queue.state.value.passage)
+        harness.queue.start(listOf(mappedMessage(text = "Error.", id = "m2")))
+        harness.range(start = 0, end = 5, position = 2)
+        val frozenBeforeError = harness.passage
+        harness.queue.onError(harness.utteranceId(2), TextToSpeech.ERROR)
+        assertEquals(frozenBeforeError, harness.passage)
+        harness.range(start = 0, end = 2, position = 2)
+        assertEquals(frozenBeforeError, harness.passage)
 
-        queue.failBeforePlayback(TtsError.Synthesis, chunkCount = 1, messageCount = 1, messagePreview = "Fail.")
-        assertEquals(null, queue.state.value.passage)
+        harness.queue.failBeforePlayback(TtsError.Synthesis, chunkCount = 1, messageCount = 1, messagePreview = "Fail.")
+        assertNull(harness.passage)
 
-        queue.start(listOf(mappedMessage("m3", "", "Stop.")))
-        queue.onRangeStart(harness.utteranceId(3), 0, 4, 0)
-        queue.stop()
-        assertEquals(null, queue.state.value.passage)
+        harness.queue.start(listOf(mappedMessage(text = "Stop.", id = "m3")))
+        harness.range(start = 0, end = 4, position = 3)
+        harness.queue.stop()
+        assertNull(harness.passage)
     }
 
     @Test
     fun hardSplitFragmentsNeverPublishAsCompleteVisibleWords() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            listOf(
+        val harness =
+            startedQueue(
                 mappedMessage(
-                    id = "m1",
-                    sender = "",
                     text = "supercalifragilisticexpialidocious",
                     maxChunkLength = 8,
                     projectionId = "projection-m1",
                 ),
-            ),
-        )
+            )
 
         val first = harness.enqueued.first()
         assertEquals("supercal", first.first.text)
-        queue.onRangeStart(first.second, 0, first.first.text.length, 0)
+        harness.range(start = 0, end = first.first.text.length)
 
-        assertEquals(TtsPassage("m1", 0, "projection-m1"), queue.state.value.passage)
+        assertEquals(TtsPassage("m1", 0, "projection-m1"), harness.passage)
     }
 
     @Test
     fun hardSplitThroughACombiningClusterNeverPublishesThePartialCluster() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            listOf(
-                mappedMessage(
-                    id = "m1",
-                    sender = "",
-                    text = "abcdefge\u0301",
-                    maxChunkLength = 8,
-                    projectionId = "projection-m1",
-                ),
-            ),
-        )
+        val harness =
+            startedQueue(
+                mappedMessage(text = "abcdefge\u0301", maxChunkLength = 8, projectionId = "projection-m1"),
+            )
 
         val first = harness.enqueued.first()
         assertEquals("abcdefge", first.first.text)
-        queue.onRangeStart(first.second, 0, first.first.text.length, 0)
+        harness.range(start = 0, end = first.first.text.length)
 
-        assertEquals(TtsPassage("m1", 0, "projection-m1"), queue.state.value.passage)
+        assertEquals(TtsPassage("m1", 0, "projection-m1"), harness.passage)
     }
 
     @Test
     fun rangeThatBisectsASurrogatePairUsesTheSentenceFallback() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            listOf(
-                mappedMessage(
-                    id = "m1",
-                    sender = "",
-                    text = "\uD801\uDC00word.",
-                    projectionId = "projection-m1",
-                ),
-            ),
-        )
+        val harness = startedQueue(mappedMessage(text = "\uD801\uDC00word.", projectionId = "projection-m1"))
 
-        queue.onRangeStart(harness.utteranceId(0), 0, 1, 0)
+        harness.range(start = 0, end = 1)
 
-        assertEquals(TtsPassage("m1", 0, "projection-m1"), queue.state.value.passage)
+        assertEquals(TtsPassage("m1", 0, "projection-m1"), harness.passage)
     }
 
     @Test
     fun rateRequeueRejectsOldRangesAndPublishesTheNewGenerationFallback() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(listOf(mappedMessage("m1", "", "One. Two. Three.", projectionId = "projection-m1")))
-        val firstGenerationSecond = harness.enqueued[1].second
+        val harness = startedQueue(mappedMessage(text = "One. Two. Three.", projectionId = "projection-m1"))
+        val firstGenerationSecond = harness.utteranceId(1)
 
-        queue.refreshPendingChunksAtNextBoundary()
-        queue.onDone(harness.utteranceId(0))
+        harness.queue.refreshPendingChunksAtNextBoundary()
+        harness.complete(0)
 
-        assertEquals(TtsPassage("m1", 1, "projection-m1"), queue.state.value.passage)
-        queue.onRangeStart(firstGenerationSecond, 0, 3, 0)
-        assertEquals(TtsPassage("m1", 1, "projection-m1"), queue.state.value.passage)
+        assertEquals(TtsPassage("m1", 1, "projection-m1"), harness.passage)
+        harness.queue.onRangeStart(firstGenerationSecond, start = 0, end = 3, frame = 0)
+        assertEquals(TtsPassage("m1", 1, "projection-m1"), harness.passage)
 
-        val requeuedSecond = harness.enqueued[harness.enqueued.size - 2]
-        queue.onRangeStart(requeuedSecond.second, 0, 3, 0)
-        assertTrue(
-            queue.state.value.passage
-                ?.visibleWord
-                ?.isNotEmpty() == true,
-        )
+        harness.range(start = 0, end = 3, position = harness.enqueued.size - 2)
+        assertTrue(harness.hasVisibleWord)
     }
 
     @Test
     fun windowReplacementChangesProjectionIdentityAndRejectsTheOldRange() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(listOf(mappedMessage("m1", "", "Old word.", projectionId = "projection-m1-original")))
+        val harness = startedQueue(mappedMessage(text = "Old word.", projectionId = "projection-m1-original"))
         val staleId = harness.enqueued.single().second
-        queue.onRangeStart(staleId, 0, 3, 0)
-        assertTrue(
-            queue.state.value.passage
-                ?.visibleWord
-                ?.isNotEmpty() == true,
-        )
+        harness.range(start = 0, end = 3)
+        assertTrue(harness.hasVisibleWord)
 
-        val replacement = mappedMessage("m1", "", "New word.", projectionId = "projection-m1-edited")
-        assertTrue(
-            queue.replaceWindow(
-                window = listOf(replacement),
-                targetMessageIdHex = "m1",
-                targetSentence = TtsWindowSentenceTarget.First,
-            ),
-        )
+        val replacement = mappedMessage(text = "New word.", projectionId = "projection-m1-edited")
+        assertTrue(harness.replaceWith("m1", TtsWindowSentenceTarget.First, replacement))
 
-        assertEquals(TtsPassage("m1", 0, "projection-m1-edited"), queue.state.value.passage)
-        queue.onRangeStart(staleId, 0, 3, 0)
-        assertEquals(TtsPassage("m1", 0, "projection-m1-edited"), queue.state.value.passage)
+        assertEquals(TtsPassage("m1", 0, "projection-m1-edited"), harness.passage)
+        harness.queue.onRangeStart(staleId, start = 0, end = 3, frame = 0)
+        assertEquals(TtsPassage("m1", 0, "projection-m1-edited"), harness.passage)
     }
 
     @Test
     fun onDoneAdvancesTheChunkAndCompletesAtChunkCount() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
+        val harness = startedQueue(anonymousMessage("First.", "Second."))
+        assertEquals(speakingTts(0, 2, 0, 1, "First. Second.", sentenceIndex = 0, sentenceCount = 2), harness.state)
+        assertEquals(listOf(0, 1), harness.enqueuedIndices())
 
-        queue.start(ttsMessages(ttsMessage("", "", "First.", "Second.")))
-        assertEquals(
-            speakingTts(0, 2, 0, 1, "First. Second.", sentenceIndex = 0, sentenceCount = 2),
-            queue.state.value,
-        )
-        assertEquals(listOf(0, 1), harness.enqueued.map { it.first.index })
+        harness.complete(0)
+        assertEquals(speakingTts(1, 2, 0, 1, "First. Second.", sentenceIndex = 1, sentenceCount = 2), harness.state)
 
-        queue.onDone(harness.utteranceId(0))
-        assertEquals(
-            speakingTts(1, 2, 0, 1, "First. Second.", sentenceIndex = 1, sentenceCount = 2),
-            queue.state.value,
-        )
-
-        queue.onDone(harness.utteranceId(1))
-        assertEquals(
-            idleTts(2, 2, 1, 1, "First. Second.", sentenceIndex = 2, sentenceCount = 2),
-            queue.state.value,
-        )
+        harness.complete(1)
+        assertEquals(idleTts(2, 2, 1, 1, "First. Second.", sentenceIndex = 2, sentenceCount = 2), harness.state)
         assertEquals(1, harness.terminalCalls)
     }
 
     @Test
     fun pauseThenResumeRestartsAtThePausedChunk() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "One.", "Two.", "Three.")))
-        queue.onDone(harness.utteranceId(0))
+        val harness = startedQueue(anonymousMessage("One.", "Two.", "Three."))
+        harness.complete(0)
 
-        queue.pause()
-        assertEquals(
-            pausedTts(1, 3, 0, 1, "One. Two. Three.", sentenceIndex = 1, sentenceCount = 3),
-            queue.state.value,
-        )
-        queue.resume()
+        harness.queue.pause()
+        assertEquals(pausedTts(1, 3, 0, 1, "One. Two. Three.", sentenceIndex = 1, sentenceCount = 3), harness.state)
+        harness.queue.resume()
 
-        assertEquals(
-            speakingTts(1, 3, 0, 1, "One. Two. Three.", sentenceIndex = 1, sentenceCount = 3),
-            queue.state.value,
-        )
-        assertEquals(listOf(1, 2), harness.enqueued.takeLast(2).map { it.first.index })
+        assertEquals(speakingTts(1, 3, 0, 1, "One. Two. Three.", sentenceIndex = 1, sentenceCount = 3), harness.state)
+        assertEquals(listOf(1, 2), harness.lastEnqueuedIndices(2))
         assertEquals(2, harness.stopCalls)
     }
 
     @Test
     fun resumeAtChangedSpeakerMessageRestoresItsAnnouncement() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            ttsMessages(
-                ttsMessage("alice", "Alice", "First."),
-                ttsMessage("bob", "Bob", "Second."),
-            ),
-        )
-        queue.onDone(harness.utteranceId(0))
+        val harness = startedQueue(aliceMessage("First."), bobMessage("Second."))
+        harness.complete(0)
 
-        queue.pause()
-        queue.resume()
+        harness.queue.pause()
+        harness.queue.resume()
 
-        assertEquals(
-            "Bob: Second.",
-            harness.enqueued
-                .last()
-                .first.text,
-        )
+        assertEquals("Bob: Second.", harness.lastSpokenText)
     }
 
     @Test
     fun networkFailureIsDistinctFromOtherSynthesisFailures() {
         listOf(TextToSpeech.ERROR_NETWORK, TextToSpeech.ERROR_NETWORK_TIMEOUT).forEach { errorCode ->
-            val harness = TtsQueueHarness()
-            val queue = harness.queue
-            queue.start(ttsMessages(ttsMessage("", "", "One.")))
+            val harness = startedQueue(anonymousMessage("One."))
 
-            queue.onError(harness.utteranceId(0), errorCode)
+            harness.queue.onError(harness.utteranceId(0), errorCode)
 
-            val failure = queue.state.value
-            assertTrue(failure is TtsState.Paused)
-            assertEquals(TtsError.Network, (failure as TtsState.Paused).error)
+            val failure = harness.pausedState
+            assertEquals(TtsError.Network, failure.error)
             assertEquals(0, failure.chunkIndex)
             assertEquals(1, failure.chunkCount)
             assertEquals(0, failure.sentenceIndexWithinMessage)
@@ -475,70 +344,50 @@ class TtsPlaybackQueueTest {
     @Test
     fun immediateEnqueueFailureDoesNotLeavePlaybackStuck() {
         val harness = TtsQueueHarness(enqueueResult = TextToSpeech.ERROR)
-        val queue = harness.queue
 
-        queue.start(ttsMessages(ttsMessage("", "", "One.")))
+        harness.queue.start(listOf(anonymousMessage("One.")))
 
-        val failure = queue.state.value
-        assertTrue(failure is TtsState.Paused)
-        assertEquals(TtsError.Synthesis, (failure as TtsState.Paused).error)
+        val failure = harness.pausedState
+        assertEquals(TtsError.Synthesis, failure.error)
         assertEquals(2, harness.stopCalls)
         assertEquals(0, harness.terminalCalls)
     }
 
     @Test
     fun outOfOrderCompletionCannotSkipTheCurrentChunk() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "One.", "Two.")))
+        val harness = startedQueue(anonymousMessage("One.", "Two."))
 
-        queue.onDone(harness.utteranceId(1))
+        harness.complete(1)
+        assertEquals(speakingTts(0, 2, 0, 1, "One. Two.", sentenceIndex = 0, sentenceCount = 2), harness.state)
 
-        assertEquals(
-            speakingTts(0, 2, 0, 1, "One. Two.", sentenceIndex = 0, sentenceCount = 2),
-            queue.state.value,
-        )
-        queue.onDone(harness.utteranceId(0))
-        assertEquals(
-            speakingTts(1, 2, 0, 1, "One. Two.", sentenceIndex = 1, sentenceCount = 2),
-            queue.state.value,
-        )
+        harness.complete(0)
+        assertEquals(speakingTts(1, 2, 0, 1, "One. Two.", sentenceIndex = 1, sentenceCount = 2), harness.state)
     }
 
     @Test
     fun lateErrorFromACompletedChunkCannotRegressPlayback() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "One.", "Two.")))
-        queue.onDone(harness.utteranceId(0))
+        val harness = startedQueue(anonymousMessage("One.", "Two."))
+        harness.complete(0)
 
-        queue.onError(harness.utteranceId(0), TextToSpeech.ERROR_NETWORK)
+        harness.queue.onError(harness.utteranceId(0), TextToSpeech.ERROR_NETWORK)
 
-        assertEquals(
-            speakingTts(1, 2, 0, 1, "One. Two.", sentenceIndex = 1, sentenceCount = 2),
-            queue.state.value,
-        )
+        assertEquals(speakingTts(1, 2, 0, 1, "One. Two.", sentenceIndex = 1, sentenceCount = 2), harness.state)
     }
 
     @Test
     fun pauseClearsAPendingRateRefreshSoResumeDoesNotRestartAtTheBoundary() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessage("", "", "One.", "Two.", "Three.")))
-        queue.refreshPendingChunksAtNextBoundary()
-        queue.pause()
-        queue.resume()
+        val harness = startedQueue(anonymousMessage("One.", "Two.", "Three."))
+        harness.queue.refreshPendingChunksAtNextBoundary()
+        harness.queue.pause()
+        harness.queue.resume()
         val enqueuedAfterResume = harness.enqueued.size
         val stopsAfterResume = harness.stopCalls
 
         // First utterance of the resumed generation completes — a leaked
         // refresh flag would needlessly stop and re-enqueue everything here.
-        queue.onDone(harness.utteranceId(3))
+        harness.complete(3)
 
-        assertEquals(
-            speakingTts(1, 3, 0, 1, "One. Two. Three.", sentenceIndex = 1, sentenceCount = 3),
-            queue.state.value,
-        )
+        assertEquals(speakingTts(1, 3, 0, 1, "One. Two. Three.", sentenceIndex = 1, sentenceCount = 3), harness.state)
         assertEquals(enqueuedAfterResume, harness.enqueued.size)
         assertEquals(stopsAfterResume, harness.stopCalls)
     }
@@ -546,33 +395,23 @@ class TtsPlaybackQueueTest {
     @Test
     fun aMessageWithoutChunksCannotEnterTheQueue() {
         val harness = TtsQueueHarness()
-        val queue = harness.queue
         val empty =
-            TtsQueuedMessage(
-                senderKey = "alice",
-                senderDisplayName = "Alice",
-                preview = "",
-                chunks = emptyList(),
-            )
+            TtsQueuedMessage(senderKey = "alice", senderDisplayName = "Alice", preview = "", chunks = emptyList())
 
-        assertThrows(IllegalArgumentException::class.java) { queue.start(listOf(empty)) }
+        assertThrows(IllegalArgumentException::class.java) { harness.queue.start(listOf(empty)) }
 
-        val appendHarness = TtsQueueHarness()
-        appendHarness.queue.start(ttsMessages(ttsMessage("bob", "Bob", "One.")))
+        val appendHarness = startedQueue(bobMessage("One."))
         assertThrows(IllegalArgumentException::class.java) { appendHarness.queue.append(listOf(empty)) }
     }
 
     @Test
     fun staleCallbacksAreIgnoredAfterRestartingAtLaterSentence() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        val message = ttsMessage("alice", "Alice", "One.", "Two.", "Three.")
-        queue.start(listOf(message))
+        val message = aliceMessage("One.", "Two.", "Three.")
+        val harness = startedQueue(message)
         val staleUtterance = harness.utteranceId(0)
 
-        queue.start(listOf(message), startSentenceIndex = 2)
-
-        queue.onDone(staleUtterance)
+        harness.queue.start(listOf(message), startSentenceIndex = 2)
+        harness.queue.onDone(staleUtterance)
 
         assertEquals(
             speakingTts(
@@ -585,38 +424,35 @@ class TtsPlaybackQueueTest {
                 sentenceCount = 3,
                 messageProgressGeneration = 2,
             ).copy(sessionId = 1),
-            queue.state.value,
+            harness.state,
         )
     }
 
     /** Bounded lookahead submits three chunks on start, tops up on completion, and avoids rate-change storms. */
     @Test
     fun boundedLookaheadSubmitsThreeChunksInitiallyAndTopsUpWithoutRateStorms() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
         val tenSentences = Array(10) { "Sentence $it." }
-        queue.start(ttsMessages(ttsMessage("alice", "Alice", *tenSentences)))
+        val harness = startedQueue(aliceMessage(*tenSentences))
 
-        assertEquals(listOf(0, 1, 2), harness.enqueued.map { it.first.index })
+        assertEquals(listOf(0, 1, 2), harness.enqueuedIndices())
 
         // onStarted on chunk 0 keeps the 3-chunk window intact without over-submitting.
-        queue.onStarted(harness.utteranceId(0))
-        assertEquals(listOf(0, 1, 2), harness.enqueued.map { it.first.index })
+        harness.queue.onStarted(harness.utteranceId(0))
+        assertEquals(listOf(0, 1, 2), harness.enqueuedIndices())
 
         // Completing chunk 0 advances to chunk 1 and tops up chunk 3.
-        queue.onDone(harness.utteranceId(0))
-        assertEquals(listOf(0, 1, 2, 3), harness.enqueued.map { it.first.index })
+        harness.complete(0)
+        assertEquals(listOf(0, 1, 2, 3), harness.enqueuedIndices())
 
         // A mid-playback rate refresh only re-submits the 3-chunk lookahead window, not all remaining chunks.
         val countBeforeRefresh = harness.enqueued.size
-        queue.refreshPendingChunksAtNextBoundary()
-        queue.onDone(harness.utteranceId(1))
-        val requeued = harness.enqueued.drop(countBeforeRefresh).map { it.first.index }
-        assertEquals(listOf(2, 3, 4), requeued)
+        harness.queue.refreshPendingChunksAtNextBoundary()
+        harness.complete(1)
+        assertEquals(listOf(2, 3, 4), harness.enqueued.drop(countBeforeRefresh).map { it.first.index })
 
         // Appending more messages behind a full lookahead window defers submission until playback approaches the tail.
         val countBeforeAppend = harness.enqueued.size
-        assertTrue(queue.append(ttsMessages(ttsMessageWithId("m2", "bob", "Bob", "Tail."))))
+        assertTrue(harness.queue.append(listOf(bobMessage("Tail.", id = "m2"))))
         assertEquals(countBeforeAppend, harness.enqueued.size)
     }
 
@@ -625,27 +461,29 @@ class TtsPlaybackQueueTest {
     fun parseTtsUtteranceIndexValidatesFormatGenerationAndBounds() {
         assertEquals(0, parseTtsUtteranceIndex("whitenoise.tts.1.0", expectedGeneration = 1L, chunkCount = 5))
         assertEquals(4, parseTtsUtteranceIndex("whitenoise.tts.42.4", expectedGeneration = 42L, chunkCount = 5))
-        assertNull(parseTtsUtteranceIndex(null, expectedGeneration = 1L, chunkCount = 5))
-        assertNull(parseTtsUtteranceIndex("", expectedGeneration = 1L, chunkCount = 5))
-        assertNull(parseTtsUtteranceIndex("other.tts.1.0", expectedGeneration = 1L, chunkCount = 5))
-        assertNull(parseTtsUtteranceIndex("whitenoise.tts.2.0", expectedGeneration = 1L, chunkCount = 5))
-        assertNull(parseTtsUtteranceIndex("whitenoise.tts.1.5", expectedGeneration = 1L, chunkCount = 5))
-        assertNull(parseTtsUtteranceIndex("whitenoise.tts.1.-1", expectedGeneration = 1L, chunkCount = 5))
-        assertNull(parseTtsUtteranceIndex("whitenoise.tts.1.", expectedGeneration = 1L, chunkCount = 5))
-        assertNull(parseTtsUtteranceIndex("whitenoise.tts..0", expectedGeneration = 1L, chunkCount = 5))
-        assertNull(parseTtsUtteranceIndex("whitenoise.tts.1.0.2", expectedGeneration = 1L, chunkCount = 5))
-        val longOverflow = "whitenoise.tts.99999999999999999999.0"
-        assertNull(parseTtsUtteranceIndex(longOverflow, expectedGeneration = 1L, chunkCount = 5))
-        assertNull(parseTtsUtteranceIndex("whitenoise.tts.1.99999999999", expectedGeneration = 1L, chunkCount = 5))
+        listOf(
+            null,
+            "",
+            "other.tts.1.0",
+            "whitenoise.tts.2.0",
+            "whitenoise.tts.1.5",
+            "whitenoise.tts.1.-1",
+            "whitenoise.tts.1.",
+            "whitenoise.tts..0",
+            "whitenoise.tts.1.0.2",
+            "whitenoise.tts.99999999999999999999.0",
+            "whitenoise.tts.1.99999999999",
+        ).forEach { candidate ->
+            assertNull(parseTtsUtteranceIndex(candidate, expectedGeneration = 1L, chunkCount = 5))
+        }
     }
 
     private fun mappedMessage(
-        id: String,
-        sender: String,
         text: String,
+        id: String = "m1",
+        sender: String = "",
         maxChunkLength: Int = 4_000,
         projectionId: String = "",
-        timelineAt: ULong = 0uL,
     ): TtsQueuedMessage {
         val chunks = TtsChunker.chunk(text, java.util.Locale.US, maxChunkLength = maxChunkLength)
         return TtsQueuedMessage(
@@ -654,13 +492,11 @@ class TtsPlaybackQueueTest {
             preview = text,
             messageIdHex = id,
             projectionId = projectionId,
-            timelineAt = timelineAt,
             chunks =
                 chunks.map { chunk ->
                     chunk.copy(
                         messageIdHex = id,
                         projectionId = projectionId,
-                        timelineAt = timelineAt,
                         visibleSpans =
                             listOf(
                                 TtsSpokenTextSpan(
