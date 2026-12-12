@@ -285,6 +285,14 @@
         "test_ids": [
           "SET-057"
         ]
+      },
+      {
+        "surface": "Account-scoped profile QR card share and cleanup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ShareConnectScreen.kt",
+        "anchor": "appState.shareProfileCard(",
+        "test_ids": [
+          "ACC-019"
+        ]
       }
     ]
   },

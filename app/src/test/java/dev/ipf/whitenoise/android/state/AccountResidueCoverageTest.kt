@@ -56,8 +56,8 @@ class AccountResidueCoverageTest {
             "conversation_widget_choices.keystore" to
                 Decision.Registry("ConversationWidgetConfiguration(appContext).removeAccounts("),
             "darkmatter_app_updates" to Decision.Device("update check state"),
-            "device_link_request_history" to Decision.Own("deviceLinkRequests.forgetAccount(account)"),
-            "missed_device_links" to Decision.Own("deviceLinkRequests.forgetAccount(account)"),
+            "device_link_request_history" to Decision.Registry("deviceLinkRequests.removeAccounts("),
+            "missed_device_links" to Decision.Registry("deviceLinkRequests.removeAccounts("),
             "notification_tap_tokens" to Decision.Registry("NotificationTapTokens.create(appContext).removeAccounts("),
             "pinned_conversation_token_verifiers" to Decision.Own("revokeTarget(accountRef, groupIdHex)"),
             "pinned_conversation_tokens" to Decision.Own("revokeTarget(accountRef, groupIdHex)"),
@@ -65,7 +65,7 @@ class AccountResidueCoverageTest {
             "review_demo_receipt_secure_v1" to
                 Decision.Device("one Developer Tools demo checkpoint, checked against the accounts"),
             "shared_plaintext_wipe" to Decision.Own("wipeSharedPlaintext(appContext, wipedAccountRef"),
-            "sign_in_alerts" to Decision.Own("signInAlerts.wipe("),
+            "sign_in_alerts" to Decision.Registry("signInAlerts.removeAccounts("),
             "translation_choices" to Decision.Registry("lengthPrefixedAccountStore(TRANSLATION_PREFERENCES_NAME"),
             "tts_timing_preferences" to Decision.Device("speech timing setting"),
             "whitenoise" to Decision.ByKey,
@@ -75,7 +75,7 @@ class AccountResidueCoverageTest {
                 Decision.Registry("AutomaticAttachmentNetworkWaits.get(appContext).forgetAccounts("),
             "whitenoise.chat_folders" to Decision.Registry("chatFolderPreferences.removeAccounts("),
             "whitenoise.chat_folders.keystore" to Decision.Registry("chatFolderPreferences.removeAccounts("),
-            "whitenoise.chat_mute" to Decision.Own("chatMutePreferences.removeAccount(wipedRef)"),
+            "whitenoise.chat_mute" to Decision.Registry("chatMutePreferences.removeAccounts("),
             "whitenoise.composer_dictation" to Decision.Device("dictation setting"),
             "whitenoise.contact_details.keystore" to Decision.Own("clearContactPrivateDetails("),
             "whitenoise.conversation_alerts" to Decision.Own("conversationAlertPreferences.clearAccount("),
@@ -86,11 +86,11 @@ class AccountResidueCoverageTest {
                 Decision.Registry("conversationVibrationPreferences.removeAccounts("),
             "whitenoise.device_link_offers" to
                 Decision.Registry("DeviceLinkOffers.shared(appContext).removeAccounts("),
-            "whitenoise.drafts.keystore" to Decision.Own("draftWriter.removeAccount(wipedRef)"),
+            "whitenoise.drafts.keystore" to Decision.Registry("legacyDraftMigrationSource.removeAccounts("),
             "whitenoise.hidden_messages.keystore" to Decision.Registry("removeHiddenMessagesForAccounts("),
             "whitenoise.known_agent_accounts" to Decision.Registry("knownAgentAccountsStore.removeAccounts("),
             "whitenoise.linked_device_notices" to
-                Decision.Own("LinkedDeviceNotices.shared(appContext).forgetAccount(account)"),
+                Decision.Registry("LinkedDeviceNotices.shared(appContext).removeAccounts("),
             "whitenoise.lookalike_dismissals" to
                 Decision.Registry("lookalikeDismissalPreferences.removeAccounts("),
             "whitenoise.member_mute" to Decision.Registry("memberMutePreferences.removeAccounts("),
@@ -158,8 +158,7 @@ class AccountResidueCoverageTest {
             "contact_notes:" to Decision.Own("clearContactPrivateDetails("),
             "contact_picture:" to Decision.Own("clearContactPrivateDetails("),
             "conversation-" to Decision.Device("conversation shortcut id prefix, not a preference key"),
-            "default_disappearing_messages:" to
-                Decision.Own("defaultDisappearingMessagesPreferences.removeAccount(wipedRef)"),
+            "default_disappearing_messages:" to Decision.MainKey,
             "failure_count_" to Decision.OwnFile("whitenoise.notification_action_retries"),
             "group." to Decision.OwnFile("pinned_conversation_tokens"),
             "hidden_messages:" to Decision.Registry("removeHiddenMessagesForAccounts("),
@@ -276,7 +275,9 @@ class AccountResidueCoverageTest {
             discovered,
         )
         assertEquals(
-            MAIN_PREFERENCE_ACCOUNT_KEY_PREFIXES.keys + AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX,
+            MAIN_PREFERENCE_ACCOUNT_KEY_PREFIXES.keys +
+                AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX +
+                DefaultDisappearingMessagesPreferences.KEY_PREFIX,
             keyPrefixes.filterValues { it == Decision.MainKey }.keys,
         )
         assertEvidence(keyPrefixes)

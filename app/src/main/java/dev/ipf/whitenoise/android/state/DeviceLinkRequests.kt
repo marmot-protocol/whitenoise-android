@@ -144,6 +144,7 @@ internal data class DeviceLinkRequestQueue(
  * all it needs to tell repeated requests apart; see [unansweredLinkRequests].
  */
 @Stable
+@Suppress("TooManyFunctions")
 internal class DeviceLinkRequestWatcher(
     private val readSnapshot: suspend (accountRef: String) -> DeviceLinkSnapshotFfi,
     private val owns: () -> Boolean = { true },
@@ -179,8 +180,22 @@ internal class DeviceLinkRequestWatcher(
     /** How many command results each profile has had published, so a read begun before one can tell it is stale. */
     private var accepted = emptyMap<String, Long>()
 
+    // Guards watcher state and active read tokens so account removals and read publications settle atomically.
+    private val stateLock = Any()
+    private val activeReads = mutableSetOf<InFlightRead>()
+
+    // Runs between releasing stateLock in removeAccounts and committing record cleanup, so tests can interleave reads.
+    @Volatile
+    internal var beforeDurableRemovalForTests: (() -> Unit)? = null
+
     // Serializes read-and-publish so an older read can never replace a newer one.
     private val reads = Mutex()
+
+    private class InFlightRead(
+        val accounts: Set<String>,
+    ) {
+        val retiredAccounts = mutableSetOf<String>()
+    }
 
     /** The prompt behind the presented request as MDK last described it, or null once MDK dropped it. */
     val presentedPrompt: DeviceLinkPromptFfi?
@@ -197,27 +212,67 @@ internal class DeviceLinkRequestWatcher(
      * snapshot, so a transient failure never dismisses a comparison on screen.
      */
     suspend fun refresh(accounts: List<String>) {
-        reads.withLock {
-            val before = accepted
-            val read = accounts.mapNotNull { account -> read(account)?.let { account to it } }.toMap()
-            if (!owns()) return
-            // A command result published meanwhile is newer than these reads, so it stays.
-            val fresh = read.filterKeys { accepted[it] == before[it] }
-            successfulReads = successfulReads.counted(fresh.keys)
-            watchedAccounts = accounts.toSet()
-            publish(snapshots.filterKeys { it in accounts } + fresh)
+        val inFlight = InFlightRead(accounts.toSet())
+        synchronized(stateLock) { activeReads += inFlight }
+        try {
+            reads.withLock {
+                val before = synchronized(stateLock) { accepted }
+                val read =
+                    accounts
+                        .mapNotNull { account ->
+                            if (synchronized(stateLock) { account in inFlight.retiredAccounts }) return@mapNotNull null
+                            read(account)?.let { account to it }
+                        }.toMap()
+                synchronized(stateLock) {
+                    activeReads -= inFlight
+                    if (!owns()) return
+                    val retained = accounts.filterNot { it in inFlight.retiredAccounts }
+                    // A command result published meanwhile is newer than these reads, so it stays.
+                    val fresh = read.filterKeys { it in retained && accepted[it] == before[it] }
+                    successfulReads = successfulReads.counted(fresh.keys)
+                    watchedAccounts = retained.toSet()
+                    publish(snapshots.filterKeys { it in retained } + fresh)
+                }
+            }
+        } finally {
+            synchronized(stateLock) { activeReads -= inFlight }
         }
     }
 
-    /** Removes the wiped profile and retires reads started before the wipe. */
+    /** Removes the wiped profile and retires reads started before the wipe without letting disk failures escape. */
     fun forgetAccount(accountRef: String) {
+        synchronized(stateLock) {
+            records?.attempts?.markPendingRemoval { it == accountRef }
+            records?.unanswered?.markPendingRemoval { it == accountRef }
+            retireInFlightReadsLocked { it == accountRef }
+            unanswered = unanswered - accountRef
+            accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
+            watchedAccounts = watchedAccounts?.minus(accountRef)
+            successfulReads = successfulReads - accountRef
+            publish(snapshots - accountRef, persistRecords = false)
+        }
         attempts?.forget(accountRef)
-        unanswered = unanswered - accountRef
-        records?.unanswered?.write(unanswered)
-        accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
-        watchedAccounts = watchedAccounts?.minus(accountRef)
-        successfulReads = successfulReads - accountRef
-        publish(snapshots - accountRef)
+        records?.unanswered?.forgetAccount(accountRef)
+    }
+
+    /** Durably removes persisted and in-memory link-request records for every account [match] selects. */
+    fun removeAccounts(match: AccountResidueMatch) {
+        synchronized(stateLock) {
+            records?.attempts?.markPendingRemoval(match::label)
+            records?.unanswered?.markPendingRemoval(match::label)
+            retireInFlightReadsLocked(match::label)
+            val remainingUnanswered = unanswered.filterKeys { !match.label(it) }
+            val remainingSnapshots = snapshots.filterKeys { !match.label(it) }
+            val inMemoryChanged =
+                remainingUnanswered.size != unanswered.size || remainingSnapshots.size != snapshots.size
+            unanswered = remainingUnanswered
+            watchedAccounts = watchedAccounts?.filterNotTo(mutableSetOf(), match::label)
+            successfulReads = successfulReads.filterKeys { !match.label(it) }
+            if (inMemoryChanged) publish(remainingSnapshots, persistRecords = false)
+        }
+        beforeDurableRemovalForTests?.invoke()
+        records?.attempts?.removeAccounts(match::label)
+        records?.unanswered?.removeAccounts(match::label)
     }
 
     /**
@@ -225,13 +280,27 @@ internal class DeviceLinkRequestWatcher(
      * than a read MDK's change event already published, and no further event is due once a link has settled.
      */
     suspend fun reread(accountRef: String) {
-        reads.withLock {
-            val before = accepted[accountRef]
-            val snapshot = read(accountRef)
-            if (snapshot != null && owns() && accepted[accountRef] == before) {
-                successfulReads = successfulReads.counted(setOf(accountRef))
-                publish(snapshots + (accountRef to snapshot))
+        val inFlight = InFlightRead(setOf(accountRef))
+        synchronized(stateLock) { activeReads += inFlight }
+        try {
+            reads.withLock {
+                val before =
+                    synchronized(stateLock) {
+                        if (accountRef in inFlight.retiredAccounts) return
+                        accepted[accountRef]
+                    }
+                val snapshot = read(accountRef)
+                synchronized(stateLock) {
+                    activeReads -= inFlight
+                    val active = snapshot != null && owns() && accountRef !in inFlight.retiredAccounts
+                    if (active && accepted[accountRef] == before) {
+                        successfulReads = successfulReads.counted(setOf(accountRef))
+                        publish(snapshots + (accountRef to snapshot))
+                    }
+                }
             }
+        } finally {
+            synchronized(stateLock) { activeReads -= inFlight }
         }
     }
 
@@ -245,34 +314,53 @@ internal class DeviceLinkRequestWatcher(
         snapshot: DeviceLinkSnapshotFfi,
         beforeCommand: DeviceLinkSnapshotFfi?,
     ) {
-        if (!owns() || snapshots[accountRef] !== beforeCommand) return
-        accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
-        publish(snapshots + (accountRef to snapshot))
+        synchronized(stateLock) {
+            if (!owns() || snapshots[accountRef] !== beforeCommand) return
+            accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
+            publish(snapshots + (accountRef to snapshot))
+        }
     }
 
     /** Re-evaluates settled outcomes after the active profile changes. */
-    fun reoffer() = publish(snapshots)
+    fun reoffer() = synchronized(stateLock) { publish(snapshots) }
+
+    private fun retireInFlightReadsLocked(matches: (String) -> Boolean) {
+        activeReads.forEach { read ->
+            read.accounts.filter(matches).forEach { read.retiredAccounts += it }
+        }
+    }
 
     /** Presents [request] because the user tapped its notice. Nothing opens while the shell is blocked. */
     fun open(request: DeviceLinkRequest) {
-        val presented = queue.presented
-        queue = queue.open(request, blocked)
-        if (presented == null) queue.presented?.let { attempts?.reviewed(it) }
+        val opened =
+            synchronized(stateLock) {
+                val presented = queue.presented
+                queue = queue.open(request, blocked)
+                if (presented == null) queue.presented else null
+            }
+        opened?.let { attempts?.reviewed(it) }
     }
 
     /** Puts the notice for [request] off until MDK drops it, without answering it. */
     fun dismiss(request: DeviceLinkRequest) {
-        val next = queue.dismiss(request)
-        if (queue.requests.any { it.id == request.id && it.open }) attempts?.reviewed(request)
-        queue = next
+        val shouldMarkReviewed =
+            synchronized(stateLock) {
+                val open = queue.requests.any { it.id == request.id && it.open }
+                queue = queue.dismiss(request)
+                open
+            }
+        if (shouldMarkReviewed) attempts?.reviewed(request)
     }
 
     /** Closes the presented request without answering it; the chat list announces it again. */
     fun close() {
-        queue = queue.close()
+        synchronized(stateLock) { queue = queue.close() }
     }
 
-    private fun publish(next: Map<String, DeviceLinkSnapshotFfi>) {
+    private fun publish(
+        next: Map<String, DeviceLinkSnapshotFfi>,
+        persistRecords: Boolean = true,
+    ) {
         val now = nowMs()
         linkedAwaitingCount = awaitingChatCount(snapshots, next, linkedAwaitingCount, now)
         val historyTime = historyNowMs()
@@ -283,8 +371,10 @@ internal class DeviceLinkRequestWatcher(
                 .mapValues { (_, prompts) ->
                     prompts.filterValues { historyTime - it in 0 until REPEATED_LINK_REQUEST_WINDOW_MS }
                 }.filterValues { it.isNotEmpty() }
-        if (unanswered != previous) records?.unanswered?.write(unanswered)
-        watchedAccounts?.let { accounts -> attempts?.observe(next, accounts) }
+        if (persistRecords) {
+            if (unanswered != previous) records?.unanswered?.write(unanswered)
+            watchedAccounts?.let { accounts -> attempts?.observe(next, accounts) }
+        }
         snapshots = next
         val repeated = repeatedLinkRequestAccounts(unanswered)
         val visible = deviceLinkRequests(next, repeated).filter { it.open || canPresentOutcome(it.accountRef) }

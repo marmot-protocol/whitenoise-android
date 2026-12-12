@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.core.isCanonicalNpub
+import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -63,13 +64,46 @@ internal suspend fun WhiteNoiseAppState.shareAppInvite(
     val pictureResult =
         runCatchingCancellable {
             val staged = QrShareCardRenderer.stage(context, QrShareCardSpec(title, WhiteNoiseUrls.DOWNLOAD))
-            if (isCurrent()) {
-                launchOutboundShare(context, outboundShareIntent(message, listOf(staged.stream)), title).getOrThrow()
-                noteNotificationMoment()
+            var handedOff = false
+            try {
+                if (isCurrent()) {
+                    val intent = outboundShareIntent(message, listOf(staged.stream))
+                    launchOutboundShare(context, intent, title).getOrThrow()
+                    handedOff = true
+                    noteNotificationMoment()
+                }
+            } finally {
+                if (!handedOff) runCatching { staged.file.delete() }
             }
         }
     if (pictureResult.isFailure && isCurrent()) {
         shareAppInviteText(context, invite, operationCode)
+    }
+}
+
+/**
+ * Stages an account-scoped profile QR card under the shared-plaintext wipe fence and launches the share sheet,
+ * deleting the staged file immediately if the screen lost ownership or launch failed.
+ */
+@Suppress("LongParameterList")
+internal suspend fun WhiteNoiseAppState.shareProfileCard(
+    context: Context,
+    accountRef: String,
+    spec: QrShareCardSpec,
+    fallbackText: String,
+    title: String,
+    isCurrent: () -> Boolean,
+) {
+    val writePermit = captureSharedPlaintextWrite(accountRef)
+    val staged = QrShareCardRenderer.stage(context, spec, accountRef = accountRef, writePermit = writePermit)
+    var handedOff = false
+    try {
+        if (isCurrent()) {
+            launchOutboundShare(context, outboundShareIntent(fallbackText, listOf(staged.stream)), title).getOrThrow()
+            handedOff = true
+        }
+    } finally {
+        if (!handedOff) runCatching { staged.file.delete() }
     }
 }
 

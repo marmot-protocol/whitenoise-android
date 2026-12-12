@@ -5,7 +5,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.content.edit
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.DeviceLinkEndReasonFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
@@ -38,6 +37,8 @@ internal class DeviceLinkAttemptHistory(
     context: Context,
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / MILLIS_PER_SECOND },
 ) {
+    private val lock = Any()
+    private val pendingRemovedAccounts = mutableSetOf<String>()
     private val preferences = context.getSharedPreferences("missed_device_links", Context.MODE_PRIVATE)
     private var attempts by mutableStateOf(
         preferences.all.mapValues { (_, stored) -> (stored as? Set<*>).orEmpty().mapNotNull(::decodeAttempt) },
@@ -48,35 +49,85 @@ internal class DeviceLinkAttemptHistory(
         return recent(stored).filterNot { it.reviewed }
     }
 
-    fun forget(accountRef: String) = update(attempts - accountRef)
+    /** Marks matching stored or cached accounts for durable commit even if async observe evicts them first. */
+    fun markPendingRemoval(removeAccount: (String) -> Boolean) {
+        synchronized(lock) {
+            pendingRemovedAccounts.addAll(preferences.all.keys.filter(removeAccount))
+            pendingRemovedAccounts.addAll(attempts.keys.filter(removeAccount))
+        }
+    }
+
+    fun forget(accountRef: String) =
+        synchronized(lock) {
+            val staleKeys = preferences.all.keys.filter { it == accountRef }
+            val toRemove = staleKeys + pendingRemovedAccounts
+            val next = attempts - accountRef
+            if (toRemove.isEmpty() && next == attempts) return@synchronized
+            val editor = preferences.edit()
+            toRemove.forEach(editor::remove)
+            val saved = editor.commit()
+            if (saved) {
+                pendingRemovedAccounts.clear()
+            } else {
+                pendingRemovedAccounts.addAll(staleKeys)
+                pendingRemovedAccounts.add(accountRef)
+            }
+            attempts = next
+        }
+
+    /** Durably removes stored and in-memory attempt history for every account [removeAccount] selects. */
+    fun removeAccounts(removeAccount: (String) -> Boolean) {
+        synchronized(lock) {
+            val staleKeys = preferences.all.keys.filter(removeAccount)
+            val toRemove = staleKeys + pendingRemovedAccounts
+            val next = attempts.filterKeys { !removeAccount(it) }
+            if (toRemove.isEmpty() && next == attempts) return
+            val editor = preferences.edit()
+            toRemove.forEach(editor::remove)
+            val saved = editor.commit()
+            if (saved) {
+                pendingRemovedAccounts.clear()
+                attempts = next
+            } else {
+                pendingRemovedAccounts.addAll(staleKeys)
+                attempts = next
+                error("missed device link cleanup not saved")
+            }
+        }
+    }
 
     fun reviewed(request: DeviceLinkRequest) {
-        val entry = DeviceLinkAttempt(request.promptId, request.requestedAtSeconds, reviewed = true)
-        val previous = attempts[request.accountRef].orEmpty()
-        update(attempts + (request.accountRef to recent(listOf(entry) + previous.filterNot { it.id == entry.id })))
+        synchronized(lock) {
+            val entry = DeviceLinkAttempt(request.promptId, request.requestedAtSeconds, reviewed = true)
+            val previous = attempts[request.accountRef].orEmpty()
+            val updated = recent(listOf(entry) + previous.filterNot { it.id == entry.id })
+            updateLocked(attempts + (request.accountRef to updated))
+        }
     }
 
     fun observe(
         snapshots: Map<String, DeviceLinkSnapshotFfi>,
         watchedAccounts: Set<String>,
     ) {
-        val next = attempts.filterKeys { it in watchedAccounts }.toMutableMap()
-        for ((account, snapshot) in snapshots.filterKeys { it in watchedAccounts }) {
-            val previous = next[account].orEmpty()
-            val known = previous.mapTo(mutableSetOf(), DeviceLinkAttempt::id)
-            val expired =
-                snapshot.prompts.mapNotNull { prompt ->
-                    val reason = (prompt.state as? DeviceLinkPromptStateFfi.Ended)?.reason
-                    if (reason == DeviceLinkEndReasonFfi.TIMED_OUT && known.add(prompt.promptId)) {
-                        DeviceLinkAttempt(prompt.promptId, prompt.requestedAt.toLong(), reviewed = false)
-                    } else {
-                        null
+        synchronized(lock) {
+            val next = attempts.filterKeys { it in watchedAccounts }.toMutableMap()
+            for ((account, snapshot) in snapshots.filterKeys { it in watchedAccounts }) {
+                val previous = next[account].orEmpty()
+                val known = previous.mapTo(mutableSetOf(), DeviceLinkAttempt::id)
+                val expired =
+                    snapshot.prompts.mapNotNull { prompt ->
+                        val reason = (prompt.state as? DeviceLinkPromptStateFfi.Ended)?.reason
+                        if (reason == DeviceLinkEndReasonFfi.TIMED_OUT && known.add(prompt.promptId)) {
+                            DeviceLinkAttempt(prompt.promptId, prompt.requestedAt.toLong(), reviewed = false)
+                        } else {
+                            null
+                        }
                     }
-                }
-            val kept = recent(previous + expired)
-            if (kept.isNotEmpty()) next[account] = kept else next.remove(account)
+                val kept = recent(previous + expired)
+                if (kept.isNotEmpty()) next[account] = kept else next.remove(account)
+            }
+            updateLocked(next)
         }
-        update(next)
     }
 
     private fun recent(attempts: List<DeviceLinkAttempt>): List<DeviceLinkAttempt> {
@@ -87,18 +138,20 @@ internal class DeviceLinkAttemptHistory(
             .take(RETAINED_ATTEMPTS)
     }
 
-    private fun update(next: Map<String, List<DeviceLinkAttempt>>) {
+    private fun updateLocked(next: Map<String, List<DeviceLinkAttempt>>) {
         if (next == attempts) return
-        attempts = next
-        preferences.edit {
-            clear()
-            next.forEach { (account, entries) ->
-                putStringSet(
-                    account,
-                    entries.mapTo(mutableSetOf()) { "${it.requestedAtSeconds}:${it.reviewed}:${it.id}" },
-                )
-            }
+        val removedByApply = (preferences.all.keys + attempts.keys) - next.keys
+        pendingRemovedAccounts.removeAll(next.keys)
+        pendingRemovedAccounts.addAll(removedByApply)
+        val editor = preferences.edit().clear()
+        next.forEach { (account, entries) ->
+            editor.putStringSet(
+                account,
+                entries.mapTo(mutableSetOf()) { "${it.requestedAtSeconds}:${it.reviewed}:${it.id}" },
+            )
         }
+        editor.apply()
+        attempts = next
     }
 }
 

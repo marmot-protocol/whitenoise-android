@@ -17,7 +17,12 @@ import androidx.core.content.FileProvider
 import androidx.core.graphics.PathParser
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.QrCodeEncoder
+import dev.ipf.whitenoise.android.media.APP_INVITE_CARD_PREFIX
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
+import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -97,34 +102,54 @@ internal object QrShareCardRenderer {
             }
         }
 
-    /** Encode and stage one generated card without adding EXIF, text chunks, or account-derived file names. */
+    /**
+     * Encode and stage one generated card without adding EXIF, text chunks, or raw account identifiers.
+     * User profile cards pass [accountRef] so they are serialized with account wipe cleanup and scoped to that account;
+     * generic app-invite cards omit [accountRef] and use [APP_INVITE_CARD_PREFIX].
+     */
     suspend fun stage(
         context: Context,
         spec: QrShareCardSpec,
+        accountRef: String? = null,
+        writePermit: SharedPlaintextWrite? = null,
     ): StagedQrShareCard =
-        withContext(Dispatchers.IO) {
-            val directory = File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
-            check(directory.isDirectory) { "Share cache is unavailable" }
-            val file = File.createTempFile("profile_card_", ".png", directory)
-            var completed = false
-            try {
-                val rendered = render(spec)
-                try {
-                    file.outputStream().buffered().use { output ->
-                        if (!rendered.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-                            throw IOException("Could not encode share card")
-                        }
-                    }
-                } finally {
-                    rendered.recycle()
-                }
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                completed = true
-                StagedQrShareCard(OutboundShareStream(uri, "image/png"), file)
-            } finally {
-                if (!completed) file.delete()
+        if (accountRef != null) {
+            require(accountRef.isNotBlank()) { "Share-card account cannot be blank" }
+            val permit = writePermit ?: captureSharedPlaintextWrite(accountRef)
+            withSharedPlaintextWrite(permit) {
+                stageToFile(context, spec, "${sharedPlaintextPrefix(context, accountRef)}profile_card_")
             }
+        } else {
+            withContext(Dispatchers.IO) { stageToFile(context, spec, APP_INVITE_CARD_PREFIX) }
         }
+
+    private fun stageToFile(
+        context: Context,
+        spec: QrShareCardSpec,
+        filePrefix: String,
+    ): StagedQrShareCard {
+        val directory = File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
+        check(directory.isDirectory) { "Share cache is unavailable" }
+        val file = File.createTempFile(filePrefix, ".png", directory)
+        var completed = false
+        try {
+            val rendered = render(spec)
+            try {
+                file.outputStream().buffered().use { output ->
+                    if (!rendered.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                        throw IOException("Could not encode share card")
+                    }
+                }
+            } finally {
+                rendered.recycle()
+            }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            completed = true
+            return StagedQrShareCard(OutboundShareStream(uri, "image/png"), file)
+        } finally {
+            if (!completed) file.delete()
+        }
+    }
 
     /** Draws the optional public display name and avatar without changing QR placement or contents. */
     private fun drawProfileRow(

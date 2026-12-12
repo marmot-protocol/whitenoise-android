@@ -151,7 +151,7 @@ internal class KeystoreSecureStore(
         asSecurityFailure {
             synchronized(lock) {
                 val sealed = prefs.getString(PAYLOAD_KEY, null)
-                if (sealed == null) opened = null
+                if (sealed == null) OPENED.remove(cacheKey)
                 sealed?.let { if (fresh) decrypt(it) else open(it) } ?: emptyMap()
             }
         }
@@ -176,7 +176,7 @@ internal class KeystoreSecureStore(
                     val editor = prefs.edit()
                     editor.putString(PAYLOAD_KEY, sealed)
                     editor.apply()
-                    if (cacheReads) opened = sealed to decoded
+                    if (cacheReads) opened = sealed to decoded else OPENED.remove(cacheKey)
                 }
             }
         }
@@ -230,17 +230,17 @@ internal class KeystoreSecureStore(
         editor.putString(PAYLOAD_KEY, sealed)
         val committed = editor.commit()
         if (committed) {
-            if (cacheReads) opened = sealed to decoded
+            if (cacheReads) opened = sealed to decoded else OPENED.remove(cacheKey)
         } else if (rollbackOnFailedCommit && prefs.getString(PAYLOAD_KEY, null) != previous) {
             rollbackPayloadLocked(previous)
         }
         return committed
     }
 
-    /** Removes the stored payload and the cached copy of it. */
+    /** Removes the stored payload and any cached copy held by this or another handle. */
     fun clear() {
         synchronized(lock) {
-            opened = null
+            OPENED.remove(cacheKey)
             val editor = prefs.edit()
             editor.clear()
             editor.apply()
@@ -255,7 +255,7 @@ internal class KeystoreSecureStore(
             editor.clear()
             val committed = editor.commit()
             if (committed) {
-                opened = null
+                OPENED.remove(cacheKey)
             } else if (rollbackOnFailedCommit && prefs.getString(PAYLOAD_KEY, null) != previous) {
                 rollbackPayloadLocked(previous)
             }

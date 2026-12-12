@@ -282,6 +282,9 @@ class AccountResidueCleanupTest {
         assertTrue(mainPreferenceAccountKey("media_auto_download_matrix:ab12", departing))
         assertFalse(mainPreferenceAccountKey("media_auto_download_matrix:ab123", departing))
         assertFalse(mainPreferenceAccountKey("media_auto_download_matrix:default", departing))
+        assertTrue(mainPreferenceAccountKey("default_disappearing_messages:3:a:b", departing))
+        assertFalse(mainPreferenceAccountKey("default_disappearing_messages:4:a:b2", departing))
+        assertFalse(mainPreferenceAccountKey("default_disappearing_messages:1:a", departing))
         val retained = AccountResidueMatch.absentFrom(listOf(account(STAYING)))
         assertFalse(mainPreferenceAccountKey("collapse_long_messages:$STAYING:$GROUP", retained))
         assertTrue(mainPreferenceAccountKey("collapse_long_messages:$LEAVING:$GROUP", retained))
@@ -482,6 +485,7 @@ class AccountResidueCleanupTest {
             "${BubbleColorPreferences.CHAT_PREFIX}$account:$GROUP:outgoing",
             "${BubbleColorPreferences.GLOBAL_PREFIX}$account:dark:outgoing",
             "${AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX}${accountId(account)}",
+            checkNotNull(DefaultDisappearingMessagesPreferences.preferenceKey(account)),
         )
 
     private fun transfer(account: String) = AttachmentTransferRequest(account, GROUP, MESSAGE, attachmentIndex = 0)
