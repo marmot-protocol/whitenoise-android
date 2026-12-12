@@ -1,49 +1,33 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.speech.tts.TextToSpeech
+import android.content.Context
 import android.util.Log
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
-import dev.ipf.marmotkit.MarkdownListItemFfi
-import dev.ipf.marmotkit.MarkdownListKindFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
-import dev.ipf.whitenoise.android.audio.tts.TtsSpeechEngine
-import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.MessageStatus
-import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.RICH_BODY
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.ReplayEngine
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.appState
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.descendants
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.group
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.mountTtsTimelineRow
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.projectSpeakableEntry
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.richDocument
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.speakableRecord
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.text
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudHighlightRangeKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudSentenceHighlightRangeKey
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
@@ -73,15 +57,19 @@ class TtsRichLeafPlacementAndroidTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    private val context = ApplicationProvider.getApplicationContext<Context>()
     private val engine = ReplayEngine()
     private lateinit var appState: WhiteNoiseAppState
     private lateinit var controller: ConversationController
 
     @Before
     fun setUp() {
-        appState = appState()
-        controller = ConversationController(appState = appState, initialGroup = group())
+        appState = appState(context)
+        controller =
+            ConversationController(
+                appState = appState,
+                initialGroup = group(name = "Rich leaf placement group"),
+            )
         appState.ttsController.attachEngine(engine)
     }
 
@@ -164,37 +152,13 @@ class TtsRichLeafPlacementAndroidTest {
         return leaf.text().substring(range.first, range.last + 1)
     }
 
-    private fun SemanticsNode.descendants(): List<SemanticsNode> = children + children.flatMap { it.descendants() }
-
-    private fun SemanticsNode.text(): String =
-        config
-            .getOrNull(SemanticsProperties.Text)
-            .orEmpty()
-            .joinToString("") { annotated: AnnotatedString -> annotated.text }
-
     private fun startSpeaking(
         body: String,
         document: MarkdownDocumentFfi,
     ): TtsSpeakableEntry {
-        val record = speakableRecord(body, document)
-        val entry =
-            runBlocking {
-                projectTtsSpeakableEntry(
-                    message = record,
-                    editedText = null,
-                    senderDisplayName = SENDER_NAME,
-                    parseMarkdown = { document },
-                )!!
-            }
-        composeRule.setContent {
-            val item = timelineMessage(record)
-            WhiteNoiseTheme {
-                Box(Modifier.fillMaxWidth()) {
-                    key(item.record.messageIdHex) { row(item) }
-                }
-            }
-        }
-        composeRule.waitForIdle()
+        val record = speakableRecord(body, document, messageIdHex = MESSAGE_ID)
+        val entry = projectSpeakableEntry(record, document)
+        composeRule.mountTtsTimelineRow(record, controller, appState)
         check(appState.ttsController.speak(listOf(entry), Locale.US))
         composeRule.waitForIdle()
         return entry
@@ -223,279 +187,13 @@ class TtsRichLeafPlacementAndroidTest {
                 ),
         )
 
-    private fun richDocument() =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blankLinesBefore = byteArrayOf(0, 0, 0, 0),
-            blocks =
-                listOf(
-                    MarkdownBlockFfi.Heading(
-                        level = 1u,
-                        inlines = listOf(MarkdownInlineFfi.Text("Release notes")),
-                    ),
-                    MarkdownBlockFfi.Paragraph(
-                        inlines =
-                            listOf(
-                                MarkdownInlineFfi.Text("Important "),
-                                MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("bright"))),
-                                MarkdownInlineFfi.Text(" details with "),
-                                MarkdownInlineFfi.Code("code"),
-                                MarkdownInlineFfi.Text(" and "),
-                                MarkdownInlineFfi.Link(
-                                    dest = "https://example.com/docs",
-                                    title = null,
-                                    children = listOf(MarkdownInlineFfi.Text("a link")),
-                                    classification = MarkdownLinkDestinationKindFfi.WEB,
-                                ),
-                                MarkdownInlineFfi.Text("."),
-                            ),
-                    ),
-                    MarkdownBlockFfi.ListBlock(
-                        kind = MarkdownListKindFfi.Bullet("-"),
-                        tight = true,
-                        items =
-                            listOf(
-                                MarkdownListItemFfi(
-                                    blocks =
-                                        listOf(
-                                            MarkdownBlockFfi.Paragraph(
-                                                inlines = listOf(MarkdownInlineFfi.Text("First item.")),
-                                            ),
-                                        ),
-                                    checked = null,
-                                    blankLinesBefore = byteArrayOf(0),
-                                ),
-                            ),
-                    ),
-                    MarkdownBlockFfi.BlockQuote(
-                        blocks =
-                            listOf(
-                                MarkdownBlockFfi.Paragraph(
-                                    inlines = listOf(MarkdownInlineFfi.Text("A quoted line.")),
-                                ),
-                            ),
-                        blankLinesBefore = byteArrayOf(0),
-                    ),
-                ),
-        )
-
-    @Composable
-    @Suppress("FunctionNaming", "LongMethod")
-    private fun row(item: TimelineMessage) {
-        TimelineRowMessageBubble(
-            messageIdHex = item.record.messageIdHex,
-            item = item,
-            controller = controller,
-            appState = appState,
-            highlighted = false,
-            selectionMode = false,
-            textSelectionMode = false,
-            onTextSelectionModeChange = {},
-            onTextSelectionBoundsChange = {},
-            batchSelectable = false,
-            selected = false,
-            onToggleSelection = {},
-            rangeDragActive = false,
-            onDragSelectionStart = {},
-            onDragSelection = { false },
-            onDragSelectionEnd = {},
-            onDragSelectionCancel = {},
-            quickReactionEmojis = emptyList(),
-            recentEmojis = emptyList(),
-            onEmojiUsed = {},
-            isActionMenuOpen = false,
-            onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
-            onReplyPreviewClick = {},
-            showSenderName = false,
-            showSenderAvatar = false,
-            collapseLongMessages = false,
-            readOnly = false,
-            parseMarkdown = { item.record.contentTokens },
-        )
-    }
-
-    private fun timelineMessage(record: AppMessageRecordFfi) =
-        TimelineMessage(id = "msg:${record.messageIdHex}", record = record, status = MessageStatus.Received)
-
-    /** Builds a received message record with the given plaintext and markdown document. */
-    private fun speakableRecord(
-        plaintext: String,
-        document: MarkdownDocumentFfi,
-    ) = AppMessageRecordFfi(
-        messageIdHex = MESSAGE_ID,
-        invalidated = false,
-        direction = "received",
-        groupIdHex = GROUP_ID,
-        sender = SENDER_ID,
-        plaintext = plaintext,
-        contentTokens = document,
-        kind = 9uL,
-        tags = emptyList(),
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
-    )
-
-    /** Builds an app state with one running local-signing account. */
-    private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(EmptyDraftPersistence()),
-            accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
-            activeAccountRef = ACCOUNT_REF,
-        )
-
-    private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = true,
-            name = "Rich leaf placement group",
-            description = "",
-            admins = listOf(ACCOUNT_ID),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-        )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
-
-    private class ReplayEngine : TtsSpeechEngine {
-        val submitted = mutableListOf<String>()
-        private val spoken = mutableListOf<String>()
-        private var current = 0
-        private var rangeCallback: ((String?, Int, Int, Int) -> Unit)? = null
-        private var startCallback: ((String?) -> Unit)? = null
-        private var doneCallback: ((String?) -> Unit)? = null
-
-        override fun setLanguage(locale: Locale): Int = TextToSpeech.LANG_AVAILABLE
-
-        override fun setSpeechRate(rate: Float) = Unit
-
-        override fun setCallbacks(
-            onStart: (String?) -> Unit,
-            onDone: (String?) -> Unit,
-            onError: (String?, Int) -> Unit,
-            onRangeStart: (String?, Int, Int, Int) -> Unit,
-            onStop: (String?, Boolean) -> Unit,
-        ) {
-            startCallback = onStart
-            doneCallback = onDone
-            rangeCallback = onRangeStart
-        }
-
-        override fun clearCallbacks() {
-            rangeCallback = null
-            startCallback = null
-            doneCallback = null
-        }
-
-        /** Completes utterances until [chunkIndex] is the one being spoken. */
-        fun advanceTo(chunkIndex: Int) {
-            while (current < chunkIndex) {
-                doneCallback?.invoke(spoken[current])
-                current++
-                startCallback?.invoke(spoken[current])
-            }
-        }
-
-        override fun speak(
-            text: String,
-            utteranceId: String,
-        ): Int {
-            spoken += utteranceId
-            submitted += text
-            return TextToSpeech.SUCCESS
-        }
-
-        override fun stop() = Unit
-
-        /**
-         * The queue pre-buffers every chunk up front, so the utterance being
-         * spoken is not the last one submitted. Address it by index.
-         */
-        fun range(
-            chunkIndex: Int,
-            start: Int,
-            end: Int,
-        ) {
-            rangeCallback?.invoke(spoken[chunkIndex], start, end, 0)
-        }
-    }
-
     private companion object {
         const val TAG = "WnTtsRich"
-        const val SENDER_NAME = "Alice"
-        const val PREFIX = "$SENDER_NAME: "
-        const val ACCOUNT_REF = "personal"
-        val ACCOUNT_ID = "01" + "00".repeat(31)
-        val SENDER_ID = "02" + "00".repeat(31)
-        val GROUP_ID = "04" + "00".repeat(31)
         val MESSAGE_ID = "0a" + "00".repeat(31)
 
         const val OMITTED_URL = "https://example.com/a/rather/long/path/that/is/never/spoken"
         const val WORD_AFTER_URL = "details"
         const val OMITTED_URL_BODY = "See $OMITTED_URL for $WORD_AFTER_URL."
-
-        const val RICH_BODY =
-            "# Release notes\n\nImportant **bright** details with `code` and " +
-                "[a link](https://example.com/docs).\n\n- First item.\n\n> A quoted line."
         val RICH_WORDS = listOf("Release", "bright", "code", "link", "First", "quoted")
     }
 }
