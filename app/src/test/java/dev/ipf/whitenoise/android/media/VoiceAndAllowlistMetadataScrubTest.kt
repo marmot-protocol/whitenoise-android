@@ -113,8 +113,14 @@ class VoiceAndAllowlistMetadataScrubTest {
     fun jpegAllowlistDropsInvalidIncompleteOrTrailingIccApp2Segments() {
         val validJpeg = encodeBitmap(Bitmap.CompressFormat.JPEG)
         val realIcc = ICC_Profile.getInstance(ColorSpace.CS_sRGB).data
+        assertTrue("real sRGB ICC profile must validate", isValidIccProfileBytes(realIcc))
+        assertTrue(
+            "real gray ICC profile must validate",
+            isValidIccProfileBytes(ICC_Profile.getInstance(ColorSpace.CS_GRAY).data),
+        )
         val splitAt = realIcc.size / 2
         val iccChunk1 = "ICC_PROFILE\u0000\u0001\u0002".encodeToByteArray() + realIcc.copyOfRange(0, splitAt)
+        val incompleteRgbProfile = incompleteRgbDisplayIccProfile("INCOMPLETE-RGB-ICC-SECRET")
         val invalidIccCases =
             listOf(
                 listOf("ICC_PROFILE\u0000\u0001\u0001ARBITRARY-ICC-SECRET".encodeToByteArray()),
@@ -128,6 +134,7 @@ class VoiceAndAllowlistMetadataScrubTest {
                     "ICC_PROFILE\u0000\u0001\u0001".encodeToByteArray() +
                         realIcc.copyOf().apply { this[36] = 'X'.code.toByte() },
                 ),
+                listOf("ICC_PROFILE\u0000\u0001\u0001".encodeToByteArray() + incompleteRgbProfile),
             )
         val cleanBase = stripApp2(validJpeg)
         invalidIccCases.forEach { segments ->
@@ -137,6 +144,7 @@ class VoiceAndAllowlistMetadataScrubTest {
             assertFalse("invalid APP2 ICC segment must be dropped", "ICC_PROFILE\u0000" in scrubbedText)
             assertFalse("ARBITRARY-ICC-SECRET" in scrubbedText)
             assertFalse("TRAILING-ICC-SECRET" in scrubbedText)
+            assertFalse("INCOMPLETE-RGB-ICC-SECRET" in scrubbedText)
         }
     }
 
@@ -306,30 +314,44 @@ class VoiceAndAllowlistMetadataScrubTest {
             .forEach { canary -> assertFalse("$canary must be blanked", canary in text) }
         assertEquals(PdfMetadataResult.Clean, PdfMetadataScrubber.inspect(scrubbed))
 
-        // Invalid ICC_PROFILE APP2 payloads inside a PDF JPEG must be blanked in place.
-        val fakeIccJpeg =
-            byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
-                jpegSegment(0xe2, "ICC_PROFILE\u0000\u0001\u0001PDF-FAKE-ICC-SECRET".encodeToByteArray()) +
-                jpegSegment(0xdb, byteArrayOf(0, 1, 2, 3)) +
-                jpegSegment(0xc0, byteArrayOf(8, 0, 1, 0, 1, 1, 1, 0x11, 0)) +
-                jpegSegment(0xda, byteArrayOf(1, 1, 0, 0, 0x3f, 0)) +
-                byteArrayOf(0x12, 0x34, 0xff.toByte(), 0xd9.toByte())
-        val fakeIccPdf = minimalJpegPdf(fakeIccJpeg)
-        val scrubbedFakeIcc = fakeIccPdf.copyOf()
-        val fakeResult = PdfMetadataScrubber.scrub(scrubbedFakeIcc) as PdfMetadataResult.Scrubbed
-        assertTrue(PdfMetadataField.PhotoData in fakeResult.fields)
-        assertEquals(fakeIccPdf.size, scrubbedFakeIcc.size)
-        val fakeText = String(scrubbedFakeIcc, Charsets.ISO_8859_1)
-        assertFalse("invalid APP2 ICC must be blanked in PDF", "PDF-FAKE-ICC-SECRET" in fakeText)
-        assertFalse("invalid APP2 ICC header must be blanked in PDF", "ICC_PROFILE\u0000" in fakeText)
-        assertEquals(PdfMetadataResult.Clean, PdfMetadataScrubber.inspect(scrubbedFakeIcc))
-
         val unknownMarkerJpeg =
             byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
                 jpegSegment(0xde, "UNKNOWN-DHP".encodeToByteArray()) +
                 byteArrayOf(0xff.toByte(), 0xd9.toByte())
         val refusedPdf = minimalJpegPdf(unknownMarkerJpeg)
         assertEquals(PdfMetadataResult.Refused(PdfMetadataRefusal.Unsupported), PdfMetadataScrubber.inspect(refusedPdf))
+    }
+
+    @Test
+    fun pdfJpegScrubberRejectsInvalidAndIncompleteIccProfiles() {
+        // Invalid ICC_PROFILE APP2 payloads (raw garbage or header+tag-table shell without color transforms)
+        // inside a PDF JPEG must be detected by inspect and blanked in place by scrub.
+        val incompleteApp2 =
+            "ICC_PROFILE\u0000\u0001\u0001".encodeToByteArray() +
+                incompleteRgbDisplayIccProfile("PDF-INCOMPLETE-RGB-ICC-SECRET")
+        listOf(
+            "PDF-FAKE-ICC-SECRET" to "ICC_PROFILE\u0000\u0001\u0001PDF-FAKE-ICC-SECRET".encodeToByteArray(),
+            "PDF-INCOMPLETE-RGB-ICC-SECRET" to incompleteApp2,
+        ).forEach { (canary, app2Payload) ->
+            val fakeIccJpeg =
+                byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
+                    jpegSegment(0xe2, app2Payload) +
+                    jpegSegment(0xdb, byteArrayOf(0, 1, 2, 3)) +
+                    jpegSegment(0xc0, byteArrayOf(8, 0, 1, 0, 1, 1, 1, 0x11, 0)) +
+                    jpegSegment(0xda, byteArrayOf(1, 1, 0, 0, 0x3f, 0)) +
+                    byteArrayOf(0x12, 0x34, 0xff.toByte(), 0xd9.toByte())
+            val fakeIccPdf = minimalJpegPdf(fakeIccJpeg)
+            val inspected = PdfMetadataScrubber.inspect(fakeIccPdf) as PdfMetadataResult.Removable
+            assertTrue(PdfMetadataField.PhotoData in inspected.fields)
+            val scrubbedFakeIcc = fakeIccPdf.copyOf()
+            val fakeResult = PdfMetadataScrubber.scrub(scrubbedFakeIcc) as PdfMetadataResult.Scrubbed
+            assertTrue(PdfMetadataField.PhotoData in fakeResult.fields)
+            assertEquals(fakeIccPdf.size, scrubbedFakeIcc.size)
+            val fakeText = String(scrubbedFakeIcc, Charsets.ISO_8859_1)
+            assertFalse("invalid APP2 ICC must be blanked in PDF", canary in fakeText)
+            assertFalse("invalid APP2 ICC header must be blanked in PDF", "ICC_PROFILE\u0000" in fakeText)
+            assertEquals(PdfMetadataResult.Clean, PdfMetadataScrubber.inspect(scrubbedFakeIcc))
+        }
     }
 
     @Test
@@ -452,6 +474,39 @@ class VoiceAndAllowlistMetadataScrubTest {
                 "4 0 obj << /Type /XObject /Subtype /Image /Filter /DCTDecode /Length ${jpeg.size} >> stream\n"
         val tail = "\nendstream endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
         return head.toByteArray(Charsets.ISO_8859_1) + jpeg + tail.toByteArray(Charsets.ISO_8859_1)
+    }
+
+    /** Builds an RGB display ICC shell with valid header, `wtpt` and `desc` tag table, but no color-transform tags. */
+    private fun incompleteRgbDisplayIccProfile(canary: String): ByteArray {
+        val wtptData =
+            "XYZ \u0000\u0000\u0000\u0000".encodeToByteArray() +
+                u32be(0x0000f6d6) +
+                u32be(0x00010000) +
+                u32be(0x0000d32d)
+        val rawDesc = "text\u0000\u0000\u0000\u0000".encodeToByteArray() + canary.encodeToByteArray()
+        val descPad = (4 - (rawDesc.size and 3)) and 3
+        val descData = rawDesc + ByteArray(descPad)
+        val tagTableEnd = 128 + 4 + 2 * 12
+        val wtptOffset = tagTableEnd
+        val descOffset = wtptOffset + wtptData.size
+        val totalSize = descOffset + descData.size
+        val header = ByteArray(128)
+        u32be(totalSize).copyInto(header, 0)
+        header[8] = 2
+        "mntr".encodeToByteArray().copyInto(header, 12)
+        "RGB ".encodeToByteArray().copyInto(header, 16)
+        "XYZ ".encodeToByteArray().copyInto(header, 20)
+        "acsp".encodeToByteArray().copyInto(header, 36)
+        return header +
+            u32be(2) +
+            "wtpt".encodeToByteArray() +
+            u32be(wtptOffset) +
+            u32be(wtptData.size) +
+            "desc".encodeToByteArray() +
+            u32be(descOffset) +
+            u32be(rawDesc.size) +
+            wtptData +
+            descData
     }
 
     private fun u32be(value: Int): ByteArray =
