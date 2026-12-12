@@ -195,7 +195,7 @@ internal class AccountWideForwardTargets(
             presented
                 .filter { it.row.groupIdHex in groupIds }
                 .filterNot { controller.containsGroup(it.row.groupIdHex) }
-        controller.resolveForwardTargetMembers(requested)
+        controller.resolveForwardTargetMembers(requested, awaitInFlight = true)
         return requested.mapNotNullTo(linkedSetOf()) { row ->
             row.row.groupIdHex.takeIf { isCurrent && !controller.hasMemberSnapshot(it) }
         }

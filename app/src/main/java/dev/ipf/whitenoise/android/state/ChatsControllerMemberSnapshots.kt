@@ -31,14 +31,22 @@ internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String): 
  * Hydrates the open picker's off-window rows through the existing bounded local roster reader.
  * These rows never enter the native window. Cancellation and both controller lifetimes guard publication.
  */
-internal suspend fun ChatsController.resolveForwardTargetMembers(presented: List<PresentedChatRowFfi>) {
+internal suspend fun ChatsController.resolveForwardTargetMembers(
+    presented: List<PresentedChatRowFfi>,
+    awaitInFlight: Boolean = false,
+) {
     val account = accountRef ?: return
     val epoch = bindEpoch
     val distinct = presented.distinctBy { it.row.groupIdHex }
     do {
         val cacheEpoch = memberCacheEpoch
         val needingFetch = distinct.filter { memberSnapshotNeedsFetch(it.row.groupIdHex) }
-        val alreadyInFlight = needingFetch.map { it.row.groupIdHex }.filter(memberFetches::isInFlight)
+        val alreadyInFlight =
+            if (awaitInFlight) {
+                needingFetch.map { it.row.groupIdHex }.filter(memberFetches::isInFlight)
+            } else {
+                emptyList()
+            }
         val pending = needingFetch.filterNot { memberFetches.isInFlight(it.row.groupIdHex) }
         val ids = pending.map { it.row.groupIdHex }
         memberFetches.markInFlight(ids)

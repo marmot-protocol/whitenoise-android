@@ -152,7 +152,7 @@ class BlockedDmOutboundGateTest {
         val fixture = ZeroFetchGuardFixtures.newFixture()
         try {
             installBlockedSender(fixture.state, SENDER_HEX, revision = 1uL)
-            val chats = ChatsController(fixture.state)
+            val chats = ChatsController(fixture.state, MediaDownloadIntegrationFixture.ACCOUNT) { _, _ -> emptyList() }
             try {
                 val blockedDm = forwardTargetItem(peer = SENDER_HEX, members = membersSnapshot(SENDER_HEX))
                 val unblockedDm =

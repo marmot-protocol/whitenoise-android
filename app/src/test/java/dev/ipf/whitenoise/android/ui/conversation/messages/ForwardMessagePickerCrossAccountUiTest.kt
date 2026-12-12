@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.SHARE_CHAT_PICKER_ACCOUNT_SHEET_TEST_TAG
 import dev.ipf.whitenoise.android.ui.share.appStateWithDirectChats
 import dev.ipf.whitenoise.android.ui.share.applyLocalDirectChat
+import dev.ipf.whitenoise.android.ui.share.awaitTextDisplayed
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.member
@@ -172,9 +173,8 @@ class ForwardMessagePickerCrossAccountUiTest {
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
         composeRule.onNodeWithTag(SHARE_CHAT_PICKER_ACCOUNT_SHEET_TEST_TAG).assertIsDisplayed()
         composeRule.onNodeWithText(ACCOUNT_B_REF).performClick()
-        composeRule.waitForIdle()
+        composeRule.awaitTextDisplayed("Person B")
         assertEquals(listOf(ACCOUNT_B_REF), boundAccounts)
-        composeRule.onNodeWithText("Person B").assertIsDisplayed()
         composeRule.onNodeWithText("Person A").assertDoesNotExist()
     }
 
@@ -218,7 +218,7 @@ class ForwardMessagePickerCrossAccountUiTest {
         composeRule.onNodeWithTag(filterTag).performClick().assertIsSelected()
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
         composeRule.onNodeWithText(ACCOUNT_B_REF).performClick()
-        composeRule.waitForIdle()
+        composeRule.awaitTextDisplayed("Person B")
         composeRule.onNodeWithTag("destination.filter.all").assertIsSelected()
         assertEquals(ACCOUNT_B_REF, lastState?.first)
         assertTrue(lastState!!.second.isEmpty())
@@ -359,7 +359,7 @@ class ForwardMessagePickerCrossAccountUiTest {
         composeRule.onNodeWithText("Forward to 2 chats").assertIsDisplayed()
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
         composeRule.onNodeWithText(ACCOUNT_B_REF).performClick()
-        composeRule.waitForIdle()
+        composeRule.awaitTextDisplayed("Person B")
         assertTrue(selected.isEmpty())
         composeRule.onNodeWithTag("destination.filter.${sourceFolders.first().id}").assertDoesNotExist()
         val destinationFirst = composeRule.onNodeWithTag("destination.filter.${destinationFolders.first().id}")
