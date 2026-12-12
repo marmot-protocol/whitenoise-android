@@ -86,7 +86,8 @@ class BlockedDmOutboundGateTest {
                         ),
                     )
 
-                    fixture.state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(2uL, emptyList()))
+                    fixture.state.runtimeMirrors.blocks
+                        .install(BlockListSnapshotFfi(2uL, emptyList()))
                     assertTrue(controller.canSendMessages)
                     assertNotNull(controller.textSendAccount("hello", "hello"))
                     assertTrue(controller.deleteCapabilityFor(ownMessage).canDeleteForEveryone)
@@ -104,7 +105,8 @@ class BlockedDmOutboundGateTest {
         runBlocking {
             val fixture = ZeroFetchGuardFixtures.newFixture()
             try {
-                fixture.state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()))
+                fixture.state.runtimeMirrors.blocks
+                    .install(BlockListSnapshotFfi(1uL, emptyList()))
                 val controller =
                     ConversationController(
                         appState = fixture.state,
