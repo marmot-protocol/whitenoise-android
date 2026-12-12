@@ -392,17 +392,16 @@ private suspend fun NotificationDeliveryController.drainPendingFcmTokenDelete(
     ownerIsCurrent: () -> Boolean,
 ): Boolean {
     val pending =
-        fence.withOptionalLock {
+        fence.withFence {
             if (!ownerIsCurrent()) return false
             withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingFcmTokenDelete() }
         }
     if (!pending) return true
     val deleted = runCatchingCancellable { nativePushFallbackPlatform.deleteFcmToken() }.getOrDefault(false)
     if (!deleted) return false
-    return fence.withOptionalLock {
+    return fence.withFence {
         ownerIsCurrent() && withContext(pushWakeStorageDispatcher) { pushTokenStore.clearPendingFcmTokenDelete() }
     }
 }
 
-private suspend inline fun <T> Mutex?.withOptionalLock(block: () -> T): T =
-    if (this == null) block() else withLock { block() }
+private suspend inline fun Mutex?.withFence(block: () -> Boolean): Boolean = this?.withLock { block() } ?: block()
