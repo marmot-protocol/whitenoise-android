@@ -1,63 +1,35 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import android.util.Log
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.media.holdCacheFileInUse
-import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
-import dev.ipf.whitenoise.android.state.readerDownloadParkedForStorage
-import dev.ipf.whitenoise.android.state.recordReaderParkedDownload
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
-import dev.ipf.whitenoise.android.ui.theme.ScrimAlpha
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -89,120 +61,43 @@ internal fun MediaVideoGridTile(
     val context = LocalContext.current
     val epoch = reference.sourceEpoch
     val cacheAvailability =
-        rememberCachedVideoAttachmentFileState(
-            context = context,
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-            reference = reference,
-            probe = cacheFileProbe,
-        )
+        rememberCachedVideoAttachmentFileState(context, messageIdHex, attachmentIndex, reference, cacheFileProbe)
     var localFile by cacheAvailability.file
     val openingLabel = stringResource(R.string.media_opening)
-    // MDK-retained bytes from a background download count as local, so the tile plays offline (#3308).
-    val cachedPlaintextOnEntry by
-        rememberLocalAttachmentAvailability(controller, messageIdHex, attachmentIndex, epoch)
-    val pendingAttachment =
-        if (mine) controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex) else null
-    // A message still queued for upload has no materialized file to seek in, so
-    // its poster comes from the bytes the retry path already retains (#2732).
-    val retainedPendingVideoBytes = pendingAttachment?.takeIf { it.isPendingVideo }?.inMemoryBytes
-    val retainedPlaintextOnEntry = pendingAttachment?.inMemoryBytes != null
-    // A large own video is sent from its staged file, with nothing in memory or published to fetch until it lands.
-    val sendingFromStagedFile = pendingAttachment?.isFileBacked == true
-    // Seed the poster from the epoch-independent thumbnail cache (mirrors
-    // MediaImageGridTile). A sourceEpoch upgrade re-keys this state, so without
-    // the cache seed the poster would reset to null and flash back to the
-    // thumbhash before the frame is re-extracted, even though the video is
-    // already downloaded.
-    var posterBitmap by remember(messageIdHex, attachmentIndex, epoch) {
-        mutableStateOf(controller.thumbnailFor(messageIdHex, attachmentIndex)?.asImageBitmap())
-    }
-    var failed by remember(messageIdHex, attachmentIndex, epoch) { mutableStateOf(false) }
-    var storageFailed by remember(messageIdHex, attachmentIndex, epoch) { mutableStateOf(false) }
-
-    /** Fails this attachment, saying "Not enough storage" only when [cause] is a storage park. */
-    fun markFailed(cause: Throwable? = null) {
-        storageFailed = cause.parksForStorage()
-        failed = true
-    }
-    var tileDurationMs by remember(messageIdHex, attachmentIndex, epoch) { mutableLongStateOf(0L) }
     val tapScope = rememberCoroutineScope()
-    val thumbhashImage = rememberThumbhashImage(reference.thumbhash)
     val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(sender.ifBlank { null })
-    // The reader's Cancel is persisted per attachment, so policy cannot restart what they stopped.
-    val cancelledByReader = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
-    val cacheProbeReady =
-        cacheAvailability.resolved.value ||
-            localFile != null ||
-            cachedPlaintextOnEntry ||
-            retainedPlaintextOnEntry ||
-            sendingFromStagedFile
-    val policyAllowsMaterialization =
-        cacheProbeReady &&
-            shouldStartVideoAttachmentDownload(
+    val load =
+        rememberVideoTileLoadState(
+            VideoTileBinding(
+                controller = controller,
+                appState = appState,
+                messageIdHex = messageIdHex,
+                attachmentIndex = attachmentIndex,
+                reference = reference,
                 mine = mine,
-                videoAutoDownload = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Video) && !cancelledByReader,
+                sender = sender,
                 automaticDownloadsPaused = automaticDownloadsPaused,
-                hasCachedAttachment = cachedPlaintextOnEntry,
-                hasCachedFile = localFile != null,
-                hasRetainedPlaintext = retainedPlaintextOnEntry,
-                sendingFromStagedFile = sendingFromStagedFile,
-            )
-    var materializationIntent by
-        rememberAttachmentMaterializationIntent(
-            identity = "$messageIdHex#$attachmentIndex",
-            policyAllowsMaterialization = policyAllowsMaterialization,
+                cacheAvailability = cacheAvailability,
+                videoFileResolver = videoFileResolver,
+                gridTile = true,
+            ),
         )
-    val startDownload = materializationIntent.shouldMaterialize
-    restoreParkedDownloadOnEntry(
-        identity = Triple(controller, messageIdHex, attachmentIndex),
-        enabled = !mine && !startDownload && !cancelledByReader,
-        parkedByReader = failed && storageFailed && materializationIntent.readerRequested,
-        recordParkedByReader = { controller.recordReaderParkedDownload(messageIdHex, attachmentIndex) },
-        readerParkHeld = { controller.readerDownloadParkedForStorage(messageIdHex, attachmentIndex) },
-    ) {
-        materializationIntent = materializationIntent.afterParkedDownloadFound()
-    }
-    val transfer =
-        rememberTileTransfer(
-            controller,
-            messageIdHex,
-            attachmentIndex,
-            reference,
-            mine,
-            cancelledByReader,
-            startDownload,
-            failedLocally = failed && localFile == null,
-            storageBlockedLocally = storageFailed && failed && localFile == null,
-        )
-    // The transfer owns the play disc while it is queued, running, being cancelled, cancelled or failed.
-    val transferShown = transfer.visible && localFile == null
-    var reloadToken by remember(messageIdHex, attachmentIndex, epoch) { mutableIntStateOf(0) }
-    storageReadmissionEffect(controller, messageIdHex, attachmentIndex, parked = failed && storageFailed) {
-        failed = false
-        storageFailed = false
-        reloadToken++
-    }
-    val materializationLock = remember(messageIdHex, attachmentIndex, epoch) { Mutex() }
+
+    val state = load.state
 
     /**
      * Opens a clip on the device or downloads one that is not, in place. The explicit Retry control lands here
      * directly, so it retries this tile's download even on the "+N" overflow tile.
      */
-    fun downloadOrOpen(retry: Boolean = failed || (localFile == null && transfer.needsDeliberateRetry)) {
-        if (transfer.cancelling || sendingFromStagedFile || !cacheProbeReady) return
+    fun downloadOrOpen(retry: Boolean = state.failed || (localFile == null && load.transfer.needsDeliberateRetry)) {
+        if (load.transfer.cancelling || load.sendingFromStagedFile || !load.cacheProbeReady) return
         val download = {
-            // Native failure can offer Retry before the old local waiter reports its own failure.
-            if (retry) {
-                failed = false
-                reloadToken++
-            }
-            materializationIntent = materializationIntent.afterInteractiveRequest()
+            load.promoteInteractiveDownload(retry)
             controller.requestAttachmentDownload(messageIdHex, attachmentIndex)
         }
         when {
             // The reader's own clip still held in memory for its upload is on the device whatever its file did.
-            retainedPlaintextOnEntry -> onTap()
+            load.retainedPlaintextOnEntry -> onTap()
             localFile != null && !retry ->
                 tapScope.launch {
                     val playable = withContext(Dispatchers.IO) { validatedAttachmentCacheFile(localFile) }
@@ -210,7 +105,7 @@ internal fun MediaVideoGridTile(
                         onTap()
                     } else {
                         localFile = null
-                        reloadToken++
+                        state.reloadToken++
                         download()
                     }
                 }
@@ -219,7 +114,7 @@ internal fun MediaVideoGridTile(
                     messageIdHex,
                     attachmentIndex,
                     onAccepted = { download() },
-                    onFailure = { markFailed(it) },
+                    onFailure = { state.markFailed(it) },
                 )
             else -> download()
         }
@@ -235,47 +130,9 @@ internal fun MediaVideoGridTile(
      * staged file has nothing to download yet.
      */
     fun onTileTap() {
-        if (transfer.cancelling) return
+        if (load.transfer.cancelling) return
         // The "+N" overflow is album navigation, so it opens the album whatever this tile's own download did.
         if (overflowCount > 0) onTap() else downloadOrOpen()
-    }
-
-    LaunchedEffect(
-        messageIdHex,
-        attachmentIndex,
-        epoch,
-        materializationIntent,
-        reloadToken,
-        cachedPlaintextOnEntry,
-    ) {
-        if (localFile != null) return@LaunchedEffect
-        if (!startDownload) return@LaunchedEffect
-        runCatching {
-            // Drain the old shared publication before Retry can join a fresh file load.
-            materializationLock.withLock {
-                videoFileResolver(
-                    context,
-                    controller,
-                    messageIdHex,
-                    attachmentIndex,
-                    reference,
-                    mine,
-                    materializationIntent.priority,
-                )
-            }
-        }.onSuccess { f ->
-            currentCoroutineContext().ensureActive()
-            localFile = f
-            failed = false
-        }.onFailure {
-            currentCoroutineContext().ensureActive()
-            if (it is kotlinx.coroutines.CancellationException) {
-                materializationIntent = materializationIntent.afterProducerCancellation(it)
-            } else {
-                Log.w("MediaVideoGridTile", "video_tile_auto_materialize_failed")
-                markFailed(it)
-            }
-        }
     }
 
     persistedAttachmentDownloadEffect(
@@ -285,57 +142,8 @@ internal fun MediaVideoGridTile(
         controller = controller,
         appState = appState,
         isReady = { localFile != null },
-        ensureMaterialization = {
-            // A video still being sent from its staged file has nothing to materialize until MDK publishes it.
-            if (!sendingFromStagedFile) {
-                if (failed) {
-                    failed = false
-                    reloadToken++
-                }
-                materializationIntent = materializationIntent.afterInteractiveRequest()
-            }
-        },
+        ensureMaterialization = load::ensurePersistedMaterialization,
     )
-
-    // The retained upload bytes are read in memory, so the pending bubble paints
-    // the same poster the confirmed one will and the swap is a visual no-op. The
-    // frame is cached under the epoch-independent slot, which is what carries it
-    // across upload retry and into the confirmed bubble (#2732).
-    LaunchedEffect(messageIdHex, attachmentIndex, retainedPendingVideoBytes) {
-        val bytes = retainedPendingVideoBytes ?: return@LaunchedEffect
-        if (posterBitmap != null && tileDurationMs > 0L) return@LaunchedEffect
-        val frame = withContext(Dispatchers.IO) { pendingVideoPosterFrame(bytes, posterBitmap == null) }
-        if (frame.durationMs > 0L) tileDurationMs = frame.durationMs
-        val bitmap = frame.bitmap
-        if (bitmap != null && posterBitmap == null) {
-            controller.cacheThumbnail(messageIdHex, attachmentIndex, bitmap)
-            posterBitmap = bitmap.asImageBitmap()
-        }
-    }
-
-    LaunchedEffect(localFile) {
-        val f = localFile ?: return@LaunchedEffect
-        if (posterBitmap != null && tileDurationMs > 0L) return@LaunchedEffect
-        val needsPoster = posterBitmap == null
-        val domain = receivedVideoTrustDomain(controller, reference, mine, sender)
-        val (frame, duration) =
-            withContext(Dispatchers.IO) {
-                holdCacheFileInUse(f)
-                try {
-                    val probed = probeVideoPoster(f, needsPoster, domain)
-                    probed?.poster to (probed?.durationMs ?: 0L)
-                } finally {
-                    releaseCacheFileInUse(f)
-                }
-            }
-        if (duration > 0L) tileDurationMs = duration
-        if (frame != null && posterBitmap == null) {
-            // Cache under the epoch-independent slot so a later sourceEpoch
-            // upgrade re-seeds the poster instead of flashing the thumbhash.
-            controller.cacheThumbnail(messageIdHex, attachmentIndex, frame)
-            posterBitmap = frame.asImageBitmap()
-        }
-    }
 
     Box(
         modifier =
@@ -346,39 +154,18 @@ internal fun MediaVideoGridTile(
                     onClick = { onTileTap() },
                 ),
     ) {
-        val poster = posterBitmap
-        when {
-            poster != null ->
-                Image(
-                    bitmap = poster,
-                    contentDescription = stringResource(R.string.reply_media_video),
-                    contentScale = ContentScale.Crop,
-                    modifier =
-                        Modifier.fillMaxSize().mediaViewerThumbnail(
-                            messageIdHex,
-                            attachmentIndex,
-                            reference.sourceEpoch,
-                            gridTile = true,
-                        ),
-                )
-            thumbhashImage != null ->
-                Image(
-                    bitmap = thumbhashImage,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            else ->
-                Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+        VideoPosterBackdrop(
+            poster = state.posterBitmap,
+            thumbhashImage = load.thumbhashImage,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            sourceEpoch = epoch,
+            gridTile = true,
+        )
+        if (load.transferShown) {
+            TileTransferControl(load.transfer, { downloadOrOpen(retry = true) }, Modifier.align(Alignment.Center))
         }
-        if (transferShown) {
-            TileTransferControl(
-                transfer = transfer,
-                onRetry = { downloadOrOpen(retry = true) },
-                modifier = Modifier.align(Alignment.Center),
-            )
-        }
-        if (!transferShown) {
+        if (!load.transferShown) {
             Surface(
                 color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = VIDEO_PLAY_DISC_ALPHA),
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,
@@ -389,66 +176,37 @@ internal fun MediaVideoGridTile(
                         .size(VIDEO_PLAY_DISC_SIZE),
             ) {
                 Box(contentAlignment = Alignment.Center) {
+                    val readyPlay =
+                        load.sendingFromStagedFile || (!state.failed && load.cacheProbeReady && localFile != null)
                     when {
-                        // Never fetched while it sends, so it shows the play glyph of a pending video held in memory.
-                        sendingFromStagedFile ->
+                        readyPlay ->
                             Icon(
                                 painter = painterResource(R.drawable.ic_play_arrow),
                                 contentDescription = stringResource(R.string.reply_media_video),
                                 modifier = Modifier.size(24.dp),
                             )
-                        failed ->
+                        state.failed ->
                             Icon(
                                 painterResource(R.drawable.ic_refresh),
                                 contentDescription = stringResource(R.string.video_failed),
                                 modifier = Modifier.size(24.dp),
                             )
-                        !cacheProbeReady ->
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp).semantics { contentDescription = openingLabel },
-                                strokeWidth = 2.dp,
-                                color = LocalContentColor.current,
-                            )
-                        !startDownload && localFile == null ->
+                        !load.cacheProbeReady -> VideoDiscProgressRing(openingLabel)
+                        !load.startDownload ->
                             Icon(
                                 Icons.Default.ArrowDownward,
                                 contentDescription = stringResource(R.string.media_tap_to_download),
                                 modifier = Modifier.size(24.dp),
                             )
-                        localFile == null ->
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
-                                color = LocalContentColor.current,
-                            )
-                        else ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_play_arrow),
-                                contentDescription = stringResource(R.string.reply_media_video),
-                                modifier = Modifier.size(24.dp),
-                            )
+                        else -> VideoDiscProgressRing()
                     }
                 }
             }
         }
-        // The prototype's duration chip sits bottom-end, once the duration is known.
-        if (tileDurationMs > 0L) {
-            Surface(
-                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = VIDEO_DURATION_CHIP_ALPHA),
-                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                shape = MaterialTheme.shapes.extraSmall,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(VIDEO_DURATION_CHIP_INSET),
-            ) {
-                Text(
-                    formatVoiceTime(tileDurationMs.toInt()),
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                )
-            }
-        }
+        VideoDurationChip(durationMs = state.durationMs, modifier = Modifier.align(Alignment.BottomEnd))
         // An unplayable clip is dimmed and badged rather than left looking merely slow. While the transfer control owns
         // the centre its Retry glyph is the failure cue, so the badge only dims the tile instead of covering it.
-        if (failed) {
+        if (state.failed) {
             Box(
                 modifier =
                     Modifier
@@ -456,7 +214,7 @@ internal fun MediaVideoGridTile(
                         .background(Color.Black.copy(alpha = VIDEO_UNAVAILABLE_SCRIM_ALPHA)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!transferShown) {
+                if (!load.transferShown) {
                     Icon(
                         painter = painterResource(R.drawable.ic_warning),
                         contentDescription = stringResource(R.string.video_failed),
@@ -481,22 +239,9 @@ internal fun MediaVideoGridTile(
                 )
             }
         }
-        if (uploading) {
-            Box(
-                modifier = Modifier.matchParentSize().background(Color.Black.copy(alpha = ScrimAlpha.FAINT)),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(28.dp),
-                    strokeWidth = 2.5.dp,
-                    color = Color.White,
-                )
-            }
-        }
+        if (uploading) MediaTileUploadingScrim(Modifier.matchParentSize())
     }
 }
-
-private val VIDEO_DURATION_CHIP_INSET = 6.dp
 
 /** Album overflow tiles share one dim across photos and videos. */
 private const val ALBUM_OVERFLOW_SCRIM_ALPHA = 0.58f
