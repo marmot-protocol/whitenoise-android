@@ -15,6 +15,8 @@ import dev.ipf.whitenoise.android.state.SignInAlertTier
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.quickAccountSwitching
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
+import dev.ipf.whitenoise.android.state.updateWideGroupMessagesGlobalDefault
+import dev.ipf.whitenoise.android.state.wideGroupMessagesGlobalDefault
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.devices.DevicesRowTrailing
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesScreen
@@ -238,21 +240,41 @@ internal fun ChatsScreen(
                             leading = { SettingsLeadingIcon(R.drawable.ic_mood) },
                         )
                     }
-                    row("quick_account_switching") { context ->
-                        SettingsSwitch(
-                            context = context,
-                            title = stringResource(R.string.quick_account_switching),
-                            explanation = stringResource(R.string.explanation_organize_hub_quick_switching),
-                            checked = appState.quickAccountSwitching,
-                            subtitle = stringResource(R.string.quick_account_switching_detail),
-                            modifier = Modifier.testTag("appearance.quick_account_switching"),
-                            onCheckedChange = appState::updateQuickAccountSwitching,
-                            leading = { SettingsLeadingIcon(R.drawable.ic_switch_account) },
-                        )
-                    }
+                    wideGroupMessagesRow(appState)
+                    quickAccountSwitchingRow(appState)
                 }
             }
         }
+    }
+}
+
+private fun SettingsGroupScope.wideGroupMessagesRow(appState: WhiteNoiseAppState) {
+    row("wide_group_messages") { context ->
+        SettingsSwitch(
+            context = context,
+            title = stringResource(R.string.wide_group_messages),
+            explanation = stringResource(R.string.wide_group_messages_explanation),
+            checked = appState.wideGroupMessagesGlobalDefault,
+            subtitle = stringResource(R.string.wide_group_messages_subtitle),
+            modifier = Modifier.testTag("settings.chats.wide_group_messages"),
+            onCheckedChange = appState::updateWideGroupMessagesGlobalDefault,
+            leading = { SettingsLeadingIcon(R.drawable.ic_forum) },
+        )
+    }
+}
+
+private fun SettingsGroupScope.quickAccountSwitchingRow(appState: WhiteNoiseAppState) {
+    row("quick_account_switching") { context ->
+        SettingsSwitch(
+            context = context,
+            title = stringResource(R.string.quick_account_switching),
+            explanation = stringResource(R.string.explanation_organize_hub_quick_switching),
+            checked = appState.quickAccountSwitching,
+            subtitle = stringResource(R.string.quick_account_switching_detail),
+            modifier = Modifier.testTag("appearance.quick_account_switching"),
+            onCheckedChange = appState::updateQuickAccountSwitching,
+            leading = { SettingsLeadingIcon(R.drawable.ic_switch_account) },
+        )
     }
 }
 

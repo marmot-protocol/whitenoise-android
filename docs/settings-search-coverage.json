@@ -854,6 +854,10 @@
           "represented_by": "Chats.custom_emoji"
         },
         {
+          "declaration": "\"wide_group_messages\"",
+          "represented_by": "Chats.wide_group_messages"
+        },
+        {
           "declaration": "\"quick_account_switching\"",
           "represented_by": "Chats.quick_account_switching"
         },

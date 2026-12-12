@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wide_group_messages">Wide group messages</string>
+    <string name="wide_group_messages_subtitle">Hide sender photos beside group messages for extra width.</string>
+    <string name="wide_group_messages_explanation">Hides sender profile pictures beside incoming group messages so bubbles align to the start edge with more width. Sender names stay inside messages.</string>
+    <string name="wide_group_messages_use_default_off">Use default (Off)</string>
+    <string name="wide_group_messages_use_default_on">Use default (On)</string>
+    <string name="wide_group_messages_on">On</string>
+    <string name="wide_group_messages_off">Off</string>
+    <string name="settings_search_alias_wide_group_messages">wide view full width bubble width sender avatar photo group layout</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wide_group_messages">Широкие сообщения в группах</string>
+    <string name="wide_group_messages_subtitle">Скрывать фото отправителя рядом с сообщениями группы для большей ширины.</string>
+    <string name="wide_group_messages_explanation">Скрывает фото профиля рядом с входящими сообщениями в группах, чтобы сообщения прилегали к краю и были шире. Имя отправителя остаётся внутри сообщения.</string>
+    <string name="wide_group_messages_use_default_off">Использовать по умолчанию (Выкл.)</string>
+    <string name="wide_group_messages_use_default_on">Использовать по умолчанию (Вкл.)</string>
+    <string name="wide_group_messages_on">Вкл.</string>
+    <string name="wide_group_messages_off">Выкл.</string>
+    <string name="settings_search_alias_wide_group_messages">широкий вид полная ширина аватар фото группа макет</string>
+</resources>
