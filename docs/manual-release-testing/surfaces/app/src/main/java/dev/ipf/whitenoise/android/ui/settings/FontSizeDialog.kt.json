@@ -35,6 +35,24 @@
         "test_ids": [
           "SET-007"
         ]
+      },
+      {
+        "surface": "FontChoiceRows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FontSizeDialog.kt",
+        "anchor": "fun <T : Enum<T>> FontChoiceRows(",
+        "test_ids": [
+          "SET-006",
+          "SET-007"
+        ]
+      },
+      {
+        "surface": "FontResetButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FontSizeDialog.kt",
+        "anchor": "fun FontResetButton(",
+        "test_ids": [
+          "SET-006",
+          "SET-007"
+        ]
       }
     ],
     "settings_controls": [
