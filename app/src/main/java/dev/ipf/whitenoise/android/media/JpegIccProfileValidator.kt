@@ -1,4 +1,4 @@
-@file:Suppress("MagicNumber") // Byte offsets and field sizes follow ICC.1-2022-05 (Section 7.2, 7.3, Annex B.4).
+@file:Suppress("MagicNumber", "TooManyFunctions") // ICC.1-2022-05 (Section 7.2, 7.3, 8, 10, Annex B.4) validator.
 
 package dev.ipf.whitenoise.android.media
 
@@ -356,9 +356,9 @@ private fun isValidLut8Tag(
     val inCh = u8(profile, o + 8)
     val outCh = u8(profile, o + 9)
     val grid = u8(profile, o + 10)
-    if (inCh != expectedIn || outCh != expectedOut || grid < ICC_MIN_GRID_POINTS || u8(profile, o + 11) != 0) {
-        return false
-    }
+    val validChannels = inCh == expectedIn && outCh == expectedOut
+    val validGrid = grid >= ICC_MIN_GRID_POINTS && u8(profile, o + 11) == 0
+    if (!validChannels || !validGrid) return false
     val clutCells = safePow(grid, inCh, slice.size.toLong()) ?: return false
     val expected = ICC_LUT8_HEADER_BYTES.toLong() + 256L * inCh + clutCells * outCh + 256L * outCh
     return slice.size.toLong() == expected
@@ -376,9 +376,9 @@ private fun isValidLut16Tag(
     val inCh = u8(profile, o + 8)
     val outCh = u8(profile, o + 9)
     val grid = u8(profile, o + 10)
-    if (inCh != expectedIn || outCh != expectedOut || grid < ICC_MIN_GRID_POINTS || u8(profile, o + 11) != 0) {
-        return false
-    }
+    val validChannels = inCh == expectedIn && outCh == expectedOut
+    val validGrid = grid >= ICC_MIN_GRID_POINTS && u8(profile, o + 11) == 0
+    if (!validChannels || !validGrid) return false
     val inEntries = u16be(profile, o + 48)
     val outEntries = u16be(profile, o + 50)
     val validEntries =
@@ -412,7 +412,9 @@ private fun isValidLutABTag(
     val mOff = u32be(profile, o + 20)
     val clutOff = u32be(profile, o + 24)
     val aOff = u32be(profile, o + 28)
-    if (bOff == 0L || (clutOff == 0L && aOff != 0L) || (matOff != 0L && mOff == 0L)) return false
+    val invalidA = clutOff == 0L && aOff != 0L
+    val invalidMatrix = matOff != 0L && mOff == 0L
+    if (bOff == 0L || invalidA || invalidMatrix) return false
     val bCount = if (isA2B) outCh else inCh
     val aCount = if (isA2B) inCh else outCh
     if (!isValidCurveSequence(profile, slice, bOff, bCount)) return false
