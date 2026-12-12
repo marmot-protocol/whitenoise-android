@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatListWindowSubscription
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.prepareEmojiLabels
 import dev.ipf.whitenoise.android.state.FfiChatListWindowHandle
@@ -376,7 +377,8 @@ internal object ConversationWidgets {
             return
         }
         val accounts = refresh.accounts
-        val result = readWidgetRows(refresh.state, choice, accounts)
+        val profileFallback = context.getString(R.string.profile)
+        val result = readWidgetRows(refresh.state, choice, accounts, profileFallback)
         currentCoroutineContext().ensureActive()
         if (result == null) {
             synchronized(drawLock) {
@@ -473,18 +475,35 @@ internal object ConversationWidgets {
         state: WhiteNoiseAppState,
         choice: ConversationWidgetChoice,
         accounts: Set<String>,
-    ): List<ConversationWidgetRow> =
-        widgetAccountRows(choice, accounts) { account ->
+        profileFallback: String = "Profile",
+    ): List<ConversationWidgetRow> {
+        val accountDisplayTitles =
+            state.accounts
+                .mapIndexed { index, summary ->
+                    summary.label to
+                        widgetProfileTitle(
+                            state.accountDisplayNameCached(summary.accountIdHex),
+                            profileFallback,
+                            index,
+                        )
+                }.toMap()
+        return widgetAccountRows(choice, accounts) { account ->
             var handle: ChatListWindowSubscription? = null
             try {
                 state.marmotIo {
                     handle = openChatListWindow(account, ChatListViewFfi.CHATS, WIDGET_NATIVE_PAGE_SIZE)
-                    widgetWindowRows(account, choice.unreadOnly, FfiChatListWindowHandle(checkNotNull(handle)))
+                    widgetWindowRows(
+                        account,
+                        choice.unreadOnly,
+                        FfiChatListWindowHandle(checkNotNull(handle)),
+                        accountDisplayTitle = accountDisplayTitles[account],
+                    )
                 }
             } finally {
                 withContext(NonCancellable + Dispatchers.IO) { handle?.close() }
             }
         }
+    }
 }
 
 /**
@@ -506,9 +525,10 @@ private suspend fun readWidgetRows(
     state: WhiteNoiseAppState,
     choice: ConversationWidgetChoice,
     accounts: Set<String>,
+    profileFallback: String,
 ): List<ConversationWidgetRow>? =
     try {
-        withTimeout(WIDGET_READ_TIMEOUT_MS) { ConversationWidgets.loadRows(state, choice, accounts) }
+        withTimeout(WIDGET_READ_TIMEOUT_MS) { ConversationWidgets.loadRows(state, choice, accounts, profileFallback) }
     } catch (_: TimeoutCancellationException) {
         null
     } catch (cancelled: CancellationException) {

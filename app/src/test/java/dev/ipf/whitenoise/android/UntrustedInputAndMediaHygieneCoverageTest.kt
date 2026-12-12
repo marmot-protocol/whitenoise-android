@@ -7,6 +7,10 @@ import dev.ipf.whitenoise.android.core.agent.MAX_AGENT_QUESTIONS
 import dev.ipf.whitenoise.android.media.ImageSearchCache
 import dev.ipf.whitenoise.android.media.ImageSearchResult
 import dev.ipf.whitenoise.android.media.OutgoingMediaNames
+import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.whitenoise.android.core.AgentOperationProjector
+import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
+import dev.ipf.whitenoise.android.core.formatAgentOperationArguments
 import dev.ipf.whitenoise.android.media.stripJpegMetadata
 import dev.ipf.whitenoise.android.ui.conversation.media.ANDROID_PACKAGE_MIME
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentOpenClassification
@@ -197,6 +201,78 @@ class UntrustedInputAndMediaHygieneCoverageTest {
         assertFalse("app2-mpf" in ascii)
         assertFalse("APP11-C2PA" in ascii)
         assertFalse("APP15-VENDOR" in ascii)
+    }
+
+    /** Legacy agent operation projection strips BiDi/control characters and bounds every displayed field (#5136). */
+    @Test fun agentOperationProjectorSanitizesAndBoundsUntrustedFields() {
+        val bidi = "\u202E"
+        val record =
+            AppMessageRecordFfi(
+                invalidated = false,
+                messageIdHex = "aa".repeat(32),
+                direction = "received",
+                groupIdHex = "11".repeat(32),
+                sender = "bb".repeat(32),
+                plaintext =
+                    """{"event_type":"tool${bidi}call","name":"run${bidi}cmd","status":"ok\u0007",""" +
+                        """"preview":"pre\u200Bview","text":"body${bidi}text",""" +
+                        """"details":{"args":{"cmd":"echo ${bidi}hi"}}}""",
+                contentTokens = EMPTY_MARKDOWN_DOCUMENT,
+                kind = 1202uL,
+                tags = emptyList(),
+                sourceEpoch = null,
+                retentionSeconds = null,
+                retentionExpiresAt = null,
+                recordedAt = 1uL,
+                receivedAt = 1uL,
+                sticker = null,
+            )
+        val projected = requireNotNull(AgentOperationProjector.project(record))
+        listOfNotNull(
+            projected.eventType,
+            projected.name,
+            projected.status,
+            projected.preview,
+            projected.text,
+            projected.argumentsJson,
+            projected.argumentsJson?.let(::formatAgentOperationArguments),
+        ).forEach { field ->
+            assertFalse("BiDi override must be stripped: $field", '\u202E' in field)
+            assertFalse("control characters must be stripped: $field", '\u0007' in field)
+            assertFalse("zero-width characters must be stripped: $field", '\u200B' in field)
+        }
+        assertEquals("toolcall", projected.eventType)
+        assertEquals("runcmd", projected.name)
+        assertEquals("ok", projected.status)
+        assertEquals("preview", projected.preview)
+        assertEquals("bodytext", projected.text)
+    }
+
+    /** Legacy agent rows, reaction details, delete prompts, and widgets scope lookups to the exact account (#5136). */
+    @Test fun conversationDetailAndWidgetSurfacesScopeLookupsToExactAccount() {
+        val agentRow = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentOperationRow.kt")
+        assertTrue("appState.displayNameForAccount(accountRef, record.sender)" in agentRow)
+        assertTrue("appState.contactAvatarSource(record.sender, accountRef = accountRef)" in agentRow)
+
+        val reactionHost =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/CompleteReactionDetailsSheet.kt",
+            )
+        assertTrue("viewerAccountRef = controller.conversationAccountRef," in reactionHost)
+        val reactions =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt")
+        assertTrue("appState.displayNameForAccount(accountRef, participant.sender)" in reactions)
+        assertTrue("appState.contactAvatarSource(participant.sender, accountRef = accountRef)" in reactions)
+
+        val overlays =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
+            )
+        assertTrue("appState.displayNameForAccount(controller.conversationAccountRef, record.sender)" in overlays)
+
+        val widgetProvider =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgetProvider.kt")
+        assertFalse("\"\${row.account}:" in widgetProvider)
     }
 
     private fun jpegSegment(

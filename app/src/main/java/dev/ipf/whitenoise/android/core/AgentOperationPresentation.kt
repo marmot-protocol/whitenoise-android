@@ -25,17 +25,31 @@ data class AgentOperationPresentation(
 
 // Tool arguments nest a few levels. Keep recursive JSON parsing within the UI thread's stack budget.
 private const val MAX_AGENT_OPERATION_JSON_DEPTH = 64
+private const val MAX_AGENT_OPERATION_EVENT_TYPE_LENGTH = 64
+private const val MAX_AGENT_OPERATION_NAME_LENGTH = 128
+private const val MAX_AGENT_OPERATION_STATUS_LENGTH = 64
+private const val MAX_AGENT_OPERATION_PREVIEW_LENGTH = 280
+private const val MAX_AGENT_OPERATION_TEXT_LENGTH = 4_096
+private const val MAX_AGENT_OPERATION_ARGUMENTS_LENGTH = 8_192
 
 internal fun formatAgentOperationArguments(argumentsJson: String): String {
-    if (!GroupSystemEventJson.nestingWithin(argumentsJson, MAX_AGENT_OPERATION_JSON_DEPTH)) return argumentsJson
+    val sanitized = sanitizeAgentOperationField(argumentsJson, MAX_AGENT_OPERATION_ARGUMENTS_LENGTH)
+    if (!GroupSystemEventJson.nestingWithin(sanitized, MAX_AGENT_OPERATION_JSON_DEPTH)) return sanitized
     return runCatching {
-        when (argumentsJson.firstOrNull { !it.isWhitespace() }) {
-            '{' -> JSONObject(argumentsJson).toString(2)
-            '[' -> JSONArray(argumentsJson).toString(2)
-            else -> argumentsJson
-        }
-    }.getOrDefault(argumentsJson)
+        val formatted =
+            when (sanitized.firstOrNull { !it.isWhitespace() }) {
+                '{' -> JSONObject(sanitized).toString(2)
+                '[' -> JSONArray(sanitized).toString(2)
+                else -> sanitized
+            }
+        sanitizeAgentOperationField(formatted, MAX_AGENT_OPERATION_ARGUMENTS_LENGTH)
+    }.getOrDefault(sanitized)
 }
+
+private fun sanitizeAgentOperationField(
+    raw: String,
+    maxLength: Int,
+): String = ProfileSanitizer.safeTake(ProfileSanitizer.stripUnsafe(raw).trim(), maxLength)
 
 object AgentOperationProjector {
     private const val OperationNameTag = "operation-name"
@@ -49,14 +63,37 @@ object AgentOperationProjector {
             record.plaintext
                 .takeIf { GroupSystemEventJson.nestingWithin(it, MAX_AGENT_OPERATION_JSON_DEPTH) }
                 ?.let { runCatching { JSONObject(it) }.getOrNull() }
-        val eventType = payload.stringOrNull("event_type") ?: record.tagValue(OperationTypeTag)
-        val name = payload.stringOrNull("name") ?: record.tagValue(OperationNameTag)
-        val status = payload.stringOrNull("status") ?: record.tagValue(OperationStatusTag)
-        val text = payload.stringOrNull("text") ?: record.plaintext.trim()
-        val preview = payload.stringOrNull("preview")
+        val eventType =
+            (payload.stringOrNull("event_type") ?: record.tagValue(OperationTypeTag))
+                ?.let { sanitizeAgentOperationField(it, MAX_AGENT_OPERATION_EVENT_TYPE_LENGTH) }
+                ?.takeIf(String::isNotEmpty)
+        val name =
+            (payload.stringOrNull("name") ?: record.tagValue(OperationNameTag))
+                ?.let { sanitizeAgentOperationField(it, MAX_AGENT_OPERATION_NAME_LENGTH) }
+                ?.takeIf(String::isNotEmpty)
+        val status =
+            (payload.stringOrNull("status") ?: record.tagValue(OperationStatusTag))
+                ?.let { sanitizeAgentOperationField(it, MAX_AGENT_OPERATION_STATUS_LENGTH) }
+                ?.takeIf(String::isNotEmpty)
+        val text =
+            sanitizeAgentOperationField(
+                payload.stringOrNull("text") ?: record.plaintext,
+                MAX_AGENT_OPERATION_TEXT_LENGTH,
+            )
+        val preview =
+            payload
+                .stringOrNull("preview")
+                ?.let { sanitizeAgentOperationField(it, MAX_AGENT_OPERATION_PREVIEW_LENGTH) }
+                ?.takeIf(String::isNotEmpty)
         // Keep the collapsed projection cheap. Indentation is deferred until
         // the user expands the row instead of formatting every visible item.
-        val argumentsJson = payload?.optJSONObject("details")?.jsonValueOrNull("args")?.toString()
+        val argumentsJson =
+            payload
+                ?.optJSONObject("details")
+                ?.jsonValueOrNull("args")
+                ?.toString()
+                ?.let { sanitizeAgentOperationField(it, MAX_AGENT_OPERATION_ARGUMENTS_LENGTH) }
+                ?.takeIf(String::isNotEmpty)
         val ok = payload?.jsonValueOrNull("ok") as? Boolean
         val durationMs = payload?.jsonValueOrNull("duration_ms")?.nonNegativeLongOrNull()
 
