@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
+import dev.ipf.whitenoise.android.state.SetupSignerReconnectLease
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appStateDebug
 import dev.ipf.whitenoise.android.state.foundOtherInstallation
@@ -32,7 +33,7 @@ internal class AccountSetupCoordinator(
     private val scope: CoroutineScope,
     private val onPhaseChange: (AppPhase) -> Unit,
     private val awaitActivationReadiness: suspend () -> Unit,
-    private val reconnectSigner: suspend (MarmotInterface, String, () -> Boolean) -> Unit,
+    private val reconnectSigner: suspend (MarmotInterface, String, () -> Boolean) -> SetupSignerReconnectLease,
 ) {
     var controller by mutableStateOf<AccountSetupController?>(null)
         private set
@@ -259,7 +260,8 @@ internal class AccountSetupCoordinator(
                                 command()
                             }
                         },
-                    ) { reconnectSigner(runtime, account, isMountCurrent) }
+                        reconnectSignerWithLease = { reconnectSigner(runtime, account, isMountCurrent) },
+                    )
                 controller =
                     AccountSetupController(
                         account,

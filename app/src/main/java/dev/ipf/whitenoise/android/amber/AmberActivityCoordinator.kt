@@ -43,10 +43,13 @@ object AmberActivityCoordinator {
     private class AttachedHost(
         val appContext: Context,
         val launcher: ActivityResultLauncher<Intent>,
+        val canLaunchInteractive: () -> Boolean,
     )
 
     @Volatile
     private var attachedHost: AttachedHost? = null
+
+    private fun activeInteractiveHost(): AttachedHost? = attachedHost?.takeIf { it.canLaunchInteractive() }
 
     sealed interface Outcome {
         data class Completed(
@@ -127,12 +130,13 @@ object AmberActivityCoordinator {
         val scheduleMergeWindow: Boolean,
     )
 
-    /** Binds the active foreground launcher and application context used for launch-time signer checks. */
+    /** Binds the active foreground launcher, app context, and live interactive launch gate. */
     fun attach(
         context: Context,
         launcher: ActivityResultLauncher<Intent>,
+        canLaunchInteractive: () -> Boolean = { true },
     ) {
-        attachedHost = AttachedHost(context.applicationContext, launcher)
+        attachedHost = AttachedHost(context.applicationContext, launcher, canLaunchInteractive)
     }
 
     /** Detaches [launcher] only if it is still the active foreground host, preserving any newer activity. */
@@ -209,7 +213,7 @@ object AmberActivityCoordinator {
         val deadline = AmberApprovalDeadline(timeoutMs)
         if (!approvalGate.enterSerialized(deadline)) return Outcome.TimedOut
         try {
-            if (attachedHost == null) return Outcome.NoForegroundActivity
+            if (activeInteractiveHost() == null) return Outcome.NoForegroundActivity
             val queue = ArrayBlockingQueue<Delivery>(1)
             val slot = SerializedPending(queue, requestId)
             check(serializedPending.compareAndSet(null, slot)) { "serialized Amber approval already active" }
@@ -220,7 +224,7 @@ object AmberActivityCoordinator {
                         if (!slot.acceptsLaunch || deadline.isExpired() || serializedPending.get() !== slot) {
                             return@synchronized
                         }
-                        val active = attachedHost?.launcher
+                        val active = activeInteractiveHost()?.launcher
                         if (active == null) {
                             queue.offer(Delivery.LauncherGone)
                         } else {
@@ -303,7 +307,7 @@ object AmberActivityCoordinator {
         key: AmberGroupKey,
         slot: GroupedPending,
     ): Outcome {
-        if (attachedHost == null) {
+        if (activeInteractiveHost() == null) {
             recordGroupedUnavailable(slot.operationType, AmberGroupedSessionState.BOOTSTRAP)
             return Outcome.NoForegroundActivity
         }
@@ -423,7 +427,7 @@ object AmberActivityCoordinator {
             if (!isCurrentGroupedLaunch(slot, sessionToken, requestId)) {
                 GroupedLaunchAttempt.Stale
             } else {
-                val host = attachedHost
+                val host = activeInteractiveHost()
                 val signingIn = slot.operationType == SignerOp.GetPublicKey.intentType
                 val acct = slot.intent.getStringExtra(Nip55.EXTRA_CURRENT_USER)
                 val ok =

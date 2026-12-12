@@ -8,7 +8,6 @@ import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricPrompt
@@ -312,11 +311,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Registers the NIP-55 approval launcher on [AmberActivityCoordinator]; detached in `onDestroy`. */
     private fun registerAmberSignerLauncher() {
-        amberSignerLauncher =
-            registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                AmberActivityCoordinator.deliverResult(result.resultCode == RESULT_OK, result.data)
-            }
-        AmberActivityCoordinator.attach(applicationContext, amberSignerLauncher)
+        amberSignerLauncher = registerGatedAmberSignerLauncher(appState.appLock)
     }
 
     /**

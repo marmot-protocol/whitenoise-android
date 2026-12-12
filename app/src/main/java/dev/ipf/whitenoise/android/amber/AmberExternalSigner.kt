@@ -191,6 +191,7 @@ class AmberExternalSigner internal constructor(
         signedEventPubkeyMismatchReason(value, accountPubkey)?.let { reason ->
             throw MarmotKitException.Runtime(reason)
         }
+        pendingBinding?.markSignedEvent()
         return value
     }
 

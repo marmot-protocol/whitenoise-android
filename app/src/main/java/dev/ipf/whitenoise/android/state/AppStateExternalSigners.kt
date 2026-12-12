@@ -7,7 +7,9 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.Nip46ErrorFfi
 import dev.ipf.marmotkit.Nip46SessionFfi
+import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.Nip55
+import dev.ipf.whitenoise.android.amber.PendingSignerBinding
 import dev.ipf.whitenoise.android.core.MarmotClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -65,15 +67,37 @@ private suspend fun WhiteNoiseAppState.migrateLegacyAmberBindingsSafely(amberAcc
     }
 }
 
+/** Ephemeral binding lease held during setup reconnect until cryptographic proof-of-possession succeeds (#5126). */
+internal interface SetupSignerReconnectLease {
+    /** Commits an unpinned signer binding only after cryptographic signing proof succeeds. */
+    fun commitIfVerified() = Unit
+
+    /** Disarms any ephemeral pending binding on completion, failure, or cancellation. */
+    fun disarm() = Unit
+
+    data object NoOp : SetupSignerReconnectLease
+}
+
 /**
  * Reattaches the signer an interrupted external setup needs. A remote-signer account reconnects its MDK session;
- * any other external account asks Amber for its key again.
+ * any other external account targets its existing verified signer binding directly and never persists a new pin
+ * until cryptographic proof-of-possession succeeds (#5126).
  */
 internal suspend fun WhiteNoiseAppState.reconnectSetupSigner(
     runtime: MarmotInterface,
     account: String,
     isMountCurrent: () -> Boolean,
-) {
+    requestPublicKey: (targetPackage: String?, expectedCertificatePin: String?) -> AmberPublicKeyResult = {
+        targetPackage,
+        expectedPin,
+        ->
+        if (targetPackage != null) {
+            amberSigner.requestPublicKey(targetPackage, expectedPin)
+        } else {
+            amberPublicKeyRequest()
+        }
+    },
+): SetupSignerReconnectLease {
     fun requireMount() {
         if (!isMountCurrent() || marmot() !== runtime) throw CancellationException("Setup mount was replaced")
     }
@@ -85,32 +109,121 @@ internal suspend fun WhiteNoiseAppState.reconnectSetupSigner(
     val session = remoteSigners.session(runtime, account)
     // An unresolved remote-signer account never falls back to Amber, which would replace its signer.
     check(session != null || remoteSigners.status(account) == null) { "Remote signer session is unavailable" }
-    if (session != null) {
+    return if (session != null) {
         withAccountLifetime {
             requireMount()
             session.connect()
         }
+        SetupSignerReconnectLease.NoOp
     } else {
-        val reported = withContext(Dispatchers.IO) { amberPublicKeyRequest() }
-        val pendingBinding = amberSigner.createPendingBinding(reported.signerPackage)
-        try {
-            withAccountLifetime {
-                requireMount()
-                val canonical = withContext(Dispatchers.IO) { runtime.accountIdHex(reported.pubkey) }
-                check(canonical == account) { "signer account does not match setup" }
+        reconnectAmberSetupSigner(runtime, account, ::requireMount, requestPublicKey)
+    }
+}
+
+private suspend fun WhiteNoiseAppState.reconnectAmberSetupSigner(
+    runtime: MarmotInterface,
+    account: String,
+    requireMount: () -> Unit,
+    requestPublicKey: (targetPackage: String?, expectedCertificatePin: String?) -> AmberPublicKeyResult,
+): SetupSignerReconnectLease {
+    val (savedPackage, savedCertPin) =
+        withContext(Dispatchers.IO) {
+            val pkg = Nip55.savedSignerPackage(appContext, account)
+            val pin = Nip55.savedSignerCertificate(appContext, account)
+            if (pkg != null && !Nip55.isSignerPackageAvailable(appContext, pkg)) {
+                throw MarmotKitException.ExternalSignerUnavailable(account)
+            }
+            if (pkg != null && pin != null && !Nip55.verifyExpectedSignerCertificate(appContext, pkg, pin)) {
+                throw MarmotKitException.Runtime("could not verify the signer app")
+            }
+            pkg to pin
+        }
+    val reported = withContext(Dispatchers.IO) { requestPublicKey(savedPackage, savedCertPin) }
+    if (savedPackage != null && reported.signerPackage != savedPackage) {
+        throw MarmotKitException.Runtime("signer package does not match pinned signer")
+    }
+    if (
+        savedCertPin != null &&
+        !withContext(Dispatchers.IO) {
+            Nip55.verifyExpectedSignerCertificate(appContext, reported.signerPackage, savedCertPin)
+        }
+    ) {
+        throw MarmotKitException.Runtime("could not verify the signer app")
+    }
+    return registerReconnectedAmberSigner(
+        runtime = runtime,
+        account = account,
+        reportedPubkey = reported.pubkey,
+        signerPackage = reported.signerPackage,
+        savedPackage = savedPackage,
+        savedCertPin = savedCertPin,
+        requireMount = requireMount,
+    )
+}
+
+@Suppress("LongParameterList")
+private suspend fun WhiteNoiseAppState.registerReconnectedAmberSigner(
+    runtime: MarmotInterface,
+    account: String,
+    reportedPubkey: String,
+    signerPackage: String,
+    savedPackage: String?,
+    savedCertPin: String?,
+    requireMount: () -> Unit,
+): SetupSignerReconnectLease =
+    withAccountLifetime {
+        requireMount()
+        val canonical = withContext(Dispatchers.IO) { runtime.accountIdHex(reportedPubkey) }
+        check(canonical == account) { "signer account does not match setup" }
+        if (savedPackage != null && savedCertPin != null) {
+            withContext(Dispatchers.IO) {
+                runtime.registerExternalSigner(account, amberSigner.buildSigner(account))
+            }
+            SetupSignerReconnectLease.NoOp
+        } else {
+            val pendingBinding = amberSigner.createPendingBinding(signerPackage)
+            if (pendingBinding.certificatePin == null) {
+                pendingBinding.disarm()
+                throw MarmotKitException.Runtime("could not verify the signer app")
+            }
+            var leaseDelivered = false
+            try {
                 withContext(Dispatchers.IO) {
                     runtime.registerExternalSigner(account, amberSigner.buildSigner(account, pendingBinding))
-                    if (!amberSigner.commitSignerBinding(canonical, reported.signerPackage)) {
-                        throw MarmotKitException.Runtime("could not verify the signer app")
-                    }
                 }
+                leaseDelivered = true
+                amberReconnectLease(canonical, signerPackage, pendingBinding)
+            } finally {
+                if (!leaseDelivered) pendingBinding.disarm()
+            }
+        }
+    }
+
+private fun WhiteNoiseAppState.amberReconnectLease(
+    canonicalAccount: String,
+    signerPackage: String,
+    pendingBinding: PendingSignerBinding,
+): SetupSignerReconnectLease =
+    object : SetupSignerReconnectLease {
+        override fun commitIfVerified() {
+            val existingPackage = Nip55.savedSignerPackage(appContext, canonicalAccount)
+            val existingPin = Nip55.savedSignerCertificate(appContext, canonicalAccount)
+            val matchesExistingPackage = existingPackage == null || existingPackage == signerPackage
+            val matchesExistingPin =
+                existingPin == null || Nip55.verifyExpectedSignerCertificate(appContext, signerPackage, existingPin)
+            val matchesPendingPin =
+                Nip55.verifyExpectedSignerCertificate(appContext, signerPackage, pendingBinding.certificatePin)
+            val verified = pendingBinding.isActive() && pendingBinding.hasSignedEvent()
+            val pinIntact = matchesExistingPackage && matchesExistingPin && matchesPendingPin
+            if (verified && pinIntact && amberSigner.commitSignerBinding(canonicalAccount, signerPackage)) {
                 pendingBinding.disarm()
             }
-        } finally {
+        }
+
+        override fun disarm() {
             pendingBinding.disarm()
         }
     }
-}
 
 /**
  * Claims every external account MDK knows as a remote-signer account and returns their ids; none of them may get an

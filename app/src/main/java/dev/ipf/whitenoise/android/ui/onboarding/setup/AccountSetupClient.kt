@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.marmotkit.OnboardingSubscription
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.state.SetupSignerReconnectLease
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.whiteNoiseInboxRelays
 import dev.ipf.whitenoise.android.state.whiteNoiseNip65Relays
@@ -76,7 +77,8 @@ internal class MarmotAccountSetupClient(
     private val withLifetime: suspend (suspend () -> OnboardingSnapshotFfi?) -> OnboardingSnapshotFfi? = { it() },
     private val withOwnedPreviewCleanup:
         suspend (suspend () -> OnboardingSnapshotFfi?) -> OnboardingSnapshotFfi? = withLifetime,
-    private val reconnectSigner: suspend () -> Unit,
+    private val reconnectSigner: suspend () -> Unit = {},
+    private val reconnectSignerWithLease: (suspend () -> SetupSignerReconnectLease)? = null,
 ) : AccountSetupClient {
     private val defaults = AccountSetupDefaults(marmot, account)
 
@@ -136,18 +138,35 @@ internal class MarmotAccountSetupClient(
     /** Executes explicit decisions, then advances optional follows. */
     override suspend fun execute(request: SetupRequest): OnboardingSnapshotFfi? {
         // The signer UI waits outside the native lifetime; its registration adapter rechecks the runtime.
-        if (request.action == OnboardingActionFfi.RECONNECT_SIGNER) {
-            withLifetime { null }
-            reconnectSigner()
-        }
-        return withLifetime {
-            withContext(Dispatchers.IO) {
-                val result = dispatch(request)
-                val cancelledRelayDraft =
-                    request.action == OnboardingActionFfi.CANCEL_REPAIR &&
-                        request.step in setOf(OnboardingStepFfi.RELAYS, OnboardingStepFfi.INBOX_RELAYS)
-                if (result == null || cancelledRelayDraft) result else defaults.advance(result)
+        val reconnectLease =
+            if (request.action == OnboardingActionFfi.RECONNECT_SIGNER) {
+                withLifetime { null }
+                reconnectSignerWithLease?.invoke() ?: run {
+                    reconnectSigner()
+                    null
+                }
+            } else {
+                null
             }
+        return try {
+            withLifetime {
+                withContext(Dispatchers.IO) {
+                    val result = dispatch(request)
+                    if (
+                        result != null &&
+                        reconnectLease != null &&
+                        result.steps.any { it.step == request.step && it.status == OnboardingStatusFfi.PASSED }
+                    ) {
+                        reconnectLease.commitIfVerified()
+                    }
+                    val cancelledRelayDraft =
+                        request.action == OnboardingActionFfi.CANCEL_REPAIR &&
+                            request.step in setOf(OnboardingStepFfi.RELAYS, OnboardingStepFfi.INBOX_RELAYS)
+                    if (result == null || cancelledRelayDraft) result else defaults.advance(result)
+                }
+            }
+        } finally {
+            reconnectLease?.disarm()
         }
     }
 

@@ -21,8 +21,15 @@ internal class PendingSignerBinding(
     val certificatePin: String?,
 ) {
     private val active = AtomicBoolean(true)
+    private val signedEvent = AtomicBoolean(false)
 
     fun isActive(): Boolean = active.get()
+
+    fun hasSignedEvent(): Boolean = signedEvent.get()
+
+    fun markSignedEvent() {
+        if (active.get()) signedEvent.set(true)
+    }
 
     fun disarm() {
         active.set(false)
@@ -56,23 +63,73 @@ class AmberSignerController(
      * the launcher runs on the main thread). Throws a typed [MarmotKitException]
      * on rejection / unavailability so the caller keeps the user in the flow.
      */
-    fun requestPublicKey(): AmberPublicKeyResult {
-        if (!isSignerInstalled()) throw MarmotKitException.ExternalSignerUnavailable("")
+    fun requestPublicKey(): AmberPublicKeyResult =
+        requestPublicKey(targetSignerPackage = null, expectedCertificatePin = null)
+
+    /**
+     * `get_public_key` round trip that targets [targetSignerPackage] directly when an existing
+     * account binding is already pinned, enforcing [expectedCertificatePin] before and after launch.
+     */
+    internal fun requestPublicKey(
+        targetSignerPackage: String?,
+        expectedCertificatePin: String?,
+    ): AmberPublicKeyResult {
+        requirePublicKeyTarget(targetSignerPackage, expectedCertificatePin)
         val requestId = UUID.randomUUID().toString()
-        val groupedSignerPackage = Nip55.soleGroupedLoginSignerPackage(appContext)
+        val explicitPackage = targetSignerPackage ?: Nip55.soleGroupedLoginSignerPackage(appContext)
+        val allowGrouping =
+            if (targetSignerPackage != null) {
+                Nip55.supportsGroupedApprovals(appContext, targetSignerPackage)
+            } else {
+                explicitPackage != null
+            }
         val intent =
             Nip55.buildGetPublicKeyIntent(requestId).apply {
-                groupedSignerPackage?.let(::setPackage)
+                explicitPackage?.let(::setPackage)
             }
         val outcome =
             coordinator.awaitApproval(
                 intent,
                 approvalTimeoutMs,
                 requestId,
-                allowGrouping = groupedSignerPackage != null,
+                allowGrouping = allowGrouping,
+                expectedCertificatePin = expectedCertificatePin,
             )
-        if (outcome is AmberActivityCoordinator.Outcome.Completed) return parsePublicKey(outcome)
-        throw approvalFailure(outcome)
+        if (outcome !is AmberActivityCoordinator.Outcome.Completed) throw approvalFailure(outcome)
+        return verifyPublicKeyTarget(parsePublicKey(outcome), targetSignerPackage, expectedCertificatePin)
+    }
+
+    private fun requirePublicKeyTarget(
+        targetSignerPackage: String?,
+        expectedCertificatePin: String?,
+    ) {
+        val available =
+            if (targetSignerPackage != null) {
+                Nip55.isSignerPackageAvailable(appContext, targetSignerPackage)
+            } else {
+                isSignerInstalled()
+            }
+        if (!available) throw MarmotKitException.ExternalSignerUnavailable("")
+        val certInvalid =
+            targetSignerPackage != null &&
+                expectedCertificatePin != null &&
+                !Nip55.verifyExpectedSignerCertificate(appContext, targetSignerPackage, expectedCertificatePin)
+        if (certInvalid) throw MarmotKitException.Runtime("could not verify the signer app")
+    }
+
+    private fun verifyPublicKeyTarget(
+        result: AmberPublicKeyResult,
+        targetSignerPackage: String?,
+        expectedCertificatePin: String?,
+    ): AmberPublicKeyResult {
+        if (targetSignerPackage != null && result.signerPackage != targetSignerPackage) {
+            throw MarmotKitException.Runtime("signer package mismatch")
+        }
+        val certInvalid =
+            expectedCertificatePin != null &&
+                !Nip55.verifyExpectedSignerCertificate(appContext, result.signerPackage, expectedCertificatePin)
+        if (certInvalid) throw MarmotKitException.Runtime("could not verify the signer app")
+        return result
     }
 
     private fun approvalFailure(outcome: AmberActivityCoordinator.Outcome): MarmotKitException =

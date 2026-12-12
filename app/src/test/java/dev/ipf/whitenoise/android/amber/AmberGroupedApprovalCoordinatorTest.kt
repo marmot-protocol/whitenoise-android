@@ -842,6 +842,95 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
         assertTrue(done.await(2, TimeUnit.SECONDS))
         assertEquals("waiter must not launch after signer certificate changed", 1, launches.size)
     }
+
+    @Test
+    fun interactiveGateRefusesSerializedAndGroupedLaunchesWhenLockedOrBackgrounded() {
+        var interactiveAllowed = false
+        AmberActivityCoordinator.attach(context, coordinatorLauncher) { interactiveAllowed }
+        repeat(AmberActivityCoordinator.MAX_GROUPED_SCREEN_STARTS) { index ->
+            assertEquals(
+                AmberActivityCoordinator.Outcome.NoForegroundActivity,
+                AmberActivityCoordinator.awaitApproval(
+                    groupedCryptoIntent("locked-grouped-$index", currentUser = "locked-account"),
+                    timeoutMs = 200,
+                    requestId = "locked-grouped-$index",
+                    allowGrouping = true,
+                ),
+            )
+        }
+        assertEquals(
+            AmberActivityCoordinator.Outcome.NoForegroundActivity,
+            AmberActivityCoordinator.awaitApproval(
+                Nip55.buildGetPublicKeyIntent("locked-serialized"),
+                timeoutMs = 200,
+                requestId = "locked-serialized",
+                allowGrouping = false,
+            ),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("locked/background gate must prevent any launcher invocation", launches.isEmpty())
+
+        // Once unlocked and in foreground, the screen-start budget was not consumed and launches succeed.
+        interactiveAllowed = true
+        val outcome = AtomicReference<AmberActivityCoordinator.Outcome>()
+        val done = CountDownLatch(1)
+        Thread {
+            outcome.set(
+                AmberActivityCoordinator.awaitApproval(
+                    groupedCryptoIntent("unlocked-grouped", currentUser = "locked-account"),
+                    timeoutMs = 5_000,
+                    requestId = "unlocked-grouped",
+                    allowGrouping = true,
+                ),
+            )
+            done.countDown()
+        }.start()
+        awaitLaunchCount(1)
+        AmberActivityCoordinator.deliverResult(
+            resultOk = true,
+            data = Intent().putExtra(Nip55.EXTRA_ID, "unlocked-grouped").putExtra(Nip55.EXTRA_RESULT, "ok"),
+        )
+        assertTrue(done.await(2, TimeUnit.SECONDS))
+        assertTrue((outcome.get() as AmberActivityCoordinator.Outcome.Completed).resultOk)
+    }
+
+    @Test
+    fun interactiveGateClosingBeforeMainThreadLaunchAbortsSerializedAndGroupedRequests() {
+        for (allowGrouping in listOf(false, true)) {
+            launches.clear()
+            var interactiveAllowed = true
+            AmberActivityCoordinator.attach(context, coordinatorLauncher) { interactiveAllowed }
+            val outcome = AtomicReference<AmberActivityCoordinator.Outcome>()
+            val done = CountDownLatch(1)
+            val requestId = if (allowGrouping) "race-grouped" else "race-serialized"
+            val intent =
+                if (allowGrouping) {
+                    groupedCryptoIntent(requestId, currentUser = "race-account")
+                } else {
+                    Nip55.buildGetPublicKeyIntent(requestId)
+                }
+            Thread {
+                outcome.set(
+                    AmberActivityCoordinator.awaitApproval(
+                        intent,
+                        timeoutMs = 5_000,
+                        requestId = requestId,
+                        allowGrouping = allowGrouping,
+                    ),
+                )
+                done.countDown()
+            }.start()
+
+            // Wait until the worker has posted its main-thread launch task, then lock before draining main looper.
+            Thread.sleep(25)
+            interactiveAllowed = false
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue(done.await(2, TimeUnit.SECONDS))
+            assertEquals(AmberActivityCoordinator.Outcome.NoForegroundActivity, outcome.get())
+            assertTrue("closing gate before main launch must not invoke launcher", launches.isEmpty())
+        }
+    }
 }
 
 private const val SLOW_LAUNCH_TIMEOUT_MS = 500L
