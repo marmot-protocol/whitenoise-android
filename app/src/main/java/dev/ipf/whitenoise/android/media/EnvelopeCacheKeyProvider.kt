@@ -142,3 +142,15 @@ internal class EnvelopeCacheKeyProvider(
         val associatedData = "whitenoise.display_avatars.dek.v1".encodeToByteArray() + byteArrayOf(0, VERSION.toByte())
     }
 }
+
+internal fun buildCacheChunkAad(
+    payloadAad: ByteArray,
+    chunkIndex: Int,
+    plaintextBytes: Int,
+): ByteArray =
+    payloadAad +
+        ByteBuffer
+            .allocate(Int.SIZE_BYTES * 2)
+            .putInt(chunkIndex)
+            .putInt(plaintextBytes)
+            .array()

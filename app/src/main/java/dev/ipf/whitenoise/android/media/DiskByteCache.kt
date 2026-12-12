@@ -210,6 +210,7 @@ internal class DiskByteCache(
                 if (!isEntryCurrent(hashed, entry, generation)) return@executeEncryptedRead null
                 touchEntryIfStale(entry)
                 leased = true
+                @Suppress("MissingUseCall") // Caller owns closing the returned lease.
                 DiskByteCacheLease(tmp)
             }
         } finally {
@@ -700,20 +701,22 @@ internal class DiskByteCache(
         val envelope = readEnvelopeHeader(input)
         val metadataIv = input.readExactly(AES_GCM_IV_BYTES)
         val metadataAuthTag = input.readExactly(AES_GCM_TAG_BYTES)
-        val metadataAad = METADATA_AAD_DOMAIN + fileName.toByteArray(Charsets.UTF_8) + envelope.bytes
+        val metadataAad = buildMetadataAad(fileName, envelope.bytes)
         newAesGcmDecryptCipher(keyProvider.getOrCreate(), metadataIv, metadataAad).doFinal(metadataAuthTag)
         return AuthenticatedMetadata(envelope, metadataIv, metadataAuthTag)
     }
 
+    private fun buildMetadataAad(
+        fileName: String,
+        header: ByteArray,
+    ): ByteArray = METADATA_AAD_DOMAIN + fileName.toByteArray(Charsets.UTF_8) + header
+
     private fun buildPayloadAad(
         fileName: String,
-        authenticated: AuthenticatedMetadata,
-    ): ByteArray =
-        PAYLOAD_AAD_DOMAIN +
-            fileName.toByteArray(Charsets.UTF_8) +
-            authenticated.envelope.bytes +
-            authenticated.metadataIv +
-            authenticated.metadataAuthTag
+        header: ByteArray,
+        metadataIv: ByteArray,
+        metadataAuthTag: ByteArray,
+    ): ByteArray = PAYLOAD_AAD_DOMAIN + fileName.toByteArray(Charsets.UTF_8) + header + metadataIv + metadataAuthTag
 
     @Throws(GeneralSecurityException::class, IOException::class)
     private fun writeEncrypted(
@@ -723,7 +726,7 @@ internal class DiskByteCache(
         ciphertextTag: String?,
     ): WrittenEnvelope {
         val header = envelopeHeaderBytes(ciphertextTag, plaintext.size)
-        val metadataAad = METADATA_AAD_DOMAIN + fileName.toByteArray(Charsets.UTF_8) + header
+        val metadataAad = buildMetadataAad(fileName, header)
         val metadataCipher = newAesGcmEncryptCipher(keyProvider.getOrCreate(), metadataAad)
         val metadataIv = metadataCipher.iv
         val metadataAuthTag = metadataCipher.doFinal()
@@ -733,8 +736,7 @@ internal class DiskByteCache(
         output.write(header)
         output.write(metadataIv)
         output.write(metadataAuthTag)
-        val payloadAad =
-            PAYLOAD_AAD_DOMAIN + fileName.toByteArray(Charsets.UTF_8) + header + metadataIv + metadataAuthTag
+        val payloadAad = buildPayloadAad(fileName, header, metadataIv, metadataAuthTag)
         val payloadBytes =
             if (header[ENVELOPE_MAGIC.size] == CHUNKED_ENVELOPE_VERSION) {
                 writeChunkedPayload(output, plaintext, payloadAad)
@@ -758,7 +760,7 @@ internal class DiskByteCache(
         var written = 0L
         while (offset < plaintext.size) {
             val chunkBytes = minOf(ENCRYPTION_CHUNK_BYTES, plaintext.size - offset)
-            val aad = buildChunkAad(payloadAad, chunkIndex, chunkBytes)
+            val aad = buildCacheChunkAad(payloadAad, chunkIndex, chunkBytes)
             written += writeEncryptedSegment(output, plaintext, offset, chunkBytes, aad)
             offset += chunkBytes
             chunkIndex += 1
@@ -780,18 +782,6 @@ internal class DiskByteCache(
         return cipher.iv.size.toLong() + ciphertext.size
     }
 
-    private fun buildChunkAad(
-        payloadAad: ByteArray,
-        chunkIndex: Int,
-        plaintextBytes: Int,
-    ): ByteArray =
-        payloadAad +
-            ByteBuffer
-                .allocate(Int.SIZE_BYTES * 2)
-                .putInt(chunkIndex)
-                .putInt(plaintextBytes)
-                .array()
-
     @Throws(GeneralSecurityException::class, IOException::class)
     private inline fun <T> openAuthenticatedEnvelope(
         entry: Entry,
@@ -801,7 +791,14 @@ internal class DiskByteCache(
         FileInputStream(entry.file).use { input ->
             val authenticated = readAndAuthenticateMetadata(input, fileName)
             if (!authenticated.matches(entry.envelopeId)) return@use null
-            block(input, authenticated, buildPayloadAad(fileName, authenticated))
+            val payloadAad =
+                buildPayloadAad(
+                    fileName,
+                    authenticated.envelope.bytes,
+                    authenticated.metadataIv,
+                    authenticated.metadataAuthTag,
+                )
+            block(input, authenticated, payloadAad)
         }
 
     @Throws(GeneralSecurityException::class, IOException::class)
@@ -910,7 +907,7 @@ internal class DiskByteCache(
             val chunkBytes = minOf(ENCRYPTION_CHUNK_BYTES.toLong(), plaintextBytes - processed).toInt()
             val payloadIv = input.readExactly(AES_GCM_IV_BYTES)
             val ciphertext = input.readExactly(chunkBytes + AES_GCM_TAG_BYTES)
-            val aad = buildChunkAad(payloadAad, chunkIndex, chunkBytes)
+            val aad = buildCacheChunkAad(payloadAad, chunkIndex, chunkBytes)
             val decrypted = newAesGcmDecryptCipher(keyProvider.getOrCreate(), payloadIv, aad).doFinal(ciphertext)
             if (decrypted.size != chunkBytes) throw IOException("invalid decrypted cache chunk length")
             onChunk(decrypted, processed.toInt(), chunkBytes)

@@ -115,6 +115,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
         }
 
     /** Keeps scheduler interruption distinct from terminal acquisition so only completed runs retire intent. */
+    @Suppress("SuspendFunSwallowedCancellation") // Shared-fetch cancel finishes transfer while active; stop rethrows.
     private suspend fun performDownload(
         application: WhiteNoiseApplication,
         request: AttachmentTransferRequest,
@@ -164,7 +165,9 @@ class AttachmentDownloadWorker : CoroutineWorker {
                 intentStore.spendTransientRetry(request)
                 Result.retry()
             } else {
-                finishTransfer(intentStore, request, Result.failure())
+                intentStore.setInteractive(request, interactive = false)
+                intentStore.resetTransientRetry(request)
+                Result.failure()
             }
         }
 

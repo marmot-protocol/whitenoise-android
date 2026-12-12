@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.readableInboundIntent
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -79,6 +80,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         "group=${action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)}"
                     }
                 }
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (throwable: Throwable) {
                 notificationWarning("DMNotifyAction", "notification action failed kind=${action.kind}", throwable) {
                     val group = action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)
