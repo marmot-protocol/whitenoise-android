@@ -68,8 +68,10 @@ internal interface ConversationTimelineSubscriptionHandle {
     suspend fun cancel() = Unit
 }
 
+internal typealias WindowLockBlock<T> = (InstalledConversationWindow?) -> T
+
 /** Runs [block] serialized against replacement installation with the newest installed window. */
-internal inline fun <T> ConversationTimelineSubscriptionHandle.withInstalledWindowLock(block: (InstalledConversationWindow?) -> T): T =
+internal inline fun <T> ConversationTimelineSubscriptionHandle.withInstalledWindowLock(block: WindowLockBlock<T>): T =
     synchronized(installedWindowLock) { block(latestInstalledWindow()) }
 
 /** Result of asking the active timeline seam to materialize one exact message. */

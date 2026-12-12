@@ -185,6 +185,7 @@ class TtsLiveAutoReadTransactionTest {
                     }
                 }
             } finally {
+                appState.stopSpeaking()
                 appState.publishTtsResolution(null)
                 frameworkTts.shutdown()
             }
@@ -316,7 +317,11 @@ class TtsLiveAutoReadTransactionTest {
     ) {
         val scripted =
             ScriptedConversationLiveSubscriptions(
-                timelineScripts = listOf(ScriptedConversationTimelineSubscription(timelinePage(*records))),
+                timelineScripts =
+                    listOf(
+                        ScriptedConversationTimelineSubscription(timelinePage(*records)),
+                        ScriptedConversationTimelineSubscription(snapshotPage = null),
+                    ),
                 group = group,
             )
         val appState = conversationTimelineTestAppState(scripted.subscriptions)

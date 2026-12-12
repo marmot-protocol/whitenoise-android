@@ -154,7 +154,11 @@ class TtsPlaybackStallRecoveryTest {
             assertTrue(controller.state.value is TtsState.Paused)
             assertTrue("stalled connection must be flagged unhealthy for refresh", health.stalled)
             assertTrue("stalled adapter must be quarantined", engine.isQuarantined)
-            assertEquals(TextToSpeech.LANG_AVAILABLE, waiting.get(5, TimeUnit.SECONDS))
+            assertEquals(
+                "unblocked language change must refuse quarantined adapter",
+                TextToSpeech.ERROR,
+                waiting.get(5, TimeUnit.SECONDS),
+            )
         } finally {
             engine.setAwaitSilentHookForTesting(null)
             executor.shutdownNow()
