@@ -350,7 +350,7 @@ class PinnedConversationNavigationTest {
                 }
             }
 
-        PinnedConversationShortcuts(context, tokens, platform).removeGroup("account-a", GROUP)
+        PinnedConversationShortcuts(context, platform, tokens).removeGroup("account-a", GROUP)
 
         assertFalse(tokens.isValid(capability))
         val redacted = updated.single()
