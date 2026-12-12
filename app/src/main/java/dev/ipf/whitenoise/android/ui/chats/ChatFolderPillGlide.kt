@@ -158,38 +158,47 @@ internal class ChatFolderPillGlideState(
             return
         }
         val swipeSeed = swipeState?.consumePillSeed()
-        val wasGliding = isGliding && progress.value < 1f
+        val isMidFlightReversal = isGliding && progress.value < 1f && nextKey == previousSelectedKey
         val liveProgress = currentProgress()
-        val isMidFlightReversal = wasGliding && nextKey == previousSelectedKey
         val origin = swipeSeed?.first ?: currentRenderedRect() ?: itemBounds[selectedKey]
         val target = itemBounds[nextKey]
         previousSelectedKey = selectedKey
         selectedKey = nextKey
-        val canGlide =
-            origin != null &&
-                target != null &&
-                (
-                    abs(target.left - origin.left) > GLIDE_MIN_TRAVEL_PX ||
-                        abs(target.width - origin.width) > GLIDE_MIN_TRAVEL_PX
-                )
-        if (canGlide) {
+        if (hasGlideTravel(origin, target)) {
             fromRect = origin
             targetKey = nextKey
             pendingGlide = true
             pendingPreserveVelocity = swipeSeed != null || isMidFlightReversal
-            pendingDurationMillis =
-                when {
-                    swipeSeed != null ->
-                        (CHAT_FOLDER_TRANSITION_MILLIS * (1f - swipeSeed.second)).roundToInt().coerceAtLeast(1)
-                    isMidFlightReversal ->
-                        (CHAT_FOLDER_TRANSITION_MILLIS * liveProgress).roundToInt().coerceAtLeast(1)
-                    else -> CHAT_FOLDER_TRANSITION_MILLIS
-                }
+            pendingDurationMillis = resolvePendingDuration(swipeSeed?.second, isMidFlightReversal, liveProgress)
             isGliding = true
         } else {
             clear()
         }
     }
+
+    private fun hasGlideTravel(
+        origin: Rect?,
+        target: Rect?,
+    ): Boolean =
+        origin != null &&
+            target != null &&
+            (
+                abs(target.left - origin.left) > GLIDE_MIN_TRAVEL_PX ||
+                    abs(target.width - origin.width) > GLIDE_MIN_TRAVEL_PX
+            )
+
+    private fun resolvePendingDuration(
+        swipeSeedProgress: Float?,
+        isMidFlightReversal: Boolean,
+        liveProgress: Float,
+    ): Int =
+        when {
+            swipeSeedProgress != null ->
+                (CHAT_FOLDER_TRANSITION_MILLIS * (1f - swipeSeedProgress)).roundToInt().coerceAtLeast(1)
+            isMidFlightReversal ->
+                (CHAT_FOLDER_TRANSITION_MILLIS * liveProgress).roundToInt().coerceAtLeast(1)
+            else -> CHAT_FOLDER_TRANSITION_MILLIS
+        }
 
     /** Returns the active gliding or finger-scrubbed capsule rect, or null at rest so settled pixels stay exact. */
     internal fun currentRenderedRect(): Rect? {

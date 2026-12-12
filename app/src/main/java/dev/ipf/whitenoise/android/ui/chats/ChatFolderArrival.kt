@@ -443,7 +443,8 @@ private fun Modifier.chatFolderHorizontalSwipe(
                                     committed = true
                                 }
                             } else {
-                                swipeState.updateDrag(chatFolderRubberBandOffset(totalDx, boundaryMaxPx), null, null, 0f)
+                                val bounce = chatFolderRubberBandOffset(totalDx, boundaryMaxPx)
+                                swipeState.updateDrag(bounce, null, null, 0f)
                             }
                         }
                     }
