@@ -75,6 +75,7 @@ internal data class SignInDevicesRequest(
  * already been announced. It never decides that a key is compromised; MDK's warning does.
  */
 @Stable
+@Suppress("TooManyFunctions")
 internal class SignInAlerts(
     private val store: SignInAlertStore,
     private val notifications: SignInAlertNotifications,
@@ -134,6 +135,17 @@ internal class SignInAlerts(
         (accountIdHex ?: accountIds[accountRef])?.let(store::clear)
         forget(accountRef)
     }
+
+    /** Durably clears persisted and in-memory sign-in alert state for every account [match] selects. */
+    fun removeAccounts(match: AccountResidueMatch) =
+        synchronized(lock) {
+            store.removeAccounts(match::accountId)
+            val staleRefs =
+                (snapshots.keys + accountIds.keys + heldBack)
+                    .filter { ref -> match.label(ref) || accountIds[ref]?.let(match::accountId) == true }
+            staleRefs.forEach(::forget)
+            revision++
+        }
 
     /** The sign-ins the user answered "Mine, don't link" on this device for the account [accountIdHex]. */
     fun mine(accountIdHex: String): Set<String> {

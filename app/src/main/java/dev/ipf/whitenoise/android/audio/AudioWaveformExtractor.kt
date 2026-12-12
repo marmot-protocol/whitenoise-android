@@ -53,11 +53,11 @@ object AudioWaveformExtractor {
 
     private val cache = LruCache<String, FloatArray>(CACHE_MAX_ENTRIES)
 
-    /** Decode a local recording, with optional provenance supplied by its owning draft. */
+    /** Decode a local recording into a swept [ephemeralDir], with optional provenance from its owning draft. */
     internal suspend fun decode(
         file: File,
+        ephemeralDir: File,
         domain: AutomaticAvDomain? = null,
-        ephemeralDir: File? = null,
     ): FloatArray? {
         val result =
             withContext(Dispatchers.IO) {
@@ -66,8 +66,7 @@ object AudioWaveformExtractor {
                 try {
                     decodeGate
                         .withPermit {
-                            val targetDir = ephemeralDir ?: file.parentFile ?: return@withPermit null
-                            VoiceDraftCipher.materializeEphemeral(file, targetDir)?.use { source ->
+                            VoiceDraftCipher.materializeEphemeral(file, ephemeralDir)?.use { source ->
                                 @Suppress("NAME_SHADOWING")
                                 val file = source.file
                                 dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder

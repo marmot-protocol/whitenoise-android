@@ -144,6 +144,7 @@ internal data class DeviceLinkRequestQueue(
  * all it needs to tell repeated requests apart; see [unansweredLinkRequests].
  */
 @Stable
+@Suppress("TooManyFunctions")
 internal class DeviceLinkRequestWatcher(
     private val readSnapshot: suspend (accountRef: String) -> DeviceLinkSnapshotFfi,
     private val owns: () -> Boolean = { true },
@@ -213,11 +214,24 @@ internal class DeviceLinkRequestWatcher(
     fun forgetAccount(accountRef: String) {
         attempts?.forget(accountRef)
         unanswered = unanswered - accountRef
-        records?.unanswered?.write(unanswered)
+        records?.unanswered?.write(unanswered, commit = true)
         accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
         watchedAccounts = watchedAccounts?.minus(accountRef)
         successfulReads = successfulReads - accountRef
         publish(snapshots - accountRef)
+    }
+
+    /** Durably removes persisted and in-memory link-request records for every account [match] selects. */
+    fun removeAccounts(match: AccountResidueMatch) {
+        records?.attempts?.removeAccounts(match::label)
+        records?.unanswered?.removeAccounts(match::label)
+        val remainingUnanswered = unanswered.filterKeys { !match.label(it) }
+        val remainingSnapshots = snapshots.filterKeys { !match.label(it) }
+        val inMemoryChanged = remainingUnanswered.size != unanswered.size || remainingSnapshots.size != snapshots.size
+        unanswered = remainingUnanswered
+        watchedAccounts = watchedAccounts?.filterNotTo(mutableSetOf(), match::label)
+        successfulReads = successfulReads.filterKeys { !match.label(it) }
+        if (inMemoryChanged) publish(remainingSnapshots)
     }
 
     /**

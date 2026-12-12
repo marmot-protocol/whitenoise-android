@@ -69,26 +69,45 @@ internal fun repeatedLinkRequestAccounts(unanswered: Map<String, Map<String, Lon
 internal class DeviceLinkRequestHistory(
     context: Context,
 ) {
+    private val lock = Any()
     private val preferences = context.getSharedPreferences("device_link_request_history", Context.MODE_PRIVATE)
 
     fun read(): Map<String, Map<String, Long>> =
-        preferences.all
-            .mapValues { (_, stored) ->
-                (stored as? Set<*>)
-                    .orEmpty()
-                    .mapNotNull { item ->
-                        val value = item as? String ?: return@mapNotNull null
-                        val seen = value.substringBefore(':').toLongOrNull() ?: return@mapNotNull null
-                        val prompt = value.substringAfter(':', "")
-                        prompt.takeIf(String::isNotEmpty)?.let { it to seen }
-                    }.toMap()
-            }.filterValues { it.isNotEmpty() }
-
-    fun write(history: Map<String, Map<String, Long>>) {
-        val edit = preferences.edit().clear()
-        history.forEach { (account, requests) ->
-            edit.putStringSet(account, requests.mapTo(mutableSetOf()) { (prompt, seen) -> "$seen:$prompt" })
+        synchronized(lock) {
+            preferences.all
+                .mapValues { (_, stored) ->
+                    (stored as? Set<*>)
+                        .orEmpty()
+                        .mapNotNull { item ->
+                            val value = item as? String ?: return@mapNotNull null
+                            val seen = value.substringBefore(':').toLongOrNull() ?: return@mapNotNull null
+                            val prompt = value.substringAfter(':', "")
+                            prompt.takeIf(String::isNotEmpty)?.let { it to seen }
+                        }.toMap()
+                }.filterValues { it.isNotEmpty() }
         }
-        edit.apply()
+
+    fun write(
+        history: Map<String, Map<String, Long>>,
+        commit: Boolean = false,
+    ) {
+        synchronized(lock) {
+            val edit = preferences.edit().clear()
+            history.forEach { (account, requests) ->
+                edit.putStringSet(account, requests.mapTo(mutableSetOf()) { (prompt, seen) -> "$seen:$prompt" })
+            }
+            if (commit) edit.commit() else edit.apply()
+        }
+    }
+
+    /** Durably removes unanswered link-request history for every account [removeAccount] selects. */
+    fun removeAccounts(removeAccount: (String) -> Boolean) {
+        synchronized(lock) {
+            val stale = preferences.all.keys.filter(removeAccount)
+            if (stale.isEmpty()) return
+            val edit = preferences.edit()
+            stale.forEach(edit::remove)
+            check(edit.commit()) { "device link request history cleanup not saved" }
+        }
     }
 }

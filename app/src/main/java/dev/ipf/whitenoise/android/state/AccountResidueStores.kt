@@ -24,6 +24,9 @@ internal class AccountResidueMatch private constructor(
     val departed: Boolean,
 ) {
     private val trimmedLabels by lazy { labels.mapTo(mutableSetOf(), String::trim) }
+    private val lowercaseLabels by lazy {
+        labels.mapTo(mutableSetOf()) { it.lowercase(java.util.Locale.ROOT) }
+    }
     private val normalizedAccountIds by lazy {
         accountIds.mapTo(mutableSetOf()) { it.trim().lowercase(java.util.Locale.ROOT) }
     }
@@ -37,6 +40,10 @@ internal class AccountResidueMatch private constructor(
 
     /** A key holding the trimmed account label, as the chat appearance, alert and read-aloud stores write it. */
     fun trimmedLabel(stored: String): Boolean = (stored in trimmedLabels) == departed
+
+    /** A key holding the lowercase account label, as linked-device notices write it. */
+    fun lowercaseLabel(stored: String): Boolean =
+        (stored.lowercase(java.util.Locale.ROOT) in lowercaseLabels) == departed
 
     /** A key holding the account's trimmed lowercase public key hex. */
     fun accountId(stored: String): Boolean {
@@ -79,9 +86,15 @@ internal class AccountResidueStore(
 internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore> =
     listOf(
         AccountResidueStore { chatFolderPreferences.removeAccounts(it::trimmedLabel) },
+        AccountResidueStore { chatMutePreferences.removeAccounts(remove = it::trimmedLabel) },
+        AccountResidueStore { defaultDisappearingMessagesPreferences.removeAccounts(it::trimmedLabel) },
+        AccountResidueStore { legacyDraftMigrationSource.removeAccounts(it) },
         AccountResidueStore { conversationVibrationPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { ttsAutoReadPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { DeviceLinkOffers.shared(appContext).removeAccounts(it::accountId) },
+        AccountResidueStore { LinkedDeviceNotices.shared(appContext).removeAccounts(it::lowercaseLabel) },
+        AccountResidueStore { deviceLinkRequests.removeAccounts(it) },
+        AccountResidueStore { signInAlerts.removeAccounts(it) },
         AccountResidueStore { notificationProfiles.removeAccounts(it) },
         AccountResidueStore { memberMutePreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { removeHiddenMessagesForAccounts(it) },
@@ -130,12 +143,18 @@ internal fun mainPreferenceAccountKey(
     match: AccountResidueMatch,
 ): Boolean {
     val matrix = key.removePrefix(AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX)
-    if (matrix != key) {
-        val bucket = matrix.substringBefore(':')
-        return bucket != MEDIA_MATRIX_DEFAULT_BUCKET && match.accountId(bucket)
-    }
-    return MAIN_PREFERENCE_ACCOUNT_KEY_PREFIXES.any { (prefix, segments) ->
-        key.startsWith(prefix) && key.removePrefix(prefix).withoutSegments(segments)?.let(match::trimmedLabel) == true
+    val disappearingAccount = DefaultDisappearingMessagesPreferences.accountFromKey(key)
+    return when {
+        matrix != key -> {
+            val bucket = matrix.substringBefore(':')
+            bucket != MEDIA_MATRIX_DEFAULT_BUCKET && match.accountId(bucket)
+        }
+        disappearingAccount != null -> match.trimmedLabel(disappearingAccount)
+        else ->
+            MAIN_PREFERENCE_ACCOUNT_KEY_PREFIXES.any { (prefix, segments) ->
+                key.startsWith(prefix) &&
+                    key.removePrefix(prefix).withoutSegments(segments)?.let(match::trimmedLabel) == true
+            }
     }
 }
 

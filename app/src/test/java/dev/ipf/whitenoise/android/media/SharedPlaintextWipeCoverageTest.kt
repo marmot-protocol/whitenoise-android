@@ -6,7 +6,13 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
+import dev.ipf.whitenoise.android.audio.VoiceDraftCipher
+import dev.ipf.whitenoise.android.audio.VoiceRecorder
 import dev.ipf.whitenoise.android.core.ConversationTranscriptExport
+import dev.ipf.whitenoise.android.share.QrShareCardSpec
+import dev.ipf.whitenoise.android.share.shareProfileCard
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepStaleSharedMedia
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -42,14 +48,30 @@ class SharedPlaintextWipeCoverageTest {
             val legacy = share(MediaCacheDirs.SHARED, "document_old.pdf")
             val oldScoped = share(MediaCacheDirs.SHARED, legacySharedPlaintextPrefix("alice") + "share_fixture.pdf")
             val other = share(MediaCacheDirs.SHARED, sharedPlaintextPrefix(application, "bob") + "message_2.pdf")
-            val profileCard = share(MediaCacheDirs.SHARED, "profile_card_1.png")
+            val scopedProfileCard = share(MediaCacheDirs.SHARED, alice + "profile_card_1.png")
+            val legacyProfileCard = share(MediaCacheDirs.SHARED, "profile_card_old.png")
+            val otherProfileCard =
+                share(MediaCacheDirs.SHARED, sharedPlaintextPrefix(application, "bob") + "profile_card_2.png")
+            val appInviteCard = share(MediaCacheDirs.SHARED, APP_INVITE_CARD_PREFIX + "1.png")
             val staleWriter = captureSharedPlaintextWrite("alice")
 
             wipeSharedPlaintext(context, "alice") { _, error -> throw AssertionError(error) }
 
-            assertEquals(setOf(owned.name, transcript.name, legacy.name, oldScoped.name), context.revoked.toSet())
-            assertTrue(listOf(owned, transcript, legacy, oldScoped).none(File::exists))
-            assertTrue(listOf(other, profileCard).all(File::exists))
+            assertEquals(
+                setOf(
+                    owned.name,
+                    transcript.name,
+                    legacy.name,
+                    oldScoped.name,
+                    scopedProfileCard.name,
+                    legacyProfileCard.name,
+                ),
+                context.revoked.toSet(),
+            )
+            assertTrue(
+                listOf(owned, transcript, legacy, oldScoped, scopedProfileCard, legacyProfileCard).none(File::exists),
+            )
+            assertTrue(listOf(other, otherProfileCard, appInviteCard).all(File::exists))
             val stale = runCatching { withSharedPlaintextWrite<Unit>(staleWriter) { error("stale writer ran") } }
             assertTrue(stale.exceptionOrNull() is CancellationException)
         }
@@ -62,7 +84,10 @@ class SharedPlaintextWipeCoverageTest {
             val removed = captureSharedPlaintextWrite("bob")
             val active = captureSharedPlaintextWrite("alice")
             val legacy = share(MediaCacheDirs.SHARED, "legacy-in-use.pdf")
+            val legacyProfileCard = share(MediaCacheDirs.SHARED, "profile_card_legacy.png")
             val owned = share(MediaCacheDirs.SHARED, sharedPlaintextPrefix(context, "bob") + "document.pdf")
+            val ownedProfileCard =
+                share(MediaCacheDirs.SHARED, sharedPlaintextPrefix(context, "bob") + "profile_card_1.png")
             assertTrue(recordSharedPlaintextWipe(context, "bob", includeUnscoped = false))
 
             wipeSharedPlaintext(context, "bob", includeUnscoped = false) { _, error ->
@@ -70,7 +95,9 @@ class SharedPlaintextWipeCoverageTest {
             }
 
             assertTrue(legacy.exists())
+            assertTrue(legacyProfileCard.exists())
             assertFalse(owned.exists())
+            assertFalse(ownedProfileCard.exists())
             assertTrue(withSharedPlaintextWrite(active) { true })
             val stale = runCatching { withSharedPlaintextWrite<Unit>(removed) { error("retired writer ran") } }
             assertTrue(stale.exceptionOrNull() is CancellationException)
@@ -194,6 +221,46 @@ class SharedPlaintextWipeCoverageTest {
 
             assertTrue(file.exists())
             assertTrue(context.revoked.isEmpty())
+        }
+
+    /** Cold-start sweep deletes crash-orphaned `draft-playback-*.m4a` files regardless of age (#5132). */
+    @Test
+    fun startupReapsOrphanedVoiceDraftPlaybacksRegardlessOfAge() {
+        val voiceDir = File(application.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }
+        val orphan =
+            File(voiceDir, "${VoiceDraftCipher.EPHEMERAL_PLAYBACK_PREFIX}orphan.${VoiceRecorder.FILE_EXTENSION}")
+                .apply { writeText("decrypted draft") }
+        val received = File(voiceDir, "voice_recent.${VoiceRecorder.FILE_EXTENSION}").apply { writeText("voice") }
+
+        sweepStaleSharedMedia(application, maxAgeMillis = Long.MAX_VALUE)
+
+        assertFalse(orphan.exists())
+        assertTrue(received.exists())
+    }
+
+    /** Profile QR share cleans up its staged file immediately when screen ownership is lost (#5132). */
+    @Test
+    fun shareProfileCardDeletesStagedFileWhenOwnershipLost() =
+        runBlocking {
+            val sharedDir = File(application.cacheDir, MediaCacheDirs.SHARED).apply {
+                deleteRecursively()
+                mkdirs()
+            }
+            val appState = WhiteNoiseAppState(application, DraftStore.forContext(application))
+            appState.shareProfileCard(
+                context = application,
+                accountRef = "alice",
+                spec =
+                    QrShareCardSpec(
+                        headline = "On White Noise? Message me here.",
+                        qrPayload = "marmot://profile/npub1${"q".repeat(58)}?from=qr",
+                        displayName = "Ada",
+                    ),
+                fallbackText = "https://example.test/profile",
+                title = "Share profile",
+                isCurrent = { false },
+            )
+            assertEquals(emptyList<String>(), sharedDir.listFiles()?.map(File::getName).orEmpty())
         }
 
     private fun share(

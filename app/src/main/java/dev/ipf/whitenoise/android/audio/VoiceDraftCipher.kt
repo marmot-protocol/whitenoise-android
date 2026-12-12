@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.annotation.VisibleForTesting
+import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.state.AndroidKeystoreSecretKeyProvider
 import dev.ipf.whitenoise.android.state.EncryptedFileEnvelope
 import dev.ipf.whitenoise.android.state.SecureStoreKeyProvider
@@ -42,6 +44,7 @@ internal class EphemeralVoiceDraftFile(
  */
 internal object VoiceDraftCipher {
     const val ENCRYPTED_EXTENSION = "enc"
+    const val EPHEMERAL_PLAYBACK_PREFIX = "draft-playback-"
     private const val KEY_ALIAS = "whitenoise.voice_drafts.aes_gcm.v1"
     private const val MAX_DRAFT_BYTES = 32 * 1024 * 1024
 
@@ -132,7 +135,7 @@ internal object VoiceDraftCipher {
         if (!isEncryptedDraft(source)) return EphemeralVoiceDraftFile(source, deleteOnClose = false)
         val plaintext = readAudioBytes(source) ?: return null
         if (plaintext.isEmpty()) return null
-        val temp = File(tempDir, "draft-playback-${UUID.randomUUID()}.${VoiceRecorder.FILE_EXTENSION}")
+        val temp = File(tempDir, "$EPHEMERAL_PLAYBACK_PREFIX${UUID.randomUUID()}.${VoiceRecorder.FILE_EXTENSION}")
         return try {
             if (!tempDir.isDirectory && !tempDir.mkdirs()) return null
             FileOutputStream(temp).use { output ->
@@ -150,5 +153,23 @@ internal object VoiceDraftCipher {
         val chatDir = parent?.name.orEmpty()
         val accountDir = parent?.parentFile?.name.orEmpty()
         return "voice-draft:v1:$accountDir:$chatDir:${file.name}".toByteArray(Charsets.UTF_8)
+    }
+}
+
+/**
+ * Deletes process-private decrypted voice-draft playback files (`draft-playback-*.m4a`) left behind in
+ * `cacheDir/voice_attachments/` after an earlier crash, regardless of age.
+ */
+internal fun sweepOrphanedVoiceDraftPlaybacks(cacheDir: File) {
+    val dir = File(cacheDir, MediaCacheDirs.VOICE)
+    if (!dir.isDirectory) return
+    val suffix = ".${VoiceRecorder.FILE_EXTENSION}"
+    dir.listFiles()?.forEach { entry ->
+        if (entry.isFile &&
+            entry.name.startsWith(VoiceDraftCipher.EPHEMERAL_PLAYBACK_PREFIX) &&
+            entry.name.endsWith(suffix)
+        ) {
+            AttachmentPlaintextCache.deleteNowOrOnRelease(entry)
+        }
     }
 }

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
 import androidx.compose.runtime.saveable.Saver
+import dev.ipf.whitenoise.android.audio.sweepOrphanedVoiceDraftPlaybacks
 import dev.ipf.whitenoise.android.core.ConversationTranscriptExport
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
@@ -183,6 +184,7 @@ internal fun sweepStaleSharedMedia(
     runCatching { sweepOrphanedDocumentReaderFiles(context.cacheDir) }
     runCatching { sweepOrphanedNostrVideoFiles(context.cacheDir) }
     runCatching { sweepOrphanedTranscriptSaves(context.cacheDir) }
+    runCatching { sweepOrphanedVoiceDraftPlaybacks(context.cacheDir) }
 }
 
 /** Files in `shared_media` older than this are considered safe to delete —
