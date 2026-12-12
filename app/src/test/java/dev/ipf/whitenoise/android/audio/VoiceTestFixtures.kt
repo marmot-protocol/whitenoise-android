@@ -117,5 +117,8 @@ private fun u32be(value: Int): ByteArray =
         (value and 0xff).toByte(),
     )
 
-private fun concat(vararg parts: ByteArray): ByteArray =
-    ByteArrayOutputStream().apply { parts.forEach(::write) }.toByteArray()
+private fun concat(vararg parts: ByteArray): ByteArray {
+    val output = ByteArrayOutputStream()
+    parts.forEach(output::write)
+    return output.toByteArray()
+}
