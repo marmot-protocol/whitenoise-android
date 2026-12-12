@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,8 +50,6 @@ import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutTarget
-import dev.ipf.whitenoise.android.ui.settings.StillPulse
-import dev.ipf.whitenoise.android.ui.settings.rememberTilePulse
 import kotlin.math.roundToInt
 
 /**
@@ -125,6 +122,8 @@ private fun rememberAgentSelectorEntries(
     val readOnly = !controller.canSendMessages || controller.group.pendingConfirmation
     val progress = rememberAgentRequestProgress(controller)
     val senders = HashMap<String, AgentRequestSender>()
+    // A refresh that cannot name the model keeps the mark the agent already had, so the button never swaps marks.
+    val seenLabs = remember(controller) { HashMap<String, AgentLab>() }
     val entries =
         agents.map { slot ->
             val hex = slot.pubkeyHex
@@ -139,7 +138,7 @@ private fun rememberAgentSelectorEntries(
                     name,
                     picture,
                     null,
-                    null,
+                    seenLabs[hex],
                     emptyList(),
                     slot.loading,
                     allowRemoteAvatarFetch = allowRemoteAvatar,
@@ -149,6 +148,9 @@ private fun rememberAgentSelectorEntries(
                     val sender = rememberAgentRequestSender(overview.session, controller, appState, progress)
                     senders[hex] = sender
                     val idle = sender.status == AgentRequestStatus.Idle
+                    val lab =
+                        agentLabFor(overview.session.harness, overview.body.settings)
+                            ?.also { seenLabs[hex] = it } ?: seenLabs[hex]
                     AgentSelectorEntry(
                         pubkeyHex = hex,
                         name = name,
@@ -157,7 +159,7 @@ private fun rememberAgentSelectorEntries(
                         session = overview.session.session,
                         label = overview.body.label,
                         promptHolders = overview.body.rights.promptHolderNames(viewer, nameOf),
-                        lab = agentLabFor(overview.session.harness, overview.body.settings),
+                        lab = lab,
                         settings = agentSelectorSettings(overview, viewer, readOnly, idle),
                         allowRemoteAvatarFetch = allowRemoteAvatar,
                     )
@@ -280,12 +282,7 @@ internal fun AgentSelectorButton(
                 contentAlignment = Alignment.Center,
             ) {
                 val breathing = if (multiUntargeted) anyWorking else entry.status == AgentStatus.Working
-                val pulse =
-                    if (breathing) {
-                        rememberTilePulse(AGENT_PULSE_MILLIS, FastOutSlowInEasing)
-                    } else {
-                        StillPulse
-                    }
+                val pulse = rememberAgentBreath(breathing)
                 val alphaModifier = Modifier.graphicsLayer { alpha = pulse.value }
                 if (multiUntargeted) {
                     MultiAgentDisc(AgentAvatarSize, alphaModifier)
@@ -395,7 +392,6 @@ private val AgentStatus?.selectorDescription: Int
 internal const val AGENT_SELECTOR_BUTTON_TAG = "composer.agent"
 
 /** The working agent breathes slower than loading tiles; a fast pulse reads as agitation. */
-private const val AGENT_PULSE_MILLIS = 2000
 
 private const val OPEN_STATE_ALPHA = 0.08f
 private val AgentButtonSize = 40.dp

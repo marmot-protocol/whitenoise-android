@@ -36,19 +36,21 @@ internal fun agentLabForModel(model: String?): AgentLab? {
 internal const val ANTIGRAVITY_HARNESS = "antigravity"
 
 /**
- * The mark for an agent running [harness] with these session [settings]. Antigravity is a harness that runs models of
- * several labs, so it decides alone; any other harness takes the lab of its model, falling back to single-lab
- * harnesses (`claude-code`, `claude`, `codex`) before a session reports its model.
+ * The mark for an agent running [harness] with these session [settings]. A Gemini model shows the Gemini mark on any
+ * harness, Antigravity's included, so the mark does not swap between the two as session data arrives. Otherwise
+ * Antigravity, a harness that runs models of several labs, shows its own mark; any other harness takes the lab of its
+ * model, falling back to single-lab harnesses (`claude-code`, `claude`, `codex`) before a session reports its model.
  */
 internal fun agentLabFor(
     harness: String,
     settings: List<AgentSessionSetting>,
 ): AgentLab? {
     val normalized = harness.trim().lowercase()
-    return if (normalized == ANTIGRAVITY_HARNESS) {
-        AgentLab.Antigravity
-    } else {
-        agentLabForSettings(settings) ?: harnessDefaultLabs[normalized]
+    val modelLab = agentLabForSettings(settings)
+    return when {
+        modelLab == AgentLab.Google -> AgentLab.Google
+        normalized == ANTIGRAVITY_HARNESS -> AgentLab.Antigravity
+        else -> modelLab ?: harnessDefaultLabs[normalized]
     }
 }
 

@@ -47,11 +47,13 @@ class AgentLabTest {
         assertEquals(AgentLab.OpenAi, agentLabForModel("azure/gpt-4o"))
     }
 
-    /** Antigravity runs several labs' models, so its harness decides before the model does. */
+    /** A Gemini model keeps the Gemini mark on Antigravity; its other models show the Antigravity mark. */
     @Test
-    fun antigravityHarnessDecidesAlone() {
+    fun antigravityShowsGeminiForGeminiModels() {
         val gemini = listOf(AgentSessionSetting("model", "Model", "gemini-2.5-pro", emptyList()))
-        assertEquals(AgentLab.Antigravity, agentLabFor("antigravity", gemini))
+        assertEquals(AgentLab.Google, agentLabFor("antigravity", gemini))
+        val claude = listOf(AgentSessionSetting("model", "Model", "claude-sonnet-4", emptyList()))
+        assertEquals(AgentLab.Antigravity, agentLabFor("antigravity", claude))
         assertEquals(AgentLab.Antigravity, agentLabFor(" Antigravity ", emptyList()))
         assertEquals(AgentLab.Google, agentLabFor("codex", gemini))
         assertEquals(AgentLab.OpenAi, agentLabFor("codex", emptyList()))
