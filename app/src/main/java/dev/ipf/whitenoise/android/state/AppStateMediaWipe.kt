@@ -145,7 +145,7 @@ internal suspend fun WhiteNoiseAppState.purgeWipedAccountSources(
 
 /** Retains per-account remote preview consent for surviving accounts and drops removed accounts' pixels. */
 internal fun WhiteNoiseAppState.retainRemotePreviewConsent(
-    survivingAccounts: Collection<dev.ipf.whitenoise.android.AccountSummaryFfi>,
+    survivingAccounts: Collection<dev.ipf.marmotkit.AccountSummaryFfi>,
 ) {
     val retainedIds = survivingAccounts.map { it.accountIdHex }
     publicJpegPreviewPreferences.retainAccounts(retainedIds).forEach(publicJpegPreviewLoader::clearPixels)
