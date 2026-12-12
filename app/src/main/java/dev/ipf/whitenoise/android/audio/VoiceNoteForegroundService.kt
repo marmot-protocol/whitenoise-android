@@ -111,8 +111,10 @@ internal class VoiceNoteForegroundService(
     }
 
     /** Rejects destructive lock-screen discard while the device keyguard or App Lock is active (#5130). */
-    private fun isDiscardBlockedByLock(): Boolean =
-        isNotificationDeviceLocked(service) || !appLockAllowsActionsResolver(service)
+    private fun isDiscardBlockedByLock(): Boolean {
+        if (isNotificationDeviceLocked(service)) return true
+        return !appLockAllowsActionsResolver(service)
+    }
 
     private fun action(
         command: String,
