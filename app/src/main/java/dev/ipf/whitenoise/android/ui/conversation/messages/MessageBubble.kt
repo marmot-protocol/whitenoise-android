@@ -78,7 +78,6 @@ import dev.ipf.whitenoise.android.state.BubbleSide
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
-import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.SwipeBinding
@@ -270,12 +269,7 @@ internal fun MessageBubble(
         item.projected?.deleted == true || MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)
     // The same capability model the controller re-validates on the mutation
     // path; the UI only decides what to OFFER from it, never what to permit.
-    val deleteCapability =
-        if (readOnly) {
-            MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = false)
-        } else {
-            controller.deleteCapabilityFor(record, alreadyDeleted = deleted, optimisticKeyOverride = item.id)
-        }
+    val deleteCapability = messageBubbleDeleteCapability(controller, record, deleted, item.id, readOnly)
     val tombstoneCleanupUnavailable = deleted && !deleteCapability.canDeleteForMe
     // Convergence reasons and local publish failures keep their content and
     // add a warning; only unknown reasons still take the error-styled

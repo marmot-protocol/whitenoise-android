@@ -299,7 +299,7 @@ internal fun TimelineRow(
                     showSenderName = senderDecoration.showName,
                     showSenderAvatar = senderDecoration.showAvatar,
                     collapseLongMessages = collapseLongMessages,
-                    readOnly = controller.group.pendingConfirmation,
+                    readOnly = composerGate != ComposerGate.COMPOSER,
                     ttsQuickTransportViewportLock = ttsQuickTransportViewportLock,
                     ttsSentenceLayoutSink = ttsSentenceLayoutSink,
                     onTtsSentenceSeek = onTtsSentenceSeek,
@@ -348,12 +348,7 @@ private fun rememberTimelineReactionMotion(
         !appState.appLock.screenVisible &&
             controller.isCurrentGroupMutationOwner(appState, runtime) &&
             controller.acceptsConversationActionOwner(controller.boundAccountRef, controller.group.groupIdHex)
-    val readOnly =
-        if (MessageProjector.isGroupSystem(item.record)) {
-            gate != ComposerGate.COMPOSER
-        } else {
-            controller.group.pendingConfirmation
-        }
+    val readOnly = gate != ComposerGate.COMPOSER
     val canReact = !readOnly && !selectionMode
     val available = targetAvailable && canReact && currentOwner
     return rememberLocalReactionMotion(

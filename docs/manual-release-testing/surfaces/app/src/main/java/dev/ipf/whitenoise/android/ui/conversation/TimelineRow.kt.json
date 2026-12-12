@@ -26,8 +26,9 @@
       {
         "surface": "Reaction motion follows actual action read-only admission",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRow.kt",
-        "anchor": "controller.group.pendingConfirmation",
+        "anchor": "val readOnly = gate != ComposerGate.COMPOSER",
         "test_ids": [
+          "CON-022",
           "MSG-041"
         ]
       },
