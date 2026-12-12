@@ -4,6 +4,7 @@ import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.TimelineEditSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
@@ -418,10 +419,11 @@ class TtsDelayedCommitRevalidationTest {
 
     @Test
     fun indexedRemovalBeforeTimelinePublicationFailsClosed() =
-        withController(timelineRecord("m1", 1uL, "Still in published timeline.")) { controller, _ ->
+        withController(timelineRecord("m1", 1uL, "Still in published timeline.")) { controller, appState ->
             val row = controller.timeline.single()
+            val owner = captureTtsLongPressStart(null, "Still in published timeline.", controller, appState)
             val captured = entry("m1", "Still in published timeline.")
-            assertTrue(controller.isTtsLongPressStartCurrent(row, "Still in published timeline."))
+            assertTrue(isTtsLongPressStartCurrent(owner, row.record, controller, appState))
             assertTrue(controller.areCapturedTtsEntriesCurrent(listOf(captured)))
 
             // Simulate indexed revocation in timelineItemsById before the composed timeline list publishes.
@@ -430,10 +432,44 @@ class TtsDelayedCommitRevalidationTest {
 
             assertFalse(
                 "long-press validation must fail closed when indexed item disappears",
-                controller.isTtsLongPressStartCurrent(row, "Still in published timeline."),
+                isTtsLongPressStartCurrent(owner, row.record, controller, appState),
             )
             assertFalse(
                 "captured entry validation must fail closed when indexed item disappears",
+                controller.areCapturedTtsEntriesCurrent(listOf(captured)),
+            )
+        }
+
+    @Test
+    fun indexedSecondEditSupersedesStalePublishedEditMapBeforePublish() =
+        withController(timelineRecord("m1", 1uL, "Original.")) { controller, appState ->
+            val row = controller.timeline.single()
+            controller.editsByTarget = mapOf("m1" to EditState("Edit 1.", count = 1, versions = emptyList()))
+            val owner = captureTtsLongPressStart(null, "Edit 1.", controller, appState)
+            val captured = entry("m1", "Edit 1.")
+            assertTrue(isTtsLongPressStartCurrent(owner, row.record, controller, appState))
+            assertTrue(controller.areCapturedTtsEntriesCurrent(listOf(captured)))
+
+            // Second edit lands in timelineItemsById while editsByTarget still holds stale Edit 1.
+            val edit2Projected =
+                timelineRecord("m1", 1uL, "Edit 2.").copy(
+                    edit = TimelineEditSummaryFfi(2uL, "edit-2", 3uL),
+                )
+            val edit2Row =
+                row.copy(
+                    record =
+                        dev.ipf.whitenoise.android.core.TimelineProjector
+                            .toAppMessageRecord(edit2Projected),
+                    projected = edit2Projected,
+                )
+            controller.timelineItemsById["msg:m1"] = edit2Row
+
+            assertFalse(
+                "stale published Edit 1 must not override newer indexed Edit 2 on long-press check",
+                isTtsLongPressStartCurrent(owner, row.record, controller, appState),
+            )
+            assertFalse(
+                "stale published Edit 1 must not override newer indexed Edit 2 on entry check",
                 controller.areCapturedTtsEntriesCurrent(listOf(captured)),
             )
         }

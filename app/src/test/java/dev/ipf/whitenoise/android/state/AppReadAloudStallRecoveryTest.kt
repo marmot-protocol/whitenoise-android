@@ -164,7 +164,45 @@ class AppReadAloudStallRecoveryTest {
             }
         }
 
-    private suspend fun startWedgedAutoReadSession(onReplacementResolve: () -> Unit = {}): WedgedRecoveryFixture {
+    @Test
+    fun stalledRecoveryAbortsWhenAutoReadIsDisabledDuringRefresh() =
+        runBlocking {
+            val refreshEntered = CountDownLatch(1)
+            val releaseRefresh = CountDownLatch(1)
+            val fixture =
+                startWedgedAutoReadSession(
+                    enableAutoRead = true,
+                    onReplacementResolve = {
+                        refreshEntered.countDown()
+                        releaseRefresh.await(5, TimeUnit.SECONDS)
+                    },
+                )
+            try {
+                readAloud.ttsController.pause()
+                fixture.useReplacement.set(true)
+
+                readAloud.ttsController.resume()
+                assertTrue(refreshEntered.await(5, TimeUnit.SECONDS))
+                // Disabling auto-read while engine replacement is in flight must advance recovery guard and block it.
+                readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.OFF)
+                releaseRefresh.countDown()
+
+                awaitCondition("auto-read disable aborts recovery cleanly") { !readAloud.stalledRecoveryInFlight }
+                assertTrue(
+                    "disabling auto-read must prevent recovery speech",
+                    fixture.replacementTts.spokenTexts.isEmpty(),
+                )
+                assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
+            } finally {
+                releaseRefresh.countDown()
+                fixture.releaseWedgedSpeak.countDown()
+            }
+        }
+
+    private suspend fun startWedgedAutoReadSession(
+        enableAutoRead: Boolean = false,
+        onReplacementResolve: () -> Unit = {},
+    ): WedgedRecoveryFixture {
         val speakEntered = CountDownLatch(1)
         val releaseWedgedSpeak = CountDownLatch(1)
         val useReplacement = AtomicBoolean(false)
@@ -191,6 +229,7 @@ class AppReadAloudStallRecoveryTest {
         host.pager = pager
         readAloud = AppReadAloud(context, host, ttsEngineResolver = resolver)
         host.readAloud = readAloud
+        if (enableAutoRead) readAloud.setTtsAutoReadGlobalDefault(true)
         readAloud.refreshTtsAvailability()
         val initialHandle = requireNotNull(readAloud.attachedTtsHandle)
 

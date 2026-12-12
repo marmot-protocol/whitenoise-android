@@ -193,11 +193,11 @@ class TtsHistoryEdgeDeferralTest {
         }
 
     @Test
-    fun aParkedTerminalRetainsSessionWhenTargetBecomesStaleDuringPreparation() =
+    fun aParkedTerminalRetainsSessionWhenTargetMutatesDuringInitialProjection() =
         runSessionTest { harness ->
             harness.loadTimeline("m1", "m2")
             harness.speakConversation("m1")
-            // Target mutates/revokes while off-lock preparation is in flight: retain parked session rather than Idle.
+            // Target mutates/revokes during initial suspended projection: walk returns StaleCandidates -> Retained.
             harness.pager.onProjectSpeakable = { id ->
                 if (id == "m2") {
                     val idx = harness.pager.loaded.indexOfFirst { it.messageIdHex == "m2" }
@@ -214,7 +214,34 @@ class TtsHistoryEdgeDeferralTest {
 
             assertNull(harness.edgeState)
             assertTrue(
-                "stale preparation must settle Retained (Paused) instead of completing Idle",
+                "stale initial projection must settle Retained (Paused) instead of completing Idle",
+                harness.state is TtsState.Paused,
+            )
+            assertEquals(listOf("m1"), harness.queuedIds)
+            assertEquals(1, harness.engine.spoken.size)
+        }
+
+    @Test
+    fun aParkedTerminalRetainsSessionWhenTargetBecomesStaleDuringOffLockPreparation() =
+        runSessionTest { harness ->
+            harness.loadTimeline("m1", "m2")
+            harness.speakConversation("m1")
+            // Target mutates AFTER walk Found + off-lock preparation, right before applyFoundHistoryExtension.
+            harness.session.settlementAwaiterForTests = {
+                val idx = harness.pager.loaded.indexOfFirst { it.messageIdHex == "m2" }
+                if (idx >= 0) {
+                    harness.pager.loaded[idx] = harness.pager.loaded[idx].copy(invalidated = true)
+                }
+            }
+
+            harness.session.nextMessage()
+            harness.engine.complete(0)
+            assertTrue(harness.state is TtsState.Speaking)
+            advanceUntilIdle()
+
+            assertNull(harness.edgeState)
+            assertTrue(
+                "stale off-lock preparation must settle Retained (Paused) instead of completing Idle",
                 harness.state is TtsState.Paused,
             )
             assertEquals(listOf("m1"), harness.queuedIds)

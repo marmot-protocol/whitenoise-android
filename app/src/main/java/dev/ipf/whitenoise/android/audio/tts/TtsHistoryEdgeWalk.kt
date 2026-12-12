@@ -25,6 +25,9 @@ internal class TtsHistoryEdgeWalk(
 
         data object Failed : Result
 
+        /** Candidates changed or were revoked during initial projection; retain parked session for retry. */
+        data object StaleCandidates : Result
+
         data object Stale : Result
     }
 
@@ -43,9 +46,9 @@ internal class TtsHistoryEdgeWalk(
                     recoverAnchor(anchorId, anchorTimelineAt, anchorRecoveryAttempted)
                         .also { anchorRecoveryAttempted = true }
                 } else {
-                    val found = projectBeyond(records, anchorIndex)
+                    val beyondResult = projectBeyond(records, anchorIndex)
                     when {
-                        found != null -> if (isStale()) Result.Stale else found
+                        beyondResult != null -> if (isStale()) Result.Stale else beyondResult
                         !hasMore() -> Result.EndOfHistory
                         pagesLoaded >= MAX_EDGE_PAGES_PER_REQUEST -> Result.PageBound
                         else -> {
@@ -88,25 +91,31 @@ internal class TtsHistoryEdgeWalk(
     private suspend fun projectBeyond(
         records: List<AppMessageRecordFfi>,
         anchorIndex: Int,
-    ): Result.Found? {
+    ): Result? {
         val beyond =
             when (direction) {
                 TtsHistoryDirection.Newer -> records.subList(anchorIndex + 1, records.size)
                 TtsHistoryDirection.Older -> records.subList(0, anchorIndex).asReversed()
             }
         val nearestFirst = mutableListOf<TtsSpeakableEntry>()
+        var sawStaleCandidate = false
         for (record in beyond.take(MAX_PROJECTION_ATTEMPTS_PER_REQUEST)) {
             if (!record.invalidated) {
-                pager
-                    .projectSpeakable(record)
-                    ?.takeIf(pager::isEntryCurrent)
-                    ?.let(nearestFirst::add)
+                val projected = pager.projectSpeakable(record)
+                if (projected != null) {
+                    if (pager.isEntryCurrent(projected)) nearestFirst.add(projected) else sawStaleCandidate = true
+                }
             }
             if (nearestFirst.size >= EDGE_FILL_TARGET_MESSAGES) break
         }
-        if (nearestFirst.isEmpty()) return null
-        val ordered = if (direction == TtsHistoryDirection.Older) nearestFirst.asReversed() else nearestFirst
-        return Result.Found(entries = ordered.toList())
+        return when {
+            nearestFirst.isNotEmpty() -> {
+                val ordered = if (direction == TtsHistoryDirection.Older) nearestFirst.asReversed() else nearestFirst
+                Result.Found(entries = ordered.toList())
+            }
+            sawStaleCandidate -> Result.StaleCandidates
+            else -> null
+        }
     }
 }
 
@@ -148,6 +157,10 @@ internal fun settleNonFoundEdgeResult(
         }
         TtsHistoryEdgeWalk.Result.PageBound -> {
             controller.settleEdgeRequest(TtsEdgeSettlement.Resolved)
+            null
+        }
+        TtsHistoryEdgeWalk.Result.StaleCandidates -> {
+            controller.settleEdgeRequest(TtsEdgeSettlement.Retained)
             null
         }
         is TtsHistoryEdgeWalk.Result.Found, TtsHistoryEdgeWalk.Result.Stale -> null

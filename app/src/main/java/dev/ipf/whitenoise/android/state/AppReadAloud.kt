@@ -306,6 +306,7 @@ internal class AppReadAloud(
 
     fun setTtsAutoReadGlobalDefault(enabled: Boolean) {
         ttsAutoReadPreferences.setGlobalDefaultEnabled(enabled)
+        if (!enabled) stalledRecoveryGuard.advance()
         reconcileOwnedTtsAutoReadSession()
     }
 
@@ -319,6 +320,7 @@ internal class AppReadAloud(
         } else {
             ttsAutoReadPreferences.setConversationOverride(accountRef, groupIdHex, override)
         }
+        if (!conversationAutoReadFor(accountRef, groupIdHex)) stalledRecoveryGuard.advance()
         reconcileOwnedTtsAutoReadSession()
     }
 

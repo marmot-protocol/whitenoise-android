@@ -86,6 +86,27 @@ class TtsPlaybackWatchdogEdgeCasesTest {
     }
 
     @Test
+    fun longSenderAnnouncementWithShortMessagePreservesSlowRangeAllowance() {
+        val scheduler = FakeStallScheduler()
+        val engine = StallTrackingEngine()
+        val controller = controllerWithWatchdog(scheduler, FakeSessionFocus(), engine, speechRate = { 0.1f })
+        val longSender = "Dr. Bartholomew Montgomery Smythe Williamson Alexander III"
+        val entry = TtsSpeakableEntry("sender-1", longSender, "Ok.", messageIdHex = "m1")
+
+        assertTrue(controller.speak(listOf(entry), Locale.US))
+        engine.start(0)
+        // Range offset starts at the spoken sender announcement; remaining duration must count full submitted payload.
+        engine.range(0, start = 0, end = 4)
+        scheduler.advanceBy(90_000L)
+
+        assertTrue(
+            "long sender announcement at 0.1x must not shrink allowance to 30s based on short body length",
+            controller.state.value is TtsState.Speaking,
+        )
+        assertEquals(0, engine.stalledCalls)
+    }
+
+    @Test
     fun forwardRangeProgressAtNormalRateExtendsPastInitialEstimateAndRecoversOnSilence() {
         val scheduler = FakeStallScheduler()
         val engine = StallTrackingEngine()

@@ -560,8 +560,11 @@ internal class TtsPlaybackQueue(
         return if (activeWindow && unretired) index else null
     }
 
-    /** Returns the text length of chunk [index] in the current queue, if present. */
-    fun chunkTextLength(index: Int): Int? = chunks.getOrNull(index)?.text?.length
+    /** Returns the submitted spoken text length (including any sender announcement) for chunk [index], if present. */
+    fun chunkTextLength(index: Int): Int? {
+        val submitted = rangeTracker.submitted(index)
+        return submitted?.text?.length ?: chunks.getOrNull(index)?.text?.length
+    }
 
     /** Records audible identity only after a current engine callback and tops up lookahead chunks. */
     fun onStarted(utteranceId: String?) {

@@ -30,7 +30,33 @@ internal fun ConversationController.isCapturedTtsEntryCurrent(
             ?: fallbackRecord?.takeIf { allowStandaloneFallback && timeline.isEmpty() && it.messageIdHex == id }
     return record != null &&
         isRecordEligible(id, record, live) &&
-        matchesEffectiveBody(id, record, entry.sourceText)
+        matchesEffectiveBody(id, record, live, entry.sourceText)
+}
+
+/**
+ * Resolves the authoritative edited text for [id] without letting a stale published [editsByTarget]
+ * entry override a newer indexed native edit during deferred timeline publication.
+ */
+internal fun ConversationController.currentSpeakableEditText(
+    id: String,
+    live: TimelineMessage?,
+): String? {
+    val optimistic = optimisticEdits[id]?.text
+    val indexed = live?.projected
+    val indexedEdit = indexed?.edit
+    val publishedEdit = editsByTarget[id]
+    val indexedSupersedesPublished =
+        indexedEdit != null &&
+            (
+                publishedEdit == null ||
+                    indexedEdit.editCount.toInt() > publishedEdit.count ||
+                    indexed.plaintext != publishedEdit.latestText
+            )
+    return when {
+        optimistic != null -> optimistic
+        indexedSupersedesPublished -> indexed?.plaintext
+        else -> publishedEdit?.latestText
+    }
 }
 
 /** Revalidates every captured message entry before a delayed consent or preparation commit. */
@@ -47,14 +73,14 @@ internal fun ConversationController.areCapturedTtsEntriesCurrent(
 }
 
 /**
- * Returns the canonical captured live-tail message ID when [entries] were captured at the live tail
- * without omitting newer speakable rows.
+ * Returns the canonical accepted live-tail message ID when [entries] started at the live tail,
+ * even if the initial batch reached [TTS_AUTO_READ_MAX_MESSAGES] so continuation appends overflow rows.
  */
 internal fun ConversationController.capturedLiveTailForEntries(
     entries: List<TtsSpeakableEntry>,
-    uncappedAtLiveTail: Boolean,
+    atLiveTail: Boolean,
 ): String? {
-    if (!uncappedAtLiveTail || hasMoreAfterTimeline) return null
+    if (!atLiveTail || hasMoreAfterTimeline) return null
     return entries.lastOrNull()?.messageIdHex?.takeIf(String::isNotEmpty)
 }
 
@@ -89,9 +115,10 @@ private fun ConversationController.isRecordEligible(
 private fun ConversationController.matchesEffectiveBody(
     id: String,
     record: AppMessageRecordFfi,
+    live: TimelineMessage?,
     expectedSourceText: String?,
 ): Boolean {
     if (expectedSourceText == null) return true
-    val currentSource = resolveTtsSpeakableSource(record, editsByTarget[id]?.latestText)
+    val currentSource = resolveTtsSpeakableSource(record, currentSpeakableEditText(id, live))
     return currentSource != null && currentSource.text == expectedSourceText
 }

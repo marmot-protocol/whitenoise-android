@@ -255,27 +255,20 @@ class TtsAutoReadParkedRevocationTest {
             val m1 = timelineRecord("m1", 0uL, "First.")
             val fixture = Fixture(this, timelinePage(m1))
             val gate = CompletableDeferred<Unit>()
-            val source = requireNotNull(fixture.session.conversationSource.value)
-            assertTrue(
-                fixture.session.requestRenderedSentenceSeek(
-                    messageIdHex = "m-missing",
-                    timelineAt = 2uL,
-                    expectedSource = source,
-                    resolveTarget = {
-                        gate.await()
-                        null
-                    },
-                    onCommitted = {},
-                ),
-            )
+            // Trigger real history edge deferral via nextMessage() (rendered seeks deliberately do not defer append).
+            fixture.pager.failNextNewerLoads = 1
+            fixture.pager.loadNewerGate = gate
+            val newerAppRecord = TimelineProjector.toAppMessageRecord(timelineRecord("m2", 1uL, "Newer."))
+            fixture.pager.newerPages.addLast(listOf(newerAppRecord))
+            fixture.session.nextMessage()
             runCurrent()
-            assertTrue(fixture.session.liveAppendDeferred)
+            assertTrue("history edge load must defer live appends", fixture.session.liveAppendDeferred)
 
             val m2 = timelineRecord("m2", 1uL, "Arrived while deferred.")
             fixture.publishWindow(timelinePage(m1, m2))
             runCurrent()
             assertEquals(
-                "deferred window must wait until deferral settles",
+                "deferred window must wait until edge deferral settles",
                 listOf("m1"),
                 fixture.controller.queuedMessageIds(),
             )
@@ -287,6 +280,42 @@ class TtsAutoReadParkedRevocationTest {
             assertEquals("take-once snapshot must stay consumed only once", 1, fixture.snapshotCalls)
             fixture.controller.stop()
             runCurrent()
+        }
+
+    @Test
+    fun concurrentWindowInstallIsSerializedWithFinalValidationAndAppend() =
+        runTest {
+            val m1 = timelineRecord("m1", 0uL, "First.")
+            val fixture = Fixture(this, timelinePage(m1))
+            val m2 = timelineRecord("m2", 1uL, "Arriving.")
+            val enteredLock = java.util.concurrent.CountDownLatch(1)
+            val installerBlocked =
+                java.util.concurrent.atomic
+                    .AtomicBoolean(false)
+            val installerDone = java.util.concurrent.CountDownLatch(1)
+            fixture.onEnterWindowLock = {
+                enteredLock.countDown()
+                // Prove an IO worker installing a deletion cannot slip inside the validation/append critical section.
+                Thread {
+                    installerBlocked.set(true)
+                    fixture.publishWindowBlocking(timelinePage(m1, m2.copy(deleted = true)))
+                    installerDone.countDown()
+                }.start()
+                Thread.sleep(30)
+            }
+
+            fixture.publishWindow(timelinePage(m1, m2))
+            runCurrent()
+            assertTrue(enteredLock.await(5, TimeUnit.SECONDS))
+            assertTrue(installerDone.await(5, TimeUnit.SECONDS))
+            runCurrent()
+            assertTrue(installerBlocked.get())
+            assertTrue(
+                "serialized deletion must revoke appended speech",
+                fixture.controller.state.value is TtsState.Idle,
+            )
+            assertTrue(fixture.controller.queuedMessageIds().isEmpty())
+            assertEquals(1, fixture.snapshotCalls)
         }
 
     private class Fixture(
@@ -316,13 +345,17 @@ class TtsAutoReadParkedRevocationTest {
             ParkedRevocationHandle(
                 initialPage = initial,
                 onClose = { closes += 1 },
+                onEnterLock = { onEnterWindowLock?.invoke() },
             )
         var onProject: suspend (TimelineMessageRecordFfi) -> Unit = {}
+        var onEnterWindowLock: (() -> Unit)? = null
         var closes = 0
             private set
         val snapshotCalls: Int get() = handle.snapshotCalls
 
         suspend fun publishWindow(page: TimelinePageFfi) = handle.publish(page)
+
+        fun publishWindowBlocking(page: TimelinePageFfi) = handle.publishBlocking(page)
 
         init {
             pager.loaded.addAll(initial.messages.map(TimelineProjector::toAppMessageRecord))
@@ -379,36 +412,57 @@ class TtsAutoReadParkedRevocationTest {
 private class ParkedRevocationHandle(
     private val initialPage: TimelinePageFfi,
     private val onClose: () -> Unit,
+    private val onEnterLock: () -> Unit = {},
 ) : ConversationTimelineSubscriptionHandle {
+    private val windowLock = Any()
     private val windows = Channel<TimelinePageFfi>(Channel.UNLIMITED)
     private val frame = MarmotWindowTestFakes.conversationFrame("Group")
     private var snapshotTaken = false
-
-    @Volatile
     private var installed: InstalledConversationWindow? = null
 
     var snapshotCalls = 0
         private set
 
     suspend fun publish(page: TimelinePageFfi) {
-        installed = InstalledConversationWindow(page, frame)
+        synchronized(windowLock) {
+            installed = InstalledConversationWindow(page, frame)
+        }
         windows.send(page)
     }
 
-    override fun snapshot(): TimelinePageFfi? {
-        snapshotCalls += 1
-        if (snapshotTaken) return null
-        snapshotTaken = true
-        installed = InstalledConversationWindow(initialPage, frame)
-        return initialPage
+    fun publishBlocking(page: TimelinePageFfi) {
+        synchronized(windowLock) {
+            installed = InstalledConversationWindow(page, frame)
+        }
+        check(windows.trySend(page).isSuccess)
     }
+
+    override fun snapshot(): TimelinePageFfi? =
+        synchronized(windowLock) {
+            snapshotCalls += 1
+            if (snapshotTaken) {
+                null
+            } else {
+                snapshotTaken = true
+                installed = InstalledConversationWindow(initialPage, frame)
+                initialPage
+            }
+        }
 
     override suspend fun nextWindow(): TimelinePageFfi? =
         windows.receiveCatching().getOrNull()?.also { page ->
-            installed = InstalledConversationWindow(page, frame)
+            synchronized(windowLock) {
+                installed = InstalledConversationWindow(page, frame)
+            }
         }
 
-    override fun latestInstalledWindow(): InstalledConversationWindow? = installed
+    override fun latestInstalledWindow(): InstalledConversationWindow? = synchronized(windowLock) { installed }
+
+    override fun <T> withInstalledWindowLock(block: (InstalledConversationWindow?) -> T): T =
+        synchronized(windowLock) {
+            onEnterLock()
+            block(installed)
+        }
 
     override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = unchanged()
 

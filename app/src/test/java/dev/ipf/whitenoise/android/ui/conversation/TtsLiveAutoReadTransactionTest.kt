@@ -10,10 +10,13 @@ import androidx.lifecycle.LifecycleRegistry
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
+import dev.ipf.whitenoise.android.audio.tts.FakeHistoryPager
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineHandle
+import dev.ipf.whitenoise.android.audio.tts.TtsEngineInfo
 import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
+import dev.ipf.whitenoise.android.audio.tts.resolveInitialLiveTail
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.TimelineProjector
@@ -25,20 +28,18 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
 import dev.ipf.whitenoise.android.state.awaitOpenedTimelineSubscriptionsClosed
-import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
 import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,9 +51,8 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 
-/** Covers live auto-read arrival cap transactions, owned-queue prefix retention, and stale-edit retry. */
+/** Covers live auto-read arrival cap transactions, overflow tail handoff, and post-consent stale-edit retry. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class TtsLiveAutoReadTransactionTest {
@@ -78,6 +78,34 @@ class TtsLiveAutoReadTransactionTest {
                 listOf("m51"),
                 cursor.idleArrivals(timelineWith51).map { it.record.messageIdHex },
             )
+        }
+
+    @Test
+    fun overflowAtConsentCapPreservesLiveTailAttachmentForContinuation() =
+        withController(timelineRecord("m0", 1uL, "Earlier.")) { controller, _ ->
+            val records0To51 =
+                listOf(timelineRecord("m0", 1uL, "Earlier.")) +
+                    (1..51).map { i -> timelineRecord("m$i", (i + 1).toULong(), "Msg $i.") }
+            controller.applyTimelinePage(
+                timelinePage(*records0To51.toTypedArray()),
+                replaceWindow = true,
+                updatePagination = true,
+            )
+            val accepted50 =
+                (1..50).map { i ->
+                    TtsSpeakableEntry("alice", "Alice", "Msg $i.", messageIdHex = "m$i", sourceText = "Msg $i.")
+                }
+
+            // Accepted 50-message queue ends at m50 while authoritative tail is m51: keep tail anchor so
+            // TtsAutoReadContinuation stays attached and appends m51 even if the user leaves the conversation.
+            val capturedTail = controller.capturedLiveTailForEntries(accepted50, atLiveTail = true)
+            assertEquals("m50", capturedTail)
+
+            val pager = FakeHistoryPager()
+            pager.loaded.addAll(records0To51.map(TimelineProjector::toAppMessageRecord))
+            val tail = resolveInitialLiveTail(pager, queueTailId = "m50", capturedLiveTailId = capturedTail)
+            assertTrue("overflow batch at live tail must remain attached for continuation", tail.attached)
+            assertEquals("m50", tail.knownTailId)
         }
 
     @Test
@@ -109,34 +137,42 @@ class TtsLiveAutoReadTransactionTest {
         }
 
     @Test
-    fun staleEditDuringPreparationRollsBackCursorAndRetriesWithCurrentRows() =
+    fun staleEditDuringHeldConsentRollsBackCursorAndRetriesWithCurrentRows() =
         withController(timelineRecord("m0", 1uL, "Initial.")) { controller, appState ->
             val spokenTexts = Collections.synchronizedList(mutableListOf<String>())
-            val frameworkTts = attachApprovedTts(appState, spokenTexts)
+            val frameworkTts = attachUsableUnapprovedTts(appState, spokenTexts)
             appState.setTtsAutoReadGlobalDefault(true)
             appState.setAppInForeground(true, dismissRetainedVisibleConversation = false)
             appState.setActiveConversationFromUi(ConversationTimelineTestIds.ACCOUNT_REF, controller.group.groupIdHex)
-            val live = liveAutoReadMutatingM2Once(appState, controller)
+            val live = liveAutoReadFor(appState, controller)
             try {
                 runBlocking {
                     val listenJob = launch(Dispatchers.Main.immediate) { live.listen() }
                     try {
-                        controller.applyTimelinePage(
-                            timelinePage(
-                                timelineRecord("m0", 1uL, "Initial."),
-                                timelineRecord("m1", 2uL, "Keep unchanged A."),
-                                timelineRecord("m2", 3uL, "Draft B."),
-                            ),
-                            replaceWindow = true,
-                            updatePagination = true,
-                        )
-                        Snapshot.sendApplyNotifications()
+                        publishArrivals(controller)
+                        awaitCondition("first consent prompt opens for initial batch") {
+                            appState.ttsPlaybackTrust.pending != null
+                        }
+                        val firstPrompt = requireNotNull(appState.ttsPlaybackTrust.pending)
+                        // Edit m2 while consent is held so post-consent commit rejects stale batch and retries.
+                        controller.editsByTarget =
+                            mapOf("m2" to EditState(latestText = "Edited B.", count = 1, versions = emptyList()))
+                        firstPrompt.respond(true)
+
+                        awaitCondition("retry pass opens fresh consent prompt for current rows") {
+                            val next = appState.ttsPlaybackTrust.pending
+                            next != null && next !== firstPrompt
+                        }
+                        val retryPrompt = requireNotNull(appState.ttsPlaybackTrust.pending)
+                        assertNotSame(firstPrompt, retryPrompt)
+                        retryPrompt.respond(true)
+
                         awaitCondition("retry speaks unchanged A and edited B") {
                             appState.ttsController.state.value is TtsState.Speaking && spokenTexts.size >= 2
                         }
                         assertEquals(listOf("m1", "m2"), appState.ttsController.queuedMessageIds())
                         assertTrue(
-                            "unchanged arrival A must not be dropped",
+                            "unchanged arrival A must survive retry",
                             spokenTexts.any { "Keep unchanged A." in it },
                         )
                         assertTrue("edited arrival B must be spoken on retry", spokenTexts.any { "Edited B." in it })
@@ -151,12 +187,24 @@ class TtsLiveAutoReadTransactionTest {
             }
         }
 
-    private fun liveAutoReadMutatingM2Once(
+    private fun publishArrivals(controller: ConversationController) {
+        controller.applyTimelinePage(
+            timelinePage(
+                timelineRecord("m0", 1uL, "Initial."),
+                timelineRecord("m1", 2uL, "Keep unchanged A."),
+                timelineRecord("m2", 3uL, "Draft B."),
+            ),
+            replaceWindow = true,
+            updatePagination = true,
+        )
+        Snapshot.sendApplyNotifications()
+    }
+
+    private fun liveAutoReadFor(
         appState: WhiteNoiseAppState,
         controller: ConversationController,
-    ): ConversationLiveAutoRead {
-        val mutatedOnce = AtomicBoolean(false)
-        return ConversationLiveAutoRead(
+    ): ConversationLiveAutoRead =
+        ConversationLiveAutoRead(
             appState = appState,
             controller = controller,
             lifecycle = resumedLifecycle(),
@@ -164,16 +212,11 @@ class TtsLiveAutoReadTransactionTest {
             project = { record ->
                 val edited = controller.editsByTarget[record.messageIdHex]?.latestText
                 val body = requireNotNull(MessageProjector.copyableText(record, edited))
-                if (record.messageIdHex == "m2" && mutatedOnce.compareAndSet(false, true)) {
-                    controller.editsByTarget =
-                        mapOf("m2" to EditState(latestText = "Edited B.", count = 1, versions = emptyList()))
-                }
                 TtsSpeakableEntry("alice", "Alice", body, messageIdHex = record.messageIdHex, sourceText = body)
             },
         )
-    }
 
-    private fun attachApprovedTts(
+    private fun attachUsableUnapprovedTts(
         appState: WhiteNoiseAppState,
         spokenTexts: MutableList<String>,
     ): TextToSpeech {
@@ -194,18 +237,11 @@ class TtsLiveAutoReadTransactionTest {
                     return TextToSpeech.SUCCESS
                 }
             }
-        val handle = TtsEngineHandle(tts, "test.live.transaction", EngineTrust.Unknown)
-        appState.publishTtsResolution(
-            TtsResolutionResult(TextToSpeech.SUCCESS, emptyList(), "test.live.transaction", handle),
-        )
-        runBlocking {
-            val approval =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    appState.confirmTtsPlaybackTrust(Locale.US) { true }
-                }
-            appState.ttsPlaybackTrust.pending?.respond(true)
-            assertTrue(approval.await())
-        }
+        val pkg = "test.live.transaction"
+        val handle = TtsEngineHandle(tts, pkg, EngineTrust.Unknown)
+        val engines = listOf(TtsEngineInfo(pkg, "Test Engine", EngineTrust.Unknown))
+        appState.publishTtsResolution(TtsResolutionResult(TextToSpeech.SUCCESS, engines, pkg, handle))
+        assertTrue("non-empty usable engine list must enable playback", appState.ttsCanOfferPlayback)
         return tts
     }
 

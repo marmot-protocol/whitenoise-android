@@ -4,10 +4,14 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -77,6 +81,29 @@ private fun verifyUnverifiedPlaybackVoice(
 internal fun newHandOffWorker(): Executor =
     ThreadPoolExecutor(0, 1, HAND_OFF_IDLE_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue()) { task ->
         Thread(task, "tts-hand-off").apply { isDaemon = true }
+    }
+
+@Suppress("MissingUseCall") // Shared daemon pool auto-retires idle threads after timeout.
+private val frameworkStopExecutor: Executor =
+    ThreadPoolExecutor(0, Int.MAX_VALUE, HAND_OFF_IDLE_SECONDS, TimeUnit.SECONDS, SynchronousQueue()) { task ->
+        Thread(task, "tts-stop").apply { isDaemon = true }
+    }
+
+/** Runs framework [TextToSpeech.stop] with a bounded wait so a wedged binder IPC cannot deadlock the controller. */
+@Suppress("SwallowedException")
+internal fun runBoundedFrameworkStop(
+    timeoutMs: Long,
+    action: () -> Int,
+): Int? =
+    try {
+        CompletableFuture.supplyAsync(action, frameworkStopExecutor).get(timeoutMs, TimeUnit.MILLISECONDS)
+    } catch (_: TimeoutException) {
+        null
+    } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+        null
+    } catch (_: ExecutionException) {
+        TextToSpeech.ERROR
     }
 
 /**

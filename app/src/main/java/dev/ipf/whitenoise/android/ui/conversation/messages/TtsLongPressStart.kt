@@ -5,6 +5,7 @@ import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureTtsAccountOwner
+import dev.ipf.whitenoise.android.ui.conversation.currentSpeakableEditText
 
 /** Frozen UI intent; it contains no independently persisted message or sentence state. */
 internal data class TtsLongPressStart(
@@ -69,7 +70,7 @@ internal fun isTtsLongPressStartCurrent(
         live?.record ?: record.takeIf { owner.allowStandaloneFallback && controller.timeline.isEmpty() }
     val source =
         effectiveRecord?.let {
-            resolveTtsSpeakableSource(it, controller.editsByTarget[record.messageIdHex]?.latestText)
+            resolveTtsSpeakableSource(it, controller.currentSpeakableEditText(record.messageIdHex, live))
         }
     val revoked =
         effectiveRecord == null ||

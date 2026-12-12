@@ -237,15 +237,14 @@ internal class ConversationLiveAutoRead(
                     ).filter(::speakable)
             // Later rows reach the queue through the continuation once this start commits.
             val cap = TTS_AUTO_READ_MAX_MESSAGES * 2
-            val uncappedAtLiveTail = atLiveTail && allRows.size <= cap
-            if (allRows.isEmpty() || !start(allRows.take(cap), uncappedAtLiveTail)) return
+            if (allRows.isEmpty() || !start(allRows.take(cap), atLiveTail)) return
         }
     }
 
     /** Returns true when the start was superseded and playback is idle again, so the rows can be tried now. */
     private suspend fun start(
         rows: List<TimelineMessage>,
-        uncappedAtLiveTail: Boolean,
+        startedAtLiveTail: Boolean,
     ): Boolean {
         val ownerIsCurrent = captureOwner()
         // Any explicit playback change before the queue is claimed cancels this start.
@@ -253,11 +252,9 @@ internal class ConversationLiveAutoRead(
         val locale = Locale.getDefault()
         val projected = rows.mapNotNull { row -> project(row.record) }
         val initialEntries = boundedSpeakableEntries(projected)
-        val initialUncapped =
-            uncappedAtLiveTail && projected.count { it.text.isNotBlank() } <= initialEntries.size
         // Rows with nothing to read aloud are passed over, not retried.
         if (initialEntries.isEmpty()) return false
-        val result = speak(initialEntries, initialUncapped, locale, ownerIsCurrent, playbackIsCurrent)
+        val result = speak(initialEntries, startedAtLiveTail, locale, ownerIsCurrent, playbackIsCurrent)
         val failed = result != LiveStart.Started && ownerIsCurrent() && enabled()
         if (failed) afterFailedStart(result)
         val retrySuperseded = result == LiveStart.Superseded && appState.ttsController.state.value is TtsState.Idle
@@ -279,7 +276,7 @@ internal class ConversationLiveAutoRead(
     /** Other speech that began before the claim supersedes the start; it is not a failure. */
     private suspend fun speak(
         initialEntries: List<TtsSpeakableEntry>,
-        initialUncapped: Boolean,
+        startedAtLiveTail: Boolean,
         locale: Locale,
         ownerIsCurrent: () -> Boolean,
         playbackIsCurrent: () -> Boolean,
@@ -293,12 +290,12 @@ internal class ConversationLiveAutoRead(
             !playbackIsCurrent() -> LiveStart.Superseded
             !confirmed -> if (!canCommitInitial()) LiveStart.StaleEntries else LiveStart.Failed
             else -> {
-                val (entries, uncapped) = collectArrivalsAfterConsent(initialEntries, initialUncapped)
+                val entries = collectArrivalsAfterConsent(initialEntries)
                 val canCommit = { canCommitEntries(entries, ownerIsCurrent) }
                 if (!playbackIsCurrent()) {
                     LiveStart.Superseded
                 } else {
-                    val capturedTail = controller.capturedLiveTailForEntries(entries, uncapped)
+                    val capturedTail = controller.capturedLiveTailForEntries(entries, startedAtLiveTail)
                     val started =
                         appState.speakAloudAutoRead(
                             group,
@@ -322,12 +319,9 @@ internal class ConversationLiveAutoRead(
     }
 
     /** Collects additional live-tail rows that arrived while waiting for first-use consent. */
-    private suspend fun collectArrivalsAfterConsent(
-        initialEntries: List<TtsSpeakableEntry>,
-        initialUncapped: Boolean,
-    ): Pair<List<TtsSpeakableEntry>, Boolean> {
+    private suspend fun collectArrivalsAfterConsent(initialEntries: List<TtsSpeakableEntry>): List<TtsSpeakableEntry> {
         val remaining = TTS_AUTO_READ_MAX_MESSAGES - initialEntries.size
-        if (controller.hasMoreAfterTimeline || remaining <= 0) return initialEntries to initialUncapped
+        if (controller.hasMoreAfterTimeline || remaining <= 0) return initialEntries
         val playback =
             conversationLivePlayback(
                 appState.ttsController.state.value,
@@ -345,13 +339,7 @@ internal class ConversationLiveAutoRead(
         val existingIds = initialEntries.mapTo(hashSetOf()) { it.messageIdHex }
         val freshRows = moreRows.filter { it.record.messageIdHex !in existingIds }
         val projectedMore = freshRows.take(remaining).mapNotNull { row -> project(row.record) }
-        val combined =
-            if (projectedMore.isEmpty()) initialEntries else boundedSpeakableEntries(initialEntries + projectedMore)
-        val uncapped =
-            initialUncapped &&
-                freshRows.size <= remaining &&
-                projectedMore.count { it.text.isNotBlank() } + initialEntries.size <= combined.size
-        return combined to uncapped
+        return if (projectedMore.isEmpty()) initialEntries else boundedSpeakableEntries(initialEntries + projectedMore)
     }
 
     /**

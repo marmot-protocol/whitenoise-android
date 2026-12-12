@@ -371,6 +371,7 @@ internal class AndroidTtsSpeechEngine(
             val confirmedRate = applySpeechRateIfNeeded(rate, checkedVoice)
             val voiceCheck = voiceAllowed(voice, settledKey, current)
             val allowed = voiceCheck.allowed
+            val catalogueAbandoned = (voiceCatalogue as? ConnectedTtsVoiceCatalogue)?.hasAbandonedOpen == true
             val providerChanged =
                 current() &&
                     withPostReadServicesSnapshot(voiceCheck.postReadServices) { !providerRouteIsCurrent() }
@@ -381,6 +382,10 @@ internal class AndroidTtsSpeechEngine(
                         checkedVoice != voiceChanges.get() -> RECHECK_VOICE
                         retired.get() || quarantined.get() -> TextToSpeech.ERROR
                         providerChanged -> retire(TextToSpeech.ERROR)
+                        !allowed && catalogueAbandoned -> {
+                            markQuarantined()
+                            TextToSpeech.ERROR
+                        }
                         !allowed -> TextToSpeech.ERROR
                         else -> submitVerifiedSpeak(text, utteranceId, params, confirmedRate)
                     }
@@ -456,30 +461,45 @@ internal class AndroidTtsSpeechEngine(
             else -> VoiceCheckResult(true)
         }
 
-    /** Drops pending hand-offs, silences active framework synthesis, and avoids wedging on a blocked handoff gate. */
+    /** Drops pending hand-offs, silences active framework synthesis, and avoids wedging on blocked gate or stop IPC. */
     override fun stop() {
         if (quarantined.get()) {
             quarantineNow()
             return
         }
+        var stopTimedOut = false
         val stopped =
             handOffs.tryStop(STOP_GATE_TIMEOUT_MS) {
-                if (playback.mayBeAudible() && textToSpeech.stop() != TextToSpeech.SUCCESS) retire(TextToSpeech.ERROR)
+                if (playback.mayBeAudible()) {
+                    when (runBoundedFrameworkStop(STOP_IPC_TIMEOUT_MS, textToSpeech::stop)) {
+                        null -> stopTimedOut = true
+                        TextToSpeech.SUCCESS -> Unit
+                        else -> retire(TextToSpeech.ERROR)
+                    }
+                }
                 confirmedUtteranceRates.clear()
                 playback.clear()
             }
-        if (!stopped) onPlaybackStalled()
+        when {
+            !stopped -> onPlaybackStalled()
+            stopTimedOut -> quarantineNow()
+        }
+    }
+
+    /** Marks the adapter quarantined without dropping the current hand-off's refusal callback. */
+    private fun markQuarantined() {
+        connectionHealth.markPlaybackStalled()
+        quarantined.set(true)
+        confirmedUtteranceRates.clear()
+        playback.clear()
     }
 
     /**
      * Marks the adapter quarantined and invalidates queued submissions without blocking on [handOffs] or binder IPC.
      */
     internal fun quarantineNow() {
-        connectionHealth.markPlaybackStalled()
-        quarantined.set(true)
+        markQuarantined()
         handOffs.quarantine()
-        confirmedUtteranceRates.clear()
-        playback.clear()
     }
 
     override fun onPlaybackStalled() {
@@ -492,5 +512,6 @@ internal class AndroidTtsSpeechEngine(
 
     private companion object {
         const val STOP_GATE_TIMEOUT_MS = 50L
+        const val STOP_IPC_TIMEOUT_MS = 50L
     }
 }

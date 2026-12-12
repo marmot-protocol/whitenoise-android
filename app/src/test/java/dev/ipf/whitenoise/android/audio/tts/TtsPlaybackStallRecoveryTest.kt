@@ -338,7 +338,7 @@ class TtsPlaybackStallRecoveryTest {
                 readyTimeoutMs = 40L,
                 closeOn = Runnable::run,
             )
-        val health = TtsConnectionHealth(observeCatalogueAbandoned = catalogue::hasAbandonedOpen)
+        val health = TtsConnectionHealth().apply { observeCatalogueAbandoned(catalogue::hasAbandonedOpen) }
         val openThread = Executors.newSingleThreadExecutor()
         try {
             catalogue.openOn = openThread
@@ -432,7 +432,8 @@ class TtsPlaybackStallRecoveryTest {
                 textToSpeech = wedgedTts,
                 enginePackage = "engine.wedged",
                 requireOfflineVoice = false,
-            ).apply { handOffOn = worker }
+                handOff = worker,
+            )
         val controller = controllerWithWatchdog(FakeStallScheduler(), FakeSessionFocus(), wedgedEngine)
         try {
             assertTrue(controller.speak("First sentence.", Locale.US))
@@ -479,13 +480,17 @@ class TtsPlaybackStallRecoveryTest {
             utteranceId: String?,
         ): Int = SUCCESS
 
-        override fun stop(): Int = SUCCESS
+        override fun stop(): Int {
+            onStopEntered()
+            return SUCCESS
+        }
     }
 
     private class WedgedSpeakTts(
         context: Context,
         private val offlineVoice: Voice,
         private val onSpeakEntered: () -> Unit,
+        private val onStopEntered: () -> Unit = {},
     ) : TextToSpeech(context, {}) {
         val speakCalls = AtomicInteger(0)
 
@@ -512,6 +517,9 @@ class TtsPlaybackStallRecoveryTest {
             return SUCCESS
         }
 
-        override fun stop(): Int = SUCCESS
+        override fun stop(): Int {
+            onStopEntered()
+            return SUCCESS
+        }
     }
 }

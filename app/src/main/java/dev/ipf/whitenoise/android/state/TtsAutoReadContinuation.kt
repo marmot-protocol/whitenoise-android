@@ -512,7 +512,7 @@ private suspend fun resolveAppendPageStep(
             }
     }
 
-/** Serializes authoritative revision validation, ownership, retention, and append under the controller monitor. */
+/** Serializes window installation, authoritative revision validation, ownership, retention, and append. */
 @Suppress("LongParameterList")
 private fun commitPreparedLiveRecord(
     host: TtsAutoReadContinuationHost,
@@ -526,25 +526,27 @@ private fun commitPreparedLiveRecord(
     canRetain: (TtsSpeakableEntry) -> Boolean,
     onOverflow: () -> Unit,
 ): TtsLiveAppendResult =
-    synchronized(host.controller) {
-        val entry = prepared?.first
-        val revisionRejection =
-            subscription.latestInstalledWindow()?.page?.let { installed ->
-                installedWindowRejection(host.controller, installed, record, isQueuedInvalidated)
-            }
-        when {
-            pendingNextWindow.isCompleted -> TtsLiveAppendResult.Superseded
-            revisionRejection != null -> revisionRejection
-            host.appendDeferred -> TtsLiveAppendResult.Deferred
-            !host.allowsAppend() -> TtsLiveAppendResult.Detached
-            entry == null || !isOwned() -> TtsLiveAppendResult.Accepted
-            !canRetain(entry) -> {
-                onOverflow()
-                TtsLiveAppendResult.Stopped
-            }
-            else -> {
-                host.controller.appendPreparedSpeech(entry, prepared.second, locale)
-                TtsLiveAppendResult.Accepted
+    subscription.withInstalledWindowLock { installedWindow ->
+        synchronized(host.controller) {
+            val entry = prepared?.first
+            val revisionRejection =
+                installedWindow?.page?.let { installed ->
+                    installedWindowRejection(host.controller, installed, record, isQueuedInvalidated)
+                }
+            when {
+                pendingNextWindow.isCompleted -> TtsLiveAppendResult.Superseded
+                revisionRejection != null -> revisionRejection
+                host.appendDeferred -> TtsLiveAppendResult.Deferred
+                !host.allowsAppend() -> TtsLiveAppendResult.Detached
+                entry == null || !isOwned() -> TtsLiveAppendResult.Accepted
+                !canRetain(entry) -> {
+                    onOverflow()
+                    TtsLiveAppendResult.Stopped
+                }
+                else -> {
+                    host.controller.appendPreparedSpeech(entry, prepared.second, locale)
+                    TtsLiveAppendResult.Accepted
+                }
             }
         }
     }

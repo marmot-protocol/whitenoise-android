@@ -42,6 +42,7 @@ private data class StalledPlaybackSnapshot(
     val ownerGeneration: Long,
     val recoveryGeneration: Long,
     val conversationSource: TtsConversationSource?,
+    val autoReadEnabledAtCapture: Boolean,
     val capturedLiveTailId: String?,
     val attachmentDestination: AttachmentSpeechDestination?,
 )
@@ -129,6 +130,7 @@ private fun AppReadAloud.captureStalledPlaybackSnapshot(): StalledPlaybackSnapsh
             ownerGeneration = host.accountSwitchHandoff.capture(),
             recoveryGeneration = stalledRecoveryGuard.capture(),
             conversationSource = source,
+            autoReadEnabledAtCapture = source != null && conversationAutoReadFor(source.accountRef, source.groupIdHex),
             capturedLiveTailId = liveTailId,
             attachmentDestination = attachmentSpeechDestination.value,
         )
@@ -156,7 +158,11 @@ private fun AppReadAloud.isStalledRecoveryStillValid(
             is TtsState.Preparing -> allowClaimedPreparing && state.sessionId == readyIdleSessionId + 1L
             else -> false
         }
-    val ownerValid = activeOwner && sameOwner
+    val source = snapshot.conversationSource
+    val autoReadAllowed =
+        !snapshot.autoReadEnabledAtCapture ||
+            (source != null && conversationAutoReadFor(source.accountRef, source.groupIdHex))
+    val ownerValid = activeOwner && sameOwner && autoReadAllowed
     return ownerValid && allowedState && usableEngine
 }
 
