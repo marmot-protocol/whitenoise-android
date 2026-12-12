@@ -468,8 +468,8 @@ private fun ShortcutInfoCompat.matchesCapability(
 private fun PinnedShortcutPlatform.findEnabledPin(
     context: Context,
     capability: PinnedConversationCapability,
-): ShortcutInfoCompat? = shortcuts().firstOrNull {
-    it.matchesCapability(context, capability) && it.isPinned && it.isEnabled
+): ShortcutInfoCompat? {
+    return shortcuts().firstOrNull { it.matchesCapability(context, capability) && it.isPinned && it.isEnabled }
 }
 
 /** The group's channel, reaction, Direct Share, and pinned shortcuts (both legacy and keyed) on the platform. */
