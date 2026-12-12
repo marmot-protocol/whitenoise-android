@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "Notification reply containing a private key refused before it is queued",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
+        "anchor": "R.string.notification_reply_secret_blocked",
+        "test_ids": [
+          "SEC-023"
+        ]
+      },
+      {
         "surface": "Notification action lock feedback",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
         "anchor": "R.string.notification_action_unlock_required",

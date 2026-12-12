@@ -59,6 +59,9 @@ internal enum class NotificationReplySendOutcome {
 
     /** A reply queued before the length limit existed exceeds it and was never sent. */
     TooLong,
+
+    /** The reply contains detected private key material and requires in-app confirmation. */
+    ContainsSecret,
 }
 
 internal fun NotificationReplyTimelineRecord.cursor(): NotificationReplyRecoveryBoundary =
