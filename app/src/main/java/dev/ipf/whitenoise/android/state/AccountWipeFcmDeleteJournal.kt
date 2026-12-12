@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName")
+
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
@@ -32,15 +34,21 @@ internal suspend fun pendingFcmDeleteJournalState(
                 val directory = appContext.noBackupFilesDir.resolve("account-wipe-cleanup")
                 runCatching { AccountWipeCleanupJournal(directory).scan() }.getOrNull()
             }
-        } ?: return null
+        }
     val covered =
-        withContext(storageDispatcher) {
-            runCatching { pushTokenStore.coveredUnreadableFcmWipeRecords() }.getOrNull()
-        } ?: return null
-    return PendingFcmJournalState(
-        entries = scan.entries.filter(AccountWipeCleanup::fcmTokenDelete),
-        uncoveredUnreadable = scan.unreadableRecordFingerprints - covered,
-    )
+        scan?.let {
+            withContext(storageDispatcher) {
+                runCatching { pushTokenStore.coveredUnreadableFcmWipeRecords() }.getOrNull()
+            }
+        }
+    return if (scan != null && covered != null) {
+        PendingFcmJournalState(
+            entries = scan.entries.filter(AccountWipeCleanup::fcmTokenDelete),
+            uncoveredUnreadable = scan.unreadableRecordFingerprints - covered,
+        )
+    } else {
+        null
+    }
 }
 
 /**
