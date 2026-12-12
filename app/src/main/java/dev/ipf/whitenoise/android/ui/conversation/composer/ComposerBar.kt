@@ -97,6 +97,7 @@ import dev.ipf.whitenoise.android.ui.common.WindowLayout
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMorphAnchor
+import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 import dev.ipf.whitenoise.android.ui.conversation.composerMultilineControlsSuppressed
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
@@ -439,23 +440,15 @@ internal fun ComposerBar(
     // baseline.
     var preEditFieldValue by textState.preEditState
     var composerTextEditOwnerId by remember(draftKey) { mutableStateOf<String?>(null) }
-    // Claim focus on edit-entry so the IME opens with the caret at the end
-    // of the prefill, without making the user tap the field a second time.
-    // `composerFocus` is now hoisted in via a parameter (#589) so the
-    // conversation screen's resume observer can drive focus too.
-    // Keyed on editingMessageId only: prefill once when an edit session starts,
-    // not on every reprojection of editingInitialText — otherwise a background
-    // timeline update would overwrite the user's in-progress edit.
+    val editMotion = LocalComposerEditMotion.current
     LaunchedEffect(editingMessageId) {
         if (editingMessageId != null) {
-            // Save the in-flight draft once per edit session, prefill with the caret at the end,
-            // and wait one frame so BasicTextField commits the text before attaching the IME.
             if (preEditFieldValue == null) preEditFieldValue = textFieldValue
             val prefill = editingInitialText.orEmpty()
             textState.updateValue(TextFieldValue(text = prefill, selection = TextRange(prefill.length)))
             composerTextEditOwnerId = editingMessageId
             onBottomInputChanged()
-            withFrameNanos {}
+            if (editMotion?.flight != null) withFrameNanos {}
             runCatching { composerFocus.requestFocus() }
             softwareKeyboardController?.show()
         } else {

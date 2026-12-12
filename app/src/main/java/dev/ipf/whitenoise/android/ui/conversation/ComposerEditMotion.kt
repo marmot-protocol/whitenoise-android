@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -46,7 +45,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
@@ -145,10 +143,7 @@ internal class ComposerEditMotion {
     /** Pre-scroll visible editor viewport coordinates for clipping long landing drafts cleanly. */
     internal var editorViewport: LayoutCoordinates? = null
 
-    /** Last observed docked keyboard bottom inset (px) so subsequent edits project cleanly on Frame 0. */
-    internal var lastObservedImeBottomPx: Int = 0
-
-    /** Tests without a software IME can disable predicted soft-keyboard lift projection. */
+    /** Tests without a software IME can disable live soft-keyboard target projection. */
     internal var waitForImeRise: Boolean = true
 
     var enabled: Boolean
@@ -211,16 +206,11 @@ internal class ComposerEditMotion {
         presentedImeBottom: (() -> Int)? = null,
     ) {
         val active = flight
+        if (active == null || !enabled) return
         val density = LocalDensity.current
         val imeInsets = WindowInsets.ime
         val imeTargetInsets = WindowInsets.imeAnimationTarget
         val navInsets = WindowInsets.navigationBars
-        val hardwareKeyboard = LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
-        if (active == null || !enabled) {
-            val observedBottom = maxOf(imeInsets.getBottom(density), imeTargetInsets.getBottom(density))
-            if (observedBottom > navInsets.getBottom(density)) lastObservedImeBottomPx = observedBottom
-            return
-        }
         val progress = remember(active) { Animatable(0f) }
         leaseFlightBackdrop(active, progress)
         launchFlightAnimation(active, progress)
@@ -238,16 +228,9 @@ internal class ComposerEditMotion {
             val imeBottom = imeInsets.getBottom(density)
             val imeTargetBottom = imeTargetInsets.getBottom(density)
             val navBottom = navInsets.getBottom(density)
-            val observedBottom = maxOf(imeBottom, imeTargetBottom)
-            if (observedBottom > navBottom) lastObservedImeBottomPx = observedBottom
-            val predictedTarget =
-                if (waitForImeRise && !hardwareKeyboard) {
-                    maxOf(observedBottom, lastObservedImeBottomPx)
-                } else {
-                    observedBottom
-                }
+            val liveTarget = if (waitForImeRise) maxOf(imeBottom, imeTargetBottom) else imeBottom
             val rawLift =
-                unappliedEditImeLiftPx(imeBottom, predictedTarget, navBottom, presentedImeBottom?.invoke() ?: 0)
+                unappliedEditImeLiftPx(imeBottom, liveTarget, navBottom, presentedImeBottom?.invoke() ?: 0)
             drawEditFlightFrame(
                 active = active,
                 sendMotion = sendMotion,
