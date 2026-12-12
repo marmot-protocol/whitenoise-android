@@ -312,6 +312,16 @@ private val VoiceSeekMinWidth = 48.dp
 private val VoiceSingleRowBaselineSeekMinWidth = 4.dp
 private val VoiceControlHorizontalGap = 8.dp
 private val VoiceControlVerticalGap = 4.dp
+private const val VOICE_SPEED_DOUBLE_THRESHOLD = 1.95f
+private const val VOICE_SPEED_FAST_THRESHOLD = 1.45f
+
+/** Formats a playback multiplier as the pill label, snapping to the three presets: 1×, 1.5× and 2×. */
+internal fun voiceSpeedLabel(speed: Float): String =
+    when {
+        speed >= VOICE_SPEED_DOUBLE_THRESHOLD -> "2×"
+        speed >= VOICE_SPEED_FAST_THRESHOLD -> "1.5×"
+        else -> "1×"
+    }
 
 /**
  * Maps the pointer's horizontal position over this surface to a 0..1 fraction for as long as it is

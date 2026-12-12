@@ -670,23 +670,19 @@ internal fun VoiceAttachmentContent(
             speedStyle = speedStyle,
             modifier = Modifier.padding(ConversationMessageMetrics.RichComponentInset),
             action = { slotModifier ->
-                val actionPress = remember { MutableInteractionSource() }
-                Box(
-                    modifier =
-                        slotModifier
-                            .size(48.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = actionDescription }
-                            .shapedTouchTarget(
-                                actionPress,
-                                role = null,
-                                onClickLabel = action.clickLabel,
-                                onLongClick = onLongPress,
-                                onClick = action.onClick,
-                            ),
-                    contentAlignment = Alignment.Center,
+                val resolvedAction =
+                    if (sending) {
+                        VoiceAction(actionDescription, action.clickLabel, action.onClick, action.transfer)
+                    } else {
+                        action
+                    }
+                VoiceActionCircle(
+                    action = resolvedAction,
+                    actionVisual = actionVisual,
+                    onLongPress = onLongPress,
+                    modifier = slotModifier,
                 ) {
                     if (sending) VoiceSendingIndicator(46.dp, 2.dp, Modifier.testTag(VOICE_SENDING_RING_TAG), content)
-                    VoiceActionCircle(actionPress, action.transfer, actionVisual)
                 }
             },
             seekTrack = { slotModifier ->
@@ -723,26 +719,45 @@ internal fun VoiceAttachmentContent(
 @Suppress("FunctionNaming")
 @Composable
 private fun VoiceActionCircle(
-    actionPress: MutableInteractionSource,
-    transfer: TileTransfer?,
+    action: VoiceAction,
     actionVisual: VoiceActionVisual,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
+    sendingOverlay: @Composable () -> Unit = {},
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shape = CircleShape,
-        modifier = Modifier.size(40.dp),
+    val actionPress = remember { MutableInteractionSource() }
+    Box(
+        modifier =
+            modifier
+                .size(48.dp)
+                .semantics(mergeDescendants = true) { contentDescription = action.description }
+                .shapedTouchTarget(
+                    actionPress,
+                    role = null,
+                    onClickLabel = action.clickLabel,
+                    onLongClick = onLongPress,
+                    onClick = action.onClick,
+                ),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.shapedPressFeedback(actionPress, CircleShape), contentAlignment = Alignment.Center) {
-            if (transfer != null) {
-                TileTransferGlyph(
-                    transfer,
-                    ringSize = 40.dp,
-                    color = LocalContentColor.current,
-                    glyphSize = 22.dp,
-                )
-            } else {
-                VoiceActionGlyph(actionVisual)
+        sendingOverlay()
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            shape = CircleShape,
+            modifier = Modifier.size(40.dp),
+        ) {
+            Box(Modifier.shapedPressFeedback(actionPress, CircleShape), contentAlignment = Alignment.Center) {
+                if (action.transfer != null) {
+                    TileTransferGlyph(
+                        action.transfer,
+                        ringSize = 40.dp,
+                        color = LocalContentColor.current,
+                        glyphSize = 22.dp,
+                    )
+                } else {
+                    VoiceActionGlyph(actionVisual)
+                }
             }
         }
     }
@@ -844,20 +859,10 @@ private fun VoiceSpeedPill(
     }
 }
 
-/** Formats a playback multiplier as the pill label, snapping to the three presets: 1×, 1.5× and 2×. */
-internal fun voiceSpeedLabel(speed: Float): String =
-    when {
-        speed >= VOICE_SPEED_DOUBLE_THRESHOLD -> "2×"
-        speed >= VOICE_SPEED_FAST_THRESHOLD -> "1.5×"
-        else -> "1×"
-    }
-
 private const val VOICE_CARD_TINT_ALPHA = 0.12f
 private const val VOICE_CARD_SECONDARY_ALPHA = 0.78f
 private const val VOICE_TRACK_ALPHA = 0.24f
 private const val VOICE_SPEED_PILL_ALPHA = 0.15f
-private const val VOICE_SPEED_DOUBLE_THRESHOLD = 1.95f
-private const val VOICE_SPEED_FAST_THRESHOLD = 1.45f
 private val VoiceSeekTargetHeight = 48.dp
 private val VoiceSpeedPillCorner = 10.dp
 
