@@ -441,7 +441,7 @@ private suspend fun latestAuthoritativePage(
     subscription: ConversationTimelineSubscriptionHandle,
     fallback: TimelinePageFfi?,
 ): TimelinePageFfi? =
-    subscription.latestInstalledWindow()?.page
+    subscription.latestInstalledPage
         ?: withContext(io) { subscription.snapshot() }
         ?: fallback
 
@@ -526,11 +526,11 @@ private fun commitPreparedLiveRecord(
     canRetain: (TtsSpeakableEntry) -> Boolean,
     onOverflow: () -> Unit,
 ): TtsLiveAppendResult =
-    subscription.withInstalledWindowLock { installedWindow ->
+    subscription.withInstalledWindowLock { installedPage ->
         synchronized(host.controller) {
             val entry = prepared?.first
             val revisionRejection =
-                installedWindow?.page?.let { installed ->
+                installedPage?.let { installed ->
                     installedWindowRejection(host.controller, installed, record, isQueuedInvalidated)
                 }
             when {

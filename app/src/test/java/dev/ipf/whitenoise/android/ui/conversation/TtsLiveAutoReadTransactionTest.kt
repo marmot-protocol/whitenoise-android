@@ -9,6 +9,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.FakeHistoryPager
@@ -191,13 +192,72 @@ class TtsLiveAutoReadTransactionTest {
             }
         }
 
-    private suspend fun publishArrivals(controller: ConversationController) {
+    @Test
+    fun staleEditDuringPostConsentPreparationRollsBackCursorAndRetriesWithCurrentRows() =
+        withController(timelineRecord("m0", 1uL, "Initial.")) { controller, appState ->
+            val spokenTexts = Collections.synchronizedList(mutableListOf<String>())
+            val frameworkTts = attachUsableUnapprovedTts(appState, spokenTexts)
+            appState.setTtsAutoReadGlobalDefault(true)
+            appState.setAppInForeground(true, dismissRetainedVisibleConversation = false)
+            appState.setActiveConversationFromUi(ConversationTimelineTestIds.ACCOUNT_REF, controller.group.groupIdHex)
+            var mutatedPostConsent = false
+            val live =
+                liveAutoReadFor(appState, controller) { record ->
+                    val edited = controller.editsByTarget[record.messageIdHex]?.latestText
+                    val body = requireNotNull(MessageProjector.copyableText(record, edited))
+                    if (record.messageIdHex == "m2" && !mutatedPostConsent) {
+                        mutatedPostConsent = true
+                        controller.editsByTarget =
+                            mapOf("m2" to EditState(latestText = "Edited B.", count = 1, versions = emptyList()))
+                    }
+                    TtsSpeakableEntry("alice", "Alice", body, messageIdHex = record.messageIdHex, sourceText = body)
+                }
+            try {
+                runBlocking {
+                    val listenJob = launch(Dispatchers.Main.immediate) { live.listen() }
+                    try {
+                        publishTimeline(controller, timelineRecord("m1", 2uL, "Keep unchanged A."))
+                        awaitCondition("consent prompt opens for m1") { appState.ttsPlaybackTrust.pending != null }
+                        // m2 arrives while consent is held, then mutates during post-consent projection/preparation.
+                        publishTimeline(
+                            controller,
+                            timelineRecord("m1", 2uL, "Keep unchanged A."),
+                            timelineRecord("m2", 3uL, "Draft B."),
+                        )
+                        requireNotNull(appState.ttsPlaybackTrust.pending).respond(true)
+
+                        awaitCondition("post-consent retry speaks unchanged A and edited B") {
+                            appState.ttsController.state.value is TtsState.Speaking && spokenTexts.size >= 2
+                        }
+                        assertTrue("post-consent projection hook must have fired", mutatedPostConsent)
+                        assertEquals(listOf("m1", "m2"), appState.ttsController.queuedMessageIds())
+                        assertTrue(spokenTexts.any { "Keep unchanged A." in it })
+                        assertTrue(spokenTexts.any { "Edited B." in it })
+                        assertFalse("superseded draft must never reach engine", spokenTexts.any { "Draft B." in it })
+                    } finally {
+                        listenJob.cancel()
+                    }
+                }
+            } finally {
+                appState.stopSpeaking()
+                appState.publishTtsResolution(null)
+                frameworkTts.shutdown()
+            }
+        }
+
+    private suspend fun publishArrivals(controller: ConversationController) =
+        publishTimeline(
+            controller,
+            timelineRecord("m1", 2uL, "Keep unchanged A."),
+            timelineRecord("m2", 3uL, "Draft B."),
+        )
+
+    private suspend fun publishTimeline(
+        controller: ConversationController,
+        vararg extra: TimelineMessageRecordFfi,
+    ) {
         controller.applyTimelinePage(
-            timelinePage(
-                timelineRecord("m0", 1uL, "Initial."),
-                timelineRecord("m1", 2uL, "Keep unchanged A."),
-                timelineRecord("m2", 3uL, "Draft B."),
-            ),
+            timelinePage(timelineRecord("m0", 1uL, "Initial."), *extra),
             replaceWindow = true,
             updatePagination = true,
         )
@@ -207,17 +267,18 @@ class TtsLiveAutoReadTransactionTest {
     private fun liveAutoReadFor(
         appState: WhiteNoiseAppState,
         controller: ConversationController,
+        project: suspend (AppMessageRecordFfi) -> TtsSpeakableEntry? = { record ->
+            val edited = controller.editsByTarget[record.messageIdHex]?.latestText
+            val body = requireNotNull(MessageProjector.copyableText(record, edited))
+            TtsSpeakableEntry("alice", "Alice", body, messageIdHex = record.messageIdHex, sourceText = body)
+        },
     ): ConversationLiveAutoRead =
         ConversationLiveAutoRead(
             appState = appState,
             controller = controller,
             lifecycle = resumedLifecycle(),
             captureOwner = { { true } },
-            project = { record ->
-                val edited = controller.editsByTarget[record.messageIdHex]?.latestText
-                val body = requireNotNull(MessageProjector.copyableText(record, edited))
-                TtsSpeakableEntry("alice", "Alice", body, messageIdHex = record.messageIdHex, sourceText = body)
-            },
+            project = project,
         )
 
     private fun attachUsableUnapprovedTts(
