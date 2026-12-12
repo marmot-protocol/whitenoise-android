@@ -285,9 +285,13 @@ class WaveBCodeAndTokenSpeechTest {
         assertTrue("genuine unpadded Base64 must summarize", genuineUnpadded.text.contains("encoded token"))
 
         val probe = "a1" + "ABCsDef".repeat(14) + "X"
-        assertEquals(null, TokenSpeechSummarizer.summarize(probe, ctx))
-        assertTrue(SpokenForms.verbalize(probe, CORPUS_LEAF_ID, ctx).text.contains(probe))
+        assertEquals("encoded token", TokenSpeechSummarizer.summarize(probe, ctx))
+        assertTrue(SpokenForms.verbalize(probe, CORPUS_LEAF_ID, ctx).text.contains("encoded token"))
         assertTrue(narrateCode(probe, "kotlin").text.isNotEmpty())
+
+        val longIdentifier = "alpha1" + "ABCsDef".repeat(14) + "Word"
+        assertEquals(null, TokenSpeechSummarizer.summarize(longIdentifier, ctx))
+        assertTrue(SpokenForms.verbalize(longIdentifier, CORPUS_LEAF_ID, ctx).text.contains(longIdentifier))
     }
 
     /** Verifies diff context block-comment opens, shell globs, Nix comments, and hash-language rules. */

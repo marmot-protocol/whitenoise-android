@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -180,26 +182,28 @@ class MarkdownTtsFollowTest {
         )
         lateinit var scrollState: ScrollState
         lateinit var scope: CoroutineScope
-        var measuredLayout: TextLayoutResult? = null
-        var viewportPx = 0
-        var fadePx = 0f
+        var measuredLayout by mutableStateOf<TextLayoutResult?>(null)
+        var measuredViewportPx by mutableIntStateOf(0)
+        var measuredFadePx by mutableFloatStateOf(0f)
 
         composeRule.setContent {
             WhiteNoiseTheme {
                 scrollState = rememberScrollState()
                 scope = rememberCoroutineScope()
-                var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
                 val density = LocalDensity.current
-                viewportPx = with(density) { 180.dp.roundToPx() }
-                fadePx = with(density) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() }
-                MarkdownCodeHorizontalFollowEffect(scrollState, layout, highlight, viewportPx, fadePx)
+                val viewportPx = remember(density) { with(density) { 180.dp.roundToPx() } }
+                val fadePx = remember(density) { with(density) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() } }
+                LaunchedEffect(viewportPx, fadePx) {
+                    measuredViewportPx = viewportPx
+                    measuredFadePx = fadePx
+                }
+                MarkdownCodeHorizontalFollowEffect(scrollState, measuredLayout, highlight, viewportPx, fadePx)
                 Text(
                     text = code,
                     maxLines = 1,
                     softWrap = false,
-                    onTextLayout = {
-                        layout = it
-                        measuredLayout = it
+                    onTextLayout = { result ->
+                        if (measuredLayout?.size != result.size) measuredLayout = result
                     },
                     modifier = Modifier.width(180.dp).horizontalScroll(scrollState),
                 )
@@ -233,7 +237,14 @@ class MarkdownTtsFollowTest {
             requireNotNull(codeHighlightHorizontalSpan(requireNotNull(measuredLayout), tokenStart until tokenEnd))
         assertNull(
             "finalTargetToken must sit inside the clear horizontal viewport after settle",
-            codeHorizontalFollowTargetX(scrollState.value, scrollState.maxValue, viewportPx, fadePx, leftPx, rightPx),
+            codeHorizontalFollowTargetX(
+                scrollState.value,
+                scrollState.maxValue,
+                measuredViewportPx,
+                measuredFadePx,
+                leftPx,
+                rightPx,
+            ),
         )
     }
 
@@ -254,14 +265,16 @@ class MarkdownTtsFollowTest {
                 scrollState = rememberScrollState()
                 var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
                 val density = LocalDensity.current
-                val viewportPx = with(density) { 180.dp.roundToPx() }
-                val fadePx = with(density) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() }
+                val viewportPx = remember(density) { with(density) { 180.dp.roundToPx() } }
+                val fadePx = remember(density) { with(density) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() } }
                 MarkdownCodeHorizontalFollowEffect(scrollState, layout, highlight, viewportPx, fadePx)
                 Text(
                     text = code,
                     maxLines = 1,
                     softWrap = false,
-                    onTextLayout = { layout = it },
+                    onTextLayout = { result ->
+                        if (layout?.size != result.size) layout = result
+                    },
                     modifier = Modifier.width(180.dp).horizontalScroll(scrollState),
                 )
             }

@@ -23,6 +23,8 @@ import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsSentenceProjectionSegment
@@ -146,10 +148,16 @@ class ConversationTtsScrollCoordinatorTest {
         groupId: String,
     ): FollowEffectsHarness {
         val appState = createAppState(context)
+        val group = topBarTestGroup(groupId, adminId = "b".repeat(64))
+        appState.liveSubscriptionOverrides.conversation =
+            ScriptedConversationLiveSubscriptions(
+                timelineScripts = listOf(ScriptedConversationTimelineSubscription(snapshotPage = null)),
+                group = group,
+            ).subscriptions
         val engine = FakeSessionEngine()
         appState.publishTtsResolution(TtsResolutionResult(TextToSpeech.ERROR, emptyList(), null, null))
         appState.ttsController.attachEngine(engine)
-        val controller = ConversationController(appState, topBarTestGroup(groupId, adminId = "b".repeat(64)))
+        val controller = ConversationController(appState, group)
         val entry =
             TtsSpeakableEntry(
                 senderKey = "alice",
