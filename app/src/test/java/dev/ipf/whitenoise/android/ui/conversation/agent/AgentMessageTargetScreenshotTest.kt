@@ -3,69 +3,51 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Choosing the agent the viewer's group messages go to: the menu row, the button's @ badge and what TalkBack reads. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h800dp-xhdpi")
-class AgentMessageTargetScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h800dp-xhdpi")
+class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
     /** Each agent offers the row first; the targeted one shows a check in place of the @. */
-    @Test
-    fun menuLight() = recordMenu(dark = false, LayoutDirection.Ltr, fontScale = 1f, "light")
+    @Test fun menuLight() = recordMenu(dark = false, LayoutDirection.Ltr, fontScale = 1f, "light")
 
     /** The same menu in the AMOLED theme. */
-    @Test
-    fun menuDark() = recordMenu(dark = true, LayoutDirection.Ltr, fontScale = 1f, "dark")
+    @Test fun menuDark() = recordMenu(dark = true, LayoutDirection.Ltr, fontScale = 1f, "dark")
 
     /** The row mirrors in right-to-left and keeps its label on one line in a large font. */
-    @Test
-    fun menuRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, fontScale = 1.3f, "rtl_large")
+    @Test fun menuRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, fontScale = 1.3f, "rtl_large")
 
     /** The @ badge sits on the bottom corner, clear of the waiting badge and the working ring. */
-    @Test
-    fun buttonsLight() = recordButtons(dark = false, "light")
+    @Test fun buttonsLight() = recordButtons(dark = false, "light")
 
     /** The badge in the AMOLED theme. */
-    @Test
-    fun buttonsDark() = recordButtons(dark = true, "dark")
+    @Test fun buttonsDark() = recordButtons(dark = true, "dark")
 
     /**
      * Choosing the row sends the agent through the selector and closes the menu; the button then shows that agent
      * ahead of a more urgent one and TalkBack says the viewer's messages mention it.
      */
-    @Test
-    fun choosingAnAgentMovesTheButtonToIt() {
+    @Test fun choosingAnAgentMovesTheButtonToIt() {
         val chosen = mutableListOf<String>()
         var targeted by mutableStateOf<String?>(null)
         setThemed(dark = false) {
@@ -83,8 +65,7 @@ class AgentMessageTargetScreenshotTest {
         }
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.${claude.pubkeyHex}").performClick()
-        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsOff()
-        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).performClick()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsOff().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
         assertEquals(listOf("Claude Code"), chosen)
@@ -98,11 +79,8 @@ class AgentMessageTargetScreenshotTest {
     }
 
     /** Without a target action, as in a direct chat, the menu has no target row. */
-    @Test
-    fun noTargetActionHidesTheRow() {
-        setThemed(dark = false) {
-            AgentSelectorMenuContent(listOf(claude), onSetting = { _, _ -> }, onDetails = {})
-        }
+    @Test fun noTargetActionHidesTheRow() {
+        setThemed(dark = false) { AgentSelectorMenuContent(listOf(claude), onSetting = { _, _ -> }, onDetails = {}) }
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
     }
 
@@ -147,15 +125,13 @@ class AgentMessageTargetScreenshotTest {
         direction: LayoutDirection = LayoutDirection.Ltr,
         fontScale: Float = 1f,
         content: @Composable () -> Unit,
-    ) {
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = dark, fontScale = fontScale) {
-                    Surface(content = content)
-                }
-            }
-        }
-    }
+    ) = composeRule.setFeatureShotSurface(
+        darkTheme = dark,
+        amoled = dark,
+        fontScale = fontScale,
+        rtl = direction == LayoutDirection.Rtl,
+        content = content,
+    )
 
     private companion object {
         const val TAG = "agent-target"

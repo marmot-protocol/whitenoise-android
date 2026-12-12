@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.group
 
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -376,9 +377,5 @@ class TtsAutoReadWiringCoverageTest {
     /** One file without the declarations moved out of it. */
     private fun ownSource(relativePath: String): String = sourceFile(relativePath).readText()
 
-    private fun sourceFile(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists) ?: error("Missing source file: $relativePath")
+    private fun sourceFile(relativePath: String): File = mainSourceFile(relativePath)
 }

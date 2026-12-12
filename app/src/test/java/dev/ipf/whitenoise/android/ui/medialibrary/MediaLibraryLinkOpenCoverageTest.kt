@@ -11,6 +11,8 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
@@ -30,7 +32,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
 import java.util.UUID
 
 /**
@@ -121,19 +122,14 @@ class MediaLibraryLinkOpenCoverageTest {
 
     /** No library file may launch a message URL itself; the Links tab must use the shared opener. */
     @Test fun libraryLaunchesMessageUrlsOnlyThroughTheSharedOpener() {
-        val directory =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary"),
-            ).first(File::isDirectory)
-        val sources = directory.listFiles { file -> file.extension == "kt" }.orEmpty()
+        val sources = mainKotlinFiles("ui/medialibrary")
         assertTrue(sources.isNotEmpty())
         sources.forEach { file ->
             val text = file.readText()
             assertFalse("${file.name} launches ACTION_VIEW directly", "ACTION_VIEW" in text)
             assertFalse("${file.name} starts an activity directly", "startActivity(" in text)
         }
-        val tab = File(directory, "MediaLibraryUrlTab.kt").readText()
+        val tab = mainSource("ui/medialibrary/MediaLibraryUrlTab.kt")
         assertTrue("openMarkdownLink(context, url)" in tab)
         assertTrue("rememberLibraryLinkOpener {" in tab)
     }

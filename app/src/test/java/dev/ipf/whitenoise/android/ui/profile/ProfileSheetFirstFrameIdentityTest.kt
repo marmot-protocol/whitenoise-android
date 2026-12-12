@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.profile
 
-import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.bracedBlockAfter
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,35 +9,15 @@ import org.junit.Test
 
 /** The profile sheet must know its identity on its first composed frame (#1432). */
 class ProfileSheetFirstFrameIdentityTest {
-    private val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt")
-    private val appState = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
-    private val profileReaders = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppProfileReaders.kt")
+    private val source = mainSource("ui/profile/ProfileSheet.kt")
+    private val appState = mainSource("state/AppState.kt")
+    private val profileReaders = mainSource("state/AppProfileReaders.kt")
 
     /** The `hex` declaration, which is what decides the first frame. */
     private val hexDeclaration =
         source.lineSequence().first { it.contains("var hex by remember(npub)") }
 
-    /** The whole block introduced by [header], brace-balanced. */
-    private fun balancedBlock(
-        text: String,
-        header: String,
-    ): String {
-        val start = text.indexOf(header)
-        check(start >= 0) { "block not found: $header" }
-        var depth = 0
-        for (index in (start + header.length - 1) until text.length) {
-            when (text[index]) {
-                '{' -> depth += 1
-                '}' -> {
-                    depth -= 1
-                    if (depth == 0) return text.substring(start, index + 1)
-                }
-            }
-        }
-        error("unbalanced block: $header")
-    }
-
-    private val identityEffect get() = balancedBlock(source, "LaunchedEffect(npub) {")
+    private val identityEffect get() = source.bracedBlockAfter("LaunchedEffect(npub) {", includeMarker = true)
 
     @Test fun identityIsSeededSynchronouslySoTheFirstFrameMeasuresTheSettledHeight() {
         assertTrue(

@@ -1,13 +1,12 @@
 package dev.ipf.whitenoise.android.updates
 
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.propertyInitializerCall
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** Guards automatic entry-point wiring; repository and worker tests execute timing, policy and cancellation. */
 class AppUpdateAdmissionCoverageTest {
@@ -86,10 +85,5 @@ class AppUpdateAdmissionCoverageTest {
     }
 
     /** Resolves production source whether Gradle launches the tests from the root or app module. */
-    private fun source(path: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android", path),
-            File("app/src/main/java/dev/ipf/whitenoise/android", path),
-        ).first { it.isFile }
-            .motionOwnerSource()
+    private fun source(path: String): String = mainMotionSource(path)
 }

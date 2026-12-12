@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -83,9 +84,5 @@ class StartupUnreadHydrationCoverageTest {
         )
     }
 
-    private fun appStateSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing AppState.kt source file")
+    private fun appStateSource(): File = mainSourceFile("state/AppState.kt")
 }

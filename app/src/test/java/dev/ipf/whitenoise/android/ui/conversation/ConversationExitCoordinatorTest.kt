@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,10 +89,5 @@ class ConversationExitCoordinatorTest {
         }
     }
 
-    private fun sourceFile(name: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/$name"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing conversation source file: $name")
+    private fun sourceFile(name: String): File = mainSourceFile("ui/conversation/$name")
 }

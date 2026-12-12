@@ -18,6 +18,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 
@@ -25,19 +28,21 @@ import javax.crypto.spec.SecretKeySpec
 @RunWith(RobolectricTestRunner::class)
 class PinnedConversationTokensTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val preferences = context.getSharedPreferences("pin-credential-test", Context.MODE_PRIVATE)
+    private val preferences = InMemorySharedPreferences()
     private val securePreferences = context.getSharedPreferences("pin-encrypted-test", Context.MODE_PRIVATE)
-    private val legacyPreferences = context.getSharedPreferences("pin-legacy-test", Context.MODE_PRIVATE)
+    private val legacyPreferences = InMemorySharedPreferences()
     private val key = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
     private val store get() = tokenStore()
+
+    private fun keyProvider(provide: () -> SecretKey = { key }): SecureStoreKeyProvider =
+        object : SecureStoreKeyProvider {
+            override fun secretKey(): SecretKey = provide()
+        }
 
     /** Uses actual AES-GCM persistence with an in-memory key, since Robolectric has no Android Keystore. */
     private fun tokenStore(
         verifiers: SharedPreferences = preferences,
-        provider: SecureStoreKeyProvider =
-            object : SecureStoreKeyProvider {
-                override fun secretKey(): SecretKey = key
-            },
+        provider: SecureStoreKeyProvider = keyProvider(),
         legacy: SharedPreferences = legacyPreferences,
     ): PinnedConversationTokens =
         PinnedConversationTokens(
@@ -52,9 +57,7 @@ class PinnedConversationTokensTest {
     /** Each test starts with a private synthetic credential namespace. */
     @Before
     fun reset() {
-        check(preferences.edit().clear().commit())
         check(securePreferences.edit().clear().commit())
-        check(legacyPreferences.edit().clear().commit())
     }
 
     /** Repeated requests and a new store instance retain one stable platform identity until revocation. */
@@ -142,21 +145,12 @@ class PinnedConversationTokensTest {
     fun failedRevocationPreventsNativeRemoval() =
         runBlocking {
             val old = store.issue("personal", group)!!
-            val failedPreferences =
-                object : SharedPreferences by preferences {
-                    override fun edit(): SharedPreferences.Editor {
-                        val original = preferences.edit()
-                        return object : SharedPreferences.Editor by original {
-                            override fun remove(key: String?): SharedPreferences.Editor = this
-
-                            override fun commit(): Boolean = false
-                        }
-                    }
-                }
+            preferences.failCommits = true
+            preferences.mutateMemoryOnCommitFailure = false
             var nativeCalls = 0
             val failed =
                 runCatching {
-                    tokenStore(failedPreferences).withRemovalRevoked(
+                    tokenStore(preferences).withRemovalRevoked(
                         accountRef = "personal",
                         groupIdHex = group,
                     ) { nativeCalls += 1 }
@@ -171,7 +165,7 @@ class PinnedConversationTokensTest {
     fun completedRemovalCannotBeReplacedByAnExitPersistenceFailure() =
         runBlocking {
             for (groupScope in listOf(group, null)) {
-                val durable = DurableVerifierPreferences(preferences)
+                val durable = InMemorySharedPreferences()
                 val tokens = tokenStore(durable)
                 val old = tokens.issue("personal", group)!!
                 var queuedGeneration = 0L
@@ -246,7 +240,7 @@ class PinnedConversationTokensTest {
     /** A failed removal can mutate memory; its retry must flush the empty verifier map before native work. */
     @Test fun failedMemoryFirstRevocationRetriesDurablyBeforeNativeRemoval() =
         runBlocking {
-            val durable = DurableVerifierPreferences(preferences)
+            val durable = InMemorySharedPreferences()
             val tokens = tokenStore(durable)
             val old = tokens.issue("personal", group)!!
             durable.failNextCommit = true
@@ -262,7 +256,7 @@ class PinnedConversationTokensTest {
 
     /** Ciphertext committed without a durable verifier cannot become authority after a crash. */
     @Test fun interruptedIssuanceRequiresASecondDurableVerifierPublication() {
-        val durable = DurableVerifierPreferences(preferences)
+        val durable = InMemorySharedPreferences()
         durable.failNextCommit = true
         assertTrue(runCatching { tokenStore(durable).issue("personal", group) }.isFailure)
         durable.restart()
@@ -275,11 +269,9 @@ class PinnedConversationTokensTest {
     @Test fun failedEncryptedCleanupCannotResurrectRevokedTokens() {
         var fail = false
         val provider =
-            object : SecureStoreKeyProvider {
-                override fun secretKey(): SecretKey {
-                    check(!fail) { "Keystore temporarily unavailable" }
-                    return key
-                }
+            keyProvider {
+                check(!fail) { "Keystore temporarily unavailable" }
+                key
             }
         val tokens = tokenStore(provider = provider)
         val old = tokens.issue("personal", group)!!
@@ -329,7 +321,9 @@ class PinnedConversationTokensTest {
     /** Preview cleanup is best-effort: a legacy commit that never lands blocks neither issuance nor revocation. */
     @Test fun legacyCleanupFailureCannotBlockIssuanceOrRevocation() {
         legacyPreferences.edit().putString("preview", "old-plaintext-token").commit()
-        val tokens = tokenStore(legacy = UncommittableLegacyPreferences(legacyPreferences))
+        legacyPreferences.failCommits = true
+        legacyPreferences.mutateMemoryOnCommitFailure = false
+        val tokens = tokenStore(legacy = legacyPreferences)
         val capability = tokens.issue("personal", group)!!
         assertTrue(tokens.isValid(capability))
         tokens.revokeGroup("personal", group)
@@ -341,100 +335,24 @@ class PinnedConversationTokensTest {
     /** A slow off-main encryption operation never holds the lock used by synchronous launcher validation. */
     @Test fun validationDoesNotWaitForAnotherIssuanceKeystoreOperation() {
         val old = store.issue("personal", group)!!
-        val entered = java.util.concurrent.CountDownLatch(1)
-        val release = java.util.concurrent.CountDownLatch(1)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
         val provider =
-            object : SecureStoreKeyProvider {
-                override fun secretKey(): SecretKey {
-                    entered.countDown()
-                    release.awaitSignal()
-                    return key
-                }
+            keyProvider {
+                entered.countDown()
+                release.awaitSignal()
+                key
             }
-        val pool =
-            java.util.concurrent.Executors
-                .newFixedThreadPool(2)
+        val pool = Executors.newFixedThreadPool(2)
         try {
             val issuance = pool.submit { tokenStore(provider = provider).issue("work", group) }
             entered.awaitSignal()
-            assertTrue(pool.submit<Boolean> { store.isValid(old) }.get(1, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue(pool.submit<Boolean> { store.isValid(old) }.get(1, TimeUnit.SECONDS))
             release.countDown()
-            issuance.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            issuance.get(5, TimeUnit.SECONDS)
         } finally {
             release.countDown()
             pool.shutdownNow()
-        }
-    }
-
-    /** Models a legacy preference file whose edits never reach disk. */
-    private class UncommittableLegacyPreferences(
-        private val delegate: SharedPreferences,
-    ) : SharedPreferences by delegate {
-        /** Hands out an editor whose commit always reports failure. */
-        override fun edit(): SharedPreferences.Editor {
-            val inner = delegate.edit()
-            return object : SharedPreferences.Editor by inner {
-                /** Keeps the chained editor so the production call shape reaches the failing commit. */
-                override fun clear(): SharedPreferences.Editor = apply { inner.clear() }
-
-                /** Models a write that never reaches disk. */
-                override fun commit(): Boolean = false
-            }
-        }
-    }
-
-    /** Models Android's memory-first commit contract and restores only acknowledged disk state after restart. */
-    private class DurableVerifierPreferences(
-        private val delegate: SharedPreferences,
-    ) : SharedPreferences by delegate {
-        private var memory = emptyMap<String, String>()
-        private var disk = emptyMap<String, String>()
-        var failNextCommit = false
-
-        /** Returns an atomic snapshot, matching the production validation read. */
-        override fun getAll(): Map<String, *> = memory.toMap()
-
-        override fun getString(
-            key: String?,
-            defValue: String?,
-        ): String? = key?.let(memory::get) ?: defValue
-
-        /** Drops unacknowledged memory changes to model a newly started process. */
-        fun restart() {
-            memory = disk.toMap()
-        }
-
-        /** Publishes edits to memory before a scripted disk failure, as Android SharedPreferences does. */
-        override fun edit(): SharedPreferences.Editor {
-            val updated = memory.toMutableMap()
-            return object : SharedPreferences.Editor by delegate.edit() {
-                override fun putString(
-                    key: String?,
-                    value: String?,
-                ): SharedPreferences.Editor =
-                    apply {
-                        if (key == null) return@apply
-                        if (value == null) {
-                            updated.remove(key)
-                        } else {
-                            updated[key] = value
-                        }
-                    }
-
-                override fun remove(key: String?): SharedPreferences.Editor = apply { key?.let(updated::remove) }
-
-                override fun clear(): SharedPreferences.Editor = apply { updated.clear() }
-
-                override fun commit(): Boolean {
-                    memory = updated.toMap()
-                    if (failNextCommit) {
-                        failNextCommit = false
-                        return false
-                    }
-                    disk = memory.toMap()
-                    return true
-                }
-            }
         }
     }
 }

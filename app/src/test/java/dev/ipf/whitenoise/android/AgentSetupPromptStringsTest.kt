@@ -14,7 +14,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  * keeps its untranslated anchors and never asks the agent to weaken its safeguards.
  */
 class AgentSetupPromptStringsTest {
-    private val resDir = listOf(File("src/main/res"), File("app/src/main/res")).first { it.exists() }
+    private val resDir = appModuleFile("src/main/res")
 
     private fun localeDirs(): List<File> =
         resDir

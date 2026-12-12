@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.mainKotlinFiles
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,9 +14,8 @@ class DisplayThumbnailInvalidationCoverageTest {
      */
     @Test
     fun originalCleanupAlwaysUsesThePairedBoundary() {
-        val root = appModuleFile("src/main/java/dev/ipf/whitenoise/android")
         val directRemoval = Regex("""\bdiskMediaCache\.(clear|remove|removeByCiphertextTags)\(""")
-        root.walkTopDown().filter { it.extension == "kt" && it.name != "DisplayThumbnailRequest.kt" }.forEach {
+        mainKotlinFiles().filter { it.name != "DisplayThumbnailRequest.kt" }.forEach {
             assertFalse(
                 "Unpaired original-cache invalidation in ${it.name}",
                 directRemoval.containsMatchIn(it.readText()),

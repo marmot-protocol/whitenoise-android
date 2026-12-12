@@ -4,15 +4,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.MessageTextCopy
@@ -24,7 +19,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_DETAILS_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.reactions.REACTION_PILL_TEST_TAG
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setFeatureScaledContent
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -81,23 +77,21 @@ class PollMessageScreenshotTest : PollMessageTestFixtures() {
 
     @Test fun pollInfoLight() {
         val item = pollMessage(closed = true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MessageDetailsScreen(
-                    record = item.record,
-                    status = item.status,
-                    mine = false,
-                    senderDisplayName = "Alice",
-                    senderNpub = "npub-${item.record.sender}",
-                    senderAvatarUrl = null,
-                    reactions = emptyList(),
-                    recipients = emptyList(),
-                    attachmentLabels = emptyList(),
-                    onDismissRequest = {},
-                    onCopy = {},
-                    mentionDisplayName = null,
-                )
-            }
+        composeRule.setFeatureShotContent {
+            MessageDetailsScreen(
+                record = item.record,
+                status = item.status,
+                mine = false,
+                senderDisplayName = "Alice",
+                senderNpub = "npub-${item.record.sender}",
+                senderAvatarUrl = null,
+                reactions = emptyList(),
+                recipients = emptyList(),
+                attachmentLabels = emptyList(),
+                onDismissRequest = {},
+                onCopy = {},
+                mentionDisplayName = null,
+            )
         }
         composeRule
             .onNodeWithTag(MESSAGE_DETAILS_TAG)
@@ -123,27 +117,25 @@ class PollMessageScreenshotTest : PollMessageTestFixtures() {
             item.copy(projected = checkNotNull(item.projected).copy(invalidationStatus = configuration.invalidation))
         retain(warnedItem)
         runTest { pollController.toggleReaction("👍", item.record) }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = configuration.dark, amoled = configuration.amoled) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (configuration.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                    LocalDensity provides Density(1f, configuration.fontScale),
-                ) {
-                    Surface(Modifier.width(360.dp).testTag("poll-discussion")) {
-                        // Reaction pills overlap the footer; leave capture room for their full outline.
-                        Column(Modifier.padding(bottom = 24.dp)) {
-                            RealPollMessage(warnedItem, configuration.menu) { }
-                            if (configuration.reply) {
-                                ComposerBar(
-                                    replyingTo = item.record,
-                                    replyingToDisplay =
-                                        TimelineProjector.replyTargetPreview(checkNotNull(item.projected)),
-                                    messageTextCopy = MessageTextCopy.Default,
-                                    onCancelReply = {},
-                                    onSend = { _, _ -> },
-                                )
-                            }
-                        }
+        composeRule.setFeatureScaledContent(
+            darkTheme = configuration.dark,
+            amoled = configuration.amoled,
+            fontScale = configuration.fontScale,
+            rtl = configuration.rtl,
+        ) {
+            Surface(Modifier.width(360.dp).testTag("poll-discussion")) {
+                // Reaction pills overlap the footer; leave capture room for their full outline.
+                Column(Modifier.padding(bottom = 24.dp)) {
+                    RealPollMessage(warnedItem, configuration.menu) { }
+                    if (configuration.reply) {
+                        ComposerBar(
+                            replyingTo = item.record,
+                            replyingToDisplay =
+                                TimelineProjector.replyTargetPreview(checkNotNull(item.projected)),
+                            messageTextCopy = MessageTextCopy.Default,
+                            onCancelReply = {},
+                            onSend = { _, _ -> },
+                        )
                     }
                 }
             }

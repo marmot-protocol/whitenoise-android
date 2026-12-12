@@ -16,18 +16,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TIMELINE_TAIL_GAP
@@ -37,7 +33,6 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineViewport
 import dev.ipf.whitenoise.android.ui.conversation.conversationScrollIndicator
 import dev.ipf.whitenoise.android.ui.conversation.conversationTimelineContentPadding
 import dev.ipf.whitenoise.android.ui.conversation.measureConversationTimelinePadding
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
@@ -51,36 +46,24 @@ class ConversationScrollIndicatorScreenshotTest : ShotsComposeV2Test() {
     private lateinit var state: LazyListState
     private lateinit var scope: CoroutineScope
 
-    @Test fun newestLight() = capture("conversation_scroll_newest_light", 0f, Environment())
+    @Test fun newestLight() = capture("conversation_scroll_newest_light", 0f)
 
     /** Scroll position mid-conversation in dark theme. */
-    @Test fun middleDark() = capture("conversation_scroll_middle_dark", 300f, Environment(dark = true))
+    @Test fun middleDark() = capture("conversation_scroll_middle_dark", 300f, ShotsLook.Dark)
 
-    @Test fun oldestAmoled() {
-        capture("conversation_scroll_oldest_amoled", 3000f, Environment(dark = true, amoled = true))
+    @Test fun oldestAmoled() = capture("conversation_scroll_oldest_amoled", 3000f, ShotsLook.Amoled)
+
+    @Test fun largeRtlAndRaisedComposer() {
+        capture("conversation_scroll_large_rtl_chrome", 300f, ShotsLook.LargeRtl, chrome = 160)
     }
-
-    @Test fun largeRtlAndRaisedComposer() =
-        capture(
-            "conversation_scroll_large_rtl_chrome",
-            300f,
-            Environment(rtl = true, scale = 2f, chrome = 160),
-        )
-
-    private data class Environment(
-        val dark: Boolean = false,
-        val amoled: Boolean = false,
-        val rtl: Boolean = false,
-        val scale: Float = 1f,
-        val chrome: Int = 80,
-    )
 
     private fun capture(
         name: String,
         offset: Float,
-        environment: Environment,
+        look: ShotsLook = ShotsLook.Light,
+        chrome: Int = 80,
     ) {
-        render(environment)
+        render(look, chrome)
         var drag: Job? = null
         try {
             composeRule.runOnIdle {
@@ -100,48 +83,44 @@ class ConversationScrollIndicatorScreenshotTest : ShotsComposeV2Test() {
         }
     }
 
-    private fun render(environment: Environment) {
-        composeRule.setContent {
+    private fun render(
+        look: ShotsLook,
+        chrome: Int,
+    ) {
+        composeRule.setScaledContent(look) {
             val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, environment.scale),
-                LocalLayoutDirection provides if (environment.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                state = rememberLazyListState()
-                scope = rememberCoroutineScope()
-                val viewport = remember(state) { ConversationTimelineViewport(state) }
-                val keys = remember { listOf<Any>("newest", "tall", "older", "oldest") }
-                viewport.enabled = true
-                viewport.onComposerMeasured(with(density) { environment.chrome.dp.roundToPx() }, 48)
-                viewport.onBottomChromeMeasured(with(density) { environment.chrome.dp.roundToPx() })
-                WhiteNoiseTheme(darkTheme = environment.dark, amoled = environment.amoled) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Text("Conversation", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
-                        Box(
+            state = rememberLazyListState()
+            scope = rememberCoroutineScope()
+            val viewport = remember(state) { ConversationTimelineViewport(state) }
+            val keys = remember { listOf<Any>("newest", "tall", "older", "oldest") }
+            viewport.enabled = true
+            viewport.onComposerMeasured(with(density) { chrome.dp.roundToPx() }, 48)
+            viewport.onBottomChromeMeasured(with(density) { chrome.dp.roundToPx() })
+            Column(Modifier.fillMaxWidth()) {
+                Text("Conversation", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(480.dp)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .conversationScrollIndicator(
+                            state,
+                            viewport,
+                            ConversationScrollIndicatorWindow(keys, 0, keys.size + 1, "fixture"),
+                            true,
+                        ).testTag("reading-indicator-fixture"),
+                ) {
+                    FixtureTimeline(viewport, keys, chrome)
+                    Surface(
+                        modifier =
                             Modifier
+                                .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(480.dp)
-                                .background(MaterialTheme.colorScheme.surface)
-                                .conversationScrollIndicator(
-                                    state,
-                                    viewport,
-                                    ConversationScrollIndicatorWindow(keys, 0, keys.size + 1, "fixture"),
-                                    true,
-                                ).testTag("reading-indicator-fixture"),
-                        ) {
-                            FixtureTimeline(viewport, keys, environment.chrome)
-                            Surface(
-                                modifier =
-                                    Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .height(environment.chrome.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                            ) {
-                                Text("Message", Modifier.padding(16.dp))
-                            }
-                        }
+                                .height(chrome.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    ) {
+                        Text("Message", Modifier.padding(16.dp))
                     }
                 }
             }

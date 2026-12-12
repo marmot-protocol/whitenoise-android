@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,14 +16,15 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.DpRect
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
@@ -36,8 +35,8 @@ import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.currentPlaybackConversationDestination
+import dev.ipf.whitenoise.android.ui.FeatureChatListTopBar
 import dev.ipf.whitenoise.android.ui.chats.ChatListBodyFrame
-import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
 import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlHandoff
@@ -47,21 +46,19 @@ import dev.ipf.whitenoise.android.ui.navigation.ConversationRouteAnimatedContent
 import dev.ipf.whitenoise.android.ui.navigation.LocalComposerFabHandoff
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
 import dev.ipf.whitenoise.android.ui.navigation.rememberConversationRouteTransition
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
 import java.util.Locale
 
 /** Real headers, scaffold and player retain their vertical order across the conversation/list round trip. */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
-class PlaybackHeaderNavigationScreenshotTest : ShotsRobolectricTest() {
-    @get:Rule val rule = createComposeRule()
+class PlaybackHeaderNavigationScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val appState = ChatRowPortFixtures.state(context)
     private val chat = ChatRowPortFixtures.item()
@@ -72,11 +69,11 @@ class PlaybackHeaderNavigationScreenshotTest : ShotsRobolectricTest() {
     @Test fun voiceHeaderOrderSurvivesBackAndReopenLight() {
         render()
         val before = headerBounds()
-        rule.runOnIdle { publishVoice() }
+        composeRule.runOnIdle { publishVoice() }
         assertHeaderBeforePlayer(before, "voice-transport")
         capture("voice_conversation_light")
         roundTrip("voice-transport", "voice_chat_list_light")
-        rule.runOnIdle { VoicePlaybackController.stop() }
+        composeRule.runOnIdle { VoicePlaybackController.stop() }
         assertEquals(before, headerBounds())
     }
 
@@ -88,7 +85,7 @@ class PlaybackHeaderNavigationScreenshotTest : ShotsRobolectricTest() {
         assertHeaderBeforePlayer(before, TTS_TRANSPORT_BODY_TAG)
         capture("speech_conversation_dark_rtl")
         roundTrip(TTS_TRANSPORT_BODY_TAG, "speech_chat_list_dark_rtl")
-        rule.runOnIdle { appState.stopSpeaking() }
+        composeRule.runOnIdle { appState.stopSpeaking() }
         assertEquals(before, headerBounds())
     }
 
@@ -107,92 +104,66 @@ class PlaybackHeaderNavigationScreenshotTest : ShotsRobolectricTest() {
     /** Measures both retained route slots around the real row click rather than only settled destinations. */
     private fun verifyChatEntryChrome(speech: Boolean) {
         conversation.value = false
-        rule.mainClock.autoAdvance = false
+        composeRule.mainClock.autoAdvance = false
         render(dark = speech, rtl = speech, animated = true)
         startPlayback(speech)
-        rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { }
-        val player = rule.onNodeWithTag("playback.list.player").getUnclippedBoundsInRoot()
-        val content = rule.onNodeWithTag("playback.list.content").getUnclippedBoundsInRoot()
+        advanceFrameAndIdle()
+        val player = bounds("playback.list.player")
+        val content = bounds("playback.list.content")
         val header = headerBounds()
-        rule.onNodeWithText("Recent conversations").performClick()
+        composeRule.onNodeWithText("Recent conversations").performClick()
         assertTrue(conversation.value)
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeBy(64L)
-        rule.runOnIdle { }
-        val exitingPlayer = rule.onNodeWithTag("playback.list.player").getUnclippedBoundsInRoot()
-        val exitingContent = rule.onNodeWithTag("playback.list.content").getUnclippedBoundsInRoot()
+        advanceTransitionMidpoint()
+        val exitingPlayer = bounds("playback.list.player")
+        val exitingContent = bounds("playback.list.content")
         assertEquals(player.top, exitingPlayer.top)
         assertEquals(player.bottom, exitingPlayer.bottom)
         assertEquals(content.top, exitingContent.top)
         assertTrue(header.bottom <= exitingPlayer.top)
-        val enteringPlayer = rule.onNodeWithTag("playback.conversation.player").getUnclippedBoundsInRoot()
+        val enteringPlayer = bounds("playback.conversation.player")
         assertTrue(enteringPlayer.bottom > enteringPlayer.top)
         capture(if (speech) "speech_chat_entry_midpoint_dark_rtl" else "voice_chat_entry_midpoint_light")
-        rule.mainClock.advanceTimeBy(CONVERSATION_ROUTE_TRANSITION_MILLIS.toLong())
-        rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { }
-        rule.onNodeWithTag("playback.list.player").assertDoesNotExist()
-        rule.onNodeWithTag("playback.conversation.player").assertIsDisplayed()
+        settleRouteTransition()
+        composeRule.onNodeWithTag("playback.list.player").assertDoesNotExist()
+        composeRule.onNodeWithTag("playback.conversation.player").assertIsDisplayed()
     }
 
     /** Samples real route animation before settlement, then exercises return through the player body. */
     private fun verifyBackChrome(speech: Boolean) {
-        rule.mainClock.autoAdvance = false
+        composeRule.mainClock.autoAdvance = false
         render(dark = speech, rtl = speech, animated = true)
         startPlayback(speech)
-        rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { }
-        val player = rule.onNodeWithTag("playback.conversation.player").getUnclippedBoundsInRoot()
-        val content = rule.onNodeWithTag("playback.conversation.content").getUnclippedBoundsInRoot()
+        advanceFrameAndIdle()
+        val player = bounds("playback.conversation.player")
+        val content = bounds("playback.conversation.content")
         assertTrue(player.bottom > player.top)
-        rule.onNodeWithContentDescription(context.getString(dev.ipf.whitenoise.android.R.string.back)).performClick()
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeBy(64L)
-        rule.runOnIdle { }
-        val exitingPlayer = rule.onNodeWithTag("playback.conversation.player").getUnclippedBoundsInRoot()
-        val exitingContent = rule.onNodeWithTag("playback.conversation.content").getUnclippedBoundsInRoot()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+        advanceTransitionMidpoint()
+        val exitingPlayer = bounds("playback.conversation.player")
+        val exitingContent = bounds("playback.conversation.content")
         assertEquals(player.top, exitingPlayer.top)
         assertEquals(player.bottom, exitingPlayer.bottom)
         assertEquals(content.top, exitingContent.top)
         capture(if (speech) "speech_back_midpoint_dark_rtl" else "voice_back_midpoint_light")
-        rule.mainClock.advanceTimeBy(CONVERSATION_ROUTE_TRANSITION_MILLIS.toLong())
-        rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { }
-        rule.onNodeWithTag("playback.conversation.player").assertDoesNotExist()
-        rule.onNodeWithTag("playback.list.player").assertIsDisplayed()
-        if (speech) {
-            rule
-                .onNodeWithTag(TTS_TRANSPORT_BODY_TAG)
-                .assertHasClickAction()
-                .performSemanticsAction(SemanticsActions.OnClick) { it() }
-        } else {
-            rule.onNodeWithText("Review group").performClick()
-        }
+        settleRouteTransition()
+        composeRule.onNodeWithTag("playback.conversation.player").assertDoesNotExist()
+        composeRule.onNodeWithTag("playback.list.player").assertIsDisplayed()
+        reopenFromPlayer(speech)
         assertTrue(conversation.value)
-        rule.runOnIdle { }
-        rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { }
-        rule.mainClock.advanceTimeBy(CONVERSATION_ROUTE_TRANSITION_MILLIS.toLong())
-        rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { }
-        val reopenedPlayer = rule.onNodeWithTag("playback.conversation.player").getUnclippedBoundsInRoot()
+        composeRule.runOnIdle { }
+        advanceFrameAndIdle()
+        settleRouteTransition()
+        val reopenedPlayer = bounds("playback.conversation.player")
         assertEquals(player.top, reopenedPlayer.top)
         assertEquals(player.bottom, reopenedPlayer.bottom)
     }
 
     /** Starts the actual speech queue or retained voice flow without codec/network side effects. */
     private fun startPlayback(speech: Boolean) {
-        rule.runOnIdle {
+        composeRule.runOnIdle {
             if (speech) {
-                val engine = FakeSessionEngine()
-                appState.ttsController.attachEngine(engine)
-                assertTrue(
-                    appState.speakAloud(
-                        listOf(speechEntry()),
-                        Locale.US,
-                    ),
-                )
+                appState.ttsController.attachEngine(FakeSessionEngine())
+                assertTrue(appState.speakAloud(listOf(speechEntry()), Locale.US))
                 appState.ttsHistorySession.onConversationSessionStarted(
                     ChatRowPortFixtures.ACCOUNT_REF,
                     chat.group.groupIdHex,
@@ -214,10 +185,7 @@ class PlaybackHeaderNavigationScreenshotTest : ShotsRobolectricTest() {
             messageIdHex = "message",
             spokenTextSpans =
                 listOf(
-                    TtsSpokenTextSpan(
-                        TtsTextRange(0, text.length),
-                        TtsVisibleTextSpan("body", 0, text.length),
-                    ),
+                    TtsSpokenTextSpan(TtsTextRange(0, text.length), TtsVisibleTextSpan("body", 0, text.length)),
                 ),
             projectionId = "message",
             visibleLeaves = mapOf("body" to text),
@@ -229,39 +197,64 @@ class PlaybackHeaderNavigationScreenshotTest : ShotsRobolectricTest() {
         listSnapshot: String,
     ) {
         val conversationHeader = headerBounds()
-        rule.onNodeWithContentDescription(context.getString(dev.ipf.whitenoise.android.R.string.back)).performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         val listHeader = headerBounds()
         assertHeaderBeforePlayer(listHeader, playerTag)
         capture(listSnapshot)
-        if (playerTag == "voice-transport") {
-            rule.onNodeWithText("Review group").performClick()
-        } else {
-            rule
-                .onNodeWithTag(playerTag)
-                .assertHasClickAction()
-                .performSemanticsAction(SemanticsActions.OnClick) { it() }
-        }
+        reopenFromPlayer(speech = playerTag != "voice-transport", playerTag = playerTag)
         assertTrue(conversation.value)
         assertEquals(conversationHeader, headerBounds())
         assertHeaderBeforePlayer(conversationHeader, playerTag)
     }
 
+    private fun reopenFromPlayer(
+        speech: Boolean,
+        playerTag: String = TTS_TRANSPORT_BODY_TAG,
+    ) {
+        if (speech) {
+            composeRule
+                .onNodeWithTag(playerTag)
+                .assertHasClickAction()
+                .performSemanticsAction(SemanticsActions.OnClick) { it() }
+        } else {
+            composeRule.onNodeWithText("Review group").performClick()
+        }
+    }
+
     /** A player must occupy its own region below the stable header and above screen content. */
     private fun assertHeaderBeforePlayer(
-        expected: androidx.compose.ui.unit.DpRect,
+        expected: DpRect,
         playerTag: String,
     ) {
         assertEquals(expected, headerBounds())
-        val player = rule.onNodeWithTag(playerTag).getUnclippedBoundsInRoot()
-        val content = rule.onNodeWithTag("playback.content").getUnclippedBoundsInRoot()
+        val player = bounds(playerTag)
+        val content = bounds("playback.content")
         assertTrue(expected.bottom <= player.top)
         assertTrue(player.bottom <= content.top)
     }
 
-    private fun headerBounds() = rule.onNodeWithTag("playback.header").getUnclippedBoundsInRoot()
+    private fun advanceFrameAndIdle() {
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.runOnIdle { }
+    }
+
+    private fun advanceTransitionMidpoint() {
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(64L)
+        composeRule.runOnIdle { }
+    }
+
+    private fun settleRouteTransition() {
+        composeRule.mainClock.advanceTimeBy(CONVERSATION_ROUTE_TRANSITION_MILLIS.toLong())
+        advanceFrameAndIdle()
+    }
+
+    private fun bounds(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+
+    private fun headerBounds() = bounds("playback.header")
 
     private fun capture(name: String) {
-        rule.onNodeWithTag("playback.screen").captureRoboImage("src/test/snapshots/playback_header_$name.png")
+        composeRule.onNodeWithTag("playback.screen").captureRoboImage("src/test/snapshots/playback_header_$name.png")
     }
 
     private fun render(
@@ -270,43 +263,38 @@ class PlaybackHeaderNavigationScreenshotTest : ShotsRobolectricTest() {
         animated: Boolean = false,
     ) {
         val focus = FocusRequester()
-        rule.setContent {
-            ShotsTheme(darkTheme = dark, fontScale = if (rtl) 1.5f else 1f, rtl = rtl) {
-                Surface(
-                    modifier = Modifier.fillMaxSize().testTag("playback.screen"),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    if (animated) {
-                        val transition =
-                            rememberConversationRouteTransition(
-                                targetState = if (conversation.value) "conversation" else null,
-                                suppressMotion = false,
-                            )
-                        val handoff =
-                            rememberMeasuredControlHandoff(
-                                owner = "playback",
-                                destination =
-                                    if (conversation.value) {
-                                        ComposerFabEndpoint.Composer
-                                    } else {
-                                        ComposerFabEndpoint.NewMessage
-                                    },
-                                morphSurface = true,
-                            )
-                        CompositionLocalProvider(LocalComposerFabHandoff provides handoff) {
-                            ConversationRouteAnimatedContent(
-                                transition = transition,
-                                routeForwardDirection = if (rtl) -1 else 1,
-                                suppressMotion = false,
-                                contentKey = { it ?: "chat-list" },
-                            ) { destination ->
-                                PlaybackScreen(destination != null, focus)
-                            }
-                        }
-                    } else {
-                        PlaybackScreen(conversation.value, focus)
+        composeRule.setFeatureShotSurface(
+            darkTheme = dark,
+            fontScale = if (rtl) 1.5f else 1f,
+            rtl = rtl,
+            modifier = Modifier.fillMaxSize().testTag("playback.screen"),
+            useBackgroundColor = true,
+        ) {
+            if (animated) {
+                val transition =
+                    rememberConversationRouteTransition(
+                        targetState = if (conversation.value) "conversation" else null,
+                        suppressMotion = false,
+                    )
+                val handoff =
+                    rememberMeasuredControlHandoff(
+                        owner = "playback",
+                        destination =
+                            if (conversation.value) ComposerFabEndpoint.Composer else ComposerFabEndpoint.NewMessage,
+                        morphSurface = true,
+                    )
+                CompositionLocalProvider(LocalComposerFabHandoff provides handoff) {
+                    ConversationRouteAnimatedContent(
+                        transition = transition,
+                        routeForwardDirection = if (rtl) -1 else 1,
+                        suppressMotion = false,
+                        contentKey = { it ?: "chat-list" },
+                    ) { destination ->
+                        PlaybackScreen(destination != null, focus)
                     }
                 }
+            } else {
+                PlaybackScreen(conversation.value, focus)
             }
         }
     }
@@ -328,7 +316,7 @@ class PlaybackHeaderNavigationScreenshotTest : ShotsRobolectricTest() {
                         playbackTransport = { Box(Modifier.testTag("playback.$route.player")) { Player() } },
                     )
                 } else {
-                    Box(Modifier.testTag("playback.header")) { AccountHeader(focus) }
+                    Box(Modifier.testTag("playback.header")) { FeatureChatListTopBar(appState, focus) }
                 }
             },
         ) { padding ->
@@ -357,24 +345,6 @@ class PlaybackHeaderNavigationScreenshotTest : ShotsRobolectricTest() {
         }
     }
 
-    /** Keeps the production profile/account quick picker above the chat-list body frame. */
-    @Composable
-    @Suppress("FunctionNaming")
-    private fun AccountHeader(focus: FocusRequester) {
-        ChatListTopBar(
-            appState = appState,
-            searchOpen = false,
-            searchQuery = "",
-            searchFocusRequester = focus,
-            onSearchQueryChange = {},
-            onSearchOpen = {},
-            onSearchClose = {},
-            onMic = {},
-            onOpenSettings = {},
-            onSwitchAccount = {},
-        )
-    }
-
     @Composable
     @Suppress("FunctionNaming")
     private fun GroupHeader(focus: FocusRequester) {
@@ -401,9 +371,7 @@ class PlaybackHeaderNavigationScreenshotTest : ShotsRobolectricTest() {
 
     @Composable
     @Suppress("FunctionNaming")
-    private fun Player() {
-        PlaybackTransportBar(appState, onBodyClick = { conversation.value = true })
-    }
+    private fun Player() = PlaybackTransportBar(appState, onBodyClick = { conversation.value = true })
 
     /** Seeds only the retained platform-player flow, avoiding codec work in a layout test. */
     @Suppress("UNCHECKED_CAST")
