@@ -91,11 +91,19 @@ internal fun AgentSelectorPopup(
     wasExpanded = expanded
     val current by rememberUpdatedState(entries)
     val resolved = current.resolvePage(page)
+    val editing = (page as? AgentSelectorPage.Options)?.editing != null
     if (expanded && resolved == null) {
-        val fallback = current.fallbackPage(page)
-        SideEffect { page = fallback }
+        // An invalidated dialog may lose its exit callback. Dismiss instead of reopening the underlying menu.
+        SideEffect { if (editing) onDismiss() else page = current.fallbackPage(page) }
     }
-    KeyboardSafePopup(expanded, onDismiss, position, bottomAnchored = position.placedAbove) {
+    if (expanded && editing && resolved is ResolvedAgentPage.Options) {
+        AgentSelectorValueDialog(resolved.entry, resolved.setting, onDismiss) { value ->
+            val latest = current.resolvePage(resolved.key) as? ResolvedAgentPage.Options
+            onDismiss()
+            if (latest != null) onSet(latest.entry, latest.setting, value)
+        }
+    }
+    KeyboardSafePopup(expanded && !editing, onDismiss, position, bottomAnchored = position.placedAbove) {
         val popup = this
         BoxWithConstraints {
             val menuMaxHeight = with(density) { position.maxHeight(maxHeight.roundToPx(), 48.dp.roundToPx()).toDp() }
@@ -188,7 +196,8 @@ private fun agentSelectorPageContent(
         if (currentPopup().acceptsInput && isPageLive()) onNavigate(next)
     }
     val openOptionsFromPage: (AgentSelectorEntry, AgentSessionSetting) -> Unit = { entry, setting ->
-        goFromPage(AgentSelectorPage.Options(entry.pubkeyHex, entry.session, setting.id))
+        val editing = setting.takeIf { it.options.isEmpty() }
+        goFromPage(AgentSelectorPage.Options(entry.pubkeyHex, entry.session, setting.id, editing))
     }
     val closeDetailsFromPage: (String?) -> Unit = { agent ->
         if (isPageLive()) currentPopup().closeIfAccepting(onDismiss) { onDetails(agent) }

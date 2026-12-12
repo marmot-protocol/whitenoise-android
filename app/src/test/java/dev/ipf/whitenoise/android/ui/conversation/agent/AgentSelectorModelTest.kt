@@ -89,7 +89,47 @@ class AgentSelectorModelTest {
         assertEquals(live, live.inMenuOrder(emptyList()))
     }
 
-    /** With every gate open, each setting the viewer has the right for is enabled; only settings with options open. */
+    @Test
+    fun modelAndEffortCanOpenWithoutPresetsForEachWritableAgent() {
+        val settings =
+            listOf("model", "effort", "cwd", "sandbox").map { id ->
+                AgentSelectorSetting(AgentSessionSetting(id, id, null), enabled = true)
+            }
+        val first = AgentSelectorEntry("a", "One", null, AgentStatus.Working, null, settings, session = "s")
+        val second = first.copy(pubkeyHex = "b", name = "Two", status = AgentStatus.Idle)
+        val entries = listOf(first.copy(targeted = true), second)
+        assertEquals(listOf(true, true, false, false), settings.map { it.opensOptions })
+        assertEquals(listOf("model", "effort"), second.quickSettings.map { it.setting.id })
+        assertEquals(second, entries.resolveSetting("b", "s", "model")?.first)
+        assertEquals("a", entries.resolveSetting("a", "s", "effort")?.first?.pubkeyHex)
+        val pending = first.copy(settings = settings.map { it.copy(enabled = false) })
+        assertEquals(null, listOf(pending, second).resolveSetting("a", "s", "model"))
+        assertEquals(second, listOf(pending, second).resolveSetting("b", "s", "model")?.first)
+    }
+
+    @Test
+    fun typedSettingsRespectSessionRightsAndRejectStaleEdits() {
+        val model = AgentSessionSetting("model", "Model", null)
+        val effort = AgentSessionSetting("effort", "Effort", "low", approve = true)
+        val rights = AgentSessionRights(prompt = members(VIEWER), approve = members(OTHER))
+        val agent = overview(rights = rights)
+        val session = agent.copy(body = agent.body.copy(settings = listOf(model, effort)))
+        val settings = agentSelectorSettings(session, VIEWER, false, true)
+        assertEquals(listOf(true, false), settings.map { it.opensOptions })
+        assertEquals(listOf(false, true), agentSelectorSettings(session, OTHER, false, true).map { it.opensOptions })
+        assertTrue(agentSelectorSettings(session, VIEWER, true, true).none { it.opensOptions })
+        assertTrue(agentSelectorSettings(session, VIEWER, false, false).none { it.opensOptions })
+        val entry = AgentSelectorEntry("a", "One", null, AgentStatus.Idle, null, settings, session = "s")
+        val key = AgentSelectorPage.Options("a", "s", "model", editing = model)
+        assertTrue(listOf(entry).resolvePage(key) is ResolvedAgentPage.Options)
+        val changed = entry.copy(settings = listOf(AgentSelectorSetting(model.copy(value = "new"), true)))
+        assertEquals(null, listOf(changed).resolvePage(key))
+        assertEquals(null, listOf(entry.copy(pubkeyHex = "b")).resolvePage(key))
+        assertEquals(null, emptyList<AgentSelectorEntry>().resolvePage(key))
+        assertEquals(null, listOf(entry).resolvePage(key.copy(editing = null)))
+    }
+
+    /** With every gate open, each setting the viewer has the right for is enabled. */
     @Test
     fun openGatesEnableSettingsWithRights() {
         val rights = AgentSessionRights(prompt = AgentRightHolders.Everyone, approve = members(OTHER))
