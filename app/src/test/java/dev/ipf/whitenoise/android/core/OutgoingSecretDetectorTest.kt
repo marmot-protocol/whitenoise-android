@@ -173,6 +173,20 @@ class OutgoingSecretDetectorTest {
         assertEquals(safe, OutgoingSecretDetector.stripSecrets(safe))
     }
 
+    /** Guard against rejected overlapping candidates skipping a real key that begins inside them. */
+    @Test
+    fun detectsAndStripsValidKeyAfterRejectedOverlappingPrefix() {
+        val nsecDecoyPrefix = "nsec1" + "q".repeat(54)
+        val hiddenNsec = "$nsecDecoyPrefix$validChecksumNsec"
+        assertEquals(OutgoingSecretKind.PrivateKey, OutgoingSecretDetector.detect(hiddenNsec))
+        assertEquals(nsecDecoyPrefix, OutgoingSecretDetector.stripSecrets(hiddenNsec))
+
+        val ncryptsecDecoyPrefix = "ncryptsec1" + "q".repeat(50)
+        val hiddenNcryptsec = "$ncryptsecDecoyPrefix$validChecksumNcryptsec"
+        assertEquals(OutgoingSecretKind.EncryptedPrivateKey, OutgoingSecretDetector.detect(hiddenNcryptsec))
+        assertEquals(ncryptsecDecoyPrefix, OutgoingSecretDetector.stripSecrets(hiddenNcryptsec))
+    }
+
     /** Encodes a synthetic Bech32 payload with a valid checksum for test fixtures. */
     private fun encodeBech32(
         hrp: String,

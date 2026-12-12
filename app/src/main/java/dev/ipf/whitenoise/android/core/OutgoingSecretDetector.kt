@@ -39,9 +39,9 @@ internal object OutgoingSecretDetector {
     fun detect(text: String): OutgoingSecretKind? {
         if (!mayContainSecret(text)) return null
         return when {
-            NSEC_TOKEN.findAll(text).any { resolveNsecRange(text, it) != null } ->
+            NSEC_TOKEN.overlappingMatches(text).any { resolveNsecRange(text, it) != null } ->
                 OutgoingSecretKind.PrivateKey
-            NCRYPTSEC_TOKEN.findAll(text).any { resolveNcryptsecRange(text, it) != null } ->
+            NCRYPTSEC_TOKEN.overlappingMatches(text).any { resolveNcryptsecRange(text, it) != null } ->
                 OutgoingSecretKind.EncryptedPrivateKey
             else -> null
         }
@@ -120,10 +120,10 @@ internal object OutgoingSecretDetector {
     /** Collects all non-overlapping secret token ranges in [text] sorted by start offset. */
     private fun secretRanges(text: String): List<IntRange> {
         val matches = mutableListOf<IntRange>()
-        for (match in NSEC_TOKEN.findAll(text)) {
+        for (match in NSEC_TOKEN.overlappingMatches(text)) {
             resolveNsecRange(text, match)?.let(matches::add)
         }
-        for (match in NCRYPTSEC_TOKEN.findAll(text)) {
+        for (match in NCRYPTSEC_TOKEN.overlappingMatches(text)) {
             resolveNcryptsecRange(text, match)?.let(matches::add)
         }
         return matches.sortedBy { it.first }
@@ -199,3 +199,10 @@ internal object OutgoingSecretDetector {
         return if (matchesPrefix && boundaryBefore) prefixStart else tokenStart
     }
 }
+
+/** Yields a match for every candidate start so a rejected prefix cannot hide a later valid key. */
+private fun Regex.overlappingMatches(text: String): Sequence<MatchResult> =
+    generateSequence(find(text)) { previous ->
+        val nextStart = previous.range.first + 1
+        if (nextStart < text.length) find(text, nextStart) else null
+    }
