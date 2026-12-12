@@ -167,7 +167,7 @@ class BlockedDmOutboundGateTest {
         name: String = "",
         peer: String?,
         memberCount: Int = 2,
-        members: dev.ipf.marmotkit.GroupMembersSnapshotFfi?,
+        members: dev.ipf.whitenoise.android.state.GroupMemberSnapshot?,
     ): ChatListItem =
         ChatListItem(
             group = group(pending = false, name = name),
