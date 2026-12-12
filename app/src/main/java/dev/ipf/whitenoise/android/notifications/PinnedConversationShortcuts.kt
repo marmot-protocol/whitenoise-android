@@ -368,8 +368,8 @@ internal class PinnedConversationShortcuts(
     private fun pinCapability(shortcut: ShortcutInfoCompat): PinnedConversationCapability? =
         shortcut.intent
             .takeIf { it.action == PinnedConversationNavigation.ACTION_OPEN }
-            ?.let(PinnedConversationNavigation::capability)
-            ?.takeIf { it.shortcutId == shortcut.id }
+            ?.let { PinnedConversationNavigation.capability(it, context) }
+            ?.takeIf { it.keyedShortcutIdOrNull(context) == shortcut.id || it.legacyShortcutId == shortcut.id }
 
     private companion object {
         const val PICTURE_IDENTITY = "dev.ipf.whitenoise.PINNED_PICTURE_IDENTITY"
@@ -386,7 +386,7 @@ class PinnedConversationPinReceiver : BroadcastReceiver() {
         intent: Intent,
     ) {
         if (intent.action != PinnedConversationNavigation.ACTION_PINNED) return
-        val capability = PinnedConversationNavigation.capability(intent) ?: return
+        val capability = PinnedConversationNavigation.capability(intent, context) ?: return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {

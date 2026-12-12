@@ -18,7 +18,7 @@ internal object PinnedConversationNavigation {
     ): Intent =
         Intent(context, MainActivity::class.java).apply {
             action = ACTION_OPEN
-            data = uri(capability)
+            data = uri(context, capability)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
 
@@ -29,7 +29,7 @@ internal object PinnedConversationNavigation {
     ): Intent =
         Intent(context, PinnedConversationPinReceiver::class.java).apply {
             action = ACTION_PINNED
-            data = uri(capability)
+            data = uri(context, capability)
         }
 
     /**
@@ -50,8 +50,9 @@ internal object PinnedConversationNavigation {
             capability.takeIf { matchesAuthenticPath(data.path, it, context) }
         }.getOrNull()
 
-    private fun hasExpectedLocation(data: Uri): Boolean =
-        data.scheme == SCHEME && data.host == "conversation" && data.fragment.isNullOrEmpty()
+    private fun hasExpectedLocation(data: Uri): Boolean {
+        return data.scheme == SCHEME && data.host == "conversation" && data.fragment.isNullOrEmpty()
+    }
 
     private fun matchesAuthenticPath(
         path: String?,
@@ -106,12 +107,15 @@ internal object PinnedConversationNavigation {
     }
 
     /** Android's launcher is the sole owner of the destination mapping; no routing table is persisted in the app. */
-    private fun uri(capability: PinnedConversationCapability): Uri =
+    private fun uri(
+        context: Context,
+        capability: PinnedConversationCapability,
+    ): Uri =
         Uri
             .Builder()
             .scheme(SCHEME)
             .authority("conversation")
-            .appendPath(capability.shortcutId)
+            .appendPath(checkNotNull(capability.keyedShortcutIdOrNull(context)))
             .appendQueryParameter("account", capability.accountRef)
             .appendQueryParameter("group", capability.groupIdHex)
             .appendQueryParameter("account_token", capability.accountToken)
