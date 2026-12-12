@@ -180,6 +180,14 @@
           "CON-010",
           "CON-013"
         ]
+      },
+      {
+        "surface": "Agent Commands open gate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
+        "anchor": "&& inventory.offersCommands",
+        "test_ids": [
+          "CON-074"
+        ]
       }
     ]
   },

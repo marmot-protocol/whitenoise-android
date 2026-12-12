@@ -171,7 +171,11 @@ internal data class ComposerToolbarInventory(
     val liveShortcuts: List<ComposerShortcut>,
     val hiddenAttachments: Set<ComposerShortcut>,
     val hiddenMenuShortcuts: Set<ComposerShortcut>,
-)
+) {
+    /** True when agent commands can open, whether Commands is pinned to the toolbar or left in the Plus menu. */
+    val offersCommands: Boolean
+        get() = ComposerShortcut.Commands in liveShortcuts || ComposerShortcut.Commands in hiddenMenuShortcuts
+}
 
 /** Capability flags for resolving which shortcuts appear in the toolbar vs. the Plus overflow menu. */
 internal data class ComposerToolbarCapabilities(
