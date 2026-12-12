@@ -1,5 +1,13 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.legacyUnkeyedConversationShortcutId
+import dev.ipf.whitenoise.android.share.SharePayload
+import dev.ipf.whitenoise.android.share.ShareRequest
+import dev.ipf.whitenoise.android.share.resolveShareDirectGroupId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -169,6 +177,26 @@ class MainShellShareRoutingCoverageTest {
         assertTrue(
             "ChatsScreen must receive the live guard",
             "chatsActive = chatsActive," in mainShellSource().readText(),
+        )
+    }
+
+    /** External ACTION_SEND intents with unkeyed SHA-256 shortcut IDs cannot bypass the Share Chat Picker (#5135). */
+    @Test fun directShareRejectsUnkeyedDeterministicShortcutIds() {
+        val accountRef = "account-a"
+        val groupId = "group-target"
+        val unkeyed = checkNotNull(legacyUnkeyedConversationShortcutId(accountRef, groupId))
+        val keyed = checkNotNull(conversationShortcutId(accountRef, groupId))
+        assertNotEquals(unkeyed, keyed)
+
+        val payload =
+            SharePayload(text = "forged direct share", streamUris = emptyList(), intentMimeType = "text/plain")
+        assertNull(
+            "unkeyed deterministic SHA-256 shortcut ID must not route directly into a conversation",
+            resolveShareDirectGroupId(ShareRequest(payload, shortcutId = unkeyed), accountRef, setOf(groupId)),
+        )
+        assertEquals(
+            groupId,
+            resolveShareDirectGroupId(ShareRequest(payload, shortcutId = keyed), accountRef, setOf(groupId)),
         )
     }
 

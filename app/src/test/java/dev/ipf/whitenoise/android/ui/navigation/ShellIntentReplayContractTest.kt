@@ -344,7 +344,7 @@ class ShellIntentReplayContractTest {
      */
     @Test fun aProfileTileTapWaitingForTheLockDecisionSurvivesRecreation() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val tileTap = Intent(context, MainActivity::class.java).setAction(NotificationProfileTileRoute.ACTION_OPEN)
+        val tileTap = NotificationProfileTileRoute.intent(context)
         withLaunchedActivity(notificationTapIntent()) { activity, fixture ->
             composeRule.runOnIdle { setAppLockEvaluationPending(fixture.appState, true) }
             activity.newIntent(tileTap)

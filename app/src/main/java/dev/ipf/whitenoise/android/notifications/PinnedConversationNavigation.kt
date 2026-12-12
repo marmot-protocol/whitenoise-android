@@ -43,19 +43,22 @@ internal object PinnedConversationNavigation {
             val accountToken = data.getQueryParameter("account_token") ?: return@runCatching null
             val groupToken = data.getQueryParameter("group_token") ?: return@runCatching null
             val capability = PinnedConversationCapability(account, group, accountToken, groupToken)
-            capability.takeIf { data.path == "/${it.shortcutId}" }
+            capability.takeIf { data.path == "/${it.shortcutId}" || data.path == "/${it.legacyShortcutId}" }
         }.getOrNull()
 
-    /** A recognized invalid or locked pin deliberately replaces any retained conversation with the app root. */
+    /**
+     * Parses a pinned-shortcut tap. Bare or malformed intents without a valid capability URI are ignored (`null`)
+     * so external callers cannot disrupt active conversations or pending routes; a structurally valid capability
+     * that is revoked or arrives while locked safely falls back to the app root.
+     */
     fun target(
         context: Context,
         intent: Intent?,
         activeAccountRef: String?,
         locked: Boolean,
     ): NotificationTarget? {
-        if (intent?.action != ACTION_OPEN) return null
-        val capability = capability(intent)
-        return if (!locked && capability != null && PinnedConversationTokens.create(context).isValid(capability)) {
+        val capability = intent?.takeIf { it.action == ACTION_OPEN }?.let(::capability) ?: return null
+        return if (!locked && PinnedConversationTokens.create(context).isValid(capability)) {
             NotificationTarget(
                 capability.accountRef,
                 capability.groupIdHex,

@@ -270,15 +270,18 @@ class PinnedConversationNavigationTest {
         assertFalse(PinnedConversationNavigation.isCurrent(context, target, setOf("account-a"), true))
     }
 
-    /** Malformed recognized actions actively route to root instead of leaving a previous conversation visible. */
+    /** Bare or malformed pinned actions are ignored; structurally valid revoked or locked pins still route to root. */
     @Test
-    fun malformedPinIntentIsSafeRootWhileOrdinaryIntentIsUntouched() {
+    fun bareAndMalformedPinIntentsAreIgnoredWhileOrdinaryIntentIsUntouched() {
+        val bare = Intent(PinnedConversationNavigation.ACTION_OPEN)
         val uri = Uri.parse("whitenoise-pinned://conversation/bad")
         val malformed = Intent(PinnedConversationNavigation.ACTION_OPEN, uri)
-        assertEquals(
-            NotificationTargetKind.CHAT_LIST,
-            PinnedConversationNavigation.target(context, malformed, "account-a", false)?.kind,
-        )
+        val gate = PinnedShortcutTapGate({ PinnedShortcutLockDecision.WAIT }, { "account-a" }, { true })
+
+        assertNull(PinnedConversationNavigation.target(context, bare, "account-a", false))
+        assertNull(PinnedConversationNavigation.target(context, malformed, "account-a", false))
+        assertFalse(gate.hold(bare))
+        assertFalse(gate.hold(malformed))
         assertNull(PinnedConversationNavigation.target(context, Intent(Intent.ACTION_MAIN), "account-a", false))
     }
 

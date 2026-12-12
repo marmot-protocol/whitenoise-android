@@ -48,6 +48,24 @@ internal fun conversationShortcutId(
     groupIdHex: String,
 ): String? {
     if (accountRef.isBlank() || groupIdHex.isBlank()) return null
+    return CONVERSATION_SHORTCUT_PREFIX + ConversationShortcutKey.hmacHex("$accountRef\u0000$groupIdHex")
+}
+
+internal fun conversationShortcutId(
+    context: Context,
+    accountRef: String,
+    groupIdHex: String,
+): String? {
+    if (accountRef.isBlank() || groupIdHex.isBlank()) return null
+    return CONVERSATION_SHORTCUT_PREFIX + ConversationShortcutKey.hmacHex("$accountRef\u0000$groupIdHex", context)
+}
+
+/** Legacy unkeyed shortcut ID retained only to recognize pre-upgrade pinned home-screen shortcuts. */
+internal fun legacyUnkeyedConversationShortcutId(
+    accountRef: String,
+    groupIdHex: String,
+): String? {
+    if (accountRef.isBlank() || groupIdHex.isBlank()) return null
     return CONVERSATION_SHORTCUT_PREFIX + sha256Hex("$accountRef\u0000$groupIdHex").take(32)
 }
 

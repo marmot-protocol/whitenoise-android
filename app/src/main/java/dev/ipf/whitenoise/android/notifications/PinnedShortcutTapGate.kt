@@ -37,7 +37,10 @@ internal class PinnedShortcutTapGate(
 
     /** True while the lock decision for this pin tap is still loading; the tap is retained for [release]. */
     fun hold(intent: Intent?): Boolean {
-        if (intent?.action != PinnedConversationNavigation.ACTION_OPEN) return false
+        val validAction =
+            intent?.action == PinnedConversationNavigation.ACTION_OPEN &&
+                PinnedConversationNavigation.capability(intent) != null
+        if (!validAction) return false
         evaluateForeground()
         val waiting = lockDecision() == PinnedShortcutLockDecision.WAIT
         pending.held = if (waiting) Intent(intent) else null

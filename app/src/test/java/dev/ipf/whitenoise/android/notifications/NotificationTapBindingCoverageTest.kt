@@ -1,12 +1,18 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.net.Uri
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.inboundProfileDataString
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
+import dev.ipf.whitenoise.android.state.PinnedShortcutLockDecision
+import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * Invariant: every notification tap route checks that its token was issued for the account it opens. A signed tap
@@ -74,6 +81,65 @@ class NotificationTapBindingCoverageTest {
         val startingWait = "if (state.phase == AppPhase.Bootstrapping) withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) {"
         assertTrue("a tap made while the app starts waits for that start", startingWait in started)
         assertTrue("the wait joins the app's own bootstrap", "state.bootstrap()" in started)
+    }
+
+    /** Internal MainActivity actions require valid NotificationTapTokens; bare/malformed pins are ignored (#5135). */
+    @Test
+    fun internalNavigationActionsRequireAuthenticationAndSuppressLinkFallback() {
+        val tokens = NotificationTapTokens.create(context)
+        val tileRoute = NotificationProfileTileRoute()
+
+        val forgedTile = Intent(NotificationProfileTileRoute.ACTION_OPEN, Uri.parse("whitenoise:profile"))
+        assertFalse(tileRoute.accept(forgedTile, tokens))
+        assertFalse(tileRoute.pending)
+        assertNull(inboundProfileDataString(forgedTile, retainNotification = false))
+        assertTrue(tileRoute.accept(NotificationProfileTileRoute.intent(context), tokens))
+        assertTrue(tileRoute.pending)
+
+        val forgedUpdate =
+            Intent(AppUpdateNavigation.ACTION_OPEN_UPDATE, Uri.parse("darkmatter-update://available/2026.9.1"))
+        assertFalse(AppUpdateNavigation.isUpdateTap(forgedUpdate, tokens))
+        assertNull(inboundProfileDataString(forgedUpdate, retainNotification = false))
+        val mintedUpdate = Intent()
+        AppUpdateNavigation.applyToIntent(
+            mintedUpdate,
+            "2026.9.1",
+            AppUpdateNavigation.issueToken(context, "2026.9.1"),
+        )
+        assertTrue(AppUpdateNavigation.isUpdateTap(mintedUpdate, tokens))
+
+        val barePin = Intent(PinnedConversationNavigation.ACTION_OPEN)
+        val badPin = Intent(PinnedConversationNavigation.ACTION_OPEN, Uri.parse("whitenoise-pinned://conversation/bad"))
+        val gate = PinnedShortcutTapGate({ PinnedShortcutLockDecision.WAIT }, { "account-a" }, { true })
+        assertNull(PinnedConversationNavigation.target(context, barePin, "account-a", locked = false))
+        assertNull(PinnedConversationNavigation.target(context, badPin, "account-a", locked = false))
+        assertFalse(gate.hold(barePin))
+        assertFalse(gate.hold(badPin))
+        assertNull(inboundProfileDataString(badPin, retainNotification = false))
+    }
+
+    /** Direct Share shortcut IDs are keyed by an install-local HMAC secret and cannot be predicted from IDs (#5135). */
+    @Test
+    fun conversationShortcutIdsAreInstallKeyedAndUnpredictableFromIdentifiersAlone() {
+        val dirA = File(context.cacheDir, "shortcut-install-a").apply { mkdirs() }
+        val dirB = File(context.cacheDir, "shortcut-install-b").apply { mkdirs() }
+        val installA =
+            object : ContextWrapper(context) {
+                override fun getNoBackupFilesDir(): File = dirA
+            }
+        val installB =
+            object : ContextWrapper(context) {
+                override fun getNoBackupFilesDir(): File = dirB
+            }
+        val idA = checkNotNull(conversationShortcutId(installA, "account-a", "group-1"))
+        val idARepeat = checkNotNull(conversationShortcutId(installA, "account-a", "group-1"))
+        val idB = checkNotNull(conversationShortcutId(installB, "account-a", "group-1"))
+        val unkeyed = checkNotNull(legacyUnkeyedConversationShortcutId("account-a", "group-1"))
+
+        assertEquals(idA, idARepeat)
+        assertNotEquals(idA, idB)
+        assertNotEquals(idA, unkeyed)
+        assertNotEquals(idB, unkeyed)
     }
 
     private fun source(path: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$path")

@@ -1,17 +1,26 @@
 package dev.ipf.whitenoise.android
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
+import dev.ipf.whitenoise.android.notifications.NotificationProfileTileRoute
+import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
+import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
+import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
+import dev.ipf.whitenoise.android.state.PinnedShortcutLockDecision
+import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 /**
  * A recreated Activity routes the intent it gets back only while the route that intent started is still pending and
@@ -97,6 +106,35 @@ class LaunchIntentReplayTest {
     @Test
     fun savedStateWithoutTheRecordDoesNotRoute() {
         assertFalse(create(Bundle()).routesLaunch)
+    }
+
+    /** Forged internal navigation intents are ignored and leave any pending launch route untouched (#5135). */
+    @Test
+    fun forgedInternalNavigationIntentsAreIgnoredAndPreservePendingRoute() {
+        val context = RuntimeEnvironment.getApplication()
+        val tokens = NotificationTapTokens.create(context)
+        val first = launch(startsTap = true)
+        val tileRoute = NotificationProfileTileRoute()
+        val pinGate = PinnedShortcutTapGate({ PinnedShortcutLockDecision.WAIT }, { "account-a" }, { true })
+
+        val forgedIntents =
+            listOf(
+                Intent(NotificationProfileTileRoute.ACTION_OPEN),
+                Intent(AppUpdateNavigation.ACTION_OPEN_UPDATE, Uri.parse("darkmatter-update://available/9.9.9")),
+                Intent(PinnedConversationNavigation.ACTION_OPEN),
+                Intent(PinnedConversationNavigation.ACTION_OPEN, Uri.parse("whitenoise-pinned://conversation/bad")),
+            )
+        for (forged in forgedIntents) {
+            assertFalse(tileRoute.accept(forged, tokens))
+            assertFalse(AppUpdateNavigation.isUpdateTap(forged, tokens))
+            assertFalse(pinGate.hold(forged))
+            assertNull(PinnedConversationNavigation.target(context, forged, "account-a", locked = false))
+            assertNull(inboundProfileDataString(forged, retainNotification = false))
+        }
+        assertTrue(
+            "forged internal intents must leave the pending launch route intact",
+            create(first.save()).routesLaunch,
+        )
     }
 
     private fun launch(startsTap: Boolean): Host = create(savedState = null).also { it.launched(startsTap) }
