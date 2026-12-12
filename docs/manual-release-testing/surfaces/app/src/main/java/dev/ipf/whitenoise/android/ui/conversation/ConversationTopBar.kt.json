@@ -4,6 +4,22 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "ConversationHeaderBackButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt",
+        "anchor": "fun ConversationHeaderBackButton(",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
+        "surface": "ConversationHeaderImpersonationBanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt",
+        "anchor": "fun ConversationHeaderImpersonationBanner(",
+        "test_ids": [
+          "PRO-014"
+        ]
+      },
+      {
         "surface": "ConversationHeaderTitle",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt",
         "anchor": "fun ConversationHeaderTitle(",

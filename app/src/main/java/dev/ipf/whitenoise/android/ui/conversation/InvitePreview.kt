@@ -52,6 +52,7 @@ import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
+/** Empty-history invitation placeholder naming the inviter and showing an official badge when verified. */
 @Composable
 internal fun InvitePreviewPlaceholder(
     inviterName: String?,
@@ -183,6 +184,7 @@ internal fun InvitationActions(
     }
 }
 
+/** Decline and Accept consent buttons for pending conversation invitations. */
 @Suppress("FunctionNaming")
 @Composable
 private fun InvitationActionButtons(

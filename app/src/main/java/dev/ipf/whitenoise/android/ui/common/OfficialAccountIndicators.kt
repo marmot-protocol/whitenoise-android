@@ -30,14 +30,17 @@ private val OfficialBadgeHorizontalPadding = 10.dp
 private val OfficialBadgeVerticalPadding = 4.dp
 private val OfficialBadgeIconGap = 4.dp
 private val OfficialBadgeIconSize = 16.dp
-private val OfficialBadgeCompactSize = 16.dp
+private val OfficialBadgeCompactHorizontalPadding = 6.dp
+private val OfficialBadgeCompactVerticalPadding = 2.dp
+private val OfficialBadgeCompactIconGap = 3.dp
+private val OfficialBadgeCompactIconSize = 12.dp
 
 /**
- * Monochrome Material 3 verified badge for hardcoded official White Noise / Marmot accounts.
+ * Monochrome Material 3 verified capsule badge for hardcoded official White Noise / Marmot accounts.
  *
- * The full pill (`compact = false`) uses the high-contrast `primary`/`onPrimary` capsule so it stays clearly
- * distinct from the muted `onSurfaceVariant` NIP-05 checkmark. The `compact = true` variant renders an inline
- * `primary`-tinted seal beside row and header titles.
+ * Both the full pill (`compact = false`) and the compact inline chip (`compact = true`) use a high-contrast
+ * `primary`/`onPrimary` capsule with the localized "Official" label so neither a display-name emoji nor the
+ * muted `onSurfaceVariant` NIP-05 checkmark can be mistaken for an official account marker.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -46,41 +49,34 @@ fun OfficialVerifiedBadge(
     compact: Boolean = false,
 ) {
     val accessibleDescription = stringResource(R.string.official_account_badge_content_description)
-    if (compact) {
-        Icon(
-            painter = painterResource(R.drawable.ic_verified_filled),
-            contentDescription = accessibleDescription,
-            modifier = modifier.size(OfficialBadgeCompactSize).testTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG),
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        return
-    }
+    val horizontalPadding = if (compact) OfficialBadgeCompactHorizontalPadding else OfficialBadgeHorizontalPadding
+    val verticalPadding = if (compact) OfficialBadgeCompactVerticalPadding else OfficialBadgeVerticalPadding
+    val iconGap = if (compact) OfficialBadgeCompactIconGap else OfficialBadgeIconGap
+    val iconSize = if (compact) OfficialBadgeCompactIconSize else OfficialBadgeIconSize
+    val labelStyle = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium
+    val tag = if (compact) OFFICIAL_VERIFIED_BADGE_COMPACT_TAG else OFFICIAL_VERIFIED_BADGE_TAG
     Surface(
         modifier =
             modifier
                 .semantics(mergeDescendants = true) { contentDescription = accessibleDescription }
-                .testTag(OFFICIAL_VERIFIED_BADGE_TAG),
+                .testTag(tag),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
     ) {
         Row(
-            modifier =
-                Modifier.padding(
-                    horizontal = OfficialBadgeHorizontalPadding,
-                    vertical = OfficialBadgeVerticalPadding,
-                ),
-            horizontalArrangement = Arrangement.spacedBy(OfficialBadgeIconGap),
+            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = verticalPadding),
+            horizontalArrangement = Arrangement.spacedBy(iconGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_verified_filled),
                 contentDescription = null,
-                modifier = Modifier.size(OfficialBadgeIconSize),
+                modifier = Modifier.size(iconSize),
             )
             Text(
                 text = stringResource(R.string.official_account_badge_label),
-                style = MaterialTheme.typography.labelMedium,
+                style = labelStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -26,7 +26,7 @@ object OfficialAccounts {
     private const val BYTE_BITS = 8
     private const val NIBBLE_BITS = 4
     private const val NIBBLE_MASK = 0x0f
-    private const val MIN_COMPOUND_AUTHORITY_LENGTH = 4
+    private const val COUNTRY_TLD_LENGTH = 2
     private const val NOSTR_URI_PREFIX = "nostr:"
     private const val HEX_CHARS = "0123456789abcdef"
 
@@ -57,7 +57,6 @@ object OfficialAccounts {
             "whitenoise",
             "whitenoiseapp",
             "whitenoisechat",
-            "marmot",
             "marmotprotocol",
             "marmotapp",
             "marmotchat",
@@ -69,6 +68,15 @@ object OfficialAccounts {
             "whitenoise",
             "marmot",
         )
+
+    private val UNAMBIGUOUS_DOMAIN_BRAND_ROOTS =
+        listOf(
+            "whitenoise",
+            "marmotprotocol",
+        )
+
+    private val SECOND_LEVEL_PUBLIC_SUFFIXES =
+        setOf("co", "com", "org", "net", "gov", "edu", "ac")
 
     private val AUTHORITY_TOKENS =
         setOf(
@@ -196,23 +204,18 @@ object OfficialAccounts {
         }
     }
 
+    /** Evaluates a display name or NIP-05 local part for exact brand claims or brand-plus-authority pairs. */
     private fun matchesBrandImpersonationName(rawName: String?): Boolean {
         val normalized = normalizeForMatching(rawName) ?: return false
-        val leetFolded = foldCommonLeetDigits(normalized)
-        return matchesNormalizedBrandClaim(normalized, allowExactBrand = true) ||
-            (leetFolded != normalized && matchesNormalizedBrandClaim(leetFolded, allowExactBrand = true))
+        val candidates = listOf(normalized, foldCommonLeetDigits(normalized)).distinct()
+        return candidates.any { spaced ->
+            val tokens = spaced.split(' ').filter { it.isNotEmpty() }
+            val compact = tokens.joinToString(separator = "")
+            tokens.isNotEmpty() && (compact in EXACT_BRAND_COMPACT_NAMES || containsBrandAndAuthority(tokens, compact))
+        }
     }
 
-    private fun matchesNormalizedBrandClaim(
-        spaced: String,
-        allowExactBrand: Boolean,
-    ): Boolean {
-        val tokens = spaced.split(' ').filter { it.isNotEmpty() }
-        val compact = tokens.joinToString(separator = "")
-        return tokens.isNotEmpty() &&
-            ((allowExactBrand && compact in EXACT_BRAND_COMPACT_NAMES) || containsBrandAndAuthority(tokens, compact))
-    }
-
+    /** Evaluates a NIP-05 identifier for impersonating local parts, lookalike brand domains, and support claims. */
     private fun matchesBrandImpersonationNip05(rawNip05: String?): Boolean {
         val trimmed = rawNip05?.trim()?.takeIf { it.isNotEmpty() } ?: return false
         val atIndex = trimmed.indexOf('@')
@@ -226,63 +229,85 @@ object OfficialAccounts {
                     .split('.')
                     .mapNotNull(::normalizeForMatching)
                     .filter { it.isNotEmpty() }
-            val nonTldLabels = if (domainLabels.size >= 2) domainLabels.dropLast(1) else emptyList()
+            val hasTwoPartSuffix =
+                domainLabels.size >= 3 &&
+                    domainLabels.last().length == COUNTRY_TLD_LENGTH &&
+                    domainLabels[domainLabels.lastIndex - 1] in SECOND_LEVEL_PUBLIC_SUFFIXES
+            val nonTldLabels =
+                when {
+                    hasTwoPartSuffix -> domainLabels.dropLast(2)
+                    domainLabels.size >= 2 -> domainLabels.dropLast(1)
+                    else -> emptyList()
+                }
             val nonTldJoined = nonTldLabels.joinToString(separator = " ")
             val nonTldCompact = nonTldLabels.joinToString(separator = "") { it.replace(" ", "") }
+            val nonTldVariants = listOf(nonTldJoined, foldCommonLeetDigits(nonTldJoined)).distinct()
             val domainHasBrandAuthority =
                 nonTldLabels.isNotEmpty() &&
-                    (
-                        matchesNormalizedBrandClaim(nonTldJoined, allowExactBrand = false) ||
-                            matchesNormalizedBrandClaim(foldCommonLeetDigits(nonTldJoined), allowExactBrand = false)
-                    )
+                    nonTldVariants.any { spaced ->
+                        val tokens = spaced.split(' ').filter { it.isNotEmpty() }
+                        containsBrandAndAuthority(tokens, tokens.joinToString(separator = ""))
+                    }
+            val compactVariants = listOf(nonTldCompact, foldCommonLeetDigits(nonTldCompact)).distinct()
             val exactBrandDomain =
                 nonTldLabels.isNotEmpty() &&
-                    (
-                        nonTldCompact in EXACT_BRAND_COMPACT_NAMES ||
-                            foldCommonLeetDigits(nonTldCompact) in EXACT_BRAND_COMPACT_NAMES
-                    )
+                    compactVariants.any { it in EXACT_BRAND_COMPACT_NAMES || it == "marmot" }
+            val domainCarriesUnambiguousBrand =
+                nonTldLabels.isNotEmpty() &&
+                    compactVariants.any { compact -> UNAMBIGUOUS_DOMAIN_BRAND_ROOTS.any { it in compact } }
             val localClaim =
                 if (localRaw.trim() == "_") "_" else normalizeForMatching(localRaw)?.replace(" ", "")
-            val localMatchesBrandClaim =
-                localClaim != null &&
-                    (
-                        localClaim in BRAND_NIP05_LOCAL_CLAIMS ||
-                            foldCommonLeetDigits(localClaim) in BRAND_NIP05_LOCAL_CLAIMS
-                    )
+            val localVariants = localClaim?.let { listOf(it, foldCommonLeetDigits(it)).distinct() }.orEmpty()
+            val localMatchesBrandClaim = localVariants.any { it in BRAND_NIP05_LOCAL_CLAIMS }
+            val localIsAuthority = localVariants.any { it in AUTHORITY_TOKENS || splitsIntoAuthorityTokens(it) }
             matchesBrandImpersonationName(localRaw) ||
                 domainHasBrandAuthority ||
-                (exactBrandDomain && localMatchesBrandClaim)
+                (exactBrandDomain && localMatchesBrandClaim) ||
+                (domainCarriesUnambiguousBrand && localIsAuthority)
         }
     }
 
+    /** Matches a brand token paired with an authority token, or a compound token with exact authority affixes. */
     private fun containsBrandAndAuthority(
         tokens: List<String>,
         compact: String,
     ): Boolean {
-        val hasBrand =
+        val hasBrandToken =
             tokens.any { it == "whitenoise" || it == "marmot" || it == "marmotprotocol" } ||
-                tokens.zipWithNext().any { (first, second) -> first == "white" && second == "noise" } ||
-                BRAND_COMPACT_ROOTS.any { brand -> compact.startsWith(brand) || compact.endsWith(brand) }
-        val hasAuthority =
-            tokens.any { it in AUTHORITY_TOKENS } ||
-                BRAND_COMPACT_ROOTS.any { brand ->
-                    val idx = compact.indexOf(brand)
-                    if (idx < 0) {
-                        false
-                    } else {
-                        val parts = listOf(compact.substring(0, idx), compact.substring(idx + brand.length))
-                        parts.any { part ->
-                            part in AUTHORITY_TOKENS ||
-                                AUTHORITY_TOKENS.any { token ->
-                                    token.length >= MIN_COMPOUND_AUTHORITY_LENGTH &&
-                                        (part.startsWith(token) || part.endsWith(token))
-                                }
-                        }
-                    }
+                tokens.zipWithNext().any { (first, second) -> first == "white" && second == "noise" }
+        val hasAuthorityToken = tokens.any { it in AUTHORITY_TOKENS || splitsIntoAuthorityTokens(it) }
+        val hasCompoundBrandAuthority =
+            BRAND_COMPACT_ROOTS.any { brand ->
+                val idx = compact.indexOf(brand)
+                if (idx < 0) {
+                    false
+                } else {
+                    val before = compact.substring(0, idx)
+                    val after = compact.substring(idx + brand.length)
+                    splitsIntoAuthorityTokens(before) || splitsIntoAuthorityTokens(after)
                 }
-        return hasBrand && hasAuthority
+            }
+        return (hasBrandToken && hasAuthorityToken) || hasCompoundBrandAuthority
     }
 
+    /** Returns true when a non-empty string segments completely into one or more [AUTHORITY_TOKENS]. */
+    private fun splitsIntoAuthorityTokens(value: String): Boolean {
+        if (value.isEmpty()) return false
+        val reachable = BooleanArray(value.length + 1)
+        reachable[0] = true
+        for (start in value.indices) {
+            if (!reachable[start]) continue
+            for (token in AUTHORITY_TOKENS) {
+                val end = start + token.length
+                if (end <= value.length && !reachable[end] && value.regionMatches(start, token, 0, token.length)) {
+                    reachable[end] = true
+                }
+            }
+        }
+        return reachable[value.length]
+    }
+
+    /** Strips invisibles/diacritics, applies NFKC and Cyrillic/Greek homoglyph folding, and collapses separators. */
     private fun normalizeForMatching(input: String?): String? {
         val withoutInvisible =
             input
@@ -306,6 +331,7 @@ object OfficialAccounts {
         return NON_ALNUM_SEPARATOR_REGEX.replace(folded, " ").trim().takeIf { it.isNotEmpty() }
     }
 
+    /** Maps common numeric leet substitutions (`0`, `1`, `3`, `5`) to their Latin letter counterparts. */
     private fun foldCommonLeetDigits(value: String): String =
         buildString(value.length) {
             for (ch in value) {

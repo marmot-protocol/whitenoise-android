@@ -94,6 +94,7 @@ internal fun PersonRow(
     isFollowed: Boolean = false,
     followedAccount: String? = null,
     readyAccount: String? = null,
+    officialAccount: String? = null,
     selectionState: Boolean? = null,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
@@ -145,7 +146,7 @@ internal fun PersonRow(
         PersonRowHeadline(
             title = title,
             ready = ready,
-            official = OfficialAccounts.isOfficialAccount(avatarSeed),
+            official = OfficialAccounts.isOfficialAccount(officialAccount),
             publicKey = publicKey,
             publicKeyInTitle = publicKeyInTitle,
             titleMaxLines = titleMaxLines,
@@ -259,6 +260,7 @@ private fun PersonRowHeadline(
     }
 }
 
+/** Renders the row's display name or copyable key alongside an optional compact official badge. */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun PersonRowTitleContent(

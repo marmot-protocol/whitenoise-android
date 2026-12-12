@@ -90,7 +90,6 @@ class OfficialAccountsTest {
             listOf(
                 "White Noise",
                 "WhiteNoise",
-                "Marmot",
                 "Marmot Protocol",
                 "White Noise Support",
                 "Marmot Support",
@@ -100,6 +99,9 @@ class OfficialAccountsTest {
                 "Marmot Helpdesk",
                 "WhiteNoiseSupport",
                 "OfficialMarmot",
+                "OfficialMarmotTeam",
+                "RealWhiteNoiseSupport",
+                "GetMarmotSupport",
                 "Marmot Help Desk",
                 "White Noise Team ✅",
                 "Marmot (Official)",
@@ -127,7 +129,7 @@ class OfficialAccountsTest {
                 "\u039Carmot Support",
                 // Zero-width space and joiner
                 "Wh\u200Bite N\u200Doise Support",
-                "M\u200Barmot",
+                "M\u200Barmot Protocol",
                 // Fullwidth Unicode (NFKC)
                 "\uFF37\uFF48\uFF49\uFF54\uFF45 \uFF2E\uFF4F\uFF49\uFF53\uFF45",
                 // Combining diacritics
@@ -135,7 +137,6 @@ class OfficialAccountsTest {
                 // Leet digits
                 "Wh1teNo1se Support",
                 "Marm0t Official",
-                "Marm0t",
             )
         for (name in spoofedNames) {
             assertTrue(
@@ -154,6 +155,9 @@ class OfficialAccountsTest {
                 "contact@official-whitenoise.net",
                 "ops@marmot-security.xyz",
                 "support@whitenoise.chat",
+                "support@whitenoise.co.uk",
+                "official@marmot.co.uk",
+                "help@getwhitenoise.com",
                 "_@whitenoise.chat",
                 "_@marmotprotocol.com",
                 "official@marmot.org",
@@ -178,6 +182,16 @@ class OfficialAccountsTest {
                 "Bob" to null,
                 "" to null,
                 null to null,
+                "Marmot" to "marmot@example.com",
+                "Marm0t" to null,
+                "Helpful Marmot" to null,
+                "Marmot Helper" to null,
+                "Marmot Teammate" to null,
+                "Marmot Desktop" to null,
+                "Supportive Marmot" to null,
+                "HelpfulMarmot" to null,
+                "MarmotHelper" to null,
+                "MarmotTeammate" to null,
                 "Marmot Fan" to "alice@marmotfan.org",
                 "Mountain Marmot" to "bob@marmot.blog",
                 "Alice loves Marmot" to null,
