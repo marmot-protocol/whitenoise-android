@@ -86,11 +86,13 @@ class TtsLiveAutoReadTransactionTest {
             val records0To51 =
                 listOf(timelineRecord("m0", 1uL, "Earlier.")) +
                     (1..51).map { i -> timelineRecord("m$i", (i + 1).toULong(), "Msg $i.") }
-            controller.applyTimelinePage(
-                timelinePage(*records0To51.toTypedArray()),
-                replaceWindow = true,
-                updatePagination = true,
-            )
+            runBlocking {
+                controller.applyTimelinePage(
+                    timelinePage(*records0To51.toTypedArray()),
+                    replaceWindow = true,
+                    updatePagination = true,
+                )
+            }
             val accepted50 =
                 (1..50).map { i ->
                     TtsSpeakableEntry("alice", "Alice", "Msg $i.", messageIdHex = "m$i", sourceText = "Msg $i.")
@@ -187,7 +189,7 @@ class TtsLiveAutoReadTransactionTest {
             }
         }
 
-    private fun publishArrivals(controller: ConversationController) {
+    private suspend fun publishArrivals(controller: ConversationController) {
         controller.applyTimelinePage(
             timelinePage(
                 timelineRecord("m0", 1uL, "Initial."),

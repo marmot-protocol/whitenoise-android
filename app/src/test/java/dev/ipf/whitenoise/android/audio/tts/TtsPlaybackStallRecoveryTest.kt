@@ -169,10 +169,14 @@ class TtsPlaybackStallRecoveryTest {
         val speakEntered = CountDownLatch(1)
         val releaseWedgedSpeak = CountDownLatch(1)
         val wedgedTts =
-            WedgedSpeakTts(context, offline) {
-                speakEntered.countDown()
-                releaseWedgedSpeak.await(10, TimeUnit.SECONDS)
-            }
+            WedgedSpeakTts(
+                context = context,
+                offlineVoice = offline,
+                onSpeakEntered = {
+                    speakEntered.countDown()
+                    releaseWedgedSpeak.await(10, TimeUnit.SECONDS)
+                },
+            )
         val worker = Executors.newSingleThreadExecutor()
         val wedgedEngine =
             AndroidTtsSpeechEngine(
@@ -423,10 +427,14 @@ class TtsPlaybackStallRecoveryTest {
         val releaseSpeak = CountDownLatch(1)
         val worker = Executors.newSingleThreadExecutor()
         val wedgedTts =
-            WedgedSpeakTts(context, offlineVoice) {
-                speakEntered.countDown()
-                releaseSpeak.await(5, TimeUnit.SECONDS)
-            }
+            WedgedSpeakTts(
+                context = context,
+                offlineVoice = offlineVoice,
+                onSpeakEntered = {
+                    speakEntered.countDown()
+                    releaseSpeak.await(5, TimeUnit.SECONDS)
+                },
+            )
         val wedgedEngine =
             AndroidTtsSpeechEngine(
                 textToSpeech = wedgedTts,
@@ -480,10 +488,7 @@ class TtsPlaybackStallRecoveryTest {
             utteranceId: String?,
         ): Int = SUCCESS
 
-        override fun stop(): Int {
-            onStopEntered()
-            return SUCCESS
-        }
+        override fun stop(): Int = SUCCESS
     }
 
     private class WedgedSpeakTts(
