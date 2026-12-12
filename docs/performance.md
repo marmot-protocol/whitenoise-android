@@ -767,7 +767,9 @@ comparison only, no fleet-wide threshold until representative baselines exist.
 
 ### Hosted qualification artifacts
 
-Agent builds run on GitHub under [CI request policy](ci-request-policy.md).
+Run `just precommit` and affected local tests under the
+[CI request policy](ci-request-policy.md#local-precommit-gate). Build device
+qualification artifacts on GitHub.
 Dispatch `android-staging-apk.yml` on the reviewed candidate with
 `background_fixture=true` for configured Dev debug, benchmark target and test
 APKs. This explicit fixture path uses the staging push gateway; ordinary PR

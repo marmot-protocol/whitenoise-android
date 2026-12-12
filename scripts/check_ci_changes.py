@@ -3,7 +3,7 @@
 import argparse
 import json
 import os
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 
@@ -31,6 +31,7 @@ ROOT_DOCS = {'README.md', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md',
 # Only `:app:detekt` reads the baseline, and every PR lane and the queue already run it.
 # Treating it as ordinary keeps the many PRs that merely refresh it out of the full lane.
 DETEKT_BASELINE = 'config/detekt/detekt-baseline.xml'
+SCREENSHOT_REGISTRY = Path(__file__).resolve().parents[1] / 'config/screenshot-baseline-owners.txt'
 
 
 def documentation_path(path):
@@ -134,7 +135,9 @@ def supplemental_campaigns_diff(raw):
             return True
         ordinary = documentation_path(path) or test_metadata_path(path) or path == DETEKT_BASELINE
         if path.startswith('app/src/'):
-            # Manifests, assets, native artifacts and generated inputs stay full.
+            # Any res/xml file can define manifest-linked policy in any source set.
+            if len(parts) == 6 and parts[3] == 'res' and parts[4].split('-', 1)[0] == 'xml':
+                return True
             ordinary |= (len(parts) > 4 and parts[3] == 'java' and
                          path.endswith(('.kt', '.java')))
             ordinary |= (path.startswith('app/src/main/res/') and
@@ -155,27 +158,75 @@ def tooling_regressions_diff(raw):
     if raw is None or supplemental_campaigns_diff(raw):
         return True
     fields = raw.split(b'\0')
-    return any(fields[index].decode('utf-8').startswith('app/src/androidTest/')
+    return any(fields[index].startswith(b'app/src/androidTest')
                for index in range(1, len(fields) - 1, 2))
+
+
+def screenshot_inputs_diff(raw):
+    """Select hosted screenshots for known rendering and golden paths in a validated diff."""
+    touched_tests = set()
+    for encoded in raw.split(b'\0')[1::2]:
+        parts = encoded.split(b'/')
+        if len(parts) < 5 or parts[:2] != [b'app', b'src']:
+            continue
+        name = parts[-1]
+        if parts[2].startswith(b'test') and name.endswith((b'.kt', b'.java')):
+            touched_tests.add(name.rsplit(b'.', 1)[0].decode('utf-8'))
+        if (parts[3] in {b'res', b'snapshots'}
+                or any(part in {b'ui', b'widget', b'translation', b'share', b'notifications'} for part in parts[4:-1])
+                or name.startswith(b'MainActivity')
+                or name in {b'TtsTrustWarning.kt', b'AppStateTtsDestination.kt', b'AppLockBackgroundSecureFlag.kt'}
+                or name.endswith((b'Activity.kt', b'Activity.java', b'ScreenshotTest.kt', b'ScreenshotTest.java'))):
+            return True
+    if not touched_tests:
+        return False
+    try:
+        lines = SCREENSHOT_REGISTRY.read_text(encoding='utf-8').splitlines()
+    except (OSError, UnicodeError):
+        return True
+    for raw_filter in lines:
+        owner = raw_filter.strip()
+        if not owner or owner.startswith(('#', 'diagnostic:')):
+            continue
+        if match := re.fullmatch(r'\*\.([A-Z]\w*)(?:\.\w+)?', owner):
+            if match[1] in touched_tests:
+                return True
+        elif match := re.fullmatch(r'\*([A-Z]\w*)', owner):
+            if any(name.endswith(match[1]) for name in touched_tests):
+                return True
+        else:
+            return True
+    return False
 
 
 def validation_selection(event, configured_mode, labels, raw):
     """Derive mutually exclusive modes from one complete-diff observation."""
-    activated = configured_mode == 'merge-queue'
+    precheck_enabled = configured_mode in {'develop-post-merge', 'merge-queue'}
     labels_valid = isinstance(labels, list) and all(isinstance(label, str) for label in labels)
     has_full_label = labels_valid and 'ci:full' in labels
-    risky = raw is None or supplemental_campaigns_diff(raw)
-    if event != 'pull_request' or has_full_label or (activated and (not labels_valid or risky)):
+    tooling_risk = tooling_regressions_diff(raw)
+    risky = raw is None or supplemental_campaigns_diff(raw) or (
+        configured_mode == 'develop-post-merge' and tooling_risk)
+    if (event != 'pull_request' or has_full_label or configured_mode == 'full'
+            or (precheck_enabled and (not labels_valid or risky))):
         mode = 'full'
+    elif configured_mode == 'develop-post-merge' and not screenshot_inputs_diff(raw):
+        mode = 'compile-pr'
     else:
-        mode = 'precheck' if activated else 'legacy-pr'
+        mode = 'precheck' if precheck_enabled else 'legacy-pr'
     full = mode == 'full'
     docs = event == 'pull_request' and raw is not None and docs_only_diff(raw) and not full
     return {'ci_mode': mode, 'precheck': str(mode == 'precheck').lower(),
             'full_matrix': str(full).lower(), 'docs_only': str(docs).lower(),
             'supplemental_campaigns': str(risky).lower(),
-            'tooling_regressions': str(event != 'pull_request' or not labels_valid or
-                                       has_full_label or tooling_regressions_diff(raw)).lower()}
+            'tooling_regressions': str(full or not labels_valid or tooling_risk).lower()}
+
+
+def configured_pr_mode(base_branch, setting, develop_setting):
+    """Select the branch policy using exact, case-sensitive names."""
+    if base_branch == 'develop':
+        return 'develop-post-merge' if develop_setting in {'', 'compile'} else 'full'
+    return 'merge-queue' if base_branch == 'master' and setting == 'merge-queue' else ''
 
 
 def main():
@@ -193,7 +244,9 @@ def main():
     if args.event == 'pull_request':
         base, head = checked_out_pr_merge(head)
     raw = complete_diff(args.event, base, head)
-    selection = validation_selection(args.event, os.environ.get('ANDROID_CI_MODE', ''), labels, raw)
+    mode = configured_pr_mode(os.environ.get('CI_BASE_REF', ''), os.environ.get('ANDROID_CI_MODE', ''),
+                              os.environ.get('ANDROID_DEVELOP_CI_MODE', ''))
+    selection = validation_selection(args.event, mode, labels, raw)
     selection['pr_base'] = base if args.event == 'pull_request' else ''
     selection['proof_base'] = selection['pr_base'] if raw is not None else ''
     line = ''.join(f'{key}={value}\n' for key, value in selection.items())

@@ -27,12 +27,14 @@ def api(path, binary=False):
         raise OSError('GitHub API response is not JSON') from error
 
 
-def baseline(source, artifact_name):
-    """Use the newest retained artifact from a successful master push at the tested base."""
+def baseline(source, artifact_name, branch='master'):
+    """Use the newest retained successful push artifact for the tested base and branch."""
     require(re.fullmatch(r'[a-f0-9]{40}', source or ''), 'Invalid baseline source')
-    runs = api('actions/workflows/android-ci.yml/runs?event=push&status=success&head_sha=' + source + '&per_page=20')
+    require(branch in {'master', 'develop'}, 'Invalid baseline branch')
+    runs = api('actions/workflows/android-ci.yml/runs?event=push&status=success'
+               f'&branch={branch}&head_sha={source}&per_page=20')
     for run in runs['workflow_runs']:
-        require(run['head_sha'] == source and run['head_branch'] == 'master' and
+        require(run['head_sha'] == source and run['head_branch'] == branch and
                 run['event'] == 'push' and run['conclusion'] == 'success' and
                 run['path'] == '.github/workflows/android-ci.yml' and
                 run['repository']['full_name'] == REPOSITORY and
@@ -61,6 +63,7 @@ def main():
     """Retain a delta or an explicit baseline availability receipt without rebuilding."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base-source', required=True)
+    parser.add_argument('--base-branch', default='master')
     parser.add_argument('--artifact-name', required=True)
     parser.add_argument('--after', type=Path, required=True)
     parser.add_argument('--after-source', required=True)
@@ -70,7 +73,7 @@ def main():
     require(after.get('source_sha') == args.after_source, 'Stale candidate inventory source')
     observations(after)
     try:
-        before, evidence = baseline(args.base_source, args.artifact_name)
+        before, evidence = baseline(args.base_source, args.artifact_name, args.base_branch)
     except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         before = None
         evidence = {'reason': 'GitHub baseline retrieval unavailable: ' + type(error).__name__}

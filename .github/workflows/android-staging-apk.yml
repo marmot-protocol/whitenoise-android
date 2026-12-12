@@ -53,21 +53,40 @@ permissions:
   pull-requests: read
 
 jobs:
-  # The staging signer lives only in the android-staging-signing environment,
-  # whose deployment policy admits develop alone. The ref check below skips
-  # other refs cleanly; the environment is what enforces it, because a branch
-  # can edit this file. Branch builds use PR previews or the credential-free
-  # fixture jobs instead.
-  build:
+  qualify:
     if: >-
       github.repository == 'marmot-protocol/whitenoise-android' &&
       github.ref == 'refs/heads/develop' &&
       (github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && !inputs.background_fixture && inputs.responsiveness_before_sha == ''))
+    name: Wait for full Android CI on the staging commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout exact staging source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Wait for green Android CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/require_green_android_ci.py develop "$GITHUB_SHA" --wait-seconds 3600
+
+  # The protected android-staging-signing environment admits develop alone.
+  # Branch builds use PR previews or the credential-free fixture jobs instead.
+  build:
+    needs: qualify
     name: Build signed staging APK
     runs-on: ubuntu-latest
     environment: android-staging-signing
     timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
 
     steps:
       # Expression equality ignores case, so `refs/heads/Develop` passes the
@@ -82,6 +101,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Require green Android CI for this staging commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/require_green_android_ci.py develop "$GITHUB_SHA"
 
       - name: Configure MarmotKit cache directory
         shell: bash
@@ -310,6 +334,11 @@ jobs:
         id: sha
         shell: bash
         run: printf 'short=%s\n' "${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Recheck green Android CI before publishing the staging APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/require_green_android_ci.py develop "$GITHUB_SHA"
 
       - name: Upload staging APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

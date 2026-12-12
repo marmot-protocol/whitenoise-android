@@ -1,0 +1,168 @@
+name: Route Android Develop CI failures
+
+# Run the default branch's workflow with no checkout or candidate artifacts.
+on:
+  workflow_run:
+    workflows: [Android CI]
+    branches: [develop]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  route:
+    name: Assign the failed develop run
+    if: >-
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule') &&
+      github.event.workflow_run.head_branch == 'develop' &&
+      github.event.workflow_run.path == '.github/workflows/android-ci.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out' ||
+       github.event.workflow_run.conclusion == 'startup_failure')
+    concurrency:
+      group: android-develop-ci-failure
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      actions: read
+      contents: read
+    steps:
+      - name: Route the failure to the active develop CI incident
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED_SHA: ${{ github.event.workflow_run.head_sha }}
+          FAILED_RUN_ID: ${{ github.event.workflow_run.id }}
+          FAILED_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          FAILED_UPDATED_AT: ${{ github.event.workflow_run.updated_at }}
+          FAILED_EVENT: ${{ github.event.workflow_run.event }}
+          FAILED_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          FAILED_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          FAILED_WORKFLOW: ${{ github.event.workflow_run.path }}
+          FAILED_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+          CI_OWNER: ${{ vars.ANDROID_DEVELOP_CI_OWNER || 'mubarakcoded' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$FAILED_BRANCH" == develop && "$FAILED_WORKFLOW" == .github/workflows/android-ci.yml &&
+             "$FAILED_REPOSITORY" == "$GITHUB_REPOSITORY" &&
+             ( "$FAILED_EVENT" == push || "$FAILED_EVENT" == schedule ) &&
+             ( "$FAILED_CONCLUSION" == failure || "$FAILED_CONCLUSION" == timed_out || "$FAILED_CONCLUSION" == startup_failure ) &&
+             "$FAILED_SHA" =~ ^[0-9a-f]{40}$ && "$FAILED_RUN_ID" =~ ^[1-9][0-9]*$ &&
+             "$FAILED_ATTEMPT" =~ ^[1-9][0-9]*$ &&
+             "$FAILED_UPDATED_AT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || exit 0
+          repo="repos/$GITHUB_REPOSITORY"
+          tip=$(gh api "$repo/git/ref/heads/develop" --jq .object.sha)
+          [[ "$tip" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$tip" != "$FAILED_SHA" ]]; then
+            status=$(gh api "$repo/compare/$FAILED_SHA...$tip?per_page=1" --jq .status)
+            [[ "$status" == ahead ]] || exit 0
+          fi
+
+          baseline=''
+          green_candidates=$(gh api "$repo/actions/workflows/android-ci.yml/runs?branch=develop&status=success&per_page=20" --jq '
+            .workflow_runs | sort_by(.updated_at) | reverse | .[]
+            | select(.path == env.FAILED_WORKFLOW and .head_branch == "develop" and
+                .head_repository.full_name == env.GITHUB_REPOSITORY and .conclusion == "success" and
+                (.event == "push" or .event == "schedule" or .event == "workflow_dispatch") and
+                (.head_sha | test("^[0-9a-f]{40}$")))
+            | [.head_sha, .updated_at, .id, .run_attempt] | @tsv')
+          while IFS=$'\t' read -r green updated run_id attempt; do
+            [[ "$green" =~ ^[0-9a-f]{40}$ ]] || continue
+            if [[ "$green" == "$FAILED_SHA" ]]; then
+              if [[ "$updated" > "$FAILED_UPDATED_AT" ]] ||
+                 [[ "$run_id" == "$FAILED_RUN_ID" && "$attempt" =~ ^[1-9][0-9]*$ && "$attempt" -gt "$FAILED_ATTEMPT" ]]; then
+                exit 0
+              fi
+              continue
+            fi
+            status=$(gh api "$repo/compare/$green...$FAILED_SHA?per_page=1" --jq .status) || continue
+            if [[ "$status" == ahead && -z "$baseline" ]]; then
+              baseline=$green
+            elif [[ "$status" == behind ]]; then
+              if [[ "$green" == "$tip" ]]; then
+                exit 0
+              fi
+              status=$(gh api "$repo/compare/$green...$tip?per_page=1" --jq .status) || continue
+              [[ "$status" != ahead ]] || exit 0
+            fi
+          done <<< "$green_candidates"
+
+          title="Android CI failed on develop at $FAILED_SHA"
+          marker="<!-- android-develop-ci-incident:$FAILED_SHA -->"
+          run_url="https://github.com/$GITHUB_REPOSITORY/actions/runs/$FAILED_RUN_ID/attempts/$FAILED_ATTEMPT"
+          # An open bot-owned incident survives subsequent merges. Later PR authors
+          # may have inherited a red branch, including after a cancelled first run.
+          incidents=$(gh api --paginate --slurp "$repo/issues?creator=github-actions%5Bbot%5D&state=all&per_page=100" | jq -c '
+            [.[][] | select(.pull_request == null and .user.login == "github-actions[bot]" and
+              ((.body // "") | test("^<!-- android-develop-ci-incident:[0-9a-f]{40} -->"))) ]
+            | sort_by(.state != "open", .number)')
+          active=$(jq -c '[.[] | select(.state == "open")][0] // null' <<< "$incidents")
+          active_issue=$(jq -r '.number // empty' <<< "$active")
+          owner=$(jq -r '.assignees[0].login // empty' <<< "$active")
+          historical_issue=$(jq -r --arg marker "$marker" '
+            [.[] | select(.state == "closed" and (.body | startswith($marker)))][0].number // empty
+          ' <<< "$incidents")
+          existing=${active_issue:-$historical_issue}
+          recorded=false
+
+          # An older incident can record failures for several commits. Search
+          # by run and attempt even when that incident's title names another SHA.
+          candidates=$(jq -c '.[]' <<< "$incidents")
+          while IFS= read -r candidate; do
+            [[ -n "$candidate" ]] || continue
+            incident=$(jq -r '.number' <<< "$candidate")
+            [[ "$incident" =~ ^[1-9][0-9]*$ ]]
+            incident_body=$(jq -r '.body' <<< "$candidate")
+            observed=$(gh api --paginate --slurp "$repo/issues/$incident/comments" | jq -r '
+              [.[][] | select(.user.login == "github-actions[bot]") | .body] | join("\n")')
+            if grep -Fxq "Failing run: $run_url" <<< "$observed"$'\n'"$incident_body"; then
+              # A replay can repair ownership of its open incident without reposting.
+              [[ $(jq -r '.state' <<< "$candidate") == open &&
+                 -z $(jq -r '.assignees[0].login // empty' <<< "$candidate") ]] || exit 0
+              active_issue=$incident
+              existing=$incident
+              owner=''
+              recorded=true
+              break
+            fi
+          done <<< "$candidates"
+          assignees=$owner
+          if [[ -z "$owner" ]]; then
+            owner=$CI_OWNER
+            if [[ ! "$owner" =~ ^[A-Za-z0-9][A-Za-z0-9-]+$ ]] ||
+               ! gh api --silent "$repo/assignees/$owner"; then
+              printf '::error::Configure an assignable ANDROID_DEVELOP_CI_OWNER.\n' >&2
+              exit 1
+            fi
+          fi
+
+          comparison='The first breaking commit may precede the first observed failing run.'
+          if [[ -n "$baseline" ]]; then
+            comparison="Changes since a passing ancestor: https://github.com/$GITHUB_REPOSITORY/compare/$baseline...$FAILED_SHA"
+          fi
+
+          body=$(printf '%s\n\n%s\n\n%s\n' \
+            "Full Android CI ($FAILED_EVENT) failed on develop at $FAILED_SHA." \
+            "Failing run: $run_url"$'\n\n'"$comparison" \
+            "@$owner, inspect the failed jobs and fix forward with fresh full CI. Open a revert PR if a verified fix cannot land promptly. Close this issue after a full develop run passes on the repair commit.")
+          if [[ -z "$assignees" ]]; then
+            if [[ -n "$active_issue" ]]; then
+              assignees=$(gh api -X POST "$repo/issues/$active_issue/assignees" \
+                -f "assignees[]=$owner" --jq '.assignees[].login')
+            elif [[ -n "$existing" ]]; then
+              assignees=$(gh api -X PATCH "$repo/issues/$existing" -f state=open \
+                -f "assignees[]=$owner" --jq '.assignees[].login')
+            else
+              assignees=$(gh api -X POST "$repo/issues" -f title="$title" \
+                -f body="$marker"$'\n\n'"$body" -f "assignees[]=$owner" --jq '.assignees[].login')
+            fi
+          fi
+          if ! grep -Fxiq -- "$owner" <<< "$assignees"; then
+            printf '::error::GitHub did not assign the develop CI incident to %s.\n' "$owner" >&2
+            exit 1
+          fi
+          if [[ -n "$existing" && "$recorded" == false ]]; then
+            gh api --silent -X POST "$repo/issues/$existing/comments" -f body="$body"
+          fi

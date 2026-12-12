@@ -17,10 +17,14 @@ def entry(path, old='100644', new='100644', status='M'):
     return f':{old} {new} {"a" * 40} {"b" * 40} {status}\0{path}\0'.encode()
 
 
-def cli_outputs(event, mode='', labels=None, raw=None, base='a' * 40, head='b' * 40, observe=False):
+def cli_outputs(event, mode='', labels=None, raw=None, base='a' * 40, head='b' * 40, observe=False, branch=None,
+                develop_mode=''):
     """Exercise the emitted contract and require one complete-diff observation."""
     stdout = io.StringIO()
-    environment = {'ANDROID_CI_MODE': mode, 'CI_CURRENT_LABELS': json.dumps(labels)}
+    if branch is None:
+        branch = 'develop' if mode == 'develop-post-merge' else 'master'
+    environment = {'ANDROID_CI_MODE': mode, 'CI_CURRENT_LABELS': json.dumps(labels), 'CI_BASE_REF': branch,
+                   'ANDROID_DEVELOP_CI_MODE': develop_mode}
     with patch.dict(os.environ, environment, clear=True), contextlib.redirect_stdout(stdout), \
          patch('sys.argv', ['classifier', '--event', event, f'--base={base}', f'--head={head}']):
         if observe:
@@ -52,6 +56,27 @@ def supplemental_campaigns(event, base, head):
 
 
 class CiChangesTest(unittest.TestCase):
+    def test_only_exact_master_queue_setting_enables_the_precheck(self):
+        """Case variants and internal develop mode names retain master legacy checks."""
+        ordinary = entry('app/src/main/java/example/Store.kt')
+        for setting in ('MERGE-QUEUE', 'Merge-Queue', 'develop-post-merge', 'merge-queue '):
+            with self.subTest(setting=setting):
+                self.assertEqual(cli_outputs('pull_request', setting, [], ordinary, branch='master')['ci_mode'],
+                                 'legacy-pr')
+        self.assertEqual(cli_outputs('pull_request', 'merge-queue', [], ordinary, branch='master')['ci_mode'],
+                         'precheck')
+
+    def test_android_security_xml_requires_full_ci_in_all_source_sets(self):
+        """Manifest-linked policies default to full CI across source sets and qualifiers."""
+        for source in ('main', 'debug', 'staging'):
+            for path in ('xml/network_security_config.xml', 'xml-v24/file_paths.xml',
+                         'xml/backup_rules.xml', 'xml/data_extraction_rules.xml', 'xml/new_policy.xml'):
+                raw = entry(f'app/src/{source}/res/{path}')
+                with self.subTest(source=source, path=path):
+                    self.assertEqual(cli_outputs('pull_request', '', [], raw, branch='develop')['ci_mode'], 'full')
+        values = entry('app/src/main/res/values/strings.xml')
+        self.assertEqual(cli_outputs('pull_request', '', [], values, branch='develop')['ci_mode'], 'precheck')
+
     def test_agent_guidance_and_adapters_keep_conservative_classification(self):
         documentation = entry("README.md")
         self.assertEqual("true", cli_outputs("pull_request", "", [], documentation)["docs_only"])
@@ -86,6 +111,44 @@ class CiChangesTest(unittest.TestCase):
                                entry('app/src/main/java/example/Screen.kt'))
         self.assertEqual('precheck', ordinary['ci_mode'])
         self.assertEqual('false', ordinary['supplemental_campaigns'])
+
+    def test_develop_prs_select_static_visual_or_full_checks(self):
+        """Known nonvisual inputs compile while screenshot owners select hosted goldens."""
+        ordinary = entry('app/src/main/java/example/core/Repository.kt')
+        for event, labels, diff, expected in (
+            ('pull_request', [], ordinary, 'compile-pr'),
+            ('pull_request', [], ordinary + entry('app/src/main/java/example/ui/Screen.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/java/example/translation/ComposerTranslation.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/java/example/share/ImportedShareShelf.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/java/example/audio/tts/TtsTrustWarning.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/res/values/strings.xml'), 'precheck'),
+            ('pull_request', [], entry('app/src/main/java/example/MainActivityWindowTheme.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/java/example/ScreenScreenshotTest.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/java/example/state/PendingSendDraftPresentationTest.kt'),
+             'precheck'),
+            ('pull_request', [], entry('app/src/androidTest/java/example/DeviceTest.kt'), 'full'),
+            ('pull_request', [], entry('app/src/androidTestPlay/java/example/DeviceTest.kt'), 'full'),
+            ('pull_request', [], entry('app/src/test/snapshots/screen.png'), 'precheck'),
+            ('pull_request', [], entry('README.md'), 'compile-pr'),
+            ('pull_request', ['ci:full'], ordinary, 'full'),
+            ('pull_request', None, ordinary, 'full'),
+            ('pull_request', [], None, 'full'),
+            ('pull_request', [], entry('app/src/main/marmotkit/MARMOT_VERSION'), 'full'),
+            ('pull_request', [], entry('.github/workflows/android-ci.yml'), 'full'),
+            ('push', None, ordinary, 'full'),
+            ('merge_group', [], ordinary, 'full'),
+        ):
+            with self.subTest(event=event, labels=labels, diff=diff):
+                self.assertEqual(validation_mode(event, 'develop-post-merge', labels, diff), expected)
+
+    def test_develop_mode_can_restore_full_pr_validation_without_changing_master(self):
+        ordinary = entry('app/src/main/java/example/Store.kt')
+        for override in ('full', 'unknown', 'COMPILE'):
+            with self.subTest(override=override):
+                self.assertEqual('full', cli_outputs('pull_request', 'merge-queue', [], ordinary,
+                                                     branch='develop', develop_mode=override)['ci_mode'])
+                self.assertEqual('precheck', cli_outputs('pull_request', 'merge-queue', [], ordinary,
+                                                         branch='master', develop_mode=override)['ci_mode'])
 
     def test_precheck_requires_activation_current_labels_and_known_complete_diff(self):
         ordinary = entry('app/src/main/java/example/Screen.kt')

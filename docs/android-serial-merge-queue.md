@@ -1,7 +1,7 @@
 # Android merge queue
 
 The GitHub merge queue on `master` builds up to three entries at once and merges
-one at a time (squash, `ALLGREEN`, minimum one entry, no grouping wait, 120-minute
+one at a time (merge commits, `ALLGREEN`, minimum one entry, no grouping wait, 120-minute
 check timeout). Each entry is tested on top of `master` and every entry ahead of
 it, so it is the combination that must pass. When an entry fails or no longer
 merges cleanly, it leaves the queue and the entries behind it rebuild without
@@ -46,8 +46,9 @@ immutable SHA. Queue concurrency keys use the workflow run ID, allowing each
 integration run to finish independently. A queue run always runs the full matrix,
 and a failed or dropped group's run is cancelled at once (see the
 [same-content reuse](ci-request-policy.md#same-content-reuse) policy). Queue caches are read-only; all workflows
-reserve the authorization check name and restrict token writes to the existing
-explicit publishers. Repository default token permissions must be read-only with PR
+reserve the authorization check name and restrict token writes to the reviewed
+job allowlist. Develop supersession uses a separate workflow and cannot cancel
+queue runs. Repository default token permissions must be read-only with PR
 approval disabled; preview and release publishing remain separate.
 
 Classification uses the complete `base_sha..head_sha` integration diff and
@@ -63,6 +64,8 @@ The existing required aggregate check remains
 The serial authorization below is not active. The live ruleset requires only
 the Android aggregate check, and the policy's serial configuration (one entry
 built at a time) no longer matches the queue. The text records the design.
+Its squash configuration belongs to that inactive policy. The live queue uses
+regular merge commits as described above.
 
 `scripts/whitenoise_android_serial_queue.py` is the pure policy used by the
 external watchdog. It computes the next action; the adapter supplies

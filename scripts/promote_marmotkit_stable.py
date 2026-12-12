@@ -19,11 +19,13 @@ if __package__:
     from . import check_marmotkit_release_channel as channel
     from . import check_marmotkit_stable_promotion as promotion
     from . import prepare_marmotkit_artifact as artifact
+    from . import require_green_android_ci as android_ci
     from . import sync_marmotkit_rc as rc_sync
 else:
     import check_marmotkit_release_channel as channel
     import check_marmotkit_stable_promotion as promotion
     import prepare_marmotkit_artifact as artifact
+    import require_green_android_ci as android_ci
     import sync_marmotkit_rc as rc_sync
 
 
@@ -210,6 +212,7 @@ def promote(
     resolved_tag, staging_commit, staging_pin, needs_new_tag = resolve_staging_bookmark(
         root, current_rc, staging_tag, create_staging_tag=create_staging_tag
     )
+    android_ci.require_green('develop', staging_commit)
 
     with tempfile.TemporaryDirectory(prefix="marmotkit-stable-") as directory:
         work = Path(directory)

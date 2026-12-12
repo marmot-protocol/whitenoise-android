@@ -65,11 +65,13 @@ class TagReleaseTest(unittest.TestCase):
             with patch.object(tag_release, "resolve_remote_master", return_value=sha), \
                  patch.object(tag_release.bundle, "resolve_remote_tag", return_value=None), \
                  patch.object(tag_release.bundle, "verify_candidate_bundle", return_value=verified), \
-                 patch.object(tag_release.bundle, "verify_repro_passed", return_value={"id": 888}) as repro_mock:
+                 patch.object(tag_release.bundle, "verify_repro_passed", return_value={"id": 888}) as repro_mock, \
+                 patch.object(tag_release.android_ci, "require_green") as green:
                 tag = tag_release.create_release_tag(
                     root, build_run_id="999", manifest_sha256=DIGEST, build_attempt="1"
                 )
             repro_mock.assert_called_once_with(sha)
+            green.assert_called_once_with("master", sha)
             self.assertEqual(tag, "v2026.12.1")
             peeled = subprocess.check_output(
                 ["git", "-C", str(root), "rev-parse", "refs/tags/v2026.12.1^{commit}"], text=True
@@ -112,6 +114,22 @@ class TagReleaseTest(unittest.TestCase):
                  patch.object(tag_release.bundle, "verify_candidate_bundle", return_value=verified), \
                  patch.object(tag_release.bundle, "verify_repro_passed", side_effect=ValueError("No successful Android Reproducible Release Verify")):
                 with self.assertRaisesRegex(ValueError, "Reproducible Release Verify"):
+                    tag_release.create_release_tag(root, build_run_id="999", manifest_sha256=DIGEST)
+            tags = subprocess.check_output(["git", "-C", str(root), "tag", "-l"], text=True).strip()
+            self.assertEqual(tags, "")
+
+    def test_red_android_ci_rejects_an_otherwise_qualified_release_tag(self):
+        """An existing green build and repro proof cannot override red exact-source Android CI."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sha = init_repo(root)
+            verified = ({"versionCode": 28}, sha, "2026.12.1", "999", 1, DIGEST)
+            with patch.object(tag_release, "resolve_remote_master", return_value=sha), \
+                 patch.object(tag_release.bundle, "resolve_remote_tag", return_value=None), \
+                 patch.object(tag_release.bundle, "verify_candidate_bundle", return_value=verified), \
+                 patch.object(tag_release.bundle, "verify_repro_passed", return_value={"id": 888}), \
+                 patch.object(tag_release.android_ci, "require_green", side_effect=ValueError("Full Android CI is red")):
+                with self.assertRaisesRegex(ValueError, "Full Android CI is red"):
                     tag_release.create_release_tag(root, build_run_id="999", manifest_sha256=DIGEST)
             tags = subprocess.check_output(["git", "-C", str(root), "tag", "-l"], text=True).strip()
             self.assertEqual(tags, "")

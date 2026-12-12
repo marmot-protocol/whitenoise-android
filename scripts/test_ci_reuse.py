@@ -292,6 +292,11 @@ class PushReuseTest(unittest.TestCase):
         outputs, _ = decide(self.api(), event='push')
         self.assertEqual(outputs, {'reuse': 'push', 'reuse_run': '21', 'tree': TREE, 'lint_writer': 'false'})
 
+    def test_develop_push_does_not_reuse_a_master_merge_group(self):
+        """Even identical commits need their own full develop integration run."""
+        outputs, _ = decide(self.api(), event='push', base_ref='develop')
+        self.assertEqual(outputs['reuse'], 'none')
+
     def test_push_reuses_a_run_whose_watcher_is_still_finishing(self):
         """The queue merges when the aggregate passes, before the run itself has finished."""
         api = self.api({'status': 'in_progress', 'conclusion': None})

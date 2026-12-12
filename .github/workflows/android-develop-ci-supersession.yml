@@ -1,0 +1,79 @@
+name: Supersede Android Develop CI
+
+# Run trusted default-branch code with a separate token. This uses only run
+# metadata and commit ancestry and never checks out candidate code or artifacts.
+on:
+  workflow_run:
+    workflows: [Android CI]
+    branches: [develop]
+    types: [requested]
+
+permissions: {}
+
+jobs:
+  supersede:
+    name: Cancel older Android CI pushes
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'develop' &&
+      github.event.workflow_run.path == '.github/workflows/android-ci.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Cancel active runs for ancestors of the develop tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TIP_SHA: ${{ github.event.workflow_run.head_sha }}
+          TIP_RUN_ID: ${{ github.event.workflow_run.id }}
+          TIP_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          TIP_WORKFLOW: ${{ github.event.workflow_run.path }}
+          TIP_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TIP_BRANCH" == develop && "$TIP_WORKFLOW" == .github/workflows/android-ci.yml &&
+             "$TIP_REPOSITORY" == "$GITHUB_REPOSITORY" &&
+             "$TIP_SHA" =~ ^[0-9a-f]{40}$ && "$TIP_RUN_ID" =~ ^[1-9][0-9]*$ ]] || exit 0
+          repo="repos/$GITHUB_REPOSITORY"
+
+          current_tip() {
+            local sha
+            sha=$(gh api "$repo/git/ref/heads/develop" --jq .object.sha) && [[ "$sha" == "$TIP_SHA" ]]
+          }
+          current_tip || exit 0
+
+          # Collect the bounded set of active statuses before making any writes.
+          candidates=$(
+            for status in requested waiting pending queued in_progress; do
+              gh api --paginate "$repo/actions/workflows/android-ci.yml/runs?branch=develop&event=push&status=$status&per_page=100" --jq '
+                .workflow_runs[]
+                | select(.event == "push" and .head_branch == "develop" and .path == env.TIP_WORKFLOW
+                    and .repository.full_name == env.GITHUB_REPOSITORY
+                    and .head_repository.full_name == env.GITHUB_REPOSITORY
+                    and (.status == "requested" or .status == "waiting" or .status == "pending"
+                         or .status == "queued" or .status == "in_progress")
+                    and (.id | type == "number" and . > 0 and floor == .)
+                    and (.id | tostring) != env.TIP_RUN_ID
+                    and (.head_sha | type == "string" and test("^[0-9a-f]{40}$"))
+                    and .head_sha != env.TIP_SHA)
+                | [.id, .head_sha] | @tsv' || exit 1
+            done
+          )
+
+          while IFS=$'\t' read -r run_id old_sha; do
+            [[ -n "$run_id" ]] || continue
+            # Arrival order and run numbers do not establish which commit is older.
+            comparison=$(gh api "$repo/compare/$old_sha...${TIP_SHA}?per_page=1" --jq .status) || continue
+            [[ "$comparison" == ahead ]] || continue
+            current_tip || exit 0
+            if gh api --silent --method POST "$repo/actions/runs/$run_id/cancel"; then
+              printf 'Cancelled older Android CI run %s (%s).\n' "$run_id" "$old_sha"
+            else
+              printf '::warning::Could not cancel older Android CI run %s.\n' "$run_id"
+            fi
+          done < <(sort -u <<< "$candidates")
