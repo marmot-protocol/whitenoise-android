@@ -221,7 +221,6 @@
     <string name="link_consent_did_not_start">Yo no inicié esto</string>
     <string name="link_consent_someone_asked">Alguien me pidió que lo hiciera</string>
     <string name="link_consent_unlock">Desbloquea este teléfono para comparar los emojis</string>
-    <string name="link_consent_lock_required">Configura un bloqueo de pantalla en este teléfono para vincular un dispositivo.</string>
     <string name="link_device_auth_title">Confirma tu identidad para vincular este dispositivo</string>
     <string name="device_move_auth_title">Confirma tu identidad para mover este dispositivo</string>
     <string name="device_detail_remove_auth_title">Confirma tu identidad para eliminar este dispositivo</string>

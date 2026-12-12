@@ -19,6 +19,8 @@ import dev.ipf.whitenoise.android.media.editor.EditorSourceStageResult
 import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
+import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
+import dev.ipf.whitenoise.android.notifications.pendingFcmTokenDelete
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -29,6 +31,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,6 +51,9 @@ import kotlin.coroutines.resumeWithException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AccountWipePrivateCleanupTest {
+    @get:Rule
+    val pushTokenKey = PushTokenKeyRule()
+
     private val context: Application = RuntimeEnvironment.getApplication()
     private var wiped = false
 
@@ -249,6 +255,7 @@ class AccountWipePrivateCleanupTest {
             assertTrue(state.clearWipedDrafts(WIPED))
             assertFalse(removed.exists())
             assertFalse(journal.hasRecord(WIPED))
+            assertTrue(state.notificationDelivery.pushTokenStore.pendingFcmTokenDelete())
         }
 
     /** A list without the account still deletes its drafts when the journal cannot record the confirmed removal. */

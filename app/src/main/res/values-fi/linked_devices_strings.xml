@@ -221,7 +221,6 @@
     <string name="link_consent_did_not_start">En aloittanut tätä</string>
     <string name="link_consent_someone_asked">Joku pyysi minua tekemään tämän</string>
     <string name="link_consent_unlock">Avaa puhelimen lukitus, niin voit verrata emojeja</string>
-    <string name="link_consent_lock_required">Aseta tähän puhelimeen näytön lukitus, jotta voit linkittää laitteen.</string>
     <string name="link_device_auth_title">Vahvista henkilöllisyytesi linkittääksesi tämän laitteen</string>
     <string name="device_move_auth_title">Vahvista henkilöllisyytesi siirtääksesi tämän laitteen</string>
     <string name="device_detail_remove_auth_title">Vahvista henkilöllisyytesi poistaaksesi tämän laitteen</string>

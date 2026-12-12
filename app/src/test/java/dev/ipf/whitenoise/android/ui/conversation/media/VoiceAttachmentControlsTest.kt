@@ -262,8 +262,8 @@ class VoiceAttachmentControlsTest {
     fun constrainedGroupBubbleWidthsKeepSeekTargetAcrossShippedAndSystemScales() {
         val cases =
             listOf(
-                ConstrainedScaleCase(220.dp, appFontScale = 1f, systemFontScale = 1f),
-                ConstrainedScaleCase(236.dp, appFontScale = 1f, systemFontScale = 1f),
+                ConstrainedScaleCase(220.dp, appFontScale = 1f, systemFontScale = 1f, expectSingleRow = true),
+                ConstrainedScaleCase(236.dp, appFontScale = 1f, systemFontScale = 1f, expectSingleRow = true),
                 ConstrainedScaleCase(256.dp, appFontScale = 1f, systemFontScale = 1f, expectSingleRow = true),
                 ConstrainedScaleCase(220.dp, appFontScale = 1.15f, systemFontScale = 1f),
                 ConstrainedScaleCase(220.dp, appFontScale = 1.3f, systemFontScale = 1f),
@@ -319,6 +319,45 @@ class VoiceAttachmentControlsTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun twoRowVoiceCardKeepsCompactHeightAndRowOneSpeedAtLargeFont() {
+        composeRule.setContent {
+            WhiteNoiseTheme(fontScale = 1.3f) {
+                Box(modifier = Modifier.width(220.dp)) {
+                    VoiceAttachmentContent(
+                        loading = false,
+                        failed = false,
+                        startDownload = true,
+                        localFileAvailable = true,
+                        isPlaying = true,
+                        isPaused = false,
+                        activePositionMs = 0,
+                        activeDurationMs = 12_000,
+                        totalDurationMs = 12_000,
+                        progressFraction = 0.25f,
+                        outgoing = false,
+                        onLongPress = {},
+                        onActionClick = {},
+                        playbackSpeed = 1f,
+                        onSeek = {},
+                    )
+                }
+            }
+        }
+        val cardBounds = composeRule.onNodeWithTag(VOICE_CARD_TAG).getBoundsInRoot()
+        val actionRect =
+            composeRule.onNodeWithContentDescription("Pause voice message").fetchSemanticsNode().boundsInRoot
+        val timeRect = composeRule.onNodeWithTag(VOICE_TIME_TEXT_TAG).fetchSemanticsNode().boundsInRoot
+        val speedRect = composeRule.onNodeWithTag(VOICE_SPEED_PILL_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("Expected two-row mode with time below action", timeRect.top >= actionRect.bottom - 0.5f)
+        assertTrue("Expected speed pill on row 1 alongside action", speedRect.top < actionRect.bottom)
+        val cardHeight = cardBounds.bottom - cardBounds.top
+        assertTrue(
+            "Two-row card height must stay compact without a second 48 dp control row (was $cardHeight)",
+            cardHeight <= 84.dp,
+        )
     }
 
     /** Card height stays constant across download, ready, paused, playing, and digit changes at 200% font RTL. */
@@ -561,6 +600,10 @@ class VoiceAttachmentControlsTest {
                 )
             }
         }
+        assertTrue(
+            "Expected speed ($speedRect) on row 1 alongside action ($actionRect)",
+            speedRect.top < actionRect.bottom && speedRect.bottom > actionRect.top,
+        )
         if (expectSingleRow) {
             assertTrue(
                 "Expected single row: time ($timeRect) vertically aligned with action ($actionRect)",

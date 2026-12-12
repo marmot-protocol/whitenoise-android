@@ -1,8 +1,12 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import android.speech.tts.TextToSpeech
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSeekResolver
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSeekTarget
+import dev.ipf.whitenoise.android.audio.tts.speech.SpeechMode
+import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
+import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -320,6 +324,232 @@ class TtsRenderedTargetSeekTest {
             harness.engine.completeLast()
             assertTrue(harness.state is TtsState.Idle)
         }
+
+    @Test
+    fun pauseWhileRenderedSeekLoadsMovesCursorWithoutResumingOrAcquiringFocus() =
+        seekTest { harness ->
+            harness.speakConversation("m1")
+            val gate = CompletableDeferred<Unit>()
+            assertTrue(
+                harness.seekRendered("m2", 2uL) {
+                    gate.await()
+                    request(harness, "m2")
+                },
+            )
+            runCurrent()
+            harness.controller.pause()
+            assertTrue(harness.state is TtsState.Paused)
+            val focusBefore = harness.focus.acquires
+            val spokenBefore = harness.engine.spoken.size
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            val paused = harness.pausedState
+            assertEquals("m2", paused.passage?.messageIdHex)
+            assertEquals(1, paused.sentenceIndexWithinMessage)
+            assertEquals(focusBefore, harness.focus.acquires)
+            assertEquals(spokenBefore, harness.engine.spoken.size)
+        }
+
+    @Test
+    fun recoverableInterruptionWhileRenderedSeekLoadsDoesNotResumeUnprompted() =
+        seekTest { harness ->
+            harness.speakConversation("m1")
+            val gate = CompletableDeferred<Unit>()
+            assertTrue(
+                harness.seekRendered("m2", 2uL) {
+                    gate.await()
+                    request(harness, "m2")
+                },
+            )
+            runCurrent()
+            harness.engine.fail(0, TextToSpeech.ERROR_SYNTHESIS)
+            assertTrue(harness.state is TtsState.Paused)
+            val focusBefore = harness.focus.acquires
+            val spokenBefore = harness.engine.spoken.size
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            val paused = harness.pausedState
+            assertEquals("m2", paused.passage?.messageIdHex)
+            assertEquals(1, paused.sentenceIndexWithinMessage)
+            assertEquals(focusBefore, harness.focus.acquires)
+            assertEquals(spokenBefore, harness.engine.spoken.size)
+        }
+
+    @Test
+    fun brandNewRenderedSeekInitiatedAfterPauseStillAcquiresFocusAndResumes() =
+        seekTest { harness ->
+            harness.speakConversation("m1")
+            harness.controller.pause()
+            val focusBefore = harness.focus.acquires
+            val committed = CompletableDeferred<Unit>()
+            assertTrue(
+                harness.seekRendered("m2", 2uL, onCommitted = { committed.complete(Unit) }) {
+                    request(harness, "m2")
+                },
+            )
+            committed.await()
+
+            assertTrue(harness.state is TtsState.Speaking)
+            assertEquals("m2", harness.state.passage?.messageIdHex)
+            assertEquals(1, harness.state.sentenceIndexWithinMessage)
+            assertEquals(focusBefore + 1, harness.focus.acquires)
+        }
+
+    @Test
+    fun seekingBackIntoQueuedLiteralCodeMessageResolvesAgainstLiteralPreparedMode() =
+        seekTest { harness ->
+            val literalEntry = literalCodeEntry("m1", SpeechMode.LiteralCode)
+            val secondEntry = harness.entry("m2")
+            harness.speakEntries(listOf(literalEntry, secondEntry))
+            // Advance past all 3 literal sentences of m1 ("Run", "x", "now.") into m2.
+            var nextUtterance = 0
+            while (harness.speakingState.messageIndex == 0) {
+                harness.engine.complete(nextUtterance++)
+            }
+            assertEquals(1, harness.speakingState.messageIndex)
+
+            // Non-current bubble builds a fresh Default-mode request for m1, tapping "now".
+            val defaultModeEntry = literalCodeEntry("m1", SpeechMode.Default)
+            val spokenBeforeSeek = harness.engine.spoken.size
+            val committed = CompletableDeferred<Unit>()
+            assertTrue(
+                harness.seekRendered("m1", 1uL, onCommitted = { committed.complete(Unit) }) {
+                    TtsRenderedSeekRequest(
+                        entry = defaultModeEntry,
+                        sentenceIndex = { prepared ->
+                            val hit = PreparedRenderedHit("leaf-2", " now.", 1)
+                            (PreparedSeekResolver.resolve(prepared, hit) as? PreparedSeekTarget.Sentence)?.ordinal
+                        },
+                        canCommit = { true },
+                    )
+                },
+            )
+            committed.await()
+
+            assertEquals(0, harness.speakingState.messageIndex)
+            assertEquals(2, harness.speakingState.sentenceIndexWithinMessage)
+            assertTrue(
+                "first newly submitted utterance must be the targeted 'now' sentence",
+                harness.engine.spoken[spokenBeforeSeek]
+                    .text
+                    .contains("now"),
+            )
+        }
+
+    @Test
+    fun pauseWhileParkedBehindSlowRenderedSeekKeepsTargetPausedWithoutResuming() =
+        seekTest { harness ->
+            harness.speakConversation("m1")
+            val gate = CompletableDeferred<Unit>()
+            assertTrue(
+                harness.seekRendered("m2", 2uL) {
+                    gate.await()
+                    request(harness, "m2")
+                },
+            )
+            runCurrent()
+            // Final utterance finishes while seek is loading -> parks in Preparing(Speaking).
+            harness.engine.complete(0)
+            runCurrent()
+            assertTrue(harness.state is TtsState.Preparing)
+
+            // User taps Pause (notification/media-session) while parked.
+            harness.controller.pause()
+            assertTrue(harness.state is TtsState.Paused)
+            val focusBefore = harness.focus.acquires
+            val spokenBefore = harness.engine.spoken.size
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            val paused = harness.pausedState
+            assertEquals("m2", paused.passage?.messageIdHex)
+            assertEquals(1, paused.sentenceIndexWithinMessage)
+            assertEquals(focusBefore, harness.focus.acquires)
+            assertEquals(spokenBefore, harness.engine.spoken.size)
+        }
+
+    @Test
+    fun rateChangeRequeuePreservesPendingRenderedTargetSeek() =
+        seekTest { harness ->
+            harness.speakEntry("m1", sentences = 2)
+            val sessionId = harness.state.sessionId
+            val gate = CompletableDeferred<Unit>()
+            assertTrue(
+                harness.seekRendered("m2", 2uL) {
+                    gate.await()
+                    request(harness, "m2")
+                },
+            )
+            runCurrent()
+            harness.controller.onSpeechRateChanged()
+            // Completing sentence 0 triggers parameter-only requeue at sentence 1.
+            harness.engine.complete(0)
+            runCurrent()
+            // Completing final sentence 1 must park instead of terminating the session.
+            harness.engine.completeLast()
+            runCurrent()
+            assertTrue(harness.state is TtsState.Preparing)
+            assertEquals(sessionId, harness.state.sessionId)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(harness.state is TtsState.Speaking)
+            assertEquals("m2", harness.state.passage?.messageIdHex)
+        }
+
+    @Test
+    fun pausedSentenceJumpFocusDenialPublishesRecoverableFocusErrorAndPreservesCursor() =
+        seekTest { harness ->
+            harness.speakEntry("m1", sentences = 2)
+            harness.controller.pause()
+            harness.focus.grants = false
+
+            assertEquals(TtsSeekResult.SessionInactive, harness.controller.seekToSentence("m1", 1))
+            assertEquals(TtsError.AudioFocusDenied, harness.pausedState.error)
+            assertEquals(0, harness.pausedState.sentenceIndexWithinMessage)
+
+            // Deferred rendered seek while paused also publishes focus denial and keeps cursor.
+            val committed = CompletableDeferred<Unit>()
+            harness.seekRendered("m2", 2uL, onCommitted = { committed.complete(Unit) }) {
+                request(harness, "m2")
+            }
+            advanceUntilIdle()
+            assertFalse(committed.isCompleted)
+            assertEquals(TtsError.AudioFocusDenied, harness.pausedState.error)
+            assertEquals(0, harness.pausedState.sentenceIndexWithinMessage)
+        }
+
+    private fun literalCodeEntry(
+        id: String,
+        mode: SpeechMode,
+    ): TtsSpeakableEntry =
+        TtsSpeakableEntry(
+            senderKey = "s-$id",
+            senderDisplayName = "N$id",
+            text = "Run x now.",
+            messageIdHex = id,
+            timelineAt = 1uL,
+            projectionId = "literal-$id",
+            spokenTextSpans =
+                listOf(
+                    TtsSpokenTextSpan(TtsTextRange(0, 4), TtsVisibleTextSpan("leaf-0", 0, 4)),
+                    TtsSpokenTextSpan(TtsTextRange(4, 5), TtsVisibleTextSpan("leaf-1", 0, 1)),
+                    TtsSpokenTextSpan(TtsTextRange(5, 10), TtsVisibleTextSpan("leaf-2", 0, 5)),
+                ),
+            visibleLeaves = mapOf("leaf-0" to "Run ", "leaf-1" to "x", "leaf-2" to " now."),
+            speechMode = mode,
+            speechRoles =
+                mapOf(
+                    "leaf-0" to SpeechSourceRun("leaf-0", "Run ", SpeechRole.Prose),
+                    "leaf-1" to SpeechSourceRun("leaf-1", "x", SpeechRole.InlineCode),
+                    "leaf-2" to SpeechSourceRun("leaf-2", " now.", SpeechRole.Prose),
+                ),
+        )
 
     private fun request(
         harness: SessionHarness,

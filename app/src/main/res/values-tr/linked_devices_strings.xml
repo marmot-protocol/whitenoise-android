@@ -221,7 +221,6 @@
     <string name="link_consent_did_not_start">Bunu ben başlatmadım</string>
     <string name="link_consent_someone_asked">Biri benden bunu yapmamı istedi</string>
     <string name="link_consent_unlock">Emojileri karşılaştırmak için bu telefonun kilidini açın</string>
-    <string name="link_consent_lock_required">Cihaz bağlamak için bu telefonda ekran kilidi ayarlayın.</string>
     <string name="link_device_auth_title">Bu cihazı bağlamak için kimliğinizi doğrulayın</string>
     <string name="device_move_auth_title">Bu cihazı taşımak için kimliğinizi doğrulayın</string>
     <string name="device_detail_remove_auth_title">Bu cihazı kaldırmak için kimliğinizi doğrulayın</string>

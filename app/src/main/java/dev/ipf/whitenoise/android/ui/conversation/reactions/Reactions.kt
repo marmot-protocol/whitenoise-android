@@ -126,11 +126,26 @@ internal fun ReactionDetailsSheet(
         ),
     initialEmoji: String? = null,
     summaryClearance: Dp = ReactionDetailsSummaryClearance,
+    horizontalAlignment: ReactionDetailsHorizontalAlignment = ReactionDetailsHorizontalAlignment.Center,
     allowRemoteAvatarFetch: (String) -> Boolean = { sender ->
         !appState.runtimeMirrors.blocks.isBlockedOrUnresolved(appState.activeAccountRef, sender)
     },
 ) {
-    val placement = rememberReactionDetailsPlacement(ReactionDetailsWindowMargin, summaryClearance)
+    val measuredContentWidth =
+        rememberReactionDetailsMeasuredContentWidth(
+            participants = participants,
+            appState = appState,
+            viewerAccountId = readState.viewerAccountId,
+            viewerAccountRef = readState.viewerAccountRef,
+        )
+    val placement =
+        rememberReactionDetailsPlacement(
+            margin = ReactionDetailsWindowMargin,
+            summaryClearance = summaryClearance,
+            horizontalMargin = ReactionDetailsHorizontalMargin,
+            horizontalAlignment = horizontalAlignment,
+            measuredContentWidth = measuredContentWidth,
+        )
     val dismissLabel = stringResource(R.string.dismiss)
     val title = stringResource(R.string.reactions)
     KeyboardSafePopup(
@@ -147,8 +162,7 @@ internal fun ReactionDetailsSheet(
     ) {
         Box(
             Modifier
-                .padding(horizontal = ReactionDetailsWindowMargin)
-                .widthIn(max = ReactionDetailsMaxWidth)
+                .widthIn(max = placement.maxWidth)
                 .heightIn(max = placement.maxHeight)
                 .semantics {
                     isTraversalGroup = true
@@ -211,7 +225,7 @@ internal fun ReactionDetailsContent(
                 .fillMaxWidth()
                 .fadingVerticalScroll()
                 .padding(ReactionDetailsCardPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(ReactionDetailsSectionSpacing),
         ) {
             ReactionDetailsReadStatus(readState.loading, readState.failed, readState.hasSnapshot, readState.onRetry)
             if (readState.hasSnapshot) {
@@ -281,11 +295,21 @@ private fun ReactionDetailsReadStatus(
     onRetry: () -> Unit,
 ) {
     if (loading) {
-        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        if (!hasSnapshot) Text(stringResource(R.string.reaction_details_loading))
+        LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = ReactionDetailsRowHorizontalPadding),
+        )
+        if (!hasSnapshot) {
+            Text(
+                stringResource(R.string.reaction_details_loading),
+                modifier = Modifier.padding(horizontal = ReactionDetailsRowHorizontalPadding),
+            )
+        }
     }
     if (failed) {
-        Text(stringResource(R.string.reaction_details_load_failed))
+        Text(
+            stringResource(R.string.reaction_details_load_failed),
+            modifier = Modifier.padding(horizontal = ReactionDetailsRowHorizontalPadding),
+        )
         TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
     }
 }
@@ -301,8 +325,9 @@ private fun ReactionFilterChips(
     onSelectedEmoji: (String?) -> Unit,
 ) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(horizontal = ReactionDetailsRowHorizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(ReactionDetailsChipSpacing),
+        verticalArrangement = Arrangement.spacedBy(ReactionDetailsChipSpacing),
     ) {
         WhiteNoiseFilterChip(
             selected = selectedEmoji == null,
@@ -370,34 +395,23 @@ private fun ReactionParticipantRow(
             style = MaterialTheme.typography.headlineSmall,
         )
     }
-    val colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    if (mine && onRemove != null) {
-        ListItem(
-            onClick = onRemove,
-            modifier = Modifier.fillMaxWidth(),
-            shapes = WhiteNoiseListItemDefaults.shapes(),
-            colors = colors,
-            leadingContent = leading,
-            supportingContent = supporting,
-            trailingContent = trailing,
-            content = headline,
-        )
-    } else {
-        val (profileModifier, profileClick) =
-            rememberMeasuredControlClick { origin ->
-                appState.presentProfile(appState.npub(participant.sender), origin = origin)
-            }
-        ListItem(
-            onClick = profileClick,
-            modifier = Modifier.fillMaxWidth().then(profileModifier),
-            shapes = WhiteNoiseListItemDefaults.shapes(),
-            colors = colors,
-            leadingContent = leading,
-            supportingContent = supporting,
-            trailingContent = trailing,
-            content = headline,
-        )
-    }
+    val (profileModifier, profileClick) =
+        rememberMeasuredControlClick { origin ->
+            appState.presentProfile(appState.npub(participant.sender), origin = origin)
+        }
+    val rowModifier =
+        if (mine && onRemove != null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().then(profileModifier)
+    ListItem(
+        onClick = if (mine && onRemove != null) onRemove else profileClick,
+        modifier = rowModifier,
+        shapes = WhiteNoiseListItemDefaults.shapes(),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        contentPadding = ReactionDetailsRowPadding,
+        leadingContent = leading,
+        supportingContent = supporting,
+        trailingContent = trailing,
+        content = headline,
+    )
 }
 
 /** Renders secondary reactor context without competing with the display name. */
@@ -415,16 +429,17 @@ internal fun ReactionParticipantSupportingText(text: String) {
 
 private val REACTION_BUBBLE_EDGE_INSET = 12.dp
 
-/** Keeps the card off the screen edges and system bars, like the long-press menu. */
+/** Keeps the card off the system bars vertically, like the long-press menu. */
 private val ReactionDetailsWindowMargin = 16.dp
-
-/** Compact width on phones; tablets keep a menu-sized card instead of a full-width panel. */
-private val ReactionDetailsMaxWidth = 420.dp
 
 /** A message's one-row summary sits above the anchor; a card opening upward clears it to keep the reactions visible. */
 internal val ReactionDetailsSummaryClearance = 36.dp
 
-private val ReactionDetailsCardPadding = 12.dp
+private val ReactionDetailsCardPadding = 8.dp
+private val ReactionDetailsRowHorizontalPadding = 4.dp
+private val ReactionDetailsRowPadding = PaddingValues(horizontal = ReactionDetailsRowHorizontalPadding, vertical = 4.dp)
+private val ReactionDetailsSectionSpacing = 6.dp
+private val ReactionDetailsChipSpacing = 6.dp
 
 /** About four and a half rows, so a longer list visibly scrolls inside the compact card. */
 private val ReactionDetailsListMaxHeight = 300.dp

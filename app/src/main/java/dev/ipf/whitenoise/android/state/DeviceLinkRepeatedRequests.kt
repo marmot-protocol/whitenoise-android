@@ -69,26 +69,85 @@ internal fun repeatedLinkRequestAccounts(unanswered: Map<String, Map<String, Lon
 internal class DeviceLinkRequestHistory(
     context: Context,
 ) {
+    private val lock = Any()
+    private val pendingRemovedAccounts = mutableSetOf<String>()
     private val preferences = context.getSharedPreferences("device_link_request_history", Context.MODE_PRIVATE)
 
     fun read(): Map<String, Map<String, Long>> =
-        preferences.all
-            .mapValues { (_, stored) ->
-                (stored as? Set<*>)
-                    .orEmpty()
-                    .mapNotNull { item ->
-                        val value = item as? String ?: return@mapNotNull null
-                        val seen = value.substringBefore(':').toLongOrNull() ?: return@mapNotNull null
-                        val prompt = value.substringAfter(':', "")
-                        prompt.takeIf(String::isNotEmpty)?.let { it to seen }
-                    }.toMap()
-            }.filterValues { it.isNotEmpty() }
-
-    fun write(history: Map<String, Map<String, Long>>) {
-        val edit = preferences.edit().clear()
-        history.forEach { (account, requests) ->
-            edit.putStringSet(account, requests.mapTo(mutableSetOf()) { (prompt, seen) -> "$seen:$prompt" })
+        synchronized(lock) {
+            preferences.all
+                .mapValues { (_, stored) ->
+                    (stored as? Set<*>)
+                        .orEmpty()
+                        .mapNotNull { item ->
+                            val value = item as? String ?: return@mapNotNull null
+                            val seen = value.substringBefore(':').toLongOrNull() ?: return@mapNotNull null
+                            val prompt = value.substringAfter(':', "")
+                            prompt.takeIf(String::isNotEmpty)?.let { it to seen }
+                        }.toMap()
+                }.filterValues { it.isNotEmpty() }
         }
-        edit.apply()
+
+    fun write(
+        history: Map<String, Map<String, Long>>,
+        commit: Boolean = false,
+    ) {
+        synchronized(lock) {
+            val removedKeys = preferences.all.keys - history.keys
+            pendingRemovedAccounts.removeAll(history.keys)
+            val edit = preferences.edit().clear()
+            history.forEach { (account, requests) ->
+                edit.putStringSet(account, requests.mapTo(mutableSetOf()) { (prompt, seen) -> "$seen:$prompt" })
+            }
+            if (commit) {
+                if (edit.commit()) pendingRemovedAccounts.clear() else pendingRemovedAccounts.addAll(removedKeys)
+            } else {
+                pendingRemovedAccounts.addAll(removedKeys)
+                edit.apply()
+            }
+        }
+    }
+
+    /** Marks matching stored accounts for durable commit even if an async write evicts them first. */
+    fun markPendingRemoval(removeAccount: (String) -> Boolean) {
+        synchronized(lock) {
+            pendingRemovedAccounts.addAll(preferences.all.keys.filter(removeAccount))
+        }
+    }
+
+    /** Best-effort durable removal for an active wipe; retains failed deletes for later reconciliation. */
+    fun forgetAccount(accountRef: String): Boolean =
+        synchronized(lock) {
+            val stale = preferences.all.keys.filter { it == accountRef }
+            val toRemove = stale + pendingRemovedAccounts
+            if (toRemove.isEmpty()) return@synchronized true
+            val edit = preferences.edit()
+            toRemove.forEach(edit::remove)
+            val saved = edit.commit()
+            if (saved) {
+                pendingRemovedAccounts.clear()
+            } else {
+                pendingRemovedAccounts.addAll(stale)
+                pendingRemovedAccounts.add(accountRef)
+            }
+            saved
+        }
+
+    /** Durably removes unanswered link-request history for every account [removeAccount] selects. */
+    fun removeAccounts(removeAccount: (String) -> Boolean) {
+        synchronized(lock) {
+            val stale = preferences.all.keys.filter(removeAccount)
+            val toRemove = stale + pendingRemovedAccounts
+            if (toRemove.isEmpty()) return
+            val edit = preferences.edit()
+            toRemove.forEach(edit::remove)
+            val saved = edit.commit()
+            if (saved) {
+                pendingRemovedAccounts.clear()
+            } else {
+                pendingRemovedAccounts.addAll(stale)
+                error("device link request history cleanup not saved")
+            }
+        }
     }
 }
