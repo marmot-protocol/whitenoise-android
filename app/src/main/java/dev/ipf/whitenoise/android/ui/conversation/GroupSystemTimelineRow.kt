@@ -196,10 +196,8 @@ private fun GroupSystemFocusedActions(
             )
         },
         onReactionOrigin = motion::choose,
-        onReact = {
-            onMenuChange(false)
-            actions.react(it, motion.takeOrigin(it))
-        },
+        onReact = { actions.react(it, motion.takeOrigin(it)) },
+        onReactDismiss = { onMenuChange(false) },
         onMoreReactions = {
             onMenuChange(false)
             surface.pickerOpen = true

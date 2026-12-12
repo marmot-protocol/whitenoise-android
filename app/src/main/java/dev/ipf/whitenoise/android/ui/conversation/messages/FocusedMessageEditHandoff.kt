@@ -32,6 +32,13 @@ private val FallbackBubbleCornerRadius = 16.dp
 private val FallbackBubbleHorizontalInset = 12.dp
 private val FallbackBubbleVerticalInset = 8.dp
 
+/** Returns a modifier recording the composer's pre-scroll editor viewport bounds for landing clip. */
+@Composable
+internal fun rememberEditEditorViewportModifier(): Modifier {
+    val editMotion = LocalComposerEditMotion.current ?: return Modifier
+    return Modifier.onGloballyPositioned { editMotion.editorViewport = it }
+}
+
 /** Remembers one non-reactive capture holder for the open focused action menu. */
 @Composable
 internal fun rememberComposerEditPreviewCapture() = remember { ComposerEditPreviewCapture() }

@@ -23,11 +23,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -54,8 +54,8 @@ internal const val FOCUSED_ACTION_DISCLOSURE_TEST_TAG = "focused-action-disclosu
 // The chevron points down to open the full set and up to return from it.
 private const val DISCLOSURE_OPEN_ROTATION = 180f
 
-// Each further row of revealed actions starts this much later.
-private const val REVEALED_ROW_STAGGER_MILLIS = 40
+// Each further row of revealed actions starts slightly later for a crisp wave without sluggish delay.
+private const val REVEALED_ROW_STAGGER_MILLIS = 20
 
 // A revealed cell starts a little small, so it settles into its slot rather than blinking on.
 private const val REVEALED_CELL_INITIAL_SCALE = 0.92f
@@ -191,16 +191,14 @@ internal class FocusedActionReveal(
         }
     }
 
-    /** The disclosure chevron's turn, in step with the panel. */
+    /** The disclosure chevron's turn as a state, read in graphicsLayer to avoid per-frame recomposition. */
     @Composable
-    fun chevronRotation(showingAll: Boolean): Float {
-        val rotation by animateFloatAsState(
+    fun chevronRotation(showingAll: Boolean): State<Float> =
+        animateFloatAsState(
             targetValue = if (showingAll) DISCLOSURE_OPEN_ROTATION else 0f,
             animationSpec = if (showingAll) open() else close(),
             label = "focused-action-disclosure-chevron",
         )
-        return rotation
-    }
 }
 
 /** Swallows every pointer event before the cell's button sees it and hides the cell from accessibility. */
@@ -240,10 +238,11 @@ internal fun focusedActionDisclosure(
         enabled = true,
         destructive = false,
         icon = {
+            val rotation = reveal.chevronRotation(showingAll)
             Icon(
                 painter = painterResource(R.drawable.ic_expand_more),
                 contentDescription = null,
-                modifier = Modifier.size(FocusedActionIconSize).rotate(reveal.chevronRotation(showingAll)),
+                modifier = Modifier.size(FocusedActionIconSize).graphicsLayer { rotationZ = rotation.value },
             )
         },
         onClick = onToggle,

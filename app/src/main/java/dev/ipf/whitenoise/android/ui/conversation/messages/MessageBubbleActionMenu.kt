@@ -169,11 +169,11 @@ internal fun MessageBubbleActionMenuHost(
         onReactionOrigin = localReactionMotion::choose,
         onReact = { emoji ->
             if (!deleted && !actionsReadOnly) {
-                onActionMenuOpenChange(false)
                 onEmojiUsed(emoji)
                 messageActions.reactWithEmoji(emoji)
             }
         },
+        onReactDismiss = { onActionMenuOpenChange(false) },
         onKeepOnScreen = {
             onActionMenuOpenChange(false)
             if (keptMessageKey != null) keptMessages?.keep(keptMessageKey)
