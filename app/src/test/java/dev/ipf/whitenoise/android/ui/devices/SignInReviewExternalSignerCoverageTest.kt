@@ -1,16 +1,23 @@
 package dev.ipf.whitenoise.android.ui.devices
 
 import android.content.Context
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
 import dev.ipf.marmotkit.CompromiseWarningItemFfi
 import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.state.LinkedDeviceManagementController
+import dev.ipf.whitenoise.android.state.LinkedDeviceManagementNative
+import dev.ipf.whitenoise.android.state.LinkedDeviceSettingsPatch
 import dev.ipf.whitenoise.android.state.SignInAlertNotifications
 import dev.ipf.whitenoise.android.state.SignInAlertRecord
 import dev.ipf.whitenoise.android.state.SignInAlertStore
@@ -20,7 +27,7 @@ import dev.ipf.whitenoise.android.state.SignInReviewController
 import dev.ipf.whitenoise.android.state.SignInReviewNative
 import dev.ipf.whitenoise.android.state.signInAlertsApply
 import dev.ipf.whitenoise.android.state.stateBAccount
-import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,11 +37,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * Every account type that receives sign-in review alerts, including external signers, can clear a recognized sign-in
- * non-destructively (Mine, don't link, Not now, or Dismiss) without forcing Reject (#5217).
+ * non-destructively (Mine, don't link, Not now, or Dismiss) through the production review route without forcing
+ * Reject (#5217).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h2400dp-mdpi")
@@ -44,84 +51,126 @@ class SignInReviewExternalSignerCoverageTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun externalSignerDialogAllowsMineNotNowAndDismissWithoutLinkingCopy() {
-        var markedMine = 0
-        val answers = mutableListOf<SignInResponseFfi>()
-        compose.setUiOtherContent {
-            SignInReviewDialog(
-                signIn = signIn("slot-1"),
-                onAnswer = { answers += it },
-                onClose = {},
-                onMine = { markedMine++ },
-                canLink = false,
+    fun externalSignerRouteAllowsMineNotNowDismissAndBeforeCopyAndClearsAlerts() {
+        val externalAccount =
+            stateBAccount(ACCOUNT_REF, ACCOUNT_ID).copy(
+                localSigning = false,
+                externalSigning = true,
+                signedOut = false,
+                unlinked = false,
             )
+        assertTrue(signInAlertsApply(externalAccount))
+
+        val store = InMemoryAlertStore()
+        val notifications = RecordingNotifications()
+        val alerts = SignInAlerts(store, notifications)
+        val native =
+            FakeSignInReviewNative(
+                listOf(
+                    signIn("slot-mine"),
+                    signIn("slot-not-now"),
+                    signIn("slot-dismiss").copy(state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE),
+                    signIn("slot-before", beforeThisDevice = true),
+                ),
+            )
+        val signInController =
+            SignInReviewController(
+                accountRef = ACCOUNT_REF,
+                native = native,
+                keepMine = { slot -> alerts.markMine(ACCOUNT_REF, ACCOUNT_ID, slot) },
+            )
+        runBlocking { signInController.refresh() }
+        val management =
+            DeviceManagement(
+                LinkedDeviceManagementController(ACCOUNT_REF, NoOpManagementNative()),
+                signInController,
+            )
+        alerts.publish(ACCOUNT_REF, ACCOUNT_ID, native.current, emptyList())
+        assertEquals(SignInAlertTier.Review, alerts.snapshot(ACCOUNT_REF)?.tier)
+
+        val reviewingSlot = mutableStateOf<String?>("slot-mine")
+        compose.setContent {
+            WhiteNoiseTheme {
+                LinkedDevicesDialogs(
+                    management = management,
+                    auth = DeviceLinkActionAuth { _, _ -> },
+                    mine = alerts.mine(ACCOUNT_ID),
+                    canLink = false,
+                    reviewingSlot = reviewingSlot.value,
+                    repairing = false,
+                    onRepaired = {},
+                    onClose = { reviewingSlot.value = null },
+                )
+            }
         }
+
+        // Mine, don't link on a new sign-in shows external-signer copy and sends NOT_NOW + local mine.
         compose.onNodeWithText(context.getString(R.string.sign_in_detail_new)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.sign_in_detail_new_external_signer)).assertExists()
         compose.onNodeWithTag(SIGN_IN_MINE_TAG).performClick()
+        compose.waitForIdle()
+        alerts.publish(ACCOUNT_REF, ACCOUNT_ID, native.current, emptyList())
+        assertEquals(setOf("slot-mine"), alerts.mine(ACCOUNT_ID))
+        assertEquals(SignInAlertTier.Review, alerts.snapshot(ACCOUNT_REF)?.tier)
+
+        // Not now on the second new sign-in clears the remaining Review tier and withdraws the notification.
+        reviewingSlot.value = "slot-not-now"
+        compose.waitForIdle()
         compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).performClick()
-        compose.runOnIdle {
-            assertEquals(1, markedMine)
-            assertEquals(listOf(SignInResponseFfi.NOT_NOW), answers)
-        }
+        compose.waitForIdle()
+        alerts.publish(ACCOUNT_REF, ACCOUNT_ID, native.current, emptyList())
+        assertEquals(SignInAlertTier.Passive, alerts.snapshot(ACCOUNT_REF)?.tier)
+        assertTrue(notifications.withdrawn)
+
+        // Dismiss on an answered-elsewhere sign-in routes DISMISS and removes it from the list.
+        reviewingSlot.value = "slot-dismiss"
+        compose.waitForIdle()
+        compose.onNodeWithTag(SIGN_IN_DISMISS_TAG).performClick()
+        compose.waitForIdle()
+        assertFalse(native.current.any { it.slotIdHex == "slot-dismiss" })
+
+        // Earlier-device sign-in shows external-signer copy and allows Not now.
+        reviewingSlot.value = "slot-before"
+        compose.waitForIdle()
+        compose.onNodeWithText(context.getString(R.string.sign_in_detail_before)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.sign_in_detail_before_external_signer)).assertExists()
+        compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).performClick()
+        compose.waitForIdle()
+
+        assertEquals(
+            listOf(
+                "slot-mine" to SignInResponseFfi.NOT_NOW,
+                "slot-not-now" to SignInResponseFfi.NOT_NOW,
+                "slot-dismiss" to SignInResponseFfi.DISMISS,
+                "slot-before" to SignInResponseFfi.NOT_NOW,
+            ),
+            native.sent,
+        )
     }
 
     @Test
-    fun externalSignerMineAndNotNowClearReviewTierAndWithdrawNotification() =
-        runBlocking {
-            val externalAccount =
-                stateBAccount(ACCOUNT_REF, ACCOUNT_ID).copy(
-                    localSigning = false,
-                    externalSigning = true,
-                    signedOut = false,
-                    unlinked = false,
-                )
-            assertTrue(signInAlertsApply(externalAccount))
+    fun routePassesCanLinkIntoDialogWithoutBlockingLocalReviewAnswers() {
+        val routeSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt")
+        val pagesBody = routeSource.functionBody("LinkedDevicesPages")
+        val dialogsBody = routeSource.functionBody("LinkedDevicesDialogs")
+        val dialogSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt")
+        val dialogBody = dialogSource.functionBody("SignInReviewDialog")
 
-            val store = InMemoryAlertStore()
-            val notifications = RecordingNotifications()
-            val alerts = SignInAlerts(store, notifications)
-            val native = FakeSignInReviewNative(listOf(signIn("slot-a"), signIn("slot-b")))
-            val controller =
-                SignInReviewController(
-                    accountRef = ACCOUNT_REF,
-                    native = native,
-                    keepMine = { slot -> alerts.markMine(ACCOUNT_REF, ACCOUNT_ID, slot) },
-                )
-
-            alerts.publish(ACCOUNT_REF, ACCOUNT_ID, native.current, emptyList())
-            assertEquals(SignInAlertTier.Review, alerts.snapshot(ACCOUNT_REF)?.tier)
-
-            controller.markMine(native.current.first { it.slotIdHex == "slot-a" })
-            alerts.publish(ACCOUNT_REF, ACCOUNT_ID, native.current, emptyList())
-            assertEquals(SignInAlertTier.Review, alerts.snapshot(ACCOUNT_REF)?.tier)
-            assertEquals(setOf("slot-a"), alerts.mine(ACCOUNT_ID))
-
-            controller.answer("slot-b", SignInResponseFfi.NOT_NOW)
-            alerts.publish(ACCOUNT_REF, ACCOUNT_ID, native.current, emptyList())
-            assertEquals(SignInAlertTier.Passive, alerts.snapshot(ACCOUNT_REF)?.tier)
-            assertTrue(notifications.withdrawn)
-            assertEquals(
-                listOf("slot-a" to SignInResponseFfi.NOT_NOW, "slot-b" to SignInResponseFfi.NOT_NOW),
-                native.sent,
-            )
-        }
-
-    @Test
-    fun routePassesCanLinkWithoutBlockingLocalReviewAnswers() {
-        val routeSource = sourceFile("app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt")
-        val dialogSource = sourceFile("app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt")
-
-        assertTrue("LinkedDevicesRoute must pass controller.canLink", "controller.canLink" in routeSource)
+        assertTrue(
+            "LinkedDevicesPages must forward controller.canLink to LinkedDevicesDialogs",
+            "LinkedDevicesDialogs(management, auth, mine, controller.canLink," in pagesBody,
+        )
+        assertTrue(
+            "LinkedDevicesDialogs must forward canLink to SignInReviewDialog",
+            "canLink = canLink," in dialogsBody,
+        )
         assertFalse("LinkedDevicesRoute must not pass readOnlyReview", "readOnlyReview" in routeSource)
         assertFalse("SignInReviewDialog must not gate local answers on readOnly", "readOnly" in dialogSource)
+        assertFalse(
+            "SignInReviewDialog buttons must not be gated on canLink",
+            "canLink &&" in dialogBody || "!canLink" in dialogBody || "if (canLink)" in dialogBody,
+        )
     }
-
-    private fun sourceFile(relativePath: String): String =
-        generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
-            .map { File(it, relativePath) }
-            .first(File::isFile)
-            .readText()
 
     private class InMemoryAlertStore : SignInAlertStore {
         private val records = mutableMapOf<String, SignInAlertRecord>()
@@ -162,6 +211,35 @@ class SignInReviewExternalSignerCoverageTest {
         override fun withdrawCompromise(accountRef: String) = Unit
     }
 
+    private class NoOpManagementNative : LinkedDeviceManagementNative {
+        override suspend fun renameLinkedDevice(
+            accountRef: String,
+            slotIdHex: String,
+            label: String,
+        ) = Unit
+
+        override suspend fun updateLinkedDeviceSettings(
+            accountRef: String,
+            slotIdHex: String,
+            patch: LinkedDeviceSettingsPatch,
+        ) = Unit
+
+        override suspend fun removeLinkedDevice(
+            accountRef: String,
+            slotIdHex: String,
+        ) = Unit
+
+        override suspend fun removedDeviceLeftoverChats(accountRef: String): UInt = 0u
+
+        override suspend fun chatsClosedToLinkedDevices(accountRef: String): List<ChatClosedToLinkedDevicesFfi> = emptyList()
+
+        override suspend fun keyPackageRefreshOverdue(accountRef: String): Boolean = false
+
+        override suspend fun repairNeedsConfirmation(accountRef: String): Boolean = false
+
+        override suspend fun resetDeviceGroupForRepair(accountRef: String) = Unit
+    }
+
     private class FakeSignInReviewNative(
         initial: List<UnrecognizedSignInFfi>,
     ) : SignInReviewNative {
@@ -178,12 +256,19 @@ class SignInReviewExternalSignerCoverageTest {
             response: SignInResponseFfi,
         ) {
             sent += slotIdHex to response
-            if (response == SignInResponseFfi.NOT_NOW) {
-                current =
-                    current.map { item ->
-                        if (item.slotIdHex == slotIdHex) item.copy(state = UnrecognizedSignInStateFfi.NOT_NOW) else item
-                    }
-            }
+            current =
+                when (response) {
+                    SignInResponseFfi.NOT_NOW ->
+                        current.map { item ->
+                            if (item.slotIdHex == slotIdHex) {
+                                item.copy(state = UnrecognizedSignInStateFfi.NOT_NOW)
+                            } else {
+                                item
+                            }
+                        }
+                    SignInResponseFfi.DISMISS -> current.filterNot { it.slotIdHex == slotIdHex }
+                    SignInResponseFfi.REJECT -> current
+                }
         }
 
         override suspend fun compromiseWarning(accountRef: String): List<CompromiseWarningItemFfi> = emptyList()
