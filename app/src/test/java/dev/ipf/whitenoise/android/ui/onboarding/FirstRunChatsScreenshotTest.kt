@@ -7,11 +7,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -33,12 +35,13 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("No phone number or email needed", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Your account is ready", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Your public name").assertIsDisplayed()
+        composeRule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "White Noise")).assertExists()
         composeRule
             .onNodeWithTag("first_run.change_name")
             .assertIsEnabled()
             .assertTextEquals("Apricot Heron")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
-            .assert(SemanticsMatcher("announces Change name") { it.config[SemanticsActions.OnClick].label == "Change name" })
+            .assert(SemanticsMatcher("rename") { it.config[SemanticsActions.OnClick].label == "Change name" })
         composeRule.onNodeWithTag("first_run.settings").assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithText("Find people").assertIsEnabled()
         composeRule.onNodeWithText("Share your contact").assertIsEnabled()
@@ -47,6 +50,21 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     }
 
     @Test fun amoled() = renderChats("first_run_chats_amoled", failed = false, amoled = true)
+
+    /** A short split-screen window compacts the brand area without shrinking text or tap targets. */
+    @Config(qualifiers = "en-rUS-w360dp-h500dp-mdpi")
+    @Test
+    fun shortWindow() {
+        renderChats("first_run_chats_short_amoled", failed = false, amoled = true)
+        composeRule.onNodeWithTag("first_run.brand").assertWidthIsEqualTo(48.dp)
+        val settings = composeRule.onNodeWithTag("first_run.settings").assertIsDisplayed()
+        val bounds = settings.fetchSemanticsNode().touchBoundsInRoot
+        check(bounds.height >= 48f && bounds.width >= 48f) { "Settings touch area at mdpi: $bounds" }
+        val signIn = composeRule.onNodeWithTag("first_run.signin")
+        signIn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
+        val row = signIn.fetchSemanticsNode()
+        check(row.boundsInRoot.height == row.size.height.toFloat()) { "Clipped sign-in row at mdpi" }
+    }
 
     /** Capture the initial viewport, then check that the final row can always be reached. */
     @Test fun rtlLargeText() {
@@ -137,7 +155,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
                 }
             }
         }
-        composeRule.onNodeWithContentDescription("White Noise").assertIsDisplayed()
+        composeRule.onNodeWithTag("first_run.brand").assertIsDisplayed()
         composeRule.onNodeWithText("Apricot Heron").assertIsDisplayed()
         if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }

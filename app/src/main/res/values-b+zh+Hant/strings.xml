@@ -2285,7 +2285,6 @@
     <string name="app_self_update_verifying_body">在安裝前檢查已完成的下載 。</string>
     <string name="onboarding_signing_in">正在登入…</string>
     <string name="onboarding_choose_profile">選擇個人資料</string>
-    <string name="onboarding_enter_private_key">輸入、貼上或掃描</string>
     <string name="signup_generated_name_hint">註冊時會提供一個隨機名字。你可以保留它、擲骰子換一個，或輸入自己的名字。</string>
     <string name="signup_about_prompt">介紹一下自己</string>
     <string name="signup_preparing_photo">正在準備照片…</string>
@@ -2897,8 +2896,9 @@
     <string name="first_run_sign_in_existing">使用現有帳號</string>
     <string name="first_run_setting_up">正在設定你的帳戶…</string>
     <string name="first_run_find_detail">開啟聯絡人或依名字搜尋時，我們會為你建立帳號。</string>
-    <string name="first_run_contact_field">聯絡方式連結或金鑰</string>
-    <string name="first_run_contact_invalid">這不是 White Noise 聯絡方式。請檢查你複製的內容後再試一次。</string>
+    <string name="first_run_contact_field">聯絡人連結或公開金鑰</string>
+    <string name="first_run_contact_invalid">這不是 White Noise 聯絡人。請試試「依名稱搜尋」。</string>
+    <string name="first_run_contact_blocked">請勿透露登入資訊。請使用公開金鑰或聯絡人連結。</string>
     <string name="first_run_search_by_name">依名稱搜尋</string>
     <string name="low_data_mode_title">低流量模式</string>
     <string name="low_data_mode_subtitle">暫停自動下載、傳送較小媒體並略過背景預先載入</string>

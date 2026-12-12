@@ -90,9 +90,9 @@
     <string name="retry">Reintentar</string>
     <string name="creating_identity_title">Creando identidad</string>
     <string name="sign_in">Iniciar sesión</string>
-    <string name="sign_in_secret_key_help">Usa tu clave secreta de Nostr para iniciar sesión.</string>
-    <string name="sign_in_error_invalid_key">Introduce una clave secreta de Nostr válida.</string>
-    <string name="sign_in_secret_key_or_signer">Usa tu clave secreta de Nostr o un firmante.</string>
+    <string name="sign_in_secret_key_help">Usa tu clave privada de Nostr para iniciar sesión.</string>
+    <string name="sign_in_error_invalid_key">Introduce una clave privada de Nostr válida.</string>
+    <string name="sign_in_secret_key_or_signer">Usa tu clave privada de Nostr o un firmante.</string>
     <string name="nostr_nsec">Introduce tu llave privada</string>
     <string name="back">Volver</string>
     <string name="open_settings">Abrir ajustes</string>
@@ -1665,7 +1665,7 @@
     <string name="amber_identity_already_added">Esta cuenta ya está añadida a White Noise. Selecciónala en el selector de cuentas.</string>
     <string name="toast_amber_sign_in_cancelled">Inicio de sesión con Amber cancelado</string>
     <string name="onboarding_sign_up">Registrarse</string>
-    <string name="sign_in_error_public_key">Esa es una clave pública. Introduce tu clave secreta (nsec) para iniciar sesión.</string>
+    <string name="sign_in_error_public_key">Esa es una clave pública. Introduce tu clave privada (nsec) para iniciar sesión.</string>
     <string name="sign_in_error_setup_retry">La configuración de la cuenta no terminó. Toca iniciar sesión otra vez para reanudarla.</string>
     <string name="sign_in_error_setup_key_package_retry">La configuración de la cuenta aún está terminando. Toca iniciar sesión otra vez para completarla.</string>
     <string name="sign_in_error_setup_unexpected_state">Estado de cuenta inesperado, así que se detuvo el inicio de sesión. No se cambió nada.</string>
@@ -2339,7 +2339,6 @@
     <string name="app_self_update_verifying_body">Comprobando la descarga completada antes de la instalación.</string>
     <string name="onboarding_signing_in">Iniciando sesión…</string>
     <string name="onboarding_choose_profile">Elegir perfil</string>
-    <string name="onboarding_enter_private_key">Escribe, pega o escanea</string>
     <string name="signup_generated_name_hint">Al registrarte verás un nombre al azar. Puedes conservarlo, tirar los dados para obtener otro o escribir el tuyo.</string>
     <string name="signup_about_prompt">Cuéntanos sobre ti</string>
     <string name="signup_preparing_photo">Preparando foto…</string>
@@ -2960,8 +2959,9 @@
     <string name="first_run_sign_in_existing">Usar una cuenta existente</string>
     <string name="first_run_setting_up">Configurando tu cuenta…</string>
     <string name="first_run_find_detail">Al abrir un contacto o buscar por nombre, se creará tu cuenta.</string>
-    <string name="first_run_contact_field">Enlace o clave del contacto</string>
-    <string name="first_run_contact_invalid">Eso no es un contacto de White Noise. Revisa lo que copiaste y vuelve a intentarlo.</string>
+    <string name="first_run_contact_field">Enlace de contacto o clave pública</string>
+    <string name="first_run_contact_invalid">Ese no es un contacto de White Noise. Prueba «Buscar por nombre».</string>
+    <string name="first_run_contact_blocked">Mantén tus datos de acceso en privado. Usa una clave pública o un enlace de contacto.</string>
     <string name="first_run_search_by_name">Buscar por nombre</string>
     <string name="low_data_mode_title">Modo de ahorro de datos</string>
     <string name="low_data_mode_subtitle">Pausa las descargas automáticas, envía archivos más pequeños y omite la precarga en segundo plano</string>

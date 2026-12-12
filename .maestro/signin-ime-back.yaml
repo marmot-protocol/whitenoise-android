@@ -23,7 +23,7 @@ name: signin-ime-back
 - assertVisible: "not-a-key"
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "Enter a valid Nostr secret key."
+- assertVisible: "Enter a valid Nostr private key."
 - tapOn: "Clear"
 - assertVisible:
     id: "onboarding.sign_in.action"

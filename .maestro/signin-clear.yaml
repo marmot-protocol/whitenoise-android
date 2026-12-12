@@ -22,13 +22,13 @@ name: signin-clear
 - hideKeyboard
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "Enter a valid Nostr secret key."
+- assertVisible: "Enter a valid Nostr private key."
 - tapOn: "Clear"
 - assertVisible:
     id: "onboarding.sign_in.action"
     enabled: false
-- assertNotVisible: "Enter a valid Nostr secret key."
-- assertVisible: "Use your Nostr secret key or a signer."
+- assertNotVisible: "Enter a valid Nostr private key."
+- assertVisible: "Use a Nostr private key or a signer."
 - tapOn: "Back"
 - assertVisible: "Sign up"
 - assertVisible: "Sign in"

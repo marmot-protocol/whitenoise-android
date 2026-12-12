@@ -88,9 +88,9 @@
     <string name="retry">Tekrar dene</string>
     <string name="creating_identity_title">Kimlik oluşturuluyor</string>
     <string name="sign_in">Giriş yap</string>
-    <string name="sign_in_secret_key_help">Giriş yapmak için gizli Nostr anahtarınızı kullanın.</string>
-    <string name="sign_in_error_invalid_key">Geçerli bir gizli Nostr anahtarı girin.</string>
-    <string name="sign_in_secret_key_or_signer">Gizli Nostr anahtarınızı veya bir imzalayıcı kullanın.</string>
+    <string name="sign_in_secret_key_help">Giriş yapmak için özel Nostr anahtarınızı kullanın.</string>
+    <string name="sign_in_error_invalid_key">Geçerli bir özel Nostr anahtarı girin.</string>
+    <string name="sign_in_secret_key_or_signer">Özel Nostr anahtarınızı veya bir imzalayıcı kullanın.</string>
     <string name="nostr_nsec">Özel anahtarınızı girin</string>
     <string name="back">Geri dön</string>
     <string name="open_settings">Ayarları aç</string>
@@ -1660,7 +1660,7 @@
     <string name="amber_identity_already_added">Bu hesap White Noise uygulamasına zaten eklenmiş. Hesap değiştiriciden seçin.</string>
     <string name="toast_amber_sign_in_cancelled">Amber girişi iptal edildi</string>
     <string name="onboarding_sign_up">Kayıt ol</string>
-    <string name="sign_in_error_public_key">Bu bir genel anahtar. Giriş yapmak için gizli anahtarınızı (nsec) girin.</string>
+    <string name="sign_in_error_public_key">Bu bir genel anahtar. Giriş yapmak için özel anahtarınızı (nsec) girin.</string>
     <string name="sign_in_error_setup_retry">Hesap kurulumu tamamlanmadı. Sürdürmek için yeniden Giriş yap\'a dokunun.</string>
     <string name="sign_in_error_setup_key_package_retry">Hesap kurulumu hâlâ tamamlanıyor. Bitirmek için yeniden Giriş yap\'a dokunun.</string>
     <string name="sign_in_error_setup_unexpected_state">Beklenmeyen hesap durumu, bu yüzden giriş durduruldu. Hiçbir şey değiştirilmedi.</string>
@@ -2331,7 +2331,6 @@
     <string name="app_self_update_verifying_body">Kurulumdan önce tamamlanan indirme işleminin kontrol edilmesi.</string>
     <string name="onboarding_signing_in">Giriş yapılıyor…</string>
     <string name="onboarding_choose_profile">Profil seç</string>
-    <string name="onboarding_enter_private_key">Yazın, yapıştırın veya tarayın</string>
     <string name="signup_generated_name_hint">Kayıt rastgele bir adla başlar. Bu adı koruyabilir, başka bir ad için zar atabilir veya kendi adınızı yazabilirsiniz.</string>
     <string name="signup_about_prompt">Kendinizden bahsedin</string>
     <string name="signup_preparing_photo">Fotoğraf hazırlanıyor…</string>
@@ -2952,8 +2951,9 @@
     <string name="first_run_sign_in_existing">Mevcut hesabı kullan</string>
     <string name="first_run_setting_up">Hesabınız hazırlanıyor…</string>
     <string name="first_run_find_detail">Bir kişiyi açtığınızda veya ada göre arama yaptığınızda hesabınız oluşturulur.</string>
-    <string name="first_run_contact_field">Kişi bağlantısı veya anahtarı</string>
-    <string name="first_run_contact_invalid">Bu bir White Noise kişisi değil. Kopyaladığınız şeyi kontrol edip tekrar deneyin.</string>
+    <string name="first_run_contact_field">Kişi bağlantısı veya açık anahtar</string>
+    <string name="first_run_contact_invalid">Bu bir White Noise kişisi değil. “Ada göre ara” seçeneğini deneyin.</string>
+    <string name="first_run_contact_blocked">Giriş bilgilerinizi gizli tutun. Açık anahtar veya kişi bağlantısı kullanın.</string>
     <string name="first_run_search_by_name">Ada göre ara</string>
     <string name="low_data_mode_title">Düşük veri modu</string>
     <string name="low_data_mode_subtitle">Otomatik indirmeleri duraklat, daha küçük medya gönder ve arka plan ön yüklemeyi atla</string>

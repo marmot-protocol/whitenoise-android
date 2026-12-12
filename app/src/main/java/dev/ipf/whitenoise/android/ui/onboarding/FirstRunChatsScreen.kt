@@ -27,13 +27,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -42,7 +45,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.LineBreak
@@ -139,9 +144,8 @@ internal fun FirstRunChatsScreen(
 }
 
 /**
- * Stateless first-run page: the suggested name with Change name, then Find people, Share your contact, Message the team
- * and Use an existing account. While the account is being created a progress label replaces the choices; after a failure Retry
- * and Sign in remain available alongside Settings.
+ * First launch offers an editable name, contact actions and sign-in. Account creation replaces the choices
+ * with progress. After a failure, Retry, Sign in and Settings remain available.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
@@ -155,7 +159,8 @@ internal fun FirstRunChatsContent(
     onAction: (FirstRunAction) -> Unit,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
-    WhiteNoiseScaffold(modifier = Modifier.fillMaxSize()) { padding ->
+    val title = stringResource(R.string.white_noise)
+    WhiteNoiseScaffold(modifier = Modifier.fillMaxSize().semantics { paneTitle = title }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = WhiteNoiseSpacing.Related)) {
                 if (!connecting) {
@@ -167,7 +172,7 @@ internal fun FirstRunChatsContent(
                     }
                 }
             }
-            val compact = LocalDensity.current.fontScale >= 1.5f
+            val compact = LocalDensity.current.fontScale >= 1.5f || LocalConfiguration.current.screenHeightDp < 600
             val spacing = if (compact) WhiteNoiseSpacing.Related else WhiteNoiseSpacing.Section
             Column(
                 modifier =
@@ -268,15 +273,12 @@ private fun FirstRunGreeting(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
+        val size =
+            if (compact) Modifier.size(48.dp, 37.dp) else Modifier.size(FIRST_RUN_MARK_WIDTH, FIRST_RUN_MARK_HEIGHT)
         Icon(
             painterResource(R.drawable.ic_white_noise_mark),
-            contentDescription = stringResource(R.string.white_noise),
-            modifier =
-                if (compact) {
-                    Modifier.size(48.dp, 37.dp)
-                } else {
-                    Modifier.size(FIRST_RUN_MARK_WIDTH, FIRST_RUN_MARK_HEIGHT)
-                },
+            contentDescription = null,
+            modifier = size.testTag("first_run.brand"),
         )
         FirstRunName(nickname, editable = !failed && !connecting, onChangeName = onChangeName)
         if (!connecting) {
@@ -374,6 +376,11 @@ private fun FirstRunRenameDialog(
     onSave: (String) -> Unit,
 ) {
     val name: TextFieldState = rememberTextFieldState(nickname)
+    var suggestion by remember { mutableStateOf<String?>(null) }
+    // A user edit retires the announcement even if they later type the same name.
+    LaunchedEffect(name.text) {
+        if (suggestion != name.text.toString()) suggestion = null
+    }
 
     // Save only a changed name. Cancel keeps the previous suggestion.
     fun changedName() = ProfileSanitizer.displayName(name.text.toString())?.takeIf { it != nickname }
@@ -388,9 +395,19 @@ private fun FirstRunRenameDialog(
                     modifier = Modifier.fillMaxWidth().testTag("first_run.name"),
                     label = { Text(stringResource(R.string.name)) },
                     trailingIcon = {
-                        RandomProfileNameButton(enabled = true, onClick = {
-                            name.setTextAndPlaceCursorAtEnd(suggestName(name.text.toString()))
-                        })
+                        RandomProfileNameButton(
+                            enabled = true,
+                            onClick = {
+                                val next = suggestName(name.text.toString())
+                                name.setTextAndPlaceCursorAtEnd(next)
+                                suggestion = next
+                            },
+                            modifier =
+                                Modifier.semantics {
+                                    liveRegion = LiveRegionMode.Polite
+                                    suggestion?.takeIf { it == name.text.toString() }?.let { stateDescription = it }
+                                },
+                        )
                     },
                     keyboardOptions =
                         KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),

@@ -11,7 +11,7 @@ name: presentation-modal-scan-invalid
 - assertNotVisible:
     text: Fixture scanner session
 - assertVisible:
-    text: Enter a valid Nostr secret key\.
+    text: Enter a valid Nostr private key\.
 - tapOn:
     id: onboarding.sign_in.scan
 - assertVisible:
@@ -25,7 +25,7 @@ name: presentation-modal-scan-invalid
 - assertNotVisible:
     text: Fixture scanner session
 - assertVisible:
-    text: Enter a valid Nostr secret key\.
+    text: Enter a valid Nostr private key\.
 - tapOn:
     text: Finish scanner check
 - assertVisible:

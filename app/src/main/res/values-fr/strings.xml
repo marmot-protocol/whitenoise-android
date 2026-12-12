@@ -90,9 +90,9 @@
     <string name="retry">Réessayer</string>
     <string name="creating_identity_title">Création de l’identité</string>
     <string name="sign_in">Connexion</string>
-    <string name="sign_in_secret_key_help">Utilisez votre clé secrète Nostr pour vous connecter.</string>
-    <string name="sign_in_error_invalid_key">Saisissez une clé secrète Nostr valide.</string>
-    <string name="sign_in_secret_key_or_signer">Utilisez votre clé secrète Nostr ou un signataire.</string>
+    <string name="sign_in_secret_key_help">Utilisez votre clé privée Nostr pour vous connecter.</string>
+    <string name="sign_in_error_invalid_key">Saisissez une clé privée Nostr valide.</string>
+    <string name="sign_in_secret_key_or_signer">Utilisez votre clé privée Nostr ou un signataire.</string>
     <string name="nostr_nsec">Entrez votre clé privée</string>
     <string name="back">Retour</string>
     <string name="open_settings">Ouvrir les paramètres</string>
@@ -1676,7 +1676,7 @@
     <string name="amber_identity_already_added">Ce compte est déjà ajouté à White Noise. Sélectionnez-le dans le sélecteur de comptes.</string>
     <string name="toast_amber_sign_in_cancelled">Connexion avec Amber annulée</string>
     <string name="onboarding_sign_up">S\'inscrire</string>
-    <string name="sign_in_error_public_key">Ceci est une clé publique. Saisissez votre clé secrète (nsec) pour vous connecter.</string>
+    <string name="sign_in_error_public_key">Ceci est une clé publique. Saisissez votre clé privée (nsec) pour vous connecter.</string>
     <string name="sign_in_error_setup_retry">La configuration du compte n’est pas allée au bout. Touchez à nouveau Se connecter pour la reprendre.</string>
     <string name="sign_in_error_setup_key_package_retry">La configuration du compte est encore en cours. Touchez à nouveau Se connecter pour la terminer.</string>
     <string name="sign_in_error_setup_unexpected_state">État de compte inattendu, la connexion a été interrompue. Rien n’a été modifié.</string>
@@ -2339,7 +2339,6 @@
     <string name="app_self_update_verifying_body">Vérification du téléchargement terminé avant l’installation.</string>
     <string name="onboarding_signing_in">Connexion…</string>
     <string name="onboarding_choose_profile">Choisir un profil</string>
-    <string name="onboarding_enter_private_key">Saisir, coller ou scanner</string>
     <string name="signup_generated_name_hint">Un nom aléatoire est proposé à l’inscription. Gardez-le, relancez les dés pour en obtenir un autre ou saisissez le vôtre.</string>
     <string name="signup_about_prompt">Présentez-vous</string>
     <string name="signup_preparing_photo">Préparation de la photo…</string>
@@ -2960,8 +2959,9 @@
     <string name="first_run_sign_in_existing">Utiliser un compte existant</string>
     <string name="first_run_setting_up">Configuration de votre compte…</string>
     <string name="first_run_find_detail">Votre compte sera créé à l’ouverture d’un contact ou lors d’une recherche par nom.</string>
-    <string name="first_run_contact_field">Lien ou clé du contact</string>
-    <string name="first_run_contact_invalid">Ce n’est pas un contact White Noise. Vérifiez ce que vous avez copié et réessayez.</string>
+    <string name="first_run_contact_field">Lien de contact ou clé publique</string>
+    <string name="first_run_contact_invalid">Ce n’est pas un contact White Noise. Essayez « Rechercher par nom ».</string>
+    <string name="first_run_contact_blocked">Gardez vos identifiants secrets. Utilisez une clé publique ou un lien de contact.</string>
     <string name="first_run_search_by_name">Rechercher par nom</string>
     <string name="low_data_mode_title">Mode faible consommation de données</string>
     <string name="low_data_mode_subtitle">Mettre en pause les téléchargements auto, envoyer des médias plus légers et ignorer le préchargement</string>

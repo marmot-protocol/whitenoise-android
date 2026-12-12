@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
@@ -7,10 +10,12 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
@@ -56,6 +61,8 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
     /** Both signers and the QR scanner are available before a key is entered. */
     @Test fun signInLight() {
         render("sign_in_light", signIn = true, amber = true)
+        composeRule.onNodeWithText("nsec1…", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Use a Nostr private key or a signer.", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding.sign_in.private_key").assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding.sign_in.scan").assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithTag("onboarding.sign_in.remote_signer").assertIsDisplayed().assertIsEnabled()
@@ -100,6 +107,22 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
 
     /** Form wrapping at 200% with the optional signer action. */
     @Test fun signInRtlLargeText() = render("sign_in_rtl_200", signIn = true, amber = true, rtl = true, scale = 2f)
+
+    /** The localized key label and both input affordances must fit together at 200%. */
+    @Config(qualifiers = "de-rDE-w360dp-h780dp-mdpi")
+    @Test
+    fun signInPasteLargeText() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("sample", "test"))
+        try {
+            render("sign_in_paste_de_200", signIn = true, amber = true, scale = 2f)
+            composeRule.onNodeWithContentDescription(context.getString(R.string.paste)).assertIsDisplayed()
+            composeRule.onNodeWithTag("onboarding.sign_in.scan").assertIsDisplayed().assertIsEnabled()
+        } finally {
+            clipboard.clearPrimaryClip()
+        }
+    }
 
     private fun render(
         name: String,

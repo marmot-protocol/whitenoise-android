@@ -23,15 +23,15 @@ name: signin-whitespace
 - assertVisible:
     id: "onboarding.sign_in.action"
     enabled: false
-- assertNotVisible: "Enter a valid Nostr secret key."
-- assertVisible: "Use your Nostr secret key or a signer."
+- assertNotVisible: "Enter a valid Nostr private key."
+- assertVisible: "Use a Nostr private key or a signer."
 - tapOn: "Clear"
 - tapOn: "Private key"
 - inputText: "  npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqzqujme  "
 - hideKeyboard
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "That's a public key. Enter your secret key (nsec) to sign in."
+- assertVisible: "That's a public key. Enter your private key (nsec) to sign in."
 - tapOn: "Back"
 - assertVisible: "Sign up"
 - assertVisible: "Sign in"

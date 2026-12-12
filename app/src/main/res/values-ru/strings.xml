@@ -98,9 +98,9 @@
     <string name="retry">Повторить</string>
     <string name="creating_identity_title">Создание идентичности</string>
     <string name="sign_in">Войти</string>
-    <string name="sign_in_secret_key_help">Для входа нужен секретный ключ Nostr.</string>
-    <string name="sign_in_error_invalid_key">Введите действительный секретный ключ Nostr.</string>
-    <string name="sign_in_secret_key_or_signer">Используйте секретный ключ Nostr или приложение для подписи.</string>
+    <string name="sign_in_secret_key_help">Для входа нужен закрытый ключ Nostr.</string>
+    <string name="sign_in_error_invalid_key">Введите действительный закрытый ключ Nostr.</string>
+    <string name="sign_in_secret_key_or_signer">Используйте закрытый ключ Nostr или приложение для подписи.</string>
     <string name="nostr_nsec">Введите ваш приватный ключ</string>
     <string name="back">Назад</string>
     <string name="open_settings">Открыть настройки</string>
@@ -1759,7 +1759,7 @@
     <string name="amber_identity_already_added">Эта учётная запись уже добавлена в White Noise. Выберите её в переключателе учётных записей.</string>
     <string name="toast_amber_sign_in_cancelled">Вход через Amber отменён</string>
     <string name="onboarding_sign_up">Регистрация</string>
-    <string name="sign_in_error_public_key">Это открытый ключ. Введите свой секретный ключ (nsec) для входа.</string>
+    <string name="sign_in_error_public_key">Это открытый ключ. Введите свой закрытый ключ (nsec) для входа.</string>
     <string name="sign_in_error_setup_retry">Настройка аккаунта не завершилась. Нажмите «Войти» ещё раз, чтобы продолжить её.</string>
     <string name="sign_in_error_setup_key_package_retry">Настройка аккаунта ещё завершается. Нажмите «Войти» ещё раз, чтобы её закончить.</string>
     <string name="sign_in_error_setup_unexpected_state">Неожиданное состояние аккаунта, вход остановлен. Ничего не изменено.</string>
@@ -2435,7 +2435,6 @@
     <string name="app_self_update_verifying_body">Проверка завершенной загрузки перед установкой.</string>
     <string name="onboarding_signing_in">Вход…</string>
     <string name="onboarding_choose_profile">Выберите профиль</string>
-    <string name="onboarding_enter_private_key">Введите, вставьте или отсканируйте</string>
     <string name="signup_generated_name_hint">При регистрации предлагается случайное имя. Оставьте его, бросьте кубик, чтобы получить другое, или введите своё.</string>
     <string name="signup_about_prompt">Расскажите о себе</string>
     <string name="signup_preparing_photo">Подготовка фото…</string>
@@ -3078,8 +3077,9 @@
     <string name="first_run_sign_in_existing">Войти в свой аккаунт</string>
     <string name="first_run_setting_up">Настраиваем аккаунт…</string>
     <string name="first_run_find_detail">Когда вы откроете контакт или начнёте поиск по имени, мы создадим ваш аккаунт.</string>
-    <string name="first_run_contact_field">Ссылка или ключ контакта</string>
-    <string name="first_run_contact_invalid">Это не контакт White Noise. Проверьте, что вы скопировали, и попробуйте снова.</string>
+    <string name="first_run_contact_field">Ссылка на контакт или открытый ключ</string>
+    <string name="first_run_contact_invalid">Это не контакт White Noise. Выберите «Искать по имени».</string>
+    <string name="first_run_contact_blocked">Никому не сообщайте данные для входа. Используйте открытый ключ или ссылку на контакт.</string>
     <string name="first_run_search_by_name">Искать по имени</string>
     <string name="low_data_mode_title">Режим экономии трафика</string>
     <string name="low_data_mode_subtitle">Приостановить автозагрузку, отправлять компактные медиа и отключить фоновую предзагрузку</string>

@@ -90,9 +90,9 @@
     <string name="retry">Riprova</string>
     <string name="creating_identity_title">Creazione identità</string>
     <string name="sign_in">Accedi</string>
-    <string name="sign_in_secret_key_help">Accedi con la tua chiave segreta Nostr.</string>
-    <string name="sign_in_error_invalid_key">Inserisci una chiave segreta Nostr valida.</string>
-    <string name="sign_in_secret_key_or_signer">Usa la tua chiave segreta Nostr o un firmatario.</string>
+    <string name="sign_in_secret_key_help">Accedi con la tua chiave privata Nostr.</string>
+    <string name="sign_in_error_invalid_key">Inserisci una chiave privata Nostr valida.</string>
+    <string name="sign_in_secret_key_or_signer">Usa la tua chiave privata Nostr o un firmatario.</string>
     <string name="nostr_nsec">Inserisci la tua chiave privata</string>
     <string name="back">Torna indietro</string>
     <string name="open_settings">Apri impostazioni</string>
@@ -1676,7 +1676,7 @@
     <string name="amber_identity_already_added">Questo account è già stato aggiunto a White Noise. Selezionalo nel selettore degli account.</string>
     <string name="toast_amber_sign_in_cancelled">Accesso con Amber annullato</string>
     <string name="onboarding_sign_up">Registrati</string>
-    <string name="sign_in_error_public_key">Questa è una chiave pubblica. Inserisci la tua chiave segreta (nsec) per accedere.</string>
+    <string name="sign_in_error_public_key">Questa è una chiave pubblica. Inserisci la tua chiave privata (nsec) per accedere.</string>
     <string name="sign_in_error_setup_retry">La configurazione dell’account non è stata completata. Tocca di nuovo Accedi per riprenderla.</string>
     <string name="sign_in_error_setup_key_package_retry">La configurazione dell’account è ancora in corso. Tocca di nuovo Accedi per completarla.</string>
     <string name="sign_in_error_setup_unexpected_state">Stato dell’account inatteso, quindi l’accesso è stato interrotto. Non è stato modificato nulla.</string>
@@ -2339,7 +2339,6 @@
     <string name="app_self_update_verifying_body">Verifica del download completato prima dell’installazione.</string>
     <string name="onboarding_signing_in">Accesso…</string>
     <string name="onboarding_choose_profile">Scegli profilo</string>
-    <string name="onboarding_enter_private_key">Digita, incolla o scansiona</string>
     <string name="signup_generated_name_hint">La registrazione inizia con un nome casuale. Tienilo, tira i dadi per averne un altro o scrivi il tuo.</string>
     <string name="signup_about_prompt">Raccontaci di te</string>
     <string name="signup_preparing_photo">Preparazione della foto…</string>
@@ -2960,8 +2959,9 @@
     <string name="first_run_sign_in_existing">Usa un account esistente</string>
     <string name="first_run_setting_up">Configurazione dell’account…</string>
     <string name="first_run_find_detail">Il tuo account viene creato quando apri un contatto o cerchi per nome.</string>
-    <string name="first_run_contact_field">Link o chiave del contatto</string>
-    <string name="first_run_contact_invalid">Questo non è un contatto White Noise. Controlla cosa hai copiato e riprova.</string>
+    <string name="first_run_contact_field">Link del contatto o chiave pubblica</string>
+    <string name="first_run_contact_invalid">Non è un contatto White Noise. Prova «Cerca per nome».</string>
+    <string name="first_run_contact_blocked">Tieni riservati i dati di accesso. Usa una chiave pubblica o un link del contatto.</string>
     <string name="first_run_search_by_name">Cerca per nome</string>
     <string name="low_data_mode_title">Modalità risparmio dati</string>
     <string name="low_data_mode_subtitle">Metti in pausa i download automatici, invia media più leggeri e salta il precaricamento in background</string>

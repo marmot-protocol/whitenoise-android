@@ -62,6 +62,14 @@
         ]
       },
       {
+        "surface": "Find people warning for sign-in details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "R.string.first_run_contact_blocked",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
         "surface": "Find people page detail",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
         "anchor": "R.string.first_run_find_detail",

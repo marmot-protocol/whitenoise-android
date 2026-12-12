@@ -90,9 +90,9 @@
     <string name="retry">Tentar novamente</string>
     <string name="creating_identity_title">Criando identidade</string>
     <string name="sign_in">Entrar</string>
-    <string name="sign_in_secret_key_help">Use sua chave secreta do Nostr para entrar.</string>
-    <string name="sign_in_error_invalid_key">Digite uma chave secreta do Nostr válida.</string>
-    <string name="sign_in_secret_key_or_signer">Use sua chave secreta do Nostr ou um assinador.</string>
+    <string name="sign_in_secret_key_help">Use sua chave privada do Nostr para entrar.</string>
+    <string name="sign_in_error_invalid_key">Digite uma chave privada do Nostr válida.</string>
+    <string name="sign_in_secret_key_or_signer">Use sua chave privada do Nostr ou um assinador.</string>
     <string name="nostr_nsec">Digite sua chave privada</string>
     <string name="back">Voltar</string>
     <string name="open_settings">Abrir configurações</string>
@@ -1665,7 +1665,7 @@
     <string name="amber_identity_already_added">Esta conta já foi adicionada ao White Noise. Selecione-a no seletor de contas.</string>
     <string name="toast_amber_sign_in_cancelled">Entrada com Amber cancelada</string>
     <string name="onboarding_sign_up">Cadastrar</string>
-    <string name="sign_in_error_public_key">Essa é uma chave pública. Insira sua chave secreta (nsec) para entrar.</string>
+    <string name="sign_in_error_public_key">Essa é uma chave pública. Insira sua chave privada (nsec) para entrar.</string>
     <string name="sign_in_error_setup_retry">A configuração da conta não foi concluída. Toque em entrar novamente para retomá-la.</string>
     <string name="sign_in_error_setup_key_package_retry">A configuração da conta ainda está sendo concluída. Toque em entrar novamente para finalizá-la.</string>
     <string name="sign_in_error_setup_unexpected_state">Estado de conta inesperado, então a entrada foi interrompida. Nada foi alterado.</string>
@@ -2339,7 +2339,6 @@
     <string name="app_self_update_verifying_body">Verificando o download concluído antes da instalação.</string>
     <string name="onboarding_signing_in">Entrando…</string>
     <string name="onboarding_choose_profile">Escolher perfil</string>
-    <string name="onboarding_enter_private_key">Digite, cole ou escaneie</string>
     <string name="signup_generated_name_hint">O cadastro começa com um nome aleatório. Mantenha-o, jogue os dados para gerar outro ou digite o seu.</string>
     <string name="signup_about_prompt">Conte um pouco sobre você</string>
     <string name="signup_preparing_photo">Preparando foto…</string>
@@ -2960,8 +2959,9 @@
     <string name="first_run_sign_in_existing">Usar uma conta existente</string>
     <string name="first_run_setting_up">Configurando sua conta…</string>
     <string name="first_run_find_detail">Abrir um contato ou buscar por nome cria sua conta.</string>
-    <string name="first_run_contact_field">Link ou chave do contato</string>
-    <string name="first_run_contact_invalid">Isso não é um contato do White Noise. Confira o que você copiou e tente novamente.</string>
+    <string name="first_run_contact_field">Link do contato ou chave pública</string>
+    <string name="first_run_contact_invalid">Isso não é um contato do White Noise. Tente “Pesquisar por nome”.</string>
+    <string name="first_run_contact_blocked">Mantenha seus dados de acesso em sigilo. Use uma chave pública ou um link de contato.</string>
     <string name="first_run_search_by_name">Pesquisar por nome</string>
     <string name="low_data_mode_title">Modo de economia de dados</string>
     <string name="low_data_mode_subtitle">Pausar downloads automáticos, enviar mídia menor e ignorar pré-carregamento em segundo plano</string>

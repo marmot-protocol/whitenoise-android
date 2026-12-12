@@ -14,6 +14,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
@@ -91,7 +93,8 @@ internal fun SignInKeyField(
     // The shared identity form also accepts public keys. This field only signs in.
     val errorText =
         errorRes?.let {
-            stringResource(if (it == R.string.identity_entry_error_invalid_key) R.string.sign_in_error_invalid_key else it)
+            val invalidKey = it == R.string.identity_entry_error_invalid_key
+            stringResource(if (invalidKey) R.string.sign_in_error_invalid_key else it)
         }
 
     /** Replaces the active field and reports whether the new value came from a provider paste. */
@@ -118,13 +121,17 @@ internal fun SignInKeyField(
                     .alignBy(WhiteNoiseSecureInputCenter)
                     .testTag("onboarding.sign_in.private_key"),
             label = { Text(stringResource(R.string.private_key)) },
-            placeholder = { Text(stringResource(R.string.onboarding_enter_private_key)) },
+            placeholder = {
+                Text(
+                    stringResource(R.string.onboarding_enter_private_key),
+                    style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                )
+            },
             errorMessage = errorText,
             supportingText = { SignInHint(errorText, signerAvailable) },
             trailingIcon = {
                 if (!busy && (key.text.isNotEmpty() || canPaste)) {
-                    val empty = key.text.isEmpty()
-                    if (empty) {
+                    if (key.text.isEmpty()) {
                         SystemPasteIconButton(
                             onPaste = {
                                 clipboard.withPrimaryClipForPaste { clip ->
@@ -229,7 +236,11 @@ private fun keyHelp(signerAvailable: Boolean): Int =
     }
 
 /** Clear a prior scan error even when re-scanning the same value produces no text edit. */
-private fun Int?.isScanRejection(): Boolean = this == R.string.identity_entry_error_invalid_key || this == R.string.sign_in_error_public_key
+private fun Int?.isScanRejection(): Boolean =
+    when (this) {
+        R.string.identity_entry_error_invalid_key, R.string.sign_in_error_public_key -> true
+        else -> false
+    }
 
 /** Classify the scan before replacing the draft. A public key cannot sign in. */
 private fun signInScanError(scanned: String?): Int? =

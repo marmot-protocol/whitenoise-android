@@ -93,9 +93,9 @@
     <string name="error_loaded_content_kept">Couldn\'t load more. Your messages are still available; retry when you\'re ready.</string>
     <string name="creating_identity_title">Creating identity</string>
     <string name="sign_in">Sign in</string>
-    <string name="sign_in_secret_key_help">Use your Nostr secret key to sign in.</string>
-    <string name="sign_in_error_invalid_key">Enter a valid Nostr secret key.</string>
-    <string name="sign_in_secret_key_or_signer">Use your Nostr secret key or a signer.</string>
+    <string name="sign_in_secret_key_help">Use your Nostr private key to sign in.</string>
+    <string name="sign_in_error_invalid_key">Enter a valid Nostr private key.</string>
+    <string name="sign_in_secret_key_or_signer">Use a Nostr private key or a signer.</string>
     <string name="nostr_nsec">Nostr nsec</string>
     <string name="back">Back</string>
     <string name="open_settings">Open settings</string>
@@ -1960,7 +1960,7 @@
     <string name="toast_couldnt_login_amber">Couldn\'t sign in with Amber</string>
     <string name="amber_identity_already_added">This account is already added to White Noise. Select it in the account switcher.</string>
     <string name="toast_amber_sign_in_cancelled">Amber sign-in cancelled</string>
-    <string name="sign_in_error_public_key">That\'s a public key. Enter your secret key (nsec) to sign in.</string>
+    <string name="sign_in_error_public_key">That\'s a public key. Enter your private key (nsec) to sign in.</string>
     <string name="sign_in_error_setup_retry">Account setup didn\'t finish. Tap sign in again to resume it.</string>
     <string name="sign_in_error_setup_key_package_retry">Account setup is still finishing. Tap sign in again to complete it.</string>
     <string name="sign_in_error_setup_unexpected_state">Unexpected account state, so sign-in stopped. Nothing was changed.</string>
@@ -2538,7 +2538,7 @@
     <string name="app_self_update_verifying_body">Checking the completed download before installation.</string>
     <string name="onboarding_signing_in">Signing in…</string>
     <string name="onboarding_choose_profile">Choose profile</string>
-    <string name="onboarding_enter_private_key">Type, paste or scan</string>
+    <string name="onboarding_enter_private_key" translatable="false">nsec1…</string>
     <string name="signup_generated_name_hint">Sign up starts with a random name. Keep it, roll the dice for another, or type your own.</string>
     <string name="signup_about_prompt">Tell people about yourself</string>
     <string name="signup_preparing_photo">Preparing photo…</string>
@@ -3162,8 +3162,9 @@
     <string name="first_run_setting_up">Setting up your account…</string>
     <string name="first_run_find_detail">Opening a contact or searching by name creates your account.</string>
     <string name="first_run_contact_example" translatable="false">npub1…</string>
-    <string name="first_run_contact_field">Contact link or key</string>
-    <string name="first_run_contact_invalid">That isn’t a White Noise contact. Check what you copied and try again.</string>
+    <string name="first_run_contact_field">Contact link or public key</string>
+    <string name="first_run_contact_invalid">That isn’t a White Noise contact. Try Search by name.</string>
+    <string name="first_run_contact_blocked">Keep sign-in details private. Use a public key or contact link.</string>
     <string name="first_run_search_by_name">Search by name</string>
     <string name="low_data_mode_title">Low-data mode</string>
     <string name="low_data_mode_subtitle">Pause auto-downloads, send smaller media, and skip background pre-loading</string>

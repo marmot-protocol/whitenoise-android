@@ -7,19 +7,23 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,9 +36,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.SensitiveQrUriGuard
 import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
@@ -50,6 +56,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
  * Check a submitted or scanned contact on the device. Only a valid one reaches [onContact], which creates the
@@ -66,8 +73,6 @@ internal fun FirstRunFindPage(
         QrScannerDialog(onDismiss = dismiss, onScan = scan)
     },
 ) {
-    val context = LocalContext.current
-    val clipboard = remember(context) { ContextCompat.getSystemService(context, ClipboardManager::class.java) }
     val contact = rememberTextFieldState()
     // An error belongs to the field text it was shown for, so any edit clears it.
     var invalid by rememberSaveable(contact.text.toString()) { mutableStateOf<Int?>(null) }
@@ -100,16 +105,11 @@ internal fun FirstRunFindPage(
         )
         FirstRunContactField(
             state = contact,
-            canPaste = rememberClipboardCanOfferPaste(clipboard),
-            error = invalid?.takeIf { it == R.string.first_run_contact_invalid },
-            onPaste = {
-                clipboard.withPrimaryClipForPaste { clip ->
-                    val pasted = clip.plainText(context)?.trim().orEmpty()
-                    if (pasted.isNotEmpty()) contact.setTextAndPlaceCursorAtEnd(pasted)
-                }
-            },
+            error = invalid?.takeUnless { it == R.string.error_not_white_noise_profile_qr },
+            onBlocked = { invalid = R.string.first_run_contact_blocked },
             onSubmit = { submit(contact.text.toString(), R.string.first_run_contact_invalid) },
         )
+        if (invalid == R.string.error_not_white_noise_profile_qr) InvalidContactScan()
         FindPeopleOptions(
             onScan = {
                 if (invalid == R.string.error_not_white_noise_profile_qr) invalid = null
@@ -117,9 +117,6 @@ internal fun FirstRunFindPage(
             },
             onSearchByName = onSearchByName,
         )
-        if (invalid == R.string.error_not_white_noise_profile_qr) {
-            InvalidContactScan()
-        }
     }
 
     if (scanning) {
@@ -176,24 +173,57 @@ private fun FindPeopleOptions(
     }
 }
 
-/** The contact link or key field, with a paste button and Go to submit what was typed. */
+/** Reject sign-in material before either the IME or the explicit paste action can display it. */
+private fun contactInput(onBlocked: () -> Unit): InputTransformation =
+    InputTransformation {
+        if (SensitiveQrUriGuard.classify(asCharSequence().toString()) != null) {
+            revertAllChanges()
+            onBlocked()
+        }
+    }
+
+/** The contact link or public key stays a draft until Go or Open profile. */
 @Composable
 private fun FirstRunContactField(
     state: TextFieldState,
-    canPaste: Boolean,
     @StringRes error: Int?,
-    onPaste: () -> Boolean,
+    onBlocked: () -> Unit,
     onSubmit: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val clipboard = remember(context) { ContextCompat.getSystemService(context, ClipboardManager::class.java) }
+    val canPaste = rememberClipboardCanOfferPaste(clipboard)
+    // Only the rejection event crosses the edit boundary. Never store the rejected text.
+    val rejected = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    val reportBlocked by rememberUpdatedState(onBlocked)
+    LaunchedEffect(rejected) { rejected.collect { reportBlocked() } }
+    val input = remember { contactInput { rejected.tryEmit(Unit) } }
+
+    fun paste() =
+        clipboard.withPrimaryClipForPaste { clip ->
+            val pasted = clip.plainText(context)?.trim().orEmpty()
+            if (SensitiveQrUriGuard.classify(pasted) != null) {
+                onBlocked()
+            } else if (pasted.isNotEmpty()) {
+                state.setTextAndPlaceCursorAtEnd(pasted)
+            }
+        }
+
     WhiteNoiseTextField(
         state = state,
+        inputTransformation = input,
         modifier =
             Modifier
                 .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
                 .fillMaxWidth()
                 .testTag("first_run.contact"),
         label = { Text(stringResource(R.string.first_run_contact_field)) },
-        placeholder = { Text(stringResource(R.string.first_run_contact_example)) },
+        placeholder = {
+            Text(
+                stringResource(R.string.first_run_contact_example),
+                style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+            )
+        },
         trailingIcon = {
             val inset = Modifier.padding(horizontal = 4.dp)
             if (state.text.isNotEmpty()) {
@@ -201,18 +231,19 @@ private fun FirstRunContactField(
                     Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear))
                 }
             } else if (canPaste) {
-                SystemPasteIconButton(onPaste = onPaste, modifier = inset) {
+                SystemPasteIconButton(onPaste = ::paste, modifier = inset) {
                     Icon(painterResource(R.drawable.ic_content_paste), stringResource(R.string.paste))
                 }
             }
         },
-        supportingText = error?.let { { Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
+        supportingText =
+            error?.let { { Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
         errorMessage = error?.let { stringResource(it) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         onKeyboardAction = { onSubmit() },
         lineLimits = TextFieldLineLimits.SingleLine,
     )
-    if (state.text.isNotBlank()) {
+    if (state.text.isNotBlank() && error != R.string.first_run_contact_invalid) {
         WhiteNoiseButton(
             onClick = onSubmit,
             modifier =

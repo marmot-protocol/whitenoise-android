@@ -88,9 +88,9 @@
     <string name="retry">Erneut versuchen</string>
     <string name="creating_identity_title">Identität wird erstellt</string>
     <string name="sign_in">Anmelden</string>
-    <string name="sign_in_secret_key_help">Melde dich mit deinem geheimen Nostr-Schlüssel an.</string>
-    <string name="sign_in_error_invalid_key">Gib einen gültigen geheimen Nostr-Schlüssel ein.</string>
-    <string name="sign_in_secret_key_or_signer">Nutze deinen geheimen Nostr-Schlüssel oder einen Signer.</string>
+    <string name="sign_in_secret_key_help">Melde dich mit deinem privaten Nostr-Schlüssel an.</string>
+    <string name="sign_in_error_invalid_key">Gib einen gültigen privaten Nostr-Schlüssel ein.</string>
+    <string name="sign_in_secret_key_or_signer">Nutze deinen privaten Nostr-Schlüssel oder einen Signer.</string>
     <string name="nostr_nsec">Privaten Schlüssel eingeben</string>
     <string name="back">Zurück</string>
     <string name="open_settings">Einstellungen öffnen</string>
@@ -1671,7 +1671,7 @@
     <string name="amber_identity_already_added">Dieses Konto wurde bereits zu White Noise hinzugefügt. Wähle es in der Kontoauswahl aus.</string>
     <string name="toast_amber_sign_in_cancelled">Amber-Anmeldung abgebrochen</string>
     <string name="onboarding_sign_up">Registrieren</string>
-    <string name="sign_in_error_public_key">Das ist ein öffentlicher Schlüssel. Gib deinen geheimen Schlüssel (nsec) ein, um dich anzumelden.</string>
+    <string name="sign_in_error_public_key">Das ist ein öffentlicher Schlüssel. Gib deinen privaten Schlüssel (nsec) ein, um dich anzumelden.</string>
     <string name="sign_in_error_setup_retry">Die Kontoeinrichtung wurde nicht abgeschlossen. Tippe erneut auf Anmelden, um sie fortzusetzen.</string>
     <string name="sign_in_error_setup_key_package_retry">Die Kontoeinrichtung wird noch abgeschlossen. Tippe erneut auf Anmelden, um sie zu beenden.</string>
     <string name="sign_in_error_setup_unexpected_state">Unerwarteter Kontozustand, die Anmeldung wurde gestoppt. Es wurde nichts geändert.</string>
@@ -2353,7 +2353,6 @@
     <string name="app_self_update_verifying_body">Der abgeschlossene Download wird vor der Installation überprüft.</string>
     <string name="onboarding_signing_in">Anmeldung…</string>
     <string name="onboarding_choose_profile">Profil auswählen</string>
-    <string name="onboarding_enter_private_key">Eingeben, einfügen oder scannen</string>
     <string name="signup_generated_name_hint">Bei der Registrierung erscheint zuerst ein Zufallsname. Behalte ihn, würfle erneut oder gib deinen eigenen Namen ein.</string>
     <string name="signup_about_prompt">Erzähle etwas über dich</string>
     <string name="signup_preparing_photo">Foto wird vorbereitet…</string>
@@ -2974,8 +2973,9 @@
     <string name="first_run_sign_in_existing">Vorhandenes Konto nutzen</string>
     <string name="first_run_setting_up">Dein Konto wird eingerichtet …</string>
     <string name="first_run_find_detail">Dein Konto wird erstellt, wenn du einen Kontakt öffnest oder nach einem Namen suchst.</string>
-    <string name="first_run_contact_field">Kontaktlink oder Schlüssel</string>
-    <string name="first_run_contact_invalid">Das ist kein White-Noise-Kontakt. Prüfe, was du kopiert hast, und versuche es erneut.</string>
+    <string name="first_run_contact_field">Kontaktlink oder öffentlicher Schlüssel</string>
+    <string name="first_run_contact_invalid">Das ist kein White-Noise-Kontakt. Versuche „Nach Namen suchen“.</string>
+    <string name="first_run_contact_blocked">Halte deine Anmeldedaten geheim. Verwende einen öffentlichen Schlüssel oder Kontaktlink.</string>
     <string name="first_run_search_by_name">Nach Namen suchen</string>
     <string name="low_data_mode_title">Datensparmodus</string>
     <string name="low_data_mode_subtitle">Automatische Downloads pausieren, kleinere Medien senden und Vorladen im Hintergrund überspringen</string>

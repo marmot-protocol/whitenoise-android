@@ -89,9 +89,9 @@
     <string name="error_loaded_content_kept">Lisää ei voitu ladata. Viestisi ovat yhä saatavilla; yritä uudelleen, kun olet valmis.</string>
     <string name="creating_identity_title">Luodaan identiteettiä</string>
     <string name="sign_in">Kirjaudu sisään</string>
-    <string name="sign_in_secret_key_help">Kirjaudu sisään salaisella Nostr-avaimellasi.</string>
-    <string name="sign_in_error_invalid_key">Anna kelvollinen salainen Nostr-avain.</string>
-    <string name="sign_in_secret_key_or_signer">Käytä salaista Nostr-avaintasi tai allekirjoittajaa.</string>
+    <string name="sign_in_secret_key_help">Kirjaudu sisään yksityisellä Nostr-avaimellasi.</string>
+    <string name="sign_in_error_invalid_key">Anna kelvollinen yksityinen Nostr-avain.</string>
+    <string name="sign_in_secret_key_or_signer">Käytä yksityistä Nostr-avaintasi tai allekirjoittajaa.</string>
     <string name="nostr_nsec">Syötä yksityinen avaimesi</string>
     <string name="back">Takaisin</string>
     <string name="open_settings">Avaa asetukset</string>
@@ -1872,7 +1872,7 @@
     <string name="toast_couldnt_login_amber">Amberilla ei voitu kirjautua sisään</string>
     <string name="amber_identity_already_added">Tämä tili on jo lisätty White Noiseen. Valitse se tilinvaihtimesta.</string>
     <string name="toast_amber_sign_in_cancelled">Amber-kirjautuminen peruttu</string>
-    <string name="sign_in_error_public_key">Tämä on julkinen avain. Kirjaudu sisään syöttämällä salainen avaimesi (nsec).</string>
+    <string name="sign_in_error_public_key">Tämä on julkinen avain. Kirjaudu sisään syöttämällä yksityinen avaimesi (nsec).</string>
     <string name="sign_in_error_setup_retry">Tilin käyttöönotto jäi kesken. Jatka sitä napauttamalla Kirjaudu sisään uudelleen.</string>
     <string name="sign_in_error_setup_key_package_retry">Tilin käyttöönotto on vielä kesken. Viimeistele se napauttamalla Kirjaudu sisään uudelleen.</string>
     <string name="sign_in_error_setup_unexpected_state">Tilin tila oli odottamaton, joten kirjautuminen keskeytettiin. Mitään ei muutettu.</string>
@@ -2434,7 +2434,6 @@
     <string name="app_self_update_verifying_body">Valmis lataus tarkistetaan ennen asennusta.</string>
     <string name="onboarding_signing_in">Kirjaudutaan sisään…</string>
     <string name="onboarding_choose_profile">Valitse profiili</string>
-    <string name="onboarding_enter_private_key">Kirjoita, liitä tai skannaa</string>
     <string name="signup_generated_name_hint">Rekisteröityminen alkaa satunnaisella nimellä. Pidä se, heitä noppaa saadaksesi toisen tai kirjoita oma.</string>
     <string name="signup_about_prompt">Kerro itsestäsi</string>
     <string name="signup_preparing_photo">Valmistellaan kuvaa…</string>
@@ -3044,8 +3043,9 @@
     <string name="first_run_sign_in_existing">Käytä nykyistä tiliä</string>
     <string name="first_run_setting_up">Tiliäsi luodaan…</string>
     <string name="first_run_find_detail">Tilisi luodaan, kun avaat yhteystiedon tai haet nimellä.</string>
-    <string name="first_run_contact_field">Yhteystiedon linkki tai avain</string>
-    <string name="first_run_contact_invalid">Tämä ei ole White Noise -yhteystieto. Tarkista kopioimasi teksti ja yritä uudelleen.</string>
+    <string name="first_run_contact_field">Yhteystietolinkki tai julkinen avain</string>
+    <string name="first_run_contact_invalid">Tämä ei ole White Noise -yhteystieto. Kokeile toimintoa Hae nimellä.</string>
+    <string name="first_run_contact_blocked">Pidä kirjautumistietosi salassa. Käytä julkista avainta tai yhteystietolinkkiä.</string>
     <string name="first_run_search_by_name">Hae nimellä</string>
     <string name="low_data_mode_title">Vähäisen datan tila</string>
     <string name="low_data_mode_subtitle">Keskeytä automaattiset lataukset, lähetä pienempää mediaa ja ohita taustaesilataus</string>

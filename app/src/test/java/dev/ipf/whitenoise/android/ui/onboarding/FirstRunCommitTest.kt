@@ -3,6 +3,10 @@ package dev.ipf.whitenoise.android.ui.onboarding
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -168,10 +172,35 @@ class FirstRunCommitTest {
             FirstRunFindPage(resolve = { null }, onBack = {}, onContact = { opened += it }, onSearchByName = {})
         }
         val field = composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true)
-        field.performTextInput("not a contact")
+        field.performTextInput("Alex")
         field.performImeAction()
-        composeRule.onNodeWithText("That isn’t a White Noise contact", substring = true).assertExists()
+        composeRule.onNodeWithText("Try Search by name.", substring = true).assertExists()
+        composeRule.onNodeWithTag("first_run.open_contact").assertDoesNotExist()
+        composeRule.onNodeWithTag("first_run.search_by_name").assertIsEnabled()
         assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test fun signInMaterialNeverEntersTheContactDraft() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        composeRule.setUiOtherContent {
+            FirstRunFindPage(resolve = { null }, onBack = {}, onContact = { error("Opened") }, onSearchByName = {})
+        }
+        val field = composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true)
+        val warning = composeRule.onNodeWithText("Keep sign-in details private.", substring = true)
+        clipboard.setPrimaryClip(ClipData.newPlainText("sample", "nsec1example"))
+        try {
+            composeRule.onNodeWithContentDescription("Paste").performClick()
+            warning.assertExists()
+            composeRule.onNodeWithTag("first_run.open_contact").assertDoesNotExist()
+            field.performTextInput(FRIEND)
+            warning.assertDoesNotExist()
+            field.performTextReplacement("nsec1example")
+            warning.assertExists()
+            composeRule.onNodeWithText(FRIEND, useUnmergedTree = true).assertExists()
+        } finally {
+            clipboard.clearPrimaryClip()
+        }
     }
 
     @Test fun onlyANewNameCanBeSaved() {
@@ -192,9 +221,20 @@ class FirstRunCommitTest {
         composeRule.onNodeWithText("Save").assertIsNotEnabled()
         name.performImeAction()
         assertEquals(emptyList<String>(), saved)
+        val randomize = composeRule.onNodeWithContentDescription("Suggest name")
+        randomize.assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        randomize.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        randomize.performClick()
+        randomize.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Cedar Wren"))
+        randomize.assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        name.performTextReplacement("Cedar Wrenx")
+        randomize.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
         name.performTextReplacement("Cedar Wren")
+        randomize.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        name.performTextReplacement("Maple Owl")
+        randomize.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
         composeRule.onNodeWithText("Save").assertIsEnabled().performClick()
-        assertEquals(listOf("Cedar Wren"), saved)
+        assertEquals(listOf("Maple Owl"), saved)
     }
 
     private companion object {
