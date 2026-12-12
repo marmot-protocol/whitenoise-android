@@ -111,10 +111,12 @@ class AppStateSendLockCoverageTest {
         assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in chats.functionBody("forwardTargets"))
         val accountWide = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AccountWideForwardTargets.kt")
         assertTrue("controller.isForwardTargetDmPeerBlocked(it, blocks)" in accountWide.functionBody("items"))
-        val pickerSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerDataSource.kt")
+        val pickerSource =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerDataSource.kt")
         assertTrue("missingMemberGroupIds()" in pickerSource)
         assertTrue("rememberDestinationBlockListMirror(" in pickerSource)
-        val bubble = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt")
+        val bubble =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt")
         assertTrue("messageBubbleDeleteCapability(" in bubble)
         val forwardEligibility =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatListAvatarFetchEligibility.kt")

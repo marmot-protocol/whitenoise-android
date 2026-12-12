@@ -335,11 +335,11 @@ class DestinationPickerCompletenessTest {
             initialLocalSnapshot =
                 AccountSwitchLocalSnapshot(
                     accountRef = accountRef,
-                    accountIdHex = accountIdHex,
+                    activeAccountIdHex = accountIdHex,
                     rows = emptyList(),
                     groups = groupIds.map(::group),
-                    messages = emptyList(),
-                    members = emptyList(),
+                    memberIds = emptyList(),
+                    profiles = emptyList(),
                 ),
             memberSnapshotLoader = { _, groupId -> loader(groupId) },
         ).also(controllers::add)
