@@ -36,7 +36,6 @@ import dev.ipf.whitenoise.android.ui.group.MEMBER_NPROFILE
 import dev.ipf.whitenoise.android.ui.group.MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -196,12 +195,14 @@ class ProfileReferenceComposeTest {
         composeRule
             .onNode(hasText("@:marmot: :remote: :remote:") and !hasTestTag("message-actions-excerpt"))
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(replyLayouts) }
-        assertEquals(2, replyLayouts.single().placeholderRects.filterNotNull().size)
+        val replyRects = replyLayouts.single().placeholderRects
+        assertEquals(2, replyRects.filterNotNull().size)
 
         val focusedLayouts = mutableListOf<TextLayoutResult>()
         composeRule
             .onNodeWithTag("message-actions-excerpt")
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(focusedLayouts) }
-        assertEquals(2, focusedLayouts.single().placeholderRects.filterNotNull().size)
+        val focusedRects = focusedLayouts.single().placeholderRects
+        assertEquals(2, focusedRects.filterNotNull().size)
     }
 }
