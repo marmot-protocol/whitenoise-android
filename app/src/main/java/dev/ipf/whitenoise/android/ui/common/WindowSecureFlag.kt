@@ -11,6 +11,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.LifecycleOwner
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 
@@ -73,14 +74,17 @@ internal val LocalSettingsRouteLayerLive = compositionLocalOf { true }
 @Composable
 internal fun WindowSecureFlag(enabled: Boolean = true) {
     val context = LocalContext.current
+    val view = LocalView.current
     // A route morph never keeps a picture of protected cards past the flag's release.
     // An inert top-level underlay still retains FLAG_SECURE on the Activity window,
     // without blocking the live unprotected Settings layer from recording its close frame.
     val morph = LocalSettingsCardMorph.current.takeIf { LocalSettingsRouteLayerLive.current }
-    DisposableEffect(context, enabled) {
-        val window = context.activity()?.window
+    DisposableEffect(context, view, enabled) {
+        val activityWindow = context.activity()?.window
+        val dialogWindow = (view.parent as? DialogWindowProvider)?.window?.takeUnless { it === activityWindow }
         if (enabled) {
-            window?.retainSecureFlag()
+            activityWindow?.retainSecureFlag()
+            dialogWindow?.retainSecureFlag()
         }
         onDispose {
             // No symmetric restore for enabled=false: this is the shared
@@ -88,7 +92,8 @@ internal fun WindowSecureFlag(enabled: Boolean = true) {
             // itself instead of resurrecting stale state when a permissive
             // chat surface leaves composition.
             if (enabled) {
-                window?.releaseSecureFlag()
+                dialogWindow?.releaseSecureFlag()
+                activityWindow?.releaseSecureFlag()
             }
         }
     }

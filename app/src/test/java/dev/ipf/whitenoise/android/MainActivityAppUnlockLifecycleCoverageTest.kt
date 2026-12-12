@@ -113,6 +113,51 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         assertFalse(appSource.contains("retryAppUnlock"))
     }
 
+    /** App Lock settings weakening, Dialog FLAG_SECURE, deep-link gating, and voice capture fail closed (#5130). */
+    @Test
+    fun appLockPrivacySettingsDialogSecureFlagAndDeepLinkBoundariesHold() {
+        val privacy = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt")
+        assertTrue(
+            "DevicePrivacyScreen must create a device-credential challenge",
+            "rememberDeviceCredentialChallenge(" in privacy,
+        )
+        assertTrue(
+            "Disabling App Lock must route through requestAppLockRequiredChange",
+            "requestAppLockRequiredChange(" in privacy,
+        )
+        assertTrue(
+            "Weakening Auto-Lock must route through requestAppLockDelayChange",
+            "requestAppLockDelayChange(" in privacy,
+        )
+
+        val secureFlag = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/common/WindowSecureFlag.kt")
+        val flagBody = secureFlag.functionBody("WindowSecureFlag")
+        assertTrue("WindowSecureFlag must resolve Compose DialogWindowProvider", "DialogWindowProvider" in flagBody)
+        assertTrue(
+            "WindowSecureFlag must retain FLAG_SECURE on dialog windows",
+            "dialogWindow?.retainSecureFlag()" in flagBody,
+        )
+        assertTrue(
+            "WindowSecureFlag must release FLAG_SECURE on dialog windows",
+            "dialogWindow?.releaseSecureFlag()" in flagBody,
+        )
+
+        val inboundLinks = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/InboundLinkEffect.kt")
+        val effectBody = inboundLinks.functionBody("InboundLinkEffect")
+        val lockGuard = effectBody.indexOf("if (appState.appLock.screenVisible || appState.appLock.evaluationPending)")
+        val chatLinkParse = effectBody.indexOf("ChatLink.parse(payload)")
+        assertTrue(
+            "InboundLinkEffect must gate all deep links on App Lock before parsing",
+            lockGuard >= 0 && lockGuard < chatLinkParse,
+        )
+
+        val appLock = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockController.kt")
+        assertTrue(
+            "AppLockController.stopPrivateAudio must interrupt voice recording",
+            "stopVoiceRecording()" in appLock.functionBody("stopPrivateAudio"),
+        )
+    }
+
     private fun functionBody(name: String): String {
         val signature = "private fun $name("
         val start = source.indexOf(signature)

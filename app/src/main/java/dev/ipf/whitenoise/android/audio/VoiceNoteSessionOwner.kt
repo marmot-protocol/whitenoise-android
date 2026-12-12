@@ -337,6 +337,18 @@ internal class VoiceNoteSessionOwner(
         }
     }
 
+    /** Finalizes every active take, including foreground-protected capture, preserving encrypted drafts (#5130). */
+    fun interruptActiveCapture() {
+        controllers.values.forEach { recorder ->
+            if (recorder.isRecording) recorder.interrupt()
+        }
+    }
+
+    /** Task dismissal from Recents closes the microphone immediately while preserving the encrypted draft (#5130). */
+    fun onTaskRemoved() {
+        interruptActiveCapture()
+    }
+
     /**
      * A draft left by an earlier process for a chat whose recovery has not published; the chat restores it when it
      * binds. Null while the index loads, and while the chat's recovery runs unless the index lists it: callers never

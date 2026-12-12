@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
@@ -9,9 +12,12 @@ import dev.ipf.whitenoise.android.state.WipeFailureItem
 import dev.ipf.whitenoise.android.state.WipeReport
 import dev.ipf.whitenoise.android.state.WipeStage
 import dev.ipf.whitenoise.android.state.WipeStageReport
+import dev.ipf.whitenoise.android.ui.InboundLinkEffect
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -82,6 +88,42 @@ class ShellAppLockPrivacyContractTest {
             app.unlock(fixture.appState)
             assertTrue(app.shown(VOICE_BAR_TAG))
         }
+    }
+
+    /** Profile and unsupported deep links remain deferred behind App Lock until the lock clears (#5130). */
+    @Test fun profileAndUnsupportedDeepLinksRemainDeferredBehindAppLock() {
+        val fixture = ShellContractFixture(composeRule.activity.applicationContext)
+        val appState = fixture.appState
+        var inboundPayload by mutableStateOf<String?>("https://example.invalid/unsupported-link")
+        val handled = mutableListOf<String>()
+        composeRule.runOnIdle { appState.setAppLockScreenVisibleForTest(true) }
+        composeRule.setContent {
+            InboundLinkEffect(
+                inboundProfilePayload = inboundPayload,
+                appState = appState,
+                profileEntryTicket = null,
+                onProfilePayloadHandled = { handled += it },
+                onChatLinkResolved = { _, _ -> },
+                showChatLinkOutcome = {},
+            )
+        }
+
+        composeRule.runOnIdle {
+            assertTrue("unsupported link must stay deferred while App Lock is visible", handled.isEmpty())
+            assertNull("no unseen error toast may fire behind App Lock", appState.transientNotice)
+        }
+
+        inboundPayload = "marmot://profile/npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsut4260"
+        composeRule.runOnIdle {
+            assertTrue("profile link must stay deferred while App Lock is visible", handled.isEmpty())
+            assertNull("pendingProfileNpub must not mutate behind App Lock", appState.pendingProfileNpub)
+        }
+
+        composeRule.runOnIdle { appState.setAppLockScreenVisibleForTest(false) }
+        composeRule.runOnIdle {
+            assertEquals(listOf(inboundPayload), handled)
+        }
+        fixture.close()
     }
 
     /** Publishes a ready voice session owned by the fixture's account, without any platform codec work. */

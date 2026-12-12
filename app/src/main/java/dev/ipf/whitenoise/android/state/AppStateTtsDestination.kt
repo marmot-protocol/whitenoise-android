@@ -103,3 +103,8 @@ internal fun stopPrivateVoicePlayback() {
     VoicePlaybackController.stop()
     VoicePlaybackController.clearDurationCache()
 }
+
+/** Interrupts active voice-note capture (closing the mic while preserving drafts) without eager init (#5130). */
+internal fun WhiteNoiseAppState.interruptPrivateVoiceCapture() {
+    if (voiceNotesLazy.isInitialized()) voiceNotes.interruptActiveCapture()
+}
