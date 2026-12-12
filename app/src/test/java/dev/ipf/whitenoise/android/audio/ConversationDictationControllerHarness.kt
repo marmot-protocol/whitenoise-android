@@ -64,6 +64,10 @@ open class ConversationDictationControllerHarness {
             ConversationDictationDeliveryMode.PasteIntoDraft
         },
         sendTranscriptIfOriginUnchanged: suspend (ConversationDictationSendRequest) -> Boolean = { false },
+        detachedTranslation: (
+            target: ConversationDictationTarget,
+            choice: ConversationDictationTranslationChoice,
+        ) -> ConversationDictationTranslation? = { _, _ -> null },
         onReadinessEvent: (ConversationDictationReadinessEvent) -> Unit = {},
         onRecoveryExpired: () -> Unit = {},
         onSendBlocked: () -> Unit = {},
@@ -123,6 +127,7 @@ open class ConversationDictationControllerHarness {
                 pauseOtherAudio = pauseOtherAudio,
                 silenceDeliveryMode = silenceDeliveryMode,
                 sendTranscriptIfOriginUnchanged = sendTranscriptIfOriginUnchanged,
+                detachedTranslation = detachedTranslation,
                 onReadinessEvent = onReadinessEvent,
                 onRecoveryExpired = onRecoveryExpired,
                 onSendBlocked = onSendBlocked,

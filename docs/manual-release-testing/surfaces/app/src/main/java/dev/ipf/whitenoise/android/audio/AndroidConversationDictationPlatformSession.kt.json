@@ -17,7 +17,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatformSession.kt",
         "anchor": "callerAudio?.allowProviderAudio()",
         "test_ids": [
-          "DIC-014"
+          "DIC-014",
+          "DIC-029"
         ]
       }
     ]
