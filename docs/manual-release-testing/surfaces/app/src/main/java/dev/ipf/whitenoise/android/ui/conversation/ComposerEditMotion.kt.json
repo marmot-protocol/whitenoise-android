@@ -20,9 +20,9 @@
         ]
       },
       {
-        "surface": "Smooth late IME edit-flight vertical blend: blendLateEditImeLiftPx",
+        "surface": "Immediate edit flight tracking live composer bounds",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
-        "anchor": "internal fun blendLateEditImeLiftPx(",
+        "anchor": "private suspend fun runEditFlight(",
         "test_ids": [
           "MSG-007"
         ]
