@@ -138,7 +138,9 @@
     <string name="sign_in_question_new">Olitko se sinä?</string>
     <string name="sign_in_question_before">Onko tämä laite yhä sinulla?</string>
     <string name="sign_in_detail_new">Joku kirjautui sisään toisella laitteella. Jos se olit sinä, voit linkittää sen laitteen. Jos se on oma sovelluksesi, jota et halua linkittää, napauta Oma, älä linkitä. Jos se et ollut sinä, napauta En ollut minä.</string>
+    <string name="sign_in_detail_new_external_signer">Joku kirjautui sisään toisella laitteella. Jos se on omasi, napauta Oma, älä linkitä. Jos se et ollut sinä, napauta En ollut minä.</string>
     <string name="sign_in_detail_before">Tällä laitteella oli kirjauduttu tiliin ennen tätä laitetta. Jos laite on yhä sinulla, linkitä tämä laite siitä käsin tai aloita alusta. Jos et tunnista sitä, napauta En tunnista tätä.</string>
+    <string name="sign_in_detail_before_external_signer">Tällä laitteella oli kirjauduttu tiliin ennen tätä laitetta. Jos et tunnista sitä, napauta En tunnista tätä.</string>
     <string name="sign_in_previously_linked">Aiemmin tähän linkitetty laite puuttuu tämän laitteen nykyisestä luettelosta. Avaa molemmat laitteet tarkistaaksesi linkityksen.</string>
     <string name="sign_in_reject">En ollut minä</string>
     <string name="sign_in_reject_confirm">Tämä merkitsee kirjautumisen vieraaksi kaikilla laitteillasi ja näyttää tietoturvavaroituksen. Laite pysyy kirjautuneena, eikä avaimesi muutu.</string>

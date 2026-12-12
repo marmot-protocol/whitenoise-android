@@ -323,7 +323,7 @@ class DeviceLinkAuthCoverageTest {
                         management = management,
                         auth = authHarness.gate,
                         mine = emptySet(),
-                        readOnlyReview = false,
+                        canLink = true,
                         reviewingSlot = null,
                         repairing = repairing.value,
                         onRepaired = { repairedCallbacks++ },

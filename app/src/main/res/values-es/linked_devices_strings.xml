@@ -138,7 +138,9 @@
     <string name="sign_in_question_new">¿Fuiste tú?</string>
     <string name="sign_in_question_before">¿Aún tienes este dispositivo?</string>
     <string name="sign_in_detail_new">Alguien ha iniciado sesión en otro dispositivo. Si fuiste tú, puedes vincularlo. Si es una app tuya que no quieres vincular, toca «Es mía, no vincular». Si no fuiste tú, toca «No fui yo».</string>
+    <string name="sign_in_detail_new_external_signer">Alguien ha iniciado sesión en otro dispositivo. Si es tuyo, toca «Es mía, no vincular». Si no fuiste tú, toca «No fui yo».</string>
     <string name="sign_in_detail_before">Este dispositivo tenía sesión iniciada en la cuenta antes que este. Si aún lo tienes, vincula este dispositivo desde él o empieza de cero. Si no lo reconoces, toca «No lo reconozco».</string>
+    <string name="sign_in_detail_before_external_signer">Este dispositivo tenía sesión iniciada en la cuenta antes que este. Si no lo reconoces, toca «No lo reconozco».</string>
     <string name="sign_in_previously_linked">Un dispositivo vinculado aquí anteriormente no aparece en la lista actual de este dispositivo. Abre ambos dispositivos para comprobar el vínculo.</string>
     <string name="sign_in_reject">No fui yo</string>
     <string name="sign_in_reject_confirm">Se marcará en todos tus dispositivos que este inicio de sesión no fue tuyo y se mostrará una alerta de seguridad. El dispositivo seguirá conectado a la cuenta y tu clave seguirá siendo la misma.</string>
