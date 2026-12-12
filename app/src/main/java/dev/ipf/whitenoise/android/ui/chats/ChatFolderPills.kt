@@ -110,7 +110,8 @@ internal fun ChatFolderPills(
                         .trackChatFolderPill(pillGlide, ALL_CHATS_ITEM_KEY)
                         .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = placementSpec),
                 ) {
-                    AllChatsPill(selectedFolderId == null, chatsUnreadCount, onSelect, chips, onEditFolder)
+                    val hide = pillGlide.isGliding
+                    AllChatsPill(selectedFolderId == null, chatsUnreadCount, onSelect, chips, onEditFolder, hide)
                 }
             }
         }
@@ -133,6 +134,7 @@ internal fun ChatFolderPills(
                     onLongClick = { onEditFolder(chip.folderId) },
                     trailingCount = chip.trailingCount,
                     unreadMessageCount = if (chip.unfilteredScope) chatsUnreadCount else null,
+                    suppressAmoledBorder = pillGlide.isGliding,
                 )
             }
         }
@@ -222,6 +224,7 @@ internal fun ChatFolderPill(
     trailingCount: Int = 0,
     unreadMessageCount: ULong? = null,
     labelMaxWidth: Dp? = null,
+    suppressAmoledBorder: Boolean = false,
 ) {
     val resources = LocalContext.current.resources
     val spokenLabel = emojiPlainText(label)
@@ -244,6 +247,7 @@ internal fun ChatFolderPill(
         longClickLabel = if (onLongClick == null) null else stringResource(R.string.edit),
         contentPadding = if (visibleCount == null) FilterChipDefaults.ContentPadding else COUNTED_FOLDER_PILL_PADDING,
         animateSelection = true,
+        suppressAmoledBorder = suppressAmoledBorder,
     )
 }
 
@@ -296,13 +300,14 @@ internal fun chatFolderChipAccessibleDescription(
 
 /** The root pill; while exclusions split the row it also opens the separate Chats folder's editor. */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 private fun AllChatsPill(
     selected: Boolean,
     unreadCount: ULong?,
     onSelect: (String?) -> Unit,
     chips: List<ChatFolderChipModel>,
     onEditFolder: (String) -> Unit,
+    suppressAmoledBorder: Boolean = false,
 ) {
     val chats = chips.firstOrNull { it.systemKind == SystemFolderKind.CHATS }
     ChatFolderPill(
@@ -312,5 +317,6 @@ private fun AllChatsPill(
         { onSelect(null) },
         onLongClick = chats?.let { folder -> { onEditFolder(folder.folderId) } },
         unreadMessageCount = unreadCount,
+        suppressAmoledBorder = suppressAmoledBorder,
     )
 }

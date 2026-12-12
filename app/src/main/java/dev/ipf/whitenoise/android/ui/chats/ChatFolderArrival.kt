@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,11 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -27,15 +24,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
+import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import kotlin.math.roundToInt
 
-internal const val CHAT_FOLDER_TRANSITION_MILLIS = 240
+internal const val CHAT_FOLDER_TRANSITION_MILLIS = APP_MOTION_OPEN_MILLIS
+internal val ChatFolderTransitionEasing: Easing = FastOutSlowInEasing
 private val CHAT_FOLDER_FALLBACK_SLIDE = 36.dp
-private val CHAT_FOLDER_EDGE_SHADOW_WIDTH = 14.dp
-private const val CHAT_FOLDER_EDGE_SHADOW_ALPHA = 0.14f
-private const val CHAT_FOLDER_SHADOW_ALPHA_EPSILON = 0.002f
+private val CHAT_FOLDER_PAGE_GUTTER = 16.dp
 
 /**
  * Resolves the display index of [selectedFolderId] in [chips], matching [ChatFolderPills] order so
@@ -83,18 +79,25 @@ internal data class ChatFolderSlideOffsets(
  * Computes edge-to-edge horizontal push offsets for [progress] (`0f..1f`). When no departing layer
  * is available, falls back to a bounded directional glide so first-frame entrances stay subtle.
  */
+@Suppress("LongParameterList")
 internal fun chatFolderSlideOffsets(
     progress: Float,
     widthPx: Float,
     physicalDirection: Int,
     hasDepartingSnapshot: Boolean,
     fallbackSlidePx: Float = widthPx,
+    gutterPx: Float = 0f,
 ): ChatFolderSlideOffsets {
     val p = progress.coerceIn(0f, 1f)
-    val span = if (hasDepartingSnapshot) widthPx else minOf(widthPx, fallbackSlidePx)
+    val span =
+        if (hasDepartingSnapshot) {
+            widthPx + gutterPx.coerceAtLeast(0f)
+        } else {
+            minOf(widthPx, fallbackSlidePx)
+        }
     val sign = if (physicalDirection >= 0) 1f else -1f
     val incomingX = span * sign * (1f - p)
-    val outgoingX = if (hasDepartingSnapshot) -widthPx * sign * p else 0f
+    val outgoingX = if (hasDepartingSnapshot) -span * sign * p else 0f
     return ChatFolderSlideOffsets(outgoingX = outgoingX, incomingX = incomingX)
 }
 
@@ -229,7 +232,7 @@ internal fun rememberChatFolderTransition(
     val animationsEnabled = rememberSystemAnimationsEnabled()
     val layoutDirection = LocalLayoutDirection.current
     val fallbackSlidePx = with(LocalDensity.current) { CHAT_FOLDER_FALLBACK_SLIDE.toPx() }
-    val edgeShadowPx = with(LocalDensity.current) { CHAT_FOLDER_EDGE_SHADOW_WIDTH.toPx() }
+    val pageGutterPx = with(LocalDensity.current) { CHAT_FOLDER_PAGE_GUTTER.toPx() }
     val folderKey = chatFolderTransitionKey(chips, folderId)
     val folderIndex = chatFolderSelectedIndex(chips, folderId)
     val state = remember(owner) { ChatFolderTransitionState(folderKey, folderIndex) }
@@ -250,7 +253,7 @@ internal fun rememberChatFolderTransition(
         val remaining = (1f - start).coerceIn(0f, 1f)
         val duration = (CHAT_FOLDER_TRANSITION_MILLIS * remaining).roundToInt().coerceAtLeast(1)
         try {
-            state.progress.animateTo(1f, tween(duration, easing = AppMotionOpenEasing))
+            state.progress.animateTo(1f, tween(duration, easing = ChatFolderTransitionEasing))
         } finally {
             if (!state.pendingSwitch) state.finishTransition()
         }
@@ -263,7 +266,7 @@ internal fun rememberChatFolderTransition(
         enabled = animationsEnabled && allowed,
         layoutDirection = layoutDirection,
         fallbackSlidePx = fallbackSlidePx,
-        edgeShadowPx = edgeShadowPx,
+        pageGutterPx = pageGutterPx,
     )
 }
 
@@ -276,7 +279,7 @@ private fun Modifier.chatFolderTransitionDraw(
     enabled: Boolean,
     layoutDirection: LayoutDirection,
     fallbackSlidePx: Float,
-    edgeShadowPx: Float,
+    pageGutterPx: Float,
 ): Modifier =
     clipToBounds().drawWithContent {
         if (!enabled) {
@@ -301,47 +304,10 @@ private fun Modifier.chatFolderTransitionDraw(
                 physicalDirection = physicalDirection,
                 hasDepartingSnapshot = departingLayer != null,
                 fallbackSlidePx = fallbackSlidePx,
+                gutterPx = pageGutterPx,
             )
         if (departingLayer != null) {
             translate(left = offsets.outgoingX) { drawLayer(departingLayer) }
         }
-        translate(left = offsets.incomingX) {
-            drawLayer(activeLayer)
-            drawIncomingLeadingEdgeShadow(
-                physicalDirection = physicalDirection,
-                shadowWidthPx = edgeShadowPx,
-                progress = p,
-            )
-        }
+        translate(left = offsets.incomingX) { drawLayer(activeLayer) }
     }
-
-/** Draws a soft directional shadow along the incoming folder's leading edge while the slide is in flight. */
-private fun DrawScope.drawIncomingLeadingEdgeShadow(
-    physicalDirection: Int,
-    shadowWidthPx: Float,
-    progress: Float,
-) {
-    val alpha = CHAT_FOLDER_EDGE_SHADOW_ALPHA * (1f - progress).coerceIn(0f, 1f)
-    if (alpha <= CHAT_FOLDER_SHADOW_ALPHA_EPSILON || shadowWidthPx <= 0f) return
-    val shadowColor = Color.Black.copy(alpha = alpha)
-    if (physicalDirection >= 0) {
-        val brush =
-            Brush.horizontalGradient(listOf(Color.Transparent, shadowColor), startX = -shadowWidthPx, endX = 0f)
-        drawRect(
-            brush = brush,
-            topLeft = Offset(-shadowWidthPx, 0f),
-            size = Size(shadowWidthPx, size.height),
-        )
-    } else {
-        drawRect(
-            brush =
-                Brush.horizontalGradient(
-                    listOf(shadowColor, Color.Transparent),
-                    startX = size.width,
-                    endX = size.width + shadowWidthPx,
-                ),
-            topLeft = Offset(size.width, 0f),
-            size = Size(shadowWidthPx, size.height),
-        )
-    }
-}

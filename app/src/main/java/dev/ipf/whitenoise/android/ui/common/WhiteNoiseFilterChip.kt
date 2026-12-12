@@ -1,9 +1,9 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -60,11 +60,12 @@ internal fun WhiteNoiseFilterChip(
     role: Role? = null,
     contentPadding: PaddingValues = FilterChipDefaults.ContentPadding,
     animateSelection: Boolean = false,
+    suppressAmoledBorder: Boolean = false,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val amoled = isAmoledSurfaceTheme()
     val lead = if (selected && showCheck && !amoled) ({ WhiteNoiseFilterChipCheck() }) else leadingIcon
-    val border = whiteNoiseFilterChipBorder(selected, amoled, animateSelection)
+    val border = if (amoled && suppressAmoledBorder) null else amoledSelectedChipBorder(selected)
     val colors = whiteNoiseFilterChipColors(selected, animateSelection)
     val overlay = onLongClick != null
     val describe =
@@ -119,8 +120,7 @@ internal fun WhiteNoiseFilterChip(
     }
 }
 
-private const val FILTER_CHIP_SELECTION_MILLIS = 240
-private const val FILTER_CHIP_BORDER_ALPHA_EPSILON = 0.004f
+private const val FILTER_CHIP_SELECTION_MILLIS = APP_MOTION_OPEN_MILLIS
 
 /** Resolves static or smoothly animated filter-chip colours depending on [animateSelection]. */
 @Composable
@@ -141,19 +141,6 @@ private fun whiteNoiseFilterChipColors(
         )
     }
 
-/** Resolves the static or smoothly fading AMOLED selection border depending on [animateSelection]. */
-@Composable
-private fun whiteNoiseFilterChipBorder(
-    selected: Boolean,
-    amoled: Boolean,
-    animateSelection: Boolean,
-): BorderStroke? =
-    if (animateSelection) {
-        animatedAmoledSelectedChipBorder(selected, amoled, rememberSystemAnimationsEnabled())
-    } else {
-        amoledSelectedChipBorder(selected)
-    }
-
 /** Smoothly animates tonal filter-chip colours on selection change while keeping settled states exact. */
 @Composable
 private fun animatedWhiteNoiseFilterChipColors(
@@ -162,7 +149,7 @@ private fun animatedWhiteNoiseFilterChipColors(
 ): SelectableChipColors {
     val spec =
         remember(animationsEnabled) {
-            if (animationsEnabled) tween<Color>(FILTER_CHIP_SELECTION_MILLIS, easing = AppMotionOpenEasing) else snap()
+            if (animationsEnabled) tween<Color>(FILTER_CHIP_SELECTION_MILLIS, easing = FastOutSlowInEasing) else snap()
         }
     val container by animateColorAsState(
         targetValue =
@@ -193,29 +180,6 @@ private fun animatedWhiteNoiseFilterChipColors(
         selectedLeadingIconColor = label,
         selectedTrailingIconColor = label,
     )
-}
-
-/** Smoothly fades the AMOLED selection border in and out while omitting the stroke once fully transparent. */
-@Composable
-private fun animatedAmoledSelectedChipBorder(
-    selected: Boolean,
-    amoled: Boolean,
-    animationsEnabled: Boolean,
-): BorderStroke? {
-    val selectedStroke = if (amoled) amoledSelectedChipBorder(true) else null
-    if (selectedStroke == null) return null
-    val spec =
-        remember(animationsEnabled) {
-            if (animationsEnabled) tween<Color>(FILTER_CHIP_SELECTION_MILLIS, easing = AppMotionOpenEasing) else snap()
-        }
-    val targetColor =
-        if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) else Color.Transparent
-    val borderColor by animateColorAsState(targetValue = targetColor, animationSpec = spec, label = "chip-border")
-    return if (borderColor.alpha <= FILTER_CHIP_BORDER_ALPHA_EPSILON) {
-        null
-    } else {
-        BorderStroke(selectedStroke.width, borderColor)
-    }
 }
 
 /** The check that marks a selected chip, sized to the Material chip icon slot. */

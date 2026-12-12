@@ -130,8 +130,8 @@ class ChatFolderSwitchMotionDeviceTest {
 
     private companion object {
         const val TIMEOUT_MS = 5_000L
-        const val HOLD_MS = 700L
-        const val REVERSAL_DELAY_MS = 95L
+        const val HOLD_MS = 550L
+        const val REVERSAL_DELAY_MS = 125L
     }
 }
 

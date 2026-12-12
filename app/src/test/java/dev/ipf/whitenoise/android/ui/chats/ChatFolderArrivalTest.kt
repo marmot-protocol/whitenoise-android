@@ -92,6 +92,7 @@ class ChatFolderArrivalTest {
 
         var folder by mutableStateOf<String?>(FOLDER_B)
         mount(LayoutDirection.Ltr) { folder }
+        assertEquals("settled start fills frame", DESTINATION, samplePixel(190, 100))
         rule.mainClock.autoAdvance = false
         try {
             rule.runOnIdle { folder = FOLDER_A }
@@ -154,11 +155,12 @@ class ChatFolderArrivalTest {
         assertEquals(1, chatFolderSelectedIndex(homeChips, "work"))
     }
 
-    /** Edge-to-edge slide offsets meet cleanly at every progress and pill glide interpolates bounds linearly. */
+    /** Edge-to-edge slide offsets preserve the page gutter and pill glide interpolates bounds linearly. */
     @Test fun slideOffsetsAndPillGlideInterpolateCleanly() {
-        val midForward = chatFolderSlideOffsets(0.25f, 400f, physicalDirection = 1, hasDepartingSnapshot = true)
-        assertEquals(-100f, midForward.outgoingX, TOLERANCE)
-        assertEquals(300f, midForward.incomingX, TOLERANCE)
+        val midForward =
+            chatFolderSlideOffsets(0.25f, 400f, physicalDirection = 1, hasDepartingSnapshot = true, gutterPx = 16f)
+        assertEquals(-104f, midForward.outgoingX, TOLERANCE)
+        assertEquals(312f, midForward.incomingX, TOLERANCE)
 
         val fallback =
             chatFolderSlideOffsets(
@@ -209,8 +211,8 @@ class ChatFolderArrivalTest {
         const val OWNER = "account"
         const val FOLDER_A = "folder-a"
         const val FOLDER_B = "folder-b"
-        const val MID_GLIDE_FRAMES = 4
-        const val SETTLE_FRAMES = 20
+        const val MID_GLIDE_FRAMES = 7
+        const val SETTLE_FRAMES = 24
         const val TOLERANCE = 0.001f
     }
 }

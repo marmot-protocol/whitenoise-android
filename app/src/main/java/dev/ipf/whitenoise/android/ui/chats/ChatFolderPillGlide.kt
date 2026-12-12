@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,13 +25,14 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 
 private val GLIDE_CHIP_HEIGHT = 32.dp
 private val GLIDE_AMOLED_STROKE = 1.dp
-private const val GLIDE_LIGHT_FILL_ALPHA = 0.22f
+private const val GLIDE_LIGHT_FILL_ALPHA = 0.16f
 private const val GLIDE_MIN_TRAVEL_PX = 2f
 
 /** Interpolates the gliding selection capsule bounds between [from] and [to] at [progress]. */
@@ -59,6 +61,7 @@ internal class ChatFolderPillGlideState(
     internal var fromRect: Rect? = null
     internal var targetKey: String? = null
     internal var pendingGlide: Boolean = false
+    internal var isGliding by mutableStateOf(false)
     internal var glideGeneration by mutableIntStateOf(0)
     internal val progress = Animatable(1f)
 
@@ -93,31 +96,40 @@ internal class ChatFolderPillGlideState(
             return
         }
         val origin = currentRenderedRect() ?: itemBounds[selectedKey]
+        val target = itemBounds[nextKey]
         selectedKey = nextKey
-        if (origin != null) {
+        val canGlide =
+            origin != null &&
+                target != null &&
+                (
+                    abs(target.left - origin.left) > GLIDE_MIN_TRAVEL_PX ||
+                        abs(target.width - origin.width) > GLIDE_MIN_TRAVEL_PX
+                )
+        if (canGlide) {
             fromRect = origin
             targetKey = nextKey
             pendingGlide = true
+            isGliding = true
             glideGeneration += 1
         } else {
             clear()
         }
     }
 
-    /** Returns the active gliding capsule rect, or null at rest so settled pixels remain untouched. */
+    /** Returns the active gliding capsule rect while [isGliding], or null at rest so settled pixels stay exact. */
     internal fun currentRenderedRect(): Rect? {
         val start = fromRect
         val target = targetKey?.let(itemBounds::get)
         val p = (if (pendingGlide) 0f else progress.value).coerceIn(0f, 1f)
-        val moved =
-            start != null &&
+        val active =
+            isGliding &&
+                start != null &&
                 target != null &&
-                p < 1f &&
                 (
                     abs(target.left - start.left) > GLIDE_MIN_TRAVEL_PX ||
                         abs(target.width - start.width) > GLIDE_MIN_TRAVEL_PX
                 )
-        return if (moved) chatFolderPillGlideRect(requireNotNull(start), requireNotNull(target), p) else null
+        return if (active) chatFolderPillGlideRect(requireNotNull(start), requireNotNull(target), p) else null
     }
 
     /** Returns live progress (`0f..1f`) for the active glide. */
@@ -128,6 +140,7 @@ internal class ChatFolderPillGlideState(
         fromRect = null
         targetKey = null
         pendingGlide = false
+        isGliding = false
     }
 }
 
@@ -149,7 +162,7 @@ internal fun rememberChatFolderPillGlide(
         state.pendingGlide = false
         state.progress.snapTo(0f)
         try {
-            state.progress.animateTo(1f, tween(CHAT_FOLDER_TRANSITION_MILLIS, easing = AppMotionOpenEasing))
+            state.progress.animateTo(1f, tween(CHAT_FOLDER_TRANSITION_MILLIS, easing = ChatFolderTransitionEasing))
         } finally {
             if (!state.pendingGlide) state.clear()
         }
@@ -168,7 +181,7 @@ internal fun Modifier.trackChatFolderPill(
 internal fun rememberChatFolderPillPlacementSpec(animationsEnabled: Boolean): FiniteAnimationSpec<IntOffset>? =
     remember(animationsEnabled) {
         if (animationsEnabled) {
-            tween(CHAT_FOLDER_TRANSITION_MILLIS, easing = AppMotionOpenEasing)
+            tween(CHAT_FOLDER_TRANSITION_MILLIS, easing = ChatFolderTransitionEasing)
         } else {
             null
         }
@@ -194,22 +207,22 @@ internal fun Modifier.chatFolderPillGlide(
         drawContent()
         val rect = glide.currentRenderedRect() ?: return@drawWithContent
         val p = glide.currentProgress()
-        val envelope = (1f - p).coerceIn(0f, 1f)
         val chipHeight = minOf(rect.height, GLIDE_CHIP_HEIGHT.toPx())
         val top = rect.center.y - chipHeight / 2f
         val radius = CornerRadius(chipHeight / 2f, chipHeight / 2f)
         if (amoled) {
             val stroke = GLIDE_AMOLED_STROKE.toPx()
             drawRoundRect(
-                color = amoledOutlineColor.copy(alpha = amoledOutlineColor.alpha * envelope),
+                color = amoledOutlineColor,
                 topLeft = Offset(rect.left + stroke / 2f, top + stroke / 2f),
                 size = Size((rect.width - stroke).coerceAtLeast(0f), (chipHeight - stroke).coerceAtLeast(0f)),
                 cornerRadius = radius,
                 style = Stroke(width = stroke),
             )
         } else {
+            val bellEnvelope = sin(PI * p.toDouble()).toFloat().coerceIn(0f, 1f)
             drawRoundRect(
-                color = tonalContainerColor.copy(alpha = GLIDE_LIGHT_FILL_ALPHA * envelope),
+                color = tonalContainerColor.copy(alpha = GLIDE_LIGHT_FILL_ALPHA * bellEnvelope),
                 topLeft = Offset(rect.left, top),
                 size = Size(rect.width, chipHeight),
                 cornerRadius = radius,
