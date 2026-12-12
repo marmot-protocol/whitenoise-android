@@ -25,7 +25,7 @@ name: signin-invalid
 - hideKeyboard
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "That doesn't look like a valid nsec or npub key."
+- assertVisible: "Enter a valid Nostr private key."
 - tapOn: "Clear"
 - tapOn: "Private key"
 # Invalid shape AND checksum; does not test native checksum validation.
@@ -33,7 +33,7 @@ name: signin-invalid
 - hideKeyboard
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "That doesn't look like a valid nsec or npub key."
+- assertVisible: "Enter a valid Nostr private key."
 # Correct 63-character nsec shape; only the synthetic fixture checksum is changed.
 - tapOn: "Clear"
 - tapOn: "Private key"

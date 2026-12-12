@@ -26,6 +26,30 @@
           "ONB-006",
           "SEC-022"
         ]
+      },
+      {
+        "surface": "SignInHint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
+        "anchor": "fun SignInHint(",
+        "test_ids": [
+          "ONB-001",
+          "ONB-004",
+          "ONB-005",
+          "ONB-008",
+          "ONB-009",
+          "ONB-011",
+          "ONB-024"
+        ]
+      },
+      {
+        "surface": "RowScope.SignInScanButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
+        "anchor": "fun RowScope.SignInScanButton(",
+        "test_ids": [
+          "ONB-005",
+          "ONB-006",
+          "SEC-022"
+        ]
       }
     ],
     "settings_controls": [
@@ -123,20 +147,6 @@
         ]
       },
       {
-        "surface": "R.string.sign_in_error_public_key",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
-        "anchor": "R.string.sign_in_error_public_key",
-        "test_ids": [
-          "ONB-001",
-          "ONB-004",
-          "ONB-005",
-          "ONB-008",
-          "ONB-009",
-          "ONB-011",
-          "ONB-024"
-        ]
-      },
-      {
         "surface": "R.string.sign_in_secret_key_help",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
         "anchor": "R.string.sign_in_secret_key_help",
@@ -158,6 +168,72 @@
         "anchor": "onErrorChange(error)",
         "test_ids": [
           "ONB-005"
+        ]
+      },
+      {
+        "surface": "Invalid sign-in key directs users to their secret key",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
+        "anchor": "R.string.sign_in_error_invalid_key",
+        "test_ids": [
+          "ONB-004",
+          "ONB-005"
+        ]
+      },
+      {
+        "surface": "Key field with alternative signers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
+        "anchor": "R.string.sign_in_secret_key_or_signer",
+        "test_ids": [
+          "ONB-004",
+          "ONB-027"
+        ]
+      },
+      {
+        "surface": "Unsupported sign-in QR code",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
+        "anchor": "R.string.sign_in_scan_invalid",
+        "test_ids": [
+          "ONB-006"
+        ]
+      },
+      {
+        "surface": "Public key scanned during sign-in",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
+        "anchor": "R.string.sign_in_scan_public",
+        "test_ids": [
+          "ONB-006"
+        ]
+      },
+      {
+        "surface": "Masked signer link label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
+        "anchor": "R.string.remote_signer_link_label",
+        "test_ids": [
+          "ONB-027"
+        ]
+      },
+      {
+        "surface": "Remote pairing hint before sign-in",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
+        "anchor": "R.string.sign_in_signer_link_hint",
+        "test_ids": [
+          "ONB-027"
+        ]
+      },
+      {
+        "surface": "Confirm a scanned key without exposing its contents",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
+        "anchor": "R.string.sign_in_key_scanned",
+        "test_ids": [
+          "ONB-006"
+        ]
+      },
+      {
+        "surface": "Encrypted backup QR keeps the current draft",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
+        "anchor": "R.string.sign_in_scan_encrypted",
+        "test_ids": [
+          "ONB-006"
         ]
       }
     ]

@@ -11,11 +11,13 @@ name: presentation-modal-scan-invalid
 - assertNotVisible:
     text: Fixture scanner session
 - assertVisible:
-    text: That doesn't look like a valid nsec or npub key\.
+    text: Scan a QR code with a private key or signer link\.
 - tapOn:
     id: onboarding.sign_in.scan
 - assertVisible:
     text: Fixture scanner session
+- assertNotVisible:
+    text: Scan a QR code with a private key or signer link\.
 - tapOn:
     text: Deliver previous scanner result
 - assertVisible:
@@ -25,7 +27,7 @@ name: presentation-modal-scan-invalid
 - assertNotVisible:
     text: Fixture scanner session
 - assertVisible:
-    text: That doesn't look like a valid nsec or npub key\.
+    text: Scan a QR code with a private key or signer link\.
 - tapOn:
     text: Finish scanner check
 - assertVisible:

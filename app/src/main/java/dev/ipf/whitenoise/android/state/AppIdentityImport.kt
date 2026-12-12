@@ -19,6 +19,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 /** Callbacks [AppIdentityImport] needs from the process-wide app state; every read is live at call time. */
@@ -71,6 +74,9 @@ internal class AppIdentityImport(
     private val marmotIoDispatcher: CoroutineDispatcher,
     private val host: AppIdentityImportHost,
 ) {
+    // A dismissed Add profile sheet can still be waiting for Amber when Welcome starts a new request.
+    private var amberStageOwner: Any? = null
+
     // Which of the two sequential signer round-trips the Amber sign-in is
     // waiting on (1 = identity request, 2 = identity proof), or null when
     // idle. The prompts are protocol-sequential — the proof can't be built
@@ -275,13 +281,23 @@ internal class AppIdentityImport(
      * Re-registers the signer before exposing the account; failures keep existing accounts intact.
      */
     @Suppress("TooGenericExceptionCaught") // Failures map to a user-facing outcome; cancellation is rethrown.
-    suspend fun loginWithAmber() {
+    suspend fun loginWithAmber(cancellableFirstPrompt: Boolean = false) {
+        val attempt = Any()
+        amberStageOwner = attempt
         try {
             val runtime = host.marmot()
             val epoch = host.runtimeGeneration
             val selection = host.accountSession.handoff.capture()
             amberSignInStage = 1
-            val reported = withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
+            val reported =
+                if (cancellableFirstPrompt) {
+                    // Only interrupt a request whose relay can identify a late cancellation.
+                    runInterruptible(Dispatchers.IO) { amberSigner.requestCancellablePublicKey() }
+                } else {
+                    withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
+                }
+            currentCoroutineContext().ensureActive()
+            requireAmberStageOwner(attempt)
 
             // Normalize npub/hex to the canonical hex the account is keyed by, so
             // the login-time signer and the startup re-registration signer share
@@ -301,14 +317,25 @@ internal class AppIdentityImport(
                     withContext(marmotIoDispatcher) { runtime.accountIdHex(reported.pubkey) }
                 }
                     ?: throw MarmotKitException.Runtime("signer returned an invalid public key")
+            requireAmberStageOwner(attempt)
             amberSignInStage = 2
             completeAmberLogin(runtime, epoch, selection, pubkeyHex, reported.signerPackage, ::requireRuntime)
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (error: Throwable) {
-            rethrowIfCancellation(error)
-            host.presentAmberSignInFailure(error)
+            currentCoroutineContext().ensureActive()
+            if (amberStageOwner === attempt) host.presentAmberSignInFailure(error)
         } finally {
-            amberSignInStage = null
+            if (amberStageOwner === attempt) {
+                amberStageOwner = null
+                amberSignInStage = null
+            }
         }
+    }
+
+    /** Reject a superseded first prompt before using its key or entering the proof stage. */
+    private fun requireAmberStageOwner(attempt: Any) {
+        if (amberStageOwner !== attempt) throw CancellationException("Amber request was replaced")
     }
 
     @Suppress("LongParameterList")

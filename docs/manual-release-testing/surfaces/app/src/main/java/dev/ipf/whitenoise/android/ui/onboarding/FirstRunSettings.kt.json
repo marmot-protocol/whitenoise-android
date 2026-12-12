@@ -1,0 +1,59 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunSettings.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "FirstRunSettings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunSettings.kt",
+        "anchor": "fun FirstRunSettings(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "FirstRunSettingsHome",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunSettings.kt",
+        "anchor": "fun FirstRunSettingsHome(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.appearance",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunSettings.kt",
+        "anchor": "R.string.appearance",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_organize_hub_language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunSettings.kt",
+        "anchor": "R.string.explanation_organize_hub_language",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunSettings.kt",
+        "anchor": "R.string.language",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.settings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunSettings.kt",
+        "anchor": "R.string.settings",
+        "test_ids": [
+          "ONB-032"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

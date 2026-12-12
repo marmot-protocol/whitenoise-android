@@ -21,6 +21,8 @@ import dev.ipf.whitenoise.android.ui.common.clearSensitiveClipboard
 import dev.ipf.whitenoise.android.ui.devices.UnlinkedProfileRemovalDialog
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 // Single in-flight onboarding action so the two buttons can never both read as
@@ -86,6 +88,7 @@ internal fun OnboardingScreen(
     var unlinkedProfile by remember(identity, appState.runtimeGeneration) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var amberRequest by remember { mutableStateOf<Job?>(null) }
 
     // Signer availability can't change while onboarding is on screen, so read it
     // once (the query hits the PackageManager).
@@ -134,13 +137,7 @@ internal fun OnboardingScreen(
             }
             OnboardingAction.AmberLogin -> {
                 inFlightAction = OnboardingAction.AmberLogin
-                scope.launch {
-                    try {
-                        appState.loginWithAmber()
-                    } finally {
-                        inFlightAction = OnboardingAction.Idle
-                    }
-                }
+                amberRequest = scope.startAmberLogin(appState) { inFlightAction = OnboardingAction.Idle }
             }
             OnboardingAction.Idle, OnboardingAction.Creating -> Unit
         }
@@ -235,6 +232,7 @@ internal fun OnboardingScreen(
         },
         loggingInWithAmber = inFlightAction == OnboardingAction.AmberLogin,
         amberSignInStage = appState.amberSignInStage,
+        onCancelAmberRequest = amberRequest?.cancelFirstPrompt(appState),
         amberSignerAvailable = amberSignerAvailable,
         onLoginWithAmber = { startSignInAction(OnboardingAction.AmberLogin) },
         onUseRemoteSigner = { entry ->
@@ -276,6 +274,28 @@ internal fun OnboardingScreen(
         },
     )
 }
+
+/** Keep the form busy until the signer releases the request, even after Back. */
+private fun CoroutineScope.startAmberLogin(
+    appState: WhiteNoiseAppState,
+    onFinish: () -> Unit,
+): Job =
+    launch {
+        try {
+            appState.identityImport.loginWithAmber(cancellableFirstPrompt = true)
+        } finally {
+            onFinish()
+        }
+    }
+
+/** Bind both Cancel and Android Back to this attempt. Approval may have arrived just before the tap. */
+private fun Job.cancelFirstPrompt(appState: WhiteNoiseAppState): () -> Unit =
+    {
+        if (isActive && appState.amberSignInStage == 1) {
+            cancel()
+            appState.presentTransient(R.string.toast_amber_sign_in_cancelled, kind = TransientNoticeKind.Information)
+        }
+    }
 
 /**
  * Inline message for a failed identity import (#795 lud16 pattern): input

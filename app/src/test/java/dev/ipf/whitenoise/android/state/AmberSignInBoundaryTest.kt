@@ -1,17 +1,24 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.amber.AMBER_CERT
+import dev.ipf.whitenoise.android.amber.AmberActivityCoordinator
+import dev.ipf.whitenoise.android.amber.AmberCoordinatorTestBase
 import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
+import dev.ipf.whitenoise.android.amber.AmberSignerRelay
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.installSigner
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import org.junit.After
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,10 +35,91 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 /** Exercises the actual Amber sign-in failure boundary with an isolated native runtime. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class AmberSignInBoundaryTest {
-    @After
-    fun clearBindings() {
-        Nip55.clearAllSignerPackages(ApplicationProvider.getApplicationContext())
+class AmberSignInBoundaryTest : AmberCoordinatorTestBase() {
+    /** Cancel A, retry B and deliver both shapes of late cancellation plus an approval for A. Only B may proceed. */
+    @Test
+    fun cancelledFirstPromptDoesNotAffectRetry() =
+        runBlocking {
+            val fixture = fixture(legacyFallback = false)
+            installAmber("6.4.0")
+            registerSignerHandler(Nip55.buildGetPublicKeyIntent("probe"), SIGNER_A, "$SIGNER_A.SignerActivity")
+            val owner = fixture.state.identityImport
+            val first =
+                launch(start = CoroutineStart.UNDISPATCHED) { owner.loginWithAmber(cancellableFirstPrompt = true) }
+            val oldId = checkLoginRelay(awaitRelayLaunch())
+            assertEquals(1, fixture.state.amberSignInStage)
+            withTimeout(5_000) { first.cancelAndJoin() }
+            assertNull(fixture.state.amberSignInStage)
+            assertNull(fixture.state.toast)
+            assertNull(fixture.state.transientNotice)
+            assertTrue(fixture.calls.isEmpty())
+
+            val retry =
+                launch(start = CoroutineStart.UNDISPATCHED) { owner.loginWithAmber(cancellableFirstPrompt = true) }
+            val newId = checkLoginRelay(awaitLaunchCount(2).last())
+            assertTrue(newId != oldId)
+            val rejected = Intent().putExtra(Nip55.EXTRA_REJECTED, true)
+            AmberActivityCoordinator.deliverResult(false, AmberSignerRelay.buildResultIntent(oldId, null, SIGNER_A))
+            AmberActivityCoordinator.deliverResult(true, AmberSignerRelay.buildResultIntent(oldId, rejected, SIGNER_A))
+            val approved = Intent().putExtra(Nip55.EXTRA_RESULT, ACCOUNT_ID).putExtra(Nip55.EXTRA_PACKAGE, SIGNER_A)
+            val stale = Intent(approved).putExtra(Nip55.EXTRA_RESULT, OTHER_ACCOUNT_ID)
+            AmberActivityCoordinator.deliverResult(true, AmberSignerRelay.buildResultIntent(oldId, stale, SIGNER_A))
+            AmberActivityCoordinator.deliverResult(true, AmberSignerRelay.buildResultIntent(newId, approved, SIGNER_A))
+            withTimeout(5_000) { retry.join() }
+            assertEquals(listOf("accountIdHex", "beginExternalSignerOnboarding"), fixture.calls.toList())
+            assertNull(fixture.state.amberSignInStage)
+            assertEquals("existing", fixture.state.activeAccountRef)
+        }
+
+    /** Dismissing an older Add profile prompt must leave the pending Welcome action cancellable. */
+    @Test fun previousDismissalPreservesWelcomeStage() = overlapAmberPrompts(approveFirst = false)
+
+    /** Approving an older prompt must not start a proof or hide Cancel on the newer one. */
+    @Test fun previousApprovalPreservesWelcomeStage() = overlapAmberPrompts(approveFirst = true)
+
+    private fun overlapAmberPrompts(approveFirst: Boolean) =
+        runBlocking {
+            val fixture = fixture(legacyFallback = false)
+            val state = fixture.state
+            installAmber("6.4.0")
+            registerSignerHandler(Nip55.buildGetPublicKeyIntent("probe"), SIGNER_A, "$SIGNER_A.SignerActivity")
+            state.amberPublicKeyRequest = state.amberSigner::requestPublicKey
+            val previous = launch(start = CoroutineStart.UNDISPATCHED) { state.loginWithAmber() }
+            val direct = awaitRelayLaunch()
+            val oldId = checkNotNull(direct.getStringExtra(Nip55.EXTRA_ID))
+            val welcome =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    state.identityImport.loginWithAmber(cancellableFirstPrompt = true)
+                }
+            try {
+                val approval =
+                    Intent()
+                        .putExtra(Nip55.EXTRA_ID, oldId)
+                        .putExtra(Nip55.EXTRA_RESULT, ACCOUNT_ID)
+                        .putExtra(Nip55.EXTRA_PACKAGE, SIGNER_A)
+                AmberActivityCoordinator.deliverResult(approveFirst, approval.takeIf { approveFirst })
+                withTimeout(5_000) { previous.join() }
+                checkLoginRelay(awaitLaunchCount(2).last())
+                assertTrue(welcome.isActive)
+                assertEquals(1, state.amberSignInStage)
+                assertNull(state.transientNotice)
+                assertNull(state.toast)
+                assertTrue(fixture.calls.isEmpty())
+            } finally {
+                withTimeout(5_000) { welcome.cancelAndJoin() }
+            }
+            assertNull(state.amberSignInStage)
+        }
+
+    /** The same explicit signer and grant bundle must reach Amber through a request-specific relay. */
+    private fun checkLoginRelay(launch: Intent): String {
+        val id = checkNotNull(launch.getStringExtra(AmberSignerRelay.EXTRA_REQUEST_ID))
+        val intent = checkNotNull(launch.getParcelableExtra(AmberSignerRelay.EXTRA_SIGNER_INTENT, Intent::class.java))
+        assertEquals(SIGNER_A, intent.`package`)
+        assertSignerFacingLoginIntent(intent, id)
+        checkNotNull(AmberSignerRelay.prepareSignerLaunch(context, id, intent))
+        assertEquals(SIGNER_A, AmberSignerRelay.consumeHandledSignerPackage(id))
+        return id
     }
 
     /** A newer accepted selection during the signer UI retires the original Amber action before native I/O. */
@@ -192,6 +280,7 @@ class AmberSignInBoundaryTest {
             ) { proxy, method, arguments ->
                 when (method.name) {
                     "accountIdHex" -> {
+                        check(arguments?.firstOrNull() != OTHER_ACCOUNT_ID) { "A stale approval reached the runtime" }
                         calls.add(method.name)
                         ACCOUNT_ID
                     }

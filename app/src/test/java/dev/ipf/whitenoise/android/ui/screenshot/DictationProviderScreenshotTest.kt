@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.audio.ConversationDictationCallerAudioRequirement
 import dev.ipf.whitenoise.android.audio.ConversationDictationProvider
@@ -37,6 +38,7 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
             }
         }
         composeRule.onNodeWithTag("dictation_provider_choices").performScrollToNode(hasText("Engine"))
+        assertAlignedWithTitle("Example")
         composeRule.onNodeWithText("Engine").assertIsSelected()
         composeRule.onNodeWithText("In-app support not verified").assertIsDisplayed()
         composeRule.onNodeWithText("Works inside White Noise").assertDoesNotExist()
@@ -47,10 +49,12 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
         composeRule.runOnIdle { assertEquals(choice, selected) }
     }
 
-    @Test fun providerWindowAt200PercentFontAndRtlWrapsAndScrolls() {
+    @Test
+    @Config(fontScale = 2f)
+    fun providerWindowAt200PercentFontAndRtlWrapsAndScrolls() {
         val choice = choice().copy(activity = ComponentName("example", "example.Window"))
         composeRule.setContent {
-            ShotsScaledTheme(darkTheme = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
+            ShotsTheme(darkTheme = true, rtl = true) {
                 DictationProviderSheet(
                     listOf(ConversationDictationProvider("example", "Example", listOf(choice))),
                     choice,
@@ -59,8 +63,11 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
                 )
             }
         }
+        composeRule.onNodeWithTag("dictation_provider_choices").performScrollToNode(hasText("Example"))
+        assertAlignedWithTitle("Example", rtl = true, expectedFontScale = 2f)
         composeRule.onNodeWithTag("dictation_provider_choices").performScrollToNode(hasText("Opens provider window"))
-        composeRule.onNodeWithText("Opens provider window").assertIsDisplayed()
+        composeRule.onNodeWithText("Opens provider window", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Engine", useUnmergedTree = true).assertIsDisplayed()
         val choices = composeRule.onNodeWithTag("dictation_provider_choices").getUnclippedBoundsInRoot()
         val engine = composeRule.onNodeWithText("Engine").assertIsSelected().getUnclippedBoundsInRoot()
         assertTrue(
@@ -80,6 +87,7 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
             .onNodeWithTag("dictation_provider_choices")
             .performScrollToNode(hasText("No speech provider found.", substring = true))
         composeRule.onNodeWithText("No speech provider found.", substring = true).assertIsDisplayed()
+        assertAlignedWithTitle("No speech provider found.")
         composeRule.onNodeWithText("Works inside White Noise").assertDoesNotExist()
         composeRule
             .onNodeWithTag("dictation_provider_choices")
@@ -94,6 +102,7 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
             .onNodeWithTag("dictation_provider_choices")
             .performScrollToNode(hasText("Finding speech providers…"))
         composeRule.onNodeWithText("Finding speech providers…").assertIsDisplayed()
+        assertAlignedWithTitle("Finding speech providers…")
         composeRule.onNodeWithText("No speech provider found.", substring = true).assertDoesNotExist()
         composeRule
             .onNodeWithTag("dictation_provider_choices")
@@ -143,6 +152,56 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
         composeRule
             .onNodeWithTag("dictation_provider_choices")
             .captureRoboImage("src/test/snapshots/dictation_provider_capabilities_light.png")
+    }
+
+    /** The loading message starts at the title’s right edge in RTL. */
+    @Test fun loadingStatusAlignsWithTitleInRtl() = assertRtlStatus(null, "Finding speech providers…")
+
+    /** The empty message starts at the title’s right edge in RTL. */
+    @Test fun emptyStatusAlignsWithTitleInRtl() = assertRtlStatus(emptyList(), "No speech provider found.")
+
+    /** The loading message stays aligned with the RTL title at 200% text size. */
+    @Test
+    @Config(fontScale = 2f)
+    fun largeLoadingStatusAlignsWithTitleInRtl() = assertRtlStatus(null, "Finding speech providers…", 2f)
+
+    /** The empty message stays aligned with the RTL title at 200% text size. */
+    @Test
+    @Config(fontScale = 2f)
+    fun largeEmptyStatusAlignsWithTitleInRtl() = assertRtlStatus(emptyList(), "No speech provider found.", 2f)
+
+    /** Scrolls the status into view in the RTL sheet before checking its position. */
+    private fun assertRtlStatus(
+        providers: List<ConversationDictationProvider>?,
+        label: String,
+        expectedFontScale: Float = 1f,
+    ) {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, rtl = true) {
+                DictationProviderSheet(providers, null, {}, {})
+            }
+        }
+        composeRule.onNodeWithTag("dictation_provider_choices").performScrollToNode(hasText(label, substring = true))
+        assertAlignedWithTitle(label, rtl = true, expectedFontScale = expectedFontScale)
+    }
+
+    /** Checks the sheet’s font scale, direction and shared 24 dp inset for the title and label. */
+    private fun assertAlignedWithTitle(
+        label: String,
+        rtl: Boolean = false,
+        expectedFontScale: Float = 1f,
+    ) {
+        // The modal window can use a different font scale from the activity.
+        val choices = composeRule.onNodeWithTag("dictation_provider_choices")
+        val layout = choices.fetchSemanticsNode().layoutInfo
+        assertEquals(expectedFontScale, layout.density.fontScale, 0f)
+        assertEquals(if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr, layout.layoutDirection)
+        val sheet = choices.getUnclippedBoundsInRoot()
+        val title = composeRule.onNodeWithText("Speech provider").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val target = composeRule.onNodeWithText(label, substring = true).assertIsDisplayed()
+        val text = target.getUnclippedBoundsInRoot()
+        assertEquals("Title inset", 24.dp, if (rtl) sheet.right - title.right else title.left - sheet.left)
+        assertEquals("Start edge of $label", if (rtl) title.right else title.left, if (rtl) text.right else text.left)
     }
 
     private fun choice() =

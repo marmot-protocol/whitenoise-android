@@ -2884,12 +2884,12 @@
         {
           "case": "presentation-surface-onboarding-first-run-chats",
           "selector": {
-            "text": "Sign in with an existing account"
+            "text": "Use an existing account"
           },
-          "scope": "The first-run page for a prepared name greets it and shows Change name, Find people, Share your contact, Say hi to the White Noise team and Sign in with an existing account."
+          "scope": "The first-run page for a prepared name shows the editable name, Settings, Find people, Share your contact, Message the team and Use an existing account."
         }
       ],
-      "remaining": "Verify that showing the page and Sign in create nothing, that Share, the team, a saved name and a pasted or scanned contact create one account and open their destination, and exercise Retry after a failed creation."
+      "remaining": "Verify that editing the name, pasting and opening Sign in create nothing. Share, Message the team, Search by name and opening a contact each create one account and open their destination. Exercise Retry after a failed creation."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
@@ -2900,16 +2900,16 @@
           "selector": {
             "text": "Save"
           },
-          "scope": "Change name opens the dialog with Save visible. Cancel dismisses it and the original greeting remains visible.",
+          "scope": "Tapping the suggested name opens Change name with Save visible. Cancel dismisses it and the original name remains visible.",
           "entry_assertion": {
             "text": "Save"
           },
           "opened_by": {
-            "text": "Change name"
+            "id": "first_run.change_name"
           }
         }
       ],
-      "remaining": "Verify that Save stays off and Done does nothing for the suggested name, and saving a new name creates one account under that name. FirstRunCommitTest covers Save and Done; ONB-032 covers the dialog manually."
+      "remaining": "Verify that Save stays off and Done does nothing for the suggested name, and saving a new name leaves the first-run actions visible without starting setup. FirstRunCommitTest covers Save and Done. FirstRunSettingsTest verifies that setup stays idle. ONB-032 covers the dialog manually."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
@@ -6049,7 +6049,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
-      "symbol": "SignInContent",
+      "symbol": "SignInRecoveryDialog",
       "bindings": [
         {
           "case": "presentation-modal-signin-recovery",

@@ -41,7 +41,7 @@ import org.robolectric.annotation.Config
 /** Remote-signer entry, pairing steps and Account keys status on the default AMOLED theme and stress layouts. */
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class RemoteSignerScreenshotTest : ShotsComposeTest() {
-    /** Sign in gains only the full-width outlined remote-signer button under the key field. */
+    /** Sign in offers the remote signer below the key form when Amber is unavailable. */
     @Test fun signInEntryAmoled() {
         capture("remote_signer_sign_in_entry_amoled") {
             SignInContent(

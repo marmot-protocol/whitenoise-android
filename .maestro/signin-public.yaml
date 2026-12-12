@@ -22,7 +22,8 @@ name: signin-public
 - hideKeyboard
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "That's a public key. Enter your secret key (nsec) to sign in."
+- assertVisible:
+    text: That's a public key\. Enter your private key \(nsec\) to sign in\.
 - back
 - assertVisible: "Sign up"
 - assertVisible: "Sign in"
