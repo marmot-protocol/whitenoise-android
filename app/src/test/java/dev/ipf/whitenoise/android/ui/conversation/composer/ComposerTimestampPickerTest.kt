@@ -13,6 +13,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -207,7 +208,10 @@ class ComposerTimestampPickerTest {
         composeRule.onNodeWithTag(composerTimestampStyleTag(MarkdownTimestampStyleFfi.RELATIVE)).performClick()
         composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_TOKEN_TAG).performScrollTo()
         composeRule.onNodeWithText("<t:$expectedSeconds:R>").assertIsDisplayed()
-        composeRule.onNodeWithText("in 2 hours", substring = true).assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(COMPOSER_TIMESTAMP_PREVIEW_TAG)
+            .assertIsDisplayed()
+            .assertTextContains("in 2 hours", substring = true)
 
         composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_CANCEL_TAG).performScrollTo().performClick()
         assertEquals(1, dismissed)

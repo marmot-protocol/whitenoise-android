@@ -34,8 +34,9 @@ internal const val COMPOSER_TIMESTAMP_DST_NOTE_TAG = "composer.timestamp.dst_not
 internal const val COMPOSER_TIMESTAMP_INSERT_TAG = "composer.timestamp.insert"
 internal const val COMPOSER_TIMESTAMP_CANCEL_TAG = "composer.timestamp.cancel"
 
-internal fun composerTimestampStyleTag(style: MarkdownTimestampStyleFfi): String =
-    "composer.timestamp.style.${style.code()}"
+private const val STYLE_TAG_PREFIX = "composer.timestamp.style."
+
+internal fun composerTimestampStyleTag(style: MarkdownTimestampStyleFfi): String = "$STYLE_TAG_PREFIX${style.code()}"
 
 internal val composerTimestampStyles: List<MarkdownTimestampStyleFfi> =
     listOf(

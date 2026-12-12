@@ -232,7 +232,7 @@
       {
         "surface": "Scroll boundaries: ComposerTimestampPicker",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
-        "anchor": ".verticalScroll(",
+        "anchor": ".fadingVerticalScroll(",
         "test_ids": [
           "SCR-001",
           "SCR-002",
