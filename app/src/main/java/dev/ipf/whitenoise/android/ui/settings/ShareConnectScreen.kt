@@ -77,6 +77,7 @@ import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
 import dev.ipf.whitenoise.android.ui.qr.orientFlipToShowQr
 import dev.ipf.whitenoise.android.ui.qr.rememberProfileQrScreenActive
+import dev.ipf.whitenoise.android.ui.qr.warningToastRes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
@@ -243,24 +244,25 @@ internal fun ShareConnectScreen(
             scan@{ raw ->
                 if (!ownsScreen() || scannerSession != scanSession) return@scan
                 scannerSession = null
-                val accountIdHex = appState::accountIdHexForMention
-                when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.ViewProfile, accountIdHex)) {
-                    is QrScanOutcome.OpenProfileNpub ->
-                        if (onScannedProfile != null) {
-                            onScannedProfile(outcome)
-                        } else {
-                            appState.presentProfile(outcome.npub)
-                        }
-                    is QrScanOutcome.OpenProfileNprofile ->
-                        if (onScannedProfile != null) {
-                            onScannedProfile(outcome)
-                        } else {
-                            appState.presentNostrProfile(outcome.nprofile)
-                        }
-                    QrScanOutcome.Invalid, is QrScanOutcome.FillRecipientQuery -> scanInvalid = true
-                }
+                handleShareConnectScan(raw, appState, onScannedProfile) { scanInvalid = true }
             },
         )
+    }
+}
+
+private fun handleShareConnectScan(
+    raw: String,
+    appState: WhiteNoiseAppState,
+    onScannedProfile: ((QrScanOutcome) -> Unit)?,
+    onInvalid: () -> Unit,
+) {
+    when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.ViewProfile, appState::accountIdHexForMention)) {
+        is QrScanOutcome.OpenProfileNpub ->
+            if (onScannedProfile != null) onScannedProfile(outcome) else appState.presentProfile(outcome.npub)
+        is QrScanOutcome.OpenProfileNprofile ->
+            if (onScannedProfile != null) onScannedProfile(outcome) else appState.presentNostrProfile(outcome.nprofile)
+        is QrScanOutcome.BlockedSensitivePayload -> appState.present(outcome.kind.warningToastRes())
+        QrScanOutcome.Invalid, is QrScanOutcome.FillRecipientQuery -> onInvalid()
     }
 }
 

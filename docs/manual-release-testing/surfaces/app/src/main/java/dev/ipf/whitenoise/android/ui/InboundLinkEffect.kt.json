@@ -8,7 +8,16 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/InboundLinkEffect.kt",
         "anchor": "fun InboundLinkEffect(",
         "test_ids": [
-          "SYS-006"
+          "SYS-006",
+          "SEC-022"
+        ]
+      },
+      {
+        "surface": "Blocked privileged inbound link notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/InboundLinkEffect.kt",
+        "anchor": "R.string.toast_blocked_privileged_link",
+        "test_ids": [
+          "SEC-022"
         ]
       },
       {
