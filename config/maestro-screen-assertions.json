@@ -2342,8 +2342,22 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSecretWarning.kt",
       "symbol": "ComposerSecretSendDialog",
-      "bindings": [],
-      "remaining": "Inline warning banner, send-time confirmation dialog, Remove key, Cancel, and Send anyway behavior are covered by ComposerSecretWarningScreenshotTest, ComposerSecretGuardTest, and manual SEC-021; add a direct Maestro composer flow assertion in a follow-up."
+      "bindings": [
+        {
+          "case": "composer-secret-warning",
+          "selector": {
+            "text": "Send anyway"
+          },
+          "scope": "Real composer draft containing an nsec opens the send-time confirmation dialog from Send, verifies Send private key? and Send anyway, cancels back to the inline warning, and strips the key via Remove key.",
+          "entry_assertion": {
+            "text": "Send private key?"
+          },
+          "opened_by": {
+            "text": "Send"
+          }
+        }
+      ],
+      "remaining": "ncryptsec wording, attachment captions, Send anyway delivery, AMOLED, and 200% RTL layouts remain covered by ComposerSecretWarningScreenshotTest, ComposerSecretGuardTest, and manual SEC-021."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",

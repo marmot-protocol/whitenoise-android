@@ -855,6 +855,14 @@
       "assertions": "Expand an actual native draft, apply German through the real locale screen to recreate MainActivity, restore System and reopen the owning conversation. Native verification requires a different actual Activity instance, retained FullScreen geometry, unchanged draft and empty application locale; handled rotation is not recreation or process death.",
       "postcondition": "composer-recreated"
     },
+    "composer-secret-warning": {
+      "suite": "composer",
+      "manual_ids": [
+        "SEC-021"
+      ],
+      "assertions": "Typing an nsec into the composer displays the inline Private key detected warning banner; tapping Send opens the Send private key? confirmation dialog with Send anyway and Cancel; Cancel leaves the draft unsent and Remove key clears the secret and banner.",
+      "postcondition": "none"
+    },
     "developer-unlock": {
       "suite": "developer",
       "manual_ids": [
