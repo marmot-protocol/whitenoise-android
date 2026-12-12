@@ -23,6 +23,8 @@ internal data class AgentSelectorEntry(
     val promptHolders: List<String> = emptyList(),
     /** True while the viewer's messages go to this agent, mentioning it first. */
     val targeted: Boolean = false,
+    /** Whether remote profile-image fetches are allowed for this agent in the current conversation. */
+    val allowRemoteAvatarFetch: Boolean = true,
 ) {
     /** Current model name reported by the agent's session, if any. */
     val modelValue: String?

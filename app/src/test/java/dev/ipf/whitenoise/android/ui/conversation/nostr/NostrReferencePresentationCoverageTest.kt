@@ -270,7 +270,13 @@ class NostrReferencePresentationCoverageTest {
         document: MarkdownDocumentFfi,
         resolver: NostrEventCardResolver,
     ) {
-        val appState = emptyAppState()
+        val appState =
+            emptyAppState().also { state ->
+                state.runtimeMirrors.blocks.install(
+                    dev.ipf.marmotkit.BlockListSnapshotFfi(0uL, emptyList()),
+                    accountRef = state.activeAccountRef,
+                )
+            }
         val controller = ConversationController(appState, group("02".repeat(16)))
         composeRule.setContent {
             WhiteNoiseTheme {
