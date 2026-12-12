@@ -120,7 +120,9 @@ private suspend fun WhiteNoiseAppState.publicEventCardStates(previews: List<Publ
                 PublicEventPreviewStateFfi.PRESENT ->
                     events[index]?.let { event ->
                         val card =
-                            event.toCardModel().copy(authorMetadata = authors[event.pubkey.lowercase(Locale.ROOT)])
+                            event
+                                .toCardModel(rawJson = preview.eventJson)
+                                .copy(authorMetadata = authors[event.pubkey.lowercase(Locale.ROOT)])
                         Loaded(card, preparedPreview(card))
                     } ?: NostrEventCardState.Invalid
                 // MDK records an author's NIP-09 deletion durably, so it settles the card.
