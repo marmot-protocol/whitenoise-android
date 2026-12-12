@@ -190,10 +190,8 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                         voicePending = voicePending,
                     )
                 journal.record(record).also { recorded ->
-                    if (recorded) {
-                        unrecordedAccountWipeRemovals -= accountRef
-                        unrecordedSignedOutVoiceCleanups -= accountRef
-                    }
+                    if (recorded) unrecordedAccountWipeRemovals -= accountRef
+                    if (recorded) unrecordedSignedOutVoiceCleanups -= accountRef
                 }
             }
         }

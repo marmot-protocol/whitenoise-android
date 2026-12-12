@@ -262,11 +262,13 @@ class PendingInviteAvatarFetchGuardTest {
             assertEquals(emptyList<String>(), fetchedUrls.toList())
 
             // Positive confirmation settles the Join: row rendering and prewarming both resume.
-            state.attachedChatList.applyLocalGroupUpdate(
-                optimisticItem.group,
-                ACCOUNT_REF,
-                unconfirmedInviteJoin = false,
-            )
+            composeRule.runOnIdle {
+                state.attachedChatList.applyLocalGroupUpdate(
+                    optimisticItem.group,
+                    ACCOUNT_REF,
+                    unconfirmedInviteJoin = false,
+                )
+            }
             awaitComposeUrl(GROUP_AVATAR_URL)
 
             AvatarImageLoader.clear()

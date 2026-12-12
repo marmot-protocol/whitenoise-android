@@ -212,9 +212,11 @@ class BlockListMirrorTest {
                         }
                     }
                 }
+            val mirrors = mutableListOf<BlockListMirror>()
             try {
                 repeat(50) {
                     val mirror = BlockListMirror()
+                    mirrors += mirror
                     mirror.bind("acct") { FakeBlockList(initial = snapshot(1uL), endAfterSnapshot = true) }
                     awaitUntil { mirror.revision == 1uL }
                     mirror.markUnavailable()
@@ -223,11 +225,11 @@ class BlockListMirrorTest {
                     assertEquals(true, mirror.blockedOrNull("acct", "aa"))
                     assertEquals(AutomaticAttachmentHold.BlockedSender, mirror.automaticHoldFor("acct", "aa"))
                     activeMirror.set(null)
-                    mirror.stop().drain()
                 }
             } finally {
                 done.set(true)
                 reader.join(5_000L)
+                mirrors.forEach { it.stop().drain() }
             }
             assertNull(observedFailOpen.get())
         }
