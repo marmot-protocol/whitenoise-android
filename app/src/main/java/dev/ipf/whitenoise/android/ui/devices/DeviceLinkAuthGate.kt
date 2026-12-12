@@ -163,12 +163,15 @@ internal class DeviceLinkCredentialPrompt(
     }
 }
 
-/** Maps framework prompt errors so missing credentials match the unenrolled path while other errors fail closed. */
+/**
+ * Maps framework prompt errors to fail-closed outcomes; [CredentialOutcome.NoCredentialConfigured] is only reachable
+ * from the pre-prompt `!isDeviceSecure(host)` check so a prompt error can never bypass the bound cipher.
+ */
 private fun deviceLinkAuthErrorOutcome(errorCode: Int): CredentialOutcome =
     when (errorCode) {
         BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL,
         BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS,
-        -> CredentialOutcome.NoCredentialConfigured
+        -> CredentialOutcome.Unavailable
         else -> CredentialOutcome.Cancelled
     }
 

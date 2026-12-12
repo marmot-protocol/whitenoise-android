@@ -243,7 +243,7 @@ class BiometricCryptoBindingTest {
 
     /**
      * DeviceLinkCredentialPrompt proceeds without a lock prompt when no screen lock is enrolled, and fails closed
-     * when a screen lock is enrolled but keystore setup fails or the user cancels.
+     * for every prompt error code and keystore failure when a screen lock is enrolled.
      */
     @Test
     fun deviceLinkCredentialPromptProceedsWhenUnenrolledAndFailsClosedOnEnrolledErrors() {
@@ -255,6 +255,7 @@ class BiometricCryptoBindingTest {
             activity = activity,
             isDeviceSecure = { false },
         ).request { outcomes += it }
+        assertEquals(listOf(CredentialOutcome.NoCredentialConfigured), outcomes)
 
         // Enrolled device with broken keystore fails closed.
         DeviceLinkCredentialPrompt(
@@ -262,7 +263,10 @@ class BiometricCryptoBindingTest {
             isDeviceSecure = { true },
             createCipher = { error("keystore unavailable") },
         ).request { outcomes += it }
+        assertEquals(CredentialOutcome.Unavailable, outcomes.last())
+        assertFalse(outcomes.last().allowsAction)
 
+        // Every framework BiometricPrompt.BIOMETRIC_ERROR_* on an enrolled device fails closed.
         var callback: BiometricPrompt.AuthenticationCallback? = null
         val errorPrompt =
             DeviceLinkCredentialPrompt(
@@ -271,25 +275,27 @@ class BiometricCryptoBindingTest {
                 createCipher = { encryptCipher() },
                 authenticate = { _, _, _, cb -> callback = cb },
             )
-        errorPrompt.request { outcomes += it }
-        callback!!.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL, "no credential")
-
-        errorPrompt.request { outcomes += it }
-        callback!!.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS, "no biometrics")
-
-        errorPrompt.request { outcomes += it }
-        callback!!.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, "cancelled")
-
-        assertEquals(
-            listOf(
-                CredentialOutcome.NoCredentialConfigured,
-                CredentialOutcome.Unavailable,
-                CredentialOutcome.NoCredentialConfigured,
-                CredentialOutcome.NoCredentialConfigured,
-                CredentialOutcome.Cancelled,
-            ),
-            outcomes,
-        )
+        val errorCodes =
+            BiometricPrompt::class.java.fields
+                .filter { it.name.startsWith("BIOMETRIC_ERROR_") && it.type == Int::class.javaPrimitiveType }
+                .map { it.getInt(null) }
+        assertTrue(errorCodes.isNotEmpty())
+        errorCodes.forEach { code ->
+            var outcome: CredentialOutcome? = null
+            errorPrompt.request { outcome = it }
+            callback!!.onAuthenticationError(code, "err-$code")
+            val expected =
+                if (
+                    code == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL ||
+                    code == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS
+                ) {
+                    CredentialOutcome.Unavailable
+                } else {
+                    CredentialOutcome.Cancelled
+                }
+            assertEquals("error code $code", expected, outcome)
+            assertFalse("error code $code must fail closed", outcome!!.allowsAction)
+        }
     }
 
     private fun encryptCipher(): Cipher {

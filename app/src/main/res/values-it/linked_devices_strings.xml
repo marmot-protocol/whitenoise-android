@@ -219,12 +219,13 @@
     <string name="link_request_expired_attempt">Un dispositivo ha tentato di collegarsi il %1$s.</string>
     <string name="link_consent_requested_at">Richiesta alle %1$s</string>
     <string name="link_consent_access">Un dispositivo collegato può leggere le tue chat, riceverne la cronologia e inviare messaggi a tuo nome.</string>
-    <string name="link_consent_scam">White Noise non ti chiederà mai di collegare un dispositivo. Se qualcuno te lo ha chiesto, è una truffa.</string>
+    <string name="link_consent_scam">White Noise non ti contatterà mai per chiederti di collegare un dispositivo o controllare le emoji. Se qualcuno te lo ha chiesto, è una truffa.</string>
     <string name="link_consent_on_call">Sei in chiamata. I truffatori spesso guidano le vittime al telefono per far collegare un dispositivo.</string>
     <string name="link_consent_with_me">Ho il nuovo dispositivo con me</string>
     <string name="link_consent_did_not_start">Non ho avviato io la richiesta</string>
     <string name="link_consent_someone_asked">Qualcuno mi ha chiesto di farlo</string>
     <string name="link_consent_unlock">Sblocca questo telefono per confrontare le emoji</string>
+    <string name="link_consent_lock_required">Imposta un blocco schermo su questo telefono per collegare un dispositivo.</string>
     <string name="link_device_auth_title">Conferma la tua identità per collegare questo dispositivo</string>
     <string name="device_move_auth_title">Conferma la tua identità per spostare questo dispositivo</string>
     <string name="device_detail_remove_auth_title">Conferma la tua identità per rimuovere questo dispositivo</string>

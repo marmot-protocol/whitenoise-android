@@ -101,7 +101,9 @@ class DeviceLinkAuthCoverageTest {
     fun noProductionSourceStartsDeviceLinkWithoutAuthGate() {
         val mainJavaRoot = appModuleFile("src/main/java")
         val ungatedImportCallers = mutableListOf<String>()
+        val ungatedControllerCallers = mutableListOf<String>()
         val ungatedNativeCallers = mutableListOf<String>()
+        val allowedControllerFiles = setOf("DeviceLinkAuthGate.kt", "DeviceLinkController.kt")
         val allowedNativeFiles = setOf("DeviceLinkController.kt", "DeviceLinkBinding.kt")
         val startImport =
             Regex("""^import\s+dev\.ipf\.whitenoise\.android\.state\.start(?:\s|$)""", RegexOption.MULTILINE)
@@ -110,14 +112,19 @@ class DeviceLinkAuthCoverageTest {
             .filter { it.isFile && it.extension == "kt" }
             .forEach { file ->
                 val text = file.readText()
+                val rel = file.relativeTo(mainJavaRoot).path
                 if (startImport.containsMatchIn(text) && file.name != "DeviceLinkAuthGate.kt") {
-                    ungatedImportCallers += file.relativeTo(mainJavaRoot).path
+                    ungatedImportCallers += rel
+                }
+                if ("DeviceLinkController" in text && ".start()" in text && file.name !in allowedControllerFiles) {
+                    ungatedControllerCallers += rel
                 }
                 if ("startDeviceLink(" in text && file.name !in allowedNativeFiles) {
-                    ungatedNativeCallers += file.relativeTo(mainJavaRoot).path
+                    ungatedNativeCallers += rel
                 }
             }
         assertEquals(emptyList<String>(), ungatedImportCallers)
+        assertEquals(emptyList<String>(), ungatedControllerCallers)
         assertEquals(emptyList<String>(), ungatedNativeCallers)
     }
 
@@ -150,6 +157,19 @@ class DeviceLinkAuthCoverageTest {
             harness.deliverSuccess(BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL)
         }
         composeRule.onNodeWithText("Comparison").assertIsDisplayed()
+    }
+
+    /** Approving an incoming link stays fail-closed when no screen lock is configured (#4296). */
+    @Test
+    fun consentGateFailsClosedWhenNoScreenLockConfigured() {
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val harness = ScriptedAuthHarness(composeRule.activity).apply { available = false }
+        mountConsentGate(lifecycleOwner, harness)
+
+        composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).performClick()
+        val lockRequired = composeRule.activity.getString(R.string.link_consent_lock_required)
+        composeRule.onNodeWithText(lockRequired).assertIsDisplayed()
+        composeRule.onNodeWithText("Comparison").assertDoesNotExist()
     }
 
     /** Starting a new link or move requires auth; returning to an in-progress link does not prompt. */

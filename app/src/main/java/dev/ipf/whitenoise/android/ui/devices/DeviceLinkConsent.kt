@@ -129,6 +129,11 @@ internal fun DeviceLinkConsentDialog(
     }
 }
 
+/**
+ * Presents the anti-scam consent step before revealing the emoji comparison, requiring fresh biometric-or-PIN
+ * verification (failing closed with a lock-required notice when no screen lock is configured) and re-locking on
+ * `ON_STOP`.
+ */
 @Suppress("LongParameterList")
 @Composable
 internal fun DeviceLinkConsentGate(
@@ -177,10 +182,12 @@ internal fun DeviceLinkConsentGate(
                 if (currentCall.canContinue && canReveal()) {
                     device.request { outcome ->
                         if (canReveal()) {
-                            verified = outcome.allowsAction
+                            verified = outcome == CredentialOutcome.Verified
                             error =
-                                R.string.link_device_action_failed.takeIf {
-                                    outcome == CredentialOutcome.Unavailable
+                                when (outcome) {
+                                    CredentialOutcome.NoCredentialConfigured -> R.string.link_consent_lock_required
+                                    CredentialOutcome.Unavailable -> R.string.link_device_action_failed
+                                    CredentialOutcome.Verified, CredentialOutcome.Cancelled -> null
                                 }
                         }
                     }
@@ -282,6 +289,7 @@ private suspend fun WhiteNoiseAppState.awaitLinkReportVisibility(
         }
     }.filterNotNull().first()
 
+/** Full-screen consent step shown before emoji comparison: profile card, access summary, scam callout, and actions. */
 @Suppress("LongParameterList")
 @Composable
 internal fun DeviceLinkConsentPage(
@@ -424,6 +432,7 @@ private fun linkCallWarning(
     return LinkCallWarning(onCall, warnedAt, !onCall || now - warnedAt >= CALL_CONSENT_DELAY_MS)
 }
 
+/** Reports whether the device is currently in a voice or VoIP call. */
 private fun AudioManager?.isInCall(): Boolean =
     when (this?.mode) {
         AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION -> true

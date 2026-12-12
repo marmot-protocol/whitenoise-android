@@ -218,12 +218,13 @@
     <string name="link_request_expired_attempt">Laite yritti linkittyä %1$s.</string>
     <string name="link_consent_requested_at">Pyydetty %1$s</string>
     <string name="link_consent_access">Linkitetty laite voi lukea keskustelujasi, hakea keskusteluhistoriasi ja lähettää viestejä sinun nimissäsi.</string>
-    <string name="link_consent_scam">White Noise ei koskaan pyydä sinua linkittämään laitetta. Jos joku pyysi sinua tekemään näin, kyse on huijauksesta.</string>
+    <string name="link_consent_scam">White Noise ei koskaan ota sinuun yhteyttä pyytääkseen sinua linkittämään laitteen tai tarkistamaan emojeja. Jos joku pyysi sinua tekemään näin, kyse on huijauksesta.</string>
     <string name="link_consent_on_call">Olet puhelussa. Huijarit opastavat usein ihmisiä laitteen linkittämisessä puhelimitse.</string>
     <string name="link_consent_with_me">Uusi laite on minulla</string>
     <string name="link_consent_did_not_start">En aloittanut tätä</string>
     <string name="link_consent_someone_asked">Joku pyysi minua tekemään tämän</string>
     <string name="link_consent_unlock">Avaa puhelimen lukitus, niin voit verrata emojeja</string>
+    <string name="link_consent_lock_required">Aseta tähän puhelimeen näytön lukitus, jotta voit linkittää laitteen.</string>
     <string name="link_device_auth_title">Vahvista henkilöllisyytesi linkittääksesi tämän laitteen</string>
     <string name="device_move_auth_title">Vahvista henkilöllisyytesi siirtääksesi tämän laitteen</string>
     <string name="device_detail_remove_auth_title">Vahvista henkilöllisyytesi poistaaksesi tämän laitteen</string>
