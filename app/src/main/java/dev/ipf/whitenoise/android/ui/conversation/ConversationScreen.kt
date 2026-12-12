@@ -2656,7 +2656,6 @@ internal fun ConversationScreen(
         batchInfoSelection?.let { infoSelection ->
             val infoRecord = infoSelection.record
             val infoMine = controller.isMessageMine(infoRecord)
-            val infoAttachmentLabels = remember(infoRecord) { messageDetailsAttachmentLabels(infoRecord) }
             MessageDetailsScreen(
                 origin = batchInfoOrigin,
                 record = infoRecord,
@@ -2668,9 +2667,10 @@ internal fun ConversationScreen(
                 allowSenderRemoteAvatarFetch = !controller.automaticMediaBlockedFor(infoRecord.sender),
                 reactions = controller.reactions[infoRecord.messageIdHex].orEmpty(),
                 recipients = messageDetailsRecipients(controller, appState, infoMine),
-                attachmentLabels = infoAttachmentLabels,
+                attachmentLabels = remember(infoRecord) { messageDetailsAttachmentLabels(infoRecord) },
                 onDismissRequest = { batchInfoSelection = null },
                 onCopy = { value -> clipboard.copy(value) },
+                mentionDisplayName = appState::mentionDisplayName,
             )
         }
 

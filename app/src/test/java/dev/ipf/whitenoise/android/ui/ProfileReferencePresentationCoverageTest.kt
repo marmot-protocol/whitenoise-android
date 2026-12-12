@@ -5,14 +5,18 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.resolveNotificationPreviewText
 import dev.ipf.whitenoise.android.ui.conversation.messages.focusedMessagePreviewText
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsContentText
 import dev.ipf.whitenoise.android.ui.group.MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.group.MEMBER_NPROFILE
 import dev.ipf.whitenoise.android.ui.group.MEMBER_NPUB
@@ -202,6 +206,145 @@ class ProfileReferencePresentationCoverageTest {
         assertEquals(emptySet<String>(), markdownDocumentMentionBech32s(parsed))
         assertEquals("@Alice @Alice", markdownDocumentToPreviewText(parsed, mentionDisplayName = { "Alice" }))
     }
+
+    /** Message Details shares bubble profile labels while keeping code, non-profile URIs, and polls unchanged. */
+    @Test fun messageDetailsContentCardResolvesProfileReferencesAndPreservesCodeAndPolls() {
+        val unknownNpub = "npub1" + "z".repeat(58)
+        val note = MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, "note1" + "q".repeat(58))
+        val parsed =
+            MarkdownDocumentFfi(
+                blocks =
+                    listOf(
+                        MarkdownBlockFfi.Paragraph(
+                            listOf(
+                                MarkdownInlineFfi.Text("Hi "),
+                                MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, MEMBER_NPUB)),
+                                MarkdownInlineFfi.Text(", "),
+                                MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, MEMBER_NPROFILE)),
+                                MarkdownInlineFfi.Text(", "),
+                                MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, unknownNpub)),
+                                MarkdownInlineFfi.Text(" code "),
+                                MarkdownInlineFfi.Code(MEMBER_NPUB),
+                                MarkdownInlineFfi.Text(" ref "),
+                                MarkdownInlineFfi.NostrUri(note),
+                            ),
+                        ),
+                        MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", MEMBER_NPROFILE),
+                    ),
+                truncated = false,
+                blankLinesBefore = byteArrayOf(),
+            )
+        val resolver: (String) -> String? = { bech32 ->
+            when (bech32) {
+                MEMBER_NPUB -> "Alice"
+                MEMBER_NPROFILE -> "🦫"
+                else -> null
+            }
+        }
+        val rendered = messageDetailsContentText(detailsRecord(plaintext = "raw @$MEMBER_NPUB", tokens = parsed), "Poll", resolver)
+        val expectedParagraph =
+            "Hi @Alice, @🦫, @${shortenedBech32(unknownNpub)} code $MEMBER_NPUB ref ${shortenedBech32(note.bech32)}"
+        assertEquals("$expectedParagraph\n\n$MEMBER_NPROFILE", rendered.text)
+        assertTrue(rendered.getLinkAnnotations(0, rendered.length).isEmpty())
+        assertEquals(
+            TextDirection.Content,
+            rendered
+                .paragraphStyles
+                .single()
+                .item
+                .textDirection,
+        )
+        val codeBlockStart = rendered.text.indexOf("\n\n") + 2
+        assertTrue(
+            rendered.spanStyles.any {
+                it.start == codeBlockStart && it.end == rendered.length && it.item.fontFamily == FontFamily.Monospace
+            },
+        )
+
+        // Polls keep their dedicated label and never resolve embedded profile references.
+        val poll =
+            messageDetailsContentText(
+                record = detailsRecord(plaintext = "raw", tokens = parsed, kind = 1068uL),
+                pollPreviewText = "Poll",
+                mentionDisplayName = { error("Poll preview must not resolve mentions") },
+            )
+        assertEquals("Poll", poll.text)
+
+        // Truncated or empty ASTs keep plaintext intact without silently dropping the tail.
+        val truncated =
+            messageDetailsContentText(
+                record = detailsRecord(plaintext = "Full message body", tokens = parsed.copy(truncated = true)),
+                pollPreviewText = "Poll",
+                mentionDisplayName = resolver,
+            )
+        assertEquals("Full message body", truncated.text)
+
+        // Complete long multi-block messages keep their full body and authored line breaks in Message Details.
+        val longChunk = "x".repeat(20_000)
+        val longDocument =
+            MarkdownDocumentFfi(
+                blocks =
+                    listOf(
+                        MarkdownBlockFfi.Paragraph(
+                            listOf(
+                                MarkdownInlineFfi.Text("Line one"),
+                                MarkdownInlineFfi.SoftBreak,
+                                MarkdownInlineFfi.Text("Line two "),
+                                MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, MEMBER_NPUB)),
+                            ),
+                        ),
+                        MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(longChunk))),
+                        MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("$longChunk-TAIL"))),
+                    ),
+                truncated = false,
+                blankLinesBefore = byteArrayOf(),
+            )
+        val longRendered = messageDetailsContentText(detailsRecord("raw", longDocument), "Poll", resolver)
+        assertTrue(longRendered.text.startsWith("Line one\nLine two @Alice\n\n"))
+        assertTrue(longRendered.text.endsWith("-TAIL"))
+    }
+
+    /** Every production MessageDetailsScreen host wires live mention display names. */
+    @Test fun productionMessageDetailsHostsPassMentionDisplayName() {
+        val conversationOverlays =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+                .functionBody("conversationOverlays")
+        assertTrue(
+            "ConversationScreen must pass mentionDisplayName to MessageDetailsScreen",
+            conversationOverlays.contains("MessageDetailsScreen(") &&
+                conversationOverlays.contains("mentionDisplayName = appState::mentionDisplayName"),
+        )
+        val bubbleInfoHost =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt")
+                .functionBody("MessageBubbleInfoHost")
+        assertTrue(
+            "MessageBubbleOverlays must pass mentionDisplayName to MessageDetailsScreen",
+            bubbleInfoHost.contains("MessageDetailsScreen(") &&
+                bubbleInfoHost.contains("mentionDisplayName = appState::mentionDisplayName"),
+        )
+    }
+
+    private fun detailsRecord(
+        plaintext: String,
+        tokens: MarkdownDocumentFfi,
+        kind: ULong = 9uL,
+    ) = AppMessageRecordFfi(
+        invalidated = false,
+        messageIdHex = "aa".repeat(32),
+        direction = "received",
+        groupIdHex = "bb".repeat(32),
+        sender = "cc".repeat(32),
+        plaintext = plaintext,
+        contentTokens = tokens,
+        kind = kind,
+        tags = emptyList(),
+        sourceEpoch = null,
+        retentionSeconds = null,
+        retentionExpiresAt = null,
+        recordedAt = 1_800_000_000uL,
+        receivedAt = 1_800_000_000uL,
+        sticker = null,
+    )
 
     /** Uses the existing published MDK identity vectors; AST construction is not native parsing evidence. */
     private fun profiles(): List<MarkdownInlineFfi> =

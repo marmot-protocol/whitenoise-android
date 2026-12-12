@@ -44,7 +44,6 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.ContentReportFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
@@ -55,7 +54,7 @@ import dev.ipf.whitenoise.android.state.labelFor
 import dev.ipf.whitenoise.android.state.reportReasonLabel
 import dev.ipf.whitenoise.android.state.shouldShowOriginalTimestamp
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.EmojiShortcodes
+import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -136,13 +135,14 @@ internal fun MessageDetailsScreen(
     reporterName: (String) -> String = { it },
     canDismissReports: Boolean = false,
     onDismissReport: (ContentReportFfi) -> Unit = {},
+    mentionDisplayName: ((String) -> String?)? = null,
 ) {
     val contentText =
-        if (MessageProjector.isPollKind(record.kind)) {
-            stringResource(R.string.poll_preview)
-        } else {
-            record.plaintext
-        }
+        rememberMessageDetailsContentText(
+            record = record,
+            pollPreviewText = stringResource(R.string.poll_preview),
+            mentionDisplayName = mentionDisplayName,
+        )
     MeasuredPlaybackDialog(
         origin = origin,
         onDismissRequest = onDismissRequest,
@@ -207,10 +207,10 @@ private fun MessageCardGroup(
 /** The message on its own card: text and attachment names. */
 @Composable
 private fun MessageDetailsContentCard(
-    text: String,
+    text: AnnotatedString,
     attachmentLabels: List<String>,
 ) {
-    if (text.isBlank() && attachmentLabels.isEmpty()) return
+    if (text.text.isBlank() && attachmentLabels.isEmpty()) return
     Surface(
         border = amoledOutlineBorder(),
         shape = MaterialTheme.shapes.large,
@@ -220,10 +220,9 @@ private fun MessageDetailsContentCard(
             Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.CompactScreenMargin),
             verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         ) {
-            if (text.isNotBlank()) {
-                Text(
-                    remember(text) { EmojiShortcodes.annotate(AnnotatedString(text)) },
-                    inlineContent = EmojiShortcodes.content(),
+            if (text.text.isNotBlank()) {
+                MarkdownTimestampText(
+                    text = text,
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
