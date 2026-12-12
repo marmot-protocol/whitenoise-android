@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -84,3 +86,13 @@ internal fun WhiteNoiseAppState.newAppProfilePresentationHost(): AppProfilePrese
         }
     }
 }
+
+/**
+ * Starts profile-avatar pre-warming for [accountIdHex] in [domain], rechecking [isEligible] before any
+ * immediate or deferred remote fetch so blocked senders and unaccepted invites never fetch remotely.
+ */
+internal fun WhiteNoiseAppState.preWarmProfileAvatar(
+    accountIdHex: String,
+    domain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
+    isEligible: () -> Boolean = { true },
+) = profiles.preWarmProfileAvatar(accountIdHex, domain, isEligible)

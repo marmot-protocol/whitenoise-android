@@ -4,11 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,23 +17,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
-import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
-import dev.ipf.whitenoise.android.audio.ConversationDictationPlatform
-import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionListener
-import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession
-import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.TimelineReplyDisplay
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_PILL_SURFACE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_RESIZE_GESTURE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
@@ -72,46 +61,32 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("composer.paste").assertIsDisplayed()
     }
 
-    @Test fun composerBarIdleLight() {
-        render(darkTheme = false, amoled = false, draft = "")
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_bar_idle_light.png")
-    }
+    @Test fun composerBarIdleLight() = captureRendered("composer_bar_idle_light.png", darkTheme = false)
 
-    @Test fun composerBarIdleDark() {
-        render(darkTheme = true, amoled = false, draft = "")
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_bar_idle_dark.png")
-    }
+    @Test fun composerBarIdleDark() = captureRendered("composer_bar_idle_dark.png", darkTheme = true)
 
-    @Test fun composerBarIdleAmoled() {
-        render(darkTheme = true, amoled = true, draft = "")
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_bar_idle_amoled.png")
-    }
+    @Test fun composerBarIdleAmoled() = captureRendered("composer_bar_idle_amoled.png", darkTheme = true, amoled = true)
 
     /** Records the unchanged short draft height and action row in the default theme. */
     @Test fun composerBarDraftLight() {
-        render(darkTheme = false, amoled = false, draft = "Draft message text")
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_bar_draft_light.png")
+        captureRendered("composer_bar_draft_light.png", darkTheme = false, draft = "Draft message text")
     }
 
     @Test fun composerBarLongDraftLight() {
         renderLongComposer(darkTheme = false)
-        composeRule.onNodeWithTag(LONG_TAG).captureRoboImage("src/test/snapshots/composer_bar_long_draft_light.png")
+        capture("composer_bar_long_draft_light.png", LONG_TAG)
     }
 
     /** Records the end caret after automatic growth and internal scrolling. */
     @Test fun composerBarLongDraftEndSelectionLight() {
         renderLongComposer(darkTheme = false, selectionAtEnd = true)
-        composeRule
-            .onNodeWithTag(LONG_TAG)
-            .captureRoboImage("src/test/snapshots/composer_bar_long_draft_end_selection_light.png")
+        capture("composer_bar_long_draft_end_selection_light.png", LONG_TAG)
     }
 
     /** Larger RTL text still leaves the editor and send controls inside the safe viewport. */
     @Test fun composerBarAutomaticLongDraftLargeRtl() {
         renderLongComposer(darkTheme = true, largeRtl = true, selectionAtEnd = true)
-        composeRule
-            .onNodeWithTag(LONG_TAG)
-            .captureRoboImage("src/test/snapshots/composer_bar_auto_long_draft_large_rtl.png")
+        capture("composer_bar_auto_long_draft_large_rtl.png", LONG_TAG)
     }
 
     /** Captures the first and settled frames after one long bulk replacement. */
@@ -148,67 +123,56 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
                 .single()
         composeRule.runOnUiThread { check(action.action()) }
         composeRule.waitForIdle()
-        composeRule
-            .onNodeWithTag(LONG_TAG)
-            .captureRoboImage("src/test/snapshots/composer_bar_full_screen_large_rtl.png")
+        capture("composer_bar_full_screen_large_rtl.png", LONG_TAG)
     }
 
     /** Captures the app-owned listening controls in the compact large-font composer. */
-    @Test fun composerDictationListeningCompactLargeFont() {
-        render(
-            false,
+    @Test fun composerDictationListeningCompactLargeFont() =
+        captureRendered(
+            "composer_dictation_listening_compact_large_font.png",
+            darkTheme = false,
             draft = "Draft message text",
             width = 320,
             fontScale = 1.6f,
             dictationPreview = DictationPreview.Listening,
         )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/composer_dictation_listening_compact_large_font.png")
-    }
 
     /** Captures explicit Paste processing in the compact large-font RTL composer. */
-    @Test fun composerDictationProcessingCompactLargeFontRtl() {
-        render(
-            true,
+    @Test fun composerDictationProcessingCompactLargeFontRtl() =
+        captureRendered(
+            "composer_dictation_processing_compact_large_font_rtl.png",
+            darkTheme = true,
             draft = "Draft message text",
             width = 320,
             fontScale = 1.6f,
             rtl = true,
             dictationPreview = DictationPreview.Processing,
         )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/composer_dictation_processing_compact_large_font_rtl.png")
-    }
 
     /** Captures idle dictation availability alongside an active reply preview. */
-    @Test fun composerDictationIdleWithReplyCompactLargeFont() {
-        render(
-            false,
+    @Test fun composerDictationIdleWithReplyCompactLargeFont() =
+        captureRendered(
+            "composer_dictation_idle_reply_compact_large_font.png",
+            darkTheme = false,
             draft = "Reply draft",
             width = 320,
             fontScale = 1.6f,
             dictationPreview = DictationPreview.Idle,
             showReply = true,
         )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/composer_dictation_idle_reply_compact_large_font.png")
-    }
 
-    @Test fun composerDictationAvailabilityKeepsEmojiStableCompactLight() {
-        render(
+    @Test fun composerDictationAvailabilityKeepsEmojiStableCompactLight() =
+        captureRendered(
+            "composer_dictation_idle_compact_light.png",
             darkTheme = false,
             draft = "Draft message text",
             width = 320,
             dictationPreview = DictationPreview.Idle,
         )
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_dictation_idle_compact_light.png")
-    }
 
-    @Test fun composerLineThresholdIsStableAtLargeFontInRtl() {
-        render(
+    @Test fun composerLineThresholdIsStableAtLargeFontInRtl() =
+        captureRendered(
+            "composer_line_threshold_large_font_rtl.png",
             darkTheme = false,
             draft = "#938 close as done, win obtained",
             width = 300,
@@ -217,14 +181,11 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
             dictationPreview = DictationPreview.Idle,
             attachmentsEnabled = true,
         )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/composer_line_threshold_large_font_rtl.png")
-    }
 
     /** Captures that dictation remains unavailable while editing an existing message. */
-    @Test fun composerDictationEditConstraintCompactRtl() {
-        render(
+    @Test fun composerDictationEditConstraintCompactRtl() =
+        captureRendered(
+            "composer_dictation_edit_compact_rtl.png",
             darkTheme = true,
             draft = "Preserved draft",
             width = 320,
@@ -232,14 +193,9 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
             dictationPreview = DictationPreview.Idle,
             showEdit = true,
         )
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/composer_dictation_edit_compact_rtl.png")
-    }
 
-    @Test fun composerDictationIsVisuallyDistinctFromVoiceNoteOnBlankDraft() {
-        val voiceRecording = previewVoiceRecordingController()
-        try {
+    @Test fun composerDictationIsVisuallyDistinctFromVoiceNoteOnBlankDraft() =
+        withVoiceRecording { voiceRecording ->
             render(
                 darkTheme = false,
                 draft = "",
@@ -247,44 +203,26 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
                 dictationPreview = DictationPreview.Idle,
                 voiceRecordingController = voiceRecording,
             )
-            val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-            composeRule.onNodeWithContentDescription(context.getString(R.string.dictate_text)).assertIsDisplayed()
-            composeRule
-                .onNodeWithContentDescription(context.getString(R.string.voice_message_record))
-                .assertIsDisplayed()
-            composeRule
-                .onNodeWithTag(TAG)
-                .captureRoboImage("src/test/snapshots/composer_dictation_and_voice_note_idle_compact.png")
-        } finally {
-            voiceRecording.release()
+            composeRule.onNodeWithContentDescription(app.getString(R.string.dictate_text)).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(app.getString(R.string.voice_message_record)).assertIsDisplayed()
+            capture("composer_dictation_and_voice_note_idle_compact.png")
         }
-    }
 
-    @Test fun voiceRecordingStripUnlockedLight() {
-        val voiceRecording = previewVoiceRecordingController()
-        try {
+    @Test fun voiceRecordingStripUnlockedLight() =
+        withVoiceRecording { voiceRecording ->
             composeRule.mainClock.autoAdvance = false
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = false) {
-                    Surface(modifier = Modifier.width(320.dp).testTag(RECORDING_STRIP_TAG)) {
-                        RecordingStripLeading(controller = voiceRecording)
-                    }
-                }
+            composeRule.setThemedSurface(modifier = Modifier.width(320.dp).testTag(RECORDING_STRIP_TAG)) {
+                RecordingStripLeading(controller = voiceRecording)
             }
             composeRule.mainClock.advanceTimeBy(350L)
-            composeRule
-                .onNodeWithTag(RECORDING_STRIP_TAG)
-                .captureRoboImage("src/test/snapshots/composer_voice_recording_strip_unlocked_light.png")
-        } finally {
-            voiceRecording.release()
+            capture("composer_voice_recording_strip_unlocked_light.png", RECORDING_STRIP_TAG)
         }
-    }
 
     /** A reply to our other device's received record shows the same author label as a local send. */
     @Test fun replyToLinkedDeviceShowsYou() {
         render(darkTheme = false, draft = "", showReply = true, ownerAccountIdHex = "ALICE")
         composeRule.onNodeWithText(app.getString(R.string.reply_you)).assertIsDisplayed()
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_reply_other_own_device.png")
+        capture("composer_reply_other_own_device.png")
     }
 
     /** Verifies another chat's app-owned controls are not duplicated in this composer. */
@@ -295,16 +233,13 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
             width = 320,
             dictationPreview = DictationPreview.ElsewhereListening,
         )
-
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.dictation_cancel)).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(app.getString(R.string.dictation_cancel)).assertDoesNotExist()
         composeRule.onNodeWithText("Draft message text").assertIsDisplayed()
     }
 
     /** Verifies cross-chat dictation suppresses a voice-note control that cannot acquire the microphone. */
-    @Test fun crossChatDictationReplacesVoiceNoteWithoutADeadMicControl() {
-        val voiceRecording = previewVoiceRecordingController()
-        try {
+    @Test fun crossChatDictationReplacesVoiceNoteWithoutADeadMicControl() =
+        withVoiceRecording { voiceRecording ->
             render(
                 darkTheme = false,
                 draft = "",
@@ -312,16 +247,9 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
                 dictationPreview = DictationPreview.ElsewhereListening,
                 voiceRecordingController = voiceRecording,
             )
-
-            val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-            composeRule.onNodeWithContentDescription(context.getString(R.string.dictation_cancel)).assertDoesNotExist()
-            composeRule
-                .onNodeWithContentDescription(context.getString(R.string.voice_message_record))
-                .assertDoesNotExist()
-        } finally {
-            voiceRecording.release()
+            composeRule.onNodeWithContentDescription(app.getString(R.string.dictation_cancel)).assertDoesNotExist()
+            composeRule.onNodeWithContentDescription(app.getString(R.string.voice_message_record)).assertDoesNotExist()
         }
-    }
 
     @Test fun composerReplyShowsConvergenceWarning() {
         val warning = "May not be visible to everyone"
@@ -363,6 +291,48 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
         assertTrue(editor.width > 0f && editor.height > 0f)
     }
 
+    private fun capture(
+        fileName: String,
+        tag: String = TAG,
+    ) = composeRule.onNodeWithTag(tag).captureRoboImage("src/test/snapshots/$fileName")
+
+    private fun captureRendered(
+        fileName: String,
+        darkTheme: Boolean,
+        amoled: Boolean = false,
+        draft: String = "",
+        width: Int = 360,
+        fontScale: Float = 1f,
+        rtl: Boolean = false,
+        dictationPreview: DictationPreview? = null,
+        showReply: Boolean = false,
+        showEdit: Boolean = false,
+        attachmentsEnabled: Boolean = false,
+    ) {
+        render(
+            darkTheme = darkTheme,
+            amoled = amoled,
+            draft = draft,
+            width = width,
+            fontScale = fontScale,
+            rtl = rtl,
+            dictationPreview = dictationPreview,
+            showReply = showReply,
+            showEdit = showEdit,
+            attachmentsEnabled = attachmentsEnabled,
+        )
+        capture(fileName)
+    }
+
+    private fun withVoiceRecording(block: (VoiceRecordingController) -> Unit) {
+        val controller = previewVoiceRecordingController()
+        try {
+            block(controller)
+        } finally {
+            controller.release()
+        }
+    }
+
     private fun render(
         darkTheme: Boolean,
         amoled: Boolean = false,
@@ -378,37 +348,27 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
         attachmentsEnabled: Boolean = false,
     ) {
         val dictation = dictationPreview?.let { createDictationPreview(it, TextFieldValue(draft)) }
-        composeRule.setContent {
-            ShotsScaledTheme(
-                darkTheme = darkTheme,
-                amoled = amoled,
-                fontScale = fontScale,
-                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                Surface(modifier = Modifier.width(width.dp).testTag(TAG)) {
-                    ComposerBar(
-                        replyingTo = replyRecord().takeIf { showReply },
-                        ownerAccountIdHex = ownerAccountIdHex,
-                        replyingToDisplay =
-                            TimelineReplyDisplay(
-                                sender = "alice",
-                                body = "Parent message",
-                            ).takeIf { showReply },
-                        messageTextCopy = MessageTextCopy.Default,
-                        onCancelReply = {},
-                        onSend = { _, _ -> },
-                        onPickFromGallery = {}.takeIf { attachmentsEnabled },
-                        onPickDocument = {}.takeIf { attachmentsEnabled },
-                        initialDraft = TextFieldValue(draft),
-                        editingMessageId = "edited-message".takeIf { showEdit },
-                        editingInitialText = "Message being edited".takeIf { showEdit },
-                        dictationController = dictation,
-                        dictationAccountRef = dictation?.let { ACCOUNT },
-                        dictationGroupIdHex = dictation?.let { GROUP },
-                        voiceRecordingController = voiceRecordingController,
-                    )
-                }
-            }
+        composeRule.setScaledSurface(
+            look = ShotsLook(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale, rtl = rtl),
+            modifier = Modifier.width(width.dp).testTag(TAG),
+        ) {
+            ComposerBar(
+                replyingTo = replyRecord().takeIf { showReply },
+                ownerAccountIdHex = ownerAccountIdHex,
+                replyingToDisplay = TimelineReplyDisplay("alice", "Parent message").takeIf { showReply },
+                messageTextCopy = MessageTextCopy.Default,
+                onCancelReply = {},
+                onSend = { _, _ -> },
+                onPickFromGallery = {}.takeIf { attachmentsEnabled },
+                onPickDocument = {}.takeIf { attachmentsEnabled },
+                initialDraft = TextFieldValue(draft),
+                editingMessageId = "edited-message".takeIf { showEdit },
+                editingInitialText = "Message being edited".takeIf { showEdit },
+                dictationController = dictation,
+                dictationAccountRef = dictation?.let { ACCOUNT },
+                dictationGroupIdHex = dictation?.let { GROUP },
+                voiceRecordingController = voiceRecordingController,
+            )
         }
     }
 
@@ -427,32 +387,25 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
                     "Nothing in the draft is replaced.\n" +
                     "The final paragraph stays visible while editing."
             }
-        composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, if (largeRtl) 1.45f else 1f),
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = darkTheme) {
-                    Surface(modifier = Modifier.width(360.dp).height(720.dp)) {
-                        Box {
-                            ComposerBar(
-                                replyingTo = null,
-                                messageTextCopy = MessageTextCopy.Default,
-                                onCancelReply = {},
-                                onSend = { _, _ -> },
-                                onPickFromGallery = {},
-                                onPickDocument = {},
-                                initialDraft =
-                                    TextFieldValue(
-                                        text = draft,
-                                        selection = if (selectionAtEnd) TextRange(draft.length) else TextRange.Zero,
-                                    ),
-                                modifier = Modifier.testTag(LONG_TAG),
-                            )
-                        }
-                    }
-                }
+        composeRule.setScaledSurface(
+            look = ShotsLook(darkTheme = darkTheme, fontScale = if (largeRtl) 1.45f else 1f, rtl = largeRtl),
+            modifier = Modifier.width(360.dp).height(720.dp),
+        ) {
+            Box {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> },
+                    onPickFromGallery = {},
+                    onPickDocument = {},
+                    initialDraft =
+                        TextFieldValue(
+                            text = draft,
+                            selection = if (selectionAtEnd) TextRange(draft.length) else TextRange.Zero,
+                        ),
+                    modifier = Modifier.testTag(LONG_TAG),
+                )
             }
         }
         composeRule.waitForIdle()
@@ -509,33 +462,22 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
         composeRule.waitForIdle()
     }
 
-    private fun previewVoiceRecordingController(): VoiceRecordingController {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        return VoiceRecordingController(
-            context = context,
-            outputDirectory = context.cacheDir,
+    private fun previewVoiceRecordingController() =
+        VoiceRecordingController(
+            context = app,
+            outputDirectory = app.cacheDir,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             onPermissionRequest = { true },
             onRecordingComplete = { _, _ -> },
             onError = {},
         )
-    }
 
     private fun createDictationPreview(
         preview: DictationPreview,
         draft: TextFieldValue,
     ): ConversationDictationController {
-        val platform = FakeDictationPlatform()
-        val controller =
-            ConversationDictationController(
-                platform = platform,
-                readDraft = { _, _ -> ConversationDictationDraftSnapshot(draft, 0L) },
-                writeDraft = { _, _, _, _ -> 0L },
-                providerDisclosureAccepted = { true },
-                markProviderDisclosureAccepted = {},
-                scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
-                elapsedRealtime = { 0L },
-            )
+        val platform = ShotsFakeDictationPlatform()
+        val controller = shotsDictationController(platform, draft, elapsedRealtime = { 0L })
         when (preview) {
             DictationPreview.Idle -> Unit
             DictationPreview.Listening -> {
@@ -556,27 +498,10 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
     }
 
     private fun replyRecord() =
-        AppMessageRecordFfi(
-            invalidated = false,
+        StateRecords.messageRecord(
             messageIdHex = "parent",
-            direction = "received",
-            groupIdHex = "group",
             sender = "alice",
             plaintext = "Parent message",
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 
     private companion object {
@@ -597,27 +522,5 @@ class ComposerBarScreenshotTest : ShotsComposeTest() {
         Listening,
         Processing,
         ElsewhereListening,
-    }
-
-    @Suppress("MaxLineLength")
-    private class FakeDictationPlatform : ConversationDictationPlatform {
-        lateinit var listener: ConversationDictationRecognitionListener
-
-        override fun hasRecordAudioPermission() = true
-
-        override fun recognitionAvailable() = true
-
-        override fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession {
-            this.listener = listener
-            return object : ConversationDictationRecognitionSession {
-                override fun start() = Unit
-
-                override fun stop() = Unit
-
-                override fun cancel() = Unit
-
-                override fun destroy() = Unit
-            }
-        }
     }
 }

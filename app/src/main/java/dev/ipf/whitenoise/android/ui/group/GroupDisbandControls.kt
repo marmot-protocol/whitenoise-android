@@ -29,19 +29,12 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
-/**
- * Admin disband rows for the lifecycle group, driven by the engine's management state: enable (installs the
- * lifecycle component in one commit), then the terminal disband behind [onDisbandRequested]'s confirmation.
- * A pending request renders no rows; [GroupDisbandStatus] shows its progress, failures and blockers.
- */
-@Suppress("LongParameterList")
-internal fun SettingsGroupScope.groupDisbandRows(
+/** Non-destructive opt-in row that installs the disbanding capability on the group. */
+internal fun SettingsGroupScope.groupDisbandEnableRow(
     management: GroupManagementStateFfi?,
     enabled: Boolean,
     enableInProgress: Boolean,
-    disbandInProgress: Boolean,
     onEnable: () -> Unit,
-    onDisbandRequested: () -> Unit,
 ) {
     management ?: return
     if (management.disbandRequest is DisbandRequestFfi.Pending) return
@@ -57,6 +50,17 @@ internal fun SettingsGroupScope.groupDisbandRows(
             )
         }
     }
+}
+
+/** Destructive row that permanently disbands the group for every member after confirmation. */
+internal fun SettingsGroupScope.groupDisbandDangerRow(
+    management: GroupManagementStateFfi?,
+    enabled: Boolean,
+    disbandInProgress: Boolean,
+    onDisbandRequested: () -> Unit,
+) {
+    management ?: return
+    if (management.disbandRequest is DisbandRequestFfi.Pending) return
     if (management.disbandingEnabled && management.canDisband) {
         row("disband") { context ->
             SettingsAction(

@@ -143,6 +143,26 @@ class GrowthTest(unittest.TestCase):
         base = 'val x = 1\n' * 10
         self.assertEqual(growth('A.kt', base, 'val x = 1\n' * FILE_BUDGET), [])
 
+    def test_an_unbaselined_file_crossing_the_budget_or_added_over_budget_fails(self):
+        base = 'val x = 1\n' * (FILE_BUDGET - 5)
+        crossed = 'val x = 1\n' * (FILE_BUDGET + 1)
+        problems = growth('app/src/main/java/dev/A.kt', base, crossed, baseline={})
+        self.assertEqual(len(problems), 1)
+        self.assertIn(f'limit {FILE_BUDGET}', problems[0])
+        self.assertIn('SourceFileSizeBaseline.kt', problems[0])
+
+        added = change_growth([(None, 'app/src/main/java/dev/New.kt', '', crossed)], baseline={})
+        self.assertEqual(len(added), 1)
+        self.assertIn('new file', added[0])
+        self.assertIn(f'limit {FILE_BUDGET}', added[0])
+
+        already_over_unbaselined = growth('app/src/main/java/dev/Legacy.kt', crossed, crossed, baseline={})
+        self.assertEqual(len(already_over_unbaselined), 1)
+        self.assertIn('no SourceFileSizeBaseline.kt entry', already_over_unbaselined[0])
+
+        baselined_ok = growth('app/src/main/java/dev/Legacy.kt', crossed, crossed, baseline={'dev/Legacy.kt': FILE_BUDGET + 1})
+        self.assertEqual(baselined_ok, [])
+
     def test_a_function_moved_to_a_new_file_may_not_grow(self):
         base = long_function('big', FUNCTION_BUDGET + 5)
         moved = [('A.kt', 'A.kt', base, ''), (None, 'B.kt', '', long_function('big', FUNCTION_BUDGET + 6))]
@@ -245,6 +265,36 @@ class MainTest(unittest.TestCase):
                 with mock.patch('sys.stdout'):
                     self.assertEqual(main(['--base', 'HEAD']), 1)
                     Path(repo, 'app/src/main/java/B.kt').write_text(long_function('big', FUNCTION_BUDGET + 4))
+                    self.assertEqual(main(['--base', 'HEAD']), 0)
+            finally:
+                os.chdir(cwd)
+
+    def test_main_rejects_unbaselined_file_crossing_budget_against_source_baseline(self):
+        with tempfile.TemporaryDirectory() as repo:
+            def git(*args):
+                subprocess.run(['git', '-C', repo, *args], check=True, capture_output=True)
+
+            source = Path(repo, 'app/src/main/java/dev/Holder.kt')
+            source.parent.mkdir(parents=True)
+            source.write_text('val x = 1\n' * (FILE_BUDGET - 10))
+            baseline = Path(repo, 'app/src/test/java/dev/ipf/whitenoise/android/SourceFileSizeBaseline.kt')
+            baseline.parent.mkdir(parents=True)
+            baseline.write_text(
+                'internal val sourceFileSizeBaseline: Map<String, Int> =\n'
+                '    mapOf(\n'
+                '        "dev/Other.kt" to 700,\n'
+                '    )\n'
+            )
+            git('init', '-q')
+            git('add', '.')
+            git('-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base')
+            source.write_text('val x = 1\n' * (FILE_BUDGET + 2))
+            cwd = os.getcwd()
+            os.chdir(repo)
+            try:
+                with mock.patch('sys.stdout'):
+                    self.assertEqual(main(['--base', 'HEAD']), 1)
+                    source.write_text('val x = 1\n' * FILE_BUDGET)
                     self.assertEqual(main(['--base', 'HEAD']), 0)
             finally:
                 os.chdir(cwd)

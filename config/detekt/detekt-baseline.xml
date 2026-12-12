@@ -153,7 +153,6 @@
     <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownTableRowView</ID>
     <ID>FunctionNaming:MarkdownRenderer.kt:@Composable private fun MarkdownTableView</ID>
     <ID>FunctionNaming:MediaControls.kt:@Composable internal fun MediaCircleAction</ID>
-    <ID>FunctionNaming:MediaControls.kt:@Composable private fun MediaBubbleAction</ID>
     <ID>FunctionNaming:MediaFileBubble.kt:@Composable internal fun MediaFileBubble</ID>
     <ID>FunctionNaming:MediaImageBubbles.kt:@Composable internal fun MediaImageBubble</ID>
     <ID>FunctionNaming:MediaImageBubbles.kt:@Composable internal fun MediaImageGridTile</ID>
@@ -185,7 +184,6 @@
     <ID>FunctionNaming:NewChatFlow.kt:@Composable internal fun NewChatFlowHost</ID>
     <ID>FunctionNaming:NewChatFlow.kt:@Composable internal fun NewGroupFlow</ID>
     <ID>FunctionNaming:NewGroupSetupScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun NewGroupSetupScreen</ID>
-    <ID>FunctionNaming:ProfilePublicWarning.kt:@Composable internal fun ProfilePublicWarning</ID>
     <ID>FunctionNaming:ProfileSheet.kt:@Composable private fun ProfileSheetAdminActions</ID>
     <ID>FunctionNaming:ProfileSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ProfileSheet</ID>
     <ID>FunctionNaming:QrCodeImage.kt:@Composable internal fun QrCodeImage</ID>

@@ -26,15 +26,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import dev.ipf.marmotkit.MarkdownAlignmentFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
-import dev.ipf.marmotkit.MarkdownListItemFfi
-import dev.ipf.marmotkit.MarkdownListKindFfi
-import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.media.TEXT_ATTACHMENT_READER_FILENAME_DIALOG_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.TEXT_ATTACHMENT_READER_FILENAME_TAG
@@ -47,6 +39,18 @@ import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentPreview
 import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentReaderScreen
 import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentReaderState
 import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentUnavailableReason
+import dev.ipf.whitenoise.android.ui.mdBulletList
+import dev.ipf.whitenoise.android.ui.mdCell
+import dev.ipf.whitenoise.android.ui.mdCodeBlock
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdHeading
+import dev.ipf.whitenoise.android.ui.mdLink
+import dev.ipf.whitenoise.android.ui.mdListItem
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdStrong
+import dev.ipf.whitenoise.android.ui.mdTable
+import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,12 +70,7 @@ class TextAttachmentReaderScreenshotTest : ShotsComposeV2Test() {
             TextAttachmentPreview(
                 candidate = markdownCandidate,
                 text = source,
-                markdownDocument =
-                    MarkdownDocumentFfi(
-                        listOf(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "text", path)),
-                        false,
-                        byteArrayOf(),
-                    ),
+                markdownDocument = mdDoc(mdCodeBlock(path, info = "text")),
             )
         var copied = ""
         render(
@@ -294,13 +293,7 @@ class TextAttachmentReaderScreenshotTest : ShotsComposeV2Test() {
         var spokenSelection = ""
         render(
             candidate = markdownCandidate,
-            state =
-                TextAttachmentReaderState.Ready(
-                    simpleMarkdownPreview(
-                        source = fullSource,
-                        inline = MarkdownInlineFfi.Text(fullSource),
-                    ),
-                ),
+            state = TextAttachmentReaderState.Ready(simpleMarkdownPreview(fullSource, mdText(fullSource))),
             onCopy = { copied = it },
             onReadAloud = { spokenSelection = it.text },
         )
@@ -318,13 +311,7 @@ class TextAttachmentReaderScreenshotTest : ShotsComposeV2Test() {
         var copied = ""
         render(
             candidate = plainCandidate,
-            state =
-                TextAttachmentReaderState.Ready(
-                    TextAttachmentPreview(
-                        candidate = plainCandidate,
-                        text = fullSource,
-                    ),
-                ),
+            state = TextAttachmentReaderState.Ready(TextAttachmentPreview(plainCandidate, fullSource)),
             onCopy = { copied = it },
         )
         composeRule.onNodeWithText(fullSource).performTouchInput { longClick() }
@@ -339,17 +326,7 @@ class TextAttachmentReaderScreenshotTest : ShotsComposeV2Test() {
         val destination = "https://example.com/attachment"
         val source = "[$label]($destination)"
         var copied = ""
-        val preview =
-            simpleMarkdownPreview(
-                source = source,
-                inline =
-                    MarkdownInlineFfi.Link(
-                        dest = destination,
-                        title = null,
-                        children = listOf(MarkdownInlineFfi.Text(label)),
-                        classification = MarkdownLinkDestinationKindFfi.WEB,
-                    ),
-            )
+        val preview = simpleMarkdownPreview(source, mdLink(destination, label))
         render(
             candidate = markdownCandidate,
             state = TextAttachmentReaderState.Ready(preview),
@@ -366,21 +343,10 @@ class TextAttachmentReaderScreenshotTest : ShotsComposeV2Test() {
     @Test fun linkTapStillUsesTheExistingConfirmationFlow() {
         val label = "your-bank.example"
         val destination = "https://example.com/attachment"
+        val preview = simpleMarkdownPreview("[$label]($destination)", mdLink(destination, label))
         render(
             candidate = markdownCandidate,
-            state =
-                TextAttachmentReaderState.Ready(
-                    simpleMarkdownPreview(
-                        source = "[$label]($destination)",
-                        inline =
-                            MarkdownInlineFfi.Link(
-                                dest = destination,
-                                title = null,
-                                children = listOf(MarkdownInlineFfi.Text(label)),
-                                classification = MarkdownLinkDestinationKindFfi.WEB,
-                            ),
-                    ),
-                ),
+            state = TextAttachmentReaderState.Ready(preview),
         )
         composeRule.onNodeWithText(label).performClick()
         composeRule.onNodeWithText(destination).assertIsDisplayed()
@@ -507,7 +473,6 @@ class TextAttachmentReaderScreenshotTest : ShotsComposeV2Test() {
             .captureRoboImage("src/test/snapshots/$fileName")
     }
 
-    @Suppress("LongMethod") // One mixed fixture proves every renderer family in each theme baseline.
     private fun markdownPreview(truncated: Boolean = false) =
         TextAttachmentPreview(
             candidate = markdownCandidate,
@@ -529,50 +494,25 @@ class TextAttachmentReaderScreenshotTest : ShotsComposeV2Test() {
                 | Signature | Ready |
                 """.trimIndent(),
             markdownDocument =
-                MarkdownDocumentFfi(
+                mdDoc(
+                    mdHeading(1u, "Release checklist"),
+                    mdParagraph(
+                        mdText("Review the "),
+                        mdStrong("safety notes"),
+                        mdText(" and confirm the "),
+                        mdLink("https://example.com/checksum", "checksum"),
+                        mdText("."),
+                    ),
+                    mdBulletList(
+                        mdListItem(mdParagraph("Verify the build")),
+                        mdListItem(mdParagraph("Share the test plan")),
+                    ),
+                    mdCodeBlock("val verified = true\n", info = "kotlin"),
+                    mdTable(
+                        header = listOf(mdCell("Check"), mdCell("Status")),
+                        rows = listOf(listOf(mdCell("Signature"), mdCell("Ready"))),
+                    ),
                     truncated = truncated,
-                    blocks =
-                        listOf(
-                            MarkdownBlockFfi.Heading(
-                                level = 1u,
-                                inlines = listOf(MarkdownInlineFfi.Text("Release checklist")),
-                            ),
-                            MarkdownBlockFfi.Paragraph(
-                                inlines =
-                                    listOf(
-                                        MarkdownInlineFfi.Text("Review the "),
-                                        MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("safety notes"))),
-                                        MarkdownInlineFfi.Text(" and confirm the "),
-                                        MarkdownInlineFfi.Link(
-                                            dest = "https://example.com/checksum",
-                                            title = null,
-                                            children = listOf(MarkdownInlineFfi.Text("checksum")),
-                                            classification = MarkdownLinkDestinationKindFfi.WEB,
-                                        ),
-                                        MarkdownInlineFfi.Text("."),
-                                    ),
-                            ),
-                            MarkdownBlockFfi.ListBlock(
-                                kind = MarkdownListKindFfi.Bullet("-"),
-                                tight = true,
-                                items =
-                                    listOf(
-                                        listItem("Verify the build"),
-                                        listItem("Share the test plan"),
-                                    ),
-                            ),
-                            MarkdownBlockFfi.CodeBlock(
-                                kind = MarkdownCodeBlockKindFfi.FENCED,
-                                info = "kotlin",
-                                content = "val verified = true\n",
-                            ),
-                            MarkdownBlockFfi.Table(
-                                alignments = listOf(MarkdownAlignmentFfi.NONE, MarkdownAlignmentFfi.NONE),
-                                header = listOf(tableCell("Check"), tableCell("Status")),
-                                rows = listOf(listOf(tableCell("Signature"), tableCell("Ready"))),
-                            ),
-                        ),
-                    blankLinesBefore = ByteArray(0),
                 ),
         )
 
@@ -582,22 +522,8 @@ class TextAttachmentReaderScreenshotTest : ShotsComposeV2Test() {
     ) = TextAttachmentPreview(
         candidate = markdownCandidate,
         text = source,
-        markdownDocument =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(inline))),
-                blankLinesBefore = ByteArray(0),
-            ),
+        markdownDocument = mdParagraphDoc(inline),
     )
-
-    private fun listItem(text: String) =
-        MarkdownListItemFfi(
-            blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(text)))),
-            checked = null,
-            blankLinesBefore = ByteArray(0),
-        )
-
-    private fun tableCell(text: String) = MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text(text)))
 
     private companion object {
         val markdownCandidate =

@@ -75,6 +75,7 @@ private fun MentionPickerRow(
         avatarUrl = candidate.avatarUrl,
         avatarDomain = AvatarImageLoader.publicProfiles(),
         followedAccount = candidate.accountIdHex,
+        officialAccount = candidate.accountIdHex,
         segmented = false,
         onClick = { onPick(candidate) },
         modifier = Modifier.semantics { contentDescription = mentionLabel },

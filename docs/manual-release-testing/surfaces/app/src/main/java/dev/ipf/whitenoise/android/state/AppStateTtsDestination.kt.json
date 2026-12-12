@@ -4,14 +4,6 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "WhiteNoiseAppState.observeTtsConversationDestination",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateTtsDestination.kt",
-        "anchor": "fun WhiteNoiseAppState.observeTtsConversationDestination(",
-        "test_ids": [
-          "TTS-001"
-        ]
-      },
-      {
         "surface": "WhiteNoiseAppState.observePlaybackTransportVisible",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateTtsDestination.kt",
         "anchor": "fun WhiteNoiseAppState.observePlaybackTransportVisible(",
@@ -24,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateTtsDestination.kt",
         "anchor": "fun WhiteNoiseAppState.observePlaybackConversationDestination(",
         "test_ids": [
-          "MED-028"
+          "MED-028",
+          "TTS-001"
         ]
       }
     ]

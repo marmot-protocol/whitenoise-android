@@ -15,7 +15,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +42,6 @@ import dev.ipf.whitenoise.android.share.shareAppInviteText
 import dev.ipf.whitenoise.android.state.BlockOutcome
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.MemberMutePreferences
 import dev.ipf.whitenoise.android.state.NoticeTier
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerLoadState
 import dev.ipf.whitenoise.android.state.ToastMessage
@@ -54,20 +52,17 @@ import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.inviteProfileToGroups
 import dev.ipf.whitenoise.android.state.isUserBlocked
 import dev.ipf.whitenoise.android.state.loadTeamReporting
-import dev.ipf.whitenoise.android.state.memberMutePreferences
 import dev.ipf.whitenoise.android.state.presentationNpubFromReference
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.profileNotificationOverrides
 import dev.ipf.whitenoise.android.state.profilePromotableGroupsState
 import dev.ipf.whitenoise.android.state.promoteProfileInGroup
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
-import dev.ipf.whitenoise.android.state.setMemberMutedInGroup
 import dev.ipf.whitenoise.android.state.setUserBlocked
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatAttemptResult
-import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorCard
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorUiState
 import dev.ipf.whitenoise.android.ui.chats.newchat.attemptOpenOrStartProfileChat
 import dev.ipf.whitenoise.android.ui.chats.newchat.recipientNip05Verified
@@ -153,25 +148,6 @@ internal fun profileFollowRowState(
         inProgress = loading || busy,
         showsUnfollow = following == true,
     )
-
-internal enum class ProfileSheetPage {
-    PROFILE,
-    GROUPS_IN_COMMON,
-    NOTIFICATIONS,
-    ADD_TO_GROUPS,
-    MAKE_ADMIN,
-}
-
-/** The Add picker can be entered from either the profile root or its shared-groups page. */
-internal fun profileSheetPageDepth(
-    page: ProfileSheetPage,
-    pickerParent: ProfileSheetPage,
-): Int =
-    when (page) {
-        ProfileSheetPage.PROFILE -> 0
-        ProfileSheetPage.ADD_TO_GROUPS -> if (pickerParent == ProfileSheetPage.GROUPS_IN_COMMON) 2 else 1
-        else -> 1
-    }
 
 /** User Profile page for an npub: identity, about, shared groups and the message action. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -330,22 +306,6 @@ internal fun ProfileSheet(
     // state-layer addable-groups helper still rejects self as a defensive check
     // for the add-to-existing-groups path.
     val targetIsSelf = hex?.let { activeAccountHex?.equals(it, ignoreCase = true) == true } == true
-    // Per-member group mute (#2782). Only a profile opened from inside a group
-    // conversation has a group to scope the preference to, so DMs and every
-    // other entry point leave the key — and therefore the row — null. The
-    // conversation's own account owns the entry, which is the active one except
-    // during a notification-routed early open.
-    val memberMuteGroupIdHex = adminController?.takeUnless { it.isDm }?.group?.groupIdHex
-    val memberMuteAccountRef = adminController?.boundAccountRef ?: appState.activeAccountRef
-    val mutedMemberKeys by appState.memberMutePreferences.state.collectAsState()
-    val memberMuteKey =
-        remember(memberMuteAccountRef, memberMuteGroupIdHex, hex, targetIsSelf) {
-            MemberMutePreferences.memberKeyOrNull(
-                accountRef = memberMuteAccountRef,
-                groupIdHex = memberMuteGroupIdHex,
-                senderIdHex = hex?.takeUnless { targetIsSelf },
-            )
-        }
     // Keyed by account as well as profile: a failed read keeps the previous value, which must not carry one account's
     // relationship into the next. The held follow list answers the first frame; the read below only confirms it.
     val cachedFollowing = cachedProfileFollowing(appState, hex?.takeUnless { targetIsSelf })
@@ -402,6 +362,8 @@ internal fun ProfileSheet(
                 ProfileSheetPage.ADD_TO_GROUPS -> addableGroupsState.pendingGroupIds
                 ProfileSheetPage.MAKE_ADMIN -> promotableGroupsState.pendingGroupIds
                 ProfileSheetPage.PROFILE,
+                ProfileSheetPage.CONTACT_SETTINGS,
+                ProfileSheetPage.GROUPS_HUB,
                 ProfileSheetPage.GROUPS_IN_COMMON,
                 ProfileSheetPage.NOTIFICATIONS,
                 -> emptySet()
@@ -529,7 +491,7 @@ internal fun ProfileSheet(
                     feedback = personProfileFeedback(previousToast, appState.toast)
                     if (confirmation != null) {
                         promotionNotice = confirmation
-                        page = ProfileSheetPage.PROFILE
+                        page = ProfileSheetPage.GROUPS_HUB
                     }
                 }
             } finally {
@@ -543,6 +505,7 @@ internal fun ProfileSheet(
         remember(accountAtOpen, hex, notificationRevision) {
             appState.profileNotificationOverrides.get(accountAtOpen, hex)
         }
+    val groupContextController = adminController?.takeUnless { it.isDm }
     val profileContent: @Composable (() -> Unit) -> Unit = { dismissProfile ->
         PersonProfileContent(
             startingAs =
@@ -572,29 +535,11 @@ internal fun ProfileSheet(
             scroll = contentScrollState,
             follow = followRow,
             busy = creatingChat,
-            fromGroup = adminController != null,
-            canPromote =
-                adminController == null &&
-                    (
-                        promotableGroupsState.groups.isNotEmpty() ||
-                            promotableGroupsState.loadState != ProfileGroupPickerLoadState.READY
-                    ),
-            showSharedGroups = hex != null && !targetIsSelf && (sharedRows.isNotEmpty() || shared.readFailed),
+            fromGroup = groupContextController != null,
+            sharedGroupCount = sharedRows.size,
             copied = copied,
             onBack = { if (!creatingChat) dismissProfile() },
             onMessage = { openOrCreateProfileChat() },
-            notificationSummary =
-                if (accountAtOpen != null && hex != null && !targetIsSelf) {
-                    profileNotificationSummary(profileNotificationSelection)
-                } else {
-                    null
-                },
-            onNotifications = {
-                if (owner.canAct()) {
-                    notificationEntry = Any()
-                    page = ProfileSheetPage.NOTIFICATIONS
-                }
-            },
             block =
                 hex?.takeIf { !targetIsSelf }?.let {
                     ProfileBlockRowState(
@@ -634,21 +579,6 @@ internal fun ProfileSheet(
                 } else {
                     null
                 },
-            memberMute =
-                memberMuteKey?.let {
-                    ProfileMemberMuteRowState(muted = it in mutedMemberKeys, enabled = owner.canAct())
-                },
-            onMemberMute = {
-                val key = memberMuteKey
-                if (owner.canAct() && key != null) {
-                    appState.setMemberMutedInGroup(
-                        accountRef = memberMuteAccountRef,
-                        groupIdHex = memberMuteGroupIdHex,
-                        memberIdHex = hex,
-                        muted = key !in mutedMemberKeys,
-                    )
-                }
-            },
             onFollow = {
                 if (owner.canAct() && followRow.enabled && !followBusy) {
                     val target = checkNotNull(hex)
@@ -672,44 +602,8 @@ internal fun ProfileSheet(
                     }
                 }
             },
-            onPrivateDetails = {
-                if (owner.canAct()) {
-                    contactEditorEntry = Any()
-                    showContactEditorDialog = true
-                }
-            },
-            onStartGroup = {
-                if (owner.canAct()) {
-                    hex?.let { target ->
-                        owner.leave {
-                            onStartGroup(RecipientSearch.Candidate(target, displayTitle, npub))
-                        }
-                    }
-                }
-            },
-            onStartGroupMeasured = { origin, contour ->
-                if (owner.canAct()) {
-                    hex?.let { target ->
-                        owner.leave {
-                            val candidate = RecipientSearch.Candidate(target, displayTitle, npub)
-                            onStartGroupMeasured?.invoke(candidate, origin, contour) ?: onStartGroup(candidate)
-                        }
-                    }
-                }
-            },
-            onGroupEntry = {
-                if (owner.canAct()) {
-                    pickerParent = ProfileSheetPage.PROFILE
-                    page = ProfileSheetPage.GROUPS_IN_COMMON
-                }
-            },
-            onAddToGroup = {
-                if (owner.canAct()) {
-                    pickerParent = ProfileSheetPage.PROFILE
-                    page = ProfileSheetPage.ADD_TO_GROUPS
-                }
-            },
-            onPromote = { if (owner.canAct()) page = ProfileSheetPage.MAKE_ADMIN },
+            onOpenContactSettings = { if (owner.canAct()) page = ProfileSheetPage.CONTACT_SETTINGS },
+            onOpenGroupsHub = { if (owner.canAct()) page = ProfileSheetPage.GROUPS_HUB },
             onCopy = {
                 if (owner.canAct()) {
                     if (clipboard.copy(presentationNpub)) copied = true
@@ -718,39 +612,21 @@ internal fun ProfileSheet(
             onAvatar = { if (owner.canAct()) fullPictureOpen = true },
             onBanner = { if (owner.canAct()) fullBannerOpen = true },
             onCopyLightning = { if (owner.canAct()) lightningAddress?.let { clipboard.copy(it) } },
-            sharedAvatars = {
-                PreparedGroupAvatarContent(
-                    appState,
-                    shared.groups.take(VISIBLE_GROUP_AVATAR_LIMIT).mapNotNull { it.selectedAvatarAsset },
-                ) {
-                    PersonSharedGroupAvatars(
-                        sharedRows,
-                        groupAnimation = { id ->
-                            sharedItems[id]?.let { rememberChatListGroupAvatar(appState, it).groupAnimation }
-                        },
-                    ) { id ->
-                        sharedItems[id]?.let { rememberChatListGroupAvatar(appState, it).image }
-                    }
-                }
-            },
             error = {
-                startChatError?.let { error ->
-                    StartChatErrorCard(
-                        error,
-                        onRetry = { openOrCreateProfileChat(error.retryGroupIdHex) },
-                        onInvite = {
-                            if (owner.canAct()) {
-                                appState.shareAppInviteText(context, invite, "PROFILE_INVITE_SHARE")
-                            }
-                        },
-                        onCopy = { clipboard.copy(it) },
+                val target = ProfileSheetLookalikeTarget(hex, targetIsSelf, listOfNotNull(personName), nip05)
+                val errors =
+                    ProfileSheetChatErrorActions(
+                        startChatError,
+                        { openOrCreateProfileChat(it) },
+                        { if (owner.canAct()) appState.shareAppInviteText(context, invite, "PROFILE_INVITE_SHARE") },
+                        { clipboard.copy(it) },
                     )
-                }
+                ProfileSheetStatusBanners(appState, accountAtOpen, target, errors)
             },
             adminActions = {
-                if (adminController != null && hex != null) {
+                if (groupContextController != null && hex != null) {
                     ProfileSheetAdminActions(
-                        adminController,
+                        groupContextController,
                         appState,
                         hex!!,
                         isCurrent = owner::canAct,
@@ -783,18 +659,21 @@ internal fun ProfileSheet(
             ),
     ) {
         val returnFromGroups: () -> Unit = {
-            if (openGroupsInCommon) dismiss() else page = ProfileSheetPage.PROFILE
+            if (openGroupsInCommon) dismiss() else page = ProfileSheetPage.GROUPS_HUB
         }
         // Register against the modal dialog's dispatcher, not the activity's;
         // otherwise the dialog consumes Back before this nested route sees it.
         BackHandler {
             if (!creatingChat && !addingToGroups && !promotingAdmin) {
-                if (page == ProfileSheetPage.GROUPS_IN_COMMON) {
-                    returnFromGroups()
-                } else if (page == ProfileSheetPage.PROFILE) {
-                    dismiss()
-                } else {
-                    page = if (page == ProfileSheetPage.ADD_TO_GROUPS) pickerParent else ProfileSheetPage.PROFILE
+                when (page) {
+                    ProfileSheetPage.GROUPS_IN_COMMON -> returnFromGroups()
+                    ProfileSheetPage.PROFILE -> dismiss()
+                    ProfileSheetPage.ADD_TO_GROUPS -> page = pickerParent
+                    ProfileSheetPage.MAKE_ADMIN -> page = ProfileSheetPage.GROUPS_HUB
+                    ProfileSheetPage.NOTIFICATIONS -> page = ProfileSheetPage.CONTACT_SETTINGS
+                    ProfileSheetPage.CONTACT_SETTINGS,
+                    ProfileSheetPage.GROUPS_HUB,
+                    -> page = ProfileSheetPage.PROFILE
                 }
             }
         }
@@ -825,10 +704,94 @@ internal fun ProfileSheet(
                             )
                         }
                     }
+                    ProfileSheetPage.CONTACT_SETTINGS ->
+                        PersonProfileContactSettingsScreen(
+                            notificationSummary =
+                                if (accountAtOpen != null && hex != null && !targetIsSelf) {
+                                    profileNotificationSummary(profileNotificationSelection)
+                                } else {
+                                    null
+                                },
+                            hasPrivateNotes = !contactNotes.isNullOrBlank(),
+                            busy = creatingChat,
+                            onNotifications = {
+                                if (owner.canAct()) {
+                                    notificationEntry = Any()
+                                    page = ProfileSheetPage.NOTIFICATIONS
+                                }
+                            },
+                            onPrivateDetails = {
+                                if (owner.canAct()) {
+                                    contactEditorEntry = Any()
+                                    showContactEditorDialog = true
+                                }
+                            },
+                            onBack = { page = ProfileSheetPage.PROFILE },
+                        )
+                    ProfileSheetPage.GROUPS_HUB -> {
+                        val hasShared = sharedRows.isNotEmpty() || shared.readFailed
+                        val promotablePending = promotableGroupsState.loadState != ProfileGroupPickerLoadState.READY
+                        val canPromoteTarget =
+                            groupContextController == null &&
+                                (promotableGroupsState.groups.isNotEmpty() || promotablePending)
+                        PersonProfileGroupsHubScreen(
+                            showSharedGroups = hex != null && !targetIsSelf && hasShared,
+                            sharedGroupCount = sharedRows.size,
+                            canPromote = canPromoteTarget,
+                            busy = creatingChat,
+                            sharedAvatars = {
+                                val assets =
+                                    shared.groups.take(VISIBLE_GROUP_AVATAR_LIMIT).mapNotNull { it.selectedAvatarAsset }
+                                PreparedGroupAvatarContent(appState, assets) {
+                                    PersonSharedGroupAvatars(
+                                        sharedRows,
+                                        groupAnimation = { id ->
+                                            sharedItems[id]?.let {
+                                                rememberChatListGroupAvatar(appState, it).groupAnimation
+                                            }
+                                        },
+                                    ) { id -> sharedItems[id]?.let { rememberChatListGroupAvatar(appState, it).image } }
+                                }
+                            },
+                            onGroupEntry = {
+                                if (owner.canAct()) {
+                                    pickerParent = ProfileSheetPage.GROUPS_HUB
+                                    page = ProfileSheetPage.GROUPS_IN_COMMON
+                                }
+                            },
+                            onAddToGroup = {
+                                if (owner.canAct()) {
+                                    pickerParent = ProfileSheetPage.GROUPS_HUB
+                                    page = ProfileSheetPage.ADD_TO_GROUPS
+                                }
+                            },
+                            onStartGroup = {
+                                if (owner.canAct()) {
+                                    hex?.let { target ->
+                                        val candidate = RecipientSearch.Candidate(target, displayTitle, npub)
+                                        owner.leave { onStartGroup(candidate) }
+                                    }
+                                }
+                            },
+                            onStartGroupMeasured = { origin, contour ->
+                                if (owner.canAct()) {
+                                    hex?.let { target ->
+                                        val candidate = RecipientSearch.Candidate(target, displayTitle, npub)
+                                        owner.leave {
+                                            onStartGroupMeasured?.invoke(candidate, origin, contour)
+                                                ?: onStartGroup(candidate)
+                                        }
+                                    }
+                                }
+                            },
+                            onPromote = { if (owner.canAct()) page = ProfileSheetPage.MAKE_ADMIN },
+                            onBack = { page = ProfileSheetPage.PROFILE },
+                        )
+                    }
                     ProfileSheetPage.MAKE_ADMIN ->
                         SettingsScaffold(
                             title = stringResource(R.string.person_promote_groups),
-                            onBack = { if (!promotingAdmin) page = ProfileSheetPage.PROFILE },
+                            onBack = { if (!promotingAdmin) page = ProfileSheetPage.GROUPS_HUB },
                         ) {
                             Box(Modifier.fillMaxSize().fadingVerticalScroll(rememberScrollState())) {
                                 ProfileMakeAdminContent(
@@ -837,7 +800,7 @@ internal fun ProfileSheet(
                                     target = RecipientSearch.Candidate(hex.orEmpty(), displayTitle, npub),
                                     state = promotableGroupsState,
                                     busy = promotingAdmin,
-                                    onClose = { if (!promotingAdmin) page = ProfileSheetPage.PROFILE },
+                                    onClose = { if (!promotingAdmin) page = ProfileSheetPage.GROUPS_HUB },
                                     onRetry = {
                                         accountWideGroups.requestMembers(
                                             promotableGroupsState.pendingGroupIds,
@@ -917,7 +880,7 @@ internal fun ProfileSheet(
                                         val sameEntry = notificationEntry === entry
                                         owner.canAct() && page == ProfileSheetPage.NOTIFICATIONS && sameEntry
                                     },
-                                    onBack = { page = ProfileSheetPage.PROFILE },
+                                    onBack = { page = ProfileSheetPage.CONTACT_SETTINGS },
                                 )
                             }
                         }

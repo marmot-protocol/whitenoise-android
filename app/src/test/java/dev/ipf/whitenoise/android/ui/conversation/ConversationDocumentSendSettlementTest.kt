@@ -3,16 +3,13 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.MessageDraftAttachmentFfi
-import dev.ipf.marmotkit.MessageDraftFfi
-import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
-import dev.ipf.whitenoise.android.media.editor.EditorStringStore
-import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
+import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import kotlinx.coroutines.Dispatchers
@@ -44,12 +41,12 @@ class ConversationDocumentSendSettlementTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             Dispatchers.setMain(dispatcher)
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val gateway = SettlementDraftGateway()
-            val repository = MessageDraftRepository(gateway, EditorSessionStore(SettlementStrings), dispatcher)
+            val gateway = InMemoryMessageDraftGateway()
+            val repository = MessageDraftRepository(gateway, EditorSessionStore(NoOpEditorStringStore), dispatcher)
             val app =
                 WhiteNoiseAppState(
                     context = context,
-                    draftStore = DraftStore(SettlementDrafts),
+                    draftStore = DraftStore(NoOpDraftPersistence),
                     accountIdHexResolver = { null },
                     accounts = emptyList(),
                     activeAccountRef = "account",
@@ -71,7 +68,7 @@ class ConversationDocumentSendSettlementTest {
                 owner.restorePersistedAttachments()
                 var canSettle: (() -> Boolean)? = null
                 gateway.beforeSave = {
-                    gateway.beforeSave = {}
+                    gateway.beforeSave = null
                     assertTrue(owner.isPreparing)
                     assertTrue(owner.preparedDocumentAttachments().isEmpty())
                     canSettle = owner.captureSendSettlement()
@@ -97,55 +94,4 @@ class ConversationDocumentSendSettlementTest {
                 Dispatchers.resetMain()
             }
         }
-}
-
-/** In-memory native gateway exposes preparation before its bytes reach the UI projection. */
-private class SettlementDraftGateway : MessageDraftGateway {
-    private var current: MessageDraftFfi? = null
-    var beforeSave: () -> Unit = {}
-
-    override fun read(
-        accountRef: String,
-        groupIdHex: String,
-    ): MessageDraftFfi? = current
-
-    override fun save(
-        accountRef: String,
-        groupIdHex: String,
-        content: String,
-        replyToMessageIdHex: String?,
-        mediaAttachments: List<MessageDraftAttachmentFfi>,
-    ): MessageDraftFfi {
-        beforeSave()
-        return MessageDraftFfi(groupIdHex, content, replyToMessageIdHex, mediaAttachments, 1L, 1L)
-            .also { current = it }
-    }
-
-    override fun delete(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        current = null
-    }
-
-    override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
-}
-
-/** Keeps editor sessions independent of device preferences. */
-private object SettlementStrings : EditorStringStore {
-    override fun readAll(): Map<String, String> = emptyMap()
-
-    override fun replaceAll(values: Map<String, String>) = true
-
-    override fun clear() = Unit
-}
-
-/** Keeps unrelated composer text persistence in memory. */
-private object SettlementDrafts : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

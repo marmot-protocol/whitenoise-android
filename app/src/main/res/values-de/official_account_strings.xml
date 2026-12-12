@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="official_account_badge_label">Offiziell</string>
+    <string name="official_account_badge_content_description">Offizielles verifiziertes Konto</string>
+    <string name="brand_impersonation_warning_title">Nicht verifiziertes Konto</string>
+    <string name="brand_impersonation_warning_body">Kein offizielles Konto von White Noise oder Marmot. Der offizielle Support schreibt dir niemals zuerst und fragt weder nach deinem nsec noch danach, ein Gerät zu verknüpfen.</string>
+</resources>

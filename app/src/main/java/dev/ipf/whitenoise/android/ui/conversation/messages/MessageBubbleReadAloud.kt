@@ -144,12 +144,16 @@ internal class MessageBubbleReadAloud(
     }
 
     /** Starts read-aloud at the selected sentence, or at the long-pressed text when nothing is selected. */
-    fun speakFromHere() {
+    fun speakFromHere(literalCode: Boolean = false) {
         with(latest.value) {
             val layouts = textLayouts.selectableTextLayouts.snapshot()
             val selectedTexts = messageTextSelectionState?.selectedTexts.orEmpty()
             if (!textSelectionMode || selectedTexts.isEmpty()) {
-                startSpeakAloud(pressState.longPressTtsStart?.renderedHit, press = pressState.longPressTtsStart)
+                startSpeakAloud(
+                    pressState.longPressTtsStart?.renderedHit,
+                    literalCode = literalCode,
+                    press = pressState.longPressTtsStart,
+                )
                 return
             }
             val visibleText = concatenatedVisibleText(layouts).ifBlank { displayedBody }
@@ -177,6 +181,7 @@ internal class MessageBubbleReadAloud(
                 startRenderedHit = renderedHit,
                 fallbackVisibleText = visibleText,
                 fallbackVisibleOffset = visibleOffset,
+                literalCode = literalCode,
             )
         }
     }

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.qr
 
+import dev.ipf.whitenoise.android.core.SensitiveQrKind
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -69,7 +70,7 @@ class QrScanResultTest {
         assertEquals(QrScanOutcome.Invalid, viewProfile(""))
         assertEquals(QrScanOutcome.Invalid, viewProfile("npub1abc"))
         assertEquals(QrScanOutcome.Invalid, viewProfile("https://example.com"))
-        assertEquals(QrScanOutcome.Invalid, viewProfile(validNsec))
+        assertEquals(QrScanOutcome.BlockedSensitivePayload(SensitiveQrKind.PrivateKey), viewProfile(validNsec))
     }
 
     @Test fun viewProfile_rejectsChecksumInvalidNpubAndNprofile() {
@@ -97,7 +98,7 @@ class QrScanResultTest {
 
     @Test fun pickRecipient_rejectsMalformedInput() {
         assertEquals(QrScanOutcome.Invalid, pickRecipient("not-a-key"))
-        assertEquals(QrScanOutcome.Invalid, pickRecipient(validNsec))
+        assertEquals(QrScanOutcome.BlockedSensitivePayload(SensitiveQrKind.PrivateKey), pickRecipient(validNsec))
         assertEquals(QrScanOutcome.Invalid, pickRecipient(shapeOnlyNpub))
         assertEquals(QrScanOutcome.Invalid, pickRecipient(invalidNpubChecksum))
     }

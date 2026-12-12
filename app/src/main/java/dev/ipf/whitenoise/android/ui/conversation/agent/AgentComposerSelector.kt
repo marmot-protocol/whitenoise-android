@@ -45,6 +45,7 @@ import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
@@ -98,6 +99,27 @@ private fun AgentComposerSelector(
 ) {
     // Agents in a direct chat hear every message, so only a group chat offers a target.
     val target = messageTarget?.takeIf { !controller.isDirectConversation }
+    val (entries, senders) = rememberAgentSelectorEntries(appState, controller, agents)
+    AgentComposerSelector(
+        entries = entries.map { it.copy(targeted = target?.targets(it.pubkeyHex) == true) },
+        onSet = { entry, setting, value ->
+            senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
+        },
+        onDetails = { onDetails(null) },
+        onAgentDetails = onDetails,
+        onTarget = target?.let { picked -> { picked.toggle(it.pubkeyHex, appState.npubForDisplay(it.pubkeyHex)) } },
+        enabled = enabled,
+        canActivate = canActivate,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun rememberAgentSelectorEntries(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    agents: List<AgentSelectorSlot>,
+): Pair<List<AgentSelectorEntry>, Map<String, AgentRequestSender>> {
     val account = controller.conversationAccountRef
     val viewer = controller.conversationAccountIdHex
     val readOnly = !controller.canSendMessages || controller.group.pendingConfirmation
@@ -109,9 +131,19 @@ private fun AgentComposerSelector(
             val name = appState.displayNameForAccount(account, hex)
             val nameOf = { key: String -> appState.displayNameForAccount(account, key) }
             val picture = appState.contactAvatarSource(hex, accountRef = account)
+            val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)
             val overview = slot.agent?.overview
             if (overview == null) {
-                AgentSelectorEntry(hex, name, picture, null, null, emptyList(), loading = slot.loading)
+                AgentSelectorEntry(
+                    hex,
+                    name,
+                    picture,
+                    null,
+                    null,
+                    emptyList(),
+                    slot.loading,
+                    allowRemoteAvatarFetch = allowRemoteAvatar,
+                )
             } else {
                 key(hex) {
                     val sender = rememberAgentRequestSender(overview.session, controller, appState, progress)
@@ -127,22 +159,12 @@ private fun AgentComposerSelector(
                         promptHolders = overview.body.rights.promptHolderNames(viewer, nameOf),
                         lab = agentLabFor(overview.session.harness, overview.body.settings),
                         settings = agentSelectorSettings(overview, viewer, readOnly, idle),
+                        allowRemoteAvatarFetch = allowRemoteAvatar,
                     )
                 }
             }
         }
-    AgentComposerSelector(
-        entries = entries.map { it.copy(targeted = target?.targets(it.pubkeyHex) == true) },
-        onSet = { entry, setting, value ->
-            senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
-        },
-        onDetails = { onDetails(null) },
-        onAgentDetails = onDetails,
-        onTarget = target?.let { picked -> { picked.toggle(it.pubkeyHex, appState.npubForDisplay(it.pubkeyHex)) } },
-        enabled = enabled,
-        canActivate = canActivate,
-        modifier = modifier,
-    )
+    return entries to senders
 }
 
 /**
@@ -164,6 +186,9 @@ internal fun AgentComposerSelector(
 ) {
     val shown = entries.firstOrNull { it.targeted } ?: entries.firstOrNull() ?: return
     val anyWorking = entries.any { it.status == AgentStatus.Working }
+    val waitingEntry =
+        entries.firstOrNull { it.status == AgentStatus.WaitingForYou }
+            ?: entries.firstOrNull { it.status == AgentStatus.Waiting }
     var expanded by remember { mutableStateOf(false) }
     var order by remember { mutableStateOf(emptyList<String>()) }
     var anchor by remember { mutableStateOf(IntRect.Zero) }
@@ -175,6 +200,7 @@ internal fun AgentComposerSelector(
             enabled = enabled,
             agentCount = entries.size,
             anyWorking = anyWorking,
+            waitingEntry = waitingEntry,
             onClick = {
                 if (expanded) {
                     expanded = false
@@ -222,19 +248,11 @@ internal fun AgentSelectorButton(
     enabled: Boolean = true,
     agentCount: Int = 1,
     anyWorking: Boolean = entry.status == AgentStatus.Working,
+    waitingEntry: AgentSelectorEntry? =
+        entry.takeIf { it.status == AgentStatus.WaitingForYou || it.status == AgentStatus.Waiting },
 ) {
     val multiUntargeted = agentCount > 1 && !entry.targeted
-    val description =
-        if (multiUntargeted) {
-            stringResource(R.string.agent_selector_description_several, agentCount)
-        } else {
-            val status = stringResource(entry.status.selectorDescription, entry.name)
-            if (entry.targeted) {
-                stringResource(R.string.agent_selector_description_with_target, status, entry.name)
-            } else {
-                status
-            }
-        }
+    val description = agentSelectorDescription(entry, agentCount, multiUntargeted, waitingEntry)
     val press = remember { MutableInteractionSource() }
     Box(
         modifier
@@ -282,6 +300,39 @@ internal fun AgentSelectorButton(
         }
     }
 }
+
+/** Builds the collapsed button's TalkBack label, preserving waiting-agent cues across untargeted multi-agent slots. */
+@Composable
+private fun agentSelectorDescription(
+    entry: AgentSelectorEntry,
+    agentCount: Int,
+    multiUntargeted: Boolean,
+    waitingEntry: AgentSelectorEntry?,
+): String =
+    if (multiUntargeted) {
+        when (waitingEntry?.status) {
+            AgentStatus.WaitingForYou ->
+                stringResource(
+                    R.string.agent_selector_description_several_waiting_for_you,
+                    agentCount,
+                    waitingEntry.name,
+                )
+            AgentStatus.Waiting ->
+                stringResource(
+                    R.string.agent_selector_description_several_waiting,
+                    agentCount,
+                    waitingEntry.name,
+                )
+            else -> stringResource(R.string.agent_selector_description_several, agentCount)
+        }
+    } else {
+        val status = stringResource(entry.status.selectorDescription, entry.name)
+        if (entry.targeted) {
+            stringResource(R.string.agent_selector_description_with_target, status, entry.name)
+        } else {
+            status
+        }
+    }
 
 /** Neutral Agents glyph on the shared 28 dp circle when several untargeted agents share the chat. */
 @Composable

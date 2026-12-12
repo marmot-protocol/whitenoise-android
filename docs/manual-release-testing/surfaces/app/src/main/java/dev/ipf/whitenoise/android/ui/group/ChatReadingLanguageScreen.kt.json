@@ -1,0 +1,129 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ChatReadingLanguageScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "fun ChatReadingLanguageScreen(",
+        "test_ids": [
+          "GRP-001",
+          "SET-033"
+        ]
+      },
+      {
+        "surface": "ChatReadingLanguageDialogs",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "fun ChatReadingLanguageDialogs(",
+        "test_ids": [
+          "GRP-001",
+          "SET-033"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:chat_reading_and_language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.chat_reading_and_language",
+        "test_ids": [
+          "GRP-001",
+          "SET-033"
+        ]
+      },
+      {
+        "surface": "string:collapse_long_messages",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.collapse_long_messages",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:collapse_long_messages_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.collapse_long_messages_subtitle",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:tts_auto_read_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.tts_auto_read_title",
+        "test_ids": [
+          "GRP-001",
+          "GRP-042"
+        ]
+      },
+      {
+        "surface": "string:translation_automatic",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.translation_automatic",
+        "test_ids": [
+          "SET-033"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.chat_reading_collapse_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.chat_reading_collapse_on",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "R.string.chat_reading_default",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.chat_reading_default",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "R.string.chat_reading_translate_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.chat_reading_translate_on",
+        "test_ids": [
+          "SET-033"
+        ]
+      },
+      {
+        "surface": "R.string.chat_reading_translate_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.chat_reading_translate_off",
+        "test_ids": [
+          "SET-033"
+        ]
+      },
+      {
+        "surface": "R.string.translation_inherit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.translation_inherit",
+        "test_ids": [
+          "SET-033"
+        ]
+      },
+      {
+        "surface": "R.string.translation_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.translation_on",
+        "test_ids": [
+          "SET-033"
+        ]
+      },
+      {
+        "surface": "R.string.translation_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+        "anchor": "R.string.translation_off",
+        "test_ids": [
+          "SET-033"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

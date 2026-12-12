@@ -379,26 +379,14 @@ class DraftStoreTest {
         lateinit var s: DraftStore
         var createdDuringClear = false
         val backing =
-            object : DraftPersistence {
-                private val map = mutableMapOf<String, String>()
-
-                override fun read(): Map<String, String> = map.toMap()
-
-                override fun write(
-                    key: String,
-                    value: String?,
-                ) {
-                    if (value == null) {
-                        map.remove(key)
-                        if (!createdDuringClear) {
-                            createdDuringClear = true
-                            s.set("a", "late", TextFieldValue("late draft"))
-                        }
-                    } else {
-                        map[key] = value
+            InMemoryDraftPersistence(
+                onWrite = { _, value ->
+                    if (value == null && !createdDuringClear) {
+                        createdDuringClear = true
+                        s.set("a", "late", TextFieldValue("late draft"))
                     }
-                }
-            }
+                },
+            )
         s = DraftStore(backing)
         s.set("a", "g", TextFieldValue("existing"))
         s.clearAllForAccount("a")
@@ -652,19 +640,4 @@ class DraftStoreTest {
         restored.set("a", "g", TextFieldValue("old draft text!"))
         assertEquals(700uL, restored.draftedAtSecondsFor("a", "g"))
     }
-}
-
-private class InMemoryDraftPersistence : DraftPersistence {
-    private val map = mutableMapOf<String, String>()
-
-    override fun read(): Map<String, String> = map.toMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) {
-        if (value == null) map.remove(key) else map[key] = value
-    }
-
-    fun snapshot(): Map<String, String> = map.toMap()
 }

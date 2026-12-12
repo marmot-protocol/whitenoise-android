@@ -128,8 +128,8 @@ def validate_run(run, run_id=None):
     """Verify run provenance; producer job completion is checked separately so Play retries stay valid."""
     if run_id is not None:
         require(str(run["id"]) == run_id, "Build run ID mismatch")
-    require(run["repository"]["full_name"] == REPOSITORY and
-            run["head_repository"]["full_name"] == REPOSITORY, "Build must belong to this repository")
+    require((run.get("repository") or {}).get("full_name") == REPOSITORY and
+            (run.get("head_repository") or {}).get("full_name") == REPOSITORY, "Build must belong to this repository")
     require(run["path"] == BUILD_WORKFLOW, "Run is not the production build workflow")
     require(run["event"] in ("workflow_dispatch", "push") and run["head_branch"] == "master",
             "Only master production builds may be distributed")
@@ -168,20 +168,22 @@ def resolve_producer_artifacts(run, expected_attempt=None):
 
 
 def _is_qualifying_repro_run(run, source, *, require_completed=False):
+    """Return True when run is a passing push/dispatch Reproducible Release Verify run for source in this repo."""
     return (
         isinstance(run, dict)
         and run.get("path") == REPRO_WORKFLOW
         and (not require_completed or run.get("status") == "completed")
         and run.get("conclusion") == "success"
         and run.get("head_sha") == source
-        and run.get("repository", {}).get("full_name") == REPOSITORY
-        and run.get("head_repository", {}).get("full_name") == REPOSITORY
+        and (run.get("repository") or {}).get("full_name") == REPOSITORY
+        and (run.get("head_repository") or {}).get("full_name") == REPOSITORY
         # Only push and workflow_dispatch runs execute both independent builds and byte comparison.
         and run.get("event") in ("push", "workflow_dispatch")
     )
 
 
 def verify_repro_passed(source, *, expected_run_id=None):
+    """Verify a qualifying Android Reproducible Release Verify run passed for source (or expected_run_id)."""
     require(re.fullmatch(r"[0-9a-f]{40}", source), "Invalid source commit")
     if expected_run_id is not None:
         expected = str(expected_run_id)

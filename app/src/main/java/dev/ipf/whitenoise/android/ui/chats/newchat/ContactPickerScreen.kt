@@ -52,6 +52,7 @@ import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
+import dev.ipf.whitenoise.android.ui.qr.warningToastRes
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
@@ -428,9 +429,9 @@ internal fun ContactPickerScreen(
                 when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.PickRecipient, accountIdHex)) {
                     is QrScanOutcome.FillRecipientQuery ->
                         queryState.replaceRecipientText(outcome.reference)
-                    QrScanOutcome.Invalid ->
-                        appState.present(R.string.error_qr_not_valid_npub_or_public_key, copyable = true)
-                    is QrScanOutcome.OpenProfileNpub, is QrScanOutcome.OpenProfileNprofile ->
+                    is QrScanOutcome.BlockedSensitivePayload ->
+                        appState.present(outcome.kind.warningToastRes())
+                    QrScanOutcome.Invalid, is QrScanOutcome.OpenProfileNpub, is QrScanOutcome.OpenProfileNprofile ->
                         appState.present(R.string.error_qr_not_valid_npub_or_public_key, copyable = true)
                 }
             },

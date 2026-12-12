@@ -249,10 +249,14 @@ class TtsAutoReadWiringCoverageTest {
         // Long-press only captures its start; speech begins in startSpeakAloud(press = ...), which confirms first.
         val longPress = source("ui/conversation/messages/TtsLongPressStart.kt")
         assertFalse("long-press capture must not start speech itself", "speakAloud" in longPress)
+        val speakFromHere =
+            source("ui/conversation/messages/MessageBubbleReadAloud.kt")
+                .functionBody("speakFromHere")
+                .replace(Regex("\\s+"), " ")
         assertTrue(
-            "long-press must start through the consent-gated startSpeakAloud",
-            "startSpeakAloud(pressState.longPressTtsStart?.renderedHit, press = pressState.longPressTtsStart)" in
-                source("ui/conversation/messages/MessageBubbleReadAloud.kt"),
+            "long-press must start via consent-gated startSpeakAloud with hit, press, and literal flag",
+            "startSpeakAloud( pressState.longPressTtsStart?.renderedHit, literalCode = literalCode, " +
+                "press = pressState.longPressTtsStart, )" in speakFromHere,
         )
         // Resume (TtsController.resume) cannot reach a new connection: handle replacement stops the queue, so a
         // Paused session never survives onto an unapproved engine. Nothing to gate there.

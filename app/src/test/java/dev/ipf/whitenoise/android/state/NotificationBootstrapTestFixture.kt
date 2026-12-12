@@ -1,10 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Looper
-import dev.ipf.marmotkit.AccountAttentionSnapshotFfi
-import dev.ipf.marmotkit.AccountAttentionSubscription
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberIdsFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
@@ -21,15 +20,10 @@ import dev.ipf.marmotkit.AuditLogSettingsFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarBytesFfi
 import dev.ipf.marmotkit.CachedIdentityProjectionFfi
-import dev.ipf.marmotkit.ChatListAnchorOutcomeFfi
-import dev.ipf.marmotkit.ChatListPageDirectionFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewFfi
-import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
-import dev.ipf.marmotkit.ChatListWindowSubscription
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.ChatsSubscription
-import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.DiagnosticsExporterStatusFfi
 import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.ExternalAccountSignerFfi
@@ -51,9 +45,6 @@ import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
-import dev.ipf.marmotkit.PresentationResolutionFfi
-import dev.ipf.marmotkit.PresentationSourceFfi
-import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.PresentationVersionFfi
 import dev.ipf.marmotkit.PresentedChatListSnapshotFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
@@ -63,7 +54,6 @@ import dev.ipf.marmotkit.PushRegistrationFfi
 import dev.ipf.marmotkit.PushRegistrationShareOutcomeFfi
 import dev.ipf.marmotkit.PushRegistrationSyncResultFfi
 import dev.ipf.marmotkit.RelayTelemetrySettingsFfi
-import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.marmotkit.SignOutOutcomeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
@@ -102,6 +92,11 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 
+/** Fixture-wait deadline for giving up, sized for a loaded CI runner, not a latency claim. */
+internal const val FIXTURE_AWAIT_TIMEOUT_MS = 60_000L
+
+private const val DEFAULT_SENDER_ID = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
 /** Marks a fixture call whose owning test coroutine is already advancing the paused main looper. */
 private object MainLooperPumpingContext : CoroutineContext.Element {
     object Key : CoroutineContext.Key<MainLooperPumpingContext>
@@ -138,7 +133,6 @@ internal class NotificationBootstrapTestFixture(
     private val onSignInAccount: ((String) -> Unit)? = null,
     initialNotificationSettings: NotificationSettingsFfi? = null,
     private val onNip46Resume: ((String) -> Boolean)? = null,
-    // Per-call FFI hooks for worker and reconciliation tests; defaults keep the original shape.
     private val onOnboardingSnapshot: (() -> OnboardingSnapshotFfi?)? = null,
     private val onAuditLogSettings: (() -> Unit)? = null,
     private val onPrivacyRuntimeConfig: (() -> Unit)? = null,
@@ -148,9 +142,7 @@ internal class NotificationBootstrapTestFixture(
     private val onListAccountsAfterStart: (() -> Unit)? = null,
     private val onUserProfile: ((accountIdHex: String) -> UserProfileMetadataFfi?)? = null,
     private val onChatList: ((accountRef: String) -> List<ChatListRowFfi>)? = null,
-    // Separate activation's presented-row boundary from concurrent raw unread folds.
     private val onPresentedChatList: ((accountRef: String) -> List<ChatListRowFfi>)? = null,
-    // Whole presented rows (with stored avatar assets) and their stored bytes, for first-frame avatar tests.
     private val onPresentedRows: ((accountRef: String) -> List<PresentedChatRowFfi>?)? = null,
     private val onReadAvatarAssets: ((accountRef: String, references: List<String>) -> List<AvatarBytesFfi>)? = null,
     private val onGroupMemberIdsPage: ((groupIds: List<String>) -> List<AppGroupMemberIdsFfi>)? = null,
@@ -177,18 +169,14 @@ internal class NotificationBootstrapTestFixture(
     private val markdownDocumentFactory: ((String?) -> MarkdownDocumentFfi)? = null,
     private val profileRefreshRequest: (suspend (String) -> Unit)? = null,
     private val timelinePage: TimelinePageFfi? = null,
-    // Per-call timeline and read-state hooks for deletion and read-gate scenarios (#3323, #2065).
     private val onTimelineMessages: ((accountRef: String, groupIdHex: String) -> TimelinePageFfi?)? = null,
-    // The whole query, for scenarios whose answer depends on the requested window, such as its limit.
     private val onTimelineQuery: ((accountRef: String, query: TimelineMessageQueryFfi) -> TimelinePageFfi?)? = null,
     private val onChatListRow: ((accountRef: String, groupIdHex: String) -> ChatListRowFfi?)? = null,
     private val onGroupDetails: ((accountRef: String, groupIdHex: String) -> GroupDetailsFfi?)? = null,
     private val onSignOutAccount: ((accountRef: String) -> Unit)? = null,
     private val onIsUserBlocked: ((accountRef: String, userAccountIdHex: String) -> Boolean)? = null,
     private val messageRecords: List<AppMessageRecordFfi> = emptyList(),
-    // Newest-first attachment history the receipt scheduler pages through (#3308).
     private val attachmentHistory: List<AttachmentEntryFfi> = emptyList(),
-    // Continuation reads answered as RestartRequired first, as when history changes under the cursor.
     attachmentHistoryRestarts: Int = 0,
     private val profileImageDownload: ((url: String, maxBytes: ULong) -> ByteArray)? = null,
     notificationFirstPostTimingObserver: ((NotificationFirstPostTimingEvent) -> Unit)? = null,
@@ -206,27 +194,22 @@ internal class NotificationBootstrapTestFixture(
     private val appContext = context.applicationContext
     private val updates = Channel<NotificationUpdateFfi>(Channel.UNLIMITED)
     private val subscriptionGate =
-        CompletableDeferred<Unit>().also { gate ->
-            if (!initiallyBlockSubscriptions) gate.complete(Unit)
-        }
-    private val synchronousSubscriptionGate =
-        CountDownLatch(if (initiallyBlockSubscriptionsSynchronously) 1 else 0)
-    private val runtimeStartGate =
-        CountDownLatch(if (initiallyBlockRuntimeStartSynchronously) 1 else 0)
+        CompletableDeferred<Unit>().also { if (!initiallyBlockSubscriptions) it.complete(Unit) }
+    private val synchronousSubscriptionGate = CountDownLatch(if (initiallyBlockSubscriptionsSynchronously) 1 else 0)
+    private val runtimeStartGate = CountDownLatch(if (initiallyBlockRuntimeStartSynchronously) 1 else 0)
     private val subscriberAttached = AtomicBoolean(false)
     private val emittedPostStartUpdate = AtomicBoolean(false)
     private val runtimeStarted = AtomicBoolean(false)
     private val notificationDispatchGate =
-        PostStartNotificationDispatchGate(runtimeStarted, delegate = notificationDispatcher).takeIf {
-            delayFirstNotificationDispatchAfterRuntimeStart
-        }
+        PostStartNotificationDispatchGate(runtimeStarted, delegate = notificationDispatcher)
+            .takeIf { delayFirstNotificationDispatchAfterRuntimeStart }
     private val subscriptionFailures = AtomicBoolean(initiallyFailSubscriptions)
     private val consumedUpdates = AtomicInteger(0)
     private val receiverTimeoutMillisState = AtomicLong(receiverTimeoutMillis)
     private val notificationSettingsState =
         ConcurrentHashMap<String, NotificationSettingsFfi>().apply {
-            accounts.forEach { account -> put(account.label, defaultNotificationSettings(account.label)) }
-            initialNotificationSettings?.let { settings -> put(settings.accountRef, settings) }
+            accounts.forEach { put(it.label, defaultNotificationSettings(it.label)) }
+            initialNotificationSettings?.let { put(it.accountRef, it) }
         }
 
     val runtimeStartCalls = AtomicInteger(0)
@@ -258,45 +241,28 @@ internal class NotificationBootstrapTestFixture(
     val attachmentHistoryPageCalls = AtomicInteger(0)
     private val attachmentHistoryRestartsLeft = AtomicInteger(attachmentHistoryRestarts)
     val listMediaCalls = AtomicInteger(0)
-
-    /** How many times the app read the native unread summary, which this fixture never scripts. */
     val accountUnreadSummaryCalls = AtomicInteger(0)
 
     private val runtimeEventLock = Any()
     private val runtimeEventSubscribers = mutableSetOf<Channel<MarmotEventFfi>>()
     private var runtimeEventSourceClosed = false
 
-    /** How many runtime event subscriptions the app opened. */
-    val eventsSubscriptions =
-        java.util.concurrent.atomic
-            .AtomicInteger()
-
-    /** Opened runtime event subscriptions whose explicit disposal has completed. */
+    val eventsSubscriptions = AtomicInteger()
     val destroyedEventSubscriptions = AtomicInteger(0)
-
-    /** Successful runtime event subscriptions opened before the runtime starts. */
     val eventsSubscriptionsBeforeStart = AtomicInteger(0)
-
-    /** One-based runtime event subscription attempt to fail, or zero. */
     val failEventSubscriptionNumber = AtomicInteger(0)
 
-    /** Emits one runtime event on the firehose, as MDK does for every delivered message. */
     fun emitRuntimeEvent(event: MarmotEventFfi) {
-        synchronized(runtimeEventLock) {
-            runtimeEventSubscribers.forEach { check(it.trySend(event).isSuccess) }
-        }
+        synchronized(runtimeEventLock) { runtimeEventSubscribers.forEach { check(it.trySend(event).isSuccess) } }
     }
 
-    /** Ends each current subscription after its queued events. New receivers get a fresh stream. */
-    fun endRuntimeEventStreams() {
+    fun endRuntimeEventStreams() =
         synchronized(runtimeEventLock) {
             val subscribers = runtimeEventSubscribers.toList()
             runtimeEventSubscribers.clear()
             subscribers.forEach { it.close() }
         }
-    }
 
-    /** How many chat-list row reads the app made, such as the notification read-state check. */
     val chatListRowCalls = AtomicInteger(0)
 
     @Volatile
@@ -308,28 +274,16 @@ internal class NotificationBootstrapTestFixture(
         private set
 
     val update =
-        stateBNotificationUpdate().copy(
-            notificationKey = "startup:account-a:$messageIdHex",
-            conversationKey = "conversation:account-a:$groupIdHex",
-            accountIdHex = "account-a",
-            groupIdHex = groupIdHex,
+        bootstrapNotificationUpdate(groupIdHex, messageIdHex, previewText).copy(
             groupName = "General".takeUnless { isDm },
             isDm = isDm,
-            messageIdHex = messageIdHex,
             sender =
                 NotificationUserFfi(
-                    accountIdHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                    displayName = "Alice".takeIf { notificationUsersHaveDisplayNames },
-                    pictureUrl = senderPictureUrl,
+                    DEFAULT_SENDER_ID,
+                    "Alice".takeIf { notificationUsersHaveDisplayNames },
+                    senderPictureUrl,
                 ),
-            receiver =
-                NotificationUserFfi(
-                    accountIdHex = "self",
-                    displayName = "Me".takeIf { notificationReceiverHasDisplayName },
-                    pictureUrl = null,
-                ),
-            previewText = previewText,
-            timestampMs = 1_982L,
+            receiver = NotificationUserFfi("self", "Me".takeIf { notificationReceiverHasDisplayName }, null),
         )
 
     /** Identifies only this fixture's platform card, including scenarios that isolate their conversation. */
@@ -350,42 +304,33 @@ internal class NotificationBootstrapTestFixture(
                     runtimeStartGate.await()
                     onRuntimeStart?.invoke()
                     runtimeStarted.set(true)
-                    Unit
                 }
-                "catchUpAccounts" -> {
-                    val hook =
-                        onCatchUpAccounts
-                            ?: throw UnsupportedOperationException("Unexpected Marmot call: catchUpAccounts")
-                    hook()
-                }
+                "catchUpAccounts" -> onCatchUpAccounts?.invoke() ?: unsupportedMarmot("catchUpAccounts")
                 "telemetryInstallId" -> "test-install"
-                "setRelayTelemetryRuntimeConfig" -> {
-                    onPrivacyRuntimeConfig?.invoke()
-                    Unit
-                }
-                "setProductAnalyticsRuntimeConfig" -> Unit
+                "setRelayTelemetryRuntimeConfig" -> onPrivacyRuntimeConfig?.invoke() ?: Unit
+                "setProductAnalyticsRuntimeConfig", "setAttachmentDownloadPolicy" -> Unit
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                "setAuditLogSource", "setAuditOtlpConfigV5" -> arguments?.first()
+                "setAuditLogSource", "setAuditOtlpConfigV5", "setAuditLogSettings" -> arguments?.first()
                 "usageDiagnosticsSettings" -> {
                     onUsageDiagnosticsRead?.invoke()
                     emitAtFirstPostStartFfiBoundary()
                     UsageDiagnosticsSettingsFfi(
-                        decision = UsageDiagnosticsDecisionFfi.DECLINED,
-                        policyRevision = "test-policy",
-                        registryRevision = "test-registry",
-                        updatedAtMs = 0L,
-                        previouslyEnabled = false,
+                        UsageDiagnosticsDecisionFfi.DECLINED,
+                        "test-policy",
+                        "test-registry",
+                        0L,
+                        false,
                     )
                 }
                 "usageDiagnosticsStatus" ->
                     UsageDiagnosticsStatusFfi(
-                        consent = UsageDiagnosticsDecisionFfi.DECLINED,
-                        telemetry = DiagnosticsExporterStatusFfi.DISABLED,
-                        productAnalytics = DiagnosticsExporterStatusFfi.UNSUPPORTED_BUILD,
-                        queuedEvents = 0uL,
-                        droppedEvents = 0uL,
-                        acceptedBatches = 0uL,
-                        failedBatches = 0uL,
+                        UsageDiagnosticsDecisionFfi.DECLINED,
+                        DiagnosticsExporterStatusFfi.DISABLED,
+                        DiagnosticsExporterStatusFfi.UNSUPPORTED_BUILD,
+                        0uL,
+                        0uL,
+                        0uL,
+                        0uL,
                     )
                 "relayTelemetrySettings" -> {
                     emitAtFirstPostStartFfiBoundary()
@@ -395,136 +340,51 @@ internal class NotificationBootstrapTestFixture(
                     onAuditLogSettings?.invoke()
                     AuditLogSettingsFfi(enabled = false)
                 }
-                "setAuditLogSettings" -> arguments?.first()
                 "subscribeEvents" -> openRuntimeEventSubscription()
-                "chatNotificationSettings" -> {
-                    val accountRef = arguments?.get(0) as String
-                    val groupIdHex = arguments[1] as String
-                    onChatNotificationSettings?.invoke(accountRef, groupIdHex)
-                        ?: ChatNotificationSettingsFfi(
-                            accountRef = accountRef,
-                            accountIdHex = "account-a",
-                            groupIdHex = groupIdHex,
-                            muted = false,
-                            mutedUntilMs = null,
-                            updatedAtMs = 0L,
-                        )
-                }
+                "chatNotificationSettings" ->
+                    onChatNotificationSettings?.invoke(arguments.str(0), arguments.str(1))
+                        ?: ChatNotificationSettingsFfi(arguments.str(0), "account-a", arguments.str(1), false, null, 0L)
                 "setChatMuted" ->
-                    onSetChatMuted?.invoke(
-                        arguments?.get(0) as String,
-                        arguments[1] as String,
-                        arguments[2] as Long?,
-                    ) ?: throw UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
-                "groupRecoveryStatus" ->
-                    GroupRecoveryStatusFfi(
-                        groupIdHex = arguments?.get(1) as String,
-                        automaticRecoveryFailed = false,
-                        pendingReinvites = 0u,
-                        failedReinvites = 0u,
-                        rejoinInvitations = emptyList(),
-                    )
-                "notificationSettings" -> {
-                    val accountRef = arguments?.get(0) as String
-                    onNotificationSettings?.invoke(accountRef)
-                        ?: notificationSettingsState.computeIfAbsent(accountRef, ::defaultNotificationSettings)
-                }
-                "setLocalNotificationsEnabled" -> {
-                    val accountRef = arguments?.get(0) as String
-                    val enabled = arguments[1] as Boolean
-                    val current = notificationSettingsState.computeIfAbsent(accountRef, ::defaultNotificationSettings)
-                    NotificationSettingsFfi(
-                        accountRef = accountRef,
-                        accountIdHex = current.accountIdHex,
-                        localNotificationsEnabled = enabled,
-                        nativePushEnabled = current.nativePushEnabled,
-                    ).also { notificationSettingsState[accountRef] = it }
-                }
-                "setNativePushEnabled" -> {
-                    val accountRef = arguments?.get(0) as String
-                    val enabled = arguments[1] as Boolean
-                    nativePushSettingWrites += accountRef to enabled
-                    val current = notificationSettingsState.computeIfAbsent(accountRef, ::defaultNotificationSettings)
-                    val updated =
-                        onSetNativePushEnabled?.invoke(accountRef, enabled)
-                            ?: NotificationSettingsFfi(
-                                accountRef = accountRef,
-                                accountIdHex = current.accountIdHex,
-                                localNotificationsEnabled = current.localNotificationsEnabled,
-                                nativePushEnabled = enabled,
-                            )
-                    notificationSettingsState[accountRef] = updated
-                    updated
-                }
+                    onSetChatMuted?.invoke(arguments.str(0), arguments.str(1), arguments!![2] as Long?)
+                        ?: unsupportedMarmot(method.name)
+                "groupRecoveryStatus" -> GroupRecoveryStatusFfi(arguments.str(1), false, 0u, 0u, emptyList())
+                "notificationSettings" ->
+                    onNotificationSettings?.invoke(arguments.str(0)) ?: notificationSettings(arguments.str(0))
+                "setLocalNotificationsEnabled" ->
+                    updateNotificationSettings(arguments.str(0)) {
+                        it.copy(localNotificationsEnabled = arguments!![1] as Boolean)
+                    }
+                "setNativePushEnabled" -> handleSetNativePushEnabled(arguments.str(0), arguments!![1] as Boolean)
                 "clearPushRegistration" -> {
-                    val accountRef = arguments?.get(0) as String
+                    val accountRef = arguments.str(0)
                     clearedPushRegistrations += accountRef
-                    onClearPushRegistration?.invoke(accountRef) ?: completePushRegistrationClear()
+                    onClearPushRegistration?.invoke(accountRef) ?: stateBShareOutcome()
                 }
-                "upsertPushRegistration" -> {
-                    val accountRef = arguments?.get(0) as String
-                    upsertedPushRegistrations += accountRef
-                    upsertedPushTokens += arguments[2] as String
-                    // A failing hook resumes the call with its error, as the binding does, so callers see its type.
-                    runCatching { onUpsertPushRegistration?.invoke(accountRef) }
-                        .exceptionOrNull()
-                        ?.let { return@newProxyInstance failSuspendedNativeCall(arguments, it) }
-                    PushRegistrationSyncResultFfi(
-                        registration =
-                            PushRegistrationFfi(
-                                accountRef,
-                                notificationSettings(accountRef).accountIdHex,
-                                PushPlatformFfi.FCM,
-                                arguments[2] as String,
-                                arguments[3] as String,
-                                arguments[4] as String?,
-                                0L,
-                                0L,
-                                null,
-                            ),
-                        share = completePushRegistrationClear(),
-                    )
-                }
+                "upsertPushRegistration" -> handleUpsertPushRegistration(arguments!!)
                 "setChatManuallyUnread" -> {
-                    val account = arguments?.get(0) as String
-                    val group = arguments[1] as String
-                    val marked = arguments[2] as Boolean
-                    manualUnreadWrites += Triple(account, group, marked)
-                    val hook =
-                        onSetChatManuallyUnread
-                            ?: throw UnsupportedOperationException("Unexpected Marmot call: setChatManuallyUnread")
-                    hook(marked)
+                    val marked = arguments!![2] as Boolean
+                    manualUnreadWrites += Triple(arguments.str(0), arguments.str(1), marked)
+                    (onSetChatManuallyUnread ?: unsupportedMarmot("setChatManuallyUnread"))(marked)
                 }
                 "markTimelineMessageRead" -> {
                     markReadCalls.incrementAndGet()
-                    markReadRequests +=
-                        Triple(arguments!![0] as String, arguments[1] as String, arguments[2] as String)
+                    markReadRequests += Triple(arguments.str(0), arguments.str(1), arguments.str(2))
                     if (onMarkTimelineMessageRead != null) onMarkTimelineMessageRead.invoke() else markReadRow
                 }
                 "sendText" -> {
                     sendTextCalls.incrementAndGet()
-                    val hook = onSendText ?: throw UnsupportedOperationException("Unexpected Marmot call: sendText")
-                    hook(arguments?.get(0) as String, arguments[1] as String, arguments[2] as String)
+                    (onSendText ?: unsupportedMarmot("sendText"))(arguments.str(0), arguments.str(1), arguments.str(2))
                 }
                 "reactToMessage" -> {
                     reactToMessageCalls.incrementAndGet()
-                    val hook =
-                        onReactToMessage
-                            ?: throw UnsupportedOperationException("Unexpected Marmot call: reactToMessage")
-                    hook()
+                    (onReactToMessage ?: unsupportedMarmot("reactToMessage"))()
                 }
                 "groupMembers" -> {
-                    val accountRef = arguments?.get(0) as String
+                    val accountRef = arguments.str(0)
                     // A roster missing the querying account suppresses its unread count, so answer with the account.
                     accounts
                         .filter { it.label == accountRef || it.label in groupMemberAccountRefs }
-                        .map { member ->
-                            AppGroupMemberRecordFfi(
-                                memberIdHex = member.accountIdHex,
-                                account = member.label,
-                                local = true,
-                            )
-                        }
+                        .map { AppGroupMemberRecordFfi(it.accountIdHex, it.label, local = true) }
                 }
                 "npub" -> {
                     npubCalls.incrementAndGet()
@@ -536,87 +396,53 @@ internal class NotificationBootstrapTestFixture(
                     accounts.toList()
                 }
                 "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(false, 2_000uL, 300uL, 40uL)
-                "setAttachmentDownloadPolicy" -> Unit
                 "beginAttachmentPermissionUpdate" -> "fixture-permission-generation"
                 "setAttachmentAutomaticPermission" -> true
                 "attachmentHistoryVersion" -> allocateWithoutConstructor(FixtureHistoryVersion::class.java)
-                "attachmentHistoryPage" -> {
-                    attachmentHistoryPageCalls.incrementAndGet()
-                    val limit = (arguments!![2] as Number).toInt()
-                    val start = (arguments[3] as? FixtureHistoryCursor)?.offset ?: 0
-                    val end = minOf(attachmentHistory.size, start + limit)
-                    val more = end < attachmentHistory.size
-                    val restart = start > 0 && attachmentHistoryRestartsLeft.getAndUpdate { maxOf(0, it - 1) } > 0
-                    if (restart) {
-                        AttachmentPageReadFfi.RestartRequired
-                    } else {
-                        AttachmentPageReadFfi.Page(
-                            AttachmentPageFfi(
-                                entries = attachmentHistory.subList(start, end),
-                                version = allocateWithoutConstructor(FixtureHistoryVersion::class.java),
-                                nextCursor = if (more) historyCursor(end) else null,
-                                hasMore = more,
-                            ),
-                        )
-                    }
-                }
-                "listMedia" -> {
-                    listMediaCalls.incrementAndGet()
-                    emptyList<Any>()
-                }
+                "attachmentHistoryPage" -> handleAttachmentHistoryPage(arguments!!)
+                "listMedia" -> emptyList<Any>().also { listMediaCalls.incrementAndGet() }
                 "openChatListWindow" -> {
-                    val view = arguments?.get(1) as ChatListViewFfi
+                    val view = arguments!![1] as ChatListViewFfi
                     if (view == ChatListViewFfi.CHATS) localSnapshotSubscriptionCalls.incrementAndGet()
-                    emptyChatListWindow(view)
+                    MarmotWindowTestFakes.chatListWindow(
+                        view = view,
+                        rows = MarmotWindowTestFakes.rowsForView(view, chatListRows),
+                        onSnapshot = localSnapshotReadCalls::incrementAndGet,
+                    )
                 }
-                "subscribeAccountAttention" -> emptyAccountAttentionSubscription()
+                "subscribeAccountAttention" -> MarmotWindowTestFakes.accountAttention()
                 "accountUnreadSummary" -> {
-                    // Counted, then refused like any unscripted call, so existing scenarios keep their behavior.
                     accountUnreadSummaryCalls.incrementAndGet()
-                    throw UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                    unsupportedMarmot(method.name)
                 }
                 "subscribeChats" -> {
                     localSnapshotGroupSubscriptionCalls.incrementAndGet()
-                    emptyChatsSubscription()
+                    allocateWithoutConstructor(EmptyChatsSubscription::class.java).apply {
+                        onSnapshot = localSnapshotReadCalls::incrementAndGet
+                        groups = chatGroups
+                    }
                 }
                 "chatList" -> {
                     directChatListCalls.incrementAndGet()
-                    onChatList?.invoke(arguments?.get(0) as String) ?: chatListRows
+                    onChatList?.invoke(arguments.str(0)) ?: chatListRows
                 }
                 "presentedChatList" -> {
                     directChatListCalls.incrementAndGet()
-                    val accountRef = arguments?.get(0) as String
-                    onPresentedRows?.invoke(accountRef)?.let { rows ->
-                        presentedChatListSnapshot(emptyList()).copy(rows = rows)
-                    } ?: presentedChatListSnapshot(
-                        onPresentedChatList?.invoke(accountRef) ?: onChatList?.invoke(accountRef) ?: chatListRows,
-                    )
+                    val accountRef = arguments.str(0)
+                    onPresentedRows?.invoke(accountRef)?.let { presentedChatListSnapshot(emptyList()).copy(rows = it) }
+                        ?: presentedChatListSnapshot(
+                            onPresentedChatList?.invoke(accountRef) ?: onChatList?.invoke(accountRef) ?: chatListRows,
+                        )
                 }
                 "presentedChatListRow" -> {
-                    val accountRef = arguments?.get(0) as String
-                    val groupId = arguments[1] as String
-                    val rows = onPresentedRows?.invoke(accountRef) ?: presentedChatListSnapshot(chatListRows).rows
-                    rows.firstOrNull { it.row.groupIdHex == groupId }
+                    val rows = onPresentedRows?.invoke(arguments.str(0)) ?: presentedChatListSnapshot(chatListRows).rows
+                    rows.firstOrNull { it.row.groupIdHex == arguments.str(1) }
                 }
-                "readAvatarAssets" -> {
-                    @Suppress("UNCHECKED_CAST")
-                    val references = arguments?.get(1) as List<String>
-                    onReadAvatarAssets?.invoke(arguments[0] as String, references) ?: emptyList<AvatarBytesFfi>()
-                }
+                "readAvatarAssets" ->
+                    onReadAvatarAssets?.invoke(arguments.str(0), arguments.strList(1)) ?: emptyList<AvatarBytesFfi>()
                 "requestAvatarAssets" -> emptyList<AvatarAssetFfi>()
-                "timelineMessages" -> {
-                    notificationTimelineCalls.incrementAndGet()
-                    val query = arguments?.get(1) as TimelineMessageQueryFfi
-                    onTimelineQuery?.invoke(arguments[0] as String, query)
-                        ?: onTimelineMessages?.invoke(arguments[0] as String, query.groupIdHex.orEmpty())
-                        ?: timelinePage
-                        // An exhausted empty page, so recovery probes conclude NotCommitted.
-                        ?: TimelinePageFfi(messages = emptyList(), hasMoreBefore = false, hasMoreAfter = false)
-                }
-                "messages" -> {
-                    notificationMessageHistoryCalls.incrementAndGet()
-                    messageRecords
-                }
+                "timelineMessages" -> handleTimelineMessages(arguments!!)
+                "messages" -> messageRecords.also { notificationMessageHistoryCalls.incrementAndGet() }
                 "parseMarkdown" -> {
                     markdownParseCalls.incrementAndGet()
                     val raw = arguments?.firstOrNull() as? String
@@ -624,79 +450,41 @@ internal class NotificationBootstrapTestFixture(
                 }
                 "groupMemberIdsPage" -> {
                     memberProjectionCalls.incrementAndGet()
-                    @Suppress("UNCHECKED_CAST")
-                    val groupIds = arguments?.get(1) as List<String>
-                    onGroupMemberIdsPage?.invoke(groupIds) ?: emptyList<AppGroupMemberIdsFfi>()
+                    onGroupMemberIdsPage?.invoke(arguments.strList(1)) ?: emptyList<AppGroupMemberIdsFfi>()
                 }
-                "userProfile" -> onUserProfile?.invoke(arguments?.first() as String)
-                "cachedIdentityProjections" -> {
-                    @Suppress("UNCHECKED_CAST")
-                    val ids = arguments?.first() as List<String>
-                    identityProjectionPages += ids.toList()
-                    ids.map { id ->
-                        CachedIdentityProjectionFfi(
-                            requestedId = id,
-                            accountIdHex = id.lowercase(),
-                            localLabel = null,
-                            profile = onUserProfile?.invoke(id),
-                            resolvedName = onDisplayName?.invoke(0, id) ?: localDisplayName,
-                        )
-                    }
-                }
+                "userProfile" -> onUserProfile?.invoke(arguments.str(0))
+                "cachedIdentityProjections" -> handleCachedIdentityProjections(arguments.strList(0))
                 "downloadProfileImage" -> {
                     val download = profileImageDownload ?: error("Unexpected Marmot call: downloadProfileImage")
-                    download(arguments?.get(0) as String, (arguments[1] as Long).toULong())
+                    download(arguments.str(0), (arguments!![1] as Long).toULong())
                 }
                 "groupDetails" -> {
                     notificationGroupDetailsCalls.incrementAndGet()
-                    onGroupDetails?.invoke(arguments?.get(0) as String, arguments[1] as String)
+                    onGroupDetails?.invoke(arguments.str(0), arguments.str(1))
                         ?: throw UnsupportedOperationException(
                             "Notification avatar group details are unavailable in this fixture",
                         )
                 }
-                "isUserBlocked" ->
-                    onIsUserBlocked?.invoke(arguments?.get(0) as String, arguments[1] as String) ?: false
+                "isUserBlocked" -> onIsUserBlocked?.invoke(arguments.str(0), arguments.str(1)) ?: false
                 "displayName" -> {
-                    val accountIdHex = arguments?.firstOrNull() as String
-                    val call =
-                        if (accountIdHex == update.sender.accountIdHex) {
-                            senderDisplayNameCalls.incrementAndGet()
-                        } else {
-                            0
-                        }
-                    onDisplayName?.invoke(call, accountIdHex) ?: localDisplayName
+                    val id = arguments.str(0)
+                    val call = if (id == update.sender.accountIdHex) senderDisplayNameCalls.incrementAndGet() else 0
+                    onDisplayName?.invoke(call, id) ?: localDisplayName
                 }
-                "nip46Resume" -> {
-                    val accountRef = arguments?.first() as String
-                    try {
-                        if (onNip46Resume?.invoke(accountRef) == true) {
-                            allocateWithoutConstructor(FixtureRemoteSignerSession::class.java)
-                        } else {
-                            failSuspendedNativeCall(arguments, MarmotKitException.Nip46(Nip46ErrorFfi.Unavailable()))
-                        }
-                    } catch (error: MarmotKitException.Nip46) {
-                        failSuspendedNativeCall(arguments, error)
-                    }
-                }
+                "nip46Resume" -> handleNip46Resume(arguments!!)
                 "registerExternalSigner" -> {
                     signerRegistrationCalls.incrementAndGet()
                     val accountRef = arguments?.getOrNull(0) as? String
                     val signer = arguments?.getOrNull(1) as? ExternalAccountSignerFfi
                     if (accountRef != null && signer != null) registeredExternalSigners[accountRef] = signer
-                    Unit
                 }
                 "signOut" -> {
-                    val accountRef = arguments?.first() as String
-                    onSignOutAccount?.invoke(accountRef)
-                    SignOutOutcomeFfi(
-                        keyPackagesDeleted = 0u,
-                        keyPackageFailures = emptyList(),
-                        localCleanup = LocalCleanupReportFfi(completed = true, reason = null),
-                    )
+                    onSignOutAccount?.invoke(arguments.str(0))
+                    SignOutOutcomeFfi(0u, emptyList(), LocalCleanupReportFfi(completed = true, reason = null))
                 }
                 "quarantinedGroups" -> emptyList<Any>()
                 "signInAccount" -> {
-                    val accountRef = arguments?.first() as String
+                    val accountRef = arguments.str(0)
                     signInRequests += accountRef
                     signInFailure?.let { throw it }
                     onSignInAccount?.invoke(accountRef)
@@ -704,12 +492,12 @@ internal class NotificationBootstrapTestFixture(
                 }
                 "chatListRow" -> {
                     chatListRowCalls.incrementAndGet()
-                    onChatListRow?.invoke(arguments?.get(0) as String, arguments[1] as String)
+                    onChatListRow?.invoke(arguments.str(0), arguments.str(1))
                 }
                 "toString" -> "NotificationBootstrapMarmotFake"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === arguments?.firstOrNull()
-                else -> throw UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                else -> unsupportedMarmot(method.name)
             }
         } as MarmotInterface
 
@@ -738,55 +526,118 @@ internal class NotificationBootstrapTestFixture(
             notificationFirstPostTimingObserver = notificationFirstPostTimingObserver,
         )
 
-    /** Creates the inert chat-list window used by bootstrap tests; only the active view carries rows. */
-    private fun emptyChatListWindow(view: ChatListViewFfi): ChatListWindowSubscription =
-        allocateWithoutConstructor(EmptyChatListWindow::class.java).apply {
-            onSnapshot = localSnapshotReadCalls::incrementAndGet
-            this.view = view
-            rows = if (view == ChatListViewFfi.CHATS) chatListRows else emptyList()
+    private fun handleSetNativePushEnabled(
+        accountRef: String,
+        enabled: Boolean,
+    ): NotificationSettingsFfi {
+        nativePushSettingWrites += accountRef to enabled
+        return updateNotificationSettings(accountRef) { current ->
+            onSetNativePushEnabled?.invoke(accountRef, enabled) ?: current.copy(nativePushEnabled = enabled)
         }
-
-    /** Creates an inert attention summary that reports nothing and ends immediately. */
-    private fun emptyAccountAttentionSubscription(): AccountAttentionSubscription {
-        val subscription = allocateWithoutConstructor(EmptyAccountAttentionSubscription::class.java)
-        return subscription
     }
 
-    /** Supplies an inert local group snapshot without a native pointer. */
-    private fun emptyChatsSubscription(): ChatsSubscription =
-        allocateWithoutConstructor(EmptyChatsSubscription::class.java).apply {
-            onSnapshot = localSnapshotReadCalls::incrementAndGet
-            groups = chatGroups
+    private fun handleUpsertPushRegistration(arguments: Array<Any?>): Any {
+        val accountRef = arguments.str(0)
+        upsertedPushRegistrations += accountRef
+        upsertedPushTokens += arguments.str(2)
+        // A failing hook resumes the call with its error, as the binding does, so callers see its type.
+        runCatching { onUpsertPushRegistration?.invoke(accountRef) }
+            .exceptionOrNull()
+            ?.let { return failSuspendedNativeCall(arguments, it) }
+        val registration =
+            PushRegistrationFfi(
+                accountRef,
+                notificationSettings(accountRef).accountIdHex,
+                PushPlatformFfi.FCM,
+                arguments.str(2),
+                arguments.str(3),
+                arguments[4] as String?,
+                0L,
+                0L,
+                null,
+            )
+        return PushRegistrationSyncResultFfi(registration = registration, share = stateBShareOutcome())
+    }
+
+    private fun handleAttachmentHistoryPage(arguments: Array<Any?>): AttachmentPageReadFfi {
+        attachmentHistoryPageCalls.incrementAndGet()
+        val limit = (arguments[2] as Number).toInt()
+        val start = (arguments[3] as? FixtureHistoryCursor)?.offset ?: 0
+        val end = minOf(attachmentHistory.size, start + limit)
+        val more = end < attachmentHistory.size
+        val restart = start > 0 && attachmentHistoryRestartsLeft.getAndUpdate { maxOf(0, it - 1) } > 0
+        if (restart) return AttachmentPageReadFfi.RestartRequired
+        val cursor =
+            if (more) allocateWithoutConstructor(FixtureHistoryCursor::class.java).apply { offset = end } else null
+        return AttachmentPageReadFfi.Page(
+            AttachmentPageFfi(
+                attachmentHistory.subList(start, end),
+                allocateWithoutConstructor(FixtureHistoryVersion::class.java),
+                cursor,
+                more,
+            ),
+        )
+    }
+
+    private fun handleTimelineMessages(arguments: Array<Any?>): TimelinePageFfi {
+        notificationTimelineCalls.incrementAndGet()
+        val query = arguments[1] as TimelineMessageQueryFfi
+        return onTimelineQuery?.invoke(arguments.str(0), query)
+            ?: onTimelineMessages?.invoke(arguments.str(0), query.groupIdHex.orEmpty())
+            ?: timelinePage
+            // An exhausted empty page, so recovery probes conclude NotCommitted.
+            ?: TimelinePageFfi(messages = emptyList(), hasMoreBefore = false, hasMoreAfter = false)
+    }
+
+    private fun handleCachedIdentityProjections(ids: List<String>): List<CachedIdentityProjectionFfi> {
+        identityProjectionPages += ids.toList()
+        return ids.map { id ->
+            CachedIdentityProjectionFfi(
+                requestedId = id,
+                accountIdHex = id.lowercase(),
+                localLabel = null,
+                profile = onUserProfile?.invoke(id),
+                resolvedName = onDisplayName?.invoke(0, id) ?: localDisplayName,
+            )
+        }
+    }
+
+    private fun handleNip46Resume(arguments: Array<Any?>): Any =
+        try {
+            if (onNip46Resume?.invoke(arguments.str(0)) == true) {
+                allocateWithoutConstructor(FixtureRemoteSignerSession::class.java)
+            } else {
+                failSuspendedNativeCall(arguments, MarmotKitException.Nip46(Nip46ErrorFfi.Unavailable()))
+            }
+        } catch (error: MarmotKitException.Nip46) {
+            failSuspendedNativeCall(arguments, error)
         }
 
-    /** Keeps existing bootstrap tests on locally enabled notifications with native push off. */
-    private fun defaultNotificationSettings(accountRef: String) =
-        NotificationSettingsFfi(
-            accountRef = accountRef,
-            accountIdHex = "account-a",
-            localNotificationsEnabled = true,
-            nativePushEnabled = false,
-        )
+    private fun updateNotificationSettings(
+        accountRef: String,
+        transform: (NotificationSettingsFfi) -> NotificationSettingsFfi,
+    ): NotificationSettingsFfi {
+        val updated = transform(notificationSettings(accountRef))
+        notificationSettingsState[accountRef] = updated
+        return updated
+    }
 
-    /** Returns the fixture's authoritative per-account notification state. */
+    private fun defaultNotificationSettings(accountRef: String) =
+        NotificationSettingsFfi(accountRef, "account-a", localNotificationsEnabled = true, nativePushEnabled = false)
+
     fun notificationSettings(accountRef: String): NotificationSettingsFfi =
         notificationSettingsState
             .computeIfAbsent(accountRef, ::defaultNotificationSettings)
 
-    /** Replaces one account's authoritative settings without affecting another fixture account. */
     fun replaceNotificationSettings(settings: NotificationSettingsFfi) {
         notificationSettingsState[settings.accountRef] = settings
     }
-
-    /** Builds the successful empty sharing result used by uncustomized registration clears. */
-    private fun completePushRegistrationClear() = stateBShareOutcome()
 
     /** Bypasses UniFFI's cleaner registration, which Robolectric cannot access; subclasses never allocate a handle. */
     @Suppress("UNCHECKED_CAST")
     private fun <T : Any> allocateWithoutConstructor(type: Class<T>): T {
         val unsafeClass = Class.forName("sun.misc.Unsafe")
-        val field = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
-        val unsafe = field.get(null)
+        val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
         return unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, type) as T
     }
 
@@ -796,74 +647,14 @@ internal class NotificationBootstrapTestFixture(
         override fun close() = Unit
     }
 
-    /** One immutable attachment history generation that owns no native handle. */
     private class FixtureHistoryVersion : AttachmentHistoryVersion(NoPointer) {
-        /** Every page of this fixture reads the same generation. */
         override fun changeSince(previous: AttachmentHistoryVersion) = AttachmentHistoryChangeFfi.UNCHANGED
 
         override fun close() = Unit
     }
 
-    /** Allocates a page boundary at [offset] without a native handle. */
-    private fun historyCursor(offset: Int): AttachmentHistoryCursor {
-        val cursor = allocateWithoutConstructor(FixtureHistoryCursor::class.java)
-        cursor.offset = offset
-        return cursor
-    }
-
-    /** A page boundary into [attachmentHistory], allocated without a native handle. */
     private class FixtureHistoryCursor : AttachmentHistoryCursor(NoPointer) {
         var offset = 0
-
-        override fun close() = Unit
-    }
-
-    private class EmptyChatListWindow : ChatListWindowSubscription(NoPointer) {
-        lateinit var onSnapshot: () -> Unit
-        lateinit var view: ChatListViewFfi
-        lateinit var rows: List<ChatListRowFfi>
-
-        override fun snapshot(): ChatListWindowSnapshotFfi {
-            onSnapshot()
-            return ChatListWindowSnapshotFfi(
-                subscriptionGeneration = "notification-bootstrap",
-                sequence = 0u,
-                view = view,
-                rows = presentedChatListSnapshot(rows).rows,
-                hasMoreBefore = false,
-                hasMoreAfter = false,
-                anchor = ChatListAnchorOutcomeFfi.Top,
-            )
-        }
-
-        /** Ends immediately because bootstrap cases do not require live list updates. */
-        override suspend fun next(): ChatListWindowSnapshotFfi? = null
-
-        /** Commands echo the initial replacement. */
-        override suspend fun page(
-            sequence: ULong,
-            direction: ChatListPageDirectionFfi,
-            count: UInt,
-        ): ChatListWindowSnapshotFfi = snapshot()
-
-        /** Anchor reports echo the initial replacement. */
-        override suspend fun setVisibleAnchor(
-            sequence: ULong,
-            groupIdHex: String,
-        ): ChatListWindowSnapshotFfi = snapshot()
-
-        /** Return-to-top echoes the initial replacement. */
-        override suspend fun returnToTop(sequence: ULong): ChatListWindowSnapshotFfi = snapshot()
-
-        override fun close() = Unit
-    }
-
-    private class EmptyAccountAttentionSubscription : AccountAttentionSubscription(NoPointer) {
-        /** No account has a summary in bootstrap fixtures. */
-        override fun snapshot(): AccountAttentionSnapshotFfi? = null
-
-        /** Ends immediately so the mirror does not hold the fixture open. */
-        override suspend fun next(): AccountAttentionSnapshotFfi? = null
 
         override fun close() = Unit
     }
@@ -886,18 +677,16 @@ internal class NotificationBootstrapTestFixture(
             }
         }
 
-    /** A receiver has its own queue, like MDK's broadcast subscription. */
     private class FixtureEventsSubscription : EventsSubscription(NoPointer) {
         lateinit var events: Channel<MarmotEventFfi>
         lateinit var onDestroy: () -> Unit
 
-        override suspend fun next(): MarmotEventFfi? {
-            val result = events.receiveCatching()
-            result.exceptionOrNull()?.let { throw it }
-            return result.getOrNull()
-        }
+        override suspend fun next(): MarmotEventFfi? =
+            events.receiveCatching().let { result ->
+                result.exceptionOrNull()?.let { throw it }
+                result.getOrNull()
+            }
 
-        /** Records explicit disposal without holding a native handle. */
         override fun destroy() = onDestroy()
 
         override fun close() = Unit
@@ -907,10 +696,7 @@ internal class NotificationBootstrapTestFixture(
         lateinit var onSnapshot: () -> Unit
         lateinit var groups: List<AppGroupRecordFfi>
 
-        override fun snapshot(): List<AppGroupRecordFfi> {
-            onSnapshot()
-            return groups
-        }
+        override fun snapshot(): List<AppGroupRecordFfi> = groups.also { onSnapshot() }
 
         override fun close() = Unit
     }
@@ -923,35 +709,21 @@ internal class NotificationBootstrapTestFixture(
         subscriptionGate.complete(Unit)
     }
 
-    fun allowRuntimeStart() {
-        runtimeStartGate.countDown()
-    }
+    fun allowRuntimeStart() = runtimeStartGate.countDown()
 
-    /** Runs the production bootstrap while pumping Robolectric's paused main looper. */
-    suspend fun bootstrap() {
-        runWithMainLooperPumping { appState.bootstrap() }
-    }
+    suspend fun bootstrap() = runWithMainLooperPumping { appState.bootstrap() }
 
-    /** Runs the production explicit-retry path with main-looper pumping. */
-    suspend fun retryBootstrap() {
-        runWithMainLooperPumping { appState.retryBootstrap() }
-    }
+    suspend fun retryBootstrap() = runWithMainLooperPumping { appState.retryBootstrap() }
 
-    /** Starts notification runtime ownership while pumping its main-thread receiver work. */
     suspend fun ensureNotificationRuntimeStarted() {
         runWithMainLooperPumping { appState.ensureNotificationRuntimeStarted() }
     }
 
-    /** Exercises the service entry point while advancing Robolectric’s main looper. */
     suspend fun awaitPushDrain(timeoutMillis: Long): Boolean =
         runWithMainLooperPumping { appState.ensureNotificationRuntimeStartedAndAwaitPushDrain(timeoutMillis) }
 
-    /** Advances the private network identity through the same generation owner used by production fences. */
-    fun advanceNetworkIdentity() {
-        appState.network.connectivitySignalOwner.noteNetworkIdentityChange()
-    }
+    fun advanceNetworkIdentity() = appState.network.connectivitySignalOwner.noteNetworkIdentityChange()
 
-    /** Replaces only durable push bookkeeping for storage-race tests. */
     fun replacePushTokenStore(store: PushTokenStore) {
         listOf(appState, appState.notificationDelivery, appState.pushWakeRecovery).forEach { owner ->
             val field = owner.javaClass.getDeclaredField("pushTokenStore")
@@ -960,143 +732,77 @@ internal class NotificationBootstrapTestFixture(
         }
     }
 
-    /** Reads the startup milestone so settlement tests can reject premature readiness publication. */
     fun startupRelayCatchUpRecorded(): Boolean = appState.performanceTrace.startupRelayCatchUpRecorded
 
-    /** Delivers an engine update through the real process-owned notification listener. */
-    fun emitNotification(notification: NotificationUpdateFfi = update) {
-        check(updates.trySend(notification).isSuccess)
-    }
+    fun emitNotification(notification: NotificationUpdateFfi = update) = check(updates.trySend(notification).isSuccess)
 
     /** Delivers one service acknowledgement and waits for its sync or activation-owned mode transition. */
     suspend fun acknowledgeNativePushFallbackRuntime(generation: Long) {
-        val acknowledge =
-            suspend {
-                withContext(Dispatchers.Main.immediate) {
-                    appState.onNativePushFallbackRuntimeStarted(generation)
-                }?.join()
-                withTimeout(5_000L) {
-                    while (appState.notificationDeliveryModeBusy) yield()
-                }
-            }
+        val acknowledge: suspend () -> Unit = {
+            withContext(Dispatchers.Main.immediate) { appState.onNativePushFallbackRuntimeStarted(generation) }?.join()
+            withTimeout(5_000L) { while (appState.notificationDeliveryModeBusy) yield() }
+        }
         if (currentCoroutineContext()[MainLooperPumpingContext.Key] != null) {
             acknowledge()
         } else {
-            runWithMainLooperPumping { acknowledge() }
+            runWithMainLooperPumping(acknowledge)
         }
     }
 
-    /** Starts one acknowledged fallback sync without waiting, for held-FFI lifecycle tests. */
     suspend fun beginNativePushFallbackRuntimeAcknowledgement(generation: Long) =
-        runWithMainLooperPumping {
-            withContext(Dispatchers.Main.immediate) {
-                appState.onNativePushFallbackRuntimeStarted(generation)
-            }
+        onMain {
+            appState.onNativePushFallbackRuntimeStarted(generation)
         }
 
-    /** Delivers one service-unavailable callback on the same Main-owned boundary as production. */
     suspend fun rejectNativePushFallbackRuntime(generation: Long) {
-        runWithMainLooperPumping {
-            withContext(Dispatchers.Main.immediate) {
-                appState.onNativePushFallbackRuntimeUnavailable(generation)
-            }
-        }
+        onMain { appState.onNativePushFallbackRuntimeUnavailable(generation) }
     }
 
-    /** How many engine notification updates the notification subscription has consumed so far. */
+    suspend fun <T> onMain(block: suspend () -> T): T =
+        runWithMainLooperPumping {
+            withContext(Dispatchers.Main.immediate) { block() }
+        }
+
     fun consumedUpdateCount(): Int = consumedUpdates.get()
 
-    /** Waits for the fake engine update to cross the subscription boundary, before Android posting is required. */
-    suspend fun awaitUpdateConsumed() {
-        withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
-            while (consumedUpdates.get() == 0) delay(10L)
+    suspend fun awaitUpdateConsumed() = awaitConditionPolling { consumedUpdates.get() > 0 }
+
+    internal fun activeCardNotificationOrNull(): Notification? =
+        appContext
+            .getSystemService(NotificationManager::class.java)
+            .activeNotifications
+            .firstOrNull { it.tag == notificationCardKey.tag && it.id == notificationCardKey.id }
+            ?.notification
+
+    suspend fun awaitNotificationPosted(advanceMainClock: () -> Boolean = { true }) =
+        awaitMainLooper(advanceClock = advanceMainClock) { activeCardNotificationOrNull() != null }
+
+    suspend fun awaitNotificationBody(expected: String) =
+        awaitMainLooper {
+            activeCardNotificationOrNull()?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() == expected
         }
-    }
 
-    /** Fixture-wait deadline for giving up, sized for a loaded CI runner, not a latency claim. */
-    private companion object {
-        const val FIXTURE_AWAIT_TIMEOUT_MS = 60_000L
-    }
-
-    /** Waits for the stable card, advancing the clock only when the scenario allows; not latency evidence. */
-    suspend fun awaitNotificationPosted(advanceMainClock: () -> Boolean = { true }) {
-        val manager = appContext.getSystemService(NotificationManager::class.java)
-        withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
-            while (
-                manager.activeNotifications.none {
-                    it.tag == notificationCardKey.tag && it.id == notificationCardKey.id
-                }
-            ) {
-                val mainLooper = shadowOf(Looper.getMainLooper())
-                if (advanceMainClock()) {
-                    mainLooper.idleFor(Duration.ofMillis(1L))
-                } else {
-                    mainLooper.idle()
-                }
-                delay(1L)
-            }
-        }
-    }
-
-    /** Waits until the active fixture card carries the expected user-visible body. */
-    suspend fun awaitNotificationBody(expected: String) {
-        val manager = appContext.getSystemService(NotificationManager::class.java)
-        withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
-            while (
-                manager.activeNotifications
-                    .firstOrNull { it.tag == notificationCardKey.tag && it.id == notificationCardKey.id }
-                    ?.notification
-                    ?.extras
-                    ?.getCharSequence(android.app.Notification.EXTRA_TEXT)
-                    ?.toString() != expected
-            ) {
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                delay(1L)
-            }
-        }
-    }
-
-    /** Waits until the post-first-write avatar group lookup has begun. */
     suspend fun awaitNotificationEnrichmentAttempt() {
-        withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
-            while (notificationGroupDetailsCalls.get() == 0) delay(1L)
-        }
+        awaitConditionPolling(stepMillis = 1L) { notificationGroupDetailsCalls.get() > 0 }
     }
 
-    /** Waits for a precise minimum of local sender identity reads. */
     suspend fun awaitSenderDisplayNameCalls(expected: Int) {
-        withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
-            while (senderDisplayNameCalls.get() < expected) {
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                delay(1L)
-            }
-        }
+        awaitMainLooper { senderDisplayNameCalls.get() >= expected }
     }
 
-    /** Runs only the receipt loop so lifecycle tests can cancel its actual owning job directly. */
     suspend fun runReceiptLoop() = appState.runMutedChatReceiptLoop(marmot)
 
-    /** Runs the receipt loop with a startup subscription already open, as the startup listener hands one over. */
     suspend fun runReceiptLoopWithStartupSubscription() {
         appState.runMutedChatReceiptLoop(marmot, initial = marmot.subscribeEvents())
     }
 
-    /** Waits for the receipt and sync receivers, or just the receipt receiver when run by itself. */
-    suspend fun awaitRuntimeEventSubscription(expected: Int = 2) {
-        withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
-            while (synchronized(runtimeEventLock) { runtimeEventSubscribers.size } < expected) {
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                delay(1L)
-            }
-        }
-    }
+    suspend fun awaitRuntimeEventSubscription(expected: Int = 2) =
+        awaitMainLooper { synchronized(runtimeEventLock) { runtimeEventSubscribers.size } >= expected }
 
-    /** Queues an additional typed update on the live production subscription. */
     fun emitUpdate(update: NotificationUpdateFfi) {
         check(updates.trySend(update).isSuccess) { "Notification fixture channel is closed" }
     }
 
-    /** Seeds then resets npub call accounting for a cache-only assertion. */
     fun warmNpubCache() {
         appState.shortNpub(update.sender.accountIdHex)
         npubCalls.set(0)
@@ -1127,10 +833,20 @@ internal class NotificationBootstrapTestFixture(
         }
     }
 
-    /** Pumps the paused main looper while a background caller runs the Main-owned production call. */
     suspend fun <T> runWithMainLooperPumping(block: suspend () -> T): T =
+        runPumping(
+            Dispatchers.Default + MainLooperPumpingContext,
+            block,
+        )
+
+    suspend fun <T> runOnMainLooperPumping(block: suspend () -> T): T = runPumping(Dispatchers.Main.immediate, block)
+
+    private suspend fun <T> runPumping(
+        context: CoroutineContext,
+        block: suspend () -> T,
+    ): T =
         coroutineScope {
-            val call = async(Dispatchers.Default + MainLooperPumpingContext) { block() }
+            val call = async(context) { block() }
             try {
                 while (!call.isCompleted) {
                     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
@@ -1143,23 +859,6 @@ internal class NotificationBootstrapTestFixture(
             }
         }
 
-    /** Runs a main-owned production call while the test coroutine advances Robolectric's paused main looper. */
-    suspend fun <T> runOnMainLooperPumping(block: suspend () -> T): T =
-        coroutineScope {
-            val call = async(Dispatchers.Main.immediate) { block() }
-            try {
-                while (!call.isCompleted) {
-                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                    delay(1L)
-                }
-                shadowOf(Looper.getMainLooper()).idle()
-                call.await()
-            } finally {
-                call.cancel()
-            }
-        }
-
-    /** Implements the fixture's restartable notification subscription boundary. */
     private suspend fun subscribe(): AppNotificationSubscription {
         subscriptionCalls.incrementAndGet()
         synchronousSubscriptionGate.await()
@@ -1167,18 +866,16 @@ internal class NotificationBootstrapTestFixture(
         subscriptionGate.await()
         subscriberAttached.set(true)
         return object : AppNotificationSubscription {
-            override suspend fun next(): NotificationUpdateFfi? = nextUpdate()
-
-            override fun close() {
-                subscriberAttached.set(false)
+            override suspend fun next(): NotificationUpdateFfi? {
+                val update = updates.receive()
+                consumedUpdates.incrementAndGet()
+                return update
             }
+
+            override fun close() = subscriberAttached.set(false)
         }
     }
 
-    /** Counts only updates actually consumed by the process-owned notification subscription. */
-    private suspend fun nextUpdate() = updates.receive().also { consumedUpdates.incrementAndGet() }
-
-    /** Emits startup traffic only when the scenario opts into the original bootstrap-race probe. */
     private fun emitAtFirstPostStartFfiBoundary() {
         if (!emitStartupNotification) return
         if (!runtimeStarted.get() || !emittedPostStartUpdate.compareAndSet(false, true)) return
@@ -1190,7 +887,6 @@ internal class NotificationBootstrapTestFixture(
         if (subscriberAttached.get()) updates.trySend(update)
     }
 
-    /** Builds the minimal production-shaped Markdown tree for fixture text. */
     private fun markdownDocument(raw: String?): MarkdownDocumentFfi {
         val source = raw.orEmpty()
         val inline =
@@ -1208,7 +904,7 @@ internal class NotificationBootstrapTestFixture(
         private val delegate: CoroutineDispatcher = Dispatchers.IO,
         private val beforePendingPublication: (() -> Unit)? = null,
     ) : CoroutineDispatcher() {
-        private data class PendingDispatch(
+        private class PendingDispatch(
             val context: CoroutineContext,
             val block: Runnable,
         )
@@ -1218,7 +914,6 @@ internal class NotificationBootstrapTestFixture(
         private var released = false
         private var pending: PendingDispatch? = null
 
-        /** Holds only the first qualifying dispatch while preserving release as a permanent state transition. */
         override fun dispatch(
             context: CoroutineContext,
             block: Runnable,
@@ -1234,47 +929,74 @@ internal class NotificationBootstrapTestFixture(
                         false
                     }
                 }
-            if (dispatchNow) {
-                delegate.dispatch(context, block)
-            }
+            if (dispatchNow) delegate.dispatch(context, block)
         }
 
-        /** Opens the gate permanently and dispatches an already intercepted continuation at most once. */
         fun release() {
             val ready =
                 synchronized(stateLock) {
                     released = true
                     pending.also { pending = null }
                 }
-            ready?.let { dispatch ->
-                delegate.dispatch(dispatch.context, dispatch.block)
-            }
+            ready?.let { delegate.dispatch(it.context, it.block) }
         }
     }
 }
 
-/** Builds the same selected-presentation shape for one-shot and subscribed fixture reads. */
+internal fun bootstrapNotificationUpdate(
+    groupIdHex: String = "group-a",
+    messageIdHex: String = "message-a",
+    previewText: String = "Delivered while bootstrap is still running",
+): NotificationUpdateFfi =
+    stateBNotificationUpdate().copy(
+        notificationKey = "startup:account-a:$messageIdHex",
+        conversationKey = "conversation:account-a:$groupIdHex",
+        accountIdHex = "account-a",
+        groupIdHex = groupIdHex,
+        groupName = "General",
+        isDm = false,
+        messageIdHex = messageIdHex,
+        sender = NotificationUserFfi(DEFAULT_SENDER_ID, displayName = "Alice", pictureUrl = null),
+        receiver = NotificationUserFfi("self", displayName = "Me", pictureUrl = null),
+        previewText = previewText,
+        timestampMs = 1_982L,
+    )
+
+/** Pumps Robolectric's paused main looper until [predicate] holds or [timeoutMillis] expires. */
+internal suspend fun awaitMainLooper(
+    timeoutMillis: Long = FIXTURE_AWAIT_TIMEOUT_MS,
+    advanceClock: () -> Boolean = { true },
+    predicate: () -> Boolean,
+) {
+    withTimeout(timeoutMillis) {
+        while (!predicate()) {
+            val mainLooper = shadowOf(Looper.getMainLooper())
+            if (advanceClock()) mainLooper.idleFor(Duration.ofMillis(1L)) else mainLooper.idle()
+            delay(1L)
+        }
+    }
+}
+
+/** Polls [predicate] without advancing the main looper until it holds or [timeoutMillis] expires. */
+internal suspend fun awaitConditionPolling(
+    timeoutMillis: Long = FIXTURE_AWAIT_TIMEOUT_MS,
+    stepMillis: Long = 10L,
+    predicate: () -> Boolean,
+) {
+    withTimeout(timeoutMillis) { while (!predicate()) delay(stepMillis) }
+}
+
+private fun Array<Any?>?.str(index: Int = 0): String = this!![index] as String
+
+private fun Array<Any?>?.strList(index: Int = 0): List<String> = (this!![index] as List<*>).map { it as String }
+
+private fun unsupportedMarmot(name: String): Nothing =
+    throw UnsupportedOperationException(
+        "Unexpected Marmot call: $name",
+    )
+
 private fun presentedChatListSnapshot(rows: List<ChatListRowFfi>) =
     PresentedChatListSnapshotFfi(
-        rows =
-            rows.map { row ->
-                PresentedChatRowFfi(
-                    draftVersion = null,
-                    preview = emptyChatRowPreview(),
-                    actions = noChatRowActions(),
-                    row = row,
-                    avatarAsset = null,
-                    presentation =
-                        ConversationPresentationFfi(
-                            title = PresentationTextFfi.Literal(row.title.ifBlank { "Chat" }),
-                            avatar =
-                                SelectedAvatarFfi.Placeholder(row.groupIdHex, PresentationSourceFfi.GROUP_FALLBACK),
-                            titleSource = PresentationSourceFfi.GROUP_FALLBACK,
-                            avatarSource = PresentationSourceFfi.GROUP_FALLBACK,
-                            peerId = null,
-                            resolution = PresentationResolutionFfi.FALLBACK,
-                        ),
-                )
-            },
+        rows = MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, rows).rows,
         presentationVersion = PresentationVersionFfi(byteArrayOf(1), 0u),
     )

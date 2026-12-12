@@ -1,12 +1,15 @@
 package dev.ipf.whitenoise.android.audio.tts
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarkdownNostrEntityFfi
-import dev.ipf.marmotkit.MarkdownNostrHrpFfi
-import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.whitenoise.android.state.StateRecords
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdEmph
+import dev.ipf.whitenoise.android.ui.mdLink
+import dev.ipf.whitenoise.android.ui.mdMention
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdStrong
+import dev.ipf.whitenoise.android.ui.mdText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -24,12 +27,7 @@ class TtsMessageProjectionTest {
     fun activePresentationSurvivesProfileChangesButRejectsDifferentSourcesAndSessions() =
         runTest {
             val key = "npub1" + "q".repeat(58)
-            val doc =
-                document(
-                    "Hello ",
-                    MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, key)),
-                )
-            val record = message("Hello nostr:$key", contentTokens = doc)
+            val record = message("Hello nostr:$key", contentTokens = mdParagraphDoc(mdText("Hello "), mdMention(key)))
             var name = "Alice"
 
             /** Projects the live callbacks so repeated calls can exercise account-scoped presentation changes. */
@@ -78,31 +76,15 @@ class TtsMessageProjectionTest {
     @Test
     fun markdownProjectionKeepsStableVisibleLeafMappings() =
         runTest {
-            val link =
-                MarkdownInlineFfi.Link(
-                    dest = "https://hidden.example/private",
-                    title = null,
-                    children = listOf(MarkdownInlineFfi.Text("docs")),
-                    classification = dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi.WEB,
-                )
             val record =
                 message(
                     plaintext = "Read **bold** [docs](https://hidden.example/private)",
                     contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks =
-                                listOf(
-                                    MarkdownBlockFfi.Paragraph(
-                                        listOf(
-                                            MarkdownInlineFfi.Text("Read "),
-                                            MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("bold"))),
-                                            MarkdownInlineFfi.Text(" "),
-                                            link,
-                                        ),
-                                    ),
-                                ),
-                            blankLinesBefore = byteArrayOf(),
+                        mdParagraphDoc(
+                            mdText("Read "),
+                            mdStrong("bold"),
+                            mdText(" "),
+                            mdLink("https://hidden.example/private", "docs"),
                         ),
                 )
 
@@ -131,19 +113,7 @@ class TtsMessageProjectionTest {
     @Test
     fun legacyProjectionMapsTextAfterARemovedUrlToItsActualVisibleOccurrence() =
         runTest {
-            val emptyDocument =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = byteArrayOf(),
-                )
-            val entry =
-                projectTtsSpeakableEntry(
-                    message = message("before https://example.com/after after", contentTokens = emptyDocument),
-                    editedText = null,
-                    senderDisplayName = "Alice",
-                    parseMarkdown = { emptyDocument },
-                )!!
+            val entry = projectLegacy("before https://example.com/after after")!!
 
             assertEquals("before after.", entry.text)
             assertEquals(
@@ -158,19 +128,7 @@ class TtsMessageProjectionTest {
     @Test
     fun emojiFinalProjectionReachesEngineWithoutSyntheticSuffix() =
         runTest {
-            val emptyDocument =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = byteArrayOf(),
-                )
-            val entry =
-                projectTtsSpeakableEntry(
-                    message = message("Great job 😀", contentTokens = emptyDocument),
-                    editedText = null,
-                    senderDisplayName = "Alice",
-                    parseMarkdown = { emptyDocument },
-                )!!
+            val entry = projectLegacy("Great job 😀")!!
             val engine = FakeSessionEngine()
             val controller = TtsController(audioFocus = FakeSessionFocus(), maxChunkLength = 4_000)
             controller.attachEngine(engine)
@@ -184,25 +142,11 @@ class TtsMessageProjectionTest {
     @Test
     fun legacyProjectionMapsSanitizedVisibleOffsetsAndLeavesSyntheticPunctuationUnmapped() =
         runTest {
-            val emptyDocument =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = byteArrayOf(),
-                )
-            val entry =
-                projectTtsSpeakableEntry(
-                    message = message("Hello😀 world", contentTokens = emptyDocument),
-                    editedText = null,
-                    senderDisplayName = "Alice",
-                    parseMarkdown = { emptyDocument },
-                )!!
+            val entry = projectLegacy("Hello😀 world")!!
 
             assertEquals("Hello😀 world.", entry.text)
             assertEquals(
-                listOf(
-                    TtsSpokenTextSpan(TtsTextRange(0, 13), TtsVisibleTextSpan("plain", 0, 13)),
-                ),
+                listOf(TtsSpokenTextSpan(TtsTextRange(0, 13), TtsVisibleTextSpan("plain", 0, 13))),
                 entry.spokenTextSpans,
             )
         }
@@ -210,16 +154,8 @@ class TtsMessageProjectionTest {
     @Test
     fun originalAndEditedMessagesUseTheirActiveMarkdownDocument() =
         runTest {
-            val originalDocument =
-                document(
-                    "Original ",
-                    MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("value"))),
-                )
-            val editedDocument =
-                document(
-                    "Edited ",
-                    MarkdownInlineFfi.Emph(listOf(MarkdownInlineFfi.Text("value"))),
-                )
+            val originalDocument = mdParagraphDoc(mdText("Original "), mdStrong("value"))
+            val editedDocument = mdParagraphDoc(mdText("Edited "), mdEmph("value"))
             val record = message(plaintext = "Original **value**", contentTokens = originalDocument)
             var parseCalls = 0
 
@@ -256,55 +192,16 @@ class TtsMessageProjectionTest {
     @Test
     fun legacyFallbackOmitsUrlsAndNonMessageKindsRemainFiltered() =
         runTest {
-            val emptyDocument =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = byteArrayOf(),
-                )
-            val legacy = message(plaintext = "Details: https://example.com/private", contentTokens = emptyDocument)
-
-            assertEquals(
-                "Details.",
-                projectTtsSpeakableEntry(
-                    message = legacy,
-                    editedText = null,
-                    senderDisplayName = "Alice",
-                    parseMarkdown = { emptyDocument },
-                )?.text,
-            )
-            assertNull(
-                projectTtsSpeakableEntry(
-                    message = message(plaintext = "https://example.com/private", contentTokens = emptyDocument),
-                    editedText = null,
-                    senderDisplayName = "Alice",
-                    parseMarkdown = { emptyDocument },
-                ),
-            )
-            assertNull(
-                projectTtsSpeakableEntry(
-                    message = message(plaintext = "👍", kind = 7uL, contentTokens = emptyDocument),
-                    editedText = null,
-                    senderDisplayName = "Alice",
-                    parseMarkdown = { emptyDocument },
-                ),
-            )
+            assertEquals("Details.", projectLegacy("Details: https://example.com/private")?.text)
+            assertNull(projectLegacy("https://example.com/private"))
+            assertNull(projectLegacy("👍", kind = 7uL))
         }
 
     @Test(expected = CancellationException::class)
     fun markdownParsingCancellationStillCancelsTheCaller() {
         runBlocking {
             projectTtsSpeakableEntry(
-                message =
-                    message(
-                        plaintext = "Edited value",
-                        contentTokens =
-                            MarkdownDocumentFfi(
-                                truncated = false,
-                                blocks = emptyList(),
-                                blankLinesBefore = byteArrayOf(),
-                            ),
-                    ),
+                message = message(plaintext = "Edited value", contentTokens = mdDoc()),
                 editedText = "Edited value",
                 senderDisplayName = "Alice",
                 parseMarkdown = { throw CancellationException("cancelled") },
@@ -312,22 +209,18 @@ class TtsMessageProjectionTest {
         }
     }
 
-    private fun document(
-        prefix: String,
-        formatted: MarkdownInlineFfi,
-    ) = MarkdownDocumentFfi(
-        truncated = false,
-        blocks =
-            listOf(
-                MarkdownBlockFfi.Paragraph(
-                    listOf(
-                        MarkdownInlineFfi.Text(prefix),
-                        formatted,
-                    ),
-                ),
-            ),
-        blankLinesBefore = byteArrayOf(),
-    )
+    private suspend fun projectLegacy(
+        plaintext: String,
+        kind: ULong = 9uL,
+    ): TtsSpeakableEntry? {
+        val emptyDocument = mdDoc()
+        return projectTtsSpeakableEntry(
+            message = message(plaintext = plaintext, kind = kind, contentTokens = emptyDocument),
+            editedText = null,
+            senderDisplayName = "Alice",
+            parseMarkdown = { emptyDocument },
+        )
+    }
 
     /** Freezes the supplied name while requiring the stored native document to remain authoritative. */
     private suspend fun namedEntry(
@@ -346,21 +239,11 @@ class TtsMessageProjectionTest {
         plaintext: String,
         kind: ULong = 9uL,
         contentTokens: MarkdownDocumentFfi,
-    ) = AppMessageRecordFfi(
-        invalidated = false,
+    ) = StateRecords.messageRecord(
         messageIdHex = "message",
-        direction = "received",
-        groupIdHex = "group",
         sender = "alice",
         plaintext = plaintext,
         contentTokens = contentTokens,
         kind = kind,
-        tags = emptyList<MessageTagFfi>(),
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
     )
 }

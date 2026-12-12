@@ -1,0 +1,184 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupManagementScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "fun GroupManagementScreen(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-004",
+          "GRP-008"
+        ]
+      },
+      {
+        "surface": "GroupPolicySectionGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "fun GroupPolicySectionGroup(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-004",
+          "GRP-017"
+        ]
+      },
+      {
+        "surface": "GroupAdministrationSectionGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "fun GroupAdministrationSectionGroup(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-008",
+          "GRP-010"
+        ]
+      },
+      {
+        "surface": "GroupManagementDangerGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "fun GroupManagementDangerGroup(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-010",
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "GroupManagementDialogs",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "fun GroupManagementDialogs(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-017",
+          "GRP-034"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:group_management_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.group_management_title",
+        "test_ids": [
+          "GRP-001",
+          "GRP-008"
+        ]
+      },
+      {
+        "surface": "string:group_policy_section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.group_policy_section",
+        "test_ids": [
+          "GRP-001",
+          "GRP-004"
+        ]
+      },
+      {
+        "surface": "Group relays row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "groupRelaysTitleRes(isDm = false)",
+        "test_ids": [
+          "GRP-001",
+          "GRP-036"
+        ]
+      },
+      {
+        "surface": "string:edit_group_info_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.edit_group_info_title",
+        "test_ids": [
+          "GRP-001",
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "string:disappearing_messages",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.disappearing_messages",
+        "test_ids": [
+          "GRP-001",
+          "GRP-017"
+        ]
+      },
+      {
+        "surface": "string:transfer_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.transfer_admin",
+        "test_ids": [
+          "GRP-001",
+          "GRP-008",
+          "GRP-010"
+        ]
+      },
+      {
+        "surface": "string:step_down_as_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.step_down_as_admin",
+        "test_ids": [
+          "GRP-001",
+          "GRP-008"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.group_policy_admin_only_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.group_policy_admin_only_hint",
+        "test_ids": [
+          "GRP-004"
+        ]
+      },
+      {
+        "surface": "groupRelaysTitleRes(isDm = false)",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "groupRelaysTitleRes(isDm = false)",
+        "test_ids": [
+          "GRP-001",
+          "GRP-036"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_chat_info_relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.explanation_chat_info_relays",
+        "test_ids": [
+          "GRP-042"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_chat_info_disappearing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.explanation_chat_info_disappearing",
+        "test_ids": [
+          "GRP-042"
+        ]
+      },
+      {
+        "surface": "Holding group details controls explains them",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.explanation_chat_info_transfer_admin",
+        "test_ids": [
+          "GRP-042"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_chat_info_step_down",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "R.string.explanation_chat_info_step_down",
+        "test_ids": [
+          "GRP-042"
+        ]
+      },
+      {
+        "surface": "Disband blockers use the viewing account's names",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+        "anchor": "GroupDisbandOverviewStatus(controller, appState, actions)",
+        "test_ids": [
+          "GRP-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -166,8 +166,16 @@
     <string name="agent_selector_description_unknown">%1$s. Agent options</string>
     <!-- Spoken description of the composer's agent button when several agents share the chat and none is targeted; %1$d is the count. -->
     <string name="agent_selector_description_several">%1$d agents in this chat. Agent options</string>
+    <!-- Spoken description of the composer's agent button when several untargeted agents share the chat and one waits for the viewer; %1$d is the count and %2$s is the waiting agent's name. -->
+    <string name="agent_selector_description_several_waiting_for_you">%1$d agents in this chat, %2$s waiting for you. Agent options</string>
+    <!-- Spoken description of the composer's agent button when several untargeted agents share the chat and one waits for someone else; %1$d is the count and %2$s is the waiting agent's name. -->
+    <string name="agent_selector_description_several_waiting">%1$d agents in this chat, %2$s waiting for an answer. Agent options</string>
     <!-- Composer toolbar shortcut that lists the slash commands of the AI agents in this chat. -->
     <string name="composer_agent_commands">Agent commands</string>
     <!-- Click action on a row of the agent command list; puts that command at the start of the message. -->
     <string name="agent_command_insert">Insert command</string>
+    <!-- Short badge label shown beside an AI agent account's name in chats, rosters, invites, and profiles. -->
+    <string name="agent_account_badge_label">Agent</string>
+    <!-- TalkBack accessibility label for the badge identifying an AI agent account. -->
+    <string name="agent_account_badge_description">AI agent</string>
 </resources>

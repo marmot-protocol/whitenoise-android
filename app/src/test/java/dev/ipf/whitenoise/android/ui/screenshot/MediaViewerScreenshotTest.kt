@@ -44,12 +44,10 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_BOTTOM_CHROME_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_TOP_CHROME_TAG
-import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerFrame
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerGallery
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerLoadFailed
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
@@ -66,25 +64,24 @@ import org.robolectric.annotation.Config
 /** Deterministic baselines for the full-screen media viewer's gallery states. */
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class MediaViewerScreenshotTest : ShotsComposeTest() {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
     /** Actual chrome exposes source navigation and truthfully labeled native message forwarding. */
     @Test fun sourceActionsDispatchCurrentPageAndHaveSafeTouchTargets() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         val delivered = mutableListOf<String>()
         var source by mutableStateOf("first")
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, fontScale = 1.6f) {
                 val currentSource = source
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Sep 13, 2026, 2:20 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    actionOwner = currentSource,
-                    onForwardMessage = { delivered += "forward:$currentSource" },
-                    onGoToMessage = { delivered += "go:$currentSource" },
-                ) {}
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        recordedAtLabel = "Sep 13, 2026, 2:20 PM",
+                        actionOwner = currentSource,
+                        modifier = Modifier,
+                        onForwardMessage = { delivered += "forward:$currentSource" },
+                        onGoToMessage = { delivered += "go:$currentSource" },
+                    ),
+                )
             }
         }
         val forward =
@@ -108,15 +105,7 @@ class MediaViewerScreenshotTest : ShotsComposeTest() {
     @Test fun mediaViewerDefaultFrame() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Jul 16, 2026, 3:45 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    modifier = Modifier.fillMaxSize(),
-                ) {
+                ShotsMediaViewerFrame {
                     CircularProgressIndicator(
                         modifier = Modifier.align(Alignment.Center),
                         color = MaterialTheme.colorScheme.onBackground,
@@ -132,22 +121,14 @@ class MediaViewerScreenshotTest : ShotsComposeTest() {
         var chromeVisible by mutableStateOf(true)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Sep 20, 2026, 7:05 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    onForwardMessage = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    modifier = Modifier.fillMaxSize(),
-                    chromeVisible = chromeVisible,
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        recordedAtLabel = "Sep 20, 2026, 7:05 PM",
+                        onForwardMessage = {},
+                        chromeVisible = chromeVisible,
+                    ),
                 ) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(Color(0xff27476f)),
-                    )
+                    Box(Modifier.fillMaxSize().background(Color(0xff27476f)))
                 }
             }
         }
@@ -170,20 +151,16 @@ class MediaViewerScreenshotTest : ShotsComposeTest() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
                 val snackbarHostState = remember { SnackbarHostState() }
-                LaunchedEffect(snackbarHostState) {
-                    snackbarHostState.showSnackbar(snackbarText)
-                }
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Sep 20, 2026, 7:05 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
+                LaunchedEffect(snackbarHostState) { snackbarHostState.showSnackbar(snackbarText) }
+                ShotsMediaViewerFrame(
+                    spec =
+                        ShotsMediaViewerSpec(
+                            recordedAtLabel = "Sep 20, 2026, 7:05 PM",
+                            contentWindowInsets = WindowInsets(left = sideInset, top = topInset, right = sideInset),
+                            chromeVisible = false,
+                        ),
                     snackbarHostState = snackbarHostState,
-                    contentWindowInsets = WindowInsets(left = sideInset, top = topInset, right = sideInset),
-                    modifier = Modifier.fillMaxSize(),
-                    chromeVisible = false,
-                ) {}
+                )
             }
         }
 
@@ -200,19 +177,16 @@ class MediaViewerScreenshotTest : ShotsComposeTest() {
     }
 
     @Test fun directlyOpenedVideoOffersSaveAndShare() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         var saveClicked = false
         var shareClicked = false
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Aug 28, 2026, 11:24 AM",
-                    onDismiss = {},
-                    onSave = { saveClicked = true },
-                    onShare = { shareClicked = true },
-                    snackbarHostState = remember { SnackbarHostState() },
-                    modifier = Modifier.fillMaxSize(),
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        recordedAtLabel = "Aug 28, 2026, 11:24 AM",
+                        onSave = { saveClicked = true },
+                        onShare = { shareClicked = true },
+                    ),
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
@@ -275,19 +249,8 @@ class MediaViewerScreenshotTest : ShotsComposeTest() {
     @Test fun mediaViewerFailedFrameOffersRetry() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Jul 16, 2026, 3:45 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    MediaViewerLoadFailed(
-                        onRetry = {},
-                        modifier = Modifier.align(Alignment.Center),
-                    )
+                ShotsMediaViewerFrame {
+                    MediaViewerLoadFailed(onRetry = {}, modifier = Modifier.align(Alignment.Center))
                 }
             }
         }
@@ -300,15 +263,7 @@ class MediaViewerScreenshotTest : ShotsComposeTest() {
         val thumbnail = Bitmap.createBitmap(pixels, 4, 4, Bitmap.Config.ARGB_8888).asImageBitmap()
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Jul 16, 2026, 3:45 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    modifier = Modifier.fillMaxSize(),
-                ) {
+                ShotsMediaViewerFrame {
                     MediaViewerPendingFrame(thumbnail, null, "cached.jpg", failed = false, onRetry = {})
                 }
             }
@@ -342,23 +297,22 @@ class MediaViewerScreenshotTest : ShotsComposeTest() {
     }
 
     @Test fun pageChangeDismissesTheOldSaveMenuAndNewSaveUsesCurrentOwner() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         var currentPage by mutableStateOf("first")
         val saved = mutableListOf<String>()
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 val page = currentPage
-                MediaViewerFrame(
-                    senderLabel = page,
-                    recordedAtLabel = "Sep 13, 2026, 12:00 PM",
-                    currentPosition = if (page == "first") 1 else 2,
-                    pageCount = 2,
-                    actionOwner = page,
-                    onDismiss = {},
-                    onSave = { saved += page },
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                ) {}
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        senderLabel = page,
+                        recordedAtLabel = "Sep 13, 2026, 12:00 PM",
+                        currentPosition = if (page == "first") 1 else 2,
+                        pageCount = 2,
+                        actionOwner = page,
+                        modifier = Modifier,
+                        onSave = { saved += page },
+                    ),
+                )
             }
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
@@ -392,25 +346,21 @@ class MediaViewerScreenshotTest : ShotsComposeTest() {
         val currentPage = gallery.pages[currentPageIndex]
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                MediaViewerFrame(
-                    senderLabel = currentPage.sender,
-                    recordedAtLabel = recordedAtLabel,
-                    currentPosition = currentPageIndex + 1,
-                    pageCount = gallery.pages.size,
-                    actionOwner = currentPage,
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    modifier = Modifier.fillMaxSize(),
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        senderLabel = currentPage.sender,
+                        recordedAtLabel = recordedAtLabel,
+                        currentPosition = currentPageIndex + 1,
+                        pageCount = gallery.pages.size,
+                        actionOwner = currentPage,
+                    ),
                 ) {
                     Box(
-                        modifier =
-                            Modifier
-                                .align(Alignment.Center)
-                                .fillMaxWidth()
-                                .height(240.dp)
-                                .background(mediaColor),
+                        Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .height(240.dp)
+                            .background(mediaColor),
                     )
                 }
             }
@@ -425,23 +375,19 @@ class MediaViewerScreenshotTest : ShotsComposeTest() {
     ) {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, fontScale = 1.6f) {
-                MediaViewerFrame(
-                    senderLabel = "Alexandria Example",
-                    recordedAtLabel = "Sep 5, 2026, 11:24 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    contentWindowInsets = contentWindowInsets,
-                    modifier = Modifier.fillMaxSize(),
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        senderLabel = "Alexandria Example",
+                        recordedAtLabel = "Sep 5, 2026, 11:24 PM",
+                        contentWindowInsets = contentWindowInsets,
+                    ),
                 ) {
                     Box(
-                        modifier =
-                            Modifier
-                                .align(Alignment.Center)
-                                .fillMaxWidth()
-                                .height(240.dp)
-                                .background(TAPPED_MEDIA_COLOR),
+                        Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .height(240.dp)
+                            .background(TAPPED_MEDIA_COLOR),
                     )
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
@@ -463,7 +409,6 @@ class MediaViewerScreenshotTest : ShotsComposeTest() {
         rightInset: Dp,
         bottomInset: Dp,
     ) {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         val close =
             composeRule
                 .onNodeWithContentDescription(context.getString(R.string.close))
@@ -557,17 +502,12 @@ class MediaViewerScreenshotTest : ShotsComposeTest() {
         messageIdHex = messageIdHex,
         attachmentIndex = 0,
         reference =
-            MediaAttachmentReferenceFfi(
-                locators = emptyList(),
+            StateRecords.attachmentReference(
+                fileName = "$messageIdHex.jpg",
+                mediaType = "image/jpeg",
                 ciphertextSha256 = "aa".repeat(32),
                 plaintextSha256 = "bb".repeat(32),
                 nonceHex = "cc".repeat(12),
-                fileName = "$messageIdHex.jpg",
-                mediaType = "image/jpeg",
-                version = EncryptedMediaVersionFfi.V1,
-                sourceEpoch = 1uL,
-                dim = null,
-                thumbhash = null,
             ),
         mine = false,
         sender = sender,

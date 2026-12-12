@@ -255,7 +255,9 @@ class ChatRowAvatarResidencyTest {
             val decodes = !stored(row)
             when {
                 decodes && !start.mayDecode -> RowFill.DEFERRED
-                publish(row) && owns() && ChatRowAvatarPixels.put(key, image(edge), edge, start.epoch) -> {
+                publish(row) &&
+                    owns() &&
+                    ChatRowAvatarPixels.put(key, ChatRowAvatarPixels.Entry(image(edge), edge), start.epoch) -> {
                     if (decodes) decoded += row
                     RowFill.FILLED
                 }

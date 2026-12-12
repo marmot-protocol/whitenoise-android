@@ -5,9 +5,11 @@ package dev.ipf.whitenoise.android.ui.profile
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,10 +22,13 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MemberMutePreferences
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.memberMutePreferences
 import dev.ipf.whitenoise.android.state.removeMember
 import dev.ipf.whitenoise.android.state.setMemberAdmin
+import dev.ipf.whitenoise.android.state.setMemberMutedInGroup
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMembersReviewDialog
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
@@ -32,9 +37,10 @@ import dev.ipf.whitenoise.android.ui.group.GroupMemberMenuAction
 import dev.ipf.whitenoise.android.ui.group.groupMemberMenuActions
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
-import dev.ipf.whitenoise.android.ui.settings.SettingsSection
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Group admin actions the viewer may take on this profile's member; empty when the target is not a member. */
 internal fun profileSheetAdminActions(
@@ -84,8 +90,8 @@ internal fun runProfileSheetAdminMutation(
 }
 
 /**
- * The group-scoped half of a member profile: a labelled Group Actions section whose rows promote,
- * demote, or remove the member. Only an admin viewing someone else receives any [actions] at all.
+ * The group-scoped half of a member profile: a labelled Group actions section combining per-member mute
+ * with admin moderation rows (promote, demote, remove) in one cohesive block.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
@@ -96,55 +102,93 @@ internal fun ProfileSheetAdminActionRows(
     onGrantAdmin: () -> Unit,
     onRevokeAdmin: () -> Unit,
     onRemoveMember: () -> Unit,
+    memberMute: ProfileMemberMuteRowState? = null,
+    onMemberMute: () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().testTag(PROFILE_SHEET_ADMIN_ACTIONS_TAG)) {
-        SettingsSection(stringResource(R.string.group_actions))
-        SettingsGroup {
-            actions.forEach { action ->
-                when (action) {
-                    GroupMemberMenuAction.GrantAdmin ->
-                        row(action.name) { rowContext ->
-                            ProfileSheetAdminActionRow(
-                                context = rowContext,
-                                action = action,
-                                title = stringResource(R.string.make_admin),
-                                icon = R.drawable.ic_admin_panel_settings,
-                                inProgress = pendingAction == action,
-                                enabled = !busy,
-                                onClick = onGrantAdmin,
-                            )
-                        }
-                    GroupMemberMenuAction.RevokeAdmin ->
-                        row(action.name) { rowContext ->
-                            ProfileSheetAdminActionRow(
-                                context = rowContext,
-                                action = action,
-                                title = stringResource(R.string.remove_admin),
-                                icon = R.drawable.ic_person,
-                                inProgress = pendingAction == action,
-                                enabled = !busy,
-                                onClick = onRevokeAdmin,
-                            )
-                        }
-                    GroupMemberMenuAction.RemoveMember ->
-                        row(action.name) { rowContext ->
-                            ProfileSheetAdminActionRow(
-                                context = rowContext,
-                                action = action,
-                                title = stringResource(R.string.remove_from_group),
-                                icon = R.drawable.ic_person_remove,
-                                inProgress = pendingAction == action,
-                                enabled = !busy,
-                                destructive = true,
-                                onClick = onRemoveMember,
-                            )
-                        }
-                    // Self is excluded on this surface, so StepDownAsAdmin never
-                    // appears (it is filtered out by profileSheetAdminActions).
-                    GroupMemberMenuAction.StepDownAsAdmin -> Unit
+    val nonDestructive = actions.filter { it != GroupMemberMenuAction.RemoveMember }
+    val showRemove = GroupMemberMenuAction.RemoveMember in actions
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = WhiteNoiseSpacing.FormField)
+            .testTag(PROFILE_SHEET_ADMIN_ACTIONS_TAG),
+    ) {
+        if (memberMute != null || nonDestructive.isNotEmpty()) {
+            SettingsGroup {
+                if (memberMute != null) profileMemberMuteRow(memberMute, onMemberMute)
+                nonDestructive.forEach { action ->
+                    val spec =
+                        when (action) {
+                            GroupMemberMenuAction.GrantAdmin ->
+                                Triple(R.string.make_admin, R.drawable.ic_admin_panel_settings, onGrantAdmin)
+                            GroupMemberMenuAction.RevokeAdmin ->
+                                Triple(R.string.remove_admin, R.drawable.ic_person, onRevokeAdmin)
+                            GroupMemberMenuAction.RemoveMember, GroupMemberMenuAction.StepDownAsAdmin -> null
+                        } ?: return@forEach
+                    row(action.name) { rowContext ->
+                        ProfileSheetAdminActionRow(
+                            context = rowContext,
+                            action = action,
+                            title = stringResource(spec.first),
+                            icon = spec.second,
+                            inProgress = pendingAction == action,
+                            enabled = !busy,
+                            onClick = spec.third,
+                        )
+                    }
                 }
             }
         }
+        if (showRemove) {
+            SettingsGroup(
+                modifier =
+                    if (memberMute != null || nonDestructive.isNotEmpty()) {
+                        Modifier.padding(top = WhiteNoiseSpacing.Related)
+                    } else {
+                        Modifier
+                    },
+            ) {
+                row(GroupMemberMenuAction.RemoveMember.name) { rowContext ->
+                    ProfileSheetAdminActionRow(
+                        context = rowContext,
+                        action = GroupMemberMenuAction.RemoveMember,
+                        title = stringResource(R.string.remove_from_group),
+                        icon = R.drawable.ic_person_remove,
+                        inProgress = pendingAction == GroupMemberMenuAction.RemoveMember,
+                        enabled = !busy,
+                        destructive = true,
+                        onClick = onRemoveMember,
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun SettingsGroupScope.profileMemberMuteRow(
+    memberMute: ProfileMemberMuteRowState,
+    onMemberMute: () -> Unit,
+) {
+    row("member_mute") { rowContext ->
+        SettingsAction(
+            context = rowContext,
+            title =
+                stringResource(
+                    if (memberMute.muted) R.string.profile_unmute_in_group else R.string.profile_mute_in_group,
+                ),
+            subtitle =
+                stringResource(
+                    if (memberMute.muted) {
+                        R.string.profile_muted_in_group_subtitle
+                    } else {
+                        R.string.profile_mute_in_group_subtitle
+                    },
+                ),
+            onClick = onMemberMute,
+            enabled = memberMute.enabled,
+            leading = { SettingsLeadingIcon(R.drawable.ic_notifications_off) },
+            modifier = Modifier.testTag(PROFILE_MEMBER_MUTE_ACTION_TAG),
+        )
     }
 }
 
@@ -195,6 +239,55 @@ internal fun stableAdminActionTargetIsAdmin(
         else -> authoritativeAdmin
     }
 
+private data class ProfileMemberMuteControl(
+    val row: ProfileMemberMuteRowState?,
+    val onToggle: () -> Unit,
+)
+
+/** Resolves per-member mute visibility and toggle wiring for the in-group profile sheet. */
+@Composable
+@Suppress("LongParameterList")
+private fun rememberProfileMemberMuteControl(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    targetHex: String,
+    targetIsSelf: Boolean,
+    targetMemberPresent: Boolean,
+    isCurrent: () -> Boolean,
+): ProfileMemberMuteControl {
+    val memberMuteAccountRef = controller.boundAccountRef ?: appState.activeAccountRef
+    val memberMuteGroupIdHex = controller.takeUnless { it.isDm }?.group?.groupIdHex
+    val mutedMemberKeys by appState.memberMutePreferences.state.collectAsState()
+    val memberMuteKey =
+        remember(memberMuteAccountRef, memberMuteGroupIdHex, targetHex, targetIsSelf) {
+            MemberMutePreferences.memberKeyOrNull(
+                accountRef = memberMuteAccountRef,
+                groupIdHex = memberMuteGroupIdHex,
+                senderIdHex = targetHex.takeUnless { targetIsSelf },
+            )
+        }
+    val memberMute =
+        memberMuteKey
+            ?.takeIf { key ->
+                !controller.membersVerified ||
+                    (targetMemberPresent && controller.isSelfMember) ||
+                    key in mutedMemberKeys
+            }?.let { ProfileMemberMuteRowState(muted = it in mutedMemberKeys, enabled = isCurrent()) }
+    return ProfileMemberMuteControl(
+        row = memberMute,
+        onToggle = {
+            if (isCurrent() && memberMuteKey != null) {
+                appState.setMemberMutedInGroup(
+                    accountRef = memberMuteAccountRef,
+                    groupIdHex = memberMuteGroupIdHex,
+                    memberIdHex = targetHex,
+                    muted = memberMuteKey !in mutedMemberKeys,
+                )
+            }
+        },
+    )
+}
+
 /**
  * Group-admin moderation block shown inside the in-conversation profile sheet
  * (issue #635). Resolves the viewed user's member record in [controller] by a
@@ -225,18 +318,27 @@ internal fun ProfileSheetAdminActions(
     var pendingAction by remember(controller, targetHex) { mutableStateOf<GroupMemberMenuAction?>(null) }
     var confirmRemove by remember(controller, targetHex) { mutableStateOf(false) }
     var confirmRoleChange by remember(controller, targetHex) { mutableStateOf<GroupMemberMenuAction?>(null) }
+    val activeAccountHex = appState.activeAccount?.accountIdHex
     val targetMember =
         remember(controller.presentedMembers, targetHex) {
             controller.presentedMembers.firstOrNull { it.memberIdHex.equals(targetHex, ignoreCase = true) }
         }
+    val targetIsSelf =
+        targetMember?.let { GroupProjector.isActiveAccountMember(it, activeAccountHex) }
+            ?: (activeAccountHex?.equals(targetHex, ignoreCase = true) == true)
+    val memberMuteControl =
+        rememberProfileMemberMuteControl(
+            controller = controller,
+            appState = appState,
+            targetHex = targetHex,
+            targetIsSelf = targetIsSelf,
+            targetMemberPresent = targetMember != null,
+            isCurrent = isCurrent,
+        )
     // Keep the action label stable while the optimistic badge changes. The row
     // remains disabled until MDK reconciles, then switches to the inverse action.
     val targetWasAuthoritativelyAdmin = targetMember?.let { controller.isAuthoritativeAdmin(it) } == true
     val actionTargetIsAdmin = stableAdminActionTargetIsAdmin(targetWasAuthoritativelyAdmin, pendingAction)
-    val targetIsSelf =
-        targetMember?.let {
-            GroupProjector.isActiveAccountMember(it, appState.activeAccount?.accountIdHex)
-        } == true
     val actions =
         profileSheetAdminActions(
             viewerIsMember = controller.isSelfMember,
@@ -245,7 +347,7 @@ internal fun ProfileSheetAdminActions(
             targetIsSelf = targetIsSelf,
             targetIsAdmin = actionTargetIsAdmin,
         )
-    if (targetMember == null || actions.isEmpty()) return
+    if (actions.isEmpty() && memberMuteControl.row == null) return
 
     // The action-scoped local state both disables immediately and identifies the
     // row that owns progress. mutationInFlight only disables for work started
@@ -281,8 +383,48 @@ internal fun ProfileSheetAdminActions(
         onGrantAdmin = { if (isCurrent()) confirmRoleChange = GroupMemberMenuAction.GrantAdmin },
         onRevokeAdmin = { if (isCurrent()) confirmRoleChange = GroupMemberMenuAction.RevokeAdmin },
         onRemoveMember = { if (isCurrent()) confirmRemove = true },
+        memberMute = memberMuteControl.row,
+        onMemberMute = memberMuteControl.onToggle,
     )
+    if (targetMember == null || actions.isEmpty()) return
+    ProfileSheetModerationDialogs(
+        controller = controller,
+        appState = appState,
+        targetHex = targetHex,
+        targetMember = targetMember,
+        busy = busy,
+        confirmRoleChange = confirmRoleChange,
+        confirmRemove = confirmRemove,
+        onDismissRoleChange = { confirmRoleChange = null },
+        onConfirmRoleChange = { roleChange ->
+            confirmRoleChange = null
+            runMutation(roleChange) {
+                controller.setMemberAdmin(targetMember, admin = roleChange == GroupMemberMenuAction.GrantAdmin)
+            }
+        },
+        onDismissRemove = { confirmRemove = false },
+        onConfirmRemove = {
+            confirmRemove = false
+            runMutation(GroupMemberMenuAction.RemoveMember) { controller.removeMember(targetMember) }
+        },
+    )
+}
 
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+private fun ProfileSheetModerationDialogs(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    targetHex: String,
+    targetMember: dev.ipf.marmotkit.AppGroupMemberRecordFfi,
+    busy: Boolean,
+    confirmRoleChange: GroupMemberMenuAction?,
+    confirmRemove: Boolean,
+    onDismissRoleChange: () -> Unit,
+    onConfirmRoleChange: (GroupMemberMenuAction) -> Unit,
+    onDismissRemove: () -> Unit,
+    onConfirmRemove: () -> Unit,
+) {
     val groupAvatar = rememberConversationGroupAvatar(appState, controller)
     val reviewGroup =
         MemberReviewGroup(
@@ -308,16 +450,10 @@ internal fun ProfileSheetAdminActions(
             title = stringResource(if (promoting) R.string.make_admin else R.string.remove_admin),
             confirmLabel = stringResource(if (promoting) R.string.make_admin else R.string.remove_admin),
             description = if (promoting) null else stringResource(R.string.group_action_revoke_explanation),
-            onConfirm = {
-                confirmRoleChange = null
-                runMutation(roleChange) {
-                    controller.setMemberAdmin(targetMember, admin = promoting)
-                }
-            },
-            onDismiss = { confirmRoleChange = null },
+            onConfirm = { onConfirmRoleChange(roleChange) },
+            onDismiss = onDismissRoleChange,
         )
     }
-
     if (confirmRemove) {
         ProfileSheetModerationConfirmDialog(
             appState = appState,
@@ -326,13 +462,8 @@ internal fun ProfileSheetAdminActions(
             busy = busy,
             title = stringResource(R.string.remove_from_group),
             confirmLabel = stringResource(R.string.remove_from_group),
-            onConfirm = {
-                confirmRemove = false
-                runMutation(GroupMemberMenuAction.RemoveMember) {
-                    controller.removeMember(targetMember)
-                }
-            },
-            onDismiss = { confirmRemove = false },
+            onConfirm = onConfirmRemove,
+            onDismiss = onDismissRemove,
             destructive = true,
         )
     }

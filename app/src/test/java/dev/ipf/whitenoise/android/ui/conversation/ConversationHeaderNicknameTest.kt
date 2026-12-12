@@ -18,10 +18,10 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -175,7 +175,7 @@ class ConversationHeaderNicknameTest {
     private fun appState(activeAccountRef: String = ACCOUNT_REF) =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts =
                 listOf(
@@ -255,16 +255,6 @@ class ConversationHeaderNicknameTest {
             welcomerAccountIdHex = null,
             viaWelcomeMessageIdHex = null,
         )
-
-    /** Drafts are irrelevant here; persistence is a no-op. */
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "personal"

@@ -171,9 +171,6 @@
     <string name="link_offer_detail">Jos käytät tätä tiliä toisella laitteella, linkitä tämä laite, niin keskustelusi näkyvät myös täällä. Vertaat emojeja molemmilla laitteilla.</string>
     <string name="link_offer_reminder">Linkitä tämä laite nähdäksesi muiden laitteidesi keskustelut.</string>
     <string name="link_request_default_label">Uusi laite</string>
-    <string name="link_request_options">Vaihtoehdot</string>
-    <string name="link_request_options_detail">Valitse, jaetaanko keskustelut ja niiden historia.</string>
-    <string name="explanation_link_request_options">Avaa valinnat siitä, mitä uusi laite saa.</string>
     <string name="device_move_advanced">Lisäasetukset</string>
     <string name="setup_device_link_next">Kirjauduttuasi voit linkittää tämän laitteen, niin saat keskustelut muilta laitteiltasi.</string>
     <string name="unlinked_account_remove_for">Poista %1$s tältä laitteelta</string>
@@ -218,7 +215,6 @@
     <string name="link_request_expired_attempt">Laite yritti linkittyä %1$s.</string>
     <string name="link_consent_requested_at">Pyydetty %1$s</string>
     <string name="link_consent_access">Linkitetty laite voi lukea keskustelujasi, hakea keskusteluhistoriasi ja lähettää viestejä sinun nimissäsi.</string>
-    <string name="link_consent_have_device">Jatka vain, jos aloitit White Noisen käyttöönoton edessäsi olevalla laitteella.</string>
     <string name="link_consent_scam">White Noise ei koskaan ota sinuun yhteyttä pyytääkseen sinua linkittämään laitteen tai tarkistamaan emojeja. Jos joku pyysi sinua tekemään näin, kyse on huijauksesta.</string>
     <string name="link_consent_on_call">Olet puhelussa. Huijarit opastavat usein ihmisiä laitteen linkittämisessä puhelimitse.</string>
     <string name="link_consent_with_me">Uusi laite on minulla</string>
@@ -226,6 +222,10 @@
     <string name="link_consent_someone_asked">Joku pyysi minua tekemään tämän</string>
     <string name="link_consent_unlock">Avaa puhelimen lukitus, niin voit verrata emojeja</string>
     <string name="link_consent_lock_required">Aseta tähän puhelimeen näytön lukitus, jotta voit linkittää laitteen.</string>
+    <string name="link_device_auth_title">Vahvista henkilöllisyytesi linkittääksesi tämän laitteen</string>
+    <string name="device_move_auth_title">Vahvista henkilöllisyytesi siirtääksesi tämän laitteen</string>
+    <string name="device_detail_remove_auth_title">Vahvista henkilöllisyytesi poistaaksesi tämän laitteen</string>
+    <string name="devices_repair_auth_title">Vahvista henkilöllisyytesi korjataksesi tämän laitteen linkityksen</string>
     <string name="link_consent_report_guidance">Linkitys hylätty. Voit ilmoittaa siitä avaamalla kirjautumisen kohdassa Laitteet.</string>
     <string name="link_touch_blocked">Toinen sovellus peittää White Noisen. Sulje sen ikkuna ja yritä uudelleen.</string>
 </resources>

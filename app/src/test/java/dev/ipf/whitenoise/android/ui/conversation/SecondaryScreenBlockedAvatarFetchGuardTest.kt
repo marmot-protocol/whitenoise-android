@@ -1,23 +1,21 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.content.Context
 import android.graphics.Color
 import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.state.ContactPictureChange
-import dev.ipf.whitenoise.android.state.ContactPictureStore
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.state.stateBAccount
@@ -37,6 +35,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -46,8 +45,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -65,7 +62,6 @@ class SecondaryScreenBlockedAvatarFetchGuardTest {
     private val fetchedAvatarUrls = CopyOnWriteArrayList<String>()
     private val trackedControllers = mutableListOf<ConversationController>()
     private var activeFixture: MediaDownloadIntegrationFixture? = null
-    private var tempRoot: File? = null
 
     /** Clears avatar caches and attaches a recording profile-image fetcher before each test. */
     @Before
@@ -83,10 +79,15 @@ class SecondaryScreenBlockedAvatarFetchGuardTest {
     fun tearDown() {
         trackedControllers.forEach { runCatching { it.onCleared() } }
         trackedControllers.clear()
+        activeFixture?.state?.contactPictureStore?.save(
+            ACCOUNT,
+            SENDER_HEX,
+            "",
+            "",
+            ContactPictureChange.Clear,
+        ) { true }
         activeFixture?.close()
         activeFixture = null
-        tempRoot?.deleteRecursively()
-        tempRoot = null
         AvatarImageLoader.clear()
         AvatarImageLoader.resetProfileImageFetcherForTests()
         fetchedAvatarUrls.clear()
@@ -111,7 +112,7 @@ class SecondaryScreenBlockedAvatarFetchGuardTest {
     @Test
     fun messageDetailsScreenBlocksBlockedSenderAndPrivateFallbackButFetchesUnblocked() {
         val state = fixtureWithTwoProfiles().state
-        val blockedHandle = missingPrivateContactHandle(SENDER_HEX, SENDER_PICTURE_URL)
+        installMissingPrivateContactPicture(state, SENDER_HEX)
         state.runtimeMirrors.blocks.install(
             BlockListSnapshotFfi(1uL, listOf(BlockedUserFfi(SENDER_HEX, isPrivate = false, createdAtMs = 1L))),
         )
@@ -123,6 +124,8 @@ class SecondaryScreenBlockedAvatarFetchGuardTest {
                     initialMemberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
                 ),
             )
+        val rawBlockedSource = checkNotNull(state.contactAvatarSource(SENDER_HEX, ACCOUNT))
+        assertTrue(PrivateContactAvatarLoader.isPrivate(rawBlockedSource))
         val blockedRecord = timelineMessage(SENDER_HEX).record
         val eligibleRecord = timelineMessage(SECOND_MEMBER_HEX).record
         val showBlocked = mutableStateOf(true)
@@ -132,7 +135,7 @@ class SecondaryScreenBlockedAvatarFetchGuardTest {
                     IncomingDetailsProbe(
                         record = blockedRecord,
                         senderName = "Mallory",
-                        avatarUrl = blockedHandle,
+                        avatarUrl = messageDetailsSenderAvatarUrl(controller, state, SENDER_HEX),
                         allowRemoteFetch = !controller.automaticMediaBlockedFor(SENDER_HEX),
                     )
                 } else {
@@ -174,6 +177,7 @@ class SecondaryScreenBlockedAvatarFetchGuardTest {
             attachmentLabels = emptyList(),
             onDismissRequest = {},
             onCopy = {},
+            mentionDisplayName = null,
         )
     }
 
@@ -210,6 +214,7 @@ class SecondaryScreenBlockedAvatarFetchGuardTest {
                     attachmentLabels = emptyList(),
                     onDismissRequest = {},
                     onCopy = {},
+                    mentionDisplayName = null,
                 )
             }
         }
@@ -268,22 +273,21 @@ class SecondaryScreenBlockedAvatarFetchGuardTest {
         lud16 = null,
     )
 
-    private fun missingPrivateContactHandle(
+    private fun installMissingPrivateContactPicture(
+        state: WhiteNoiseAppState,
         contactHex: String,
-        publishedFallbackUrl: String,
-    ): String {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val root = Files.createTempDirectory("secondary-blocked-private-avatar").toFile()
-        tempRoot = root
-        val prefs = context.getSharedPreferences("secondary-blocked-private-avatar-prefs", Context.MODE_PRIVATE)
-        prefs.edit().clear().commit()
-        val store = ContactPictureStore(prefs, root)
-        PrivateContactAvatarLoader.attach(store) { ACCOUNT }
-        store.save(ACCOUNT, contactHex, "", "", ContactPictureChange.Replace(contactPicturePng(Color.BLUE))) { true }
+    ) {
+        val store = state.contactPictureStore
+        assertTrue(
+            store.save(ACCOUNT, contactHex, "", "", ContactPictureChange.Replace(contactPicturePng(Color.BLUE))) {
+                true
+            },
+        )
         val reference = checkNotNull(store.reference(ACCOUNT, contactHex))
+        val root = state.appContext.noBackupFilesDir.resolve("contact-pictures")
+        assertNotNull(reference)
         assertTrue(root.resolve(reference.owner).resolve(reference.fileName).delete())
         AvatarImageLoader.clearStoredAvatars()
-        return PrivateContactAvatarLoader.source(reference, publishedFallbackUrl)
     }
 
     private fun track(controller: ConversationController): ConversationController {

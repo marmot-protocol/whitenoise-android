@@ -48,14 +48,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
+import dev.ipf.whitenoise.android.ui.clipPreviewDroppingSplitInlineContent
 import dev.ipf.whitenoise.android.ui.markdownDocumentProfileReferenceBech32s
 import dev.ipf.whitenoise.android.ui.markdownDocumentTimestamps
 import dev.ipf.whitenoise.android.ui.markdownDocumentToPreviewAnnotatedString
 import dev.ipf.whitenoise.android.ui.markdownInlinesToAnnotatedString
+import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
+import dev.ipf.whitenoise.android.ui.markdownVisibleSiblings
 import dev.ipf.whitenoise.android.ui.previewTake
 import dev.ipf.whitenoise.android.ui.rememberTimestampRevision
 
@@ -64,79 +68,110 @@ internal fun focusedMessagePreviewText(
     source: String,
     document: MarkdownDocumentFfi?,
     mentionDisplayName: ((String) -> String?)? = null,
+    maxLength: Int = FOCUSED_PREVIEW_TEXT_BUDGET,
 ): AnnotatedString {
     if (document == null || document.blocks.isEmpty()) return EmojiShortcodes.annotate(AnnotatedString(source))
     val paragraph = document.blocks.singleOrNull() as? MarkdownBlockFfi.Paragraph
     val preview =
         if (paragraph != null) {
-            val styled =
-                markdownInlinesToAnnotatedString(
-                    inlines = paragraph.inlines,
-                    codeStyle = SpanStyle(fontFamily = FontFamily.Monospace),
-                    linkStyle = SpanStyle(textDecoration = TextDecoration.Underline),
-                    mentionDisplayName = mentionDisplayName,
-                    useDecorativeBackgrounds = false,
-                )
-            val inertLinkStyles =
-                styled.getLinkAnnotations(0, styled.length).mapNotNull { range ->
-                    range.item.styles
-                        ?.style
-                        ?.let { style -> AnnotatedString.Range(style, range.start, range.end) }
-                }
-            EmojiShortcodes.annotate(
-                buildAnnotatedString {
-                    append(styled.text)
-                    (styled.spanStyles + inertLinkStyles).forEach { addStyle(it.item, it.start, it.end) }
-                    styled
-                        .getStringAnnotations(
-                            0,
-                            styled.length,
-                        ).forEach { addStringAnnotation(it.tag, it.item, it.start, it.end) }
-                },
-            )
+            focusedParagraphPreview(paragraph.inlines, mentionDisplayName)
         } else {
-            focusedMultiBlockPreview(document, mentionDisplayName)
+            focusedMultiBlockPreview(document, mentionDisplayName, maxLength)
         }
-    return preview.withFocusedProfileDirection(document)
+    return if (preview.isNotEmpty() && markdownDocumentProfileReferenceBech32s(document).isNotEmpty()) {
+        buildAnnotatedString {
+            append(preview)
+            addStyle(ParagraphStyle(textDirection = TextDirection.Content), 0, length)
+        }
+    } else {
+        preview
+    }
+}
+
+/** Renders one paragraph with inert link styling and authored line breaks intact. */
+private fun focusedParagraphPreview(
+    inlines: List<MarkdownInlineFfi>,
+    mentionDisplayName: ((String) -> String?)?,
+): AnnotatedString {
+    val styled =
+        markdownInlinesToAnnotatedString(
+            inlines = inlines,
+            codeStyle = SpanStyle(fontFamily = FontFamily.Monospace),
+            linkStyle = SpanStyle(textDecoration = TextDecoration.Underline),
+            mentionDisplayName = mentionDisplayName,
+            useDecorativeBackgrounds = false,
+        )
+    val inertLinkStyles =
+        styled.getLinkAnnotations(0, styled.length).mapNotNull { range ->
+            range.item.styles
+                ?.style
+                ?.let { style -> AnnotatedString.Range(style, range.start, range.end) }
+        }
+    return buildAnnotatedString {
+        append(styled.text)
+        (styled.spanStyles + inertLinkStyles).forEach { addStyle(it.item, it.start, it.end) }
+        styled
+            .getStringAnnotations(
+                0,
+                styled.length,
+            ).forEach { addStringAnnotation(it.tag, it.item, it.start, it.end) }
+    }
 }
 
 /** Keeps authored block separators outside any fragment paragraph style. */
 private fun focusedMultiBlockPreview(
     document: MarkdownDocumentFfi,
     mentionDisplayName: ((String) -> String?)?,
+    maxLength: Int,
 ): AnnotatedString =
     buildAnnotatedString {
-        for (block in document.blocks) {
-            if (length >= FOCUSED_PREVIEW_TEXT_BUDGET) break
-            if (length > 0) append("\n\n")
-            val remaining = (FOCUSED_PREVIEW_TEXT_BUDGET - length).coerceAtLeast(0)
-            append(
-                when (block) {
-                    is MarkdownBlockFfi.CodeBlock -> AnnotatedString(block.content.previewTake(remaining))
-                    is MarkdownBlockFfi.MathBlock -> AnnotatedString(block.content.previewTake(remaining))
-                    else ->
-                        markdownDocumentToPreviewAnnotatedString(
-                            document = document.copy(blocks = listOf(block)),
-                            codeStyle = SpanStyle(fontFamily = FontFamily.Monospace),
-                            maxLength = remaining,
-                            mentionDisplayName = mentionDisplayName,
-                            applyProfileDirection = false,
-                        )
-                },
-            )
+        for (block in markdownVisibleSiblings(document.blocks)) {
+            val separatorLength = if (length > 0) 2 else 0
+            val remaining = maxLength - length - separatorLength
+            if (remaining <= 0) break
+            val fragment = focusedBlockFragment(document, block, mentionDisplayName, remaining)
+            if (fragment.isNotEmpty()) {
+                if (length > 0) append("\n\n")
+                append(fragment)
+            }
         }
     }
 
-/** Applies profile direction once after both single- and multi-block excerpts are assembled. */
-private fun AnnotatedString.withFocusedProfileDirection(document: MarkdownDocumentFfi): AnnotatedString =
-    if (isNotEmpty() && markdownDocumentProfileReferenceBech32s(document).isNotEmpty()) {
-        buildAnnotatedString {
-            append(this@withFocusedProfileDirection)
-            addStyle(ParagraphStyle(textDirection = TextDirection.Content), 0, length)
-        }
-    } else {
-        this
+/** Renders one block within [remaining] characters while preserving paragraph breaks and literal code. */
+private fun focusedBlockFragment(
+    document: MarkdownDocumentFfi,
+    block: MarkdownBlockFfi,
+    mentionDisplayName: ((String) -> String?)?,
+    remaining: Int,
+): AnnotatedString =
+    when (block) {
+        is MarkdownBlockFfi.Paragraph ->
+            focusedParagraphPreview(block.inlines, mentionDisplayName).clipPreviewDroppingSplitInlineContent(remaining)
+        is MarkdownBlockFfi.CodeBlock -> focusedLiteralCodeBlockPreview(block.content, remaining)
+        is MarkdownBlockFfi.MathBlock -> focusedLiteralCodeBlockPreview(block.content, remaining)
+        else ->
+            markdownDocumentToPreviewAnnotatedString(
+                document = document.copy(blocks = listOf(block)),
+                codeStyle = SpanStyle(fontFamily = FontFamily.Monospace),
+                maxLength = remaining,
+                mentionDisplayName = mentionDisplayName,
+                applyProfileDirection = false,
+            )
     }
+
+/** Sanitizes fenced code/math blocks while keeping them monospace and exempt from shortcode expansion. */
+private fun focusedLiteralCodeBlockPreview(
+    content: String,
+    remaining: Int,
+): AnnotatedString {
+    val safe = markdownSafeDisplayText(content.previewTake(remaining), Int.MAX_VALUE)
+    if (safe.isEmpty()) return AnnotatedString("")
+    return buildAnnotatedString {
+        append(safe)
+        addStyle(SpanStyle(fontFamily = FontFamily.Monospace), 0, length)
+        addStringAnnotation(EmojiShortcodes.LITERAL_TAG, "", 0, length)
+    }
+}
 
 /** Matches the SemiBold sender title weight used in the live transcript bubble. */
 private fun focusedPreviewSender(senderName: String?): (@Composable () -> Unit)? =

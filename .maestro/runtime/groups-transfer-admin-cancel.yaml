@@ -11,6 +11,11 @@ name: groups-transfer-admin-cancel
     id: chat_info.list
 - scrollUntilVisible:
     element:
+      text: Group management
+    direction: DOWN
+- tapOn: Group management
+- scrollUntilVisible:
+    element:
       id: chat_info.transfer_admin
     direction: DOWN
 - tapOn:
@@ -19,6 +24,7 @@ name: groups-transfer-admin-cancel
     text: Transfer administration
 - assertVisible:
     text: Maestro Bob
+- back
 - back
 - assertVisible:
     id: chat_info.list

@@ -78,7 +78,14 @@ object SpokenForms {
             "m" to ("meter" to "meters"),
             "in" to ("inch" to "inches"),
         )
-    private val unitPattern = units.keys.sortedByDescending(String::length).joinToString("|", transform = Regex::escape)
+    private val attachedOnlyUnits = setOf("us")
+    private val spacedUnitPattern =
+        units.keys
+            .filterNot { it in attachedOnlyUnits }
+            .sortedByDescending(String::length)
+            .joinToString("|", transform = Regex::escape)
+    private val attachedUnitPattern =
+        attachedOnlyUnits.sortedByDescending(String::length).joinToString("|", transform = Regex::escape)
     private val candidates =
         Regex(
             listOf(
@@ -102,7 +109,7 @@ object SpokenForms {
                 "[0-9]+/[0-9]+",
                 "\\(?-?(?:[$£€¥]|[A-Z]{3} )(?>$NUM)(?:[kKmMbBtT])?(?:/mo)?\\)?(?![\\p{L}])",
                 "$NUM (?:[A-Z]{3})(?![\\p{L}])",
-                "(?:$NUM(?:[–-]$NUM)?½?) ?(?:$unitPattern)(?![\\p{L}\\p{N}])",
+                "(?:$NUM(?:[–-]$NUM)?½?)(?: ?(?:$spacedUnitPattern)|(?:$attachedUnitPattern))(?![\\p{L}\\p{N}])",
                 "(?>$NUM)(?:st|nd|rd|th|%)?(?![\\p{L}])",
                 "[0-9]+[\\p{L}][\\p{L}\\p{N}]*",
                 "[\\p{L}_][\\p{L}\\p{N}_]*(?:['’][\\p{L}]+)*",
@@ -164,7 +171,8 @@ object SpokenForms {
     private val durationPrecedingPattern = Regex("(?i)duration: *$")
     private val ratioPrecedingPattern = Regex("(?i)ratio:? *$")
     private val ordinalPattern = Regex("([0-9]+)(st|nd|rd|th)")
-    private val measurePattern = Regex("($NUM(?:[–-]$NUM)?½?) ?($unitPattern)")
+    private val measurePattern =
+        Regex("($NUM(?:[–-]$NUM)?½?)( ?(?:$spacedUnitPattern)|(?:$attachedUnitPattern))")
     private val currencyCodePattern = Regex("[A-Z]{3} .*|.* [A-Z]{3}")
     private val lengthPrecedingPattern = Regex("(?i)length: *$")
     private val lengthOnlyUnits = setOf("m", "in")
@@ -287,7 +295,7 @@ object SpokenForms {
         preceding: String,
     ): String? {
         val value = match.groupValues[1]
-        val unit = match.groupValues[2]
+        val unit = match.groupValues[2].trimStart()
         if (unit in lengthOnlyUnits && !lengthPrecedingPattern.containsMatchIn(preceding)) return null
         return measureValue(value, context)?.let { spoken ->
             val names = units.getValue(unit)

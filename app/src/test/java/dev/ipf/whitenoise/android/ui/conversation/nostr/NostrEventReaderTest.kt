@@ -12,16 +12,20 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
-import dev.ipf.marmotkit.MarkdownNostrEntityFfi
-import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdImage
+import dev.ipf.whitenoise.android.ui.mdLink
+import dev.ipf.whitenoise.android.ui.mdMention
+import dev.ipf.whitenoise.android.ui.mdNostrUri
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,6 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -40,27 +45,13 @@ class NostrEventReaderTest {
 
     @Test
     fun readerDiscoversBodyImagesWithoutAnInitialPublicImageFetch() {
-        val downloads =
-            java.util.concurrent.atomic
-                .AtomicInteger()
+        val downloads = AtomicInteger()
         AvatarImageLoader.attachProfileImageFetcher { _, _ ->
             downloads.incrementAndGet()
             byteArrayOf()
         }
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    NostrEventReaderScreen(
-                        card = noteCard().copy(imageUrls = emptyList()),
-                        document = bodyImageDocument(),
-                        parsing = false,
-                        authorDisplayName = { "Alex" },
-                        mentionDisplayName = { null },
-                        onNostrProfileTap = {},
-                        onDismiss = {},
-                    )
-                }
-            }
+            renderScreen(card = noteCard().copy(imageUrls = emptyList()), document = bodyImageDocument())
             composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG).performScrollToNode(
                 hasText(string(R.string.nostr_event_view_image)),
             )
@@ -100,21 +91,13 @@ class NostrEventReaderTest {
         var copies = 0
         var externalOpens = 0
         var dismissals = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                NostrEventReaderScreen(
-                    card = noteCard(),
-                    document = readerDocument(),
-                    parsing = false,
-                    authorDisplayName = { "Alex Morgan" },
-                    mentionDisplayName = { null },
-                    onNostrProfileTap = {},
-                    onCopyReference = { copies++ },
-                    onOpenExternal = { externalOpens++ },
-                    onDismiss = { dismissals++ },
-                )
-            }
-        }
+        renderScreen(
+            document = readerDocument(),
+            author = "Alex Morgan",
+            onCopyReference = { copies++ },
+            onOpenExternal = { externalOpens++ },
+            onDismiss = { dismissals++ },
+        )
 
         composeRule.onNodeWithText(string(R.string.nostr_event_type_note)).assertIsDisplayed()
         composeRule.onNodeWithText("Alex Morgan ·", substring = true).assertIsDisplayed()
@@ -128,20 +111,14 @@ class NostrEventReaderTest {
         )
         composeRule.onNodeWithText("The final paragraph is visible too.").assertIsDisplayed()
         composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG).performScrollToNode(hasText("Visit the project page"))
-        val linkLayouts = mutableListOf<TextLayoutResult>()
-        composeRule
-            .onNodeWithText("Visit the project page")
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action -> action(linkLayouts) }
-        val linkText = linkLayouts.single().layoutInput.text
+        val linkText = renderedText("Visit the project page")
         assertTrue(linkText.getLinkAnnotations(0, linkText.length).isNotEmpty())
 
         composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG).performScrollToNode(
             hasText("note1qqqqqqq", substring = true),
         )
-        val nestedReference = composeRule.onNodeWithText("note1qqqqqqq", substring = true).assertIsDisplayed()
-        val nestedLayouts = mutableListOf<TextLayoutResult>()
-        nestedReference.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action -> action(nestedLayouts) }
-        val nestedText = nestedLayouts.single().layoutInput.text
+        composeRule.onNodeWithText("note1qqqqqqq", substring = true).assertIsDisplayed()
+        val nestedText = renderedText("note1qqqqqqq", substring = true)
         assertTrue(nestedText.getLinkAnnotations(0, nestedText.length).isEmpty())
         composeRule.onNodeWithTag(NOSTR_NOTE_PREVIEW_ACTION_TAG).assertDoesNotExist()
 
@@ -162,27 +139,19 @@ class NostrEventReaderTest {
         // Fourteen hours ahead of UTC, so the local publication date is a day after the UTC one.
         TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Kiritimati"))
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    NostrEventReaderScreen(
-                        card =
-                            noteCard().copy(
-                                kind = NostrEventCardKind.Article,
-                                eventKind = 30_023,
-                                title = "An article",
-                                publishedAt = PUBLISHED_AT,
-                            ),
-                        document = readerDocument(),
-                        parsing = false,
-                        authorDisplayName = { "Alex Morgan" },
-                        mentionDisplayName = { null },
-                        onNostrProfileTap = {},
-                        onCopyReference = { copies++ },
-                        onOpenExternal = {},
-                        onDismiss = {},
-                    )
-                }
-            }
+            renderScreen(
+                card =
+                    noteCard().copy(
+                        kind = NostrEventCardKind.Article,
+                        eventKind = 30_023,
+                        title = "An article",
+                        publishedAt = PUBLISHED_AT,
+                    ),
+                document = readerDocument(),
+                author = "Alex Morgan",
+                onCopyReference = { copies++ },
+                onOpenExternal = {},
+            )
 
             composeRule.onNodeWithText("Alex Morgan · Sep 14, 2020").assertIsDisplayed()
             composeRule.onNodeWithText("2025", substring = true).assertDoesNotExist()
@@ -197,27 +166,10 @@ class NostrEventReaderTest {
     @Test
     fun largeBodyCanScrollToItsFinalParagraph() {
         val fullBody = "Long context ".repeat(10_000) + "\nLast event paragraph"
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                NostrEventReaderScreen(
-                    card = noteCard().copy(readerBody = fullBody),
-                    document =
-                        MarkdownDocumentFfi(
-                            listOf(
-                                paragraph(MarkdownInlineFfi.Text(fullBody.substringBefore("\nLast"))),
-                                paragraph(MarkdownInlineFfi.Text("Last event paragraph")),
-                            ),
-                            false,
-                            byteArrayOf(),
-                        ),
-                    parsing = false,
-                    authorDisplayName = { "Alex" },
-                    mentionDisplayName = { null },
-                    onNostrProfileTap = {},
-                    onDismiss = {},
-                )
-            }
-        }
+        renderScreen(
+            card = noteCard().copy(readerBody = fullBody),
+            document = mdDoc(mdParagraph(fullBody.substringBefore("\nLast")), mdParagraph("Last event paragraph")),
+        )
         composeRule
             .onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG)
             .performScrollToNode(hasText("Last event paragraph", substring = true))
@@ -254,43 +206,54 @@ class NostrEventReaderTest {
 
     @Test
     fun profileMentionsUseTheResolvedUsernameAndKeepTheirInAppLink() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                NostrEventReaderScreen(
-                    card = noteCard(),
-                    document =
-                        MarkdownDocumentFfi(
-                            listOf(
-                                paragraph(
-                                    MarkdownInlineFfi.NostrMention(
-                                        MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, "npub1example"),
-                                    ),
-                                ),
-                            ),
-                            false,
-                            byteArrayOf(),
-                        ),
-                    parsing = false,
-                    authorDisplayName = { "Alex" },
-                    mentionDisplayName = { "Alice" },
-                    onNostrProfileTap = {},
-                    onDismiss = {},
-                )
-            }
-        }
-        val layouts = mutableListOf<TextLayoutResult>()
-        composeRule
-            .onNodeWithText("Alice", substring = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action -> action(layouts) }
-        val text = layouts.single().layoutInput.text
+        renderScreen(
+            document = mdParagraphDoc(mdMention("npub1example")),
+            mentionDisplayName = { "Alice" },
+        )
+        val text = renderedText("Alice", substring = true)
         assertTrue(text.text.contains("Alice"))
         assertTrue(text.getLinkAnnotations(0, text.length).isNotEmpty())
     }
 
+    private fun renderScreen(
+        document: MarkdownDocumentFfi,
+        card: NostrEventCardModel = noteCard(),
+        author: String = "Alex",
+        mentionDisplayName: (String) -> String? = { null },
+        onCopyReference: (() -> Unit)? = null,
+        onOpenExternal: (() -> Unit)? = null,
+        onDismiss: () -> Unit = {},
+    ) {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                NostrEventReaderScreen(
+                    card = card,
+                    document = document,
+                    parsing = false,
+                    authorDisplayName = { author },
+                    mentionDisplayName = mentionDisplayName,
+                    onNostrProfileTap = {},
+                    onCopyReference = onCopyReference,
+                    onOpenExternal = onOpenExternal,
+                    onDismiss = onDismiss,
+                )
+            }
+        }
+    }
+
+    private fun renderedText(
+        text: String,
+        substring: Boolean = false,
+    ): AnnotatedString {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText(text, substring = substring)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action -> action(layouts) }
+        return layouts.single().layoutInput.text
+    }
+
     private fun renderEmptyReaderDialog(card: NostrEventCardModel) {
-        val calls =
-            java.util.concurrent.atomic
-                .AtomicInteger()
+        val calls = AtomicInteger()
         composeRule.setContent {
             WhiteNoiseTheme {
                 NostrEventReaderDialog(
@@ -302,7 +265,7 @@ class NostrEventReaderTest {
                     parseMarkdown = { body ->
                         assertEquals("", body)
                         calls.incrementAndGet()
-                        MarkdownDocumentFfi(emptyList(), false, byteArrayOf())
+                        mdDoc()
                     },
                     onDismiss = {},
                 )
@@ -332,50 +295,18 @@ class NostrEventReaderTest {
 
     /** Builds a parsed body with ordinary text, an active web link, and an inert nested event reference. */
     private fun readerDocument() =
-        MarkdownDocumentFfi(
-            blocks =
-                listOf(
-                    paragraph(MarkdownInlineFfi.Text("The complete first paragraph is visible.")),
-                    paragraph(
-                        MarkdownInlineFfi.Text("Visit the "),
-                        MarkdownInlineFfi.Link(
-                            dest = "https://example.com/project",
-                            title = null,
-                            children = listOf(MarkdownInlineFfi.Text("project page")),
-                            classification = MarkdownLinkDestinationKindFfi.WEB,
-                        ),
-                    ),
-                    paragraph(
-                        MarkdownInlineFfi.NostrUri(
-                            MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, NESTED_NOTE),
-                        ),
-                    ),
-                    paragraph(MarkdownInlineFfi.Text(LONG_MIDDLE)),
-                    paragraph(MarkdownInlineFfi.Text("The final paragraph is visible too.")),
-                ),
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
+        mdDoc(
+            mdParagraph("The complete first paragraph is visible."),
+            mdParagraph(mdText("Visit the "), mdLink("https://example.com/project", "project page")),
+            mdParagraph(mdNostrUri(NESTED_NOTE)),
+            mdParagraph(LONG_MIDDLE),
+            mdParagraph("The final paragraph is visible too."),
         )
 
     private fun bodyImageDocument() =
-        MarkdownDocumentFfi(
-            blocks =
-                listOf(
-                    paragraph(
-                        MarkdownInlineFfi.Image(
-                            dest = "https://images.example/reader-body",
-                            title = null,
-                            alt = listOf(MarkdownInlineFfi.Text("Photo caption")),
-                            classification = MarkdownLinkDestinationKindFfi.WEB,
-                        ),
-                    ),
-                ),
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
+        mdParagraphDoc(
+            mdImage("https://images.example/reader-body", alt = "Photo caption"),
         )
-
-    /** Builds one Markdown paragraph from the supplied inline nodes. */
-    private fun paragraph(vararg inlines: MarkdownInlineFfi) = MarkdownBlockFfi.Paragraph(inlines.toList())
 
     /** Resolves one localized string through the Robolectric application context. */
     private fun string(resId: Int): String = ApplicationProvider.getApplicationContext<Context>().getString(resId)

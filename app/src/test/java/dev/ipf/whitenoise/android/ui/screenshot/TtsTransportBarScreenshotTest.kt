@@ -67,6 +67,27 @@ class TtsTransportBarScreenshotTest : ShotsComposeTest() {
         capture("tts_transport_bar_paused_light")
     }
 
+    /** A recoverable paused-error state keeps controls active and shows a clickable Retry banner. */
+    @Test fun ttsTransportBarPausedRecoverableErrorLight() {
+        render(paused().copy(error = TtsError.AudioFocusDenied), darkTheme = false)
+        composeRule.onNodeWithContentDescription(string(R.string.tts_bar_retry)).assertExists()
+        composeRule.onNodeWithText(string(R.string.tts_bar_focus_error_retry)).assertExists()
+        capture("tts_transport_bar_paused_recoverable_error_light")
+    }
+
+    /** Recoverable paused-error status wraps cleanly at double font scale in RTL. */
+    @Test fun ttsTransportBarPausedRecoverableErrorLargeFontRtl() {
+        render(
+            paused().copy(error = TtsError.Synthesis),
+            darkTheme = false,
+            fontScale = 2f,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+        composeRule.onNodeWithContentDescription(string(R.string.tts_bar_retry)).assertExists()
+        composeRule.onNodeWithText(string(R.string.tts_bar_error_retry)).assertExists()
+        capture("tts_transport_bar_paused_recoverable_error_large_font_rtl")
+    }
+
     @Test fun ttsTransportBarErrorLight() {
         render(error(), darkTheme = false)
         capture("tts_transport_bar_error_light")
@@ -115,7 +136,7 @@ class TtsTransportBarScreenshotTest : ShotsComposeTest() {
             messageProgressFraction = 0.35f,
         )
 
-    private fun paused(): TtsState =
+    private fun paused(): TtsState.Paused =
         pausedTts(
             chunkIndex = 4,
             chunkCount = 20,

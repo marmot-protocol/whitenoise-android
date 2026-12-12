@@ -298,20 +298,6 @@
         ]
       },
       {
-        "surface": "AccountSetupPreview",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupContent.kt",
-        "anchor": "fun AccountSetupPreview(",
-        "test_ids": [
-          "ONB-017",
-          "ONB-013",
-          "ONB-014",
-          "ONB-016",
-          "ONB-018",
-          "ONB-019",
-          "ONB-021"
-        ]
-      },
-      {
         "surface": "Authored emoji label: AccountSetupContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupContent.kt",
         "anchor": "EmojiLabel(",

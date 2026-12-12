@@ -134,6 +134,16 @@ class NotificationTtsVoiceBoundaryCoverageTest {
             "onSkipToPrevious must be lock-gated",
             "if (canControlPlayback()) host.previousSentence()" in callback.functionBody("onSkipToPrevious"),
         )
+        assertTrue(
+            "onFastForward must be lock-gated",
+            "if (canControlPlayback() && host.supportsMessageNavigation()) host.nextMessage()" in
+                callback.functionBody("onFastForward"),
+        )
+        assertTrue(
+            "onRewind must be lock-gated",
+            "if (canControlPlayback() && host.supportsMessageNavigation()) host.previousMessage()" in
+                callback.functionBody("onRewind"),
+        )
         assertFalse("onPause must remain ungated", "canControlPlayback" in callback.functionBody("onPause"))
         assertFalse("onStop must remain ungated", "canControlPlayback" in callback.functionBody("onStop"))
     }
@@ -167,9 +177,10 @@ class NotificationTtsVoiceBoundaryCoverageTest {
             "Intent.ACTION_SCREEN_OFF" in onCreate && "Intent.ACTION_SCREEN_ON" in onCreate,
         )
         assertTrue(
-            "hostResolver must wire App Lock and device lock checks",
-            "appState.appLock.enforceBackgroundAudioLockBoundary()" in service &&
-                "!isNotificationDeviceLocked(service)" in service,
+            "bindCallback and hostResolver must wire App Lock and device lock checks",
+            "appLock.enforceBackgroundAudioLockBoundary()" in service &&
+                "TtsPlaybackMediaSessionCallback(host) { isNotificationDeviceLocked(this) }" in
+                service.functionBody("bindCallback"),
         )
     }
 

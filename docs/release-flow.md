@@ -64,7 +64,11 @@ When Staging looks healthy and you are ready to start a multi-day release soak:
   - **Android Production Build** (`.github/workflows/android-production-release.yml`): pauses at
     `android-release-signing` for 1-click approval, builds and verifies the ARM64 direct APK +
     4-ABI Play AAB + R8 mappings + `release-manifest.json` (retained 30 days), and then queues
-    **Play Internal** behind 1-click `google-play-internal` approval.
+    **Play Internal** behind 1-click `google-play-internal` approval. **Play Internal** enforces
+    a passing **Android Reproducible Release Verify** (`push` or `workflow_dispatch`) run for
+    that exact `master` commit before uploading; approving `google-play-internal` early fails
+    the verification step without uploading until reproducibility passes and the failed job is
+    re-run (or retried via **Android Release - GitHub Draft or Play Internal**).
   - **Android Reproducible Release Verify** (`.github/workflows/android-repro-verify.yml`) on
     that exact commit.
 - Soak this frozen Production build internally (Play Internal and/or sideloaded signed APK from
@@ -95,7 +99,9 @@ Once internal soak and **Android Reproducible Release Verify** pass on that exac
 4. **Zapstore (deliberate manual dispatch):** run **Android Zapstore - PUBLIC Publication** on
    `master` with `expected_version` and `confirmation="PUBLISH ZAPSTORE <version>"` (omitting
    `build_run_id`/`manifest_sha256` auto-resolves the unique verified bundle for the tag/master)
-   and approve `zapstore-production`.
+   and approve `zapstore-production`. Fresh submissions stop in `prepare` if qualifying
+   **Android Reproducible Release Verify** evidence is missing, while verification-only readback
+   for already-public or retained-intent submissions remains available.
 
 ## 5. Sync `master` back into `develop`
 

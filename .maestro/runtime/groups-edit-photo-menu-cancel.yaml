@@ -11,6 +11,11 @@ name: groups-edit-photo-menu-cancel
     id: chat_info.list
 - scrollUntilVisible:
     element:
+      text: Group management
+    direction: DOWN
+- tapOn: Group management
+- scrollUntilVisible:
+    element:
       text: Edit group
     direction: DOWN
 - tapOn: Edit group
@@ -25,6 +30,7 @@ name: groups-edit-photo-menu-cancel
 - back
 - assertVisible:
     id: group_edit.photoAction
+- back
 - back
 - assertVisible:
     id: chat_info.list

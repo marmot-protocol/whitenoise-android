@@ -27,9 +27,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.SessionHarness
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
@@ -47,6 +44,9 @@ import dev.ipf.whitenoise.android.ui.conversation.media.textAttachmentTtsEntry
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudHighlightRangeKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudSentenceHighlightRangeKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.preparedHitFromRenderedHit
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdStrong
+import dev.ipf.whitenoise.android.ui.mdText
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
@@ -302,20 +302,7 @@ class TextAttachmentReadAloudScreenshotTest : ShotsComposeV2Test() {
             plainPreview.copy(
                 candidate = TextAttachmentCandidate("notes.md", "text/markdown", TextAttachmentFormat.Markdown),
                 text = "**First sentence.** Second sentence.",
-                markdownDocument =
-                    MarkdownDocumentFfi(
-                        truncated = false,
-                        blocks =
-                            listOf(
-                                MarkdownBlockFfi.Paragraph(
-                                    listOf(
-                                        MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("First sentence."))),
-                                        MarkdownInlineFfi.Text(" Second sentence."),
-                                    ),
-                                ),
-                            ),
-                        blankLinesBefore = ByteArray(0),
-                    ),
+                markdownDocument = mdParagraphDoc(mdStrong("First sentence."), mdText(" Second sentence.")),
             )
     }
 }

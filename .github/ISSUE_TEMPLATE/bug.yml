@@ -5,6 +5,10 @@ body:
   - type: markdown
     attributes:
       value: |
+        **Issues in this repository are public.** If you are reporting a suspected security vulnerability, use [GitHub private vulnerability reporting](https://github.com/marmot-protocol/whitenoise-android/security/advisories/new) instead. Keep personal diagnostic exports, private keys, and private conversation data out of public issues; ordinary privacy bugs are welcome below.
+  - type: markdown
+    attributes:
+      value: |
         <details>
         <summary>Agent filing guidance</summary>
 

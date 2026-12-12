@@ -4,6 +4,11 @@ appId: dev.ipf.whitenoise.android.maestrolab
     id: chat_info.list
 - scrollUntilVisible:
     element:
+      text: Chat settings
+    direction: DOWN
+- tapOn: Chat settings
+- scrollUntilVisible:
+    element:
       text: Chat bubble colors
     direction: DOWN
 - tapOn: Chat bubble colors

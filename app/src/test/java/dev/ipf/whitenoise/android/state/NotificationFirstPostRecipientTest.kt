@@ -27,8 +27,8 @@ class NotificationFirstPostRecipientTest {
             val rosterReads = AtomicInteger()
             val content =
                 resolve(
-                    signedInAccountIds = setOf("recipient"),
-                    memberIds = listOf("recipient", "peer"),
+                    setOf("recipient"),
+                    listOf("recipient", "peer"),
                     onGroupMembersRead = { rosterReads.incrementAndGet() },
                 ) { error("single-account recipient label must not be read") }
             assertNull(content.recipientAccountSubtext)
@@ -42,8 +42,8 @@ class NotificationFirstPostRecipientTest {
             val rosterReads = AtomicInteger()
             val content =
                 resolve(
-                    signedInAccountIds = setOf("recipient", "second"),
-                    memberIds = listOf("recipient", "second", "peer"),
+                    setOf("recipient", "second"),
+                    listOf("recipient", "second", "peer"),
                     recipientAccountId = null,
                     onGroupMembersRead = { rosterReads.incrementAndGet() },
                 ) { error("unknown recipient label must not be read") }
@@ -56,10 +56,9 @@ class NotificationFirstPostRecipientTest {
     fun unrelatedSignedInAccountSkipsRecipientIdentityRead() =
         runBlocking {
             val content =
-                resolve(
-                    signedInAccountIds = setOf("recipient", "unrelated"),
-                    memberIds = listOf("recipient", "peer"),
-                ) { error("hidden recipient label must not be read") }
+                resolve(setOf("recipient", "unrelated"), listOf("recipient", "peer")) {
+                    error("hidden recipient label must not be read")
+                }
             assertNull(content.recipientAccountSubtext)
         }
 
@@ -67,11 +66,7 @@ class NotificationFirstPostRecipientTest {
     @Test
     fun multipleRelevantAccountsKeepResolvedRecipientSubtext() =
         runBlocking {
-            val content =
-                resolve(
-                    signedInAccountIds = setOf("recipient", "second"),
-                    memberIds = listOf("recipient", "second", "peer"),
-                ) { "Recipient" }
+            val content = resolve(setOf("recipient", "second"), listOf("recipient", "second", "peer")) { "Recipient" }
             assertEquals("Recipient", content.recipientAccountSubtext)
         }
 
@@ -80,10 +75,9 @@ class NotificationFirstPostRecipientTest {
     fun unavailableRosterOmitsRecipientSubtext() =
         runBlocking {
             val content =
-                resolve(
-                    signedInAccountIds = setOf("recipient", "second"),
-                    memberIds = emptyList(),
-                ) { error("inconclusive recipient label must not be read") }
+                resolve(setOf("recipient", "second"), emptyList()) {
+                    error("inconclusive recipient label must not be read")
+                }
             assertNull(content.recipientAccountSubtext)
         }
 
@@ -93,8 +87,8 @@ class NotificationFirstPostRecipientTest {
         runBlocking {
             val content =
                 resolve(
-                    signedInAccountIds = setOf("recipient", "unrelated"),
-                    memberIds = listOf("recipient", "peer"),
+                    setOf("recipient", "unrelated"),
+                    listOf("recipient", "peer"),
                     trigger = NotificationTriggerFfi.GROUP_INVITE,
                     onGroupMembersRead = { error("invite recipient subtext must not read the roster") },
                 ) { "Work" }
@@ -107,8 +101,8 @@ class NotificationFirstPostRecipientTest {
         runBlocking {
             val content =
                 resolve(
-                    signedInAccountIds = setOf("recipient"),
-                    memberIds = listOf("recipient", "peer"),
+                    setOf("recipient"),
+                    listOf("recipient", "peer"),
                     trigger = NotificationTriggerFfi.GROUP_INVITE,
                 ) { error("single-account invite must not read the recipient label") }
             assertNull(content.recipientAccountSubtext)
@@ -122,22 +116,14 @@ class NotificationFirstPostRecipientTest {
         trigger: NotificationTriggerFfi = NotificationTriggerFfi.NEW_MESSAGE,
         onGroupMembersRead: () -> Unit = {},
         recipient: (String) -> String?,
-    ): NotificationFirstPostContent {
-        val context = RuntimeEnvironment.getApplication()
-        NotificationBootstrapTestFixture(context = context).use { fixture ->
-            return createNotificationContentResolutionServices(
-                context = context,
-                source =
-                    ContentReads(
-                        signedInAccountIds,
-                        memberIds,
-                        recipientAccountId,
-                        onGroupMembersRead,
-                        recipient,
-                    ),
-            ).firstPost.resolve(fixture.update.copy(trigger = trigger, groupName = "Fixture group"), localOnly = true)
-        }
-    }
+    ): NotificationFirstPostContent =
+        createNotificationContentResolutionServices(
+            context = RuntimeEnvironment.getApplication(),
+            source = ContentReads(signedInAccountIds, memberIds, recipientAccountId, onGroupMembersRead, recipient),
+        ).firstPost.resolve(
+            bootstrapNotificationUpdate().copy(trigger = trigger, groupName = "Fixture group"),
+            localOnly = true,
+        )
 
     /** Supplies external reads while keeping the production content projection intact. */
     private class ContentReads(
@@ -153,10 +139,7 @@ class NotificationFirstPostRecipientTest {
         ): String? = null
 
         override suspend fun readDisplayName(accountIdHex: String): String =
-            when (accountIdHex) {
-                "recipient" -> recipient(accountIdHex) ?: "Recipient"
-                else -> "Sender"
-            }
+            if (accountIdHex == "recipient") recipient(accountIdHex) ?: "Recipient" else "Sender"
 
         override fun displayNameHint(accountIdHex: String): String? = null
 
@@ -170,12 +153,10 @@ class NotificationFirstPostRecipientTest {
 
         override suspend fun parseMarkdown(raw: String): MarkdownDocumentFfi = stateBMarkdown()
 
-        /** Supplies the fixture's recipient lookup result. */
         override fun recipientAccountIdHex(ref: String): String? = recipientAccountId
 
         override suspend fun timelineRecord(update: NotificationUpdateFfi): TimelineMessageRecordFfi? = null
 
-        /** Records when the production resolver crosses the roster-read boundary. */
         override suspend fun groupMembers(update: NotificationUpdateFfi): List<AppGroupMemberRecordFfi> {
             onGroupMembersRead()
             return memberIds.map { AppGroupMemberRecordFfi(memberIdHex = it, account = null, local = false) }
@@ -183,7 +164,6 @@ class NotificationFirstPostRecipientTest {
 
         override suspend fun mediaKind(update: NotificationUpdateFfi): ReplyMediaKind = ReplyMediaKind.None
 
-        /** Supplies the signing identities whose conversation relevance is being evaluated. */
         override fun signedInAccountIds(): Set<String> = signedInIds
     }
 }

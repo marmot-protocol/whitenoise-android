@@ -31,7 +31,6 @@ dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt|DIALOG=1
 dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestNotice.kt|DIALOG=1
 dev/ipf/whitenoise/android/ui/devices/DeviceLinkSteps.kt|FONT_SIZE=2
 dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt|TEXT_FIELD=2
-dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt|TEXT_FIELD=1
 dev/ipf/whitenoise/android/ui/onboarding/WelcomeScreen.kt|SCAFFOLD=1
 dev/ipf/whitenoise/android/ui/profile/ContactPrivateDetailsFrame.kt|DIALOG=1
 dev/ipf/whitenoise/android/ui/qr/QrScannerChrome.kt|RAW_COLOR=1,TOP_BAR=1

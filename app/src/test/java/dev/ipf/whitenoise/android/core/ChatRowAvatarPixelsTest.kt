@@ -31,7 +31,7 @@ class ChatRowAvatarPixelsTest {
     @Test
     fun rowPixelsServeOnlyRowsNoWiderThanTheyWerePreparedFor() {
         val image = image(EDGE)
-        assertTrue(ChatRowAvatarPixels.put(KEY, image, EDGE, ChatRowAvatarPixels.epoch()))
+        assertTrue(ChatRowAvatarPixels.put(KEY, ChatRowAvatarPixels.Entry(image, EDGE), ChatRowAvatarPixels.epoch()))
 
         assertSame(image, ChatRowAvatarPixels.get(KEY, EDGE))
         assertSame(image, ChatRowAvatarPixels.get(KEY, EDGE - 1))
@@ -45,7 +45,7 @@ class ChatRowAvatarPixelsTest {
         val epoch = ChatRowAvatarPixels.epoch()
         AvatarImageLoader.clear()
 
-        assertFalse(ChatRowAvatarPixels.put(KEY, image(EDGE), EDGE, epoch))
+        assertFalse(ChatRowAvatarPixels.put(KEY, ChatRowAvatarPixels.Entry(image(EDGE), EDGE), epoch))
         assertNull(ChatRowAvatarPixels.get(KEY, EDGE))
     }
 
@@ -54,15 +54,23 @@ class ChatRowAvatarPixelsTest {
         val epoch = ChatRowAvatarPixels.epoch()
         ChatRowAvatarPixels.trimMemory(PresentationMemoryTrim.WARM)
 
-        assertFalse(ChatRowAvatarPixels.put(KEY, image(EDGE), EDGE, epoch))
+        assertFalse(ChatRowAvatarPixels.put(KEY, ChatRowAvatarPixels.Entry(image(EDGE), EDGE), epoch))
         assertNull(ChatRowAvatarPixels.get(KEY, EDGE))
     }
 
     @Test
     fun retiringStoredKeysKeepsOtherAccountsRows() {
         val epoch = ChatRowAvatarPixels.epoch()
-        ChatRowAvatarPixels.put("${STORED_AVATAR_KEY_PREFIX}a:one@1", image(EDGE), EDGE, epoch)
-        ChatRowAvatarPixels.put("${STORED_AVATAR_KEY_PREFIX}b:two@1", image(EDGE), EDGE, epoch)
+        ChatRowAvatarPixels.put(
+            "${STORED_AVATAR_KEY_PREFIX}a:one@1",
+            ChatRowAvatarPixels.Entry(image(EDGE), EDGE),
+            epoch,
+        )
+        ChatRowAvatarPixels.put(
+            "${STORED_AVATAR_KEY_PREFIX}b:two@1",
+            ChatRowAvatarPixels.Entry(image(EDGE), EDGE),
+            epoch,
+        )
 
         AvatarImageLoader.clearStoredAvatarsWithPrefix("${STORED_AVATAR_KEY_PREFIX}a:")
 
@@ -73,7 +81,7 @@ class ChatRowAvatarPixelsTest {
     @Test
     fun memoryTrimReleasesRowsWithoutRecyclingDrawnPixels() {
         val image = image(EDGE)
-        ChatRowAvatarPixels.put(KEY, image, EDGE, ChatRowAvatarPixels.epoch())
+        ChatRowAvatarPixels.put(KEY, ChatRowAvatarPixels.Entry(image, EDGE), ChatRowAvatarPixels.epoch())
 
         ChatRowAvatarPixels.trimMemory(PresentationMemoryTrim.EMPTY)
 
@@ -87,11 +95,13 @@ class ChatRowAvatarPixelsTest {
         val capacity = ChatRowAvatarPixels.capacity(edge)
         val epoch = ChatRowAvatarPixels.epoch()
         val keys = (0..capacity).map { "${STORED_AVATAR_KEY_PREFIX}a:row$it@1" }
-        keys.take(capacity).forEach { ChatRowAvatarPixels.put(it, image(edge), edge, epoch) }
+        keys.take(capacity).forEach {
+            ChatRowAvatarPixels.put(it, ChatRowAvatarPixels.Entry(image(edge), edge), epoch)
+        }
         // The first row is the most important one now, so the second is the oldest.
         ChatRowAvatarPixels.touch(listOf(keys[0]))
 
-        ChatRowAvatarPixels.put(keys[capacity], image(edge), edge, epoch)
+        ChatRowAvatarPixels.put(keys[capacity], ChatRowAvatarPixels.Entry(image(edge), edge), epoch)
 
         assertTrue(ChatRowAvatarPixels.contains(keys[0], edge))
         assertFalse(ChatRowAvatarPixels.contains(keys[1], edge))
@@ -105,7 +115,7 @@ class ChatRowAvatarPixelsTest {
             assertFalse(waiting.isCompleted)
             val image = image(EDGE)
 
-            ChatRowAvatarPixels.put(KEY, image, EDGE, ChatRowAvatarPixels.epoch())
+            ChatRowAvatarPixels.put(KEY, ChatRowAvatarPixels.Entry(image, EDGE), ChatRowAvatarPixels.epoch())
 
             assertSame(image, waiting.await())
         }
@@ -129,7 +139,12 @@ class ChatRowAvatarPixelsTest {
     @Test
     fun aFullDecodeKeptAsIsStillStandsInForFullPixels() {
         val decode = image(EDGE)
-        ChatRowAvatarPixels.put(KEY, decode, EDGE, ChatRowAvatarPixels.epoch(), rowCopy = false)
+        ChatRowAvatarPixels.put(
+            KEY,
+            ChatRowAvatarPixels.Entry(decode, EDGE),
+            ChatRowAvatarPixels.epoch(),
+            rowCopy = false,
+        )
 
         assertSame(decode, ChatRowAvatarPixels.get(KEY, EDGE))
         assertFalse(ChatRowAvatarPixels.isRowCopy(decode))
@@ -143,7 +158,7 @@ class ChatRowAvatarPixelsTest {
         val wide = Bitmap.createBitmap(512, 288, Bitmap.Config.ARGB_8888)
         keys.forEach { key ->
             val sized = rowSizedAvatar(wide, edge)
-            ChatRowAvatarPixels.put(key, sized.asImageBitmap(), edge, epoch)
+            ChatRowAvatarPixels.put(key, ChatRowAvatarPixels.Entry(sized.asImageBitmap(), edge), epoch)
         }
 
         assertTrue(keys.all { ChatRowAvatarPixels.contains(it, edge) })
@@ -155,6 +170,16 @@ class ChatRowAvatarPixelsTest {
         assertEquals(listOf(5, 6, 4, 3, 7, 2, 1, 8, 0, 9), residencyOrder(5, 6, 10, forward = false))
         assertEquals(listOf(0, 1, 2), residencyOrder(-1, -1, 3, forward = true))
         assertEquals(emptyList<Int>(), residencyOrder(0, 0, 0, forward = true))
+    }
+
+    @Test
+    fun rowPixelsStoreAndEvictAnimationClassification() {
+        val epoch = ChatRowAvatarPixels.epoch()
+        assertTrue(ChatRowAvatarPixels.put(KEY, ChatRowAvatarPixels.Entry(image(EDGE), EDGE, animated = false), epoch))
+        assertEquals(false, ChatRowAvatarPixels.cachedAnimationClassification(KEY))
+
+        ChatRowAvatarPixels.evictStoredAvatars { true }
+        assertNull(ChatRowAvatarPixels.cachedAnimationClassification(KEY))
     }
 
     private fun image(edge: Int): ImageBitmap = Bitmap.createBitmap(edge, edge, Bitmap.Config.ARGB_8888).asImageBitmap()

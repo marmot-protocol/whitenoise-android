@@ -52,25 +52,10 @@ private fun MainShellStateHolder.eligibleShareTargetGroupIds(
     activeAccountRef: String?,
     runtimeGeneration: Int,
 ): Set<String> {
-    val entry = processState.retainedChatsEntry
-    val controller =
-        entry
-            ?.takeIf {
-                activeAccountRef != null &&
-                    it.accountRef == activeAccountRef &&
-                    it.runtimeGeneration == runtimeGeneration
-            }?.controller
+    val controller = retainedChatsController(activeAccountRef, runtimeGeneration) ?: return emptySet()
     // Observe revision so Compose recomposes when row eligibility changes in place.
-    controller?.forwardTargetsRevision
-    return if (
-        controller == null ||
-        controller.boundAccountRef != activeAccountRef ||
-        !controller.hasLoadedLocalSnapshot
-    ) {
-        emptySet()
-    } else {
-        controller.forwardTargets().mapTo(mutableSetOf()) { it.group.groupIdHex }
-    }
+    controller.forwardTargetsRevision
+    return controller.forwardTargets().mapTo(mutableSetOf()) { it.group.groupIdHex }
 }
 
 /** Opens a staged share immediately or leaves an account-switch handoff for the shell to consume. */
@@ -121,6 +106,24 @@ internal fun stagedShareChatOpener(
 }
 
 /**
+ * Presents conversation unavailability when an explicit picker selection loses eligibility while
+ * [accountRef] remains signed in, or account unavailability when the account itself is gone.
+ */
+internal fun WhiteNoiseAppState.presentExplicitShareRejection(
+    accountRef: String,
+    targetsEligible: (() -> Boolean)?,
+) {
+    val accountAvailable = accounts.any { it.label == accountRef && it.isSignedInSigningAccount() }
+    val toast =
+        if (accountAvailable && targetsEligible?.invoke() != true) {
+            R.string.toast_notification_conversation_unavailable
+        } else {
+            R.string.toast_notification_account_unavailable
+        }
+    present(toast)
+}
+
+/**
  * Builds a live eligibility predicate for explicit picker selections on [accountRef], checking
  * retained chats against [ChatsController.forwardTargets] and off-window chats against the
  * account-wide forward-target snapshot so eligible off-window conversations remain shareable.
@@ -141,6 +144,7 @@ internal suspend fun ChatsController.explicitShareTargetEligibility(
     return check.takeIf { it() }
 }
 
+/** Returns a predicate re-evaluating [groupIds] against retained and [accountWide] forward targets. */
 private fun ChatsController.buildExplicitShareTargetCheck(
     accountRef: String,
     groupIds: List<String>,

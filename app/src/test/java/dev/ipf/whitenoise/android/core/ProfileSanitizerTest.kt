@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.core
 
+import dev.ipf.whitenoise.android.ui.isOpenableMarkdownLink
+import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
+import dev.ipf.whitenoise.android.ui.previewTake
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -150,4 +154,88 @@ class ProfileSanitizerTest {
     fun messageBodyPreservesNormalNewlinesButClampsBlankRuns() {
         assertEquals("one\n\ntwo", ProfileSanitizer.messageBody(" one\n\n\n\ntwo "))
     }
+
+    @Test
+    fun displayTextPreservesSupportedSubdivisionFlagsAndPlainBlackFlag() {
+        val blackFlag = "\uD83C\uDFF4"
+        val england = tagSequence(blackFlag, "gbeng")
+        val scotland = tagSequence(blackFlag, "gbsct")
+        val wales = tagSequence(blackFlag, "gbwls")
+
+        for (flag in listOf(england, scotland, wales, blackFlag)) {
+            assertEquals(flag, ProfileSanitizer.displayName(flag))
+            assertEquals(flag, ProfileSanitizer.about(flag))
+            assertEquals(flag, ProfileSanitizer.messageBody(flag))
+            assertEquals(flag, ProfileSanitizer.stripUnsafeDisplayText(flag))
+            assertEquals(flag, markdownSafeDisplayText(flag))
+        }
+        assertEquals("Alice $scotland", ProfileSanitizer.displayName("Alice $scotland"))
+        assertEquals("Hello $england $wales!", ProfileSanitizer.messageBody("Hello $england $wales!"))
+    }
+
+    @Test
+    fun subdivisionFlagsStillStripMalformedArbitraryTagRunsAndUntrustedLinks() {
+        val blackFlag = "\uD83C\uDFF4"
+        val scotland = tagSequence(blackFlag, "gbsct")
+        val unknownSubdivision = tagSequence(blackFlag, "gbxyz")
+        val missingCancel = blackFlag + asciiTags("gbsct")
+        val splicedInvisible = blackFlag + "\u200B" + asciiTags("gbsct") + tagCancel()
+        val arbitraryTags = asciiTags("hidden") + tagCancel()
+
+        // Arbitrary or malformed tag sequences collapse back to plain text / plain black flag.
+        assertEquals(blackFlag, ProfileSanitizer.displayName(unknownSubdivision))
+        assertEquals(blackFlag, ProfileSanitizer.displayName(missingCancel))
+        assertEquals(blackFlag, ProfileSanitizer.displayName(splicedInvisible))
+        assertEquals("Alice", ProfileSanitizer.displayName("Alice$arbitraryTags"))
+        assertEquals(scotland, ProfileSanitizer.displayName(scotland + arbitraryTags))
+        assertEquals(blackFlag, ProfileSanitizer.messageBody(unknownSubdivision))
+        assertEquals(blackFlag, ProfileSanitizer.messageBody(missingCancel))
+
+        // Strict stripUnsafe and untrusted link destination validation continue rejecting tag chars.
+        assertEquals(blackFlag, ProfileSanitizer.stripUnsafe(scotland))
+        assertFalse(isOpenableMarkdownLink("https://example.com/$scotland"))
+    }
+
+    @Test
+    fun truncationKeepsOrOmitsCompleteSubdivisionFlagsAtomically() {
+        val scotland = tagSequence("\uD83C\uDFF4", "gbsct")
+        val prefixed = "AB$scotland"
+
+        // Prefix is 2 code points and the flag is 7 code points (9 total).
+        // Any cut inside the flag (3..8 code points) omits the flag rather than emitting a broken sequence.
+        for (limit in 2..8) {
+            assertEquals("AB", ProfileSanitizer.safeTake(prefixed, limit))
+            assertEquals("AB", markdownSafeDisplayText(prefixed, limit))
+        }
+        assertEquals(prefixed, ProfileSanitizer.safeTake(prefixed, 9))
+        assertEquals(prefixed, markdownSafeDisplayText(prefixed, 9))
+        assertEquals("", ProfileSanitizer.safeTake(scotland, 6))
+        assertEquals(scotland, ProfileSanitizer.safeTake(scotland, 7))
+        assertEquals("", ProfileSanitizer.safeTake(scotland, 0))
+
+        // Display name length boundary (80 code points): 75 + 7 = 82 omits the trailing flag cleanly;
+        // 73 + 7 = 80 keeps it intact.
+        val omittedAtCap = "a".repeat(75) + scotland
+        assertEquals("a".repeat(75), ProfileSanitizer.displayName(omittedAtCap))
+        val exactAtCap = "a".repeat(73) + scotland
+        assertEquals(exactAtCap, ProfileSanitizer.displayName(exactAtCap))
+
+        // UTF-16 preview slicing also never leaves partial tag characters or a dangling black flag.
+        for (utf16Limit in 2 until prefixed.length) {
+            assertEquals("AB", prefixed.previewTake(utf16Limit))
+        }
+        assertEquals(prefixed, prefixed.previewTake(prefixed.length))
+    }
+
+    private fun tagSequence(
+        base: String,
+        asciiSubdivision: String,
+    ): String = base + asciiTags(asciiSubdivision) + tagCancel()
+
+    private fun asciiTags(ascii: String): String =
+        buildString {
+            for (ch in ascii) appendCodePoint(0xE0000 + ch.code)
+        }
+
+    private fun tagCancel(): String = String(Character.toChars(0xE007F))
 }

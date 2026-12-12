@@ -38,6 +38,9 @@ internal class MessageBubbleTtsPresentation(
     val ttsSentenceLayoutReporter: TtsSentenceLayoutReporter?,
     val effectiveTtsReadAloudProgress: TtsReadAloudProgress?,
     val ttsBodyExpanded: Boolean,
+    val editedMarkdownDocument: MarkdownDocumentFfi? = null,
+    val usesStoredContentTokens: Boolean = true,
+    val speakableSourceText: String? = null,
 )
 
 /**
@@ -168,38 +171,12 @@ internal fun rememberMessageBubbleTtsPresentation(
             ttsSentenceLayoutSink,
             ttsRowInstance,
         ) {
-            val target = effectiveTtsFollowTarget
-            val projectionResolver = ttsProjectionResolver
-            val sink = ttsSentenceLayoutSink
-            val rowInstance = ttsRowInstance
-            when {
-                target == null || projectionResolver == null -> null
-                sink == null || rowInstance == null -> null
-                else ->
-                    { leafId: String, text: String, layoutResult: TextLayoutResult?, coordinates: LayoutCoordinates? ->
-                        val leafLayout = projectionResolver.sentenceLayoutFor(target.sentenceIndex, leafId, text)
-                        val bounds =
-                            if (layoutResult != null && coordinates != null && leafLayout != null) {
-                                ttsSentenceBoundsInWindow(layoutResult, coordinates, leafLayout.renderedRanges)
-                            } else {
-                                null
-                            }
-                        if (leafLayout == null || bounds == null) {
-                            sink.clear(target, rowInstance, leafId)
-                        } else {
-                            sink.report(
-                                ConversationTtsSentenceLayoutReport(
-                                    target = target,
-                                    rowInstance = rowInstance,
-                                    renderedLeafId = leafId,
-                                    boundsInWindow = bounds,
-                                    coverage = leafLayout.coverage,
-                                    expectedCoverage = leafLayout.expectedCoverage,
-                                ),
-                            )
-                        }
-                    }
-            }
+            createTtsSentenceLayoutReporter(
+                target = effectiveTtsFollowTarget,
+                projectionResolver = ttsProjectionResolver,
+                sink = ttsSentenceLayoutSink,
+                rowInstance = ttsRowInstance,
+            )
         }
     val effectiveTtsReadAloudProgress = ttsProjectionState.effectiveProgress
     val ttsBodyExpanded =
@@ -217,5 +194,42 @@ internal fun rememberMessageBubbleTtsPresentation(
         ttsSentenceLayoutReporter = ttsSentenceLayoutReporter,
         effectiveTtsReadAloudProgress = effectiveTtsReadAloudProgress,
         ttsBodyExpanded = ttsBodyExpanded,
+        editedMarkdownDocument = editedMarkdownDocument,
+        usesStoredContentTokens = ttsSpeakableSource?.useStoredContentTokens ?: true,
+        speakableSourceText = ttsSpeakableSource?.text,
     )
 }
+
+private fun createTtsSentenceLayoutReporter(
+    target: ConversationTtsFollowTarget?,
+    projectionResolver: TtsHighlightProjectionResolver?,
+    sink: ConversationTtsSentenceLayoutSink?,
+    rowInstance: Any?,
+): TtsSentenceLayoutReporter? =
+    when {
+        target == null || projectionResolver == null -> null
+        sink == null || rowInstance == null -> null
+        else -> { leafId: String, text: String, layoutResult: TextLayoutResult?, coordinates: LayoutCoordinates? ->
+            val leafLayout = projectionResolver.sentenceLayoutFor(target.sentenceIndex, leafId, text)
+            val bounds =
+                if (layoutResult != null && coordinates != null && leafLayout != null) {
+                    ttsSentenceBoundsInWindow(layoutResult, coordinates, leafLayout.renderedRanges)
+                } else {
+                    null
+                }
+            if (leafLayout == null || bounds == null) {
+                sink.clear(target, rowInstance, leafId)
+            } else {
+                sink.report(
+                    ConversationTtsSentenceLayoutReport(
+                        target = target,
+                        rowInstance = rowInstance,
+                        renderedLeafId = leafId,
+                        boundsInWindow = bounds,
+                        coverage = leafLayout.coverage,
+                        expectedCoverage = leafLayout.expectedCoverage,
+                    ),
+                )
+            }
+        }
+    }

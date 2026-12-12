@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,13 +22,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.AppGroupMlsStateFfi
+import dev.ipf.marmotkit.GroupPushDebugInfoFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.CopyableValueRow
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
+import dev.ipf.whitenoise.android.ui.settings.DiagnosticRow
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsPanel
@@ -39,8 +46,47 @@ internal const val GROUP_INFO_COPY_MEMBER_LIST_TAG = "group_info.copy_member_lis
 
 /** The chat's developer tools above the details list, closing back to it. */
 @Composable
-internal fun GroupDetailsSheetInputs.GroupInfoRoute() {
+internal fun GroupDetailsSheetInputs.GroupInfoRoute(
+    developer: GroupDetailsDeveloperInputs? = null,
+    actions: GroupDetailsActions? = null,
+) {
     BackHandler { subScreens.close() }
+    val diagnosticsOwner = Triple(controller, appState.activeAccountRef, appState.runtimeGeneration)
+    var mlsState by remember(diagnosticsOwner) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
+    var mlsLoading by remember(diagnosticsOwner) { mutableStateOf(false) }
+    var pushDebugInfo by remember(diagnosticsOwner) { mutableStateOf<GroupPushDebugInfoFfi?>(null) }
+    var pushDebugLoading by remember(diagnosticsOwner) { mutableStateOf(false) }
+
+    suspend fun refreshMlsDetails() {
+        if (!appState.developerMode) return
+        mlsLoading = true
+        try {
+            mlsState = controller.groupMlsState()
+        } finally {
+            mlsLoading = false
+        }
+    }
+
+    suspend fun refreshPushDebugInfo() {
+        if (!appState.developerMode) return
+        pushDebugLoading = true
+        try {
+            pushDebugInfo = controller.groupPushDebugInfo()
+        } finally {
+            pushDebugLoading = false
+        }
+    }
+
+    LaunchedEffect(
+        diagnosticsOwner,
+        appState.developerMode,
+        controller.group.groupIdHex,
+        controller.group.admins,
+        controller.members.map { it.memberIdHex },
+    ) {
+        runDetailsRefreshesConcurrently(::refreshMlsDetails, ::refreshPushDebugInfo)
+    }
+
     detailsRoute {
         GroupInfoScreen(
             groupIdHex = controller.group.groupIdHex,
@@ -62,13 +108,29 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute() {
                     !appState.appLock.screenVisible &&
                     !appState.appLock.evaluationPending
             },
+            developerDiagnostics =
+                if (developer != null && actions != null) {
+                    {
+                        developerPanels(
+                            appState = appState,
+                            developer = developer,
+                            actions = actions,
+                            mlsState = mlsState,
+                            mlsLoading = mlsLoading,
+                            pushDebugInfo = pushDebugInfo,
+                            pushDebugLoading = pushDebugLoading,
+                        )
+                    }
+                } else {
+                    null
+                },
         )
     }
 }
 
 /**
- * Read-only technical identifiers of the group, each copyable in full, and the member list CSV built by
- * [buildMemberList] to copy; relays live on Group relays.
+ * Read-only technical identifiers of the group, each copyable in full, the member list CSV built by
+ * [buildMemberList] to copy, and optional developer-mode transcript/MLS/push diagnostics; relays live on Group relays.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +141,7 @@ internal fun GroupInfoScreen(
     buildMemberList: suspend () -> String,
     onBack: () -> Unit,
     canCopyMemberList: () -> Boolean = { true },
+    developerDiagnostics: (@Composable () -> Unit)? = null,
 ) {
     val clipboard = rememberClipboardCopier()
     SettingsScaffold(title = stringResource(R.string.developer_tools), onBack = onBack) {
@@ -91,6 +154,74 @@ internal fun GroupInfoScreen(
         ) {
             GroupIdentifierGroup(groupIdHex, nostrGroupIdHex, clipboard)
             GroupMemberListGroup(memberCount, buildMemberList, canCopyMemberList, clipboard)
+            developerDiagnostics?.invoke()
+        }
+    }
+}
+
+/** Developer-only transcript and transport diagnostics rendered inside Developer tools. */
+@Composable
+private fun developerPanels(
+    appState: WhiteNoiseAppState,
+    developer: GroupDetailsDeveloperInputs,
+    actions: GroupDetailsActions,
+    mlsState: AppGroupMlsStateFfi?,
+    mlsLoading: Boolean,
+    pushDebugInfo: GroupPushDebugInfoFfi?,
+    pushDebugLoading: Boolean,
+) {
+    if (!appState.developerMode) return
+    val transcriptExportInFlight by developer.transcriptExportInFlightState
+    SettingsSection(stringResource(R.string.chat_transcript_section))
+    ConversationTranscriptActions(
+        shareInFlight = transcriptExportInFlight,
+        saveInFlight = developer.transcriptSave.busy,
+        accountAvailable = appState.activeAccountRef != null,
+        onShare = { actions.exportTranscript() },
+        onSave = {
+            if (!transcriptExportInFlight) {
+                developer.transcriptSave.save()
+            }
+        },
+    )
+    GroupMlsDiagnosticsPanel(mlsState, mlsLoading)
+    PushDeliveryDebugSection(
+        info = pushDebugInfo,
+        loading = pushDebugLoading,
+        appState = appState,
+    )
+}
+
+@Composable
+private fun GroupMlsDiagnosticsPanel(
+    mlsState: AppGroupMlsStateFfi?,
+    mlsLoading: Boolean,
+) {
+    DeveloperInfoPanel(title = stringResource(R.string.mls)) {
+        when {
+            mlsLoading ->
+                Text(
+                    stringResource(R.string.loading_mls_state),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            mlsState == null ->
+                Text(
+                    stringResource(R.string.mls_state_unavailable),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            else -> {
+                DiagnosticRow(
+                    stringResource(R.string.group_id),
+                    IdentityFormatter.short(mlsState.groupIdHex),
+                    copyValue = mlsState.groupIdHex,
+                )
+                DiagnosticRow(stringResource(R.string.epoch), mlsState.epoch.toString())
+                DiagnosticRow(stringResource(R.string.mls_members), mlsState.memberCount.toString())
+                DiagnosticRow(
+                    stringResource(R.string.required_components),
+                    mlsState.requiredAppComponents.joinToString(", "),
+                )
+            }
         }
     }
 }

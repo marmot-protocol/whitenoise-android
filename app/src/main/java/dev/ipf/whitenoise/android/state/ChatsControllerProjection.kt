@@ -28,6 +28,13 @@ internal fun ChatsController.foldGroup(
     val unchanged = fromSubscription && groupRecordsById[record.groupIdHex] == folded
     if (!unchanged) groupRecordsById = groupRecordsById + (record.groupIdHex to folded)
     if (fromSubscription) {
+        if (!folded.pendingConfirmation) {
+            appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
+                accountRef,
+                folded.groupIdHex,
+                unconfirmed = false,
+            )
+        }
         // Local projections can combine a roster's LEFT with an older leave-request flag.
         syncVoiceTranscriptionMembership(folded)
         chatRowsByGroup[chatRowKey(record.groupIdHex)]?.let { settleInvitationFromMdk(it) }
@@ -43,7 +50,16 @@ internal fun ChatsController.installGroupRecordSnapshot(groups: Map<String, AppG
             appState.releaseEvictedCapture(accountRef, groupRecordsById[groupId], record)
             withRetainedName(record)
         }
-    groupRecordsById.values.forEach { syncVoiceTranscriptionMembership(it) }
+    groupRecordsById.values.forEach { record ->
+        if (!record.pendingConfirmation) {
+            appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
+                accountRef,
+                record.groupIdHex,
+                unconfirmed = false,
+            )
+        }
+        syncVoiceTranscriptionMembership(record)
+    }
 }
 
 /** Updates the account-wide transcript scope even when this group is outside the visible chat list. */
@@ -300,7 +316,7 @@ internal fun ChatsController.retainedGroupIds(): Set<String> = chatRowsByGroup.k
  */
 internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
     val blocks = appState.runtimeMirrors.blocks
-    val eligibility = blocks.chatListAvatarFetchEligibility(item, accountRef)
+    val eligibility = appState.chatListAvatarFetchEligibility(item, accountRef)
     if (eligibility.pendingInvite) return
     val profiles =
         dev.ipf.whitenoise.android.media.MediaTrustDomain
@@ -308,7 +324,7 @@ internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
     val groupIdHex = item.group.groupIdHex
     val allowConversationPreWarm: () -> Boolean = {
         val current = currentChatListItemForPreWarm(groupIdHex) ?: item
-        blocks.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
+        appState.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
     }
     if (eligibility.allowConversationRemoteFetch && item.selectedAvatarAsset == null) {
         val conversationAvatar =

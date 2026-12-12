@@ -30,9 +30,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.RetainedComposerExpansion
 import dev.ipf.whitenoise.android.state.RetainedComposerExpansionMode
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -213,7 +213,7 @@ class ConversationComposerFullScreenRetentionScreenshotTest : ShotsRobolectricTe
 
     /** Keeps draft content in the production draft owner while providing two independent test accounts. */
     private fun createAppState(draft: String): WhiteNoiseAppState {
-        val drafts = DraftStore(NoOpDraftPersistence())
+        val drafts = DraftStore(NoOpDraftPersistence)
         drafts.set(ACCOUNT_A, GROUP_A, TextFieldValue(draft))
         return WhiteNoiseAppState(
             context = context,
@@ -259,18 +259,6 @@ class ConversationComposerFullScreenRetentionScreenshotTest : ShotsRobolectricTe
         label: String,
         id: String,
     ) = ShotsFixtures.account(label, id)
-
-    /** Avoids external persistence while the real DraftStore owns the test's draft. */
-    private class NoOpDraftPersistence : DraftPersistence {
-        /** Starts with no persisted draft before the explicit fixture seed. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Leaves synthetic draft writes in the production in-memory owner for this test. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_A = "account-a"

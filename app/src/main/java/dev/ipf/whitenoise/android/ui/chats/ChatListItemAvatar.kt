@@ -24,7 +24,7 @@ internal fun ChatListItemAvatar(
     followedAccount: String? = null,
 ) {
     val avatarAccount = chatListItemAvatarAccount(item)
-    val eligibility = appState.runtimeMirrors.blocks.chatListAvatarFetchEligibility(item, accountRef)
+    val eligibility = appState.chatListAvatarFetchEligibility(item, accountRef)
     val pendingInvite = eligibility.pendingInvite
     val blockRemoteFetch = !eligibility.allowConversationRemoteFetch
     val fallbackPictureUrl =

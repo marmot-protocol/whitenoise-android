@@ -120,7 +120,14 @@ private suspend fun ConversationController.readAndApplyMembers(
             if (authorityEpoch != mutationPresentation.groupAuthorityEpoch) throw SupersededGroupRosterRead()
             val applied = applyGroupRoster(account, roster)
             if (applied != null) {
-                appState.attachedChatList.applyLocalGroupDetails(account, applied.group, applied.members)
+                val unconfirmedJoin =
+                    inviteConfirmationAuthority.hasUnconfirmedOptimisticAcceptance(applied.group)
+                appState.attachedChatList.applyLocalGroupDetails(
+                    account,
+                    applied.group,
+                    applied.members,
+                    unconfirmedInviteJoin = unconfirmedJoin,
+                )
             }
         }
     }
@@ -421,6 +428,11 @@ internal fun ConversationController.applyMutationDetails(
 ): Boolean {
     memberRosterRefreshGeneration.advance()
     val applied = applyGroupDetails(account, details, freshLeaveReadback) ?: return false
-    appState.attachedChatList.applyLocalGroupDetails(account, applied.group, applied.members)
+    appState.attachedChatList.applyLocalGroupDetails(
+        account,
+        applied.group,
+        applied.members,
+        unconfirmedInviteJoin = inviteConfirmationAuthority.hasUnconfirmedOptimisticAcceptance(applied.group),
+    )
     return true
 }

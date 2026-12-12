@@ -90,6 +90,18 @@ object Nip05Resolver {
             (outcome as? DirectoryLookupOutcome.Found)?.value
         }
 
+    /** Returns a freshly cached hex pubkey for [identifier] without making any network request, or null on miss. */
+    internal fun peekCached(identifier: String): String? {
+        val match = INTERNET_IDENTIFIER.matchEntire(identifier.trim()) ?: return null
+        val local = match.groupValues[1].lowercase(Locale.ROOT)
+        val domain = match.groupValues[2].lowercase(Locale.ROOT)
+        return if (LOCAL_PART.matches(local)) {
+            (lookupCache.peek("$local@$domain") as? DirectoryLookupOutcome.Found)?.value
+        } else {
+            null
+        }
+    }
+
     /** Clears the process-wide NIP-05 lookup cache on sign-out or account wipe. */
     internal fun clearCache() {
         lookupCache.clear()

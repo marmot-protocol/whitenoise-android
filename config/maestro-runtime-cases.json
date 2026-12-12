@@ -855,6 +855,14 @@
       "assertions": "Expand an actual native draft, apply German through the real locale screen to recreate MainActivity, restore System and reopen the owning conversation. Native verification requires a different actual Activity instance, retained FullScreen geometry, unchanged draft and empty application locale; handled rotation is not recreation or process death.",
       "postcondition": "composer-recreated"
     },
+    "composer-secret-warning": {
+      "suite": "composer",
+      "manual_ids": [
+        "SEC-023"
+      ],
+      "assertions": "Typing an nsec into the composer displays the inline Private key detected warning banner; tapping Send opens the Send private key? confirmation dialog with Send anyway and Cancel; Cancel leaves the draft unsent and Remove key clears the secret and banner.",
+      "postcondition": "none"
+    },
     "developer-unlock": {
       "suite": "developer",
       "manual_ids": [
@@ -3680,6 +3688,7 @@
     "presentation-startup-projection-retryable":{"suite":"presentation","manual_ids":["INT-012"],"assertions":"Actual startup local-projection branch renders loading or diagnostic recovery and exact Retry/host-exit callback; no database corruption or native recovery completion claim.","postcondition":"presentation-checked","presentation":"startup-projection-retryable","presentation_actions":["retry"],"layer":"production-presentation-ui"},
     "presentation-startup-projection-terminal":{"suite":"presentation","manual_ids":["INT-012"],"assertions":"Production UI observation only; no host Back or synthetic dismissal counts as production dispatch. Actual startup local-projection branch renders loading or diagnostic recovery and exact Retry/host-exit callback","postcondition":"presentation-observed","presentation":"startup-projection-terminal","presentation_actions":[],"layer":"production-presentation-ui"},
     "presentation-group-ui-info-populated":{"suite":"presentation","manual_ids":["GRP-001","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual technical group identifiers without a second relay list; synthetic values, no native identifier mutation.","postcondition":"presentation-checked","presentation":"group-ui-info-populated","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
+    "presentation-group-ui-dm-groups":{"suite":"presentation","manual_ids":["ACC-008","ACC-022","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual DM Groups Layer 2 hub renders Groups in common, Add to a group, and Start group and dismisses cleanly on Back; bounded callbacks, no native mutation.","postcondition":"presentation-checked","presentation":"group-ui-dm-groups","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-group-ui-relays-member-populated":{"suite":"presentation","manual_ids":["GRP-001","GRP-020","GRP-036","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual Group relays destination renders a configured relay row and the read-only member explanation; synthetic relay values, no relay dial, publication or route mutation.","postcondition":"presentation-checked","presentation":"group-ui-relays-member-populated","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-group-ui-relays-admin-empty":{"suite":"presentation","manual_ids":["GRP-001","GRP-020","GRP-036","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual Group relays destination renders the empty configured route and the admin editing-unavailable explanation; no relay dial, publication or route mutation.","postcondition":"presentation-checked","presentation":"group-ui-relays-admin-empty","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-group-ui-mute-date":{"suite":"presentation","manual_ids":["GRP-001","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual custom mute date/time stages cancel back to the parent, with a fixed clock and no applied mute.","postcondition":"presentation-checked","presentation":"group-ui-mute-date","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},

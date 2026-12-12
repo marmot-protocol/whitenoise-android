@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.group.DisappearingMessagesPickerSheet
+import dev.ipf.whitenoise.android.ui.group.DmGroupsScreen
 import dev.ipf.whitenoise.android.ui.group.GroupEmojiImagePickerSheet
 import dev.ipf.whitenoise.android.ui.group.GroupInfoScreen
 import dev.ipf.whitenoise.android.ui.group.GroupRelaySettingsScreen
@@ -24,6 +25,15 @@ import java.time.ZoneOffset
 @Suppress("FunctionNaming")
 internal fun MaestroGroupPresentation(fixture: MaestroPresentationFixture) {
     when {
+        fixture.scenario == "group-ui-dm-groups" ->
+            DmGroupsScreen(
+                hasPeer = true,
+                addingDmPeerToGroups = false,
+                onGroupsInCommon = { _, _ -> error("Dismissal must not navigate") },
+                onAddToGroup = { error("Dismissal must not open picker") },
+                onStartGroup = { error("Dismissal must not start group") },
+                onBack = { fixture.finish("dismiss") },
+            )
         fixture.scenario.startsWith("group-ui-info-") ->
             GroupInfoScreen(
                 groupIdHex = "11".repeat(32),

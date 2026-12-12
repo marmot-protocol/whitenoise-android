@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaControls.kt",
+  "legacy_sha256": "90a29ed4d1e065c80252150587b1af2cdabbdf06e0114a97375edc1a6ce9ac2a",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "MediaCircleAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaControls.kt",
+        "anchor": "fun MediaCircleAction(",
+        "test_ids": [
+          "MED-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

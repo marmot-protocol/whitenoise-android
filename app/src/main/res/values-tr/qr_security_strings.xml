@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_blocked_private_key_title">Özel anahtar QR kodu engellendi</string>
+    <string name="qr_blocked_private_key_body">Bu QR kodu bir kişi değil, özel anahtar içerir. Başkasının isteğiyle asla taramayın veya paylaşmayın.</string>
+    <string name="qr_blocked_account_access_title">Hesap erişimi QR kodu engellendi</string>
+    <string name="qr_blocked_remote_signer_body">Bu QR kodu bir kişi bağlantısı değil, uzak imzalama uygulaması erişimi verir. Biri istediyse asla taramayın.</string>
+    <string name="qr_blocked_privileged_uri_body">Bu QR kodu bir kişi bağlantısı değil, cihaz veya hesap erişimi ister. Biri istediyse asla taramayın.</string>
+    <string name="qr_scan_again">Tekrar tara</string>
+    <string name="toast_blocked_private_key_qr">Özel anahtar QR kodu engellendi. Başkasının isteğiyle asla taramayın veya paylaşmayın.</string>
+    <string name="toast_blocked_account_access_qr">Hesap erişimi QR kodu engellendi. Biri istediyse asla taramayın.</string>
+    <string name="toast_blocked_privileged_link">Hesap erişim bağlantısı engellendi. Biri istediyse cihaz bağlama veya imzalayıcı bağlantısını asla açmayın.</string>
+</resources>

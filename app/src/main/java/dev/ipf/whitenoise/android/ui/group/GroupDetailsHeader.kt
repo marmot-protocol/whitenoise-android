@@ -32,6 +32,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
@@ -160,7 +161,7 @@ internal fun GroupDetailsHeader(
                 EmojiLabel(
                     description,
                     modifier = Modifier.widthIn(max = 440.dp),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
@@ -199,7 +200,7 @@ internal fun GroupDetailsHeader(
                 AssistChip(
                     onClick = {},
                     enabled = false,
-                    label = { Text(stringResource(R.string.archive_chat)) },
+                    label = { Text(stringResource(R.string.archived)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_archive), contentDescription = null) },
                 )
             }

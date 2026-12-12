@@ -5,10 +5,16 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.core.MentionComposer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,9 +30,66 @@ class ComposerInputConnectionTest {
     private val origin = ComposerImeSelection { accepted }
     private val input = ComposerInputConnection(target, origin)
 
-    /** Only the keyboard batch's unchanged-text range receives mention expansion. */
+    /**
+     * Backward keyboard ranges inside a mention preserve the IME's exact selection so Gboard does not reset its input
+     * context, while highlighting the whole chip visually and keeping touch clamping intact (#5047).
+     */
     @Test
-    fun keyboardSelectionKeepsItsAnchorAndDoesNotLeakIntoOtherEdits() {
+    fun keyboardSelectionPreservesImeRangeAndHighlightsWholeChip() {
+        val npub = "npub1" + "q".repeat(58)
+        val mention = "@$npub"
+        val prefix = "😀 "
+        val text = "$prefix$mention $mention after"
+        val secondMention = prefix.length + mention.length + 1
+        val anchor = secondMention + mention.length + 1
+        accepted = TextFieldValue(text, TextRange(anchor))
+
+        // Touch selection outside keyboard dispatch still clamps strictly to chip edges.
+        val touchProposal = TextFieldValue(text, TextRange(secondMention + mention.lastIndex, anchor))
+        assertEquals(
+            TextRange(secondMention + mention.length, anchor),
+            repairComposerMentionEdit(accepted, touchProposal, clampMentionSelection = true).selection,
+        )
+
+        // Right-half keyboard step preserves exact IME bounds and maps visually to the chip's start.
+        val rightHalf = TextRange(secondMention + mention.lastIndex, anchor)
+        assertEquals(rightHalf, proposeKeyboardSelection(text, rightHalf).selection)
+        assertEquals(rightHalf, origin.preservedChipSelection())
+        assertFalse(ComposerImeSelection.isPreserving(rightHalf))
+
+        val candidate = MentionComposer.Candidate("a".repeat(64), npub, "Alice", null, null)
+        val transformation =
+            ComposerVisualTransformation(
+                mentionCandidates = mapOf(npub to candidate),
+                chipStyle = SpanStyle(color = Color.White),
+                composition = null,
+                emoji = emptyList(),
+                readPreservedSelection = origin::preservedChipSelection,
+            )
+        val visual = transformation.filter(AnnotatedString(text))
+        assertEquals(
+            visual.offsetMapping.originalToTransformed(secondMention),
+            visual.offsetMapping.originalToTransformed(rightHalf.min),
+        )
+        var previousMapped = 0
+        for (offset in 0..text.length) {
+            val mapped = visual.offsetMapping.originalToTransformed(offset)
+            assertTrue("offset $offset regressed from $previousMapped to $mapped", mapped >= previousMapped)
+            previousMapped = mapped
+        }
+
+        // Sweeping into the first mention, reversing back to the second, and cancelling back to anchor.
+        val firstRange = TextRange(prefix.length + 1, anchor)
+        assertEquals(firstRange, proposeKeyboardSelection(text, firstRange).selection)
+        val secondRange = TextRange(secondMention + 1, anchor)
+        assertEquals(secondRange, proposeKeyboardSelection(text, secondRange).selection)
+        assertEquals(TextRange(anchor), proposeKeyboardSelection(text, TextRange(anchor)).selection)
+        assertNull(origin.preservedChipSelection())
+    }
+
+    /** Reversed ranges, composing exclusion, and atomic commit widening for preserved chip selections (#5047). */
+    @Test
+    fun keyboardChipSelectionCommitsDeleteAndReplacementAtomically() {
         val mention = "@npub1" + "q".repeat(58)
         val prefix = "😀 "
         val text = "$prefix$mention $mention after"
@@ -34,36 +97,143 @@ class ComposerInputConnectionTest {
         val anchor = secondMention + mention.length + 1
         accepted = TextFieldValue(text, TextRange(anchor))
 
-        fun accept(
-            start: Int,
-            expectedStart: Int,
-        ) {
-            val proposal = TextFieldValue(text, TextRange(start, anchor))
-            assertEquals(proposal, origin.project(proposal, highlightMentionChips = true))
-            origin.dispatch(proposal.selection) {
-                assertEquals(proposal, origin.project(proposal, highlightMentionChips = false))
-                val projected = origin.project(proposal, highlightMentionChips = true)
-                assertEquals(TextRange(expectedStart, anchor), projected.selection)
-                val changed = proposal.copy(text = "Changed $text")
-                assertEquals(changed, origin.project(changed, highlightMentionChips = true))
-                true
+        val reversed = TextRange(anchor, secondMention + 1)
+        assertEquals(reversed, proposeKeyboardSelection(text, reversed).selection)
+        var composingDelivered = accepted
+        origin.dispatch(reversed) {
+            val composing = TextFieldValue(text, reversed, composition = TextRange(anchor, text.length))
+            origin.applyValueChange(composing, true) {
+                composingDelivered = repairComposerMentionEdit(accepted, it, clampMentionSelection = true)
             }
-            accepted = proposal.copy(selection = TextRange(expectedStart, anchor))
-        }
-        accept(secondMention + mention.lastIndex, secondMention)
-        accept(prefix.length + 2, prefix.length)
-        accept(secondMention + 5, secondMention)
-        accept(anchor, anchor)
-        val reversed = TextFieldValue(text, TextRange(anchor, secondMention + 1))
-        origin.dispatch(reversed.selection) {
-            val projected = origin.project(reversed, highlightMentionChips = true)
-            assertEquals(TextRange(anchor, secondMention), projected.selection)
-            val composing = reversed.copy(composition = TextRange(anchor, text.length))
-            assertEquals(composing, origin.project(composing, highlightMentionChips = true))
-            accepted = accepted.copy(composition = composing.composition)
-            assertEquals(reversed, origin.project(reversed, highlightMentionChips = true))
             true
         }
+        assertEquals(TextRange(anchor, secondMention), composingDelivered.selection)
+
+        accepted = TextFieldValue(text, TextRange(secondMention + 1, anchor))
+        val deleted =
+            repairComposerMentionEdit(
+                accepted,
+                TextFieldValue(text.removeRange(secondMention + 1, anchor), TextRange(secondMention + 1)),
+                clampMentionSelection = true,
+            )
+        assertEquals("$prefix$mention after", deleted.text)
+        assertEquals(TextRange(secondMention), deleted.selection)
+
+        val replaced =
+            repairComposerMentionEdit(
+                accepted,
+                TextFieldValue(text.replaceRange(secondMention + 1, anchor, "hi "), TextRange(secondMention + 4)),
+                clampMentionSelection = true,
+            )
+        assertEquals("$prefix$mention hi after", replaced.text)
+        assertEquals(TextRange(secondMention + 3), replaced.selection)
+
+        val chipPrefixReplacement =
+            repairComposerMentionEdit(
+                accepted,
+                TextFieldValue(text.replaceRange(secondMention + 1, anchor, "npub1q "), TextRange(secondMention + 8)),
+                clampMentionSelection = true,
+            )
+        assertEquals("$prefix$mention npub1q after", chipPrefixReplacement.text)
+        assertEquals(TextRange(secondMention + 7), chipPrefixReplacement.selection)
+
+        val caretBeforeRemovedPrefix =
+            repairComposerMentionEdit(
+                accepted,
+                TextFieldValue(text.replaceRange(secondMention + 1, anchor, "hi "), TextRange(2)),
+                clampMentionSelection = true,
+            )
+        assertEquals("$prefix$mention hi after", caretBeforeRemovedPrefix.text)
+        assertEquals(TextRange(2), caretBeforeRemovedPrefix.selection)
+    }
+
+    /** Preserved backward selection keeps colliding suffixes intact and expands to the whole mention on Copy/Cut. */
+    @Test
+    fun preservedMentionSelectionKeepsCollidingSuffixAndExpandsClipboardCopyOrCut() {
+        val mention = "@npub1" + "q".repeat(58)
+        val niceText = "before $mention nice"
+        val niceAnchor = "before ".length + mention.length + 1
+        val nicePreserved = TextFieldValue(niceText, TextRange("before ".length + 1, niceAnchor))
+        val niceDeleted =
+            repairComposerMentionEdit(
+                nicePreserved,
+                TextFieldValue(
+                    niceText.removeRange("before ".length + 1, niceAnchor),
+                    TextRange("before ".length + 1),
+                ),
+                clampMentionSelection = true,
+            )
+        assertEquals("before nice", niceDeleted.text)
+        assertEquals(TextRange("before ".length), niceDeleted.selection)
+
+        accepted = TextFieldValue(niceText, TextRange(niceAnchor))
+        val preserved = proposeKeyboardSelection(niceText, TextRange("before ".length + 1, niceAnchor))
+        val rawFragment = niceText.substring(preserved.selection.min, preserved.selection.max)
+        assertEquals("$mention ", expandPreservedMentionCopy(origin, rawFragment))
+
+        // Simulate Compose Cut: onValueChange deletes synchronously before suspend setClipEntry runs.
+        var afterCut = accepted
+        origin.applyValueChange(
+            TextFieldValue(niceText.removeRange("before ".length + 1, niceAnchor), TextRange("before ".length + 1)),
+            highlightMentionChips = true,
+        ) { afterCut = repairComposerMentionEdit(accepted, it, clampMentionSelection = true) }
+        accepted = afterCut
+        assertEquals("before nice", accepted.text)
+        assertEquals(TextRange("before ".length), accepted.selection)
+        val cutClipboard = expandPreservedMentionCopy(origin, rawFragment)
+        assertEquals("$mention ", cutClipboard)
+        assertNull(expandPreservedMentionCopy(origin, rawFragment))
+
+        val pastedBack =
+            accepted.text.substring(0, accepted.selection.start) +
+                checkNotNull(cutClipboard) +
+                accepted.text.substring(accepted.selection.end)
+        assertEquals(niceText, pastedBack)
+    }
+
+    /** Accessibility Copy collapses selection via onValueChange before setClipEntry; expansion must survive it. */
+    @Test
+    fun accessibilityCopyCollapseRetainsWholeMentionExpansionUntilConsumed() {
+        val mention = "@npub1" + "q".repeat(58)
+        val niceText = "before $mention nice"
+        val anchor = "before ".length + mention.length + 1
+        accepted = TextFieldValue(niceText, TextRange(anchor))
+        val preserved = proposeKeyboardSelection(niceText, TextRange("before ".length + 1, anchor))
+        val rawFragment = niceText.substring(preserved.selection.min, preserved.selection.max)
+
+        // Compose accessibility Copy collapses the selection via onValueChange before calling setClipEntry.
+        origin.applyValueChange(
+            TextFieldValue(niceText, TextRange(anchor)),
+            highlightMentionChips = true,
+        ) { accepted = repairComposerMentionEdit(accepted, it, clampMentionSelection = true) }
+        assertNull(origin.preservedChipSelection())
+        assertEquals("$mention ", expandPreservedMentionCopy(origin, rawFragment))
+        assertNull(expandPreservedMentionCopy(origin, rawFragment))
+    }
+
+    private fun applyKeyboard(
+        proposal: TextFieldValue,
+        highlight: Boolean = true,
+    ): TextFieldValue {
+        var resolved = proposal
+        origin.applyValueChange(proposal, highlight) { resolved = it }
+        return resolved
+    }
+
+    private fun proposeKeyboardSelection(
+        text: String,
+        range: TextRange,
+        highlight: Boolean = true,
+    ): TextFieldValue {
+        var delivered = accepted
+        origin.dispatch(range) {
+            origin.applyValueChange(TextFieldValue(text, range), highlight) {
+                delivered = repairComposerMentionEdit(accepted, it, clampMentionSelection = highlight)
+            }
+            true
+        }
+        accepted = delivered
+        return delivered
     }
 
     /** Forward keyboard selection expands across mentions and releases them cleanly when reversed. */
@@ -83,7 +253,7 @@ class ComposerInputConnectionTest {
         ) {
             val proposal = TextFieldValue(text, TextRange(firstStart, proposedEnd))
             origin.dispatch(proposal.selection) {
-                val projected = origin.project(proposal, highlightMentionChips = true)
+                val projected = applyKeyboard(proposal)
                 assertEquals(TextRange(firstStart, expectedEnd), projected.selection)
                 true
             }
@@ -111,7 +281,7 @@ class ComposerInputConnectionTest {
         ) {
             val proposal = TextFieldValue(text, TextRange(requestedOffset))
             origin.dispatch(proposal.selection) {
-                val projected = origin.project(proposal, highlightMentionChips = true)
+                val projected = applyKeyboard(proposal)
                 assertEquals(TextRange(expectedOffset), projected.selection)
                 accepted = projected
                 true
@@ -143,7 +313,7 @@ class ComposerInputConnectionTest {
 
         // Non-keyboard (touch) moves are never altered by keyboard projection and clear drag history.
         val touchProposal = TextFieldValue(text, TextRange(chipEnd - 1))
-        assertEquals(touchProposal, origin.project(touchProposal, highlightMentionChips = true))
+        assertEquals(touchProposal, applyKeyboard(touchProposal))
     }
 
     /** Monotonic stale-absolute cursor drags stay latched across skipped offsets in both directions. */
@@ -160,7 +330,7 @@ class ComposerInputConnectionTest {
         ) {
             val proposal = TextFieldValue(text, TextRange(requestedOffset))
             origin.dispatch(proposal.selection) {
-                val projected = origin.project(proposal, highlightMentionChips = true)
+                val projected = applyKeyboard(proposal)
                 assertEquals(TextRange(expectedOffset), projected.selection)
                 accepted = projected
                 true
@@ -203,10 +373,7 @@ class ComposerInputConnectionTest {
         accepted = TextFieldValue(text, TextRange(0, chipEnd))
         val forwardRetreat = TextFieldValue(text, TextRange(0, chipEnd - 1))
         origin.dispatch(forwardRetreat.selection) {
-            assertEquals(
-                TextRange(0, chipStart),
-                origin.project(forwardRetreat, highlightMentionChips = true).selection,
-            )
+            assertEquals(TextRange(0, chipStart), applyKeyboard(forwardRetreat).selection)
             true
         }
 
@@ -214,15 +381,12 @@ class ComposerInputConnectionTest {
         accepted = TextFieldValue(text, TextRange(text.length, chipStart))
         val backwardRetreat = TextFieldValue(text, TextRange(text.length, chipStart + 1))
         origin.dispatch(backwardRetreat.selection) {
-            assertEquals(
-                TextRange(text.length, chipEnd),
-                origin.project(backwardRetreat, highlightMentionChips = true).selection,
-            )
+            assertEquals(TextRange(text.length, chipEnd), applyKeyboard(backwardRetreat).selection)
             true
         }
     }
 
-    /** Direct crossing of the moving selection edge across a stationary anchor still expands mentions. */
+    /** Direct anchor crossings preserve backward chip selections and snap forward selections across mentions. */
     @Test
     fun keyboardSelectionCrossingStationaryAnchorExpandsInBothDirections() {
         val mention = "@npub1" + "q".repeat(58)
@@ -233,24 +397,27 @@ class ComposerInputConnectionTest {
         val secondEnd = secondStart + mention.length
         accepted = TextFieldValue(text, TextRange(secondStart))
 
-        // Backward into first mention, then directly cross anchor (secondStart) forward into second mention.
+        // Backward into first mention preserves exact IME bounds, then direct anchor crossing snaps forward.
         val backward = TextFieldValue(text, TextRange(secondStart, firstEnd - 2))
         origin.dispatch(backward.selection) {
-            accepted = origin.project(backward, highlightMentionChips = true)
-            assertEquals(TextRange(secondStart, firstStart), accepted.selection)
+            accepted = applyKeyboard(backward)
+            assertEquals(backward.selection, accepted.selection)
+            assertEquals(backward.selection, origin.preservedChipSelection())
             true
         }
         val crossedForward = TextFieldValue(text, TextRange(secondStart, secondStart + 1))
         origin.dispatch(crossedForward.selection) {
-            accepted = origin.project(crossedForward, highlightMentionChips = true)
+            accepted = applyKeyboard(crossedForward)
             assertEquals(TextRange(secondStart, secondEnd), accepted.selection)
+            assertNull(origin.preservedChipSelection())
             true
         }
         // Cross back from forward selection directly into the first mention without an intermediate collapse.
         val crossedBackward = TextFieldValue(text, TextRange(firstEnd - 1, secondStart))
         origin.dispatch(crossedBackward.selection) {
-            accepted = origin.project(crossedBackward, highlightMentionChips = true)
-            assertEquals(TextRange(firstStart, secondStart), accepted.selection)
+            accepted = applyKeyboard(crossedBackward)
+            assertEquals(crossedBackward.selection, accepted.selection)
+            assertEquals(crossedBackward.selection, origin.preservedChipSelection())
             true
         }
     }
@@ -267,7 +434,7 @@ class ComposerInputConnectionTest {
         input.endBatchEdit()
     }
 
-    /** Out-of-bounds keyboard selection endpoints clamped by Compose still expand mentions cleanly. */
+    /** Out-of-bounds keyboard selection endpoints clamped by Compose still preserve backward mention ranges. */
     @Test
     fun boundedKeyboardSelectionRequestStillExpandsMention() {
         val mention = "@npub1" + "q".repeat(58)
@@ -276,10 +443,9 @@ class ComposerInputConnectionTest {
         accepted = TextFieldValue(text, TextRange(text.length))
         val proposal = TextFieldValue(text, TextRange(chipStart + 4, text.length))
         origin.dispatch(TextRange(chipStart + 4, text.length + 10)) {
-            assertEquals(
-                TextRange(chipStart, text.length),
-                origin.project(proposal, highlightMentionChips = true).selection,
-            )
+            accepted = applyKeyboard(proposal)
+            assertEquals(proposal.selection, accepted.selection)
+            assertEquals(proposal.selection, origin.preservedChipSelection())
             true
         }
     }

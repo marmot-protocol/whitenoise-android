@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.latestAgentSession
 import dev.ipf.whitenoise.android.state.latestAgentTurn
+import dev.ipf.whitenoise.android.state.rememberKnownAgents
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -35,6 +36,7 @@ internal fun rememberAgentOverviews(
     knownAgents: List<String>,
 ): AgentOverviewLoad {
     val account = controller.conversationAccountRef ?: return AgentOverviewLoad(emptyList(), false) {}
+    val blocks = appState.runtimeMirrors.blocks
     val group = controller.group.groupIdHex
     val viewer = controller.conversationAccountIdHex
     var attempt by remember(controller) { mutableIntStateOf(0) }
@@ -49,19 +51,24 @@ internal fun rememberAgentOverviews(
     val items by produceState<List<AgentItem>?>(null, page, deleted) {
         page?.let { value = withContext(Dispatchers.Default) { agentPageItems(it, deleted) } }
     }
+    val allowedItems = items?.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
+    val allowedKnown = knownAgents.filterNot { blocks.isBlockedOrUnresolved(account, it) }
     val senders =
-        remember(items, knownAgents, viewer) {
-            items
+        remember(allowedItems, allowedKnown, viewer) {
+            allowedItems
                 ?.map { it.agentPubkeyHex }
                 .orEmpty()
-                .plus(knownAgents)
+                .plus(allowedKnown)
                 .distinctBy { it.lowercase() }
                 .filterNot { it.equals(viewer, ignoreCase = true) }
-                .takeIf { items != null }
+                .takeIf { allowedItems != null }
         }
+    LaunchedEffect(account, senders) {
+        if (!senders.isNullOrEmpty()) appState.rememberKnownAgents(account, senders)
+    }
     // Re-read when the agents, their sessions or the page change; a newer page cancels the pending read.
     var reads by remember(history) { mutableStateOf<AgentReads?>(null) }
-    LaunchedEffect(changes, senders, items) {
+    LaunchedEffect(changes, senders, allowedItems) {
         val agents = senders ?: return@LaunchedEffect
         if (reads != null) delay(AGENT_SESSION_REFRESH_MS)
         reads = appState.readAgentSessions(account, group, agents)
@@ -71,9 +78,15 @@ internal fun rememberAgentOverviews(
         }
     }
     val overviews =
-        remember(reads, items, viewer) {
-            val loaded = reads ?: return@remember null
-            agentOverviews(loaded.sessions, items ?: return@remember null, viewer, loaded.turns)
+        reads?.let { loaded ->
+            allowedItems?.let { pageItems ->
+                agentOverviews(
+                    loaded.sessions.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) },
+                    pageItems,
+                    viewer,
+                    loaded.turns.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) },
+                )
+            }
         }
     return AgentOverviewLoad(overviews, history.disconnected) { attempt++ }
 }

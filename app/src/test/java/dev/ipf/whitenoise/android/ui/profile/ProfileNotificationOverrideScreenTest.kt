@@ -57,25 +57,36 @@ class ProfileNotificationOverrideScreenTest {
         assertEquals(1, vibrationClicks)
     }
 
-    /** Only a resolved external author exposes cross-conversation notification preferences. */
+    /** Only a resolved external author exposes Contact settings (Notifications & private notes). */
     @Test fun overviewRowIsSuppressedForLocalAndUnresolvedProfiles() {
         val self = mutableStateOf(false)
         val resolved = mutableStateOf(true)
         composeRule.setContent { profile(self.value, resolved.value) }
-        composeRule.onNodeWithTag("person_profile.notifications").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("person_profile.contact_settings").performScrollTo().assertIsDisplayed()
         composeRule.runOnIdle { self.value = true }
-        composeRule.onNodeWithTag("person_profile.notifications").assertDoesNotExist()
+        composeRule.onNodeWithTag("person_profile.contact_settings").assertDoesNotExist()
         composeRule.runOnIdle {
             self.value = false
             resolved.value = false
         }
-        composeRule.onNodeWithTag("person_profile.notifications").assertDoesNotExist()
+        composeRule.onNodeWithTag("person_profile.contact_settings").assertDoesNotExist()
     }
 
-    /** The actual profile overview places the entry among personal controls and keeps it reachable by scrolling. */
+    /** The Layer 2 Contact settings page exposes the Notifications row cleanly in the light theme. */
     @Test fun profileRowLight() {
-        composeRule.setContent { profile() }
-        composeRule.onNodeWithTag("person_profile.notifications").performScrollTo()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                PersonProfileContactSettingsScreen(
+                    notificationSummary = "Default",
+                    hasPrivateNotes = false,
+                    busy = false,
+                    onNotifications = {},
+                    onPrivateDetails = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("person_profile.notifications").assertIsDisplayed()
         capture("profile_notification_row_light")
     }
 

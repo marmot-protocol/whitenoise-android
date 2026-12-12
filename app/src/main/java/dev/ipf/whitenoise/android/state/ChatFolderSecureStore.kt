@@ -97,20 +97,6 @@ internal class ChatFolderSecureStore private constructor(
     /** Reads the entire decrypted folder map after migrating any legacy plaintext entries. */
     fun readAllLocked(): Map<String, String> = readAllOrNullLocked().orEmpty()
 
-    fun getStringLocked(key: String): String? = readAllLocked()[key]
-
-    fun containsLocked(key: String): Boolean = key in readAllLocked()
-
-    fun getIntLocked(
-        key: String,
-        defaultValue: Int,
-    ): Int = readAllLocked()[key]?.toIntOrNull() ?: defaultValue
-
-    fun getStringSetLocked(key: String): Set<String> {
-        val raw = readAllLocked()[key] ?: return emptySet()
-        return decodeStringSet(raw)
-    }
-
     /** Decodes a JSON-encoded string set from an already-read sealed map. */
     fun decodeStringSet(raw: String?): Set<String> {
         if (raw == null) return emptySet()

@@ -269,20 +269,17 @@ class GroupDetailsEditNavigationTest {
         composeRule.onNodeWithText(context.getString(R.string.mute_for)).assertIsDisplayed()
     }
 
-    /** Group details keep history reachable after people and administration, with developer tools last. */
+    /** Group details keep Layer 1 hubs ordered cleanly: people & content, settings hubs, isolated danger. */
     @Test fun overviewSectionsFollowThePrimaryActionOrder() {
         render(detailsController(detailsGroup(), verifiedRoster = true, identity = sharedDocumentIdentity()))
         awaitSharedSection()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_details_primary_order_light.png")
+        composeRule.onNodeWithTag("chat_info.management").assertDoesNotExist()
         val sectionTops =
             listOf(
                 "chat_info.members",
-                "chat_info.management",
-                "chat_info.shared_media",
-                "chat_info.actions",
                 "chat_info.technical",
-                "chat_info.lifecycle",
-                "chat_info.developer",
+                "chat_info.danger",
             ).map(::contentTop)
         assertTrue(
             "Expected group-detail sections in primary-action order, got $sectionTops",
@@ -290,7 +287,7 @@ class GroupDetailsEditNavigationTest {
         )
     }
 
-    /** Non-admin groups keep the same priority order while omitting member-management actions. */
+    /** Non-admin groups keep the same 3-card hub order without exposing admin-only actions on the overview. */
     @Test fun nonAdminOverviewOmitsManagementWithoutReorderingSections() {
         render(
             detailsController(detailsGroup(admin = false), verifiedRoster = true, identity = sharedDocumentIdentity()),
@@ -300,16 +297,13 @@ class GroupDetailsEditNavigationTest {
         val sectionTops =
             listOf(
                 "chat_info.members",
-                "chat_info.shared_media",
-                "chat_info.actions",
                 "chat_info.technical",
-                "chat_info.lifecycle",
-                "chat_info.developer",
+                "chat_info.danger",
             ).map(::contentTop)
         assertTrue(sectionTops.zipWithNext().all { (first, second) -> first < second })
     }
 
-    /** Direct-message details put the two peer group actions together before shared content. */
+    /** Direct-message details group shared content and peer groups hub cleanly ahead of settings hubs and danger. */
     @Test fun directMessageOverviewKeepsPeerGroupActionsTogether() {
         var startedPeerId: String? = null
         render(
@@ -323,7 +317,16 @@ class GroupDetailsEditNavigationTest {
         )
         composeRule.onNodeWithTag("chat_info.members").assertDoesNotExist()
         composeRule.onNodeWithTag("chat_info.management").assertDoesNotExist()
-        composeRule.onNodeWithTag("chat_info.developer").assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_info.group_management").assertDoesNotExist()
+        awaitSharedSection()
+        val sectionTops =
+            listOf(
+                "chat_info.dm_content",
+                "chat_info.technical",
+                "chat_info.danger",
+            ).map(::contentTop)
+        assertTrue(sectionTops.zipWithNext().all { (first, second) -> first < second })
+        composeRule.onNodeWithTag("chat_info.groups").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_info.start_group").assertIsDisplayed().performClick()
         assertEquals("member-b", startedPeerId)
         composeRule.onNodeWithTag("chat_info.add_to_group").assertIsDisplayed().performClick()
@@ -334,15 +337,6 @@ class GroupDetailsEditNavigationTest {
             composeRule.onRoot().captureRoboImage("src/test/snapshots/dm_add_groups_route_light.png")
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
-        awaitSharedSection()
-        val sectionTops =
-            listOf(
-                "chat_info.group_actions",
-                "chat_info.shared_media",
-                "chat_info.actions",
-                "chat_info.technical",
-            ).map(::contentTop)
-        assertTrue(sectionTops.zipWithNext().all { (first, second) -> first < second })
     }
 
     /** The shared section appears once the off-main attachment history read lands. */
@@ -353,7 +347,9 @@ class GroupDetailsEditNavigationTest {
     }
 
     /** A native technical-info round trip retains the actual overview viewport and scrolled identity. */
-    @Test fun detailsRoundTripRetainsScrolledIdentityAndViewport() {
+    @Test
+    @Config(qualifiers = "en-w360dp-h520dp-mdpi")
+    fun detailsRoundTripRetainsScrolledIdentityAndViewport() {
         render(detailsController(detailsGroup()))
         composeRule.onNodeWithTag("chat_info.header_identity").assertDoesNotExist()
         composeRule.onNodeWithTag("chat_info.list").performTouchInput { swipeUp(durationMillis = 1_000) }
@@ -371,7 +367,9 @@ class GroupDetailsEditNavigationTest {
     }
 
     /** Inspect the first returning frame, not just the eventually settled identity. */
-    @Test fun documentsRoundTripsRetainTheFirstReturningHeaderFrameAndViewport() {
+    @Test
+    @Config(qualifiers = "en-w360dp-h520dp-mdpi")
+    fun documentsRoundTripsRetainTheFirstReturningHeaderFrameAndViewport() {
         val fixture =
             detailsController(
                 detailsGroup(),
@@ -384,12 +382,12 @@ class GroupDetailsEditNavigationTest {
         }
         awaitSharedSection()
         composeRule.onNodeWithTag("chat_info.list").performTouchInput { swipeUp(durationMillis = 1_000) }
-        composeRule.onNodeWithText(context.getString(R.string.media_type_documents)).performScrollTo()
+        composeRule.onNodeWithTag("chat_info.shared_media").performScrollTo()
         composeRule.onNodeWithTag("chat_info.header_name").assertIsDisplayed()
         val offset = overviewScrollOffset()
         val before = composeRule.onRoot().captureToImage().toPixelMap()
         repeat(3) {
-            composeRule.onNodeWithText(context.getString(R.string.media_type_documents)).performClick()
+            composeRule.onNodeWithTag("chat_info.shared_media").performClick()
             composeRule.onNodeWithTag("shared.destination.Documents").assertIsDisplayed()
             composeRule.mainClock.autoAdvance = false
             composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
@@ -454,7 +452,7 @@ class GroupDetailsEditNavigationTest {
                     "group-description-edit" ->
                         composeRule.onNodeWithText(context.getString(R.string.add_group_description)).performScrollTo()
                     "group-documents" ->
-                        composeRule.onNodeWithText(context.getString(R.string.media_type_documents)).performScrollTo()
+                        composeRule.onNodeWithTag("chat_info.shared_media").performScrollTo()
                     "group-members" -> composeRule.onNodeWithTag("chat_info.all_members").performScrollTo()
                     "group-technical" -> composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo()
                 }
@@ -465,7 +463,7 @@ class GroupDetailsEditNavigationTest {
                         "group-description-edit" ->
                             composeRule.onNodeWithText(context.getString(R.string.add_group_description)).performClick()
                         "group-documents" ->
-                            composeRule.onNodeWithText(context.getString(R.string.media_type_documents)).performClick()
+                            composeRule.onNodeWithTag("chat_info.shared_media").performClick()
                         "group-members" -> composeRule.onNodeWithTag("chat_info.all_members").performClick()
                         "group-technical" -> composeRule.onNodeWithTag("chat_info.developer_tools").performClick()
                     }
@@ -535,7 +533,9 @@ class GroupDetailsEditNavigationTest {
     }
 
     /** A new controller cannot inherit the preceding group's overview viewport. */
-    @Test fun changingGroupsStartsTheNewOverviewAtItsIdentity() {
+    @Test
+    @Config(qualifiers = "en-w360dp-h520dp-mdpi")
+    fun changingGroupsStartsTheNewOverviewAtItsIdentity() {
         val current = mutableStateOf(detailsController(detailsGroup()))
         composeRule.setUiOtherContent {
             GroupDetailsScreen(
@@ -658,25 +658,30 @@ class GroupDetailsEditNavigationTest {
         assertEquals(0f, overviewScrollOffset(), 0f)
     }
 
-    /** The Group relays destination reads the current native group and preserves overview restoration. */
+    /** The Group relays destination inside Group management reads the native group and restores overview scroll. */
     @Test fun relaysDestinationShowsNativeEmptyStateAndReturnsToItsOverview() {
         render(detailsController(detailsGroup()))
+        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo()
+        val offset = overviewScrollOffset()
+        composeRule.onNodeWithTag("chat_info.group_management").performClick()
         composeRule.onNodeWithTag("chat_info.relays").performScrollTo()
         composeRule.onNodeWithText(context.getString(R.string.group_relays)).assertIsDisplayed()
-        val offset = overviewScrollOffset()
         composeRule.onNodeWithTag("chat_info.relays").performClick()
         composeRule.onNodeWithTag(GROUP_RELAYS_EMPTY_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(GROUP_RELAYS_ADMIN_TAG).performScrollTo().assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_relays_route_empty_light.png")
         composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
-        assertEquals(offset, overviewScrollOffset(), 1f)
         composeRule.onNodeWithTag("chat_info.relays").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+        assertEquals(offset, overviewScrollOffset(), 1f)
+        composeRule.onNodeWithTag("chat_info.group_management").assertIsDisplayed()
     }
 
-    /** A member opens the configured route from the record, de-duplicated, with the read-only explanation. */
+    /** A member opens the configured route from Group policy, de-duplicated, with the read-only explanation. */
     @Test fun memberRelaysDestinationListsTheRecordRoute() {
         val relays = listOf(DETAILS_RELAY_A, "$DETAILS_RELAY_A/", DETAILS_RELAY_B)
         render(detailsController(detailsGroup(admin = false, relays = relays)))
+        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
         composeRule
             .onNodeWithTag("chat_info.relays")
             .performScrollTo()
@@ -706,6 +711,7 @@ class GroupDetailsEditNavigationTest {
                 onLeft = {},
             )
         }
+        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_info.relays").performScrollTo().performClick()
         composeRule.onNodeWithText(DETAILS_RELAY_A).assertIsDisplayed()
         composeRule.runOnIdle {

@@ -40,12 +40,17 @@ internal fun PackageManager.speechProviderInstallation(packageName: String): Spe
         )
     }.getOrNull()
 
+/** Recovery guidance shown when no usable speech recognition provider is ready for dictation. */
 internal enum class DictationProviderRecoveryGuidance {
     MissingOfflineProvider,
     VerifiedOfflineSetupNeeded,
     GenericUnavailable,
 }
 
+/**
+ * Picks dictation recovery guidance from the user's [chosenPackage] and [offlineInstallation],
+ * recommending setup only for the signer-verified offline provider.
+ */
 internal fun dictationProviderRecoveryGuidance(
     chosenPackage: String?,
     offlineInstallation: SpeechProviderInstallation?,

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.SensitiveQrKind
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
@@ -95,20 +96,26 @@ internal fun QrScannerDialogContent(
     torchPending: Boolean = false,
     onToggleTorch: () -> Unit = {},
     onRetry: () -> Unit = {},
+    blockedSensitivePayload: SensitiveQrKind? = null,
+    onScanAgain: () -> Unit = {},
 ) {
+    val liveScanning = permissionGranted && scannerError == null && blockedSensitivePayload == null
+    val background =
+        if (permissionGranted && blockedSensitivePayload == null) Color.Black else SCANNER_PERMISSION_BACKGROUND
     Box(
         modifier
             .fillMaxWidth()
             .fillMaxSize()
             .exposePerformanceTestTags()
             .testTag(QR_SCANNER_CONTENT_TAG)
-            .background(if (permissionGranted) Color.Black else SCANNER_PERMISSION_BACKGROUND),
+            .background(background),
     ) {
-        if (permissionGranted && scannerError == null) cameraPreview()
+        if (liveScanning) cameraPreview()
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             ScannerStateLayer(
                 permissionGranted = permissionGranted,
                 scannerError = scannerError,
+                blockedSensitivePayload = blockedSensitivePayload,
                 onDismiss = onDismiss,
                 onRequestPermission = onRequestPermission,
                 permissionPending = permissionPending,
@@ -116,12 +123,13 @@ internal fun QrScannerDialogContent(
                 onOpenSettings = onOpenSettings,
                 permissionDetailRes = permissionDetailRes,
                 onRetry = onRetry,
+                onScanAgain = onScanAgain,
             )
         }
         ScannerHeader(
             onDismiss = onDismiss,
             titleRes = R.string.scan_qr_code,
-            hasFlashUnit = permissionGranted && scannerError == null && hasFlashUnit,
+            hasFlashUnit = liveScanning && hasFlashUnit,
             torchEnabled = torchEnabled,
             torchPending = torchPending,
             onToggleTorch = onToggleTorch,
@@ -130,12 +138,13 @@ internal fun QrScannerDialogContent(
     }
 }
 
-/** The layer inside the safe area: the error dialog, the scan target over the preview, or permission recovery. */
+/** Safe-area layer: error dialog, sensitive-QR warning, scan target over preview, or permission recovery. */
 @Suppress("LongParameterList")
 @Composable
 private fun ScannerStateLayer(
     permissionGranted: Boolean,
     scannerError: String?,
+    blockedSensitivePayload: SensitiveQrKind?,
     onDismiss: () -> Unit,
     onRequestPermission: () -> Unit,
     permissionPending: Boolean,
@@ -143,6 +152,7 @@ private fun ScannerStateLayer(
     onOpenSettings: () -> Unit,
     @StringRes permissionDetailRes: Int,
     onRetry: () -> Unit,
+    onScanAgain: () -> Unit,
 ) {
     when {
         scannerError != null ->
@@ -151,6 +161,15 @@ private fun ScannerStateLayer(
                 onDismiss = onDismiss,
                 onRetry = onRetry,
             )
+        blockedSensitivePayload != null ->
+            ScannerPermissionArea { availableHeight ->
+                QrSensitivePayloadWarningCard(
+                    kind = blockedSensitivePayload,
+                    onScanAgain = onScanAgain,
+                    onDismiss = onDismiss,
+                    verticalMargin = if (availableHeight < 192.dp) 0.dp else WhiteNoiseSpacing.Section,
+                )
+            }
         permissionGranted -> {
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val targetSize = minOf(maxWidth - 64.dp, maxHeight - 192.dp, 280.dp).coerceAtLeast(0.dp)

@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.audio
 internal fun ConversationDictationAudioChunkBuffer.acknowledge(chunkId: Long): Boolean =
     synchronized(this) {
         val chunk = inFlight.remove(chunkId) ?: return@synchronized false
+        clearSealedLiveOwnership(chunkId)
         requests.cancelContext(chunkId)
         bufferedBytes -= chunk.pcm.size
         true
@@ -25,6 +26,7 @@ internal class ConversationDictationAudioRequestLedger(
         val contiguous: Boolean =
             parts.zipWithNext().all { (left, right) -> left.lastSampleExclusive == right.firstSample }
 
+        /** Returns true when this contiguous request ends immediately before [sample]. */
         fun continuesAt(sample: Long): Boolean = contiguous && parts.last().lastSampleExclusive == sample
     }
 
@@ -32,6 +34,13 @@ internal class ConversationDictationAudioRequestLedger(
     private var contextChunkId: Long? = null
     private var activeRequest: ConversationDictationAudioRequest? = null
     private var pendingLeading: ByteArray? = null
+
+    /** Registers a live-streamed segment once capture seals it into inFlight. */
+    fun attachLiveChunk(chunk: ConversationDictationAudioChunk): ConversationDictationAudioRequest =
+        synchronized(buffer) {
+            contextChunkId = null
+            ConversationDictationAudioRequest(chunk).also { activeRequest = it }
+        }
 
     /** Claims one new chunk with its exact optional replay span once [followingBytes] of successor audio exist. */
     fun pollRequest(followingBytes: Int = 0): ConversationDictationAudioRequest? =
@@ -109,6 +118,7 @@ internal class ConversationDictationAudioRequestLedger(
         }
 
     /** Settles new coverage and either replaces the whole span or preserves exact unchanged replay. */
+    @Suppress("ReturnCount")
     fun acknowledge(
         request: ConversationDictationAudioRequest,
         transcript: String,
@@ -119,8 +129,12 @@ internal class ConversationDictationAudioRequestLedger(
                 return@synchronized null
             }
             buffer.inFlight.remove(chunk.chunkId)
+            buffer.clearSealedLiveOwnership(chunk.chunkId)
             val normalized = transcript.trim()
             val previous = anchor
+            if (!buffer.retainAnchor) {
+                return@synchronized acknowledgeUnanchored(chunk, request.replacedSpanId, normalized)
+            }
             val unchanged = previous != null && request.replacedSpanId != null && normalized == previous.transcript
             val latest =
                 if (unchanged) {
@@ -145,6 +159,25 @@ internal class ConversationDictationAudioRequestLedger(
                 }
             ConversationDictationAudioSettlement(latest.spanId, request.replacedSpanId, normalized)
         }
+
+    /** Releases retained PCM up to the end of an unanchored request when it matches the live replay cursor. */
+    private fun acknowledgeUnanchored(
+        chunk: ConversationDictationAudioChunk,
+        replacedSpanId: Long?,
+        normalized: String,
+    ): ConversationDictationAudioSettlement {
+        val previous = anchor
+        previous?.parts?.forEach { it.pcm.fill(0) }
+        previous?.leading?.fill(0)
+        chunk.pcm.fill(0)
+        pendingLeading?.fill(0)
+        pendingLeading = null
+        activeRequest = null
+        anchor = null
+        contextChunkId = null
+        buffer.bufferedBytes -= (previous?.bytes ?: 0) + chunk.pcm.size
+        return ConversationDictationAudioSettlement(chunk.chunkId, replacedSpanId, normalized)
+    }
 
     /** A retired attempt drops its leading audio. An exact retry can keep its replay claim. */
     fun cancelContext(
@@ -171,6 +204,7 @@ internal class ConversationDictationAudioRequestLedger(
             contextChunkId = null
         }
 
+    /** Returns true when [request] is the exact head request currently replaying from the ledger. */
     private fun matchesReplay(request: ConversationDictationAudioRequest): Boolean {
         val replacement = request.replacedSpanId
         if (replacement == null) return contextChunkId != request.chunk.chunkId
@@ -179,19 +213,7 @@ internal class ConversationDictationAudioRequestLedger(
         return matchingAnchor && contextChunkId == request.chunk.chunkId
     }
 
-    private fun copyRightAligned(
-        sources: List<ByteArray>,
-        target: ByteArray,
-    ) {
-        var end = target.size
-        for (source in sources.asReversed()) {
-            if (end == 0) break
-            val take = minOf(end, source.size)
-            source.copyInto(target, destinationOffset = end - take, startIndex = source.size - take)
-            end -= take
-        }
-    }
-
+    /** Frees PCM buffers covered by an acknowledged sample range and clears obsolete replay state. */
     private fun releaseCoveredPcm(
         previous: Anchor?,
         latest: Anchor,
@@ -206,5 +228,19 @@ internal class ConversationDictationAudioRequestLedger(
                 ?.filterNot { retained -> latest.parts.any { it === retained } }
                 ?.forEach { it.pcm.fill(0) }
         }
+    }
+}
+
+/** Copies the trailing bytes of [sources] right-aligned into [target] for leading context. */
+private fun copyRightAligned(
+    sources: List<ByteArray>,
+    target: ByteArray,
+) {
+    var end = target.size
+    for (source in sources.asReversed()) {
+        if (end == 0) break
+        val take = minOf(end, source.size)
+        source.copyInto(target, destinationOffset = end - take, startIndex = source.size - take)
+        end -= take
     }
 }

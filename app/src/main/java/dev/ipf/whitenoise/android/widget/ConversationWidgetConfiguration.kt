@@ -147,6 +147,7 @@ internal data class ConversationWidgetRow(
     val unread: Boolean,
     val preview: String? = null,
     val activity: ULong = 0uL,
+    val accountDisplayTitle: String? = null,
 )
 
 internal fun selectConversationWidgetRows(

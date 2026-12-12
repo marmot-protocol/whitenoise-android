@@ -235,9 +235,3 @@ internal fun SelectedMemberRoleControl(
 }
 
 internal const val SELECTED_MEMBERS_CONFIRM_TAG = "selected_members_confirm"
-
-/** Active-account private picture wins before the search result's published avatar. */
-private fun selectedMemberPicture(
-    member: RecipientSearch.Candidate,
-    appState: WhiteNoiseAppState,
-): String? = selectedMemberAvatarUrl(member, appState.contactAvatarSource(member.accountIdHex))

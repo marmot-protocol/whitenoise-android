@@ -92,16 +92,11 @@ internal fun markdownInlineDepthExceeded(depth: Int): Boolean = depth >= MARKDOW
 
 internal const val MARKDOWN_LINK_CONFIRM_DISPLAY_MAX_LENGTH = 500
 
-/** Sanitizes untrusted visible text and truncates by whole Unicode code points. */
+/** Sanitizes untrusted visible text and truncates by whole Unicode code points without splitting subdivision flags. */
 internal fun markdownSafeDisplayText(
     value: String,
     maxLength: Int = MARKDOWN_LINK_CONFIRM_DISPLAY_MAX_LENGTH,
-): String {
-    val sanitized = ProfileSanitizer.stripUnsafe(value)
-    if (sanitized.codePointCount(0, sanitized.length) <= maxLength) return sanitized
-    val end = sanitized.offsetByCodePoints(0, maxLength)
-    return sanitized.substring(0, end)
-}
+): String = ProfileSanitizer.safeTake(ProfileSanitizer.stripUnsafeDisplayText(value), maxLength)
 
 /**
  * `npub1qqqq…qqqq` style truncation for bech32 entities: first 12 + ellipsis

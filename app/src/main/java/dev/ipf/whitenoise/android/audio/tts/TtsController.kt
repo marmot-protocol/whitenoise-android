@@ -5,41 +5,13 @@ import android.speech.tts.TextToSpeech
 import dev.ipf.whitenoise.android.audio.NoisyAudioRouteRegistrar
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
+import dev.ipf.whitenoise.android.state.StalenessGuard
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
-
-internal interface TtsAudioFocus {
-    fun acquire(
-        onFocusLoss: () -> Unit,
-        onOwnerSurrender: () -> Unit,
-    ): Boolean
-
-    /** Requests focus appropriate for ordinary playback or explicit media mixing. */
-    fun acquire(
-        mode: TtsAudioFocusMode,
-        onFocusLoss: () -> Unit,
-        onOwnerSurrender: () -> Unit,
-    ): Boolean = acquire(onFocusLoss, onOwnerSurrender)
-
-    fun release()
-}
-
-/** Audio-focus policy for the current read-aloud session. */
-internal enum class TtsAudioFocusMode {
-    Full,
-    MediaMix,
-}
-
-/** User-relevant reason the most recent start request did not begin. */
-internal enum class TtsStartFailure {
-    None,
-    AudioFocusDenied,
-    EngineUnavailable,
-    UnsupportedLanguage,
-    EmptyContent,
-}
 
 /**
  * Process-wide read-aloud controller. Engine lifecycle and trust selection stay
@@ -76,9 +48,7 @@ class TtsController internal constructor(
     private val audioFocus = TtsNoisyRouteFocus(audioFocus, noisyRoutes, ::pauseForNoisyRoute)
 
     /** Advanced by each headphone disconnect or audio focus loss; a seek loading across one cannot resume speech. */
-    private val playbackSilences =
-        dev.ipf.whitenoise.android.state
-            .StalenessGuard()
+    private val playbackSilences = StalenessGuard()
 
     /** Silence generation when the pending target seek was deferred. */
     private var targetSeekRoute = playbackSilences.capture()
@@ -95,6 +65,8 @@ class TtsController internal constructor(
     private val utteranceRates = mutableMapOf<String, Float>()
     private var batchSpeechRate: Float? = null
     private var activeTiming: ActiveUtteranceTiming? = null
+    private val mutableAppliedPlaybackSpeed = MutableStateFlow(0f)
+    internal val appliedPlaybackSpeed: StateFlow<Float> = mutableAppliedPlaybackSpeed.asStateFlow()
 
     private var activeFocusMode = TtsAudioFocusMode.Full
 
@@ -145,12 +117,17 @@ class TtsController internal constructor(
                         }
                     if (result != TextToSpeech.SUCCESS) {
                         utteranceRates.remove(utteranceId)
+                    } else if (chunk.index == state.value.chunkIndex) {
+                        syncPlaybackSpeed(appliedRate)
                     }
                     result
                 } ?: TextToSpeech.ERROR
             },
             onTerminal = ::releaseTerminalAudioFocus,
-            onInterrupted = audioFocus::release,
+            onInterrupted = {
+                this.audioFocus.release()
+                syncPlaybackSpeed()
+            },
             onEnqueueBatch = { submit ->
                 batchSpeechRate = speechRate()
                 try {
@@ -178,9 +155,7 @@ class TtsController internal constructor(
      */
     private fun audibleSpeechRate(): Float = activeTiming?.rate ?: speechRate()
 
-    private val preparationRequests =
-        dev.ipf.whitenoise.android.state
-            .StalenessGuard()
+    private val preparationRequests = StalenessGuard()
 
     /** Prepared starts applying their language off this lock. A newer start, a stop or a silence ends a claim. */
     private val preflights =
@@ -226,6 +201,7 @@ class TtsController internal constructor(
         utteranceRates.clear()
         activeTiming = null
         pace.resetMeasurements()
+        syncPlaybackSpeed()
     }
 
     /** Starts a queue only after engine, focus, and language gates succeed. */
@@ -346,6 +322,7 @@ class TtsController internal constructor(
                 messageCount = messages.size,
                 messagePreview = messages.first().preview,
             )
+            syncPlaybackSpeed()
             null
         } else {
             messages
@@ -466,7 +443,10 @@ class TtsController internal constructor(
             if (superseding) preflights.supersede()
             val focus = TtsStartFocus(requestedFocusMode(), activeFocusMode, state.value is TtsState.Speaking)
             if (acquireAudioFocus(focus.requestedMode)) {
-                preflights.claim(activeEngine, focus.requestedMode).also { queue.beginTextPreparation() }
+                preflights.claim(activeEngine, focus.requestedMode).also {
+                    queue.beginTextPreparation()
+                    syncPlaybackSpeed()
+                }
             } else {
                 lastStartFailure = TtsStartFailure.AudioFocusDenied
                 // A refusal also drops the headphone listener, so what was preparing is silenced as on a focus loss.
@@ -533,6 +513,7 @@ class TtsController internal constructor(
         if (state.value !is TtsState.Speaking) return
         queue.pause()
         audioFocus.release()
+        syncPlaybackSpeed()
     }
 
     /** Returns the callback generation invalidated by later TTS playback actions. */
@@ -590,12 +571,20 @@ class TtsController internal constructor(
                 }
             is TtsState.Paused, is TtsState.Error, is TtsState.Idle -> Unit
         }
+        syncPlaybackSpeed()
     }
 
     @Synchronized
     fun resume() {
-        if (state.value !is TtsState.Paused || !acquireAudioFocus()) return
+        if (state.value !is TtsState.Paused) return
+        if (!acquireAudioFocus()) {
+            lastStartFailure = TtsStartFailure.AudioFocusDenied
+            queue.reportPausedError(TtsError.AudioFocusDenied)
+            return
+        }
+        lastStartFailure = TtsStartFailure.None
         queue.resume()
+        syncPlaybackSpeed()
     }
 
     /** Cancels a start still applying its language, ending its placeholder session and giving back its focus. */
@@ -607,6 +596,7 @@ class TtsController internal constructor(
     private fun endPendingStart() {
         queue.stop()
         audioFocus.release()
+        syncPlaybackSpeed()
     }
 
     @Synchronized
@@ -625,6 +615,7 @@ class TtsController internal constructor(
 
             is TtsState.Idle -> Unit
         }
+        syncPlaybackSpeed()
     }
 
     @Synchronized
@@ -701,6 +692,7 @@ class TtsController internal constructor(
         // A settle that parks the session has nothing left to speak, so focus goes back as for a user-driven
         // pause, unless a pending start now holds it with its headphone listener.
         if (wasSpeaking && state.value is TtsState.Paused && !preflights.holdsFocus) audioFocus.release()
+        syncPlaybackSpeed()
     }
 
     @Synchronized
@@ -876,6 +868,7 @@ class TtsController internal constructor(
     private fun releaseTerminalAudioFocus() {
         if (!preflights.holdsFocus) audioFocus.release()
         activeFocusMode = TtsAudioFocusMode.Full
+        syncPlaybackSpeed()
     }
 
     /** Reclaims focus for a queue left intact by a refused replacement request. */
@@ -883,7 +876,10 @@ class TtsController internal constructor(
         hadSpeakingQueue: Boolean,
         previousFocusMode: TtsAudioFocusMode,
     ) {
-        if (hadSpeakingQueue && !acquireAudioFocus(previousFocusMode)) queue.pause()
+        if (hadSpeakingQueue && !acquireAudioFocus(previousFocusMode)) {
+            queue.pause()
+            syncPlaybackSpeed()
+        }
     }
 
     /** Accepts a current utterance start and opens its range and pace-measurement window. */
@@ -898,6 +894,7 @@ class TtsController internal constructor(
         val startedAt = clock()
         pace.onStart(chunk, appliedRate, startedAt)
         activeTiming = ActiveUtteranceTiming(activeUtteranceId, startedAt, appliedRate)
+        syncPlaybackSpeed(appliedRate)
         // No wall-clock word schedule: an engine may buffer or stall after onStart.
         // The existing sentence passage stays until a usable native range arrives.
     }
@@ -917,6 +914,7 @@ class TtsController internal constructor(
             }
         }
         queue.onDone(utteranceId)
+        syncPlaybackSpeed()
     }
 
     @Synchronized
@@ -932,6 +930,7 @@ class TtsController internal constructor(
             utteranceId?.let(utteranceRates::remove)
         }
         queue.onError(utteranceId, errorCode)
+        syncPlaybackSpeed()
     }
 
     @Synchronized
@@ -966,6 +965,20 @@ class TtsController internal constructor(
             utteranceId?.let(utteranceRates::remove)
         }
         queue.onStopped(utteranceId, interrupted)
+        syncPlaybackSpeed()
+    }
+
+    /** Publishes the real applied utterance speed while speaking and 0f when paused or inactive. */
+    private fun syncPlaybackSpeed(rate: Float? = null) {
+        val current = state.value
+        mutableAppliedPlaybackSpeed.value =
+            if (current is TtsState.Speaking) {
+                rate ?: activeTiming?.rate
+                    ?: utteranceRates[formatTtsUtteranceId(queue.callbackGeneration, current.chunkIndex)]
+                    ?: speechRate()
+            } else {
+                0f
+            }
     }
 
     private fun stopForEngineReplacement() {
@@ -983,44 +996,22 @@ class TtsController internal constructor(
 
             is TtsState.Idle -> engine?.stop()
         }
+        syncPlaybackSpeed()
     }
 
     val effectiveSpeechLocale: Locale? get() = if (canNavigate()) queueLocale else null
 
     /** The exact session-owned table used by the engine, shared with visible hit testing. */
-    @Synchronized
     internal fun preparedSpeechFor(
         messageIdHex: String,
         projectionId: String?,
-    ): PreparedSpeechMessage? =
-        queue
-            .queuedMessagesSnapshot()
-            .firstOrNull {
-                it.messageIdHex == messageIdHex &&
-                    it.projectionId == projectionId
-            }?.prepared
+    ): PreparedSpeechMessage? = resolvePreparedSpeechFor(this, messageIdHex, projectionId)
 
     /** One active session's exact renderer coordinates, never a newly resolved profile projection. */
-    @Synchronized
     internal fun presentationEntryFor(
         sessionId: Long,
         messageIdHex: String,
         projectionId: String,
         sourceText: String?,
-    ): TtsSpeakableEntry? {
-        val current = state.value
-        if (current.sessionId != sessionId ||
-            current.passage?.messageIdHex != messageIdHex ||
-            current.passage?.projectionId != projectionId
-        ) {
-            return null
-        }
-        return queue
-            .queuedMessagesSnapshot()
-            .firstOrNull { it.messageIdHex == messageIdHex && it.projectionId == projectionId }
-            ?.presentationEntry
-            ?.takeIf { sourceText != null && it.sourceText == sourceText }
-    }
+    ): TtsSpeakableEntry? = resolvePresentationEntryFor(this, sessionId, messageIdHex, projectionId, sourceText)
 }
-
-internal const val TTS_PREVIEW_MAX_LENGTH = 120

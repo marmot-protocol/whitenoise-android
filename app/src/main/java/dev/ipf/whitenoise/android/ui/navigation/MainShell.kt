@@ -720,7 +720,7 @@ internal fun MainShell(
                     return@stageShare false
                 }
             if (!staged) {
-                if (ownsShare(request.requestId)) appState.present(R.string.toast_notification_account_unavailable)
+                if (ownsShare(request.requestId)) appState.presentExplicitShareRejection(accountRef, targetsEligible)
                 return@stageShare false
             }
             openAfterStagedShare(request.requestId, accountRef, groupIds)
@@ -1796,7 +1796,7 @@ internal fun MainShell(
                     transition = routeTransition,
                     routeForwardDirection = routeForwardDirection,
                     suppressMotion = suppressConversationMotion,
-                    contentKey = { content -> content?.chat?.id ?: MAIN_SHELL_ROUTE_KEY },
+                    contentKey = { content -> content?.let { it.accountRef to it.chat.id } ?: MAIN_SHELL_ROUTE_KEY },
                     activatingBounds = { it?.openContext?.activationBounds },
                     originOwner = conversationRouteOrigin,
                 ) { animatedConversation ->

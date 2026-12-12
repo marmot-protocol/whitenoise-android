@@ -1,0 +1,36 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHeaderAgentChrome.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Custom emoji authored labels: ConversationHeaderAgentChrome",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHeaderAgentChrome.kt",
+        "anchor": "EmojiLabel(",
+        "test_ids": [
+          "MSG-037"
+        ]
+      },
+      {
+        "surface": "ConversationHeaderTitleRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHeaderAgentChrome.kt",
+        "anchor": "fun ConversationHeaderTitleRow(",
+        "test_ids": [
+          "CON-001",
+          "PRO-014",
+          "PRO-015"
+        ]
+      },
+      {
+        "surface": "ConversationHeaderSubtitleRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHeaderAgentChrome.kt",
+        "anchor": "fun ConversationHeaderSubtitleRow(",
+        "test_ids": [
+          "CON-001",
+          "PRO-015"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

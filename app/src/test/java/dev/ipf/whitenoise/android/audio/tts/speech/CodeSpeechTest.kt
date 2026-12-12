@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio.tts.speech
 
+import dev.ipf.whitenoise.android.appModuleFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -193,30 +194,8 @@ class CodeSpeechTest {
 
     @Test
     fun unicodeTokensAndCommentsWorkWithoutJvmOnlyRegexFlags() {
-        val speechHolders =
-            listOf<Any>(
-                CodeSpeech,
-                CodeSegmentNarrator,
-                CodeBlockLexer,
-                CodeSyntaxRules,
-                SpokenForms,
-                TokenSpeechSummarizer,
-                ClockSpeech,
-            )
-        val regexPatterns =
-            speechHolders.flatMap { holder ->
-                holder::class.java.declaredFields
-                    .filter { Regex::class.java.isAssignableFrom(it.type) }
-                    .map { field ->
-                        field.isAccessible = true
-                        (field.get(holder) as Regex).pattern
-                    }
-            }
-        assertTrue(regexPatterns.isNotEmpty())
-        assertTrue(
-            "TTS speech regexes must avoid JVM-only (?U) flag unsupported by Android ICU",
-            regexPatterns.none { Regex("\\(\\?[a-zA-Z]*U").containsMatchIn(it) },
-        )
+        assertNoJvmOnlyRegexFlagsInCompiledSpeechPatterns()
+        assertNoJvmOnlyRegexFlagsInProductionSources()
 
         val source = "val café\u00A0=\u00A0λ\u00A0→\u00A0🔥 // naïve\u00A0café\u00A0λ"
         val narration = narrate(source)
@@ -257,6 +236,60 @@ class CodeSpeechTest {
             result.message.sentences.none {
                 it.utterance.engineText.contains("Indent", ignoreCase = true)
             },
+        )
+    }
+
+    private fun assertNoJvmOnlyRegexFlagsInCompiledSpeechPatterns() {
+        val speechHolders =
+            listOf<Any>(
+                CodeSpeech,
+                CodeSegmentNarrator,
+                CodeBlockLexer,
+                CodeSyntaxRules,
+                SpokenForms,
+                TokenSpeechSummarizer,
+                ClockSpeech,
+            )
+        val regexPatterns =
+            speechHolders.flatMap { holder ->
+                holder::class.java.declaredFields
+                    .filter { Regex::class.java.isAssignableFrom(it.type) }
+                    .map { field ->
+                        field.isAccessible = true
+                        (field.get(holder) as Regex).pattern
+                    }
+            }
+        assertTrue(regexPatterns.isNotEmpty())
+        assertTrue(
+            "Compiled TTS speech regexes must avoid JVM-only (?U) flag unsupported by Android ICU",
+            regexPatterns.none { Regex("\\(\\?[a-zA-Z-]*U").containsMatchIn(it) },
+        )
+    }
+
+    private fun assertNoJvmOnlyRegexFlagsInProductionSources() {
+        val srcRoot = appModuleFile("src")
+        val jvmOnlyRegexFlag = Regex("\\(\\?[a-zA-Z-]*U|\\bUNICODE_CHARACTER_CLASS\\b")
+        val blockComments = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
+        val lineComments = Regex("//[^\\n]*")
+        val productionRoots =
+            srcRoot
+                .listFiles()
+                .orEmpty()
+                .filter { it.isDirectory && !it.name.contains("test", ignoreCase = true) }
+        val kotlinFiles =
+            productionRoots.flatMap { root ->
+                root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+            }
+        assertTrue("expected production Kotlin sources under ${srcRoot.path}", kotlinFiles.isNotEmpty())
+        val offenders =
+            kotlinFiles.filter { file ->
+                val withoutComments = file.readText().replace(blockComments, "").replace(lineComments, "")
+                jvmOnlyRegexFlag.containsMatchIn(withoutComments)
+            }
+        assertEquals(
+            "Production Kotlin sources must avoid JVM-only (?U) / UNICODE_CHARACTER_CLASS flags",
+            emptyList<String>(),
+            offenders.map { it.relativeTo(srcRoot).path },
         )
     }
 

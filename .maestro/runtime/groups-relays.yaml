@@ -10,11 +10,19 @@ name: groups-relays
     id: "chat_info.list"
 - scrollUntilVisible:
     element:
+      text: "Group management"
+    direction: DOWN
+- tapOn: "Group management"
+- assertVisible: "Group management"
+- scrollUntilVisible:
+    element:
       id: "chat_info.relays"
     direction: DOWN
 - tapOn:
     id: "chat_info.relays"
 - assertVisible: "Configured relays"
+- back
+- assertVisible: "Group management"
 - back
 - assertVisible:
     id: "chat_info.list"

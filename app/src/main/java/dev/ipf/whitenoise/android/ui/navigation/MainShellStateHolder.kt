@@ -30,7 +30,7 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchRecentsOwner
 internal class MainShellStateHolder(
     appState: WhiteNoiseAppState,
     private val savedStateHandle: SavedStateHandle,
-    internal val processState: MainShellProcessState = MainShellProcessState(appState),
+    private val processState: MainShellProcessState = MainShellProcessState(appState),
 ) : ViewModel() {
     private val composerExpansionStateSubscription: AutoCloseable
 
@@ -351,6 +351,12 @@ internal class MainShellStateHolder(
         activeAccountRef: String?,
         runtimeGeneration: Int,
     ): Boolean = processState.localProjectionAvailable(activeAccountRef, runtimeGeneration)
+
+    /** Returns the already-bound chats controller when its local snapshot is loaded; never rebinds. */
+    internal fun retainedChatsController(
+        accountRef: String?,
+        runtimeGeneration: Int,
+    ): ChatsController? = processState.retainedChatsController(accountRef, runtimeGeneration)
 
     /** Recovery never grants access to the protected shell or consumes its saved route. */
     fun startupRecoveryController(

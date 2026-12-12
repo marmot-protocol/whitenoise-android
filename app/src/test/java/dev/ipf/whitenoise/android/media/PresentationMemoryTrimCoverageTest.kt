@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.AvatarCacheChanges
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
@@ -41,8 +42,8 @@ class PresentationMemoryTrimCoverageTest {
         AvatarImageLoader.putCached("trim-profile", image)
         GroupAvatarImageLoader.putCached("trim-group", image)
         val rowKey = "${dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX}trim:row@1"
-        val rows = dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
-        rows.put(rowKey, image, 4, rows.epoch())
+        val rows = ChatRowAvatarPixels
+        rows.put(rowKey, ChatRowAvatarPixels.Entry(image, 4), rows.epoch())
         assertNull(application.initializedAppState())
         val published = AvatarCacheChanges.revision.value
         application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
