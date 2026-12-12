@@ -203,6 +203,59 @@ class AmberSignInBoundaryTest {
             assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, OTHER_ACCOUNT_ID))
         }
 
+    /**
+     * When App Lock = Immediately locks the app after get_public_key and the interactive proof prompt is rejected by
+     * the launch guard, retrying within the same setup mount resumes directly at the signature step without repeating
+     * get_public_key, and saves the pin only after the proof verifies (#5126).
+     */
+    @Test
+    fun setupReconnectResumesSignatureProofAfterAppLockWithoutRepeatingPublicKey() =
+        runBlocking {
+            val (context, provider, fixture) = setupChallengeReconnectFixture()
+            val pendingSelection = PendingAmberReconnectSelection()
+            var publicKeyCalls = 0
+            val requestKey: (String?, String?) -> AmberPublicKeyResult = { _, _ ->
+                publicKeyCalls += 1
+                AmberPublicKeyResult(ACCOUNT_ID, SIGNER_B)
+            }
+
+            // First attempt: ContentProvider returns null (Amber asks for signatures) while locked/no host.
+            provider.returnNull = true
+            val lockedFailure =
+                runCatching {
+                    fixture.state.reconnectSetupSigner(
+                        runtime = fixture.state.marmot(),
+                        account = ACCOUNT_ID,
+                        isMountCurrent = { true },
+                        pendingAmberReconnect = pendingSelection,
+                        requestPublicKey = requestKey,
+                        verifyChallengeEvent = { true },
+                    )
+                }.exceptionOrNull()
+            assertTrue(lockedFailure is MarmotKitException.ExternalSignerUnavailable)
+            assertEquals(1, publicKeyCalls)
+            assertNull("unverified selection must not persist pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
+            assertNull("unverified selection must not persist cert", Nip55.savedSignerCertificate(context, ACCOUNT_ID))
+
+            // Second attempt after unlock: resumes directly at signature proof without re-running get_public_key.
+            provider.returnNull = false
+            fixture.state.reconnectSetupSigner(
+                runtime = fixture.state.marmot(),
+                account = ACCOUNT_ID,
+                isMountCurrent = { true },
+                pendingAmberReconnect = pendingSelection,
+                requestPublicKey = requestKey,
+                verifyChallengeEvent = { true },
+            )
+            assertEquals("retry must resume at signature proof without repeating get_public_key", 1, publicKeyCalls)
+            assertEquals(SIGNER_B, Nip55.savedSignerPackage(context, ACCOUNT_ID))
+            assertEquals(
+                Nip55.readSignerCertificatePin(context, SIGNER_B),
+                Nip55.savedSignerCertificate(context, ACCOUNT_ID),
+            )
+            assertTrue(fixture.registeredSigner.get() != null)
+        }
+
     private fun setupChallengeReconnectFixture(): Triple<Context, EchoSigningChallengeProvider, Fixture> {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val signAuthority = "$SIGNER_B.${SignerOp.SignEvent.contentAuthoritySuffix}"
@@ -424,6 +477,7 @@ class AmberSignInBoundaryTest {
 
     private class EchoSigningChallengeProvider : ContentProvider() {
         var tamperNonce: Boolean = false
+        var returnNull: Boolean = false
 
         override fun onCreate(): Boolean = true
 
@@ -433,7 +487,8 @@ class AmberSignInBoundaryTest {
             selection: String?,
             selectionArgs: Array<out String>?,
             sortOrder: String?,
-        ): Cursor {
+        ): Cursor? {
+            if (returnNull) return null
             val unsigned = JSONObject(projection?.firstOrNull().orEmpty())
             if (tamperNonce) {
                 unsigned.put("tags", JSONArray().put(JSONArray().put("challenge").put("0".repeat(64))))
