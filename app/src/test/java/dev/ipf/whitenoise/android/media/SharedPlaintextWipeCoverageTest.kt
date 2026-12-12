@@ -246,7 +246,14 @@ class SharedPlaintextWipeCoverageTest {
                 deleteRecursively()
                 mkdirs()
             }
-            val appState = WhiteNoiseAppState(application, DraftStore.forContext(application))
+            val appState =
+                WhiteNoiseAppState(
+                    context = application,
+                    draftStore = DraftStore.forContext(application),
+                    accountIdHexResolver = { null },
+                    accounts = emptyList(),
+                    activeAccountRef = "alice",
+                )
             appState.shareProfileCard(
                 context = application,
                 accountRef = "alice",

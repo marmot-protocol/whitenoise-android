@@ -52,9 +52,10 @@ internal class LegacyDraftMigrationSource(
                 } else {
                     existing.filterKeys { key -> !matchesAccount(key, match) }
                 }
-            if (remaining.size == existing.size) return
-            val saved = if (remaining.isEmpty()) store.clearDurably() else store.replaceAllDurably(remaining)
-            check(saved) { "legacy draft cleanup not saved" }
+            if (remaining.size != existing.size) {
+                val saved = if (remaining.isEmpty()) store.clearDurably() else store.replaceAllDurably(remaining)
+                check(saved) { "legacy draft cleanup not saved" }
+            }
         }
     }
 
