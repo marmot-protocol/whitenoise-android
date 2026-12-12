@@ -38,6 +38,7 @@ internal class DeviceLinkAttemptHistory(
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / MILLIS_PER_SECOND },
 ) {
     private val lock = Any()
+    private val pendingRemovedAccounts = mutableSetOf<String>()
     private val preferences = context.getSharedPreferences("missed_device_links", Context.MODE_PRIVATE)
     private var attempts by mutableStateOf(
         preferences.all.mapValues { (_, stored) -> (stored as? Set<*>).orEmpty().mapNotNull(::decodeAttempt) },
@@ -50,19 +51,28 @@ internal class DeviceLinkAttemptHistory(
 
     fun forget(accountRef: String) =
         synchronized(lock) {
-            updateLocked(attempts - accountRef, commit = true, throwOnFailure = false)
+            val saved = updateLocked(attempts - accountRef, commit = true, throwOnFailure = false)
+            if (!saved) pendingRemovedAccounts.add(accountRef)
         }
 
     /** Durably removes stored and in-memory attempt history for every account [removeAccount] selects. */
     fun removeAccounts(removeAccount: (String) -> Boolean) {
         synchronized(lock) {
             val staleKeys = preferences.all.keys.filter(removeAccount)
+            val toRemove = staleKeys + pendingRemovedAccounts
             val next = attempts.filterKeys { !removeAccount(it) }
-            if (staleKeys.isEmpty() && next == attempts) return
+            if (toRemove.isEmpty() && next == attempts) return
             val editor = preferences.edit()
-            staleKeys.forEach(editor::remove)
-            check(editor.commit()) { "missed device link cleanup not saved" }
-            attempts = next
+            toRemove.forEach(editor::remove)
+            val saved = editor.commit()
+            if (saved) {
+                pendingRemovedAccounts.clear()
+                attempts = next
+            } else {
+                pendingRemovedAccounts.addAll(staleKeys)
+                attempts = next
+                error("missed device link cleanup not saved")
+            }
         }
     }
 
@@ -112,8 +122,9 @@ internal class DeviceLinkAttemptHistory(
         next: Map<String, List<DeviceLinkAttempt>>,
         commit: Boolean = false,
         throwOnFailure: Boolean = false,
-    ) {
-        if (next == attempts) return
+    ): Boolean {
+        if (next == attempts) return true
+        pendingRemovedAccounts.removeAll(next.keys)
         val editor = preferences.edit().clear()
         next.forEach { (account, entries) ->
             editor.putStringSet(
@@ -121,13 +132,17 @@ internal class DeviceLinkAttemptHistory(
                 entries.mapTo(mutableSetOf()) { "${it.requestedAtSeconds}:${it.reviewed}:${it.id}" },
             )
         }
-        if (commit) {
-            val saved = editor.commit()
-            if (!saved && throwOnFailure) error("missed device link cleanup not saved")
-        } else {
-            editor.apply()
-        }
+        val saved =
+            if (commit) {
+                val ok = editor.commit()
+                if (!ok && throwOnFailure) error("missed device link cleanup not saved")
+                ok
+            } else {
+                editor.apply()
+                true
+            }
         attempts = next
+        return saved
     }
 }
 

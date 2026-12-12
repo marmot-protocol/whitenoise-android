@@ -102,6 +102,24 @@ internal class DeviceLinkRequestHistory(
         }
     }
 
+    /** Best-effort durable removal for an active wipe; retains failed deletes for later reconciliation. */
+    fun forgetAccount(accountRef: String): Boolean =
+        synchronized(lock) {
+            val stale = preferences.all.keys.filter { it == accountRef }
+            val toRemove = stale + pendingRemovedAccounts
+            if (toRemove.isEmpty()) return@synchronized true
+            val edit = preferences.edit()
+            toRemove.forEach(edit::remove)
+            val saved = edit.commit()
+            if (saved) {
+                pendingRemovedAccounts.clear()
+            } else {
+                pendingRemovedAccounts.addAll(stale)
+                pendingRemovedAccounts.add(accountRef)
+            }
+            saved
+        }
+
     /** Durably removes unanswered link-request history for every account [removeAccount] selects. */
     fun removeAccounts(removeAccount: (String) -> Boolean) {
         synchronized(lock) {

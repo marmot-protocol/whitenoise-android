@@ -2,12 +2,30 @@ package dev.ipf.whitenoise.android.state
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
+import dev.ipf.marmotkit.DeviceLinkPromptFfi
+import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
+import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
+import dev.ipf.marmotkit.LocalCleanupReportFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.WipeOutcomeFfi
+import dev.ipf.whitenoise.android.audio.VoiceDraftCipher
+import dev.ipf.whitenoise.android.audio.VoiceRecorder
+import dev.ipf.whitenoise.android.audio.sweepOrphanedVoiceDraftPlaybacks
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -15,8 +33,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.io.File
+import java.lang.reflect.Proxy
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resumeWithException
 
 /**
  * Verifies Sign Out & Wipe and post-crash reconciliation durably remove legacy drafts and all six
@@ -34,6 +57,7 @@ class AccountResidueWipeGapsTest {
     @Before
     fun setUp() {
         LegacyDraftMigrationSource.installKeyProvider(keyProvider)
+        VoiceDraftCipher.installKeyProvider(keyProvider)
         resetSharedSignInAlertsForTest()
         clearBackingPrefs()
     }
@@ -41,6 +65,7 @@ class AccountResidueWipeGapsTest {
     @After
     fun tearDown() {
         LegacyDraftMigrationSource.installKeyProvider(null)
+        VoiceDraftCipher.installKeyProvider(null)
         resetSharedSignInAlertsForTest()
         clearBackingPrefs()
     }
@@ -101,6 +126,133 @@ class AccountResidueWipeGapsTest {
             assertTrue(state.legacyDraftMigrationSource.read().isEmpty())
             assertTrue(legacyDraftPrefs().all.isEmpty())
         }
+
+    @Test
+    fun failedDeviceLinkHistoryCommitDoesNotAbortWipeCleanupOrAccountSwitch() =
+        runBlocking {
+            var failHistoryCommit = false
+            val faultyContext =
+                failingCommitPrefsContext("device_link_request_history") { failHistoryCommit }
+            val state = appStateWithWipeRuntime(faultyContext)
+            val seenAtMs = System.currentTimeMillis()
+            requestHistoryPrefs().edit().putStringSet(LEAVING, setOf("$seenAtMs:prompt-$LEAVING")).commit()
+            // Instantiate the watcher on the faulty context before wiping so forgetAccount hits the injected fault.
+            state.deviceLinkRequests.reoffer()
+            val sharedDir = File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
+            val qrCard = File(sharedDir, "${sharedPlaintextPrefix(context, LEAVING)}qr-card.png")
+            qrCard.writeBytes(byteArrayOf(1, 2, 3))
+
+            failHistoryCommit = true
+            val completion = state.signOutAndWipeActiveAccount()
+            assertNotNull("failed device-link history commit must not abort wipe", completion)
+            assertEquals("surviving account must become active", STAYING, state.activeAccountRef)
+            assertFalse("media and QR cleanup must still run", qrCard.exists())
+            assertTrue("failed history delete stays pending until retry", LEAVING in requestHistoryPrefs().all)
+
+            failHistoryCommit = false
+            val token = state.accountListLifetime.advance()
+            state.scheduleAccountResidueReconciliation(listOf(account(STAYING)), token)
+            withTimeout(5_000L) {
+                while (LEAVING in requestHistoryPrefs().all) delay(10)
+            }
+            assertFalse(LEAVING in requestHistoryPrefs().all)
+        }
+
+    @Test
+    fun unchangedReconciliationKeepsInFlightRereadForSurvivingAccount() =
+        runBlocking {
+            val rereadStarted = CompletableDeferred<Unit>()
+            val releaseReread = CompletableDeferred<Unit>()
+            val keptWatcher =
+                DeviceLinkRequestWatcher(
+                    readSnapshot = { account ->
+                        rereadStarted.complete(Unit)
+                        releaseReread.await()
+                        linkSnapshot("p-$account")
+                    },
+                )
+            val rereadJob = launch { keptWatcher.reread(STAYING) }
+            rereadStarted.await()
+            keptWatcher.removeAccounts(AccountResidueMatch.absentFrom(listOf(account(STAYING))))
+            releaseReread.complete(Unit)
+            rereadJob.join()
+            assertNotNull(
+                "unchanged inventory must not drop surviving reread",
+                keptWatcher.prompt(STAYING, "p-$STAYING"),
+            )
+            assertEquals(1L, keptWatcher.successfulReads[STAYING])
+        }
+
+    @Test
+    fun reconciliationRetiresOnlyRemovedAccountsDuringInFlightLinkReads() =
+        runBlocking {
+            val leavingStarted = CompletableDeferred<Unit>()
+            val releaseLeaving = CompletableDeferred<Unit>()
+            val leavingWatcher =
+                DeviceLinkRequestWatcher(
+                    readSnapshot = { account ->
+                        leavingStarted.complete(Unit)
+                        releaseLeaving.await()
+                        linkSnapshot("p-$account")
+                    },
+                )
+            val leavingJob = launch { leavingWatcher.reread(LEAVING) }
+            leavingStarted.await()
+            leavingWatcher.removeAccounts(AccountResidueMatch.absentFrom(listOf(account(STAYING))))
+            releaseLeaving.complete(Unit)
+            leavingJob.join()
+            assertNull("removed account must stay retired after reread", leavingWatcher.prompt(LEAVING, "p-$LEAVING"))
+            assertFalse(LEAVING in leavingWatcher.successfulReads)
+
+            val refreshStarted = CompletableDeferred<Unit>()
+            val releaseRefresh = CompletableDeferred<Unit>()
+            val mixedWatcher =
+                DeviceLinkRequestWatcher(
+                    readSnapshot = { account ->
+                        if (account == LEAVING) {
+                            refreshStarted.complete(Unit)
+                            releaseRefresh.await()
+                        }
+                        linkSnapshot("p-$account")
+                    },
+                )
+            val refreshJob = launch { mixedWatcher.refresh(listOf(LEAVING, STAYING)) }
+            refreshStarted.await()
+            mixedWatcher.removeAccounts(AccountResidueMatch.absentFrom(listOf(account(STAYING))))
+            releaseRefresh.complete(Unit)
+            refreshJob.join()
+            assertNull("removed account must stay retired after refresh", mixedWatcher.prompt(LEAVING, "p-$LEAVING"))
+            assertNotNull("surviving account must publish from refresh", mixedWatcher.prompt(STAYING, "p-$STAYING"))
+            assertFalse(LEAVING in mixedWatcher.successfulReads)
+            assertEquals(1L, mixedWatcher.successfulReads[STAYING])
+        }
+
+    @Test
+    fun startupVoiceDraftSweepDeletesOrphanWhilePreservingLiveHandle() {
+        val cacheRoot = File(context.cacheDir, "voice-sweep-test-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val voiceDir = File(cacheRoot, MediaCacheDirs.VOICE).apply { mkdirs() }
+            val audioBytes = byteArrayOf(11, 22, 33, 44)
+            val source = File(cacheRoot, "source.${VoiceRecorder.FILE_EXTENSION}").apply { writeBytes(audioBytes) }
+            val encrypted = File(cacheRoot, "take.${VoiceDraftCipher.ENCRYPTED_EXTENSION}")
+            assertTrue(VoiceDraftCipher.encryptToFile(source, encrypted))
+
+            val liveHandle = checkNotNull(VoiceDraftCipher.materializeEphemeral(encrypted, voiceDir))
+            val orphanName = "${VoiceDraftCipher.EPHEMERAL_PLAYBACK_PREFIX}orphan.${VoiceRecorder.FILE_EXTENSION}"
+            val orphan = File(voiceDir, orphanName).apply { writeBytes(byteArrayOf(9, 8, 7)) }
+
+            sweepOrphanedVoiceDraftPlaybacks(cacheRoot)
+
+            assertFalse("unheld orphan playback file must be deleted", orphan.exists())
+            assertTrue("live materialized playback handle must survive sweep", liveHandle.file.isFile)
+            assertTrue(liveHandle.file.readBytes().contentEquals(audioBytes))
+
+            liveHandle.close()
+            assertFalse("closing handle must delete the ephemeral plaintext file", liveHandle.file.exists())
+        } finally {
+            cacheRoot.deleteRecursively()
+        }
+    }
 
     private fun seedAll(
         state: WhiteNoiseAppState,
@@ -202,6 +354,106 @@ class AccountResidueWipeGapsTest {
             accountIdHexResolver = { null },
             accounts = listOf(account(LEAVING), account(STAYING)),
             activeAccountRef = LEAVING,
+        )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun appStateWithWipeRuntime(appContext: Context): WhiteNoiseAppState {
+        var wiped = false
+        val marmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { proxy, method, arguments ->
+                when (method.name) {
+                    "signOutAndWipe" -> {
+                        wiped = true
+                        WipeOutcomeFfi(
+                            groupsLeft = 0u,
+                            groupLeaveFailures = emptyList(),
+                            keyPackagesDeleted = 1u,
+                            keyPackageFailures = emptyList(),
+                            localCleanup = LocalCleanupReportFfi(completed = true, reason = null),
+                            groupsLeftToSiblings = 0u,
+                            siblingsNotReached = false,
+                        )
+                    }
+                    "listAccounts" ->
+                        if (wiped) listOf(account(STAYING)) else listOf(account(LEAVING), account(STAYING))
+                    "signInAccount" -> Unit
+                    "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
+                    "accountUnreadSummary", "chatList" -> emptyList<Any>()
+                    "toString" -> "AccountResidueWipeGapsMarmotFake"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === arguments?.firstOrNull()
+                    else -> {
+                        val failure = UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                        val continuation = arguments?.lastOrNull() as? Continuation<Any?> ?: throw failure
+                        continuation.resumeWithException(failure)
+                        COROUTINE_SUSPENDED
+                    }
+                }
+            } as MarmotInterface
+        return WhiteNoiseAppState(
+            context = appContext,
+            draftStore = DraftStore.forContext(context),
+            accountIdHexResolver = { null },
+            accounts = listOf(account(LEAVING), account(STAYING)),
+            activeAccountRef = LEAVING,
+            initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = marmot),
+        )
+    }
+
+    private fun failingCommitPrefsContext(
+        targetName: String,
+        shouldFail: () -> Boolean,
+    ): Context =
+        object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+
+            override fun getSharedPreferences(
+                name: String,
+                mode: Int,
+            ): SharedPreferences {
+                val delegate = super.getSharedPreferences(name, mode)
+                if (name != targetName) return delegate
+                return Proxy.newProxyInstance(
+                    SharedPreferences::class.java.classLoader,
+                    arrayOf(SharedPreferences::class.java),
+                ) { _, method, args ->
+                    if (method.name == "edit") {
+                        val editor = delegate.edit()
+                        Proxy.newProxyInstance(
+                            SharedPreferences.Editor::class.java.classLoader,
+                            arrayOf(SharedPreferences.Editor::class.java),
+                        ) { proxy, editorMethod, editorArgs ->
+                            if (editorMethod.name == "commit" && shouldFail()) {
+                                false
+                            } else {
+                                val result = editorMethod.invoke(editor, *(editorArgs ?: emptyArray()))
+                                if (result === editor) proxy else result
+                            }
+                        }
+                    } else {
+                        method.invoke(delegate, *(args ?: emptyArray()))
+                    }
+                } as SharedPreferences
+            }
+        }
+
+    private fun linkSnapshot(promptId: String) =
+        DeviceLinkSnapshotFfi(
+            newDevice = null,
+            prompts =
+                listOf(
+                    DeviceLinkPromptFfi(
+                        promptId = promptId,
+                        slotIdHex = null,
+                        requestedAt = 10uL,
+                        state = DeviceLinkPromptStateFfi.Preparing,
+                    ),
+                ),
+            moves = emptyList(),
+            deviceGroupStalled = false,
         )
 
     private fun account(label: String) =
