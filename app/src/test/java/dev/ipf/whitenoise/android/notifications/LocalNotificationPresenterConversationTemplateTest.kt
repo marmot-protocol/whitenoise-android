@@ -28,22 +28,13 @@ import org.robolectric.annotation.Config
 class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPresenterConversationHarness() {
     @Test
     fun freshMessageUsesPresentationTimeNotStaleFfiTimestamp() {
-        presenter.ensureChannels()
         val staleFfiTimestampMs = 1_000L
         val beforePostMs = System.currentTimeMillis()
-
-        val posted =
-            runBlocking {
-                presenter.show(
-                    update(isMention = false, timestampMs = staleFfiTimestampMs),
-                    previewTextOverride = "hi",
-                    shortNpub = { "npub1test" },
-                )
-            }
+        val posted = showCard(timestampMs = staleFfiTimestampMs)
         val afterPostMs = System.currentTimeMillis()
 
         assertTrue(posted)
-        val notification = manager.activeNotifications.single().notification
+        val notification = activeNotification()
         assertTrue(
             "Notification.when must not use the stale FFI timestamp",
             notification.`when` != staleFfiTimestampMs,
@@ -52,13 +43,7 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
             "Notification.when must be sampled at post time",
             notification.`when` in beforePostMs..afterPostMs,
         )
-        val newestMessage =
-            checkNotNull(
-                NotificationCompat.MessagingStyle
-                    .extractMessagingStyleFromNotification(notification)
-                    ?.messages
-                    ?.last(),
-            )
+        val newestMessage = notification.messagingStyle().messages.last()
         assertEquals(
             "New MessagingStyle line must use the same presentation time as Notification.when",
             notification.`when`,
@@ -68,23 +53,12 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
 
     @Test
     fun longFirstMessageKeepsConversationStyleTextAndActions() {
-        presenter.ensureChannels()
         val body = "A long message sentence. ".repeat(12).trim()
+        assertTrue(showCard(previewText = body))
 
-        assertTrue(
-            runBlocking {
-                presenter.show(
-                    update(isMention = false),
-                    previewTextOverride = body,
-                    shortNpub = { "npub1test" },
-                )
-            },
-        )
-
-        val notification = manager.activeNotifications.single().notification
+        val notification = activeNotification()
         assertNull(notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
-        val style = checkNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification))
-        assertEquals(listOf(body), style.messages.map { it.text.toString() })
+        assertEquals(listOf(body), notification.messagingTexts())
         assertEquals(2, notification.actions.size)
         assertEquals(
             context.getString(R.string.reply),
@@ -98,47 +72,22 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
 
     @Test
     fun secondMessageKeepsLongFirstMessageInMessagingHistory() {
-        presenter.ensureChannels()
         val first = "A long message sentence. ".repeat(12).trim()
+        showCard(messageIdHex = "first", previewText = first)
+        showCard(messageIdHex = "second", previewText = "second")
 
-        runBlocking {
-            presenter.show(
-                update(isMention = false, messageIdHex = "first"),
-                previewTextOverride = first,
-                shortNpub = { "npub1test" },
-            )
-            presenter.show(
-                update(isMention = false, messageIdHex = "second"),
-                previewTextOverride = "second",
-                shortNpub = { "npub1test" },
-            )
-        }
-
-        val notification = manager.activeNotifications.single().notification
-        assertEquals(
-            listOf(first, "second"),
-            NotificationCompat.MessagingStyle
-                .extractMessagingStyleFromNotification(notification)
-                ?.messages
-                ?.map { it.text.toString() },
-        )
+        assertEquals(listOf(first, "second"), activeNotification().messagingTexts())
     }
 
     /** A pre-upgrade expandable-text card contributes its message when the next native conversation arrives. */
     @Test
     fun legacyExpandedFirstMessageIsRetainedAfterUpgrade() {
-        presenter.ensureChannels()
         val first = "Legacy long message. ".repeat(20).trim()
-        runBlocking {
-            presenter.show(
-                update(isMention = false, messageIdHex = "first"),
-                previewTextOverride = first,
-                shortNpub = { "npub1test" },
-            )
-        }
+        showCard(messageIdHex = "first", previewText = first)
         val active = manager.activeNotifications.single()
         val sender =
-            checkNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(active.notification))
+            active.notification
+                .messagingStyle()
                 .messages
                 .single()
                 .person
@@ -160,21 +109,8 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
         assertNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(legacy))
         manager.notify(active.tag, active.id, legacy)
 
-        runBlocking {
-            presenter.show(
-                update(isMention = false, messageIdHex = "second"),
-                previewTextOverride = "second",
-                shortNpub = { "npub1test" },
-            )
-        }
-
-        val style =
-            checkNotNull(
-                NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(
-                    manager.activeNotifications.single().notification,
-                ),
-            )
-        assertEquals(listOf(first, "second"), style.messages.map { it.text.toString() })
+        showCard(messageIdHex = "second", previewText = "second")
+        assertEquals(listOf(first, "second"), activeNotification().messagingTexts())
     }
 
     /**
@@ -183,13 +119,9 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
      */
     @Test
     fun markReadActionUsesTheOpenEnvelopeAndKeepsItsSemantics() {
-        presenter.ensureChannels()
+        showCard(previewText = "hello")
 
-        runBlocking {
-            presenter.show(update(isMention = false), previewTextOverride = "hello", shortNpub = { "npub1test" })
-        }
-
-        val notification = manager.activeNotifications.single().notification
+        val notification = activeNotification()
         val markReadTitle = context.getString(R.string.chat_row_action_mark_read)
         val markRead =
             (0 until NotificationCompat.getActionCount(notification))
@@ -205,24 +137,12 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
     /** A long newest message behind history keeps the conversation template, every earlier line and its actions. */
     @Test
     fun longNewestMessageAfterHistoryKeepsConversationStyleHistoryActionsAndPublicVersion() {
-        presenter.ensureChannels()
         val newest = LongBodies.plain(160 * 3)
+        showCard(messageIdHex = "first", previewText = "earlier")
+        showCard(messageIdHex = "second", previewText = newest)
 
-        runBlocking {
-            presenter.show(
-                update(isMention = false, messageIdHex = "first"),
-                previewTextOverride = "earlier",
-                shortNpub = { "npub1test" },
-            )
-            presenter.show(
-                update(isMention = false, messageIdHex = "second"),
-                previewTextOverride = newest,
-                shortNpub = { "npub1test" },
-            )
-        }
-
-        val notification = manager.activeNotifications.single().notification
-        val style = checkNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification))
+        val notification = activeNotification()
+        val style = notification.messagingStyle()
         assertNull(notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
         assertEquals(listOf("earlier", newest), style.messages.map { it.text.toString() })
         assertEquals(newest, notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
@@ -233,37 +153,17 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
         )
         val shortcutId = checkNotNull(conversationShortcutId("account-a", "group-a"))
         assertEquals(shortcutId, notification.shortcutId)
-        val parentChannelId = NotificationChannelSpec.GROUP_MESSAGES.id
-        val conversationChannelId = ConversationNotificationChannels.conversationChannelId(parentChannelId, shortcutId)
-        assertEquals(conversationChannelId, notification.channelId)
+        assertEquals(groupConversationChannelId(shortcutId), notification.channelId)
         assertGenericPublicVersion(notification, newest)
     }
 
     /** The 1,000 code point bound still cuts a long newest message that follows carried history. */
     @Test
     fun longNewestMessageAfterHistoryStaysWithinTheSafetyBound() {
-        presenter.ensureChannels()
+        showCard(messageIdHex = "first", previewText = "earlier")
+        showCard(messageIdHex = "second", previewText = LongBodies.pastSafetyBound())
 
-        runBlocking {
-            presenter.show(
-                update(isMention = false, messageIdHex = "first"),
-                previewTextOverride = "earlier",
-                shortNpub = { "npub1test" },
-            )
-            presenter.show(
-                update(isMention = false, messageIdHex = "second"),
-                previewTextOverride = LongBodies.pastSafetyBound(),
-                shortNpub = { "npub1test" },
-            )
-        }
-
-        val style =
-            checkNotNull(
-                NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(
-                    manager.activeNotifications.single().notification,
-                ),
-            )
-        val messageTexts = style.messages.map { it.text.toString() }
+        val messageTexts = activeNotification().messagingTexts()
         assertEquals("earlier", messageTexts.first())
         assertEquals(MAX_NOTIFICATION_MESSAGE_BODY_CODE_POINTS, LongBodies.codePoints(messageTexts.last()))
     }
@@ -273,7 +173,6 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
     @Config(sdk = [30, 36])
     fun shortAndLongFirstMessagesKeepTheConversationTemplate() {
         val threshold = 160
-
         val cases =
             listOf(
                 threshold - 1 to PostedStyle.MESSAGING,
@@ -287,24 +186,15 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
             val probe = PostProbe()
             val body = LongBodies.plain(codePoints)
             val probed = probedPresenter(probe)
-            probed.ensureChannels()
 
             runBlocking {
                 probed.show(update(isMention = false), previewTextOverride = body, shortNpub = { "npub1test" })
             }
 
             assertEquals("style for $codePoints code points", expectedStyle, probe.posts.single().style)
-            val notification = manager.activeNotifications.single().notification
+            val notification = activeNotification()
             assertNull(notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
-            assertEquals(
-                body,
-                NotificationCompat.MessagingStyle
-                    .extractMessagingStyleFromNotification(notification)
-                    ?.messages
-                    ?.single()
-                    ?.text
-                    .toString(),
-            )
+            assertEquals(listOf(body), notification.messagingTexts())
             assertEquals(2, notification.actions.size)
             assertEquals(conversationShortcutId("account-a", "group-a"), notification.shortcutId)
         }
@@ -318,22 +208,13 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
             val text = body(160)
             val probe = PostProbe()
             val probed = probedPresenter(probe)
-            probed.ensureChannels()
 
             runBlocking {
                 probed.show(update(isMention = false), previewTextOverride = text, shortNpub = { "npub1test" })
             }
 
             assertEquals(PostedStyle.MESSAGING, probe.posts.single().style)
-            assertEquals(
-                text,
-                NotificationCompat.MessagingStyle
-                    .extractMessagingStyleFromNotification(manager.activeNotifications.single().notification)
-                    ?.messages
-                    ?.single()
-                    ?.text
-                    ?.toString(),
-            )
+            assertEquals(listOf(text), activeNotification().messagingTexts())
         }
     }
 
@@ -345,52 +226,30 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
             .edit()
             .putBoolean(NotificationPreviewPreferences.KEY, false)
             .commit()
-        presenter.ensureChannels()
         val body = LongBodies.plain(160 * 2)
 
-        assertTrue(
-            runBlocking {
-                presenter.show(update(isMention = false), previewTextOverride = body, shortNpub = { "npub1test" })
-            },
-        )
-
-        val notification = manager.activeNotifications.single().notification
-        assertGenericConversation(notification, body, expectsShortcut = true)
+        assertTrue(showCard(previewText = body))
+        assertGenericConversation(activeNotification(), body, expectsShortcut = true)
     }
 
     /** App lock redacts a long first message into the same generic conversation, never the text block. */
     @Test
     fun longFirstMessageUnderAppLockStaysAGenericConversationNotATextBlock() {
-        presenter.ensureChannels()
         val body = LongBodies.plain(160 * 2)
 
-        assertTrue(
-            runBlocking {
-                presenter.show(
-                    update(isMention = false),
-                    previewTextOverride = body,
-                    redactContent = true,
-                    shortNpub = { "npub1test" },
-                )
-            },
-        )
-
-        assertGenericConversation(manager.activeNotifications.single().notification, body, expectsShortcut = false)
+        assertTrue(showCard(previewText = body, redactContent = true))
+        assertGenericConversation(activeNotification(), body, expectsShortcut = false)
     }
 
     /** Keeps same-message text correction on the original alert channel, grouping and card generation. */
     @Test
     fun silentEnrichmentReplacesCurrentMessageWithoutDuplicatingHistory() {
-        presenter.ensureChannels()
         val incoming = update(isMention = false, messageIdHex = "same-message")
         lateinit var initial: Notification
 
         runBlocking {
-            presenter.show(
-                incoming,
-                shortNpub = { "npub1test" },
-            )
-            initial = manager.activeNotifications.single().notification
+            presenter.show(incoming, shortNpub = { "npub1test" })
+            initial = activeNotification()
             presenter.show(
                 incoming,
                 senderNameOverride = "Alice Enriched",
@@ -401,14 +260,8 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
             )
         }
 
-        val notification = manager.activeNotifications.single().notification
-        assertEquals(
-            listOf("enriched preview"),
-            NotificationCompat.MessagingStyle
-                .extractMessagingStyleFromNotification(notification)
-                ?.messages
-                ?.map { it.text.toString() },
-        )
+        val notification = activeNotification()
+        assertEquals(listOf("enriched preview"), notification.messagingTexts())
         assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
         assertEquals(initial.group, notification.group)
         assertEquals(initial.groupAlertBehavior, notification.groupAlertBehavior)
@@ -423,7 +276,6 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
 
     @Test
     fun staleOrDismissedUpdateCannotBeginEnrichment() {
-        presenter.ensureChannels()
         val older = update(isMention = false, messageIdHex = "older")
         val newer = update(isMention = false, messageIdHex = "newer")
 
@@ -440,20 +292,13 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
 
     @Test
     fun plainReactionStoresItsGenerationForEnrichment() {
-        presenter.ensureChannels()
-        val reaction =
-            update(
-                isMention = false,
-                messageIdHex = "reaction-current",
-                reactionEmoji = "👍",
-            )
+        val reaction = update(isMention = false, messageIdHex = "reaction-current", reactionEmoji = "👍")
 
         runBlocking { presenter.show(reaction, shortNpub = { "npub1test" }) }
 
-        val notification = manager.activeNotifications.single().notification
         assertEquals(
             "reaction-current",
-            notification.extras.getString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX),
+            activeNotification().extras.getString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX),
         )
         assertTrue(presenter.isNotificationUpdateCurrentForEnrichment(reaction))
     }
@@ -471,7 +316,6 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
                 },
                 nowMillis = { clockMs },
             )
-        clockPresenter.ensureChannels()
 
         val firstPresentationMs = clockMs
         assertTrue(
@@ -496,7 +340,7 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
             },
         )
 
-        val notification = manager.activeNotifications.single().notification
+        val notification = activeNotification()
         assertEquals(secondPresentationMs, notification.`when`)
         val publicVersion = checkNotNull(notification.publicVersion)
         assertEquals(
@@ -513,33 +357,16 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
 
     @Test
     fun bundledHistoryPreservesCarriedMessageTimestamps() {
-        presenter.ensureChannels()
-        val conversation = LocalNotificationFormatter.conversationDismissalKey("account-a", "group-a")
         val carriedTimestampMs = 2_000_000L
         val staleFfiTimestampMs = 1_000L
-        manager.notify(
-            conversation.tag,
-            conversation.id,
-            carriedMessagingNotification("older line" to carriedTimestampMs),
-        )
+        seedCarriedCard("older line" to carriedTimestampMs)
         val beforePostMs = System.currentTimeMillis()
-
-        val posted =
-            runBlocking {
-                presenter.show(
-                    update(isMention = false, timestampMs = staleFfiTimestampMs),
-                    previewTextOverride = "new line",
-                    shortNpub = { "npub1test" },
-                )
-            }
+        val posted = showCard(timestampMs = staleFfiTimestampMs, previewText = "new line")
         val afterPostMs = System.currentTimeMillis()
 
         assertTrue(posted)
-        val notification = manager.activeNotifications.single().notification
-        val messages =
-            checkNotNull(
-                NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification),
-            ).messages
+        val notification = activeNotification()
+        val messages = notification.messagingStyle().messages
         assertEquals(2, messages.size)
         assertEquals(carriedTimestampMs, messages.first().timestamp)
         assertTrue(messages.last().timestamp in beforePostMs..afterPostMs)
@@ -549,24 +376,14 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
     /** A rejected rich post drops carried history and retries once with a clean, stamped entry. */
     @Test
     fun failedMessagingPostDropsCarriedHistoryAndRetriesOnce() {
-        presenter.ensureChannels()
-        val conversation = LocalNotificationFormatter.conversationDismissalKey("account-a", "group-a")
-        manager.notify(
-            conversation.tag,
-            conversation.id,
-            carriedMessagingNotification("poisoned history" to 2_000_000L),
-        )
+        seedCarriedCard("poisoned history" to 2_000_000L)
         var postAttempts = 0
         val recoveringPresenter =
-            LocalNotificationPresenter(
-                context = context,
-                groupReconciliation = {},
-                notificationPoster = { notificationManager, tag, id, notification ->
-                    postAttempts += 1
-                    if (postAttempts == 1) simulatedBinderRejection()
-                    notificationManager.notify(tag, id, notification)
-                },
-            )
+            presenterWithPoster { notificationManager, tag, id, notification ->
+                postAttempts += 1
+                if (postAttempts == 1) simulatedBinderRejection()
+                notificationManager.notify(tag, id, notification)
+            }
 
         val posted =
             runBlocking {
@@ -579,11 +396,7 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
 
         assertTrue(posted)
         assertEquals(2, postAttempts)
-        val messages =
-            NotificationCompat.MessagingStyle
-                .extractMessagingStyleFromNotification(manager.activeNotifications.single().notification)
-                ?.messages
-                .orEmpty()
+        val messages = activeNotification().messagingStyle().messages
         assertEquals(listOf("safe new line"), messages.map { it.text.toString() })
         assertEquals(
             "the clean retry still stamps its entry, so a deletion can retract it",
@@ -598,28 +411,18 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
      */
     @Test
     fun failedSilentRewriteRestoresACleanCardAfterItsOwnCancellation() {
-        presenter.ensureChannels()
-        val conversation = LocalNotificationFormatter.conversationDismissalKey("account-a", "group-a")
-        manager.notify(
-            conversation.tag,
-            conversation.id,
-            carriedMessagingNotification("older line" to 2_000_000L),
-        )
+        seedCarriedCard("older line" to 2_000_000L)
         var failNextPost = false
         var postAttempts = 0
         val recoveringPresenter =
-            LocalNotificationPresenter(
-                context = context,
-                groupReconciliation = {},
-                notificationPoster = { notificationManager, tag, id, notification ->
-                    postAttempts += 1
-                    if (failNextPost) {
-                        failNextPost = false
-                        simulatedBinderRejection()
-                    }
-                    notificationManager.notify(tag, id, notification)
-                },
-            )
+            presenterWithPoster { notificationManager, tag, id, notification ->
+                postAttempts += 1
+                if (failNextPost) {
+                    failNextPost = false
+                    simulatedBinderRejection()
+                }
+                notificationManager.notify(tag, id, notification)
+            }
         val message = update(isMention = false)
         assertTrue(
             runBlocking {
@@ -641,27 +444,17 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
 
         assertTrue(rewritten)
         assertEquals("the clean retry ran after the failed rich rewrite", 2, postAttempts)
-        val messages =
-            NotificationCompat.MessagingStyle
-                .extractMessagingStyleFromNotification(manager.activeNotifications.single().notification)
-                ?.messages
-                ?.map { it.text.toString() }
-        assertEquals(listOf("edited line"), messages)
+        assertEquals(listOf("edited line"), activeNotification().messagingTexts())
     }
 
     @Test
     fun failedPlainPostIsContainedAndReportedAsNotPosted() {
-        presenter.ensureChannels()
         var postAttempts = 0
         val failingPresenter =
-            LocalNotificationPresenter(
-                context = context,
-                groupReconciliation = {},
-                notificationPoster = { _, _, _, _ ->
-                    postAttempts += 1
-                    simulatedBinderRejection()
-                },
-            )
+            presenterWithPoster { _, _, _, _ ->
+                postAttempts += 1
+                simulatedBinderRejection()
+            }
 
         val posted =
             runBlocking {
@@ -672,14 +465,13 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
             }
 
         assertEquals(1, postAttempts)
-        assertTrue(!posted)
+        assertFalse(posted)
         assertTrue(manager.activeNotifications.isEmpty())
     }
 
     /** Nickname refresh rewrites every matching sender while preserving message payload metadata. */
     @Test
     fun nicknameRefreshRenamesEveryMatchingSenderWithoutDroppingMessageMetadata() {
-        presenter.ensureChannels()
         val conversation = LocalNotificationFormatter.conversationDismissalKey("account-a", "group-a")
         val alice =
             Person
@@ -712,10 +504,7 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
                 .setStyle(style)
                 .build(),
         )
-        val originalGroup =
-            manager.activeNotifications
-                .single()
-                .notification.group
+        val originalGroup = activeNotification().group
 
         assertEquals(
             1,
@@ -724,14 +513,9 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
             },
         )
 
-        val refreshedNotification = manager.activeNotifications.single().notification
+        val refreshedNotification = activeNotification()
         assertEquals(originalGroup, refreshedNotification.group)
-        val messages =
-            checkNotNull(
-                NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(
-                    refreshedNotification,
-                ),
-            ).messages
+        val messages = refreshedNotification.messagingStyle().messages
         assertEquals(listOf("Ally", "Ally", "Bob"), messages.map { it.person?.name.toString() })
         assertEquals(listOf(1_000L, 2_000L, 3_000L), messages.map { it.timestamp })
         assertEquals("image/png", messages.first().dataMimeType)
@@ -742,7 +526,6 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
     /** Nickname refresh updates a long first message before the same card accumulates history. */
     @Test
     fun nicknameRefreshUpdatesLongFirstMessageBeforeItBecomesHistory() {
-        presenter.ensureChannels()
         val longBody = "A detailed notification message. ".repeat(20)
         runBlocking {
             presenter.show(
@@ -755,12 +538,7 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
                 1,
                 presenter.refreshContactSenderName("account-a", DEFAULT_NOTIFICATION_SENDER_ID, "Ally"),
             )
-            val renamed =
-                checkNotNull(
-                    NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(
-                        manager.activeNotifications.single().notification,
-                    ),
-                )
+            val renamed = activeNotification().messagingStyle()
             assertEquals("General", renamed.conversationTitle.toString())
             assertEquals(
                 "Ally",
@@ -785,12 +563,7 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
             )
         }
 
-        val messages =
-            checkNotNull(
-                NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(
-                    manager.activeNotifications.single().notification,
-                ),
-            ).messages
+        val messages = activeNotification().messagingStyle().messages
         assertEquals(listOf("Ally", "Ally"), messages.map { it.person?.name.toString() })
         assertEquals(listOf(longBody.trim(), "next"), messages.map { it.text.toString() })
     }
@@ -806,6 +579,21 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
             ) >= 4.5,
         )
     }
+
+    private fun showCard(
+        previewText: String? = "hi",
+        messageIdHex: String = "message",
+        timestampMs: Long = 1234,
+        redactContent: Boolean = false,
+    ): Boolean =
+        runBlocking {
+            presenter.show(
+                update(isMention = false, messageIdHex = messageIdHex, timestampMs = timestampMs),
+                previewTextOverride = previewText,
+                redactContent = redactContent,
+                shortNpub = { "npub1test" },
+            )
+        }
 }
 
 /** What `NotificationManager.notify` throws when the system server rejects a post. */

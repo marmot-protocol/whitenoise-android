@@ -1,13 +1,8 @@
 package dev.ipf.whitenoise.android.notifications
 
-import android.Manifest
 import android.app.Notification
-import android.app.NotificationManager
-import android.content.Context
-import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,8 +10,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
@@ -26,22 +19,17 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class LocalNotificationPresenterCatchUpCohortTest {
-    private val context: Context
-        get() = RuntimeEnvironment.getApplication()
-    private val manager: NotificationManager
-        get() = context.getSystemService(NotificationManager::class.java)
+class LocalNotificationPresenterCatchUpCohortTest : LocalNotificationPresenterConversationHarness() {
     private val posted = mutableListOf<Triple<String, Int, Notification>>()
     private var now = 1_700_000_000_000L
     private var elapsed = 0L
     private val catchUpWindow = NotificationCatchUpWindow(clock = { elapsed })
     private val budget = NotificationAlertBudget(catchUpWindow)
-    private lateinit var presenter: LocalNotificationPresenter
 
     /** Grants the permission, pins the clocks, records every write and opens one catch-up cohort. */
     @Before
-    fun setUp() {
-        manager.cancelAll()
+    override fun setUp() {
+        super.setUp()
         posted.clear()
         presenter =
             LocalNotificationPresenter(
@@ -54,15 +42,7 @@ class LocalNotificationPresenterCatchUpCohortTest {
                     notificationManager.notify(tag, id, notification)
                 },
             )
-        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        presenter.ensureChannels()
         catchUpWindow.open()
-    }
-
-    /** Removes the barrier hook so later tests run unpaused. */
-    @After
-    fun tearDown() {
-        ConversationCardPostSynchronizer.testHook = null
     }
 
     /** Two accounts with two conversations each: four cards on four keys, one ring per account. */
@@ -124,9 +104,7 @@ class LocalNotificationPresenterCatchUpCohortTest {
             val (loud, silent) = posted.map { it.third }
             assertFalse(loud.isOnlyAlertOnce())
             assertTrue(silent.isOnlyAlertOnce())
-            val history =
-                checkNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(silent)).messages
-            assertEquals(listOf("hi first", "hi second"), history.map { it.text.toString() })
+            assertEquals(listOf("hi first", "hi second"), silent.messagingTexts())
             assertEquals(2, silent.actions.size)
             assertEquals(loud.actions.map { it.title }, silent.actions.map { it.title })
         }
@@ -136,19 +114,13 @@ class LocalNotificationPresenterCatchUpCohortTest {
     fun aCancelledWriteHandsTheRingBack() =
         runBlocking {
             ConversationCardPostSynchronizer.testHook =
-                object : ConversationCardTestHook {
-                    override fun onBarrier(
-                        op: ConversationCardOp,
-                        barrier: ConversationCardBarrier,
-                        notificationTag: String,
-                        notificationId: Int,
-                    ) {
-                        if (op == ConversationCardOp.SHOW_NOTIFY && barrier == ConversationCardBarrier.BEFORE_WRITE) {
-                            ConversationCardPostSynchronizer.testHook = null
-                            throw CancellationException("runtime stopped mid-post")
-                        }
-                    }
-                }
+                ConversationCardRaceFixture.onBarrierHook(
+                    CardBarrierSpec(
+                        op = ConversationCardOp.SHOW_NOTIFY,
+                        barrier = ConversationCardBarrier.BEFORE_WRITE,
+                    ),
+                    oneShot = true,
+                ) { _, _ -> throw CancellationException("runtime stopped mid-post") }
             val cancelled =
                 runCatching { presenter.show(alertBudgetUpdate("lost", now), shortNpub = { it }) }.exceptionOrNull()
             assertTrue(cancelled is CancellationException)
@@ -186,18 +158,14 @@ class LocalNotificationPresenterCatchUpCohortTest {
     /** Arms a one-shot hook that lets account B reserve and commit a ring during the next post's registration. */
     private fun ringForAccountBWhileTheNextPostWaits() {
         ConversationCardPostSynchronizer.testHook =
-            object : ConversationCardTestHook {
-                override fun onBarrier(
-                    op: ConversationCardOp,
-                    barrier: ConversationCardBarrier,
-                    notificationTag: String,
-                    notificationId: Int,
-                ) {
-                    if (op == ConversationCardOp.SHOW_NOTIFY && barrier == ConversationCardBarrier.AFTER_REGISTER) {
-                        ConversationCardPostSynchronizer.testHook = null
-                        budget.reserve(nowMs = now + 20_000, isMention = false, accountRef = "account-b").commit()
-                    }
-                }
+            ConversationCardRaceFixture.onBarrierHook(
+                CardBarrierSpec(
+                    op = ConversationCardOp.SHOW_NOTIFY,
+                    barrier = ConversationCardBarrier.AFTER_REGISTER,
+                ),
+                oneShot = true,
+            ) { _, _ ->
+                budget.reserve(nowMs = now + 20_000, isMention = false, accountRef = "account-b").commit()
             }
     }
 }
