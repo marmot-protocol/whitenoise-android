@@ -1,0 +1,59 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupRelayEditor.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupRelayDraftRows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupRelayEditor.kt",
+        "anchor": "fun GroupRelayDraftRows(",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "GroupRelayAddField",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupRelayEditor.kt",
+        "anchor": "fun GroupRelayAddField(",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "GroupRelayEditBar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupRelayEditor.kt",
+        "anchor": "fun GroupRelayEditBar(",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "GroupRelaySaveDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupRelayEditor.kt",
+        "anchor": "fun GroupRelaySaveDialog(",
+        "test_ids": [
+          "GRP-057",
+          "GRP-058"
+        ]
+      },
+      {
+        "surface": "ProbeLine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupRelayEditor.kt",
+        "anchor": "fun ProbeLine(",
+        "test_ids": [
+          "GRP-058"
+        ]
+      },
+      {
+        "surface": "DiffLine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupRelayEditor.kt",
+        "anchor": "fun DiffLine(",
+        "test_ids": [
+          "GRP-057",
+          "GRP-058"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

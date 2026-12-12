@@ -417,7 +417,7 @@
     <string name="group_relays_configuration_only">Tämä on keskustelun määritetty reitti. Se ei näytä, onko kukin rele yhdistettynä juuri nyt.</string>
     <string name="group_relays_empty">Tälle keskustelulle ei ole määritetty releitä.</string>
     <string name="group_relays_admin_control_title">Ylläpitäjät hallitsevat näitä releitä</string>
-    <string name="group_relays_admin_detail">Niiden muuttaminen siirtäisi tämän keskustelun muualle kaikkien jäsenten osalta. Ryhmän releitä ei voi vielä muokata White Noisessa.</string>
+    <string name="group_relays_admin_detail">Voit muuttaa, mitkä releet välittävät tämän keskustelun. Kaikki jäsenet seuraavat muutosta, joten pidä ainakin yksi rele, jonka kaikki tavoittavat.</string>
     <string name="group_relays_member_detail">Vain ylläpitäjät voivat muuttaa tämän keskustelun releitä. Voit katsoa ja kopioida ne täällä.</string>
     <string name="group_relay_copy">Kopioi releen %1$d URL</string>
     <string name="relay_number">Rele %1$d</string>

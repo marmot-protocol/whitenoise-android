@@ -351,7 +351,7 @@
     <string name="group_relays_configuration_only">Esta é a rota configurada da conversa. Ela não mostra se cada relay está conectado agora.</string>
     <string name="group_relays_empty">Nenhum relay está configurado para esta conversa.</string>
     <string name="group_relays_admin_control_title">Os administradores controlam estes relays</string>
-    <string name="group_relays_admin_detail">Alterá-los mudaria esta conversa para todos os membros. A edição dos relays do grupo ainda não está disponível no White Noise.</string>
+    <string name="group_relays_admin_detail">Você pode alterar quais relays transmitem esta conversa. Todos os membros seguem a alteração, então mantenha pelo menos um relay que todos consigam alcançar.</string>
     <string name="group_relays_member_detail">Só os administradores podem alterar os relays que esta conversa usa. Aqui você pode vê-los e copiá-los.</string>
     <string name="group_relay_copy">Copiar a URL do relay %1$d</string>
     <string name="relay_number">Retransmissor %1$d</string>

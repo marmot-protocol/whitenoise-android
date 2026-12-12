@@ -381,6 +381,8 @@ class StalenessGuardCoverageTest {
                     "serialized group command with captured owner checks",
                 // Retention update and its timeline refresh are one serialized group mutation.
                 "ConversationController.kt:updateMessageRetention" to "conversation mutation mutex",
+                // A relay change is one serialized group commit; it publishes only the relays it committed.
+                "ConversationController.kt:updateGroupRelays" to "conversation mutation mutex",
                 // Export returns a temporary file and does not publish controller state.
                 "ConversationController.kt:exportConversationTranscriptFile" to "pure returned export result",
                 // MDK advances read state monotonically and rollback only restores the matching read request.

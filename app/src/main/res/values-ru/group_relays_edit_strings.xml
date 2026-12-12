@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Admin editing of a chat's routing relays (mdk#1369). -->
+<resources>
+    <string name="group_relays_edit">Изменить реле</string>
+    <string name="group_relays_remove">Удалить реле %1$d</string>
+    <string name="group_relays_error_invalid">Введите защищённый адрес wss:// публичного реле.</string>
+    <string name="group_relays_error_duplicate">Это реле уже есть в списке.</string>
+    <string name="group_relays_error_full">Чат может использовать не более 16 реле.</string>
+    <string name="group_relays_checking">Проверка реле…</string>
+    <string name="group_relays_confirm_title">Изменить реле этого чата?</string>
+    <string name="group_relays_confirm_message">Приложения всех участников перейдут на новые реле. Те, кто долго не в сети, могут пропустить сообщения, отправленные после изменения.</string>
+    <string name="group_relays_confirm_added">Добавить: %1$s</string>
+    <string name="group_relays_confirm_removed">Удалить: %1$s</string>
+    <string name="group_relays_probe_reachable">%1$s ответило.</string>
+    <string name="group_relays_probe_restricted">%1$s ответило, но ограничивает доступ. Оно может не передавать этот чат.</string>
+    <string name="group_relays_probe_write_limited">%1$s принимает публикации только от одобренных, вошедших в систему или платящих пользователей. Скорее всего, оно отклонит сообщения этого чата.</string>
+    <string name="group_relays_probe_unreachable">%1$s не ответило. Удалите его или повторите попытку позже.</string>
+    <string name="group_relays_probe_refused">%1$s нельзя использовать как реле.</string>
+    <string name="group_relays_probe_detail">Причина: %1$s</string>
+    <string name="group_relays_probe_unavailable">Не удалось проверить новые реле.</string>
+    <string name="toast_couldnt_update_group_relays">Не удалось обновить реле</string>
+    <string name="default_chat_relays">Реле по умолчанию для чатов</string>
+    <string name="default_chat_relays_builtin">Реле White Noise</string>
+    <plurals name="default_chat_relays_custom">
+        <item quantity="one">%1$d своё реле</item>
+        <item quantity="few">%1$d своих реле</item>
+        <item quantity="many">%1$d своих реле</item>
+        <item quantity="other">%1$d своих реле</item>
+    </plurals>
+    <string name="default_chat_relays_explanation">Новые чаты, которые вы начинаете, используют эти реле. У существующих чатов остаются свои; администраторы могут изменить их в сведениях каждого чата. Хранится только на этом устройстве.</string>
+    <string name="default_chat_relays_reset">Использовать стандартные</string>
+</resources>

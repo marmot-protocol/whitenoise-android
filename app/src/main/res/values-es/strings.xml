@@ -351,7 +351,7 @@
     <string name="group_relays_configuration_only">Esta es la ruta configurada del chat. No indica si cada relé está conectado en este momento.</string>
     <string name="group_relays_empty">No hay relés configurados para este chat.</string>
     <string name="group_relays_admin_control_title">Los administradores controlan estos relés</string>
-    <string name="group_relays_admin_detail">Cambiarlos movería este chat para todos los miembros. Todavía no se pueden editar los relés del grupo en White Noise.</string>
+    <string name="group_relays_admin_detail">Puedes cambiar qué relés transmiten este chat. Todos los miembros siguen el cambio, así que conserva al menos un relé al que todos puedan llegar.</string>
     <string name="group_relays_member_detail">Solo los administradores pueden cambiar los relés que usa este chat. Aquí puedes verlos y copiarlos.</string>
     <string name="group_relay_copy">Copiar la URL del relé %1$d</string>
     <string name="relay_number">Relé %1$d</string>

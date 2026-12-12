@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Admin editing of a chat's routing relays (mdk#1369). -->
+<resources>
+    <string name="group_relays_edit">Editar relays</string>
+    <string name="group_relays_remove">Remover relay %1$d</string>
+    <string name="group_relays_error_invalid">Digite um endereço wss:// seguro de um relay público.</string>
+    <string name="group_relays_error_duplicate">Este relay já está na lista.</string>
+    <string name="group_relays_error_full">Uma conversa pode usar no máximo 16 relays.</string>
+    <string name="group_relays_checking">Verificando relays…</string>
+    <string name="group_relays_confirm_title">Alterar os relays desta conversa?</string>
+    <string name="group_relays_confirm_message">O app de cada membro passa para os novos relays. Quem ficar offline por muito tempo pode perder mensagens enviadas depois da alteração.</string>
+    <string name="group_relays_confirm_added">Adicionar: %1$s</string>
+    <string name="group_relays_confirm_removed">Remover: %1$s</string>
+    <string name="group_relays_probe_reachable">%1$s respondeu.</string>
+    <string name="group_relays_probe_restricted">%1$s respondeu, mas restringe o acesso. Pode não transmitir esta conversa.</string>
+    <string name="group_relays_probe_write_limited">%1$s só aceita publicações de usuários aprovados, conectados ou pagantes. Provavelmente vai recusar as mensagens desta conversa.</string>
+    <string name="group_relays_probe_unreachable">%1$s não respondeu. Remova-o ou tente de novo mais tarde.</string>
+    <string name="group_relays_probe_refused">%1$s não é permitido como relay.</string>
+    <string name="group_relays_probe_detail">Motivo: %1$s</string>
+    <string name="group_relays_probe_unavailable">Não foi possível verificar os novos relays.</string>
+    <string name="toast_couldnt_update_group_relays">Não foi possível atualizar os relays</string>
+    <string name="default_chat_relays">Relays padrão das conversas</string>
+    <string name="default_chat_relays_builtin">Relays do White Noise</string>
+    <plurals name="default_chat_relays_custom">
+        <item quantity="one">%1$d relay personalizado</item>
+        <item quantity="many">%1$d relays personalizados</item>
+        <item quantity="other">%1$d relays personalizados</item>
+    </plurals>
+    <string name="default_chat_relays_explanation">As novas conversas que você iniciar usam estes relays. As conversas existentes mantêm os seus; os administradores podem alterá-los nos detalhes de cada conversa. Salvo apenas neste dispositivo.</string>
+    <string name="default_chat_relays_reset">Usar padrões</string>
+</resources>

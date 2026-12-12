@@ -12,6 +12,8 @@ internal data class NewGroupSubmission(
     val members: List<String>,
     val image: ImageUploadDraft?,
     val disappearingMessageSecs: Long = 0L,
+    /** Founding routing relays; null keeps MDK's configured relays. */
+    val relays: List<String>? = null,
 ) {
     /** Maps one immutable submission into MDK's atomic founding-options boundary. */
     suspend fun createWith(create: CreateGroupWithOptions): String =
@@ -22,6 +24,7 @@ internal data class NewGroupSubmission(
                 description = description,
                 initialImage = image?.initialGroupImage(),
                 disappearingMessageSecs = disappearingMessageSecs.toULong(),
+                relays = relays,
             ),
         )
 }

@@ -50,8 +50,8 @@ import java.util.Locale
  * Group relays: the Nostr relays the native group record says carry this chat's messages.
  *
  * Renders `AppGroupRecordFfi.relays` as configuration only — MarmotKit exposes no per-relay live status, so no row
- * claims a connection. Editing the route belongs to MDK (mdk#1369), so admins see why it is not editable yet and
- * members see that admins control it. Blob/media servers are not relays and never appear here.
+ * claims a connection. With [editor], an admin can edit a draft of the list and save it through MDK's admin-only
+ * relay update (mdk#1369); members see that admins control it. Blob/media servers are not relays and never appear.
  */
 @Composable
 internal fun GroupRelaySettingsScreen(
@@ -60,8 +60,12 @@ internal fun GroupRelaySettingsScreen(
     isAdmin: Boolean,
     onBack: () -> Unit,
     feedback: @Composable () -> Unit = {},
+    editor: GroupRelayEditorHooks? = null,
 ) {
     val displayed = remember(relays) { groupRelayDisplayList(relays) }
+    // Null while viewing. A committed change from elsewhere drops the draft, so it never edits a stale list.
+    var draft by remember(relays) { mutableStateOf<GroupRelayDraft?>(null) }
+    val hooks = editor?.takeIf { isAdmin }
     val clipboard = rememberClipboardCopier()
     // Transient copy confirmation, dropped whenever the authoritative list changes.
     var copiedUrl by remember(displayed) { mutableStateOf<String?>(null) }
@@ -71,9 +75,16 @@ internal fun GroupRelaySettingsScreen(
             SettingsList(modifier = Modifier.weight(1f)) {
                 item { SettingsExplainer(stringResource(R.string.group_relays_intro)) }
                 item { SettingsSection(stringResource(R.string.group_relays_configured)) }
-                item {
-                    GroupRelayRows(displayed, copiedUrl) { url ->
-                        if (clipboard.copy(url)) copiedUrl = url
+                val editing = draft
+                if (hooks != null && editing != null) {
+                    val inputEnabled = hooks.enabled && !hooks.saving
+                    item { GroupRelayDraftRows(editing, inputEnabled) { draft = editing.remove(it) } }
+                    item { GroupRelayAddField(editing, inputEnabled) { draft = it } }
+                } else {
+                    item {
+                        GroupRelayRows(displayed, copiedUrl) { url ->
+                            if (clipboard.copy(url)) copiedUrl = url
+                        }
                     }
                 }
                 item { SettingsExplainer(stringResource(R.string.group_relays_configuration_only)) }
@@ -86,6 +97,7 @@ internal fun GroupRelaySettingsScreen(
                     )
                 }
             }
+            if (hooks != null) GroupRelayEditBar(relays, draft, hooks) { draft = it }
         }
     }
 }
@@ -191,7 +203,7 @@ private fun GroupRelayEmptyRow(context: SettingsRowContext) {
 @StringRes
 internal fun groupRelaysTitleRes(isDm: Boolean): Int = if (isDm) R.string.chat_relays else R.string.group_relays
 
-/** Admins learn editing is not available yet; members learn admins control the route. */
+/** Admins learn that a change moves the chat for every member; members learn admins control the route. */
 @StringRes
 internal fun groupRelaysControlDetailRes(isAdmin: Boolean): Int =
     when {
@@ -216,7 +228,7 @@ internal fun groupRelayDisplayList(relays: List<String>): List<String> =
         .distinctBy(::groupRelayDisplayKey)
 
 /** Comparison key for [groupRelayDisplayList]; unparsable addresses compare by their trimmed text. */
-private fun groupRelayDisplayKey(url: String): String =
+internal fun groupRelayDisplayKey(url: String): String =
     runCatching {
         val uri = URI(url)
         val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return@runCatching url

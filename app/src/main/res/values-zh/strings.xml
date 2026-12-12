@@ -336,7 +336,7 @@
     <string name="group_relays_configuration_only">这是此聊天的已配置路由，不表示每个中继当前是否已连接。</string>
     <string name="group_relays_empty">此聊天未配置任何中继。</string>
     <string name="group_relays_admin_control_title">这些中继由管理员控制</string>
-    <string name="group_relays_admin_detail">更改它们会为所有成员迁移此聊天。White Noise 暂不支持编辑群组中继。</string>
+    <string name="group_relays_admin_detail">你可以更改传递此聊天的中继。所有成员都会跟随更改，因此请至少保留一个所有人都能连接的中继。</string>
     <string name="group_relays_member_detail">只有管理员可以更改此聊天使用的中继。你可以在这里查看和复制它们。</string>
     <string name="group_relay_copy">复制中继 %1$d 的 URL</string>
     <string name="relay_number">中继 %1$d</string>

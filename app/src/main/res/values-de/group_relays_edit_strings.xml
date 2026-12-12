@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Admin editing of a chat's routing relays (mdk#1369). -->
+<resources>
+    <string name="group_relays_edit">Relays bearbeiten</string>
+    <string name="group_relays_remove">Relay %1$d entfernen</string>
+    <string name="group_relays_error_invalid">Gib eine sichere wss://-Adresse eines öffentlichen Relays ein.</string>
+    <string name="group_relays_error_duplicate">Dieses Relay ist bereits in der Liste.</string>
+    <string name="group_relays_error_full">Ein Chat kann höchstens 16 Relays nutzen.</string>
+    <string name="group_relays_checking">Relays werden geprüft…</string>
+    <string name="group_relays_confirm_title">Relays dieses Chats ändern?</string>
+    <string name="group_relays_confirm_message">Die Apps aller Mitglieder wechseln zu den neuen Relays. Wer lange offline bleibt, verpasst eventuell Nachrichten, die nach der Änderung gesendet werden.</string>
+    <string name="group_relays_confirm_added">Hinzufügen: %1$s</string>
+    <string name="group_relays_confirm_removed">Entfernen: %1$s</string>
+    <string name="group_relays_probe_reachable">%1$s hat geantwortet.</string>
+    <string name="group_relays_probe_restricted">%1$s hat geantwortet, schränkt den Zugriff aber ein. Es transportiert diesen Chat eventuell nicht.</string>
+    <string name="group_relays_probe_write_limited">%1$s nimmt nur Beiträge von freigegebenen, angemeldeten oder zahlenden Nutzern an. Es wird die Nachrichten dieses Chats wahrscheinlich ablehnen.</string>
+    <string name="group_relays_probe_unreachable">%1$s hat nicht geantwortet. Entferne es oder versuche es später erneut.</string>
+    <string name="group_relays_probe_refused">%1$s ist als Relay nicht erlaubt.</string>
+    <string name="group_relays_probe_detail">Grund: %1$s</string>
+    <string name="group_relays_probe_unavailable">Die neuen Relays konnten nicht geprüft werden.</string>
+    <string name="toast_couldnt_update_group_relays">Relays konnten nicht aktualisiert werden</string>
+    <string name="default_chat_relays">Standard-Relays für Chats</string>
+    <string name="default_chat_relays_builtin">White-Noise-Relays</string>
+    <plurals name="default_chat_relays_custom">
+        <item quantity="one">%1$d eigenes Relay</item>
+        <item quantity="other">%1$d eigene Relays</item>
+    </plurals>
+    <string name="default_chat_relays_explanation">Neue Chats, die du startest, nutzen diese Relays. Bestehende Chats behalten ihre eigenen; Admins können sie in den Details jedes Chats ändern. Nur auf diesem Gerät gespeichert.</string>
+    <string name="default_chat_relays_reset">Standard verwenden</string>
+</resources>

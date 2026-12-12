@@ -1,0 +1,59 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DefaultChatRelaysSheet.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "DefaultChatRelaysGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DefaultChatRelaysSheet.kt",
+        "anchor": "fun DefaultChatRelaysGroup(",
+        "test_ids": [
+          "SYS-018"
+        ]
+      },
+      {
+        "surface": "DefaultChatRelaysSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DefaultChatRelaysSheet.kt",
+        "anchor": "fun DefaultChatRelaysSheet(",
+        "test_ids": [
+          "SYS-018"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:default_chat_relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DefaultChatRelaysSheet.kt",
+        "anchor": "R.string.default_chat_relays",
+        "test_ids": [
+          "SYS-018"
+        ]
+      },
+      {
+        "surface": "string:default_chat_relays_builtin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DefaultChatRelaysSheet.kt",
+        "anchor": "R.string.default_chat_relays_builtin",
+        "test_ids": [
+          "SYS-018"
+        ]
+      },
+      {
+        "surface": "string:default_chat_relays_explanation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DefaultChatRelaysSheet.kt",
+        "anchor": "R.string.default_chat_relays_explanation",
+        "test_ids": [
+          "SYS-018"
+        ]
+      },
+      {
+        "surface": "string:default_chat_relays_reset",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DefaultChatRelaysSheet.kt",
+        "anchor": "R.string.default_chat_relays_reset",
+        "test_ids": [
+          "SYS-018"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

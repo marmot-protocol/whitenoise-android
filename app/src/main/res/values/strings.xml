@@ -428,7 +428,7 @@
     <string name="group_relays_configuration_only">This is the chat’s configured route. It doesn’t show whether each relay is connected right now.</string>
     <string name="group_relays_empty">No relays are configured for this chat.</string>
     <string name="group_relays_admin_control_title">Admins control these relays</string>
-    <string name="group_relays_admin_detail">Changing them would move this chat for every member. Editing group relays isn’t available in White Noise yet.</string>
+    <string name="group_relays_admin_detail">You can change which relays carry this chat. Every member follows the change, so keep at least one relay everyone can reach.</string>
     <string name="group_relays_member_detail">Only admins can change the relays this chat uses. You can view and copy them here.</string>
     <string name="group_relay_copy">Copy relay %1$d URL</string>
     <string name="relay_number">Relay %1$d</string>

@@ -349,7 +349,7 @@
     <string name="group_relays_configuration_only">Bu, sohbetin yapılandırılmış rotasıdır. Her rölenin şu anda bağlı olup olmadığını göstermez.</string>
     <string name="group_relays_empty">Bu sohbet için yapılandırılmış röle yok.</string>
     <string name="group_relays_admin_control_title">Bu röleleri yöneticiler kontrol eder</string>
-    <string name="group_relays_admin_detail">Bunları değiştirmek sohbeti tüm üyeler için taşır. Grup rölelerini düzenleme White Noise’ta henüz kullanılamıyor.</string>
+    <string name="group_relays_admin_detail">Bu sohbeti hangi rölelerin taşıdığını değiştirebilirsin. Tüm üyeler değişikliği izler, bu yüzden herkesin ulaşabildiği en az bir röle bırak.</string>
     <string name="group_relays_member_detail">Bu sohbetin kullandığı röleleri yalnızca yöneticiler değiştirebilir. Onları burada görüntüleyip kopyalayabilirsin.</string>
     <string name="group_relay_copy">Röle %1$d URL’sini kopyala</string>
     <string name="relay_number">Aktarıcı %1$d</string>

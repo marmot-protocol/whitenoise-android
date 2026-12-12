@@ -767,7 +767,7 @@ internal fun GroupDetailsScreen(
             return@PreparedGroupAvatarContent
         }
         if (subScreens.current == ChatDetailsDestination.Relays) {
-            GroupDetailsRelaysPage(sheetInputs, groupFeedback)
+            GroupDetailsRelaysPage(sheetInputs, groupFeedback, sheetActions)
             return@PreparedGroupAvatarContent
         }
 

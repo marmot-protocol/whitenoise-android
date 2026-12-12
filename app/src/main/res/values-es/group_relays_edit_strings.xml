@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Admin editing of a chat's routing relays (mdk#1369). -->
+<resources>
+    <string name="group_relays_edit">Editar relés</string>
+    <string name="group_relays_remove">Quitar el relé %1$d</string>
+    <string name="group_relays_error_invalid">Introduce una dirección wss:// segura de un relé público.</string>
+    <string name="group_relays_error_duplicate">Este relé ya está en la lista.</string>
+    <string name="group_relays_error_full">Un chat puede usar como máximo 16 relés.</string>
+    <string name="group_relays_checking">Comprobando relés…</string>
+    <string name="group_relays_confirm_title">¿Cambiar los relés de este chat?</string>
+    <string name="group_relays_confirm_message">La app de cada miembro pasa a los nuevos relés. Quienes estén mucho tiempo sin conexión podrían perderse mensajes enviados después del cambio.</string>
+    <string name="group_relays_confirm_added">Añadir: %1$s</string>
+    <string name="group_relays_confirm_removed">Quitar: %1$s</string>
+    <string name="group_relays_probe_reachable">%1$s respondió.</string>
+    <string name="group_relays_probe_restricted">%1$s respondió, pero restringe el acceso. Puede que no transmita este chat.</string>
+    <string name="group_relays_probe_write_limited">%1$s solo acepta publicaciones de usuarios aprobados, con sesión iniciada o de pago. Probablemente rechazará los mensajes de este chat.</string>
+    <string name="group_relays_probe_unreachable">%1$s no respondió. Quítalo o inténtalo más tarde.</string>
+    <string name="group_relays_probe_refused">%1$s no está permitido como relé.</string>
+    <string name="group_relays_probe_detail">Motivo: %1$s</string>
+    <string name="group_relays_probe_unavailable">No se pudieron comprobar los nuevos relés.</string>
+    <string name="toast_couldnt_update_group_relays">No se pudieron actualizar los relés</string>
+    <string name="default_chat_relays">Relés predeterminados de chats</string>
+    <string name="default_chat_relays_builtin">Relés de White Noise</string>
+    <plurals name="default_chat_relays_custom">
+        <item quantity="one">%1$d relé personalizado</item>
+        <item quantity="many">%1$d relés personalizados</item>
+        <item quantity="other">%1$d relés personalizados</item>
+    </plurals>
+    <string name="default_chat_relays_explanation">Los chats nuevos que inicies usan estos relés. Los chats existentes conservan los suyos; los administradores pueden cambiarlos en los detalles de cada chat. Solo se guarda en este dispositivo.</string>
+    <string name="default_chat_relays_reset">Usar predeterminados</string>
+</resources>

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -17,7 +18,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.RelayProbeFfi
+import dev.ipf.marmotkit.RelayProbeStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
@@ -50,7 +54,7 @@ class GroupRelaySettingsScreenTest {
         assertNoEditOrLiveStatusControls()
     }
 
-    /** An admin sees the same read-only list plus why editing is not available, with no fake edit control. */
+    /** Without an editor (no MarmotKit relay update wired), an admin sees the read-only list and the admin note. */
     @Test fun adminSeesEditingUnavailableWithoutEditControls() {
         render(listOf(PRIMARY), isAdmin = true)
         composeRule.onNodeWithTag(GROUP_RELAYS_ADMIN_TAG).performScrollTo().assertIsDisplayed()
@@ -160,6 +164,89 @@ class GroupRelaySettingsScreenTest {
         composeRule.runOnIdle { assertEquals(1, backs) }
     }
 
+    /** A member never gets edit controls, even when the details screen supplies an editor. */
+    @Test fun memberWithEditorSeesNoEditControls() {
+        renderEditable(listOf(PRIMARY), isAdmin = false)
+        composeRule.onNodeWithTag(GROUP_RELAYS_EDIT_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(GROUP_RELAYS_MEMBER_TAG).performScrollTo().assertIsDisplayed()
+    }
+
+    /** An admin edits a draft, the added relay is probed, and the confirmed save proposes the complete new list. */
+    @Test fun adminAddsAndRemovesRelaysThenSavesTheCompleteList() {
+        val probed = mutableListOf<List<String>>()
+        val saved = mutableListOf<List<String>>()
+        renderEditable(listOf(PRIMARY, SECONDARY), probed = probed, saved = saved)
+        composeRule.onNodeWithTag(GROUP_RELAYS_EDIT_TAG).performClick()
+        composeRule.onNodeWithTag(GROUP_RELAYS_ADD_FIELD_TAG).performTextInput(THIRD)
+        composeRule.onNodeWithTag(GROUP_RELAYS_ADD_TAG).performClick()
+        composeRule.onNodeWithTag("$GROUP_RELAYS_REMOVE_TAG_PREFIX$PRIMARY").performClick()
+        composeRule.onNodeWithTag(GROUP_RELAYS_SAVE_TAG).performClick()
+        composeRule.onNodeWithText(app.getString(R.string.group_relays_confirm_added, THIRD)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.group_relays_confirm_removed, PRIMARY)).assertIsDisplayed()
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf(listOf(THIRD)), probed)
+            assertEquals(listOf(listOf(SECONDARY, THIRD)), saved)
+        }
+    }
+
+    /** A relay that never answered the probe keeps the confirmation from saving. */
+    @Test fun unreachableAddedRelayBlocksTheSave() {
+        val saved = mutableListOf<List<String>>()
+        renderEditable(listOf(PRIMARY), saved = saved, status = RelayProbeStatusFfi.UNREACHABLE, detail = "timed out")
+        composeRule.onNodeWithTag(GROUP_RELAYS_EDIT_TAG).performClick()
+        composeRule.onNodeWithTag(GROUP_RELAYS_ADD_FIELD_TAG).performTextInput(THIRD)
+        composeRule.onNodeWithTag(GROUP_RELAYS_ADD_TAG).performClick()
+        composeRule.onNodeWithTag(GROUP_RELAYS_SAVE_TAG).performClick()
+        composeRule.onNodeWithText(app.getString(R.string.group_relays_probe_unreachable, THIRD)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.group_relays_probe_detail, "timed out")).assertIsDisplayed()
+        composeRule.onNodeWithTag("confirmation.confirm").assertIsNotEnabled()
+        composeRule.runOnIdle { assertEquals(emptyList<List<String>>(), saved) }
+    }
+
+    /**
+     * A relay that answers but advertises restricted writes gets its own warning, naming why group messages will
+     * likely be refused there; it is a caution, so the admin may still confirm.
+     */
+    @Test fun relayAdvertisingRestrictedWritesWarnsButAllowsTheSave() {
+        val saved = mutableListOf<List<String>>()
+        renderEditable(
+            listOf(PRIMARY),
+            saved = saved,
+            status = RelayProbeStatusFfi.RESTRICTED,
+            restrictedWrites = true,
+            detail = "advertises publishing limits",
+        )
+        composeRule.onNodeWithTag(GROUP_RELAYS_EDIT_TAG).performClick()
+        composeRule.onNodeWithTag(GROUP_RELAYS_ADD_FIELD_TAG).performTextInput(THIRD)
+        composeRule.onNodeWithTag(GROUP_RELAYS_ADD_TAG).performClick()
+        composeRule.onNodeWithTag(GROUP_RELAYS_SAVE_TAG).performClick()
+        composeRule.onNodeWithText(app.getString(R.string.group_relays_probe_write_limited, THIRD)).assertIsDisplayed()
+        composeRule.onNodeWithTag("$GROUP_RELAYS_PROBE_DETAIL_TAG_PREFIX$THIRD").assertDoesNotExist()
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(listOf(PRIMARY, THIRD)), saved) }
+    }
+
+    /** The last relay has no enabled remove action, and an unchanged draft cannot be saved. */
+    @Test fun lastRelayStaysAndUnchangedDraftCannotSave() {
+        renderEditable(listOf(PRIMARY))
+        composeRule.onNodeWithTag(GROUP_RELAYS_EDIT_TAG).performClick()
+        composeRule.onNodeWithTag("$GROUP_RELAYS_REMOVE_TAG_PREFIX$PRIMARY").assertIsNotEnabled()
+        composeRule.onNodeWithTag(GROUP_RELAYS_SAVE_TAG).assertIsNotEnabled()
+    }
+
+    /** An insecure address is refused in the editor with an explanation, before MDK is asked. */
+    @Test fun insecureAddressIsRefusedInTheEditor() {
+        renderEditable(listOf(PRIMARY))
+        composeRule.onNodeWithTag(GROUP_RELAYS_EDIT_TAG).performClick()
+        composeRule.onNodeWithTag(GROUP_RELAYS_ADD_FIELD_TAG).performTextInput("ws://relay.example.net")
+        composeRule.onNodeWithTag(GROUP_RELAYS_ADD_TAG).performClick()
+        composeRule.onNodeWithTag(GROUP_RELAYS_ADD_FIELD_TAG).assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.Error, app.getString(R.string.group_relays_error_invalid)),
+        )
+        composeRule.onNodeWithTag(GROUP_RELAYS_SAVE_TAG).assertIsNotEnabled()
+    }
+
     /** No row offers editing or claims a live connection, since neither exists in MarmotKit yet. */
     private fun assertNoEditOrLiveStatusControls() {
         listOf(R.string.add_relay, R.string.remove_relay, R.string.edit).forEach {
@@ -180,7 +267,33 @@ class GroupRelaySettingsScreenTest {
         }
     }
 
+    /** Renders the destination with an editor whose probe answers [status] for every relay. */
+    private fun renderEditable(
+        relays: List<String>,
+        isAdmin: Boolean = true,
+        probed: MutableList<List<String>> = mutableListOf(),
+        saved: MutableList<List<String>> = mutableListOf(),
+        status: RelayProbeStatusFfi = RelayProbeStatusFfi.REACHABLE,
+        restrictedWrites: Boolean = false,
+        detail: String? = null,
+    ) {
+        val editor =
+            GroupRelayEditorHooks(
+                enabled = true,
+                saving = false,
+                probe = { candidates ->
+                    probed += candidates
+                    candidates.map { RelayProbeFfi(it, status, detail, false, false, restrictedWrites) }
+                },
+                onSave = { list, _ -> saved += list },
+            )
+        composeRule.setUiOtherContent(darkTheme = false) {
+            GroupRelaySettingsScreen(relays = relays, isDm = false, isAdmin = isAdmin, onBack = {}, editor = editor)
+        }
+    }
+
     private companion object {
+        const val THIRD = "wss://third.example.net"
         const val PRIMARY = "wss://relay.example.com"
         const val SECONDARY = "wss://second.example.org"
         const val LONG =

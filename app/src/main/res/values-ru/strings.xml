@@ -375,7 +375,7 @@
     <string name="group_relays_configuration_only">Это настроенный маршрут чата. Он не показывает, подключено ли каждое реле прямо сейчас.</string>
     <string name="group_relays_empty">Для этого чата не настроено ни одного реле.</string>
     <string name="group_relays_admin_control_title">Этими реле управляют администраторы</string>
-    <string name="group_relays_admin_detail">Их изменение перенесёт этот чат для всех участников. Редактирование реле группы в White Noise пока недоступно.</string>
+    <string name="group_relays_admin_detail">Вы можете изменить, через какие реле идёт этот чат. Все участники последуют за изменением, поэтому оставьте хотя бы одно реле, доступное всем.</string>
     <string name="group_relays_member_detail">Только администраторы могут менять реле этого чата. Здесь их можно посмотреть и скопировать.</string>
     <string name="group_relay_copy">Скопировать URL реле %1$d</string>
     <string name="relay_number">Ретранслятор %1$d</string>

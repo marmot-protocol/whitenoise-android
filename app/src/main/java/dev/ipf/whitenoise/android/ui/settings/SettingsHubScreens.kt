@@ -60,6 +60,7 @@ internal fun AccountScreen(
                     devicesTier = appState.devicesRowTier(),
                 )
             }
+            item(key = "account.default_chat_relays") { DefaultChatRelaysGroup(appState) }
         }
     }
 }

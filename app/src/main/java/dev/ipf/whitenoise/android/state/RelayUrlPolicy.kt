@@ -171,7 +171,8 @@ internal fun requiredRelayResolveTimeCheckResult(
 
 private fun resolveRelayHost(host: String): Array<InetAddress>? = runCatching { InetAddress.getAllByName(host) }.getOrNull()
 
-private fun canonicalRelayUrl(url: String): String? {
+/** Canonical `wss://` form of a public relay URL, or null when the editor refuses it. */
+internal fun canonicalRelayUrl(url: String): String? {
     return runCatching {
         val uri = URI(url.trim())
         if (uri.scheme?.equals("wss", ignoreCase = true) != true || uri.userInfo != null) {

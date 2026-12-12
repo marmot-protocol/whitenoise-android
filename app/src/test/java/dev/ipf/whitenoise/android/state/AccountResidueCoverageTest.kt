@@ -84,6 +84,8 @@ class AccountResidueCoverageTest {
                 Decision.Registry("conversationNotificationRouting.forgetShortcuts("),
             "whitenoise.conversation_vibration" to
                 Decision.Registry("conversationVibrationPreferences.removeAccounts("),
+            "whitenoise.default_conversation_relays" to
+                Decision.Registry("lengthPrefixedAccountStore(DEFAULT_CONVERSATION_RELAYS_PREFERENCES_NAME"),
             "whitenoise.device_link_offers" to
                 Decision.Registry("DeviceLinkOffers.shared(appContext).removeAccounts("),
             "whitenoise.drafts.keystore" to Decision.Own("draftWriter.removeAccount(wipedRef)"),

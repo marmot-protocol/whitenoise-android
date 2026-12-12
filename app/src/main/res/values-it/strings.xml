@@ -351,7 +351,7 @@
     <string name="group_relays_configuration_only">Questo è il percorso configurato della chat. Non indica se ogni relay è connesso in questo momento.</string>
     <string name="group_relays_empty">Nessun relay è configurato per questa chat.</string>
     <string name="group_relays_admin_control_title">Gli amministratori controllano questi relay</string>
-    <string name="group_relays_admin_detail">Cambiarli sposterebbe questa chat per tutti i membri. La modifica dei relay del gruppo non è ancora disponibile in White Noise.</string>
+    <string name="group_relays_admin_detail">Puoi cambiare quali relay trasportano questa chat. Tutti i membri seguono la modifica, quindi mantieni almeno un relay raggiungibile da tutti.</string>
     <string name="group_relays_member_detail">Solo gli amministratori possono cambiare i relay usati da questa chat. Qui puoi vederli e copiarli.</string>
     <string name="group_relay_copy">Copia l’URL del relay %1$d</string>
     <string name="relay_number">Relay n. %1$d</string>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Admin editing of a chat's routing relays (mdk#1369). -->
+<resources>
+    <string name="group_relays_edit">编辑中继</string>
+    <string name="group_relays_remove">移除中继 %1$d</string>
+    <string name="group_relays_error_invalid">请输入公共中继的安全 wss:// 地址。</string>
+    <string name="group_relays_error_duplicate">此中继已在列表中。</string>
+    <string name="group_relays_error_full">一个聊天最多可使用 16 个中继。</string>
+    <string name="group_relays_checking">正在检查中继…</string>
+    <string name="group_relays_confirm_title">更改此聊天的中继？</string>
+    <string name="group_relays_confirm_message">每位成员的应用都会切换到新的中继。长时间离线的成员可能会错过更改后发送的消息。</string>
+    <string name="group_relays_confirm_added">添加：%1$s</string>
+    <string name="group_relays_confirm_removed">移除：%1$s</string>
+    <string name="group_relays_probe_reachable">%1$s 已响应。</string>
+    <string name="group_relays_probe_restricted">%1$s 已响应，但限制了访问。它可能无法传递此聊天。</string>
+    <string name="group_relays_probe_write_limited">%1$s 只接受已批准、已登录或付费用户的发布。它很可能会拒绝此聊天的消息。</string>
+    <string name="group_relays_probe_unreachable">%1$s 没有响应。请移除它或稍后再试。</string>
+    <string name="group_relays_probe_refused">%1$s 不能用作中继。</string>
+    <string name="group_relays_probe_detail">原因：%1$s</string>
+    <string name="group_relays_probe_unavailable">无法检查新的中继。</string>
+    <string name="toast_couldnt_update_group_relays">无法更新中继</string>
+    <string name="default_chat_relays">聊天的默认中继</string>
+    <string name="default_chat_relays_builtin">White Noise 中继</string>
+    <plurals name="default_chat_relays_custom">
+        <item quantity="other">%1$d 个自定义中继</item>
+    </plurals>
+    <string name="default_chat_relays_explanation">你发起的新聊天将使用这些中继。现有聊天保留各自的中继；管理员可在每个聊天的详情中更改。仅保存在此设备上。</string>
+    <string name="default_chat_relays_reset">使用默认设置</string>
+</resources>

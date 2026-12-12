@@ -15,6 +15,7 @@ internal enum class GroupMutationAction {
     SelfDemoteAdmin,
     TransferAdmin,
     DisappearingMessages,
+    GroupRelays,
     Archive,
     Delete,
     Reset,

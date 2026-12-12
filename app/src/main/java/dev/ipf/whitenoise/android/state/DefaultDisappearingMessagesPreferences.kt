@@ -124,7 +124,10 @@ internal suspend fun WhiteNoiseAppState.createProfileChatGroup(npub: String): St
         startDirectConversationWithOptions(
             account,
             npub,
-            DirectConversationOptionsFfi(disappearingMessageSecs = retentionSeconds.toULong()),
+            DirectConversationOptionsFfi(
+                disappearingMessageSecs = retentionSeconds.toULong(),
+                relays = defaultConversationRelays(account),
+            ),
         )
     }
 }

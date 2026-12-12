@@ -10,7 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.probeGroupRelays
 import dev.ipf.whitenoise.android.state.setConversationVibrationPattern
+import dev.ipf.whitenoise.android.state.updateGroupRelays
 import dev.ipf.whitenoise.android.ui.settings.ChatBubbleColorsScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditScreen
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
@@ -53,11 +55,26 @@ internal fun GroupDetailsSheetInputs.detailsRoute(content: @Composable () -> Uni
 internal fun GroupDetailsRelaysPage(
     inputs: GroupDetailsSheetInputs,
     groupFeedback: @Composable () -> Unit,
+    actions: GroupDetailsActions,
 ) {
     val controller = inputs.controller
     val isDm = inputs.isDm
     val subScreens = inputs.subScreens
     BackHandler { subScreens.close() }
+    val saving = inputs.activeMutationState.value?.action == GroupMutationAction.GroupRelays
+    val editor =
+        GroupRelayEditorHooks(
+            enabled = controller.canEditGroupSettings && !inputs.review.mutationsBlocked,
+            saving = saving,
+            probe = { relays -> controller.probeGroupRelays(relays) },
+            onSave = { relays, onSaved ->
+                actions.runMutation(
+                    action = GroupMutationAction.GroupRelays,
+                    mutation = { controller.updateGroupRelays(relays) },
+                    onSuccess = onSaved,
+                )
+            },
+        )
     inputs.detailsRoute {
         GroupRelaySettingsScreen(
             relays = controller.group.relays,
@@ -65,6 +82,7 @@ internal fun GroupDetailsRelaysPage(
             isAdmin = controller.isSelfAdmin,
             onBack = subScreens::close,
             feedback = groupFeedback,
+            editor = editor,
         )
     }
 }

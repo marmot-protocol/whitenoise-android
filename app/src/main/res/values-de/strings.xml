@@ -349,7 +349,7 @@
     <string name="group_relays_configuration_only">Das ist die konfigurierte Route des Chats. Sie zeigt nicht, ob jedes Relay gerade verbunden ist.</string>
     <string name="group_relays_empty">Für diesen Chat sind keine Relays konfiguriert.</string>
     <string name="group_relays_admin_control_title">Admins verwalten diese Relays</string>
-    <string name="group_relays_admin_detail">Eine Änderung würde diesen Chat für alle Mitglieder verlegen. Gruppen-Relays lassen sich in White Noise noch nicht bearbeiten.</string>
+    <string name="group_relays_admin_detail">Du kannst ändern, welche Relays diesen Chat transportieren. Alle Mitglieder folgen der Änderung, also behalte mindestens ein Relay, das alle erreichen können.</string>
     <string name="group_relays_member_detail">Nur Admins können die Relays dieses Chats ändern. Hier kannst du sie ansehen und kopieren.</string>
     <string name="group_relay_copy">URL von Relay %1$d kopieren</string>
     <string name="relay_number">Relay-Server %1$d</string>

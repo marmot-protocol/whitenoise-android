@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Admin editing of a chat's routing relays (mdk#1369). -->
+<resources>
+    <string name="group_relays_edit">Edit relays</string>
+    <string name="group_relays_remove">Remove relay %1$d</string>
+    <string name="group_relays_error_invalid">Enter a secure wss:// address of a public relay.</string>
+    <string name="group_relays_error_duplicate">This relay is already in the list.</string>
+    <string name="group_relays_error_full">A chat can use at most 16 relays.</string>
+    <string name="group_relays_checking">Checking relays…</string>
+    <string name="group_relays_confirm_title">Change this chat’s relays?</string>
+    <string name="group_relays_confirm_message">Every member’s app moves to the new relays. Members who stay offline for a long time may miss messages sent after the change.</string>
+    <string name="group_relays_confirm_added">Add: %1$s</string>
+    <string name="group_relays_confirm_removed">Remove: %1$s</string>
+    <string name="group_relays_probe_reachable">%1$s answered.</string>
+    <string name="group_relays_probe_restricted">%1$s answered but restricts access. It may not carry this chat.</string>
+    <string name="group_relays_probe_write_limited">%1$s only accepts posts from approved, signed-in or paying users. It will likely refuse this chat’s messages.</string>
+    <string name="group_relays_probe_unreachable">%1$s didn’t answer. Remove it or try again later.</string>
+    <string name="group_relays_probe_refused">%1$s isn’t allowed as a relay.</string>
+    <string name="group_relays_probe_detail">Reason: %1$s</string>
+    <string name="group_relays_probe_unavailable">The new relays couldn’t be checked.</string>
+    <string name="toast_couldnt_update_group_relays">Couldn’t update relays</string>
+    <string name="default_chat_relays">Default chat relays</string>
+    <string name="default_chat_relays_builtin">White Noise relays</string>
+    <plurals name="default_chat_relays_custom">
+        <item quantity="one">%1$d custom relay</item>
+        <item quantity="other">%1$d custom relays</item>
+    </plurals>
+    <string name="default_chat_relays_explanation">New chats you start use these relays. Existing chats keep their own; admins can change them in each chat’s details. Stored on this device only.</string>
+    <string name="default_chat_relays_reset">Use defaults</string>
+</resources>

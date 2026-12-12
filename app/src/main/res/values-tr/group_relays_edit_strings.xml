@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Admin editing of a chat's routing relays (mdk#1369). -->
+<resources>
+    <string name="group_relays_edit">Röleleri düzenle</string>
+    <string name="group_relays_remove">%1$d. röleyi kaldır</string>
+    <string name="group_relays_error_invalid">Herkese açık bir rölenin güvenli wss:// adresini gir.</string>
+    <string name="group_relays_error_duplicate">Bu röle zaten listede.</string>
+    <string name="group_relays_error_full">Bir sohbet en fazla 16 röle kullanabilir.</string>
+    <string name="group_relays_checking">Röleler kontrol ediliyor…</string>
+    <string name="group_relays_confirm_title">Bu sohbetin röleleri değiştirilsin mi?</string>
+    <string name="group_relays_confirm_message">Her üyenin uygulaması yeni rölelere geçer. Uzun süre çevrimdışı kalanlar değişiklikten sonra gönderilen mesajları kaçırabilir.</string>
+    <string name="group_relays_confirm_added">Ekle: %1$s</string>
+    <string name="group_relays_confirm_removed">Kaldır: %1$s</string>
+    <string name="group_relays_probe_reachable">%1$s yanıt verdi.</string>
+    <string name="group_relays_probe_restricted">%1$s yanıt verdi ama erişimi kısıtlıyor. Bu sohbeti taşımayabilir.</string>
+    <string name="group_relays_probe_write_limited">%1$s yalnızca onaylı, oturum açmış veya ücret ödeyen kullanıcıların gönderilerini kabul ediyor. Bu sohbetin mesajlarını büyük olasılıkla reddedecek.</string>
+    <string name="group_relays_probe_unreachable">%1$s yanıt vermedi. Kaldır ya da daha sonra yeniden dene.</string>
+    <string name="group_relays_probe_refused">%1$s röle olarak kullanılamaz.</string>
+    <string name="group_relays_probe_detail">Neden: %1$s</string>
+    <string name="group_relays_probe_unavailable">Yeni röleler kontrol edilemedi.</string>
+    <string name="toast_couldnt_update_group_relays">Röleler güncellenemedi</string>
+    <string name="default_chat_relays">Varsayılan sohbet röleleri</string>
+    <string name="default_chat_relays_builtin">White Noise röleleri</string>
+    <plurals name="default_chat_relays_custom">
+        <item quantity="one">%1$d özel röle</item>
+        <item quantity="other">%1$d özel röle</item>
+    </plurals>
+    <string name="default_chat_relays_explanation">Başlattığın yeni sohbetler bu röleleri kullanır. Mevcut sohbetler kendi rölelerini korur; yöneticiler bunları her sohbetin ayrıntılarından değiştirebilir. Yalnızca bu cihazda saklanır.</string>
+    <string name="default_chat_relays_reset">Varsayılanları kullan</string>
+</resources>

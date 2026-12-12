@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.state.MarmotTraceSection
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.defaultConversationRelays
 import dev.ipf.whitenoise.android.state.defaultDisappearingMessagesSeconds
 import dev.ipf.whitenoise.android.state.groupCreateFailureDetail
 import dev.ipf.whitenoise.android.state.groupCreateSelectionFailureDetail
@@ -384,7 +385,9 @@ private fun NewGroupSetupAccountScreen(
         val isRetryLoad = retryLoadGroupIdHex != null
         val submittedRetention = retentionSecs
         val submittedMembers = members.toList()
-        val submission = captureNewGroupSubmission(draft, submittedMembers, imageDraft, submittedRetention)
+        val submission =
+            captureNewGroupSubmission(draft, submittedMembers, imageDraft, submittedRetention)
+                .copy(relays = appState.defaultConversationRelays(account))
         val submittedAttempt = ++attempt
         recovery = null
         busy = true

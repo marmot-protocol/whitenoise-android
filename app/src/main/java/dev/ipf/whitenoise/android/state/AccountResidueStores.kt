@@ -108,6 +108,7 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
                 clearLegacy = match.emptyInventory || (match.departed && accounts.none { !match.label(it.label) }),
             )
         },
+        appContext.lengthPrefixedAccountStore(DEFAULT_CONVERSATION_RELAYS_PREFERENCES_NAME, keyPrefix = ""),
         AccountResidueStore { match -> preferences.removeKeys { key -> mainPreferenceAccountKey(key, match) } },
     )
 

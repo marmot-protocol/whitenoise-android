@@ -351,7 +351,7 @@
     <string name="group_relays_configuration_only">Voici l’itinéraire configuré de la discussion. Il n’indique pas si chaque relais est connecté en ce moment.</string>
     <string name="group_relays_empty">Aucun relais n’est configuré pour cette discussion.</string>
     <string name="group_relays_admin_control_title">Les administrateurs contrôlent ces relais</string>
-    <string name="group_relays_admin_detail">Les modifier déplacerait cette discussion pour tous les membres. La modification des relais du groupe n’est pas encore disponible dans White Noise.</string>
+    <string name="group_relays_admin_detail">Vous pouvez changer les relais qui transmettent cette discussion. Tous les membres suivent le changement : gardez au moins un relais accessible à tous.</string>
     <string name="group_relays_member_detail">Seuls les administrateurs peuvent changer les relais utilisés par cette discussion. Vous pouvez les consulter et les copier ici.</string>
     <string name="group_relay_copy">Copier l’URL du relais %1$d</string>
     <string name="relay_number">Relais %1$d</string>

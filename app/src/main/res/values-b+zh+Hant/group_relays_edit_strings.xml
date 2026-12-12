@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Admin editing of a chat's routing relays (mdk#1369). -->
+<resources>
+    <string name="group_relays_edit">編輯中繼站</string>
+    <string name="group_relays_remove">移除中繼站 %1$d</string>
+    <string name="group_relays_error_invalid">請輸入公共中繼站的安全 wss:// 位址。</string>
+    <string name="group_relays_error_duplicate">此中繼站已在清單中。</string>
+    <string name="group_relays_error_full">一個聊天最多可使用 16 個中繼站。</string>
+    <string name="group_relays_checking">正在檢查中繼站…</string>
+    <string name="group_relays_confirm_title">變更此聊天的中繼站？</string>
+    <string name="group_relays_confirm_message">每位成員的應用程式都會切換到新的中繼站。長時間離線的成員可能會錯過變更後傳送的訊息。</string>
+    <string name="group_relays_confirm_added">新增：%1$s</string>
+    <string name="group_relays_confirm_removed">移除：%1$s</string>
+    <string name="group_relays_probe_reachable">%1$s 已回應。</string>
+    <string name="group_relays_probe_restricted">%1$s 已回應，但限制了存取。它可能無法傳遞此聊天。</string>
+    <string name="group_relays_probe_write_limited">%1$s 只接受已核准、已登入或付費使用者的發布。它很可能會拒絕此聊天的訊息。</string>
+    <string name="group_relays_probe_unreachable">%1$s 沒有回應。請移除它或稍後再試。</string>
+    <string name="group_relays_probe_refused">%1$s 不能用作中繼站。</string>
+    <string name="group_relays_probe_detail">原因：%1$s</string>
+    <string name="group_relays_probe_unavailable">無法檢查新的中繼站。</string>
+    <string name="toast_couldnt_update_group_relays">無法更新中繼站</string>
+    <string name="default_chat_relays">聊天的預設中繼站</string>
+    <string name="default_chat_relays_builtin">White Noise 中繼站</string>
+    <plurals name="default_chat_relays_custom">
+        <item quantity="other">%1$d 個自訂中繼站</item>
+    </plurals>
+    <string name="default_chat_relays_explanation">你發起的新聊天會使用這些中繼站。現有聊天保留各自的中繼站；管理員可在每個聊天的詳細資料中變更。僅儲存在此裝置上。</string>
+    <string name="default_chat_relays_reset">使用預設值</string>
+</resources>

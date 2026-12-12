@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Admin editing of a chat's routing relays (mdk#1369). -->
+<resources>
+    <string name="group_relays_edit">Muokkaa releitä</string>
+    <string name="group_relays_remove">Poista rele %1$d</string>
+    <string name="group_relays_error_invalid">Anna julkisen releen suojattu wss://-osoite.</string>
+    <string name="group_relays_error_duplicate">Tämä rele on jo listalla.</string>
+    <string name="group_relays_error_full">Keskustelu voi käyttää enintään 16 relettä.</string>
+    <string name="group_relays_checking">Tarkistetaan releitä…</string>
+    <string name="group_relays_confirm_title">Muutetaanko tämän keskustelun releet?</string>
+    <string name="group_relays_confirm_message">Jokaisen jäsenen sovellus siirtyy uusiin releisiin. Pitkään offline-tilassa olevat voivat menettää muutoksen jälkeen lähetettyjä viestejä.</string>
+    <string name="group_relays_confirm_added">Lisää: %1$s</string>
+    <string name="group_relays_confirm_removed">Poista: %1$s</string>
+    <string name="group_relays_probe_reachable">%1$s vastasi.</string>
+    <string name="group_relays_probe_restricted">%1$s vastasi mutta rajoittaa käyttöä. Se ei ehkä välitä tätä keskustelua.</string>
+    <string name="group_relays_probe_write_limited">%1$s hyväksyy julkaisuja vain hyväksytyiltä, kirjautuneilta tai maksavilta käyttäjiltä. Se todennäköisesti hylkää tämän keskustelun viestit.</string>
+    <string name="group_relays_probe_unreachable">%1$s ei vastannut. Poista se tai yritä myöhemmin uudelleen.</string>
+    <string name="group_relays_probe_refused">%1$s ei ole sallittu rele.</string>
+    <string name="group_relays_probe_detail">Syy: %1$s</string>
+    <string name="group_relays_probe_unavailable">Uusia releitä ei voitu tarkistaa.</string>
+    <string name="toast_couldnt_update_group_relays">Releiden päivitys epäonnistui</string>
+    <string name="default_chat_relays">Keskustelujen oletusreleet</string>
+    <string name="default_chat_relays_builtin">White Noisen releet</string>
+    <plurals name="default_chat_relays_custom">
+        <item quantity="one">%1$d oma rele</item>
+        <item quantity="other">%1$d omaa relettä</item>
+    </plurals>
+    <string name="default_chat_relays_explanation">Aloittamasi uudet keskustelut käyttävät näitä releitä. Nykyiset keskustelut pitävät omansa; ylläpitäjät voivat muuttaa niitä kunkin keskustelun tiedoissa. Tallennetaan vain tähän laitteeseen.</string>
+    <string name="default_chat_relays_reset">Käytä oletuksia</string>
+</resources>

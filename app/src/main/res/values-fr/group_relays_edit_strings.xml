@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Admin editing of a chat's routing relays (mdk#1369). -->
+<resources>
+    <string name="group_relays_edit">Modifier les relais</string>
+    <string name="group_relays_remove">Retirer le relais %1$d</string>
+    <string name="group_relays_error_invalid">Saisissez une adresse wss:// sécurisée d’un relais public.</string>
+    <string name="group_relays_error_duplicate">Ce relais est déjà dans la liste.</string>
+    <string name="group_relays_error_full">Une discussion peut utiliser au maximum 16 relais.</string>
+    <string name="group_relays_checking">Vérification des relais…</string>
+    <string name="group_relays_confirm_title">Changer les relais de cette discussion ?</string>
+    <string name="group_relays_confirm_message">L’application de chaque membre passe aux nouveaux relais. Les membres hors ligne longtemps risquent de manquer des messages envoyés après le changement.</string>
+    <string name="group_relays_confirm_added">Ajouter : %1$s</string>
+    <string name="group_relays_confirm_removed">Retirer : %1$s</string>
+    <string name="group_relays_probe_reachable">%1$s a répondu.</string>
+    <string name="group_relays_probe_restricted">%1$s a répondu mais restreint l’accès. Il risque de ne pas transmettre cette discussion.</string>
+    <string name="group_relays_probe_write_limited">%1$s n’accepte que les publications d’utilisateurs approuvés, connectés ou payants. Il refusera probablement les messages de cette discussion.</string>
+    <string name="group_relays_probe_unreachable">%1$s n’a pas répondu. Retirez-le ou réessayez plus tard.</string>
+    <string name="group_relays_probe_refused">%1$s n’est pas autorisé comme relais.</string>
+    <string name="group_relays_probe_detail">Raison : %1$s</string>
+    <string name="group_relays_probe_unavailable">Impossible de vérifier les nouveaux relais.</string>
+    <string name="toast_couldnt_update_group_relays">Impossible de mettre à jour les relais</string>
+    <string name="default_chat_relays">Relais par défaut des discussions</string>
+    <string name="default_chat_relays_builtin">Relais White Noise</string>
+    <plurals name="default_chat_relays_custom">
+        <item quantity="one">%1$d relais personnalisé</item>
+        <item quantity="many">%1$d relais personnalisés</item>
+        <item quantity="other">%1$d relais personnalisés</item>
+    </plurals>
+    <string name="default_chat_relays_explanation">Les nouvelles discussions que vous lancez utilisent ces relais. Les discussions existantes gardent les leurs ; les administrateurs peuvent les changer dans les détails de chaque discussion. Enregistré sur cet appareil uniquement.</string>
+    <string name="default_chat_relays_reset">Utiliser les valeurs par défaut</string>
+</resources>
