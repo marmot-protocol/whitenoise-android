@@ -58,7 +58,9 @@ internal suspend fun WhiteNoiseAppState.addressDetachedDictationForAgent(
     val pinned = ComposerShortcut.Agent in composerToolbarPreference.value.displayedShortcuts
     val storedHex = if (pinned) agentMessageTargetPreferences.targetPubkeyHex(accountRef, groupIdHex) else null
     val viewerHex = accounts.firstOrNull { it.label == accountRef }?.accountIdHex
-    if (storedHex == null || storedHex.equals(viewerHex, ignoreCase = true)) return text
+    val blockedOrUnresolved =
+        storedHex != null && runtimeMirrors.blocks.isBlockedOrUnresolved(accountRef, storedHex)
+    if (storedHex == null || storedHex.equals(viewerHex, ignoreCase = true) || blockedOrUnresolved) return text
     val stillTarget =
         runCatchingCancellable {
             marmotIo {
@@ -101,6 +103,9 @@ internal fun eligibleControllerTargetHex(
     val invalidState = !pinned || controller.isDirectConversation || controller.editingMessageId != null
     if (invalidState || storedHex == null) return null
     val isSelf = storedHex.equals(controller.conversationAccountIdHex, ignoreCase = true)
+    val account = controller.conversationAccountRef
+    val blockedOrUnresolved =
+        account == null || controller.appState.runtimeMirrors.blocks.isBlockedOrUnresolved(account, storedHex)
     val validMember =
         isGroupMemberTarget(
             targetHex = storedHex,
@@ -108,7 +113,7 @@ internal fun eligibleControllerTargetHex(
             membersLoaded = controller.membersLoaded,
             members = controller.members,
         )
-    return storedHex.takeIf { !isSelf && validMember }
+    return storedHex.takeIf { !isSelf && !blockedOrUnresolved && validMember }
 }
 
 internal fun isGroupMemberTarget(

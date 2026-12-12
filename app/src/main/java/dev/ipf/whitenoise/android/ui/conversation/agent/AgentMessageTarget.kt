@@ -90,7 +90,17 @@ internal fun rememberAgentMessageTarget(
     val isDirect = controller.isDirectConversation
     val viewerHex = controller.conversationAccountIdHex
     val memberIds = remember(controller.members) { controller.members.map { it.memberIdHex } }
-    LaunchedEffect(appState, controller, pinned, isDirect, viewerHex, appState.runtimeGeneration) {
+    val blocks = appState.runtimeMirrors.blocks
+    LaunchedEffect(
+        appState,
+        controller,
+        pinned,
+        isDirect,
+        viewerHex,
+        appState.runtimeGeneration,
+        blocks.revision,
+        blocks.accountRef,
+    ) {
         syncPersistedAgentTarget(appState, controller, target, pinned)
     }
     if (shouldClearDepartedTarget(target.agent?.pubkeyHex, controller.membersLoaded, memberIds)) {
@@ -110,12 +120,15 @@ private suspend fun syncPersistedAgentTarget(
     val group = controller.group.groupIdHex
     val storedHex = if (pinned && !controller.isDirectConversation) prefs.targetPubkeyHex(account, group) else null
     val isSelf = storedHex != null && storedHex.equals(controller.conversationAccountIdHex, ignoreCase = true)
+    val blockedOrUnresolved =
+        storedHex != null &&
+            (account == null || appState.runtimeMirrors.blocks.isBlockedOrUnresolved(account, storedHex))
     when {
         !pinned || isSelf -> {
             target.reset()
             prefs.clearGroup(account, group)
         }
-        storedHex == null -> target.reset()
+        storedHex == null || blockedOrUnresolved -> target.reset()
         !target.targets(storedHex) -> {
             val npub = withContext(Dispatchers.IO) { appState.npubForDisplay(storedHex) }
             if (npub.isNotBlank() && prefs.targetPubkeyHex(account, group) == storedHex) {

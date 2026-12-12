@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.os.Looper
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
@@ -15,6 +16,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.ACCOUNT_ID
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SECOND_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SENDER_HEX
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SENDER_PICTURE_URL
@@ -35,6 +37,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -114,6 +117,37 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
     }
 
+    @Test
+    fun transferAdminSheetRendersBlockedCandidateWithoutRemoteAvatarFetch() {
+        val fixture = ZeroFetchGuardFixtures.newFixture().also { activeFixture = it }
+        val state = fixture.state
+        runBlocking { state.warmProfilePresentationsBlocking(listOf(SENDER_HEX)) }
+        AvatarImageLoader.clear()
+        fetchedAvatarUrls.clear()
+        val accepted =
+            ConversationController(
+                appState = state,
+                initialGroup = group(pending = false, name = "Team").copy(admins = listOf(ACCOUNT_ID)),
+                initialMemberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
+            ).also { trackedControllers += it }
+        installBlockedSender(state)
+        assertTrue(accepted.transferAdminCandidates().any { it.memberIdHex == SENDER_HEX })
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                TransferAdminSheet(accepted, state, busy = false, onPick = {}, onDismiss = {})
+            }
+        }
+        repeat(5) {
+            composeRule.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(30L)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasText("Mallory"), useUnmergedTree = true).assertExists()
+        assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+    }
+
     @Composable
     @Suppress("FunctionNaming")
     private fun SecondaryAvatarSurfaces(
@@ -177,7 +211,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
             ),
             ConversationController(
                 appState = state,
-                initialGroup = group(pending = false, name = "Team"),
+                initialGroup = group(pending = false, name = "Team").copy(admins = listOf(ACCOUNT_ID)),
                 initialMemberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
             ),
         ).onEach { trackedControllers += it }

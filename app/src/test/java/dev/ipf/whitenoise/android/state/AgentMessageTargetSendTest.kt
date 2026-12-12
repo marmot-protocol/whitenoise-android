@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -221,6 +223,54 @@ class AgentMessageTargetSendTest {
             assertEquals("typed while looking up", appState.draftFor(ACCOUNT, GROUP))
         }
 
+    @Test
+    fun blockingSelectedAgentSendsComposerAndDictationTextAsTyped() =
+        runTest {
+            val sent = mutableListOf<String>()
+            val fixture = FakeMarmotFixture(members = listOf(member(VIEWER), member(AGENT_A)))
+            val appState = testAppState(fixture)
+            appState.agentMessageTargetPreferences.updateTarget(ACCOUNT, GROUP, AGENT_A)
+            val controller =
+                groupController(
+                    appState = appState,
+                    members = listOf(viewerMember(), member(AGENT_A)),
+                    sent = sent,
+                    edited = mutableListOf(),
+                ).apply { membersVerified = true }
+            appState.attachConversationController(controller)
+            try {
+                assertTrue(appState.sendConversationText(controller, "before block"))
+                assertTrue(appState.sendDetachedDictationText(dictationRequest("dictated before block")))
+
+                appState.runtimeMirrors.blocks.install(
+                    BlockListSnapshotFfi(
+                        revision = 2uL,
+                        users = listOf(BlockedUserFfi(AGENT_A, isPrivate = false, createdAtMs = 1L)),
+                    ),
+                    accountRef = ACCOUNT,
+                )
+                assertTrue(appState.sendConversationText(controller, "after block"))
+                assertTrue(appState.sendDetachedDictationText(dictationRequest("dictated after block")))
+
+                appState.runtimeMirrors.blocks.stop()
+                assertTrue(appState.sendConversationText(controller, "while unbound"))
+                assertTrue(appState.sendDetachedDictationText(dictationRequest("dictated while unbound")))
+
+                assertEquals(listOf("@$AGENT_NPUB before block", "after block", "while unbound"), sent)
+                assertEquals(
+                    listOf(
+                        "@$AGENT_NPUB dictated before block",
+                        "dictated after block",
+                        "dictated while unbound",
+                    ),
+                    fixture.sentTexts,
+                )
+            } finally {
+                appState.detachConversationController(controller)
+                controller.onCleared()
+            }
+        }
+
     private fun testAppState(fixture: FakeMarmotFixture): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
@@ -229,7 +279,9 @@ class AgentMessageTargetSendTest {
             accounts = listOf(StateRecords.accountSummary(label = ACCOUNT, accountIdHex = VIEWER)),
             activeAccountRef = ACCOUNT,
             initialMarmotRuntime = AppMarmotRuntime("test", fixture.proxy()),
-        )
+        ).also { state ->
+            state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(revision = 1uL, users = emptyList()), ACCOUNT)
+        }
 
     private fun groupController(
         appState: WhiteNoiseAppState,
