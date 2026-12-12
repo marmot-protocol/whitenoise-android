@@ -40,6 +40,7 @@ internal fun rememberAgentBreath(working: Boolean): State<Float> {
     return remember(pulse) { derivedStateOf { 1f - blend * (1f - pulse.value) } }
 }
 
+/** The working agent breathes slower than loading tiles; a fast pulse reads as agitation. */
 private const val AGENT_PULSE_MILLIS = 2000
 private const val AGENT_BREATH_HOLD_MILLIS = 1500L
 private const val AGENT_BREATH_FADE_MILLIS = 400
