@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
@@ -30,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -38,16 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -337,13 +335,13 @@ private fun rememberMessageSearchHighlightModifier(
     return Modifier.messageSearchHighlight(layout, ranges, highlight)
 }
 
-private val LocalTtsLeafHighlightResolver =
+internal val LocalTtsLeafHighlightResolver =
     compositionLocalOf<TtsLeafHighlightResolver?> { null }
 
 private val LocalTtsReadAloudHighlightStyle =
     compositionLocalOf<TtsReadAloudHighlightStyle?> { null }
 
-private val LocalTtsSentenceLayoutReporter =
+internal val LocalTtsSentenceLayoutReporter =
     compositionLocalOf<TtsSentenceLayoutReporter?> { null }
 
 private val LocalMarkdownLinkTextLayoutReporter =
@@ -853,6 +851,7 @@ private fun MarkdownNativeDetailsView(
         initiallyExpanded = block.open,
         summaryInlineText = summary.takeIf { it.isNotEmpty() },
         summaryLeafId = "$path/summary",
+        activeLeafPrefixes = listOf("$path/d"),
     ) {
         MarkdownBlockList(
             blocks = block.body,
@@ -906,8 +905,15 @@ private fun MarkdownCodeBlockView(
     // cache the sanitization work instead of repeating it on every recomposition.
     val text = remember(content) { markdownSafeDisplayText(content, Int.MAX_VALUE).trimEnd('\n') }
     val scrollState = rememberSaveable(content, leafId, saver = ScrollState.Saver) { ScrollState(0) }
+    var layoutResult by remember(leafId, text) { mutableStateOf<TextLayoutResult?>(null) }
+    var viewportWidthPx by remember { mutableIntStateOf(0) }
+    val sentenceReporter =
+        rememberMarkdownCodeHorizontalFollowReporter(scrollState, leafId, text, layoutResult, viewportWidthPx)
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Ltr,
+        LocalTtsSentenceLayoutReporter provides sentenceReporter,
+    ) {
         Box(
             modifier =
                 Modifier
@@ -929,42 +935,16 @@ private fun MarkdownCodeBlockView(
                         fontFamily = FontFamily.Monospace,
                         textDirection = TextDirection.Ltr,
                     ),
+                onTextLayout = { layoutResult = it },
                 modifier =
                     Modifier
+                        .onSizeChanged { viewportWidthPx = it.width }
                         .codeOverflowFade(scrollState)
                         .horizontalScroll(scrollState, enabled = scrollState.maxValue > 0),
             )
         }
     }
 }
-
-/** Masks just the scroll viewport's text edges, retaining the caller's background in every theme. */
-private fun Modifier.codeOverflowFade(scrollState: ScrollState): Modifier =
-    if (scrollState.maxValue == 0) {
-        this
-    } else {
-        graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-            drawContent()
-            val width = minOf(16.dp.toPx(), size.width / 2f)
-            if (scrollState.canScrollBackward) {
-                drawRect(
-                    brush = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), endX = width),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
-            if (scrollState.canScrollForward) {
-                drawRect(
-                    brush =
-                        Brush.horizontalGradient(
-                            listOf(Color.Black, Color.Transparent),
-                            startX = size.width - width,
-                            endX = size.width,
-                        ),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
-        }
-    }
 
 /** Whether [this] is a paragraph holding nothing but repeats of the [represented] events. */
 private fun MarkdownRenderGroup.onlyRepeatsRepresentedEvents(represented: Set<String>): Boolean =
@@ -974,8 +954,8 @@ private fun MarkdownRenderGroup.onlyRepeatsRepresentedEvents(represented: Set<St
 
 private val DETAILS_CONTENT_INDENT = Dimens.spaceXl + Dimens.spaceXs
 
-/** Keeps disclosure expansion local to its content, honoring the native initial open state. */
-@Suppress("FunctionNaming")
+/** Keeps disclosure expansion local to its content, honoring the native open state and active TTS targets. */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun MarkdownDetailsScaffold(
     stateKey: Any?,
@@ -983,9 +963,16 @@ private fun MarkdownDetailsScaffold(
     initiallyExpanded: Boolean = false,
     summaryInlineText: AnnotatedString? = null,
     summaryLeafId: String? = null,
+    activeLeafPrefixes: List<String> = emptyList(),
     content: @Composable () -> Unit,
 ) {
-    var expanded by remember(stateKey, initiallyExpanded) { mutableStateOf(initiallyExpanded) }
+    val highlightResolver = LocalTtsLeafHighlightResolver.current
+    val activeInDetails =
+        remember(highlightResolver, activeLeafPrefixes) {
+            (highlightResolver as? TtsActiveLeafPrefixMatcher)?.hasActiveLeafUnder(activeLeafPrefixes) == true
+        }
+    var expanded by remember(stateKey, initiallyExpanded) { mutableStateOf(initiallyExpanded || activeInDetails) }
+    LaunchedEffect(activeInDetails) { if (activeInDetails) expanded = true }
     val summaryText = summary?.let { markdownSafeDisplayText(it) } ?: stringResource(R.string.details)
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -1010,7 +997,11 @@ private fun MarkdownDetailsScaffold(
                 )
             }
         }
-        AnimatedVisibility(visible = expanded, enter = expandVertically(), exit = shrinkVertically()) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = if (activeInDetails) EnterTransition.None else expandVertically(),
+            exit = shrinkVertically(),
+        ) {
             content()
         }
     }
@@ -1025,7 +1016,7 @@ private fun MarkdownDetailsView(
     ctx: MarkdownBodyContext,
     path: String,
 ) {
-    MarkdownDetailsScaffold(stateKey = section, summary = section.summary) {
+    MarkdownDetailsScaffold(stateKey = section, summary = section.summary, activeLeafPrefixes = listOf(path)) {
         MarkdownBodyText(
             leafId = path,
             text = rememberMarkdownInlineText(section.content, ctx),
@@ -1047,7 +1038,11 @@ private fun MarkdownDetailsBlocksView(
     contentPathPrefix: String,
     contentSourceIndexOffset: Int,
 ) {
-    MarkdownDetailsScaffold(stateKey = content, summary = summary) {
+    val activeLeafPrefixes =
+        remember(contentPathPrefix, contentSourceIndexOffset, content.size) {
+            detailsBlockActiveLeafPrefixes(contentPathPrefix, contentSourceIndexOffset, content.size)
+        }
+    MarkdownDetailsScaffold(stateKey = content, summary = summary, activeLeafPrefixes = activeLeafPrefixes) {
         MarkdownBlockList(
             blocks = content,
             ctx = ctx,

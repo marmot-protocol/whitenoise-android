@@ -188,6 +188,7 @@ data class AgentApprovalChoice(
     val id: String,
     val label: String,
     val allows: Boolean,
+    val labelTruncated: Boolean = false,
 )
 
 @Immutable

@@ -9,4 +9,6 @@
     <string name="header_shortcut_members">Üyeler</string>
     <string name="explanation_header_shortcut_members">Grup sohbetlerinin başlığında bir üyeler düğmesi gösterir. Üye listesini açar. Yalnızca bu cihazda geçerlidir.</string>
     <string name="explanation_header_shortcut_add_members">Kişi ekleyebildiğin grup sohbetlerinde bir üye ekleme düğmesi gösterir. Yalnızca bu cihazda geçerlidir.</string>
+    <string name="header_shortcut_agent">Ajanlar</string>
+    <string name="explanation_header_shortcut_agent">Sohbette bir yapay zeka ajanı varsa sohbet başlığında bir ajanlar düğmesi gösterir. Sohbet ayrıntılarındakiyle aynı ajan özetini ve etkinliğini açar. Yalnızca bu cihazda geçerlidir.</string>
 </resources>

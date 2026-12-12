@@ -50,6 +50,15 @@
         "test_ids": [
           "SET-058"
         ]
+      },
+      {
+        "surface": "R.string.header_shortcut_agent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHeaderShortcuts.kt",
+        "anchor": "R.string.header_shortcut_agent",
+        "test_ids": [
+          "SET-058",
+          "CON-064"
+        ]
       }
     ]
   },

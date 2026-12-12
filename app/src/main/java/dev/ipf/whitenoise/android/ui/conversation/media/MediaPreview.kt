@@ -56,6 +56,7 @@ import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerExplanation
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -155,8 +156,8 @@ internal fun rememberMediaPreviewImage(
         var decoded: android.graphics.Bitmap? = null
         try {
             withContext(Dispatchers.IO + MediaTrustScope.element(domain)) {
-                decoded =
-                    decodeStagedPreviewBitmap(context, uri, isVideo, maxEdgePx, prepared) { ensureActive() }
+                val job = currentCoroutineContext()[Job]
+                decoded = decodeStagedPreviewBitmap(context, uri, isVideo, maxEdgePx, prepared, job)
             }
             currentCoroutineContext().ensureActive()
             bitmap = decoded
@@ -187,15 +188,16 @@ internal fun rememberMediaPreviewImage(
 /**
  * Decodes one staged preview on the calling IO thread: the prepared send artifact when there is one, a video's
  * first frame, or the picked image. A GIF or WebP reaches a decoder only after content admission, and a
- * refused or unreadable source returns null. [ensureActive] runs between source chunks so cancellation stops it.
+ * refused or unreadable source returns null. Provider reads share the cancellable provider admission gate.
  */
+@Suppress("LongParameterList")
 private fun decodeStagedPreviewBitmap(
     context: android.content.Context,
     uri: android.net.Uri,
     isVideo: Boolean,
     maxEdgePx: Int,
     prepared: PreparedPhotoPreview?,
-    ensureActive: () -> Unit,
+    job: Job?,
 ): android.graphics.Bitmap? =
     if (prepared != null) {
         decodeAdmittedAttachmentImage<android.graphics.Bitmap>(
@@ -209,13 +211,13 @@ private fun decodeStagedPreviewBitmap(
         // forever on a video and leaves the sheet stuck). Scaled to
         // the staging tile size — full-res posters from a 4K clip
         // would be a ~33 MB ARGB bitmap per tile.
-        ensureActive()
+        job?.ensureActive()
         val poster =
             dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
                 .probeUri(context.contentResolver, uri, maxEdgePx)
                 ?.poster
         try {
-            ensureActive()
+            job?.ensureActive()
             poster
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
             poster?.recycle()
@@ -232,11 +234,7 @@ private fun decodeStagedPreviewBitmap(
         // could silently OOM/fail, leaving the staging tile stuck
         // on a spinner that never resolved (#387). Mirrors the
         // in-bubble thumbnail path (decodeSampledBitmap).
-        val source =
-            readLocalPreviewSource(
-                open = { context.contentResolver.openInputStream(uri) },
-                ensureActive = { ensureActive() },
-            )
+        val source = readLocalPreviewSource(context, uri, job)
         runCatching {
             decodeLocalPreviewStill(source) {
                 MediaPipeline.decodeSampledFromUri(context.contentResolver, uri, maxEdgePx)

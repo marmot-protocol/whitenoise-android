@@ -9,4 +9,6 @@
     <string name="header_shortcut_members">Membros</string>
     <string name="explanation_header_shortcut_members">Mostra um botão de membros no cabeçalho das conversas em grupo. Abre a lista de membros. Aplica-se apenas a este dispositivo.</string>
     <string name="explanation_header_shortcut_add_members">Mostra um botão para adicionar membros nas conversas em grupo em que você pode adicionar pessoas. Aplica-se apenas a este dispositivo.</string>
+    <string name="header_shortcut_agent">Agentes</string>
+    <string name="explanation_header_shortcut_agent">Mostra um botão de agentes no cabeçalho quando a conversa tem um agente de IA. Abre a mesma visão geral e atividade do agente dos detalhes da conversa. Aplica-se apenas a este dispositivo.</string>
 </resources>

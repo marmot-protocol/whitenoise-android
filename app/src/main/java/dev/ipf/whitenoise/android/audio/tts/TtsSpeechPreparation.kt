@@ -65,29 +65,47 @@ private fun TtsSpeakableEntry.mapSentences(
     }
 }
 
+/** Builds ordered preparation runs, keeping table cell structure and inline-code prose punctuation intact. */
 private fun TtsSpeakableEntry.preparationRuns(): List<SpeechSourceRun> {
     val runs = mutableListOf<SpeechSourceRun>()
     val groups = preparationGroups()
     var cursor = 0
 
+    /** Emits prose between structured groups while preserving inline punctuation and inter-code spacing. */
     fun prose(
         start: Int,
         end: Int,
+        afterInlineCode: Boolean,
+        nextIsInlineCode: Boolean,
     ) {
         val part = text.substring(start, end)
-        if (part.any { !it.isWhitespace() && it !in ".!?" }) {
-            runs +=
-                SpeechSourceRun("projection:$start", part, SpeechRole.Prose)
+        val hasContent = part.any { !it.isWhitespace() && it !in ".!?" }
+        val hasInlinePunct = afterInlineCode && part.any { !it.isWhitespace() }
+        val isInlineCodeSeparator = afterInlineCode && nextIsInlineCode && part.isNotEmpty()
+        if (hasContent || hasInlinePunct || isInlineCodeSeparator) {
+            runs += SpeechSourceRun("projection:$start", part, SpeechRole.Prose)
         }
     }
+    var prevWasInlineCode = false
     for (spans in groups) {
         val start = spans.minOf { it.spoken.start }
         val end = spans.maxOf { it.spoken.end }
-        if (cursor < start) prose(cursor, start)
-        runs += speechRoles[spans.first().visible.leafId] ?: tableRun(spans, start, end)
+        val firstLeaf = spans.first().visible.leafId
+        val isTable = tablePath.matches(firstLeaf)
+        val nextRoleRun = if (isTable) null else speechRoles.getValue(firstLeaf)
+        val nextIsInlineCode = nextRoleRun?.role == SpeechRole.InlineCode
+        if (cursor < start) prose(cursor, start, prevWasInlineCode, nextIsInlineCode)
+        if (isTable) {
+            runs += tableRuns(spans, start, end)
+            prevWasInlineCode = false
+        } else {
+            val roleRun = requireNotNull(nextRoleRun)
+            runs += roleRun
+            prevWasInlineCode = nextIsInlineCode
+        }
         cursor = end
     }
-    if (cursor < text.length) prose(cursor, text.length)
+    if (cursor < text.length) prose(cursor, text.length, prevWasInlineCode, nextIsInlineCode = false)
     return runs
 }
 
@@ -149,6 +167,7 @@ private fun joinBatches(
     return prepared
 }
 
+/** Composes prepared origin runs back onto rendered leaf coordinates while preserving direct role spans. */
 private fun TtsSpeakableEntry.mapOrigin(
     run: SpokenOriginRun,
     sortedSpans: List<TtsSpokenTextSpan>,
@@ -156,36 +175,51 @@ private fun TtsSpeakableEntry.mapOrigin(
 ): List<SpokenOriginRun> {
     if (run.kind == SpeechMappingKind.Synthetic || run.sources.all { it.leafId in speechRoles }) return listOf(run)
     val resultRuns = mutableListOf<SpokenOriginRun>()
+    var spokenCursor = run.spoken.start
     for (localSource in run.sources) {
-        val offset = localSource.leafId.substringAfter(":").toIntOrNull() ?: 0
-        val source = localSource.copy(start = localSource.start + offset, end = localSource.end + offset)
-        val overlaps = overlappingSpans(sortedSpans, prefixMaxEnd, source.start, source.end)
-        if (run.kind == SpeechMappingKind.Replacement) {
-            val visible =
-                overlaps.map { (span, start, end) ->
-                    SpeechSourceSpan(
-                        span.visible.leafId,
-                        span.visible.start + start - span.spoken.start,
-                        span.visible.start + end - span.spoken.start,
-                    )
+        val localLen = localSource.end - localSource.start
+        if (localSource.leafId in speechRoles) {
+            resultRuns +=
+                if (run.kind == SpeechMappingKind.Identity) {
+                    SpokenOriginRun(TtsTextRange(spokenCursor, spokenCursor + localLen), listOf(localSource), run.kind)
+                } else {
+                    run.copy(sources = listOf(localSource))
                 }
-            if (visible.isNotEmpty()) resultRuns += run.copy(sources = visible)
         } else {
-            overlaps.forEach { (span, start, end) ->
-                resultRuns +=
-                    SpokenOriginRun(
-                        TtsTextRange(run.spoken.start + start - source.start, run.spoken.start + end - source.start),
-                        listOf(
-                            SpeechSourceSpan(
-                                span.visible.leafId,
-                                span.visible.start + start - span.spoken.start,
-                                span.visible.start + end - span.spoken.start,
+            val offset = localSource.leafId.substringAfter(":").toIntOrNull() ?: 0
+            val source = localSource.copy(start = localSource.start + offset, end = localSource.end + offset)
+            val overlaps = overlappingSpans(sortedSpans, prefixMaxEnd, source.start, source.end)
+            if (run.kind == SpeechMappingKind.Replacement) {
+                val visible =
+                    overlaps.map { (span, start, end) ->
+                        SpeechSourceSpan(
+                            span.visible.leafId,
+                            span.visible.start + start - span.spoken.start,
+                            span.visible.start + end - span.spoken.start,
+                        )
+                    }
+                if (visible.isNotEmpty()) resultRuns += run.copy(sources = visible)
+            } else {
+                overlaps.forEach { (span, start, end) ->
+                    resultRuns +=
+                        SpokenOriginRun(
+                            TtsTextRange(
+                                spokenCursor + start - source.start,
+                                spokenCursor + end - source.start,
                             ),
-                        ),
-                        SpeechMappingKind.Identity,
-                    )
+                            listOf(
+                                SpeechSourceSpan(
+                                    span.visible.leafId,
+                                    span.visible.start + start - span.spoken.start,
+                                    span.visible.start + end - span.spoken.start,
+                                ),
+                            ),
+                            SpeechMappingKind.Identity,
+                        )
+                }
             }
         }
+        if (run.kind == SpeechMappingKind.Identity) spokenCursor += localLen
     }
     return resultRuns
 }
@@ -221,36 +255,71 @@ private fun overlappingSpans(
 
 private val tablePath = Regex("^(.*)/(h([0-9]+)|r([0-9]+)/c([0-9]+))(?:/.*)?$")
 
-private fun TtsSpeakableEntry.preparationGroups(): List<List<TtsSpokenTextSpan>> {
-    val groups =
-        spokenTextSpans
-            .filter { it.visible.leafId in speechRoles || tablePath.matches(it.visible.leafId) }
-            .groupBy { span ->
-                if (span.visible.leafId in
-                    speechRoles
-                ) {
-                    span.visible.leafId
-                } else {
-                    tablePath.matchEntire(span.visible.leafId)!!.let { "${it.groupValues[1]}/${it.groupValues[2]}" }
-                }
-            }.values
-            .sortedBy { spans -> spans.minOf { it.spoken.start } }
-    return groups
-}
+/** Groups table cells first (so inline code inside cells stays attached to its cell) and non-table role spans. */
+private fun TtsSpeakableEntry.preparationGroups(): List<List<TtsSpokenTextSpan>> =
+    spokenTextSpans
+        .filter { tablePath.matches(it.visible.leafId) || it.visible.leafId in speechRoles }
+        .groupBy { span ->
+            val tableMatch = tablePath.matchEntire(span.visible.leafId)
+            if (tableMatch != null) {
+                "${tableMatch.groupValues[1]}/${tableMatch.groupValues[2]}"
+            } else {
+                span.visible.leafId
+            }
+        }.values
+        .sortedBy { spans -> spans.minOf { it.spoken.start } }
 
-// Indices select the fixed table-path regex captures.
+/** Builds ordered runs for one table header or cell, preserving [SpeechStructure] across inline-code spans. */
 @Suppress("MagicNumber")
-private fun TtsSpeakableEntry.tableRun(
+private fun TtsSpeakableEntry.tableRuns(
     spans: List<TtsSpokenTextSpan>,
     start: Int,
     end: Int,
-): SpeechSourceRun {
-    val match = tablePath.matchEntire(spans.first().visible.leafId)!!
+): List<SpeechSourceRun> {
+    val match = requireNotNull(tablePath.matchEntire(spans.first().visible.leafId))
+    val tableId = match.groupValues[1]
     val structure =
         if (match.groupValues[3].isNotEmpty()) {
-            SpeechStructure.TableHeader(match.groupValues[3].toInt())
+            SpeechStructure.TableHeader(match.groupValues[3].toInt(), tableId = tableId)
         } else {
-            SpeechStructure.TableCell(match.groupValues[4].toInt(), match.groupValues[5].toInt())
+            SpeechStructure.TableCell(match.groupValues[4].toInt(), match.groupValues[5].toInt(), tableId = tableId)
         }
-    return SpeechSourceRun("projection:$start", text.substring(start, end), SpeechRole.Prose, structure = structure)
+    val roleGroups =
+        spans
+            .filter { it.visible.leafId in speechRoles }
+            .groupBy { it.visible.leafId }
+            .values
+            .sortedBy { roleSpans -> roleSpans.minOf { it.spoken.start } }
+    if (roleGroups.isEmpty()) {
+        return listOf(
+            SpeechSourceRun("projection:$start", text.substring(start, end), SpeechRole.Prose, structure = structure),
+        )
+    }
+    val runs = mutableListOf<SpeechSourceRun>()
+    var cellCursor = start
+    for (roleSpans in roleGroups) {
+        val roleStart = roleSpans.minOf { it.spoken.start }
+        val roleEnd = roleSpans.maxOf { it.spoken.end }
+        if (cellCursor < roleStart) {
+            runs +=
+                SpeechSourceRun(
+                    "projection:$cellCursor",
+                    text.substring(cellCursor, roleStart),
+                    SpeechRole.Prose,
+                    structure = structure,
+                )
+        }
+        runs += speechRoles.getValue(roleSpans.first().visible.leafId).copy(structure = structure)
+        cellCursor = roleEnd
+    }
+    if (cellCursor < end) {
+        runs +=
+            SpeechSourceRun(
+                "projection:$cellCursor",
+                text.substring(cellCursor, end),
+                SpeechRole.Prose,
+                structure = structure,
+            )
+    }
+    return runs
 }

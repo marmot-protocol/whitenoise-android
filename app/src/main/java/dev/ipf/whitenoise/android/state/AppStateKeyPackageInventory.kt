@@ -10,20 +10,23 @@ import kotlinx.coroutines.CancellationException
 @Suppress("TooGenericExceptionCaught") // Preserve loaded UI state for every native/transport failure shape.
 internal suspend fun WhiteNoiseAppState.fetchKeyPackageInventory(
     refreshFromNetwork: Boolean = false,
+    accountRef: String? = null,
 ): List<AccountKeyPackageInventoryEntryFfi> {
-    val account = activeAccountRef ?: return emptyList()
+    val owner = captureKeyPackageOwner(accountRef) ?: return emptyList()
     return try {
         marmotIo {
             if (refreshFromNetwork) {
-                refreshAccountKeyPackages(account, MarmotClient.bootstrapRelays)
+                refreshAccountKeyPackages(owner.account, MarmotClient.bootstrapRelays)
             } else {
-                localAccountKeyPackages(account)
+                localAccountKeyPackages(owner.account)
             }
-        }
+        }.takeIf { isCurrentKeyPackageOwner(owner) }.orEmpty()
     } catch (failure: CancellationException) {
         throw failure
     } catch (failure: Throwable) {
-        presentFailure(R.string.toast_couldnt_load_key_packages, "KEY_PACKAGE_LOAD", failure)
+        if (isCurrentKeyPackageOwner(owner)) {
+            presentFailure(R.string.toast_couldnt_load_key_packages, "KEY_PACKAGE_LOAD", failure)
+        }
         throw failure
     }
 }

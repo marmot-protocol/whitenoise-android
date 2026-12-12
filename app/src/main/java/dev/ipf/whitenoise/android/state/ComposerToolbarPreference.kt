@@ -93,6 +93,9 @@ internal class ComposerToolbarPreference(
                 runCatching {
                     preferences.edit().putString(COMPOSER_TOOLBAR_KEY, next.encode()).commit()
                 }.getOrDefault(false)
+            if (success && ComposerShortcut.Agent !in next.displayedShortcuts) {
+                AgentMessageTargetPreferences.clearAll(preferences)
+            }
             if (!success) {
                 runCatching {
                     preferences.edit().putString(COMPOSER_TOOLBAR_KEY, previous.encode()).commit()

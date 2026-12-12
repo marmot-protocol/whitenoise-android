@@ -12,6 +12,15 @@
         ]
       },
       {
+        "surface": "PersonRowAvatar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
+        "anchor": "fun PersonRowAvatar(",
+        "test_ids": [
+          "NCH-001",
+          "SEC-014"
+        ]
+      },
+      {
         "surface": "PersonRowLeading",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
         "anchor": "fun PersonRowLeading(",

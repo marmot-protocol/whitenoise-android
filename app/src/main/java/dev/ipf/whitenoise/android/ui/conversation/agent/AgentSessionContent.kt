@@ -73,17 +73,26 @@ private fun AgentSessionControls(
     modifier: Modifier,
 ) {
     val newSession = stringResource(R.string.agent_session_new)
+    val rights = session.rights
+    val viewer = actions.viewerPubkeyHex
+    val canPrompt = actions.canSend && rights.allowsPrompt(viewer)
     Column(modifier.fillMaxWidth()) {
         AgentRequestStatusLabel(actions)
         // Settings read as rows with their current value; the session's actions follow as buttons.
-        session.settings.forEach { setting -> AgentSessionSettingControl(setting, actions) }
-        TextButton(enabled = actions.canSend, onClick = { actions.onSend(AgentRequest.NewSession(newSession)) }) {
+        session.settings.forEach { setting ->
+            val allowed = actions.enabled && rights.allowsChange(setting, viewer)
+            AgentSessionSettingControl(setting, actions.copy(enabled = allowed))
+        }
+        TextButton(
+            enabled = canPrompt,
+            onClick = { if (canPrompt) actions.onSend(AgentRequest.NewSession(newSession)) },
+        ) {
             Text(newSession)
         }
         session.actions.forEach { action ->
             TextButton(
-                enabled = actions.canSend,
-                onClick = { actions.onSend(AgentRequest.Own(action.id, action.label)) },
+                enabled = canPrompt,
+                onClick = { if (canPrompt) actions.onSend(AgentRequest.Own(action.id, action.label)) },
             ) {
                 Text(action.label)
             }
@@ -109,8 +118,10 @@ internal fun AgentSessionSettingControl(
     AgentSessionSettingRow(setting, expanded, actions.canSend) { expanded = !expanded }
     if (!expanded) return
     val apply: (String) -> Unit = { value ->
-        expanded = false
-        actions.onSend(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
+        if (actions.canSend) {
+            expanded = false
+            actions.onSend(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
+        }
     }
     if (setting.options.isEmpty()) {
         AgentSessionSettingInput(setting, actions.canSend, apply)

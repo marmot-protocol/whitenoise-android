@@ -54,6 +54,14 @@ class AgentLabTest {
         assertEquals(AgentLab.Antigravity, agentLabFor("antigravity", gemini))
         assertEquals(AgentLab.Antigravity, agentLabFor(" Antigravity ", emptyList()))
         assertEquals(AgentLab.Google, agentLabFor("codex", gemini))
+        assertEquals(AgentLab.OpenAi, agentLabFor("codex", emptyList()))
+        assertEquals(AgentLab.Anthropic, agentLabFor("claude-code", emptyList()))
+        assertEquals(AgentLab.Anthropic, agentLabFor("claude", emptyList()))
+        assertEquals(
+            AgentLab.Anthropic,
+            agentLabFor("claude-code", listOf(AgentSessionSetting("model", "Model", "default"))),
+        )
+        assertNull(agentLabFor("opencode", emptyList()))
         assertNull(agentLabFor("", emptyList()))
     }
 

@@ -75,17 +75,18 @@ internal class BlockListMirror {
         private set
 
     /** Lower-cased account ids for membership checks. */
+    @Volatile
     private var blockedIds: Set<String> = emptySet()
 
     /** Whether [userAccountIdHex] is blocked by the bound account. */
     fun isBlocked(userAccountIdHex: String): Boolean = userAccountIdHex.lowercase(Locale.ROOT) in blockedIds
 
-    /** [accountRef]'s answer for [userAccountIdHex] once this mirror holds that account's list, else null. */
+    /** [accountRef]'s answer for [userAccountIdHex] once this mirror holds an available list for it, else null. */
     fun blockedOrNull(
         accountRef: String?,
         userAccountIdHex: String?,
     ): Boolean? {
-        val bound = accountRef != null && accountRef == this.accountRef && revision != null
+        val bound = available && accountRef != null && accountRef == this.accountRef && revision != null
         return if (bound && userAccountIdHex != null) isBlocked(userAccountIdHex) else null
     }
 
@@ -258,7 +259,7 @@ internal suspend fun WhiteNoiseAppState.isUserBlocked(
         marmotIo { isUserBlocked(accountRef, userAccountIdHex) }
     }
 
-/** The mirror's answer when it is bound and has a revision, otherwise [read]'s, or null when it fails. */
+/** The mirror's answer when it is bound, available, and has a revision, else [read]'s, or null on failure. */
 internal suspend fun resolveBlockedState(
     mirror: BlockListMirror,
     accountRef: String,

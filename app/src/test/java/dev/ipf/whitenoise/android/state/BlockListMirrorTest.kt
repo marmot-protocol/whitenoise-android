@@ -151,6 +151,41 @@ class BlockListMirrorTest {
                 }
             assertNull(unavailable)
         }
+
+    /**
+     * Once a loaded mirror is marked unavailable, its retained snapshot no longer authorizes negative
+     * answers: `blockedOrNull` returns null and `resolveBlockedState` consults MDK (failing closed to null
+     * when the authoritative read is also unavailable).
+     */
+    @Test
+    fun unavailableMirrorWithLoadedRevisionFallsBackToAuthoritativeRead() =
+        runBlocking {
+            val mirror = BlockListMirror()
+            mirror.bind("acct") { FakeBlockList(initial = snapshot(1uL), endAfterSnapshot = true) }
+            awaitUntil { mirror.revision == 1uL }
+            assertEquals(false, mirror.blockedOrNull("acct", "aa"))
+
+            mirror.markUnavailable()
+            assertNull(mirror.blockedOrNull("acct", "aa"))
+
+            var reads = 0
+            assertEquals(
+                true,
+                resolveBlockedState(mirror, "acct", "aa") {
+                    reads += 1
+                    true
+                },
+            )
+            assertEquals(1, reads)
+            assertNull(
+                resolveBlockedState(mirror, "acct", "aa") {
+                    reads += 1
+                    throw MarmotKitException.BlockListUnavailable()
+                },
+            )
+            assertEquals(2, reads)
+            mirror.stop().drain()
+        }
 }
 
 private fun snapshot(

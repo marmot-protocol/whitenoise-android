@@ -52,6 +52,10 @@ internal class MainShellProcessState(
             conversationControllers.values.forEach { it.setConversationHostStarted(started) }
         }
 
+    /** Currently retained chats controller entry, if any (read-only; never rebinds or clears state). */
+    internal val retainedChatsEntry: RetainedChatsController?
+        get() = chatsEntry
+
     /** The account the retained route owner is bound to, which a conversation without a pinned account belongs to. */
     val routeOwnerAccountRef: String?
         get() = chatsEntry?.accountRef
@@ -228,7 +232,7 @@ internal class MainShellProcessState(
         conversationScrollSnapshots.clear()
     }
 
-    private data class RetainedChatsController(
+    internal data class RetainedChatsController(
         val accountRef: String?,
         val runtimeGeneration: Int,
         val controller: ChatsController,

@@ -43,12 +43,16 @@ import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
 
 /** Keeps the sheet and action progress bound to the account's current conversation. */
 @Composable
-internal fun rememberConversationAgentActivity(controller: ConversationController): ConversationAgentActivity {
+internal fun rememberConversationAgentActivity(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+): ConversationAgentActivity {
     val timeline = controller.timeline
     val hasActivity = remember(controller) { mutableStateOf(false) }
     val windowHasActivity = remember(timeline) { timeline.any { it.projected?.agentItem != null } }
     if (windowHasActivity) SideEffect { hasActivity.value = true }
     val showShortcut = windowHasActivity || hasActivity.value
+    val target = rememberAgentMessageTarget(appState, controller)
     // The entry keeps every agent it has seen while the viewport moves past their rows, so a picked agent stays known.
     val agents = remember(controller) { mutableStateOf(emptyList<String>()) }
     val windowAgents =
@@ -58,17 +62,30 @@ internal fun rememberConversationAgentActivity(controller: ConversationControlle
     val open = remember(controller) { mutableStateOf(false) }
     val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
+    val selectedAgent = remember(controller) { mutableStateOf<String?>(null) }
+    val displayedAgent = remember(controller) { mutableStateOf<String?>(null) }
     val progress = rememberAgentRequestProgress(controller)
-    val target = remember(controller) { AgentMessageTarget() }
     val projected = remember(timeline) { timeline.mapNotNull { it.projected } }
     ObserveAgentSettlements(controller, progress, projected)
     ObserveAgentSettlementEvents(controller, progress)
-    return remember(controller, showShortcut) {
-        ConversationAgentActivity(controller, showShortcut, agents, open, logOpen, threadPath, progress, target)
+    return remember(controller, showShortcut, target) {
+        ConversationAgentActivity(
+            controller = controller,
+            showShortcut = showShortcut,
+            agents = agents,
+            open = open,
+            logOpen = logOpen,
+            threadPath = threadPath,
+            selectedAgent = selectedAgent,
+            displayedAgent = displayedAgent,
+            requestProgress = progress,
+            messageTarget = target,
+        )
     }
 }
 
 @Stable
+@Suppress("LongParameterList")
 internal class ConversationAgentActivity(
     private val controller: ConversationController,
     private val showShortcut: Boolean,
@@ -76,21 +93,41 @@ internal class ConversationAgentActivity(
     private val open: MutableState<Boolean>,
     private val logOpen: MutableState<Boolean>,
     private val threadPath: MutableState<List<String>>,
+    private val selectedAgent: MutableState<String?> = mutableStateOf(null),
+    private val displayedAgent: MutableState<String?> = mutableStateOf(null),
     val requestProgress: AgentRequestProgress,
     /** The agent the viewer's messages go to, picked in the composer's agent menu. */
     val messageTarget: AgentMessageTarget = AgentMessageTarget(),
 ) {
     val headerSlots: Int get() = if (showShortcut) 1 else 0
 
-    /** The agents last seen sending items in the loaded timeline. */
-    val knownAgents: List<String> get() = agents.value
+    /** The agents seen sending items in the loaded timeline, plus any active persisted target. */
+    val knownAgents: List<String>
+        get() = messageTarget.agent?.pubkeyHex?.let { seenAgents(agents.value, listOf(it)) } ?: agents.value
 
-    /** Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview. */
-    fun show() {
+    /**
+     * Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview,
+     * optionally pre-selecting [agentPubkeyHex] when several agents share the chat.
+     */
+    fun show(agentPubkeyHex: String? = null) {
+        selectedAgent.value = agentPubkeyHex
+        displayedAgent.value = null
         threadPath.value = emptyList()
         logOpen.value = false
         open.value = true
     }
+
+    /** Optional Chat header shortcut label and callback; null until the chat has agent activity. */
+    @Composable
+    fun headerShortcut(onOpen: () -> Unit): Pair<String, () -> Unit>? =
+        if (showShortcut) {
+            entryLabel() to {
+                onOpen()
+                show()
+            }
+        } else {
+            null
+        }
 
     /**
      * Opens the sheet on the task's thread, pushing it onto the thread path or popping back to it when it is already on
@@ -117,7 +154,7 @@ internal class ConversationAgentActivity(
 
     /** Names the agent the entry opens, "Agents in this chat" for several, or the log before any agent is seen. */
     @Composable
-    fun entryLabel(): String = agentEntryLabel(agents.value, controller)
+    fun entryLabel(): String = agentEntryLabel(knownAgents, controller)
 
     /**
      * Keeps the sheet in the current chat's composition and action scope. It opens on the agents' overview, which
@@ -130,16 +167,20 @@ internal class ConversationAgentActivity(
     ) {
         if (open.value && controller.ownsRetainedForegroundPresentation) {
             val taskId = threadPath.value.lastOrNull()
-            val load = rememberAgentOverviews(appState, controller, agents.value)
+            val load = rememberAgentOverviews(appState, controller, knownAgents)
             val overviews = load.overviews
             val showLog = taskId != null || logOpen.value || overviews?.isEmpty() == true
+            val selection =
+                overviews?.let { resolveAgentOverviewSelection(it, selectedAgent.value, displayedAgent.value) }
+            val unavailableAgentHex = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
             val close = {
                 open.value = false
                 logOpen.value = false
+                displayedAgent.value = null
                 threadPath.value = emptyList()
             }
             AgentActivitySheet(
-                title = sheetTitle(taskId, showLog, overviews, controller),
+                title = sheetTitle(taskId, showLog, overviews, unavailableAgentHex, controller),
                 onClose = close,
                 onBack =
                     when {
@@ -153,7 +194,19 @@ internal class ConversationAgentActivity(
                 CompositionLocalProvider(
                     LocalAgentDraftInsert provides closingAfterInsert(LocalAgentDraftInsert.current, close),
                 ) {
-                    AgentSheetBody(load, showLog, taskId, appState, controller, sheetReadOnly) { logOpen.value = true }
+                    AgentSheetBody(
+                        load = load,
+                        showLog = showLog,
+                        taskId = taskId,
+                        selectedAgentHex = selectedAgent.value,
+                        onSelectAgent = { selectedAgent.value = it },
+                        displayedAgentHex = displayedAgent.value,
+                        onDisplayedAgent = { displayedAgent.value = it },
+                        appState = appState,
+                        controller = controller,
+                        readOnly = sheetReadOnly,
+                        onOpenLog = { logOpen.value = true },
+                    )
                 }
             }
         }
@@ -164,21 +217,35 @@ internal class ConversationAgentActivity(
         taskId: String?,
         showLog: Boolean,
         overviews: List<AgentOverview>?,
+        unavailableAgentHex: String?,
         controller: ConversationController,
     ): String =
         when {
             taskId != null -> stringResource(R.string.agent_thread_title)
             showLog -> stringResource(R.string.agent_activity)
-            else -> agentEntryLabel(overviews?.map { it.agentPubkeyHex } ?: agents.value, controller)
+            else -> {
+                val titleAgents =
+                    overviews
+                        ?.let { loaded ->
+                            (loaded.map { it.agentPubkeyHex } + listOfNotNull(unavailableAgentHex))
+                                .distinctBy { it.lowercase() }
+                        } ?: knownAgents
+                agentEntryLabel(titleAgents, controller)
+            }
         }
 }
 
 /** The thread or log when [showLog], the loading state until the overviews are read, otherwise the overview. */
 @Composable
+@Suppress("LongParameterList")
 private fun AgentSheetBody(
     load: AgentOverviewLoad,
     showLog: Boolean,
     taskId: String?,
+    selectedAgentHex: String?,
+    onSelectAgent: (String) -> Unit,
+    displayedAgentHex: String?,
+    onDisplayedAgent: (String?) -> Unit,
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     readOnly: Boolean,
@@ -189,7 +256,18 @@ private fun AgentSheetBody(
         showLog -> AgentActivityHistory(appState, controller, readOnly, taskId)
         overviews == null ->
             AgentActivityHistoryState(load.disconnected, !load.disconnected, empty = false, load.onRetry)
-        else -> AgentOverviews(overviews, appState, controller, readOnly, onOpenLog)
+        else ->
+            AgentOverviews(
+                overviews = overviews,
+                appState = appState,
+                controller = controller,
+                readOnly = readOnly,
+                onOpenActivity = onOpenLog,
+                selectedAgentHex = selectedAgentHex,
+                onSelectAgent = onSelectAgent,
+                displayedAgentHex = displayedAgentHex,
+                onDisplayedAgent = onDisplayedAgent,
+            )
     }
 }
 

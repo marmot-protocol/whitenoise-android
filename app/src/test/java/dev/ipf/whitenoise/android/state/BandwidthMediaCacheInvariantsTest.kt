@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.media.GiphySearchCache
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import dev.ipf.whitenoise.android.media.clearInactivePlaybackAndCheckRemaining
 import dev.ipf.whitenoise.android.media.decodeGiphySearchResults
+import dev.ipf.whitenoise.android.media.wipeSessionAttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.conversation.media.GiphyPreviewLoader
 import dev.ipf.whitenoise.android.ui.conversation.media.RemoteGiphyByteCache
 import dev.ipf.whitenoise.android.ui.conversation.media.clearRemoteGiphyPickerCaches
@@ -201,4 +203,24 @@ class BandwidthMediaCacheInvariantsTest {
             assertTrue(activePlayerDir.deleteRecursively())
             assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot))
         }
+
+    /** Inactive cleanup flags a remaining camera capture without deleting it; full session cleanup deletes it. */
+    @Test
+    fun cameraOnlyCacheReportsResidualMediaOnInactiveCleanupAndIsRemovedByFullSessionWipe() {
+        val cacheRoot = temporary.newFolder("camera-residual-media-check")
+        val cameraDir = File(cacheRoot, MediaCacheDirs.CAMERA).apply { mkdirs() }
+        val capture = File(cameraDir, "capture.jpg").apply { writeText("camera-plaintext") }
+
+        assertTrue(
+            "camera captures must count as unattributed residual media on inactive wipe",
+            clearInactivePlaybackAndCheckRemaining(cacheRoot),
+        )
+        assertTrue("inactive cleanup must not delete unattributed camera captures", capture.isFile)
+
+        wipeSessionAttachmentPlaintext(cacheRoot) { area, failure ->
+            throw AssertionError("unexpected failure wiping $area", failure)
+        }
+        assertFalse("full session cleanup must delete camera captures", capture.exists())
+        assertFalse(clearInactivePlaybackAndCheckRemaining(cacheRoot))
+    }
 }

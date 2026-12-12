@@ -18,6 +18,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -291,6 +292,7 @@ class NativePushCapabilityFallbackIntegrationTest {
                 val switchToBJob = async { holdAccountSwitchAfterActivation(fixture, ACCOUNT_B) }
                 switchToB = switchToBJob
                 awaitActiveAccount(fixture, ACCOUNT_B)
+                assertNull(fixture.appState.localNotificationSettings)
                 val switchBackToAJob = async { holdAccountSwitchAfterActivation(fixture, ACCOUNT_A) }
                 switchBackToA = switchBackToAJob
                 awaitActiveAccount(fixture, ACCOUNT_A)
@@ -298,6 +300,8 @@ class NativePushCapabilityFallbackIntegrationTest {
                     switchToBJob.cancelAndJoin()
                     switchBackToAJob.cancelAndJoin()
                 }
+                assertNull(fixture.appState.localNotificationSettings)
+                fixture.appState.refreshLocalNotificationSettings()
                 assertEquals(settingsBeforeSwitch, fixture.appState.localNotificationSettings)
                 releaseDisable.countDown()
                 fixture.runWithMainLooperPumping { syncJob.join() }

@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -140,11 +141,9 @@ internal class AppProfilePresentations(
             lock = lock,
         )
 
-    // Profile ids whose avatar image was requested by a recent/live conversation
-    // projection. Kept separate from general profile materialization so opening a
-    // large roster does not trigger unsolicited image-host traffic.
-    private val pendingAvatarPreWarmAccountIds =
-        ScopedSet<String>(
+    // Profile ids whose avatar image was requested by a recent/live conversation projection.
+    private val pendingAvatarPreWarms =
+        ScopedCache<String, PendingAvatarPreWarm>(
             registry = registry,
             name = "pending-avatar-prewarms",
             maxEntries = MAX_PENDING_AVATAR_PREWARMS,
@@ -202,36 +201,31 @@ internal class AppProfilePresentations(
     internal val profilePresentationEpochForCompose: Int get() = revisions.epoch
 
     /**
-     * Start local profile materialization and image decoding without waiting for
-     * either. Chat/message projections call this before notification delivery,
-     * and [applyProfilePresentation] queues the image as soon as local storage (or
-     * a relay refresh) yields a sanitized URL. The decode runs in [domain], the
-     * caller's account's public profiles. Only the active account's caller queues
-     * that later warm, which runs in the active account's worker.
+     * Start local profile materialization and image decoding in [domain] when permitted by block state and
+     * [isEligible]. Deferred warms keep their eligibility context and recheck it when the profile URL lands.
      */
     internal fun preWarmProfileAvatar(
         accountIdHex: String,
-        domain: dev.ipf.whitenoise.android.media.MediaTrustDomain = AvatarImageLoader.publicProfiles(),
+        domain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
+        isEligible: () -> Boolean = { true },
     ) {
         val id = accountIdHex.trim().takeIf { it.isNotEmpty() } ?: return
+        val account = (domain as? MediaTrustDomain.PublicProfiles)?.account ?: activeAccountRef
+        val allowed = { !host.isProfileAvatarPreWarmBlocked(account, id) && isEligible() }
+        if (!allowed()) return
         val deferrable = domain == AvatarImageLoader.publicProfiles()
         val cachedAvatar =
             synchronized(lock) {
                 val avatar = profilePresentations[id]?.avatarUrl
                 if (avatar != null) {
-                    pendingAvatarPreWarmAccountIds.remove(id)
+                    pendingAvatarPreWarms.remove(id)
                 } else if (deferrable) {
-                    // Reinsert to keep the set in recent-conversation order, so a
-                    // live sender never sits behind old avatarless profiles.
-                    pendingAvatarPreWarmAccountIds.remove(id)
-                    pendingAvatarPreWarmAccountIds.add(id)
+                    pendingAvatarPreWarms.remove(id)
+                    pendingAvatarPreWarms.put(id, PendingAvatarPreWarm(account, isEligible))
                 }
                 avatar
             }
-        AvatarImageLoader.preWarm(cachedAvatar, domain)
-        // Starts an ungated local materialization on a miss and observes its
-        // revision; applyProfilePresentation consumes the pending warm above once
-        // the URL lands. The relay refresh remains independently cooldown-gated.
+        AvatarImageLoader.preWarm(cachedAvatar, domain, allowed)
         profilePresentation(id)
         requestProfile(id)
     }
@@ -558,18 +552,25 @@ internal class AppProfilePresentations(
         presentation: ProfilePresentation,
     ) {
         assertMainThread { "applyProfilePresentation" }
-        val (changed, shouldPreWarm) =
+        val (changed, pendingPreWarm) =
             synchronized(lock) {
                 val profileChanged = profile?.let { userProfiles.put(accountIdHex, it) != it } ?: false
                 val presentationChanged = profilePresentations.put(accountIdHex, presentation) != presentation
                 val changed = profileChanged || presentationChanged
                 if (presentation.displayName != null) notificationDisplayNameHints.remove(accountIdHex)
-                val shouldPreWarm =
-                    presentation.avatarUrl != null && pendingAvatarPreWarmAccountIds.remove(accountIdHex)
-                changed to shouldPreWarm
+                val pending =
+                    if (presentation.avatarUrl != null) pendingAvatarPreWarms.remove(accountIdHex) else null
+                changed to pending
             }
-        if (shouldPreWarm) {
-            AvatarImageLoader.preWarm(presentation.avatarUrl, AvatarImageLoader.publicProfiles())
+        if (pendingPreWarm != null) {
+            val allowed = {
+                pendingPreWarm.accountRef == activeAccountRef &&
+                    !host.isProfileAvatarPreWarmBlocked(activeAccountRef, accountIdHex) &&
+                    pendingPreWarm.isEligible()
+            }
+            if (allowed()) {
+                AvatarImageLoader.preWarm(presentation.avatarUrl, AvatarImageLoader.publicProfiles(), allowed)
+            }
         }
         if (changed) {
             revisions.bump(accountIdHex)
@@ -583,7 +584,7 @@ internal class AppProfilePresentations(
         synchronized(lock) {
             profilePresentations.clear()
             userProfiles.clear()
-            pendingAvatarPreWarmAccountIds.clear()
+            pendingAvatarPreWarms.clear()
             profileMaterializations.clear()
         }
         revisions.invalidateAll()
