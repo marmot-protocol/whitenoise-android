@@ -17,8 +17,8 @@ import dev.ipf.whitenoise.android.media.aviVideoBytes
 import dev.ipf.whitenoise.android.media.containsAscii
 import dev.ipf.whitenoise.android.media.minimalMp4
 import dev.ipf.whitenoise.android.media.videoFixture
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickBudget
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendLimits
@@ -333,21 +333,10 @@ class ConversationAttachmentReaderFileBackedTest {
         perFileBytes: Long = 64L * MIB,
         domain: (String?) -> MediaTrustDomain = { MediaTrustDomain.Unique },
     ): ConversationAttachmentReader {
-        val persistence =
-            object : DraftPersistence {
-                /** Starts every reader with no saved drafts. */
-                override fun read(): Map<String, String> = emptyMap()
-
-                /** Drops draft writes; these tests read picks only. */
-                override fun write(
-                    key: String,
-                    value: String?,
-                ) = Unit
-            }
         val state =
             WhiteNoiseAppState(
                 context,
-                DraftStore(persistence),
+                DraftStore(NoOpDraftPersistence),
                 { null },
                 emptyList(),
                 "fixture",

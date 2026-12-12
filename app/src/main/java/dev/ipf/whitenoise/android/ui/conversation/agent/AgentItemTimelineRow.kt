@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -25,7 +26,9 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
@@ -60,12 +63,7 @@ internal fun AgentItemTimelineRow(
             verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs),
         ) {
             if (groupChrome && context.showSenderName) {
-                EmojiLabel(
-                    text = agentName,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = Dimens.spaceXs, bottom = Dimens.spaceXxs),
-                )
+                AgentItemSenderHeader(agentName, agentItem.agentPubkeyHex)
             }
             AgentItemContent(
                 agentItem,
@@ -92,6 +90,37 @@ internal fun AgentItemTimelineRow(
                     allowRemoteFetch = !controller.automaticMediaBlockedFor(agentItem.agentPubkeyHex),
                 )
             }
+        }
+    }
+}
+
+/** Sender line above a group agent item; adds the compact badge when the sender is a known agent. */
+@Composable
+internal fun AgentItemSenderHeader(
+    agentName: String,
+    agentPubkeyHex: String,
+) {
+    val modifier = Modifier.padding(start = Dimens.spaceXs, bottom = Dimens.spaceXxs)
+    if (!isKnownAgentAccount(agentPubkeyHex)) {
+        EmojiLabel(
+            text = agentName,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier,
+        )
+    } else {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+        ) {
+            EmojiLabel(
+                text = agentName,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            AgentAccountBadge(compact = true)
         }
     }
 }

@@ -1,0 +1,7 @@
+<resources>
+    <string name="lookalike_warning_high_title">Möglicher Nachahmer</string>
+    <string name="lookalike_warning_caution_title">Ähnlicher Name</string>
+    <string name="lookalike_warning_homoglyph_body">Dieser Name verwendet ähnlich aussehende Zeichen wie %1$s, gehört aber zu einem anderen öffentlichen Schlüssel.</string>
+    <string name="lookalike_warning_name_body">Dieser Name ähnelt %1$s, gehört aber zu einem anderen öffentlichen Schlüssel.</string>
+    <string name="lookalike_warning_nip05_body">Diese Adresse sieht ähnlich aus wie %1$s, gehört aber zu einem anderen öffentlichen Schlüssel.</string>
+</resources>

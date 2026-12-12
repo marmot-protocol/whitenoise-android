@@ -1,8 +1,8 @@
 package dev.ipf.whitenoise.android.share
 
 import android.net.Uri
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.InMemoryDraftPersistence
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -110,18 +110,5 @@ class ShareInboundStagerTest {
         )
         assertEquals("caption", draftStore.get("acct", "g1"))
         assertEquals(listOf(image), shareStaging.consume("acct", "g1")?.mediaUris)
-    }
-}
-
-private class InMemoryDraftPersistence : DraftPersistence {
-    private val map = mutableMapOf<String, String>()
-
-    override fun read(): Map<String, String> = map.toMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) {
-        if (value == null) map.remove(key) else map[key] = value
     }
 }

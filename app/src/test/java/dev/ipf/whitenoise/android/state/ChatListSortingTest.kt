@@ -117,18 +117,7 @@ class ChatListSortingTest {
     /** Verifies only the chat receiving a newer authoritative edit timestamp is promoted. */
     @Test
     fun authoritativeDraftEditMovesOnlyTheEditedChat() {
-        val persistence =
-            object : DraftPersistence {
-                /** Supplies no persisted drafts to the ordering fixture. */
-                override fun read(): Map<String, String> = emptyMap()
-
-                /** Keeps persistence outside a test concerned only with in-memory ordering. */
-                override fun write(
-                    key: String,
-                    value: String?,
-                ) = Unit
-            }
-        val drafts = DraftStore(persistence) { 20L }
+        val drafts = DraftStore(NoOpDraftPersistence) { 20L }
         val edited = item("edited", latestAt = 10uL)
         val other = item("other", latestAt = 50uL)
         drafts.set("account", edited.id, TextFieldValue("draft"))

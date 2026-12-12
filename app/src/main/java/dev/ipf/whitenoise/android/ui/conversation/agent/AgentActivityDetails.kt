@@ -33,7 +33,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentFileChange
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
-import dev.ipf.whitenoise.android.core.formatAgentOperationArguments
+import dev.ipf.whitenoise.android.core.formatAgentToolInputJson
 import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -84,7 +84,7 @@ private fun AgentToolDetails(
     }
     tool.inputJson?.let { input ->
         AgentMeta(stringResource(R.string.agent_tool_input))
-        AgentCodeBlock(remember(input) { formatAgentOperationArguments(input) })
+        AgentCodeBlock(remember(input) { formatAgentToolInputJson(input) })
     }
     tool.changes.forEach { change -> AgentFileDiff(change) }
     if (item.diffsCut > 0) {

@@ -64,6 +64,7 @@ internal suspend fun WhiteNoiseAppState.durableAvatar(
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain? = null,
     abandonable: Boolean = false,
     displayKey: DisplayAvatarKey? = null,
+    checkDisplayCache: Boolean = true,
 ): ImageBitmap? {
     val ownedAsset = asset?.copy()
     val lifetime = AvatarImageLoader.currentCacheLifetime()
@@ -75,7 +76,7 @@ internal suspend fun WhiteNoiseAppState.durableAvatar(
     val decodeDomain = domain ?: durableAvatarDomain(renderable, account)
     val derivative = displayKey?.takeIf { it.storedKey() == key && AvatarImageLoader.cachedImage(key) == null }
     val diskGeneration = displayAvatars.generation(account)
-    if (derivative != null) restoreDisplayAvatar(derivative, diskGeneration, lifetime)
+    if (derivative != null && checkDisplayCache) restoreDisplayAvatar(derivative, diskGeneration, lifetime)
     val needsDecode = derivative != null && AvatarImageLoader.cachedImage(key) == null
     return try {
         AvatarImageLoader.loadStored(key, lifetime, decodeDomain, abandonable) {

@@ -76,6 +76,15 @@ internal class DirectoryLookupCache<T>(
     private val entries = LinkedHashMap<String, Entry<T>>(INITIAL_CAPACITY, LOAD_FACTOR, true)
     private val inFlight = HashMap<String, CompletableDeferred<FlightOutcome<T>>>()
 
+    /** Returns an unexpired cached outcome for [key] without triggering a fetch, or null on miss. */
+    fun peek(key: String): DirectoryLookupOutcome<T>? {
+        val now = nowMillis()
+        return synchronized(lock) {
+            pruneExpiredLocked(now)
+            entries[key]?.takeIf { now < it.expiresAtMillis }?.outcome
+        }
+    }
+
     /**
      * Returns an unexpired cached outcome for [key], joins an active in-flight lookup, or runs
      * [resolve] once for all concurrent callers. Retries cleanly if a joined owner is cancelled.

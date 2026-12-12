@@ -180,7 +180,7 @@ private fun MessageBubbleSheets(
             surfaces = surfaces,
             capability = actionInputs.deleteCapability,
             mine = mine,
-            senderDisplayName = appState.displayName(record.sender),
+            senderDisplayName = appState.displayNameForAccount(controller.conversationAccountRef, record.sender),
             actions = messageActions,
         )
     }
@@ -234,6 +234,7 @@ private fun MessageBubbleInfoHost(
         attachmentLabels = inputs.mediaReferences.map { it.fileName.ifBlank { it.mediaType } },
         onDismissRequest = { surfaces.infoSheetOpen = false },
         onCopy = { value -> clipboard.copy(value) },
+        mentionDisplayName = appState::mentionDisplayName,
     )
 }
 

@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -31,6 +32,7 @@ import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.rememberKnownAgents
 import dev.ipf.whitenoise.android.ui.common.StateContent
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
@@ -59,6 +61,10 @@ internal fun rememberConversationAgentActivity(
         remember(timeline) { timeline.mapNotNull { row -> row.projected?.takeIf { it.agentItem != null }?.sender } }
     val seen = remember(windowAgents, agents.value) { seenAgents(agents.value, windowAgents) }
     if (seen != agents.value) SideEffect { agents.value = seen }
+    val account = controller.conversationAccountRef
+    LaunchedEffect(account, seen) {
+        if (account != null && seen.isNotEmpty()) controller.appState.rememberKnownAgents(account, seen)
+    }
     val open = remember(controller) { mutableStateOf(false) }
     val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }

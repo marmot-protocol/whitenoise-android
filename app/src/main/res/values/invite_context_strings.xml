@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown in the welcome request context card when the inviter has no verified NIP-05 identifier. -->
+    <string name="invite_context_no_verified_identifier">No verified identifier</string>
+    <!-- Accessibility action label for opening the inviter's profile from the welcome request context card. -->
+    <string name="invite_context_view_profile">View inviter profile</string>
+    <!-- Trust signal shown when the active account follows the inviter (%1$s is the inviter's display name). -->
+    <string name="invite_context_following_inviter">You follow %1$s</string>
+    <!-- Fallback trust signal shown when the active account follows an inviter whose display name is unavailable. -->
+    <string name="invite_context_following_person">You follow this person</string>
+    <!-- Caution trust signal shown when the inviter is not in the active account's follow list. -->
+    <string name="invite_context_not_in_follows">Not in your follows</string>
+    <!-- Trust signal showing how many active groups the user shares with the inviter. -->
+    <plurals name="invite_context_shared_groups">
+        <item quantity="one">%1$d group in common</item>
+        <item quantity="other">%1$d groups in common</item>
+    </plurals>
+    <!-- Caution trust signal shown when the user shares no active groups with the inviter. -->
+    <string name="invite_context_no_shared_groups">No groups in common</string>
+    <!-- Trust signal in group invites showing how many other group members (%1$d of %2$d) are in the user's network. -->
+    <plurals name="invite_context_known_members">
+        <item quantity="one">%1$d of %2$d other members is in your network</item>
+        <item quantity="other">%1$d of %2$d other members are in your network</item>
+    </plurals>
+    <!-- Caution trust signal in group invites when no other group members are followed or share an active chat. -->
+    <string name="invite_context_no_known_members">No other members in your network</string>
+    <!-- Privacy disclosure shown on a pending invite before the user accepts. -->
+    <string name="invite_context_privacy_disclosure">Media and link previews stay off until you accept.</string>
+</resources>

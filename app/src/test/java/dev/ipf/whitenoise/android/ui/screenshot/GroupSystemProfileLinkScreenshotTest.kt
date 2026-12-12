@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -21,22 +20,16 @@ import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
-import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.GROUP_SYSTEM_ACTOR_LINK_TAG
 import dev.ipf.whitenoise.android.ui.conversation.GROUP_SYSTEM_SUBJECT_LINK_TAG
 import dev.ipf.whitenoise.android.ui.conversation.GroupSystemRow
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -129,40 +122,29 @@ class GroupSystemProfileLinkScreenshotTest : ShotsComposeTest() {
     }
 
     /** Linked added and removed rows in the light theme. */
-    @Test fun linkedRowsLight() {
-        val appState = testAppState()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
-                    Column {
-                        LinkedRow(appState, event("member_added", subjectName = "Bob"))
-                        LinkedRow(appState, event("member_removed", subjectName = "Bob"))
-                    }
-                }
-            }
-        }
-        composeRule
-            .onNodeWithTag(SCREENSHOT_TAG)
-            .captureRoboImage("src/test/snapshots/group_system_profile_link_light.png")
-    }
+    @Test fun linkedRowsLight() = captureLinkedRows("group_system_profile_link_light.png", "Bob", ShotsLook())
 
     /** Linked added and removed rows right-to-left at double font scale with a long name. */
-    @Test fun linkedRowsLargeRtl() {
+    @Test fun linkedRowsLargeRtl() =
+        captureLinkedRows(
+            "group_system_profile_link_large_rtl.png",
+            "Bob with a very long display name",
+            ShotsLook(darkTheme = true, fontScale = 2f, rtl = true),
+        )
+
+    private fun captureLinkedRows(
+        snapshot: String,
+        subjectName: String,
+        look: ShotsLook,
+    ) {
         val appState = testAppState()
-        val name = "Bob with a very long display name"
-        composeRule.setContent {
-            ShotsScaledTheme(darkTheme = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
-                Surface(Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
-                    Column {
-                        LinkedRow(appState, event("member_added", subjectName = name))
-                        LinkedRow(appState, event("member_removed", subjectName = name))
-                    }
-                }
+        composeRule.setScaledSurface(look, modifier = Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
+            Column {
+                LinkedRow(appState, event("member_added", subjectName = subjectName))
+                LinkedRow(appState, event("member_removed", subjectName = subjectName))
             }
         }
-        composeRule
-            .onNodeWithTag(SCREENSHOT_TAG)
-            .captureRoboImage("src/test/snapshots/group_system_profile_link_large_rtl.png")
+        composeRule.onNodeWithTag(SCREENSHOT_TAG).captureRoboImage("src/test/snapshots/$snapshot")
     }
 
     /** The link annotations on [node]'s text, in order. */
@@ -201,20 +183,16 @@ class GroupSystemProfileLinkScreenshotTest : ShotsComposeTest() {
         onWave: (suspend (String, () -> Unit) -> Unit)? = null,
     ): List<String> {
         val opened = mutableListOf<String>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.width(360.dp).padding(16.dp)) {
-                    GroupSystemRow(
-                        record = record(),
-                        appState = appState,
-                        groupSystem = event,
-                        onDeleteForMe = onDeleteForMe,
-                        onWave = onWave,
-                        waveAccountRef = ACCOUNT_REF,
-                        onOpenProfile = { opened += it },
-                    )
-                }
-            }
+        composeRule.setThemedSurface(modifier = Modifier.width(360.dp).padding(16.dp)) {
+            GroupSystemRow(
+                record = record(),
+                appState = appState,
+                groupSystem = event,
+                onDeleteForMe = onDeleteForMe,
+                onWave = onWave,
+                waveAccountRef = ACCOUNT_REF,
+                onOpenProfile = { opened += it },
+            )
         }
         return opened
     }
@@ -225,50 +203,28 @@ class GroupSystemProfileLinkScreenshotTest : ShotsComposeTest() {
         actorId: String = ACTOR_ID,
         actorName: String = "Alice",
         subjectName: String = "Bob",
-    ) = GroupSystemEventFfi(
-        provenance = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE,
-        actorDisplayName = actorName,
-        subjectDisplayName = subjectName,
+    ) = ShotsFixtures.groupSystemEvent(
         systemType = systemType,
-        text = "",
         actorAccountIdHex = actorId,
         subjectAccountIdHex = SUBJECT_ID,
-        name = null,
-        oldName = null,
-        oldRetentionSeconds = null,
-        newRetentionSeconds = null,
+        actorDisplayName = actorName,
+        subjectDisplayName = subjectName,
     )
 
     private fun record() =
-        AppMessageRecordFfi(
-            invalidated = false,
+        StateRecords.messageRecord(
             messageIdHex = "cc".repeat(32),
             direction = "system",
             groupIdHex = "bb".repeat(32),
             sender = ACTOR_ID,
             plaintext = "",
-            contentTokens =
-                MarkdownDocumentFfi(truncated = false, blankLinesBefore = byteArrayOf(), blocks = emptyList()),
             kind = 1210uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
             recordedAt = 100uL,
             receivedAt = 100uL,
-            sticker = null,
         )
 
     /** App state with one active local account and no stored drafts. */
-    private fun testAppState(): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(ProfileLinkDraftPersistence()),
-            accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
-            activeAccountRef = ACCOUNT_REF,
-        )
+    private fun testAppState() = ShotsFixtures.singleAccountAppState(ACCOUNT_REF, ACCOUNT_ID, context)
 
     private companion object {
         const val SCREENSHOT_TAG = "group-system-profile-link"
@@ -280,14 +236,3 @@ class GroupSystemProfileLinkScreenshotTest : ShotsComposeTest() {
 }
 
 private typealias LinkRange = AnnotatedString.Range<LinkAnnotation>
-
-private class ProfileLinkDraftPersistence : DraftPersistence {
-    /** No drafts are ever stored. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Writes are discarded. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}

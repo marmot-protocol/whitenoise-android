@@ -22,6 +22,8 @@ import androidx.lifecycle.lifecycleScope
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.readableInboundIntent
 import dev.ipf.whitenoise.android.state.AppFont
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -178,5 +180,7 @@ internal fun widgetProfileTitle(
     fallback: String,
     index: Int,
 ): String =
-    name.takeUnless { it.isBlank() || it.startsWith("npub1") || it.matches(Regex("[a-fA-F0-9]{64}")) }
+    ProfileSanitizer
+        .displayName(name)
+        ?.takeUnless(IdentityFormatter::isNostrIdentityFallback)
         ?: "$fallback ${index + 1}"

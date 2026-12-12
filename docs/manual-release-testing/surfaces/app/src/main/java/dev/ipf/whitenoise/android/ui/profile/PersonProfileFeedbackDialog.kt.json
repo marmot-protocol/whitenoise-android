@@ -1,0 +1,18 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileFeedbackDialog.kt",
+  "legacy_sha256": "25c2793069c342f93e16737aeffb521484ed1325eafbe810ddf0a5862a42a1d9",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "PersonProfileFeedbackDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileFeedbackDialog.kt",
+        "anchor": "fun PersonProfileFeedbackDialog(",
+        "test_ids": [
+          "PRO-003",
+          "ACC-008"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

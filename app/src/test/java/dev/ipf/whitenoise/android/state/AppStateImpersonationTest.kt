@@ -1,0 +1,304 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.AppBlobEndpointFfi
+import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
+import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.AppProtocolProfileFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.core.ImpersonationDetector
+import dev.ipf.whitenoise.android.core.LookalikeCandidate
+import dev.ipf.whitenoise.android.core.LookalikeReason
+import dev.ipf.whitenoise.android.core.LookalikeSeverity
+import dev.ipf.whitenoise.android.ui.common.FollowedPeople
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppStateImpersonationTest {
+    private val ownHex = "00".repeat(32)
+    private val aliceHex = "11".repeat(32)
+    private val bobHex = "22".repeat(32)
+    private val carolHex = "33".repeat(32)
+    private val pendingPeerHex = "44".repeat(32)
+    private val removedPeerHex = "55".repeat(32)
+    private val groupPeerHex = "66".repeat(32)
+
+    @Test
+    fun buildTrustedContactIndexRanksNicknameOverActiveDmOverFollowAndExcludesOwnAccount() {
+        val chats =
+            listOf(
+                chatItem(ChatRowSpec("dm-alice", peer = aliceHex, dm = true)),
+                chatItem(ChatRowSpec("dm-bob", peer = bobHex, dm = true, archived = true)),
+                chatItem(ChatRowSpec("dm-pending", peer = pendingPeerHex, dm = true, pendingConfirmation = true)),
+                chatItem(ChatRowSpec("dm-removed", peer = removedPeerHex, dm = true, removed = true)),
+                chatItem(ChatRowSpec("group-chat", peer = groupPeerHex, dm = false)),
+            )
+        val profiles =
+            mapOf(
+                aliceHex to CachedPeerProfile(displayName = "Alice Public", nip05 = "alice@bitcoin.org"),
+                bobHex to CachedPeerProfile(displayName = "Bob DM", nip05 = "bob@primal.net"),
+                carolHex to CachedPeerProfile(name = "Carol Follow"),
+            )
+
+        val index =
+            buildTrustedContactIndex(
+                ownAccountIds = setOf(ownHex.uppercase()),
+                nicknames = mapOf(aliceHex to "Alice Nick", ownHex to "Myself"),
+                chatItems = chats,
+                followedAccountIds = setOf(aliceHex, bobHex, carolHex, ownHex),
+                profileLookup = profiles::get,
+            )
+
+        assertTrue(ownHex in index.accountIds)
+        assertTrue(aliceHex in index.accountIds)
+        assertTrue(bobHex in index.accountIds)
+        assertTrue(carolHex in index.accountIds)
+        assertFalse(pendingPeerHex in index.accountIds)
+        assertFalse(removedPeerHex in index.accountIds)
+        assertFalse(groupPeerHex in index.accountIds)
+
+        val byId = index.references.associateBy { it.accountIdHex }
+        assertNull(byId[ownHex])
+        assertNull(byId[pendingPeerHex])
+        assertNull(byId[removedPeerHex])
+        assertNull(byId[groupPeerHex])
+
+        val alice = requireNotNull(byId[aliceHex])
+        assertEquals(ImpersonationDetector.PRIORITY_NICKNAME, alice.priority)
+        assertEquals(listOf("Alice Nick", "Alice Public"), alice.labels)
+        assertEquals("alice@bitcoin.org", alice.nip05)
+        assertEquals("bitcoin.org", alice.nip05Domain)
+
+        val bob = requireNotNull(byId[bobHex])
+        assertEquals(ImpersonationDetector.PRIORITY_ACTIVE_DM, bob.priority)
+        assertEquals(listOf("Bob DM"), bob.labels)
+        assertEquals("bob@primal.net", bob.nip05)
+
+        val carol = requireNotNull(byId[carolHex])
+        assertEquals(ImpersonationDetector.PRIORITY_FOLLOW, carol.priority)
+        assertEquals(listOf("Carol Follow"), carol.labels)
+    }
+
+    @Test
+    fun isAcceptedDirectMessageRejectsInvitesGroupsDeparturesAndTerminalStates() {
+        assertTrue(chatItem(ChatRowSpec("dm-active", bobHex, dm = true)).isAcceptedDirectMessage())
+        assertTrue(chatItem(ChatRowSpec("dm-archived", bobHex, dm = true, archived = true)).isAcceptedDirectMessage())
+
+        assertFalse(chatItem(ChatRowSpec("group", bobHex, dm = false)).isAcceptedDirectMessage())
+        assertFalse(
+            chatItem(ChatRowSpec("dm-pending", bobHex, dm = true, pendingConfirmation = true))
+                .isAcceptedDirectMessage(),
+        )
+        assertFalse(
+            chatItem(ChatRowSpec("dm-unresolved", bobHex, dm = true, unresolvedInvite = true))
+                .isAcceptedDirectMessage(),
+        )
+        assertFalse(chatItem(ChatRowSpec("dm-removed", bobHex, dm = true, removed = true)).isAcceptedDirectMessage())
+        assertFalse(
+            chatItem(ChatRowSpec("dm-left", bobHex, dm = true, membership = SelfMembershipFfi.LEFT))
+                .isAcceptedDirectMessage(),
+        )
+        assertFalse(
+            chatItem(ChatRowSpec("dm-leaving", bobHex, dm = true, leavePending = true)).isAcceptedDirectMessage(),
+        )
+        assertFalse(
+            chatItem(ChatRowSpec("dm-disbanding", bobHex, dm = true, disbanding = true)).isAcceptedDirectMessage(),
+        )
+        assertFalse(
+            chatItem(ChatRowSpec("dm-disbanded", bobHex, dm = true, lifecycle = GroupLifecycleStateFfi.DISBANDED))
+                .isAcceptedDirectMessage(),
+        )
+        assertFalse(
+            chatItem(
+                ChatRowSpec("dm-unrecoverable", bobHex, dm = true, lifecycle = GroupLifecycleStateFfi.UNRECOVERABLE),
+            ).isAcceptedDirectMessage(),
+        )
+    }
+
+    @Test
+    fun followedPeopleIdsForAccountReturnsNullUntilLoadedForExactAccount() {
+        assertNull(FollowedPeople.None.idsForAccount("acct-a"))
+
+        val loadedEmpty = FollowedPeople.of(emptyList(), ownHex, accountRef = "acct-a", relationshipRevision = 1L)
+        assertEquals(emptySet<String>(), loadedEmpty.idsForAccount("acct-a"))
+        assertNull(loadedEmpty.idsForAccount("acct-b"))
+
+        val loaded =
+            FollowedPeople.of(
+                follows = listOf(aliceHex, ownHex),
+                ownAccountIdHex = ownHex,
+                accountRef = "acct-a",
+                relationshipRevision = 1L,
+            )
+        assertEquals(setOf(aliceHex), loaded.idsForAccount("acct-a"))
+        assertNull(loaded.idsForAccount("acct-b"))
+    }
+
+    @Test
+    fun styledFollowWithSanitizedCachedTitleDoesNotEscalateSameStyledUnknownAccount() {
+        // Mathematical Bold "𝐀𝐥𝐢𝐜𝐞" whose NFKC-sanitized cached title is plain "Alice".
+        val mathBoldAlice = "\uD835\uDC00\uD835\uDC25\uD835\uDC22\uD835\uDC1C\uD835\uDC1E"
+        val unknownHex = "aa".repeat(32)
+        val profiles =
+            mapOf(
+                aliceHex to CachedPeerProfile(displayName = mathBoldAlice, cachedTitle = "Alice"),
+            )
+
+        val index =
+            buildTrustedContactIndex(
+                ownAccountIds = setOf(ownHex),
+                nicknames = emptyMap(),
+                chatItems = emptyList(),
+                followedAccountIds = setOf(aliceHex),
+                profileLookup = profiles::get,
+            )
+
+        val aliceRef = requireNotNull(index.references.singleOrNull { it.accountIdHex == aliceHex })
+        assertEquals(listOf(mathBoldAlice), aliceRef.labels)
+
+        // Unknown sender publishing the exact same styled name (even if UI also passes sanitized cached title)
+        // must stay ExactSkeleton/Caution rather than escalating to non-dismissible Homoglyph/High.
+        val match =
+            ImpersonationDetector.detect(
+                candidate = LookalikeCandidate(unknownHex, listOf("Alice", mathBoldAlice)),
+                trustedContacts = index.references,
+                trustedAccountIds = index.accountIds,
+            )
+
+        assertEquals(LookalikeSeverity.Caution, match?.severity)
+        assertEquals(LookalikeReason.ExactSkeleton, match?.reason)
+    }
+
+    @Test
+    fun buildTrustedContactIndexFallsBackToCachedTitleOnlyWhenRawNamesAreAbsent() {
+        val profiles =
+            mapOf(
+                aliceHex to CachedPeerProfile(cachedTitle = "Alice Cached"),
+            )
+        val index =
+            buildTrustedContactIndex(
+                ownAccountIds = setOf(ownHex),
+                nicknames = emptyMap(),
+                chatItems = emptyList(),
+                followedAccountIds = setOf(aliceHex),
+                profileLookup = profiles::get,
+            )
+
+        val aliceRef = requireNotNull(index.references.singleOrNull { it.accountIdHex == aliceHex })
+        assertEquals(listOf("Alice Cached"), aliceRef.labels)
+    }
+
+    private data class ChatRowSpec(
+        val id: String,
+        val peer: String,
+        val dm: Boolean,
+        val archived: Boolean = false,
+        val pendingConfirmation: Boolean = false,
+        val unresolvedInvite: Boolean = false,
+        val removed: Boolean = false,
+        val membership: SelfMembershipFfi = SelfMembershipFfi.MEMBER,
+        val leavePending: Boolean = false,
+        val disbanding: Boolean = false,
+        val lifecycle: GroupLifecycleStateFfi = GroupLifecycleStateFfi.STABLE,
+    )
+
+    private fun chatItem(spec: ChatRowSpec): ChatListItem =
+        ChatListItem(
+            group = groupRecord(spec),
+            latest = null,
+            otherMemberAccount = spec.peer,
+            memberCount = if (spec.dm) 2 else 4,
+            memberSnapshot = null,
+            presentationOtherMemberAccount = spec.peer,
+            presentationMemberCount = if (spec.dm) 2 else 4,
+            inviteConfirmationUnresolved = spec.unresolvedInvite,
+            removed = spec.removed,
+            projection = rowRecord(spec),
+        )
+
+    private fun groupRecord(spec: ChatRowSpec): AppGroupRecordFfi =
+        AppGroupRecordFfi(
+            selfMembership = spec.membership,
+            groupIdHex = spec.id,
+            protocolProfile = AppProtocolProfileFfi.LEGACY,
+            profilePresent = false,
+            endpoint = "endpoint-${spec.id}",
+            name = if (spec.dm) "" else "Group ${spec.id}",
+            description = "",
+            admins = emptyList(),
+            relays = emptyList(),
+            nostrGroupIdHex = "nostr-${spec.id}",
+            avatarUrl = null,
+            avatarDim = null,
+            avatarThumbhash = null,
+            imageHashHex = null,
+            encryptedMedia = encryptedMedia(),
+            archived = spec.archived,
+            pendingConfirmation = spec.pendingConfirmation,
+            unrecoverable = spec.lifecycle == GroupLifecycleStateFfi.UNRECOVERABLE,
+            welcomerAccountIdHex = null,
+            viaWelcomeMessageIdHex = null,
+            disappearingMessageSecs = 0uL,
+            leaveRequestPending = spec.leavePending,
+            leaveRequestedAtMs = null,
+            leaveBlocked = false,
+            disbanding = spec.disbanding,
+            disbanded = spec.lifecycle == GroupLifecycleStateFfi.DISBANDED,
+            disbandRequest = null,
+        )
+
+    private fun rowRecord(spec: ChatRowSpec): ChatListRowFfi =
+        ChatListRowFfi(
+            selfMembership = spec.membership,
+            unreadMentionCount = 0uL,
+            unreadMention = false,
+            groupIdHex = spec.id,
+            archived = spec.archived,
+            pendingConfirmation = spec.pendingConfirmation,
+            title = if (spec.dm) "" else "Group ${spec.id}",
+            groupName = if (spec.dm) "" else "Group ${spec.id}",
+            avatarUrl = null,
+            avatar = null,
+            lastMessage = null,
+            unreadCount = 0uL,
+            hasUnread = false,
+            firstUnreadMessageIdHex = null,
+            lastReadMessageIdHex = null,
+            lastReadTimelineAt = null,
+            conversationCreatedAt = 0uL,
+            activitySortAt = 0uL,
+            updatedAt = 1uL,
+            leaveRequestPending = spec.leavePending,
+            leaveRequestedAtMs = null,
+            leaveBlocked = false,
+            manuallyMarkedUnread = false,
+            conversationKind = if (spec.dm) ChatConversationKindFfi.DIRECT else ChatConversationKindFfi.GROUP,
+            muted = false,
+            mutedUntilMs = null,
+            pinned = false,
+            pinnedPosition = null,
+            lifecycleState = spec.lifecycle,
+            disbanding = spec.disbanding,
+            disbandRequest = null,
+        )
+
+    private fun encryptedMedia(): AppGroupEncryptedMediaComponentFfi =
+        AppGroupEncryptedMediaComponentFfi(
+            componentId = 0x8008u,
+            component = "marmot.group.encrypted-media.v1",
+            required = true,
+            version = EncryptedMediaVersionFfi.V1,
+            mediaFormat = "encrypted-media-v1",
+            allowedLocatorKinds = listOf("blossom-v1"),
+            defaultBlobEndpoints =
+                listOf(
+                    AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"),
+                ),
+        )
+}

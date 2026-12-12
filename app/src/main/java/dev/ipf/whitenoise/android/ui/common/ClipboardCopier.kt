@@ -33,16 +33,31 @@ internal fun copyToClipboard(
 
 /** Keep the native selection actions and restore authored emoji shortcodes at the clipboard boundary. */
 @Composable
-internal fun emojiFieldClipboard(enabled: Boolean): ProvidedValue<Clipboard> {
+internal fun emojiFieldClipboard(enabled: Boolean): ProvidedValue<Clipboard> =
+    transformingFieldClipboard(key = enabled) { visual ->
+        if (enabled) decodeEmojiClipboardText(visual) else null
+    }
+
+/**
+ * Keeps the native Android text selection menu while letting a field rewrite single-item plain-text clips
+ * before they reach the system clipboard.
+ */
+@Composable
+internal fun transformingFieldClipboard(
+    key: Any?,
+    transform: (String) -> String?,
+): ProvidedValue<Clipboard> {
     val current = LocalClipboard.current
-    val fieldClipboard = remember(current, enabled) { if (enabled) EmojiFieldClipboard(current) else current }
+    val latestTransform by rememberUpdatedState(transform)
+    val fieldClipboard = remember(current, key) { TransformingFieldClipboard(current) { latestTransform(it) } }
     return LocalClipboard provides fieldClipboard
 }
 
 // Compose's Android text menu checks the platform clipboard type before opening.
 @SuppressLint("VisibleForTests")
-private class EmojiFieldClipboard(
+private class TransformingFieldClipboard(
     private val clipboard: Clipboard,
+    private val transform: (String) -> String?,
 ) : AndroidClipboard {
     override val clipboardManager: ClipboardManager get() = clipboard.nativeClipboardManager
 
@@ -56,7 +71,7 @@ private class EmojiFieldClipboard(
                 ?.getItemAt(0)
                 ?.text
                 ?.toString()
-        val canonical = visual?.let(::decodeEmojiClipboardText)
+        val canonical = visual?.let(transform)
         if (data != null && canonical != null && visual != canonical) {
             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(data.description.label, canonical)))
         } else {

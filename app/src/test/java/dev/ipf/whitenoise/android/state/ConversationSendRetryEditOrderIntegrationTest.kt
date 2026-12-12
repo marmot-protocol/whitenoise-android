@@ -1,23 +1,17 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.input.TextFieldValue
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,393 +25,232 @@ import org.robolectric.annotation.Config
 /** Ordering of late native edit results, echoes and dictation replies against newer revisions (#2016). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
-@Suppress("LargeClass") // Scenarios share one controller fixture; split by topic from a larger suite.
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class ConversationSendRetryEditOrderIntegrationTest : ConversationSendRetryIntegrationFixture() {
     @Test
     fun completedNativeAdmissionWithPendingPublicationDoesNotConfirmANewerRevision() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            val originalReturn = CompletableDeferred<Unit>().also { it.complete(Unit) }
+        runMainFixtureTest { fixture ->
             val controller =
-                nativeEditControllerWithStatus(
-                    originalReturn,
-                    { _, _, _, _, _ -> pendingLocalSend() },
-                    { _, _, _ -> LocalSendStatusFfi.Completed(pendingLocalSend(listOf("pending-edit-id"))) },
+                fixture.track(
+                    nativeEditControllerWithStatus(
+                        publisher = { _, _, _, _, _ -> pendingLocalSend() },
+                        statusReader = { _, _, _ ->
+                            LocalSendStatusFfi.Completed(pendingLocalSend(listOf("pending-edit-id")))
+                        },
+                    ),
                 )
-            try {
-                controller.retryMembers()
-                controller.send("hello")
-                val token = controller.soleTimelineMessageId
-                controller.beginMessageEdit(token)
-                controller.send("queued revision")
-                applyNativeEditProjection(controller, token, "older accepted edit", "older-edit-id")
-                settleNativePresentation()
-                assertEquals("queued revision", controller.displayedText(controller.timeline.single().record))
-                assertEquals(MessageStatus.Pending, controller.timeline.single().status)
-            } finally {
-                clearAndAwaitConversationTestFixture(controller)
-                Dispatchers.resetMain()
-            }
+            val token = controller.sendAndBeginEdit()
+            controller.send("queued revision")
+            applyNativeEditProjection(controller, token, "older accepted edit", "older-edit-id")
+            settleNativePresentation()
+            assertEquals("queued revision", controller.soleDisplayedText())
+            assertEquals(MessageStatus.Pending, controller.timeline.single().status)
         }
 
     @Test
     fun terminalNativeEditRejectionRequiresADeliberateNewRetryToken() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            val originalReturn = CompletableDeferred<Unit>().also { it.complete(Unit) }
+        runMainFixtureTest { fixture ->
             val tokens = mutableListOf<String>()
             var statusReads = 0
             val controller =
-                nativeEditControllerWithStatus(
-                    originalReturn,
-                    { _, _, _, text, token ->
-                        assertEquals("retained revision", text)
-                        tokens += token
-                        pendingLocalSend(listOf("edit-${tokens.size}"))
-                    },
-                    { _, _, _ ->
-                        statusReads += 1
-                        if (statusReads == 1) {
-                            LocalSendStatusFfi.Rejected
-                        } else {
-                            LocalSendStatusFfi.Queued("11".repeat(32))
-                        }
-                    },
+                fixture.track(
+                    nativeEditControllerWithStatus(
+                        publisher = { _, _, _, text, token ->
+                            assertEquals("retained revision", text)
+                            tokens += token
+                            pendingLocalSend(listOf("edit-${tokens.size}"))
+                        },
+                        statusReader = { _, _, _ ->
+                            statusReads += 1
+                            if (statusReads == 1) LocalSendStatusFfi.Rejected else queuedNativeStatus()
+                        },
+                    ),
                 )
-            try {
-                controller.retryMembers()
-                controller.send("hello")
-                val token = controller.soleTimelineMessageId
-                controller.beginMessageEdit(token)
-                controller.send("retained revision")
-                applyNativeEditProjection(controller, token, "retained revision", "edit-1")
-                settleNativePresentation()
-                assertEquals(MessageStatus.Failed, controller.timeline.single().status)
-                applyNativeEditProjection(controller, token)
-                assertEquals(MessageStatus.Failed, controller.timeline.single().status)
-                controller.retryFailedSend(controller.timeline.single())
-                settleNativePresentation()
-                assertEquals(2, tokens.size)
-                assertFalse(tokens[0] == tokens[1])
-                assertEquals("retained revision", controller.displayedText(controller.timeline.single().record))
-                assertEquals(MessageStatus.Pending, controller.timeline.single().status)
-            } finally {
-                clearAndAwaitConversationTestFixture(controller)
-                Dispatchers.resetMain()
-            }
+            val token = controller.sendAndBeginEdit()
+            controller.send("retained revision")
+            applyNativeEditProjection(controller, token, "retained revision", "edit-1")
+            settleNativePresentation()
+            assertEquals(MessageStatus.Failed, controller.timeline.single().status)
+            applyNativeEditProjection(controller, token)
+            assertEquals(MessageStatus.Failed, controller.timeline.single().status)
+            controller.retryFailedSend(controller.timeline.single())
+            settleNativePresentation()
+            assertEquals(2, tokens.size)
+            assertFalse(tokens[0] == tokens[1])
+            assertEquals("retained revision", controller.soleDisplayedText())
+            assertEquals(MessageStatus.Pending, controller.timeline.single().status)
         }
 
     @Test
     fun duplicatePendingEditSubmissionDoesNotInvalidateTheAcceptedEditorCallback() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        runMainFixtureTest { fixture ->
             val admissionReturn = CompletableDeferred<Unit>()
+            fixture.releaseOnCleanup(admissionReturn)
             var admissions = 0
             val controller =
-                nativeEditController(CompletableDeferred<Unit>().also { it.complete(Unit) }) { _, _, _, _, _ ->
-                    admissions += 1
-                    admissionReturn.await()
-                    pendingLocalSend(listOf("edit-id"))
-                }
-            try {
-                controller.retryMembers()
-                controller.send("hello")
-                val token = controller.soleTimelineMessageId
-                controller.beginMessageEdit(token)
-                val first = async(start = CoroutineStart.UNDISPATCHED) { controller.send("same revision") }
-                controller.send("same revision")
-                assertEquals(1, admissions)
-                admissionReturn.complete(Unit)
-                first.await()
-                assertNull(controller.editingMessageId)
-                assertEquals("same revision", controller.displayedText(controller.timeline.single().record))
-            } finally {
-                admissionReturn.complete(Unit)
-                clearAndAwaitConversationTestFixture(controller)
-                Dispatchers.resetMain()
-            }
+                fixture.track(
+                    nativeEditController { _, _, _, _, _ ->
+                        admissions += 1
+                        admissionReturn.await()
+                        pendingLocalSend(listOf("edit-id"))
+                    },
+                )
+            controller.sendAndBeginEdit()
+            val first = async(start = CoroutineStart.UNDISPATCHED) { controller.send("same revision") }
+            controller.send("same revision")
+            assertEquals(1, admissions)
+            admissionReturn.complete(Unit)
+            first.await()
+            assertNull(controller.editingMessageId)
+            assertEquals("same revision", controller.soleDisplayedText())
         }
 
     @Test
     fun olderNativeEditSuccessCannotDismissANewerUnadmittedRevision() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        runMainFixtureTest { fixture ->
             val olderReturn = CompletableDeferred<Unit>()
             val newerReturn = CompletableDeferred<Unit>()
+            fixture.releaseOnCleanup(olderReturn)
+            fixture.releaseOnCleanup(newerReturn)
             val controller =
-                nativeEditControllerWithStatus(
-                    CompletableDeferred<Unit>().also { it.complete(Unit) },
-                    { _, _, _, text, _ ->
-                        if (text == "older revision") {
-                            olderReturn.await()
-                            pendingLocalSend(listOf("older-edit-id"))
-                        } else {
-                            newerReturn.await()
-                            throw MarmotKitException.Runtime("newer admission failed")
-                        }
-                    },
-                    { _, _, _ -> null },
+                fixture.track(
+                    nativeEditControllerWithStatus(
+                        publisher = { _, _, _, text, _ ->
+                            if (text == "older revision") {
+                                olderReturn.await()
+                                pendingLocalSend(listOf("older-edit-id"))
+                            } else {
+                                newerReturn.await()
+                                throw MarmotKitException.Runtime("newer admission failed")
+                            }
+                        },
+                        statusReader = { _, _, _ -> null },
+                    ),
                 )
-            try {
-                controller.retryMembers()
-                controller.send("hello")
-                val token = controller.soleTimelineMessageId
-                controller.beginMessageEdit(token)
-                val older = async(start = CoroutineStart.UNDISPATCHED) { controller.send("older revision") }
-                val newer = async(start = CoroutineStart.UNDISPATCHED) { controller.send("newer revision") }
-                applyNativeEditProjection(controller, token, "older revision", "older-edit-id")
-                olderReturn.complete(Unit)
-                older.await()
-                assertEquals(token, controller.editingMessageId)
-                assertEquals("newer revision", controller.displayedText(controller.timeline.single().record))
-                assertEquals(MessageStatus.Pending, controller.timeline.single().status)
-                newerReturn.complete(Unit)
-                newer.await()
-                settleNativePresentation()
-                assertEquals(token, controller.editingMessageId)
-                assertEquals("newer revision", controller.displayedText(controller.timeline.single().record))
-                assertEquals(MessageStatus.Failed, controller.timeline.single().status)
-            } finally {
-                olderReturn.complete(Unit)
-                newerReturn.complete(Unit)
-                clearAndAwaitConversationTestFixture(controller)
-                Dispatchers.resetMain()
-            }
+            val token = controller.sendAndBeginEdit()
+            val older = async(start = CoroutineStart.UNDISPATCHED) { controller.send("older revision") }
+            val newer = async(start = CoroutineStart.UNDISPATCHED) { controller.send("newer revision") }
+            applyNativeEditProjection(controller, token, "older revision", "older-edit-id")
+            olderReturn.complete(Unit)
+            older.await()
+            assertEquals(token, controller.editingMessageId)
+            assertEquals("newer revision", controller.soleDisplayedText())
+            assertEquals(MessageStatus.Pending, controller.timeline.single().status)
+            newerReturn.complete(Unit)
+            newer.await()
+            settleNativePresentation()
+            assertEquals(token, controller.editingMessageId)
+            assertEquals("newer revision", controller.soleDisplayedText())
+            assertEquals(MessageStatus.Failed, controller.timeline.single().status)
         }
 
     @Test
     fun ambiguousNativeEditFailureCannotDiscardAnAuthoritativelyQueuedRevision() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        runMainFixtureTest { fixture ->
             val controller =
-                nativeEditController(
-                    CompletableDeferred<Unit>().also { it.complete(Unit) },
-                ) { _, _, _, _, _ -> throw MarmotKitException.Runtime("acknowledgement unavailable") }
-            try {
-                controller.retryMembers()
-                controller.send("hello")
-                val token = controller.soleTimelineMessageId
-                controller.beginMessageEdit(token)
-                controller.send("retained revision")
-                assertEquals(MessageStatus.Failed, controller.timeline.single().status)
-                controller.discardFailedSend(controller.timeline.single())
-                assertEquals(MessageStatus.Pending, controller.timeline.single().status)
-                assertEquals("retained revision", controller.displayedText(controller.timeline.single().record))
-                assertEquals(token, controller.editingMessageId)
-            } finally {
-                clearAndAwaitConversationTestFixture(controller)
-                Dispatchers.resetMain()
-            }
+                fixture.track(
+                    nativeEditController { _, _, _, _, _ ->
+                        throw MarmotKitException.Runtime("acknowledgement unavailable")
+                    },
+                )
+            val token = controller.sendAndBeginEdit()
+            controller.send("retained revision")
+            assertEquals(MessageStatus.Failed, controller.timeline.single().status)
+            controller.discardFailedSend(controller.timeline.single())
+            assertEquals(MessageStatus.Pending, controller.timeline.single().status)
+            assertEquals("retained revision", controller.soleDisplayedText())
+            assertEquals(token, controller.editingMessageId)
         }
 
     /** An edit failing after an account switch keeps the newer draft and the editor, with no toast shown. */
     @Test
     fun lateNativeEditFailureAfterAccountSwitchPreservesTheNewerDraftWithoutFeedback() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            val originalReturn = CompletableDeferred<Unit>().also { it.complete(Unit) }
-            val editStarted = CompletableDeferred<Unit>()
-            val editReturn = CompletableDeferred<Unit>()
-            val state =
-                appState(
-                    additionalAccounts =
-                        listOf(AccountSummaryFfi("bob", "b".repeat(64), true, false, false, true, false)),
-                )
+        runMainFixtureTest { fixture ->
+            val editGate = SendGate()
+            fixture.releaseOnCleanup(editGate)
+            val state = appState(additionalAccounts = listOf(SendScenarioFixtures.secondAccountSummary()))
             val controller =
-                nativeEditControllerWithStatus(
-                    originalReturn,
-                    publisher = { account, _, _, _, _ ->
-                        assertEquals(ACCOUNT_REF, account)
-                        editStarted.complete(Unit)
-                        editReturn.await()
-                        throw MarmotKitException.Runtime("old account admission failed")
-                    },
-                    statusReader = { _, _, _ -> LocalSendStatusFfi.Queued("11".repeat(32)) },
-                    state = state,
+                fixture.track(
+                    nativeEditControllerWithStatus(
+                        publisher = { account, _, _, _, _ ->
+                            assertEquals(ACCOUNT_REF, account)
+                            editGate.pause()
+                            throw MarmotKitException.Runtime("old account admission failed")
+                        },
+                        state = state,
+                    ),
                 )
-            try {
-                controller.retryMembers()
-                controller.send("hello")
-                val token = controller.soleTimelineMessageId
-                controller.beginMessageEdit(token)
-                val edit = async { controller.send("retained revision") }
-                editStarted.await()
-                controller.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("newer draft"))
-                val preload = AccountSwitchPreloadPolicy.STARTUP_RESTORATION
-                assertTrue(state.setActiveAccount("bob", preloadPolicy = preload))
-                controller.appState.setDraft("bob", GROUP_ID, TextFieldValue("other account draft"))
-                editReturn.complete(Unit)
-                edit.await()
-                assertEquals("newer draft", controller.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-                assertEquals("other account draft", controller.appState.draftFor("bob", GROUP_ID))
-                assertNull(controller.appState.toast)
-                assertEquals(token, controller.editingMessageId)
-            } finally {
-                editReturn.complete(Unit)
-                clearAndAwaitConversationTestFixture(controller)
-                Dispatchers.resetMain()
-            }
+            val token = controller.sendAndBeginEdit()
+            val edit = async { controller.send("retained revision") }
+            editGate.entered.await()
+            controller.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("newer draft"))
+            assertTrue(state.setActiveAccount("bob", preloadPolicy = AccountSwitchPreloadPolicy.STARTUP_RESTORATION))
+            controller.appState.setDraft("bob", GROUP_ID, TextFieldValue("other account draft"))
+            editGate.open()
+            edit.await()
+            assertEquals("newer draft", controller.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals("other account draft", controller.appState.draftFor("bob", GROUP_ID))
+            assertNull(controller.appState.toast)
+            assertEquals(token, controller.editingMessageId)
         }
 
     @Test
     fun cancellingReopenedEditorDispatchesTheSubmittedRevisionAfterOriginalConfirms() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            val releaseOriginal = CompletableDeferred<Unit>()
-            val publishedEdit = CompletableDeferred<Pair<String, String>>()
-            var editCalls = 0
-            val appState = appState()
-            val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    groupRosterReader = { _, _ -> authoritativeRoster() },
-                    textPublisher = { _, _, _, _ ->
-                        releaseOriginal.await()
-                        successfulSendSummary()
-                    },
-                    messageEditPublisher = { _, _, target, text ->
-                        editCalls += 1
-                        publishedEdit.complete(target to text)
-                    },
-                )
-            try {
-                controller.retryMembers()
-                assertTrue(controller.canSendMessages)
-                val original = async(start = CoroutineStart.UNDISPATCHED) { controller.send("original") }
-                val optimisticMessage = controller.timeline.single()
-                val clientToken = optimisticMessage.record.messageIdHex
-                controller.beginMessageEdit(clientToken)
-                controller.send("revision A")
-                controller.beginMessageEdit(clientToken)
-                releaseOriginal.complete(Unit)
-                original.await()
-                val handoffKey = "$ACCOUNT_REF|$GROUP_ID|$clientToken"
-                assertTrue(appState.pendingMessageEditHandoff.hasSession(handoffKey))
-                controller.cancelMessageEdit()
-                assertFalse(appState.pendingMessageEditHandoff.hasSession(handoffKey))
-                runCurrent()
-                assertEquals(CONFIRMED_MESSAGE_ID to "revision A", withTimeout(5_000) { publishedEdit.await() })
-                controller.cancelMessageEdit()
-                assertEquals(1, editCalls)
-            } finally {
-                releaseOriginal.complete(Unit)
-                clearAndAwaitConversationTestFixture(controller)
-                Dispatchers.resetMain()
-            }
+        runMainFixtureTest { fixture ->
+            val scenario = startReopenedWireEdit(fixture)
+            scenario.releaseOriginal.complete(Unit)
+            scenario.original.await()
+            assertTrue(scenario.appState.pendingMessageEditHandoff.hasSession(scenario.handoffKey))
+            scenario.controller.cancelMessageEdit()
+            assertFalse(scenario.appState.pendingMessageEditHandoff.hasSession(scenario.handoffKey))
+            runCurrent()
+            assertEquals(CONFIRMED_MESSAGE_ID to "revision A", withTimeout(5_000) { scenario.publishedEdit.await() })
+            scenario.controller.cancelMessageEdit()
+            assertEquals(1, scenario.editCalls())
         }
 
     @Test
     fun switchingEditTargetsSettlesThePreviousPendingRevision() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            val releaseOriginal = CompletableDeferred<Unit>()
-            val publishedEdit = CompletableDeferred<Pair<String, String>>()
-            var editCalls = 0
-            val appState = appState()
-            val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    groupRosterReader = { _, _ -> authoritativeRoster() },
-                    textPublisher = { _, _, _, _ ->
-                        releaseOriginal.await()
-                        successfulSendSummary()
-                    },
-                    messageEditPublisher = { _, _, target, text ->
-                        editCalls += 1
-                        publishedEdit.complete(target to text)
-                    },
-                )
-            try {
-                controller.retryMembers()
-                assertTrue(controller.canSendMessages)
-                val original = async(start = CoroutineStart.UNDISPATCHED) { controller.send("original") }
-                val clientToken = controller.soleTimelineMessageId
-                controller.beginMessageEdit(clientToken)
-                controller.send("revision A")
-                controller.beginMessageEdit(clientToken)
-                val otherMessageId = "b2".repeat(32)
-                controller.beginMessageEdit(otherMessageId)
-                assertEquals(otherMessageId, controller.editingMessageId)
-                val handoffKey = "$ACCOUNT_REF|$GROUP_ID|$clientToken"
-                assertTrue(appState.pendingMessageEditHandoff.hasSession(handoffKey))
-                releaseOriginal.complete(Unit)
-                original.await()
-                runCurrent()
-                assertEquals(CONFIRMED_MESSAGE_ID to "revision A", withTimeout(5_000) { publishedEdit.await() })
-                controller.cancelMessageEdit()
-                assertNull(controller.editingMessageId)
-                assertFalse(appState.pendingMessageEditHandoff.hasSession(handoffKey))
-                assertEquals(1, editCalls)
-            } finally {
-                releaseOriginal.complete(Unit)
-                clearAndAwaitConversationTestFixture(controller)
-                Dispatchers.resetMain()
-            }
+        runMainFixtureTest { fixture ->
+            val scenario = startReopenedWireEdit(fixture)
+            val otherMessageId = "b2".repeat(32)
+            scenario.controller.beginMessageEdit(otherMessageId)
+            assertEquals(otherMessageId, scenario.controller.editingMessageId)
+            assertTrue(scenario.appState.pendingMessageEditHandoff.hasSession(scenario.handoffKey))
+            scenario.releaseOriginal.complete(Unit)
+            scenario.original.await()
+            runCurrent()
+            assertEquals(CONFIRMED_MESSAGE_ID to "revision A", withTimeout(5_000) { scenario.publishedEdit.await() })
+            scenario.controller.cancelMessageEdit()
+            assertNull(scenario.controller.editingMessageId)
+            assertFalse(scenario.appState.pendingMessageEditHandoff.hasSession(scenario.handoffKey))
+            assertEquals(1, scenario.editCalls())
         }
 
     @Test
-    @Suppress("LongMethod") // One controller replacement must cover the original confirmation and queued edit.
     fun replacingControllerDispatchesTheSubmittedRevisionAfterOriginalConfirms() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            val releaseOriginal = CompletableDeferred<Unit>()
-            val publishedEdit = CompletableDeferred<Pair<String, String>>()
-            var editCalls = 0
-            val appState = appState()
-            val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    groupRosterReader = { _, _ -> authoritativeRoster() },
-                    textPublisher = { _, _, _, _ ->
-                        releaseOriginal.await()
-                        successfulSendSummary()
-                    },
-                    messageEditPublisher = { _, _, target, text ->
-                        editCalls += 1
-                        publishedEdit.complete(target to text)
-                    },
-                )
-            var replacement: ConversationController? = null
-            try {
-                controller.retryMembers()
-                assertTrue(controller.canSendMessages)
-                val original = async(start = CoroutineStart.UNDISPATCHED) { controller.send("original") }
-                val clientToken = controller.soleTimelineMessageId
-                controller.beginMessageEdit(clientToken)
-                controller.send("revision A")
-                controller.beginMessageEdit(clientToken)
-                releaseOriginal.complete(Unit)
-                original.await()
-                val handoffKey = "$ACCOUNT_REF|$GROUP_ID|$clientToken"
-                assertTrue(appState.pendingMessageEditHandoff.hasSession(handoffKey))
-                controller.onCleared()
-                val recreated =
+        runMainFixtureTest { fixture ->
+            val scenario = startReopenedWireEdit(fixture)
+            scenario.releaseOriginal.complete(Unit)
+            scenario.original.await()
+            assertTrue(scenario.appState.pendingMessageEditHandoff.hasSession(scenario.handoffKey))
+            scenario.controller.onCleared()
+            val recreated =
+                fixture.track(
                     ConversationController(
-                        appState = appState,
+                        appState = scenario.appState,
                         initialGroup = group(),
                         initialMemberSnapshot = memberSnapshot(),
                         groupRosterReader = { _, _ -> authoritativeRoster() },
-                    )
-                replacement = recreated
-                assertFalse(appState.pendingMessageEditHandoff.hasSession(handoffKey))
-                recreated.cancelMessageEdit()
-                runCurrent()
-                assertEquals(CONFIRMED_MESSAGE_ID to "revision A", withTimeout(5_000) { publishedEdit.await() })
-                controller.onCleared()
-                recreated.onCleared()
-                assertEquals(1, editCalls)
-            } finally {
-                releaseOriginal.complete(Unit)
-                clearAndAwaitConversationTestFixture(*listOfNotNull(controller, replacement).toTypedArray())
-                Dispatchers.resetMain()
-            }
+                    ),
+                )
+            assertFalse(scenario.appState.pendingMessageEditHandoff.hasSession(scenario.handoffKey))
+            recreated.cancelMessageEdit()
+            runCurrent()
+            assertEquals(CONFIRMED_MESSAGE_ID to "revision A", withTimeout(5_000) { scenario.publishedEdit.await() })
+            scenario.controller.onCleared()
+            recreated.onCleared()
+            assertEquals(1, scenario.editCalls())
         }
 
     /** Exact caller identity settles only its bubble even when text and timestamps are identical. */
@@ -439,7 +272,7 @@ internal class ConversationSendRetryEditOrderIntegrationTest : ConversationSendR
                 controller.timeline
                     .first { it.record.messageIdHex != first }
                     .record.messageIdHex
-            val projection = projectedMessage(20uL, null, null).copy(clientToken = second)
+            val projection = projectedMessage(20uL).copy(clientToken = second)
             applyProjection(controller, projection)
             assertEquals(2, controller.timeline.size)
             assertTrue(
@@ -462,55 +295,45 @@ internal class ConversationSendRetryEditOrderIntegrationTest : ConversationSendR
     fun nativeEchoWhileMarkdownIsBlockedKeepsCanonicalIdentityAndTokens() =
         runTest {
             val state = appState()
-            val chats = attachedChatsController(state, ACCOUNT_REF, chatListRow())
-            val releaseParse = CompletableDeferred<MarkdownDocumentFfi>()
+            val chats = attachedChatsController(state)
+            val parseGate = ParseGate()
             val durablyAccepted = CompletableDeferred<Unit>()
-            val nativeTokens =
-                StateRecords.markdown(
-                    blocks = listOf(MarkdownBlockFfi.Paragraph(inlines = emptyList())),
-                    blankLinesBefore = ByteArray(1),
-                )
+            val nativeTokens = SendScenarioFixtures.styledMarkdown()
             val lateLocalTokens = nativeTokens.copy(truncated = true)
             var publishCalls = 0
             val controller =
-                ConversationController(
+                SendScenarioFixtures.parsedTextController(
                     appState = state,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    markdownParser = {
-                        releaseParse.await()
-                    },
-                    textPublisher = { _, _, _, _ ->
-                        successfulSendSummary().also { publishCalls += 1 }
-                    },
-                )
+                    markdownParser = { parseGate.awaitDocument() },
+                ) { _, _, _, _ ->
+                    successfulSendSummary().also { publishCalls += 1 }
+                }
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.send("hello", onDurablyAccepted = { durablyAccepted.complete(Unit) })
                 }
             try {
                 assertTrue("admission must beat parsing", durablyAccepted.isCompleted)
-                val optimistic = controller.timeline.single().record
+                val optimistic = controller.soleTimelineRecord
                 applyProjection(
                     controller,
-                    projectedMessage(optimistic.recordedAt, null, null).copy(
+                    projectedMessage(optimistic.recordedAt).copy(
                         clientToken = optimistic.messageIdHex,
                         contentTokens = nativeTokens,
                     ),
                 )
                 assertNativeEcho(controller, nativeTokens)
-                releaseParse.complete(lateLocalTokens)
+                parseGate.complete(lateLocalTokens)
                 send.await()
                 assertNativeEcho(controller, nativeTokens)
                 chats.setChatListVisible(true)
                 assertEquals(lateLocalTokens, chats.items.single().previewTokens)
                 assertEquals(1, publishCalls)
             } finally {
-                releaseParse.complete(lateLocalTokens)
+                parseGate.complete(lateLocalTokens)
                 send.cancelAndJoin()
                 controller.onCleared()
-                state.attachChatsController(null)
-                chats.onCleared()
+                chats.detachFrom(state)
             }
         }
 
@@ -530,10 +353,7 @@ internal class ConversationSendRetryEditOrderIntegrationTest : ConversationSendR
                 }
             appState.attachConversationController(controller)
             val request =
-                ConversationDictationSendRequest(
-                    accountRef = ACCOUNT_REF,
-                    groupIdHex = GROUP_ID,
-                    expectedDraftRevision = appState.composerDraftGeneration(ACCOUNT_REF, GROUP_ID),
+                appState.dictationSendRequest(
                     expectedDraftText = "typed",
                     payload = "typed spoken",
                     onPendingShown = { pendingShown += 1 },
@@ -578,10 +398,7 @@ internal class ConversationSendRetryEditOrderIntegrationTest : ConversationSendR
                 controller.replyingTo = reply
                 appState.attachConversationController(controller)
                 val request =
-                    ConversationDictationSendRequest(
-                        accountRef = ACCOUNT_REF,
-                        groupIdHex = GROUP_ID,
-                        expectedDraftRevision = appState.composerDraftGeneration(ACCOUNT_REF, GROUP_ID),
+                    appState.dictationSendRequest(
                         expectedDraftText = "typed",
                         payload = "spoken reply",
                         replyToMessageIdHex = REPLY_MESSAGE_ID,
@@ -596,4 +413,45 @@ internal class ConversationSendRetryEditOrderIntegrationTest : ConversationSendR
                 }
             }
         }
+
+    private suspend fun TestScope.startReopenedWireEdit(fixture: MainFixtureCleanup): ReopenedWireEdit {
+        val releaseOriginal = CompletableDeferred<Unit>()
+        fixture.releaseOnCleanup(releaseOriginal)
+        val publishedEdit = CompletableDeferred<Pair<String, String>>()
+        var editCalls = 0
+        val appState = appState()
+        val controller =
+            fixture.track(
+                wireEditController(appState, releaseOriginal) { _, _, target, text ->
+                    editCalls += 1
+                    publishedEdit.complete(target to text)
+                },
+            )
+        controller.retryMembers()
+        assertTrue(controller.canSendMessages)
+        val original = async(start = CoroutineStart.UNDISPATCHED) { controller.send("original") }
+        val clientToken = controller.soleTimelineMessageId
+        controller.beginMessageEdit(clientToken)
+        controller.send("revision A")
+        controller.beginMessageEdit(clientToken)
+        return ReopenedWireEdit(
+            appState = appState,
+            controller = controller,
+            original = original,
+            releaseOriginal = releaseOriginal,
+            publishedEdit = publishedEdit,
+            handoffKey = "$ACCOUNT_REF|$GROUP_ID|$clientToken",
+            editCalls = { editCalls },
+        )
+    }
+
+    private data class ReopenedWireEdit(
+        val appState: WhiteNoiseAppState,
+        val controller: ConversationController,
+        val original: Deferred<Unit>,
+        val releaseOriginal: CompletableDeferred<Unit>,
+        val publishedEdit: CompletableDeferred<Pair<String, String>>,
+        val handoffKey: String,
+        val editCalls: () -> Int,
+    )
 }

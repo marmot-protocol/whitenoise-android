@@ -1,0 +1,7 @@
+<resources>
+    <string name="lookalike_warning_high_title">Possibile imitatore</string>
+    <string name="lookalike_warning_caution_title">Nome simile</string>
+    <string name="lookalike_warning_homoglyph_body">Questo nome usa caratteri simili a %1$s, ma appartiene a una chiave pubblica diversa.</string>
+    <string name="lookalike_warning_name_body">Questo nome è simile a %1$s, ma appartiene a una chiave pubblica diversa.</string>
+    <string name="lookalike_warning_nip05_body">Questo indirizzo assomiglia a %1$s, ma appartiene a una chiave pubblica diversa.</string>
+</resources>
