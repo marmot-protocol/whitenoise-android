@@ -170,8 +170,8 @@ private fun animatedAmoledSelectedChipBorder(
     amoled: Boolean,
     animationsEnabled: Boolean,
 ): BorderStroke? {
-    if (!amoled) return null
-    val selectedStroke = amoledSelectedChipBorder(true) ?: return null
+    val selectedStroke = if (amoled) amoledSelectedChipBorder(true) else null
+    if (selectedStroke == null) return null
     val spec =
         remember(animationsEnabled) {
             if (animationsEnabled) tween<Color>(FILTER_CHIP_SELECTION_MILLIS, easing = AppMotionOpenEasing) else snap()

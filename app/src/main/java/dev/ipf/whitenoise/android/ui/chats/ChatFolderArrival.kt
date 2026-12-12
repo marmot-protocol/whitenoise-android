@@ -35,6 +35,7 @@ internal const val CHAT_FOLDER_TRANSITION_MILLIS = 240
 private val CHAT_FOLDER_FALLBACK_SLIDE = 36.dp
 private val CHAT_FOLDER_EDGE_SHADOW_WIDTH = 14.dp
 private const val CHAT_FOLDER_EDGE_SHADOW_ALPHA = 0.14f
+private const val CHAT_FOLDER_SHADOW_ALPHA_EPSILON = 0.002f
 
 /**
  * Resolves the display index of [selectedFolderId] in [chips], matching [ChatFolderPills] order so
@@ -321,7 +322,7 @@ private fun DrawScope.drawIncomingLeadingEdgeShadow(
     progress: Float,
 ) {
     val alpha = CHAT_FOLDER_EDGE_SHADOW_ALPHA * (1f - progress).coerceIn(0f, 1f)
-    if (alpha <= 0.002f || shadowWidthPx <= 0f) return
+    if (alpha <= CHAT_FOLDER_SHADOW_ALPHA_EPSILON || shadowWidthPx <= 0f) return
     val shadowColor = Color.Black.copy(alpha = alpha)
     if (physicalDirection >= 0) {
         val brush =

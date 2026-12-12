@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,6 +86,7 @@ internal fun ChatFolderPills(
     val folderIds = chips.map { it.folderId }
     val selectedKey = folderIds.getOrNull(selectedIndex - if (showRoot) 1 else 0) ?: ALL_CHATS_ITEM_KEY
     val pillGlide = rememberChatFolderPillGlide(selectedKey, animationsEnabled)
+    val pillGlideModifier = rememberChatFolderPillGlideModifier(pillGlide)
     val placementSpec = rememberChatFolderPillPlacementSpec(animationsEnabled)
     LaunchedEffect(selectedIndex, selectedKey, showRoot, folderIds) {
         listState.revealFolder(selectedIndex, selectedKey, animate = animationsEnabled)
@@ -95,7 +97,7 @@ internal fun ChatFolderPills(
             modifier
                 .fillMaxWidth()
                 .drawBehind { drawRect(containerColor.value) }
-                .chatFolderPillGlideOverlay(pillGlide)
+                .then(pillGlideModifier)
                 .testTag("chats.folders"),
         contentPadding = PaddingValues(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
@@ -103,28 +105,36 @@ internal fun ChatFolderPills(
     ) {
         if (showRoot) {
             item(key = ALL_CHATS_ITEM_KEY) {
-                val itemModifier =
+                Box(
                     Modifier
                         .trackChatFolderPill(pillGlide, ALL_CHATS_ITEM_KEY)
-                        .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = placementSpec)
-                AllChatsPill(selectedFolderId == null, chatsUnreadCount, onSelect, chips, onEditFolder, itemModifier)
+                        .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = placementSpec),
+                ) {
+                    AllChatsPill(selectedFolderId == null, chatsUnreadCount, onSelect, chips, onEditFolder)
+                }
             }
         }
         items(chips, key = { it.folderId }) { chip ->
-            val itemModifier =
+            Box(
                 Modifier
                     .trackChatFolderPill(pillGlide, chip.folderId)
-                    .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = placementSpec)
-            ChatFolderPill(
-                label = chatFolderChipLabel(chip),
-                selected = selectedFolderId == chip.folderId || (selectedFolderId == null && chip.unfilteredHome),
-                tag = if (chip.unfilteredHome) CHAT_LIST_FILTER_CHIP_ALL_TAG else chatListFilterChipTag(chip.folderId),
-                onClick = { onSelect(chip.folderId) },
-                onLongClick = { onEditFolder(chip.folderId) },
-                trailingCount = chip.trailingCount,
-                unreadMessageCount = if (chip.unfilteredScope) chatsUnreadCount else null,
-                modifier = itemModifier,
-            )
+                    .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = placementSpec),
+            ) {
+                ChatFolderPill(
+                    label = chatFolderChipLabel(chip),
+                    selected = selectedFolderId == chip.folderId || (selectedFolderId == null && chip.unfilteredHome),
+                    tag =
+                        if (chip.unfilteredHome) {
+                            CHAT_LIST_FILTER_CHIP_ALL_TAG
+                        } else {
+                            chatListFilterChipTag(chip.folderId)
+                        },
+                    onClick = { onSelect(chip.folderId) },
+                    onLongClick = { onEditFolder(chip.folderId) },
+                    trailingCount = chip.trailingCount,
+                    unreadMessageCount = if (chip.unfilteredScope) chatsUnreadCount else null,
+                )
+            }
         }
         if (onFolders != null) {
             item(key = "manage") { manageFoldersButton(onFolders) }
@@ -212,7 +222,6 @@ internal fun ChatFolderPill(
     trailingCount: Int = 0,
     unreadMessageCount: ULong? = null,
     labelMaxWidth: Dp? = null,
-    modifier: Modifier = Modifier,
 ) {
     val resources = LocalContext.current.resources
     val spokenLabel = emojiPlainText(label)
@@ -229,7 +238,7 @@ internal fun ChatFolderPill(
         selected = selected,
         onClick = onClick,
         label = { FolderPillLabel(label, labelMaxWidth, visibleCount, selected) },
-        modifier = modifier.testTag(tag),
+        modifier = Modifier.testTag(tag),
         contentDescription = description,
         onLongClick = onLongClick,
         longClickLabel = if (onLongClick == null) null else stringResource(R.string.edit),
@@ -286,14 +295,13 @@ internal fun chatFolderChipAccessibleDescription(
 
 /** The root pill; while exclusions split the row it also opens the separate Chats folder's editor. */
 @Composable
-@Suppress("FunctionNaming", "LongParameterList")
+@Suppress("FunctionNaming")
 private fun AllChatsPill(
     selected: Boolean,
     unreadCount: ULong?,
     onSelect: (String?) -> Unit,
     chips: List<ChatFolderChipModel>,
     onEditFolder: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val chats = chips.firstOrNull { it.systemKind == SystemFolderKind.CHATS }
     ChatFolderPill(
@@ -303,6 +311,5 @@ private fun AllChatsPill(
         { onSelect(null) },
         onLongClick = chats?.let { folder -> { onEditFolder(folder.folderId) } },
         unreadMessageCount = unreadCount,
-        modifier = modifier,
     )
 }

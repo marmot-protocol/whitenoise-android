@@ -106,14 +106,18 @@ internal class ChatFolderPillGlideState(
 
     /** Returns the active gliding capsule rect, or null at rest so settled pixels remain untouched. */
     internal fun currentRenderedRect(): Rect? {
-        val start = fromRect ?: return null
-        val target = targetKey?.let(itemBounds::get) ?: return null
+        val start = fromRect
+        val target = targetKey?.let(itemBounds::get)
         val p = (if (pendingGlide) 0f else progress.value).coerceIn(0f, 1f)
-        if (p >= 1f) return null
         val moved =
-            abs(target.left - start.left) > GLIDE_MIN_TRAVEL_PX ||
-                abs(target.width - start.width) > GLIDE_MIN_TRAVEL_PX
-        return if (moved) chatFolderPillGlideRect(start, target, p) else null
+            start != null &&
+                target != null &&
+                p < 1f &&
+                (
+                    abs(target.left - start.left) > GLIDE_MIN_TRAVEL_PX ||
+                        abs(target.width - start.width) > GLIDE_MIN_TRAVEL_PX
+                )
+        return if (moved) chatFolderPillGlideRect(requireNotNull(start), requireNotNull(target), p) else null
     }
 
     /** Returns live progress (`0f..1f`) for the active glide. */
@@ -170,17 +174,17 @@ internal fun rememberChatFolderPillPlacementSpec(animationsEnabled: Boolean): Fi
         }
     }
 
-/** Draws a transient gliding selection capsule across [ChatFolderPills] during an active folder switch. */
+/** Returns a modifier drawing a transient gliding selection capsule across [ChatFolderPills] during switches. */
 @Composable
-internal fun Modifier.chatFolderPillGlideOverlay(glide: ChatFolderPillGlideState): Modifier {
+internal fun rememberChatFolderPillGlideModifier(glide: ChatFolderPillGlideState): Modifier {
     val amoled = isAmoledSurfaceTheme()
     val amoledOutlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
     val tonalContainerColor = MaterialTheme.colorScheme.secondaryContainer
-    return chatFolderPillGlideOverlay(glide, amoled, amoledOutlineColor, tonalContainerColor)
+    return Modifier.chatFolderPillGlide(glide, amoled, amoledOutlineColor, tonalContainerColor)
 }
 
 /** Draws a transient gliding selection capsule using explicit theme colors. */
-internal fun Modifier.chatFolderPillGlideOverlay(
+internal fun Modifier.chatFolderPillGlide(
     glide: ChatFolderPillGlideState,
     amoled: Boolean,
     amoledOutlineColor: Color,
