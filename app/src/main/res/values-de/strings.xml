@@ -2972,7 +2972,7 @@
     <string name="first_run_learn_share">Tippe auf dem Startbildschirm auf „Kontakt teilen“, um dein Konto zu erstellen. Zeige dann deinen QR-Code oder verschicke deinen Profillink.</string>
     <string name="first_run_learn_find">Tippe auf dem Startbildschirm auf „Leute finden“, um einen QR-Code zu scannen, einen Link einzufügen oder nach einem Namen zu suchen.</string>
     <string name="first_run_learn_groups">Sobald du ein Konto hast, kannst du unter „Neuer Chat“ eine Gruppe erstellen und Leute einladen.</string>
-    <string name="first_run_learn_actions">Wische über eine Nachricht, um zu antworten. Halte sie gedrückt, um zu reagieren.</string>
+    <string name="first_run_learn_actions">%1$s zum Antworten. Zum Reagieren gedrückt halten.</string>
     <string name="first_run_change_name">Namen ändern</string>
     <string name="first_run_change_name_detail">Sobald du dein Konto erstellst, ist dieser Name öffentlich.</string>
     <string name="first_run_find_people">Leute finden</string>

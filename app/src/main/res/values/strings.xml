@@ -3160,7 +3160,8 @@
     <string name="first_run_learn_share">On the welcome screen, tap Share your contact to create your account. Then show a friend your QR code or send them your profile link.</string>
     <string name="first_run_learn_find">Tap Find people on the welcome screen to scan a QR code, paste a link or search by name.</string>
     <string name="first_run_learn_groups">Once you have an account, open New chat to start a group and choose who to invite.</string>
-    <string name="first_run_learn_actions">Swipe a message to reply. Touch and hold to react.</string>
+    <!-- %1$s is the localized Swipe right or Swipe left instruction. -->
+    <string name="first_run_learn_actions">%1$s to reply. Touch and hold to react.</string>
     <string name="first_run_change_name">Change name</string>
     <string name="first_run_change_name_detail">This name will be public when you create your account.</string>
     <string name="first_run_find_people">Find people</string>

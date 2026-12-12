@@ -2950,7 +2950,7 @@
     <string name="first_run_learn_share">Hesabını oluşturmak için karşılama ekranında “Kişini paylaş”a dokun. Ardından arkadaşına QR kodunu göster veya profil bağlantını gönder.</string>
     <string name="first_run_learn_find">QR kodu taramak, bağlantı yapıştırmak veya ada göre arama yapmak için karşılama ekranında “Kişileri bul”a dokun.</string>
     <string name="first_run_learn_groups">Hesabını oluşturduktan sonra Yeni Sohbet bölümünden bir grup kurup kimi davet edeceğini seçebilirsin.</string>
-    <string name="first_run_learn_actions">Yanıtlamak için mesajı kaydır. Tepki vermek için basılı tut.</string>
+    <string name="first_run_learn_actions">%1$s ve yanıtla. Tepki vermek için basılı tut.</string>
     <string name="first_run_change_name">Adı değiştir</string>
     <string name="first_run_change_name_detail">Hesabınızı oluşturduğunuzda bu ad herkese açık olacak.</string>
     <string name="first_run_find_people">Kişileri bul</string>

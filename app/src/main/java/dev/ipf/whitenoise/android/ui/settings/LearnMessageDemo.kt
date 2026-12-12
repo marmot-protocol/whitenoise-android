@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.HorizontalDivider
@@ -31,6 +32,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
+import dev.ipf.whitenoise.android.ui.common.SCROLL_EDGE_FADE_HEIGHT
 import dev.ipf.whitenoise.android.ui.common.copyToClipboard
 import dev.ipf.whitenoise.android.ui.common.directionalSwipe
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
@@ -75,7 +77,7 @@ internal fun LearnMessageDemo() {
             val message = messages[index]
             val preview = remember { BringIntoViewRequester() }
             LaunchedEffect(index) { preview.bringIntoView() }
-            Box(Modifier.bringIntoViewRequester(preview)) {
+            Box(Modifier.bringIntoViewRequester(preview).padding(bottom = SCROLL_EDGE_FADE_HEIGHT)) {
                 ReplyPreviewCard(
                     senderTitle = stringResource(R.string.learn_demo_sender),
                     isOwn = message.mine,

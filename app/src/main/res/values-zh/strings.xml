@@ -2895,7 +2895,7 @@
     <string name="first_run_learn_share">在欢迎页点按“分享你的联系方式”即可创建账号。然后向朋友出示你的二维码，或发送你的个人资料链接。</string>
     <string name="first_run_learn_find">在欢迎页点按“查找联系人”，即可扫描二维码、粘贴链接或按姓名搜索。</string>
     <string name="first_run_learn_groups">有了账号后，打开“新建聊天”即可创建群组并选择要邀请的人。</string>
-    <string name="first_run_learn_actions">滑动消息即可回复，长按即可添加表情回应。</string>
+    <string name="first_run_learn_actions">%1$s即可回复，长按即可添加表情回应。</string>
     <string name="first_run_change_name">修改名字</string>
     <string name="first_run_change_name_detail">创建账号后，此名称将公开。</string>
     <string name="first_run_find_people">查找联系人</string>

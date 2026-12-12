@@ -3042,7 +3042,7 @@
     <string name="first_run_learn_share">Luo tili napauttamalla aloitusnäytössä ”Jaa yhteystietosi”. Näytä sitten kaverille QR-koodisi tai lähetä hänelle profiilisi linkki.</string>
     <string name="first_run_learn_find">Napauta aloitusnäytössä ”Etsi ihmisiä”. Voit skannata QR-koodin, liittää linkin tai hakea nimellä.</string>
     <string name="first_run_learn_groups">Kun sinulla on tili, voit luoda ryhmän kohdasta Uusi keskustelu ja valita, kenet kutsut mukaan.</string>
-    <string name="first_run_learn_actions">Vastaa pyyhkäisemällä viestiä. Reagoi painamalla viestiä pitkään.</string>
+    <string name="first_run_learn_actions">%1$s vastataksesi. Reagoi painamalla viestiä pitkään.</string>
     <string name="first_run_change_name">Vaihda nimi</string>
     <string name="first_run_change_name_detail">Nimestä tulee julkinen, kun luot tilisi.</string>
     <string name="first_run_find_people">Etsi ihmisiä</string>

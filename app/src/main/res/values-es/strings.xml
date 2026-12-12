@@ -2958,7 +2958,7 @@
     <string name="first_run_learn_share">En la pantalla de bienvenida, toca «Compartir tu contacto» para crear tu cuenta. Luego muestra tu código QR o envía el enlace de tu perfil.</string>
     <string name="first_run_learn_find">Toca «Buscar personas» en la pantalla de bienvenida para escanear un código QR, pegar un enlace o buscar por nombre.</string>
     <string name="first_run_learn_groups">Cuando tengas una cuenta, abre Nuevo chat para crear un grupo y elegir a quién invitar.</string>
-    <string name="first_run_learn_actions">Desliza un mensaje para responder. Mantenlo pulsado para reaccionar.</string>
+    <string name="first_run_learn_actions">%1$s para responder. Mantén pulsado el mensaje para reaccionar.</string>
     <string name="first_run_change_name">Cambiar nombre</string>
     <string name="first_run_change_name_detail">Este nombre será público cuando crees tu cuenta.</string>
     <string name="first_run_find_people">Buscar personas</string>

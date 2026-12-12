@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -100,6 +102,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_groups_amoled.png")
         composeRule.onNodeWithText("Next").performClick()
         composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("Swipe right to reply", substring = true).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_actions_amoled.png")
         composeRule.onNodeWithText("See you tomorrow!").performTouchInput { longClick() }
         composeRule.mainClock.advanceTimeBy(600)
@@ -111,10 +114,36 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText("See you tomorrow!").performTouchInput { longClick() }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("Reply").performClick()
+        composeRule.mainClock.advanceTimeBy(900)
+        composeRule.onNodeWithText("Demo contact").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_reply_amoled.png")
+        composeRule.onNodeWithContentDescription("Cancel reply").performClick()
         composeRule.onNodeWithText("Next").performClick()
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("Done").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_interop_amoled.png")
+    }
+
+    /** In RTL the instruction and the practice gesture both use a left swipe. */
+    @Test fun tourReplyRtl() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                    LearnWhiteNoiseScreen(onBack = {}, onShareProfile = null)
+                }
+            }
+        }
+        repeat(4) {
+            composeRule.onNodeWithText("Next").performClick()
+            composeRule.mainClock.advanceTimeBy(600)
+        }
+        composeRule.onNodeWithText("Swipe left to reply", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("See you tomorrow!").performTouchInput { swipeLeft() }
+        composeRule.mainClock.advanceTimeBy(900)
+        composeRule.onNodeWithText("Demo contact").assertIsDisplayed()
     }
 
     /** A short split-screen window compacts the brand area without shrinking text or tap targets. */

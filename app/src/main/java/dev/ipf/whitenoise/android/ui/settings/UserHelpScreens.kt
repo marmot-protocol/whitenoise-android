@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
@@ -153,7 +155,13 @@ private fun LearnTopicPage(
             style = MaterialTheme.typography.headlineMedium.copy(lineBreak = LineBreak.Heading),
         )
         Text(
-            stringResource(if (onShareProfile == null) topic.firstRunBody else topic.body),
+            if (topic == LearnTopic.Actions && onShareProfile == null) {
+                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                val swipe = stringResource(if (rtl) R.string.gestures_left else R.string.gestures_right)
+                stringResource(topic.firstRunBody, swipe)
+            } else {
+                stringResource(if (onShareProfile == null) topic.firstRunBody else topic.body)
+            },
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
             color = MaterialTheme.colorScheme.onSurfaceVariant,

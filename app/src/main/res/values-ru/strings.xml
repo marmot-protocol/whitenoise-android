@@ -3076,7 +3076,7 @@
     <string name="first_run_learn_share">На первом экране нажмите «Поделиться контактом», чтобы создать аккаунт. Затем покажите другу свой QR-код или отправьте ссылку на профиль.</string>
     <string name="first_run_learn_find">Нажмите «Найти людей» на первом экране, чтобы отсканировать QR-код, вставить ссылку или найти человека по имени.</string>
     <string name="first_run_learn_groups">Когда у вас будет аккаунт, откройте «Новый чат», чтобы создать группу и выбрать, кого пригласить.</string>
-    <string name="first_run_learn_actions">Смахните сообщение, чтобы ответить. Нажмите и удерживайте, чтобы поставить реакцию.</string>
+    <string name="first_run_learn_actions">%1$s для ответа. Нажмите и удерживайте сообщение, чтобы поставить реакцию.</string>
     <string name="first_run_change_name">Изменить имя</string>
     <string name="first_run_change_name_detail">После создания аккаунта это имя будет видно всем.</string>
     <string name="first_run_find_people">Найти людей</string>

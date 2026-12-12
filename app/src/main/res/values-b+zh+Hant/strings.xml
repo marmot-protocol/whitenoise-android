@@ -2895,7 +2895,7 @@
     <string name="first_run_learn_share">在歡迎畫面點選「分享你的聯絡方式」即可建立帳號。接著向朋友出示你的 QR 碼，或傳送你的個人檔案連結。</string>
     <string name="first_run_learn_find">在歡迎畫面點選「尋找聯絡人」，即可掃描 QR 碼、貼上連結或依姓名搜尋。</string>
     <string name="first_run_learn_groups">有了帳號後，開啟「新增聊天」即可建立群組，並選擇要邀請的人。</string>
-    <string name="first_run_learn_actions">滑動訊息即可回覆，長按即可加上表情回應。</string>
+    <string name="first_run_learn_actions">%1$s即可回覆，長按即可加上表情回應。</string>
     <string name="first_run_change_name">修改名稱</string>
     <string name="first_run_change_name_detail">建立帳號後，此名稱將公開。</string>
     <string name="first_run_find_people">尋找聯絡人</string>

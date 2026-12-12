@@ -2958,7 +2958,7 @@
     <string name="first_run_learn_share">Na tela inicial, toque em “Compartilhar seu contato” para criar sua conta. Depois, mostre seu código QR ou envie o link do seu perfil.</string>
     <string name="first_run_learn_find">Toque em “Encontrar pessoas” na tela inicial para ler um código QR, colar um link ou buscar por nome.</string>
     <string name="first_run_learn_groups">Quando tiver uma conta, abra Nova conversa para criar um grupo e escolher quem convidar.</string>
-    <string name="first_run_learn_actions">Deslize uma mensagem para responder. Toque e segure para reagir.</string>
+    <string name="first_run_learn_actions">%1$s para responder. Toque e segure para reagir.</string>
     <string name="first_run_change_name">Mudar nome</string>
     <string name="first_run_change_name_detail">Este nome será público quando você criar sua conta.</string>
     <string name="first_run_find_people">Encontrar pessoas</string>
