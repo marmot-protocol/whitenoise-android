@@ -229,6 +229,8 @@ class MarkdownInlineTextTest {
         // Homoglyph/IDN-shaped labels and non-whitespace-flanked dot confusables confirm.
         assertTrue(shouldConfirmMarkdownLink("\u0430\u0440\u0440\u04cf\u0435.com", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("https://\u0430pple.com", "https://xn--pple-43d.com"))
+        assertTrue(shouldConfirmMarkdownLink("https://xn--pple-43d.com/login", "https://xn--pple-43d.com/login"))
+        assertTrue(shouldConfirmMarkdownLink("https://sub.xn--p1ai:8443/login", "https://sub.xn--p1ai:8443/login"))
         assertTrue(shouldConfirmMarkdownLink("bank·example", "https://evil.example"))
         assertTrue(shouldConfirmMarkdownLink("bank·example", "https://bank.example"))
         assertTrue(shouldConfirmMarkdownLink("192·168·1·1", "https://evil.example"))

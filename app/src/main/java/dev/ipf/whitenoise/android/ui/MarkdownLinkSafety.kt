@@ -36,12 +36,20 @@ private fun labelIsExactAsciiHttpUrl(
     val trimmedLabel = visibleLabel.trim()
     val parsedDest = parsedOpenableMarkdownLink(destination)
     val parsedLabel = parsedOpenableMarkdownLink(trimmedLabel)
-    val bothHttp = parsedDest?.effectiveAuthority != null && parsedLabel?.effectiveAuthority != null
+    val labelAuthority = parsedLabel?.effectiveAuthority
+    val bothHttp = parsedDest?.effectiveAuthority != null && labelAuthority != null
     val exactAsciiMatch =
         bothHttp &&
+            !hasPunycodeHostLabel(labelAuthority) &&
             trimmedLabel.all { it.code in ASCII_PRINTABLE_MIN..ASCII_PRINTABLE_MAX } &&
             parsedLabel.destination == parsedDest.destination
     return exactAsciiMatch
+}
+
+private fun hasPunycodeHostLabel(effectiveAuthority: String): Boolean {
+    val hostPort = effectiveAuthority.substringAfter("://")
+    val host = if (hostPort.startsWith('[')) hostPort else hostPort.substringBefore(':')
+    return host.split('.').any { it.startsWith("xn--", ignoreCase = true) }
 }
 
 private fun containsJoinerOrFormatChar(value: String): Boolean {
