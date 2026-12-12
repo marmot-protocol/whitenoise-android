@@ -62,15 +62,6 @@
     ],
     "source_coverage": [
       {
-        "surface": "Video tile unknown versus known-missing local file readiness",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideoGridTile.kt",
-        "anchor": "val cacheProbeReady =",
-        "test_ids": [
-          "MED-025",
-          "MED-037"
-        ]
-      },
-      {
         "surface": "R.string.video_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideoGridTile.kt",
         "anchor": "R.string.video_failed",
