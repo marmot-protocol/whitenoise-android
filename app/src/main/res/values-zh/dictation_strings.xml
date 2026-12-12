@@ -28,9 +28,6 @@
     <string name="dictation_recovery_open">打开应用</string>
     <string name="dictation_recovery_expired_title">可在应用中恢复听写</string>
     <string name="dictation_recovery_expired_text">后台保护已结束。打开 White Noise 恢复保留的听写。</string>
-    <string name="dictation_incomplete_title">听写未完成</string>
-    <string name="dictation_incomplete_text">转录在完成前停止了。发送前请检查草稿中的已识别文本。</string>
-    <string name="dictation_send_recognized_text">发送已识别的文字</string>
     <string name="dictation_stopped_remaining">录音已停止。部分音频尚未转写。</string>
     <string name="dictation_finishing_microphone">正在关闭麦克风…</string>
     <string name="dictation_audio_state_unavailable">无法检查保留的音频。请保留并重试。</string>
