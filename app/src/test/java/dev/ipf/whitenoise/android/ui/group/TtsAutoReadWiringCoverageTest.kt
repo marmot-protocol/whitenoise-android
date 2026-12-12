@@ -69,9 +69,15 @@ class TtsAutoReadWiringCoverageTest {
         assertTrue("live speech must retain the exact account owner", "appState.activeAccountRef == account" in body)
         assertTrue("live speech must retain the exact conversation owner", "ownsTtsAutoReadSession(group)" in body)
         assertTrue("replacement playback must invalidate the native consumer", "state.sessionId == run.session" in body)
+        val ownsDeclaration = body.substringAfter("private fun owns(").substringBefore("private suspend fun consume(")
+        val retainsBody = body.functionBody("retainsNavigableSpeech")
         assertTrue(
-            "only speaking and paused sessions may append",
-            "state is TtsState.Speaking || state is TtsState.Paused" in body,
+            "only speaking, paused, or parked-speaking/paused preparation may retain continuation",
+            "state.retainsNavigableSpeech()" in ownsDeclaration &&
+                "is TtsState.Speaking, is TtsState.Paused -> true" in retainsBody &&
+                "is TtsState.Preparing -> retained is TtsState.Speaking || retained is TtsState.Paused" in
+                retainsBody &&
+                "is TtsState.Idle, is TtsState.Error -> false" in retainsBody,
         )
         assertTrue("live speech must consume complete native windows", "active.nextWindow()" in body)
         assertTrue(
@@ -110,7 +116,8 @@ class TtsAutoReadWiringCoverageTest {
         assertTrue(
             "reveal must not replace an already owned queue, and a finished queue's stale key must not block it",
             "val backlogFree = !appState.ownsActiveTtsAutoReadSession(controller.group.groupIdHex)" in open &&
-                "if (backlogFree && canCommit()) autoReadBacklogEntries()" in open,
+                "if (backlogFree && ownerCanCommit())" in open &&
+                "autoReadBacklogEntries()" in open,
         )
         assertFalse(
             "no separate foreground-return lane may compete with the live lane",
@@ -152,9 +159,16 @@ class TtsAutoReadWiringCoverageTest {
             start.indexOf("captureOwner()") in 0 until start.indexOf("project(row.record)") &&
                 start.indexOf("speechStartProjectionGuard()") in 0 until start.indexOf("project(row.record)"),
         )
+        val canCommitBody =
+            live
+                .substringAfter("private fun canCommitEntries(")
+                .substringBefore("private suspend fun speak(")
+                .replace(Regex("\\s+"), " ")
         assertTrue(
-            "commit must recheck ownership, visibility and every row",
-            "fun canCommit(): Boolean = ownerIsCurrent() && visible() && ids.all(::stillSpeakable)" in start,
+            "commit must recheck ownership, visibility, and every row's live effective body",
+            "ownerIsCurrent() && visible()" in canCommitBody &&
+                "speakable(row)" in canCommitBody &&
+                "controller.isCapturedTtsEntryCurrent(entry)" in canCommitBody,
         )
         val speak = live.functionBody("speak").replace(Regex("\\s+"), " ")
         val consent = speak.indexOf("appState.confirmTtsPlaybackTrust(locale)")
@@ -162,7 +176,10 @@ class TtsAutoReadWiringCoverageTest {
             "consent must come before auto-read speech, in the language it reads",
             consent >= 0 && consent < speak.indexOf("appState.speakAloudAutoRead( group, entries, locale,"),
         )
-        assertTrue("live speech must claim auto-read ownership", "canCommit = canCommit" in speak)
+        assertTrue(
+            "live speech must claim auto-read ownership with start-scoped live-tail capture",
+            "canCommit = canCommit" in speak && "capturedLiveTailId = capturedTail" in speak,
+        )
         assertFalse("live speech must not use manual-only speech", "appState.speakAloud(" in live)
         assertTrue(
             "a stale key from a finished queue must not count as an active session",
@@ -202,15 +219,18 @@ class TtsAutoReadWiringCoverageTest {
         val speak = live.functionBody("speak").replace(Regex("\\s+"), " ")
         assertTrue(
             "speech that began before the claim must hand the rows back rather than drop them",
-            speak.indexOf("if (!playbackIsCurrent()) return LiveStart.Superseded") in 0 until
+            speak.indexOf("!playbackIsCurrent() -> LiveStart.Superseded") in 0 until
                 speak.indexOf("appState.speakAloudAutoRead(") &&
                 "result == LiveStart.Superseded ||" in live.functionBody("afterFailedStart") &&
                 "result == LiveStart.Superseded && appState.ttsController.state.value is TtsState.Idle" in
                 live.functionBody("start"),
         )
+        val outcome = live.functionBody("resolveLiveStartOutcome").replace(Regex("\\s+"), " ")
         assertTrue(
             "only a start refused for its language right now may keep the lane quiet, not an older refusal",
-            "confirmed && appState.readAloud.ttsLacksVoiceFor(locale) -> LiveStart.Refused" in speak &&
+            "resolveLiveStartOutcome(started, appState.readAloud.ttsLacksVoiceFor(locale), canCommit())" in speak &&
+                "lacksVoice -> LiveStart.Refused" in outcome &&
+                "!entriesStillCurrent -> LiveStart.StaleEntries" in outcome &&
                 "ttsRefusedLanguageWithoutVoice" !in live &&
                 "ttsEngineNeedsAcknowledgment" !in live,
         )
@@ -228,23 +248,27 @@ class TtsAutoReadWiringCoverageTest {
             effects
                 .substringAfter("LaunchedEffect(controller, chatId, transcriptReadyToReveal)")
                 .substringBefore("// The process-owned continuation")
-        val startCall = "appState.startAutoReadAfterConsent(controller.group.groupIdHex, entries, canCommit)"
-        val capture = open.indexOf("val canCommit = captureAutoReadOwner()")
+        val startCall =
+            "appState.startAutoReadAfterConsent(controller.group.groupIdHex, entries, canCommit, capturedTail)"
+        val capture = open.indexOf("val ownerCanCommit = captureAutoReadOwner()")
         val projected = open.indexOf("autoReadBacklogEntries()")
         assertTrue(capture >= 0 && capture < projected && projected < open.indexOf(startCall))
         assertFalse("auto-read starts only through the consent helper", "speakAloudAutoRead(" in open)
-        assertTrue("if (entries.isNotEmpty()) $startCall" in open.replace(Regex("\\s+"), " "))
+        assertTrue("controller.areCapturedTtsEntriesCurrent(entries)" in open)
+        assertTrue(startCall in open.replace(Regex("\\s+"), " "))
         // The helper asks consent for the language it then reads in, and a refused or discarded answer returns first.
         val helper = effects.functionBody("startAutoReadAfterConsent").replace(Regex("\\s+"), " ")
         assertTrue(
             "val locale = Locale.getDefault() if (!confirmTtsPlaybackTrust(locale, canCommit)) return " +
-                "speakAloudAutoRead(groupIdHex, entries, locale," in helper,
+                "speakAloudAutoRead( groupIdHex, entries, locale," in helper,
         )
-        assertTrue("canCommit = canCommit" in helper)
+        assertTrue("canCommit = canCommit" in helper && "capturedLiveTailId = capturedLiveTailId" in helper)
         val message = source("ui/conversation/messages/MessageBubbleReadAloud.kt").functionBody("startSpeakAloud")
         val reader = source("ui/conversation/media/TextAttachmentSpeech.kt")
-        val messageConsent = message.indexOf("confirmTtsPlaybackTrust(locale, canCommit)")
+        val messageConsent = message.indexOf("confirmTtsPlaybackTrust(locale, entriesCanCommit)")
         assertTrue(messageConsent in 0 until message.indexOf("speakAloudAutoRead("))
+        assertTrue("controller.areCapturedTtsEntriesCurrent(" in message)
+        assertTrue("capturedLiveTailId = capturedTail" in message)
         assertTrue(reader.indexOf("confirmTtsPlaybackTrust(") in 0 until reader.indexOf("speakAloudPrepared("))
         // Long-press only captures its start; speech begins in startSpeakAloud(press = ...), which confirms first.
         val longPress = source("ui/conversation/messages/TtsLongPressStart.kt")
@@ -358,8 +382,8 @@ class TtsAutoReadWiringCoverageTest {
             "ttsSpeechAccountRef = host.activeAccountRef" in prepared,
         )
         assertTrue(
-            "auto-read history ownership must use the captured account",
-            "ttsHistorySession.onConversationSessionStarted(ownerAccount, groupIdHex)" in source,
+            "auto-read history ownership must use the captured account and start-scoped live tail",
+            "ttsHistorySession.onConversationSessionStarted(ownerAccount, groupIdHex, capturedLiveTailId)" in source,
         )
     }
 

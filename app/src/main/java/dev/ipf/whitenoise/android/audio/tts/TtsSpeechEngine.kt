@@ -30,6 +30,26 @@ internal interface TtsSpeechEngine {
 
     fun setSpeechRate(rate: Float)
 
+    /** True when the engine reports framework-accepted rates asynchronously rather than inline. */
+    val reportsConfirmedSpeechRate: Boolean get() = false
+
+    /** True when framework `speak()` acceptance is confirmed asynchronously after [speak] returns. */
+    val reportsAsyncAcceptance: Boolean get() = false
+
+    /** True once a confirmed stall has quarantined this adapter so Retry must obtain a fresh handle. */
+    val isQuarantined: Boolean get() = false
+
+    /** Returns the framework-accepted speech rate for [utteranceId], or null if unconfirmed/rejected. */
+    fun confirmedSpeechRateFor(utteranceId: String): Float? = null
+
+    /** Callback invoked off-gate once framework `speak()` accepts an utterance ID. */
+    var onUtteranceAccepted: ((String) -> Unit)?
+        get() = null
+        set(_) = Unit
+
+    /** Notifies the engine of a confirmed silent playback stall so it quarantines and unblocks waits. */
+    fun onPlaybackStalled() = Unit
+
     fun setCallbacks(
         onStart: (String?) -> Unit,
         onDone: (String?) -> Unit,
