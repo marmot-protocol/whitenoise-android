@@ -262,15 +262,40 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         entries = listOf(claude.copy(status = AgentStatus.WaitingForYou), codex)
         composeRule.waitForIdle()
         assertEquals(listOf("Codex", "Claude Code"), menuOrder())
-        // Untargeted multi-agent button stays steady rather than flipping between agents on status changes.
+        // Untargeted multi-agent button keeps its neutral mark while announcing any waiting agent to TalkBack.
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
-            .assertContentDescriptionEquals("2 agents in this chat. Agent options")
+            .assertContentDescriptionEquals("2 agents in this chat, Claude Code waiting for you. Agent options")
         // Closing and reopening the menu takes the new order.
         composeRule.onNodeWithText("Agent details").performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         assertEquals(listOf("Claude Code", "Codex"), menuOrder())
+    }
+
+    /** Untargeted multi-agent TalkBack labels keep waiting-agent status and prioritize WaitingForYou over Waiting. */
+    @Test fun multiAgentUntargetedTalkBackAnnouncesWaitingAgent() {
+        var entries by mutableStateOf(listOf(codex, local))
+        setThemed(dark = false) {
+            Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
+                AgentComposerSelector(entries, onSet = { _, _, _ -> }, onDetails = {})
+            }
+        }
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("2 agents in this chat, Workshop waiting for an answer. Agent options")
+
+        entries = listOf(codex, local, gemini)
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("3 agents in this chat, Gemini CLI waiting for you. Agent options")
+
+        entries = listOf(codex, claude)
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("2 agents in this chat. Agent options")
     }
 
     /**

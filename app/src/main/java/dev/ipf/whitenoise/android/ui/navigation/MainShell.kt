@@ -720,7 +720,7 @@ internal fun MainShell(
                     return@stageShare false
                 }
             if (!staged) {
-                if (ownsShare(request.requestId)) appState.present(R.string.toast_notification_account_unavailable)
+                if (ownsShare(request.requestId)) appState.presentExplicitShareRejection(accountRef, targetsEligible)
                 return@stageShare false
             }
             openAfterStagedShare(request.requestId, accountRef, groupIds)
