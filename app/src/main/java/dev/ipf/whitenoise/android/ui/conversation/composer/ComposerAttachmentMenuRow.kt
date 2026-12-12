@@ -1,4 +1,4 @@
-@file:Suppress("FunctionNaming")
+@file:Suppress("FunctionNaming", "MatchingDeclarationName")
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
