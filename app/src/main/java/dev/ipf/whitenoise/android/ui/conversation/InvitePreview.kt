@@ -39,7 +39,6 @@ import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.signedInSigningAccountIds
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -106,8 +105,7 @@ internal fun inviteReceivingAccount(
 internal fun ConversationInviteActions(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
-    renderedInviteGroupIdHex: String,
-    renderedInviteWelcomeMessageIdHex: String?,
+    onAccept: () -> Unit,
     onBack: () -> Unit,
 ) {
     val inviterAccount = controller.inviteAccount
@@ -124,14 +122,7 @@ internal fun ConversationInviteActions(
             inviterAccountId = inviterAccount,
             inviterPublishedName = inviterPublishedName,
             inviterNip05 = inviterProfile?.nip05,
-            onAccept = {
-                appState.launchMutation {
-                    controller.acceptInvite(
-                        renderedGroupIdHex = renderedInviteGroupIdHex,
-                        renderedWelcomeMessageIdHex = renderedInviteWelcomeMessageIdHex,
-                    )
-                }
-            },
+            onAccept = onAccept,
             onDecline = onDecline,
         )
     }
