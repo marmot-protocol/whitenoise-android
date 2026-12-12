@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -65,7 +66,7 @@ internal fun WhiteNoiseFilterChip(
     val interactions = remember { MutableInteractionSource() }
     val amoled = isAmoledSurfaceTheme()
     val lead = if (selected && showCheck && !amoled) ({ WhiteNoiseFilterChipCheck() }) else leadingIcon
-    val border = if (amoled && suppressAmoledBorder) null else amoledSelectedChipBorder(selected)
+    val border = whiteNoiseFilterChipBorder(selected, amoled, suppressAmoledBorder)
     val colors = whiteNoiseFilterChipColors(selected, animateSelection)
     val overlay = onLongClick != null
     val describe =
@@ -121,6 +122,14 @@ internal fun WhiteNoiseFilterChip(
 }
 
 private const val FILTER_CHIP_SELECTION_MILLIS = APP_MOTION_OPEN_MILLIS
+
+/** Resolves the AMOLED selection outline, suppressing it while a strip-level gliding capsule owns the border. */
+@Composable
+private fun whiteNoiseFilterChipBorder(
+    selected: Boolean,
+    amoled: Boolean,
+    suppressAmoledBorder: Boolean,
+): BorderStroke? = if (amoled && suppressAmoledBorder) null else amoledSelectedChipBorder(selected)
 
 /** Resolves static or smoothly animated filter-chip colours depending on [animateSelection]. */
 @Composable

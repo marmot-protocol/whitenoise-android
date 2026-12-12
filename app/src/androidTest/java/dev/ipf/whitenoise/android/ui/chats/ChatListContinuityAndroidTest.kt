@@ -9,12 +9,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
@@ -137,19 +141,15 @@ class ChatListContinuityAndroidTest {
         assertEquals(1, opens)
     }
 
-    /** Active/archived viewports keep separate scroll state but share one interruptible arrival owner. */
+    /** Active/archived viewports keep separate scroll state but share one interruptible horizontal transition owner. */
     @Test
     fun archivedFolderArrivalSurvivesViewportReplacementAndReversal() {
         rule.runOnIdle {
             controller.applyChatListRow(chatRow(secondRow, "Archived local group", 1uL).copy(archived = true))
         }
         render()
-        val activeTop =
-            rule
-                .onNodeWithTag("chat.row.$firstRow")
-                .fetchSemanticsNode()
-                .boundsInRoot
-                .top
+        val activeBounds = rule.onNodeWithTag("chat.row.$firstRow").fetchSemanticsNode().boundsInRoot
+        val activePixels = captureRowBand(activeBounds)
         rule.mainClock.autoAdvance = false
         rule.runOnIdle { selectedFolder = ChatFolderPreferences.SYSTEM_FOLDER_ARCHIVED_ID }
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
@@ -158,40 +158,45 @@ class ChatListContinuityAndroidTest {
         rule.mainClock.advanceTimeBy(64)
         rule.runOnIdle { selectedFolder = null }
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        val returningTop =
-            rule
-                .onNodeWithTag("chat.row.$firstRow")
-                .fetchSemanticsNode()
-                .boundsInRoot
-                .top
-        assertTrue("reversal must retain the in-flight arrival", returningTop > activeTop)
-        rule.mainClock.advanceTimeBy(240)
-        assertEquals(
-            activeTop,
-            rule
-                .onNodeWithTag("chat.row.$firstRow")
-                .fetchSemanticsNode()
-                .boundsInRoot
-                .top,
-            1f,
+        val returningPixels = captureRowBand(activeBounds)
+        assertTrue(
+            "reversal must retain the in-flight horizontal transition",
+            !returningPixels.contentEquals(activePixels),
+        )
+        rule.mainClock.advanceTimeBy(CHAT_FOLDER_TRANSITION_MILLIS.toLong() + 32L)
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue(
+            "settled active return must match resting row pixels",
+            captureRowBand(activeBounds).contentEquals(activePixels),
         )
         rule.runOnIdle { selectedFolder = ChatFolderPreferences.SYSTEM_FOLDER_ARCHIVED_ID }
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        val arrivingTop =
-            rule
-                .onNodeWithTag("chat.row.$secondRow")
-                .fetchSemanticsNode()
-                .boundsInRoot
-                .top
-        rule.mainClock.advanceTimeBy(240)
-        val settledTop =
-            rule
-                .onNodeWithTag("chat.row.$secondRow")
-                .fetchSemanticsNode()
-                .boundsInRoot
-                .top
-        assertTrue("Archived must animate despite replacing its scroll viewport", arrivingTop > settledTop)
+        val archivedBounds = rule.onNodeWithTag("chat.row.$secondRow").fetchSemanticsNode().boundsInRoot
+        val arrivingPixels = captureRowBand(archivedBounds)
+        rule.mainClock.advanceTimeBy(CHAT_FOLDER_TRANSITION_MILLIS.toLong() + 32L)
+        rule.mainClock.advanceTimeByFrame()
+        val settledArchivedPixels = captureRowBand(archivedBounds)
+        assertTrue(
+            "Archived must animate horizontally despite replacing its scroll viewport",
+            !arrivingPixels.contentEquals(settledArchivedPixels),
+        )
         rule.onNodeWithTag("chat.row.$firstRow").assertDoesNotExist()
+    }
+
+    private fun captureRowBand(bounds: Rect): IntArray {
+        val pixels = rule.onRoot().captureToImage().toPixelMap()
+        val left = bounds.left.toInt().coerceIn(0, pixels.width - 1)
+        val right = bounds.right.toInt().coerceIn(left + 1, pixels.width)
+        val top = bounds.top.toInt().coerceIn(0, pixels.height - 1)
+        val bottom = bounds.bottom.toInt().coerceIn(top + 1, pixels.height)
+        val height = (bottom - top).coerceAtLeast(1)
+        val rows = intArrayOf(top + height / 4, top + height / 2, top + (height * 3) / 4)
+        val cols = ((right - left) / 4).coerceAtLeast(1)
+        return IntArray(rows.size * cols) { index ->
+            val y = rows[index / cols].coerceIn(0, pixels.height - 1)
+            val x = (left + (index % cols) * 4).coerceIn(0, pixels.width - 1)
+            pixels[x, y].hashCode()
+        }
     }
 
     /** The real selection command owns semantics immediately while the decorative leading strip animates. */
