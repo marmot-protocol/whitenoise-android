@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_insert_date_time">Inserisci data e ora</string>
+    <string name="explanation_composer_insert_date_time">Scegli una data e un’ora nel tuo fuso orario e inserisci un timestamp che viene mostrato nel fuso orario locale di ciascun destinatario.</string>
+    <string name="composer_timestamp_picker_title">Inserisci data e ora</string>
+    <string name="composer_timestamp_timezone_note">%1$s · Mostrato nel fuso orario di ogni destinatario</string>
+    <string name="composer_timestamp_preview_heading">Anteprima</string>
+    <string name="composer_timestamp_date_label">Data</string>
+    <string name="composer_timestamp_time_label">Ora</string>
+    <string name="composer_timestamp_change_date">Scegli data</string>
+    <string name="composer_timestamp_change_time">Scegli ora</string>
+    <string name="composer_timestamp_dst_adjusted">Regolato per l’ora legale (%1$s)</string>
+    <string name="composer_timestamp_style_heading">Stile di visualizzazione</string>
+    <string name="composer_timestamp_style_short_date_time">Data e ora</string>
+    <string name="composer_timestamp_style_long_date_time">Data e ora complete</string>
+    <string name="composer_timestamp_style_relative">Relativo</string>
+    <string name="composer_timestamp_style_short_date">Data breve</string>
+    <string name="composer_timestamp_style_long_date">Data completa</string>
+    <string name="composer_timestamp_style_short_time">Ora</string>
+    <string name="composer_timestamp_style_long_time">Ora con secondi</string>
+    <string name="composer_timestamp_insert">Inserisci</string>
+</resources>

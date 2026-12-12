@@ -1516,27 +1516,26 @@ internal fun ComposerBar(
                                     }
                                 },
                             attachmentSheetOpen = false,
-                            attachmentMenu = { bounds, textShortcuts ->
-                                ComposerAttachmentMenu(
-                                    onRouteOrigin = onAttachmentRouteOrigin,
-                                    anchorBounds = bounds,
-                                    expanded = attachmentSheetState.isOpen,
-                                    onDismiss = draftOverlays.guard(attachmentSheetState::dismiss),
-                                    textShortcuts = textShortcuts.onlyHidden(hiddenMenuShortcuts),
-                                    onCustomize = beginCustomization?.takeUnless { transactionActive },
-                                    onCamera = plus.hidden(ComposerShortcut.Camera),
-                                    onGallery = plus.hidden(ComposerShortcut.Gallery),
-                                    onSearchGifs = plus.dictationSafe(onSearchGifs),
-                                    onFiles = plus.hidden(ComposerShortcut.Files),
-                                    onLocation = plus.hidden(ComposerShortcut.Location),
-                                    onUser = plus.hidden(ComposerShortcut.Person),
-                                    onContact = plus.hidden(ComposerShortcut.Contact),
-                                    onPoll = plus.hidden(ComposerShortcut.Poll),
-                                    onSticker = plus.hidden(ComposerShortcut.Sticker),
-                                    onVoiceNote = plus.hidden(ComposerShortcut.VoiceNote),
-                                    overlayBackRegistrar = overlayBackRegistrar,
-                                )
-                            },
+                            attachmentMenu =
+                                rememberComposerBarAttachmentMenu(
+                                    plus,
+                                    attachmentSheetState,
+                                    draftOverlays,
+                                    hiddenMenuShortcuts,
+                                    beginCustomization?.takeUnless { transactionActive },
+                                    onSearchGifs,
+                                    onAttachmentRouteOrigin,
+                                    overlayBackRegistrar,
+                                    rememberComposerTimestampPicker(
+                                        draftKey,
+                                        draftAccountRef,
+                                        draftGroupIdHex,
+                                        appState?.runtimeGeneration,
+                                        guards.canEditDraft,
+                                        textState,
+                                        ::applyComposerFieldValue,
+                                    ),
+                                ),
                             // Close the active popup before Back reaches the keyboard.
                             preImeBackEnabled =
                                 !openComposerOverlay && preImeHandlesBack(closeSendingIdentity, closeExplanation),

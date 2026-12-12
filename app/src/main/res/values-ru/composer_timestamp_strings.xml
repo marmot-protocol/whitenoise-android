@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_insert_date_time">Вставить дату и время</string>
+    <string name="explanation_composer_insert_date_time">Выберите дату и время в своём часовом поясе, чтобы вставить метку времени, отображаемую в часовом поясе каждого получателя.</string>
+    <string name="composer_timestamp_picker_title">Вставить дату и время</string>
+    <string name="composer_timestamp_timezone_note">%1$s · Отображается в часовом поясе каждого получателя</string>
+    <string name="composer_timestamp_preview_heading">Предпросмотр</string>
+    <string name="composer_timestamp_date_label">Дата</string>
+    <string name="composer_timestamp_time_label">Время</string>
+    <string name="composer_timestamp_change_date">Выбрать дату</string>
+    <string name="composer_timestamp_change_time">Выбрать время</string>
+    <string name="composer_timestamp_dst_adjusted">Скорректировано с учётом летнего времени (%1$s)</string>
+    <string name="composer_timestamp_style_heading">Формат отображения</string>
+    <string name="composer_timestamp_style_short_date_time">Дата и время</string>
+    <string name="composer_timestamp_style_long_date_time">Полная дата и время</string>
+    <string name="composer_timestamp_style_relative">Относительное время</string>
+    <string name="composer_timestamp_style_short_date">Короткая дата</string>
+    <string name="composer_timestamp_style_long_date">Полная дата</string>
+    <string name="composer_timestamp_style_short_time">Время</string>
+    <string name="composer_timestamp_style_long_time">Время с секундами</string>
+    <string name="composer_timestamp_insert">Вставить</string>
+</resources>

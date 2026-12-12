@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_insert_date_time">Datum und Uhrzeit einfügen</string>
+    <string name="explanation_composer_insert_date_time">Wähle Datum und Uhrzeit in deiner Zeitzone aus und füge einen Zeitstempel ein, der in der lokalen Zeitzone jedes Empfängers angezeigt wird.</string>
+    <string name="composer_timestamp_picker_title">Datum und Uhrzeit einfügen</string>
+    <string name="composer_timestamp_timezone_note">%1$s · Wird in der Zeitzone jedes Empfängers angezeigt</string>
+    <string name="composer_timestamp_preview_heading">Vorschau</string>
+    <string name="composer_timestamp_date_label">Datum</string>
+    <string name="composer_timestamp_time_label">Uhrzeit</string>
+    <string name="composer_timestamp_change_date">Datum auswählen</string>
+    <string name="composer_timestamp_change_time">Uhrzeit auswählen</string>
+    <string name="composer_timestamp_dst_adjusted">An Sommerzeit angepasst (%1$s)</string>
+    <string name="composer_timestamp_style_heading">Anzeigestil</string>
+    <string name="composer_timestamp_style_short_date_time">Datum und Uhrzeit</string>
+    <string name="composer_timestamp_style_long_date_time">Vollständiges Datum und Uhrzeit</string>
+    <string name="composer_timestamp_style_relative">Relativ</string>
+    <string name="composer_timestamp_style_short_date">Kurzes Datum</string>
+    <string name="composer_timestamp_style_long_date">Vollständiges Datum</string>
+    <string name="composer_timestamp_style_short_time">Uhrzeit</string>
+    <string name="composer_timestamp_style_long_time">Uhrzeit mit Sekunden</string>
+    <string name="composer_timestamp_insert">Einfügen</string>
+</resources>

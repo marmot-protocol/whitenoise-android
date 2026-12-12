@@ -158,35 +158,31 @@ internal fun ComposerAttachmentMenu(
     onSticker: (() -> Unit)? = null,
     onVoiceNote: (() -> Unit)? = null,
     onSearchGifs: (() -> Unit)? = null,
+    onInsertDateTime: (() -> Unit)? = null,
     textShortcuts: ComposerMenuTextShortcuts = ComposerMenuTextShortcuts(),
     onCustomize: (() -> Unit)? = null,
     onRouteOrigin: (ComposerShortcut, Rect?) -> Unit = { _, _ -> },
     overlayBackRegistrar: ComposerOverlayBackRegistrar? = null,
 ) {
-    // Holding any row closes the menu and explains it; Customize composer is the last row.
-    val explain: @Composable (ComposerShortcut) -> Modifier = { shortcut ->
-        Modifier.explainOnLongPress(shortcut.explanation(), beforeShow = onDismiss)
-    }
     val items =
-        listOfNotNull(
-            onCamera?.let { composerAttachmentItem(ComposerShortcut.Camera, R.drawable.ic_camera, it, explain) },
-            onGallery?.let { composerAttachmentItem(ComposerShortcut.Gallery, R.drawable.ic_image, it, explain) },
-            onFiles?.let { composerAttachmentItem(ComposerShortcut.Files, R.drawable.ic_description, it, explain) },
-            composerGiphyItem(onSearchGifs, onDismiss),
-            onLocation?.let {
-                composerAttachmentItem(ComposerShortcut.Location, R.drawable.ic_location_on, it, explain) { origin ->
-                    onRouteOrigin(ComposerShortcut.Location, origin)
-                }
-            },
-            onUser?.let { composerAttachmentItem(ComposerShortcut.Person, R.drawable.ic_person, it, explain) },
-            onContact?.let {
-                composerAttachmentItem(ComposerShortcut.Contact, R.drawable.ic_person, it, explain) { origin ->
-                    onRouteOrigin(ComposerShortcut.Contact, origin)
-                }
-            },
-        ) + composerExtraItems(onPoll, onSticker, onVoiceNote, explain) +
-            composerMenuTextItems(textShortcuts, anchorBounds, explain) +
-            listOfNotNull(onCustomize?.let { composerCustomizeItem(it, onDismiss) })
+        composerAttachmentMenuItems(
+            anchorBounds = anchorBounds,
+            onDismiss = onDismiss,
+            onCamera = onCamera,
+            onGallery = onGallery,
+            onFiles = onFiles,
+            onLocation = onLocation,
+            onUser = onUser,
+            onContact = onContact,
+            onPoll = onPoll,
+            onSticker = onSticker,
+            onVoiceNote = onVoiceNote,
+            onSearchGifs = onSearchGifs,
+            onInsertDateTime = onInsertDateTime,
+            textShortcuts = textShortcuts,
+            onCustomize = onCustomize,
+            onRouteOrigin = onRouteOrigin,
+        )
     val density = LocalDensity.current
     val position =
         remember(anchorBounds, density) {
@@ -370,6 +366,115 @@ private fun composerGiphyItem(
             ),
     )
 }
+
+@Composable
+@Suppress("LongParameterList")
+private fun composerAttachmentMenuItems(
+    anchorBounds: () -> IntRect,
+    onDismiss: () -> Unit,
+    onCamera: (() -> Unit)?,
+    onGallery: (() -> Unit)?,
+    onFiles: (() -> Unit)?,
+    onLocation: (() -> Unit)?,
+    onUser: (() -> Unit)?,
+    onContact: (() -> Unit)?,
+    onPoll: (() -> Unit)?,
+    onSticker: (() -> Unit)?,
+    onVoiceNote: (() -> Unit)?,
+    onSearchGifs: (() -> Unit)?,
+    onInsertDateTime: (() -> Unit)?,
+    textShortcuts: ComposerMenuTextShortcuts,
+    onCustomize: (() -> Unit)?,
+    onRouteOrigin: (ComposerShortcut, Rect?) -> Unit,
+): List<WhiteNoiseMenuItem> {
+    // Holding any row closes the menu and explains it; Customize composer is the last row.
+    val explain: @Composable (ComposerShortcut) -> Modifier = { shortcut ->
+        Modifier.explainOnLongPress(shortcut.explanation(), beforeShow = onDismiss)
+    }
+    return listOfNotNull(
+        onCamera?.let { composerAttachmentItem(ComposerShortcut.Camera, R.drawable.ic_camera, it, explain) },
+        onGallery?.let { composerAttachmentItem(ComposerShortcut.Gallery, R.drawable.ic_image, it, explain) },
+        onFiles?.let { composerAttachmentItem(ComposerShortcut.Files, R.drawable.ic_description, it, explain) },
+        composerGiphyItem(onSearchGifs, onDismiss),
+        onLocation?.let {
+            composerAttachmentItem(ComposerShortcut.Location, R.drawable.ic_location_on, it, explain) { origin ->
+                onRouteOrigin(ComposerShortcut.Location, origin)
+            }
+        },
+        onUser?.let { composerAttachmentItem(ComposerShortcut.Person, R.drawable.ic_person, it, explain) },
+        onContact?.let {
+            composerAttachmentItem(ComposerShortcut.Contact, R.drawable.ic_person, it, explain) { origin ->
+                onRouteOrigin(ComposerShortcut.Contact, origin)
+            }
+        },
+    ) + composerExtraItems(onPoll, onSticker, onVoiceNote, explain) +
+        composerMenuTextItems(textShortcuts, anchorBounds, explain) +
+        listOfNotNull(
+            composerDateTimeItem(onInsertDateTime, onDismiss),
+            onCustomize?.let { composerCustomizeItem(it, onDismiss) },
+        )
+}
+
+/** Inserts a timezone-aware Markdown timestamp token at the saved draft selection (#5159). */
+@Composable
+private fun composerDateTimeItem(
+    onInsertDateTime: (() -> Unit)?,
+    onDismiss: () -> Unit,
+): WhiteNoiseMenuItem? {
+    if (onInsertDateTime == null) return null
+    return WhiteNoiseMenuItem(
+        stringResource(R.string.composer_insert_date_time),
+        onInsertDateTime,
+        R.drawable.ic_schedule,
+        modifier =
+            Modifier
+                .testTag("conversation.attachment.menu.date_time")
+                .explainOnLongPress(
+                    composerExplanation(
+                        R.string.composer_insert_date_time,
+                        R.string.explanation_composer_insert_date_time,
+                    ),
+                    beforeShow = onDismiss,
+                ),
+    )
+}
+
+/** Wires [ComposerAttachmentMenu] and hosts the composer timestamp picker sheet at bar scope. */
+@Composable
+@Suppress("LongParameterList")
+internal fun rememberComposerBarAttachmentMenu(
+    plus: ComposerPlusMenuActions,
+    attachmentSheetState: ComposerAttachmentSheetState,
+    draftOverlays: ComposerDraftOverlays,
+    hiddenMenuShortcuts: Set<ComposerShortcut>,
+    onCustomize: (() -> Unit)?,
+    onSearchGifs: (() -> Unit)?,
+    onRouteOrigin: (ComposerShortcut, Rect?) -> Unit,
+    overlayBackRegistrar: ComposerOverlayBackRegistrar?,
+    openTimestampPicker: () -> Unit,
+): @Composable (() -> IntRect, ComposerMenuTextShortcuts) -> Unit =
+    { bounds, textShortcuts ->
+        ComposerAttachmentMenu(
+            onRouteOrigin = onRouteOrigin,
+            anchorBounds = bounds,
+            expanded = attachmentSheetState.isOpen,
+            onDismiss = draftOverlays.guard(attachmentSheetState::dismiss),
+            textShortcuts = textShortcuts.onlyHidden(hiddenMenuShortcuts),
+            onCustomize = onCustomize,
+            onCamera = plus.hidden(ComposerShortcut.Camera),
+            onGallery = plus.hidden(ComposerShortcut.Gallery),
+            onSearchGifs = plus.dictationSafe(onSearchGifs),
+            onInsertDateTime = plus.dictationSafe(openTimestampPicker),
+            onFiles = plus.hidden(ComposerShortcut.Files),
+            onLocation = plus.hidden(ComposerShortcut.Location),
+            onUser = plus.hidden(ComposerShortcut.Person),
+            onContact = plus.hidden(ComposerShortcut.Contact),
+            onPoll = plus.hidden(ComposerShortcut.Poll),
+            onSticker = plus.hidden(ComposerShortcut.Sticker),
+            onVoiceNote = plus.hidden(ComposerShortcut.VoiceNote),
+            overlayBackRegistrar = overlayBackRegistrar,
+        )
+    }
 
 /** Opens composer customization; holding it explains what customization covers. */
 @Composable

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_insert_date_time">Insert date and time</string>
+    <string name="explanation_composer_insert_date_time">Pick a date and time in your timezone and insert a timestamp that renders in each recipient’s local timezone.</string>
+    <string name="composer_timestamp_picker_title">Insert date and time</string>
+    <string name="composer_timestamp_timezone_note">%1$s · Shown in each recipient’s timezone</string>
+    <string name="composer_timestamp_preview_heading">Preview</string>
+    <string name="composer_timestamp_date_label">Date</string>
+    <string name="composer_timestamp_time_label">Time</string>
+    <string name="composer_timestamp_change_date">Choose date</string>
+    <string name="composer_timestamp_change_time">Choose time</string>
+    <string name="composer_timestamp_dst_adjusted">Adjusted for daylight saving (%1$s)</string>
+    <string name="composer_timestamp_style_heading">Display style</string>
+    <string name="composer_timestamp_style_short_date_time">Date and time</string>
+    <string name="composer_timestamp_style_long_date_time">Full date and time</string>
+    <string name="composer_timestamp_style_relative">Relative</string>
+    <string name="composer_timestamp_style_short_date">Short date</string>
+    <string name="composer_timestamp_style_long_date">Full date</string>
+    <string name="composer_timestamp_style_short_time">Time</string>
+    <string name="composer_timestamp_style_long_time">Time with seconds</string>
+    <string name="composer_timestamp_insert">Insert</string>
+</resources>

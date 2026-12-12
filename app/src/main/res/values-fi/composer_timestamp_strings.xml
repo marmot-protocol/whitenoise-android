@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_insert_date_time">Lisää päivämäärä ja aika</string>
+    <string name="explanation_composer_insert_date_time">Valitse päivämäärä ja aika omalla aikavyöhykkeelläsi ja lisää aikaleima, joka näkyy jokaisen vastaanottajan paikallisessa ajassa.</string>
+    <string name="composer_timestamp_picker_title">Lisää päivämäärä ja aika</string>
+    <string name="composer_timestamp_timezone_note">%1$s · Näytetään kunkin vastaanottajan aikavyöhykkeessä</string>
+    <string name="composer_timestamp_preview_heading">Esikatselu</string>
+    <string name="composer_timestamp_date_label">Päivämäärä</string>
+    <string name="composer_timestamp_time_label">Aika</string>
+    <string name="composer_timestamp_change_date">Valitse päivämäärä</string>
+    <string name="composer_timestamp_change_time">Valitse aika</string>
+    <string name="composer_timestamp_dst_adjusted">Mukautettu kesäaikaan (%1$s)</string>
+    <string name="composer_timestamp_style_heading">Näyttötyyli</string>
+    <string name="composer_timestamp_style_short_date_time">Päivämäärä ja aika</string>
+    <string name="composer_timestamp_style_long_date_time">Täysi päivämäärä ja aika</string>
+    <string name="composer_timestamp_style_relative">Suhteellinen</string>
+    <string name="composer_timestamp_style_short_date">Lyhyt päivämäärä</string>
+    <string name="composer_timestamp_style_long_date">Täysi päivämäärä</string>
+    <string name="composer_timestamp_style_short_time">Kellonaika</string>
+    <string name="composer_timestamp_style_long_time">Kellonaika sekunteineen</string>
+    <string name="composer_timestamp_insert">Lisää</string>
+</resources>

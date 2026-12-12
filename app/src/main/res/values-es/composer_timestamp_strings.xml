@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_insert_date_time">Insertar fecha y hora</string>
+    <string name="explanation_composer_insert_date_time">Elige una fecha y hora en tu zona horaria e inserta una marca de tiempo que se muestra en la zona horaria local de cada destinatario.</string>
+    <string name="composer_timestamp_picker_title">Insertar fecha y hora</string>
+    <string name="composer_timestamp_timezone_note">%1$s · Se muestra en la zona horaria de cada destinatario</string>
+    <string name="composer_timestamp_preview_heading">Vista previa</string>
+    <string name="composer_timestamp_date_label">Fecha</string>
+    <string name="composer_timestamp_time_label">Hora</string>
+    <string name="composer_timestamp_change_date">Elegir fecha</string>
+    <string name="composer_timestamp_change_time">Elegir hora</string>
+    <string name="composer_timestamp_dst_adjusted">Ajustado por horario de verano (%1$s)</string>
+    <string name="composer_timestamp_style_heading">Estilo de visualización</string>
+    <string name="composer_timestamp_style_short_date_time">Fecha y hora</string>
+    <string name="composer_timestamp_style_long_date_time">Fecha y hora completas</string>
+    <string name="composer_timestamp_style_relative">Relativo</string>
+    <string name="composer_timestamp_style_short_date">Fecha corta</string>
+    <string name="composer_timestamp_style_long_date">Fecha completa</string>
+    <string name="composer_timestamp_style_short_time">Hora</string>
+    <string name="composer_timestamp_style_long_time">Hora con segundos</string>
+    <string name="composer_timestamp_insert">Insertar</string>
+</resources>

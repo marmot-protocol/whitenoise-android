@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_insert_date_time">插入日期與時間</string>
+    <string name="explanation_composer_insert_date_time">依你的時區選擇日期與時間，插入一個會依每位收件者當地時區顯示的時間戳記。</string>
+    <string name="composer_timestamp_picker_title">插入日期與時間</string>
+    <string name="composer_timestamp_timezone_note">%1$s · 依每位收件者的時區顯示</string>
+    <string name="composer_timestamp_preview_heading">預覽</string>
+    <string name="composer_timestamp_date_label">日期</string>
+    <string name="composer_timestamp_time_label">時間</string>
+    <string name="composer_timestamp_change_date">選擇日期</string>
+    <string name="composer_timestamp_change_time">選擇時間</string>
+    <string name="composer_timestamp_dst_adjusted">已依夏令時間調整（%1$s）</string>
+    <string name="composer_timestamp_style_heading">顯示樣式</string>
+    <string name="composer_timestamp_style_short_date_time">日期與時間</string>
+    <string name="composer_timestamp_style_long_date_time">完整日期與時間</string>
+    <string name="composer_timestamp_style_relative">相對時間</string>
+    <string name="composer_timestamp_style_short_date">簡短日期</string>
+    <string name="composer_timestamp_style_long_date">完整日期</string>
+    <string name="composer_timestamp_style_short_time">時間</string>
+    <string name="composer_timestamp_style_long_time">含秒時間</string>
+    <string name="composer_timestamp_insert">插入</string>
+</resources>

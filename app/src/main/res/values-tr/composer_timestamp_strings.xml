@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_insert_date_time">Tarih ve saat ekle</string>
+    <string name="explanation_composer_insert_date_time">Kendi saat diliminizde bir tarih ve saat seçerek her alıcının yerel saat diliminde görünen bir zaman damgası ekleyin.</string>
+    <string name="composer_timestamp_picker_title">Tarih ve saat ekle</string>
+    <string name="composer_timestamp_timezone_note">%1$s · Her alıcının saat diliminde gösterilir</string>
+    <string name="composer_timestamp_preview_heading">Önizleme</string>
+    <string name="composer_timestamp_date_label">Tarih</string>
+    <string name="composer_timestamp_time_label">Saat</string>
+    <string name="composer_timestamp_change_date">Tarih seç</string>
+    <string name="composer_timestamp_change_time">Saat seç</string>
+    <string name="composer_timestamp_dst_adjusted">Yaz saati uygulamasına göre ayarlandı (%1$s)</string>
+    <string name="composer_timestamp_style_heading">Görünüm biçimi</string>
+    <string name="composer_timestamp_style_short_date_time">Tarih ve saat</string>
+    <string name="composer_timestamp_style_long_date_time">Tam tarih ve saat</string>
+    <string name="composer_timestamp_style_relative">Göreli</string>
+    <string name="composer_timestamp_style_short_date">Kısa tarih</string>
+    <string name="composer_timestamp_style_long_date">Tam tarih</string>
+    <string name="composer_timestamp_style_short_time">Saat</string>
+    <string name="composer_timestamp_style_long_time">Saniyeli saat</string>
+    <string name="composer_timestamp_insert">Ekle</string>
+</resources>
