@@ -12,6 +12,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.core.OfficialAccounts
+import dev.ipf.whitenoise.android.core.SupportContact
+import dev.ipf.whitenoise.android.ui.common.BRAND_IMPERSONATION_BANNER_TAG
+import dev.ipf.whitenoise.android.ui.common.OFFICIAL_VERIFIED_BADGE_TAG
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
@@ -19,8 +23,8 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 
 /**
- * Welcome request context card across known/followed and unknown stranger group invites in
- * light, dark, AMOLED, and 200% RTL typography, plus DM roster-row suppression and profile tap wiring.
+ * Welcome request context card across known/followed, unknown stranger, and official White Noise invites in
+ * light, dark, AMOLED, and 200% RTL typography, plus DM roster-row suppression and unknown-state omission.
  */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class InviteContextCardScreenshotTest : ShotsComposeTest() {
@@ -54,6 +58,9 @@ class InviteContextCardScreenshotTest : ShotsComposeTest() {
             largeRtl = true,
         )
 
+    /** Hardcoded official White Noise inviter shows the official verified badge without stranger-caution styling. */
+    @Test fun officialInviterLight() = capture("official_light", officialInviterContext, dark = false)
+
     /** Direct-message invites omit the group roster signal while keeping follow, shared-group, and privacy copy. */
     @Test fun directMessageInviteOmitsGroupRosterSignal() {
         val dmContext = unknownGroupContext.copy(isGroupInvite = false, totalMemberCount = 2, knownMemberCount = 0)
@@ -71,6 +78,31 @@ class InviteContextCardScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Not in your follows").assertIsDisplayed()
         composeRule.onNodeWithText("No groups in common").assertIsDisplayed()
         composeRule.onAllNodesWithText("network", substring = true).assertCountEquals(0)
+        composeRule.onNodeWithText("Media and link previews stay off until you accept.").assertIsDisplayed()
+    }
+
+    /** Unread follow lists and incomplete shared-group reads omit unknown rows rather than claiming negatives. */
+    @Test fun unknownFollowAndIncompleteSharedGroupsOmitNegativeRows() {
+        val unknownState =
+            unknownGroupContext.copy(
+                isInviterFollowed = null,
+                sharedGroupCount = null,
+                isGroupInvite = false,
+                totalMemberCount = 2,
+            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = false) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    InviteContextCard(
+                        context = unknownState,
+                        onOpenInviterProfile = null,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        composeRule.onAllNodesWithText("Not in your follows").assertCountEquals(0)
+        composeRule.onAllNodesWithText("No groups in common").assertCountEquals(0)
         composeRule.onNodeWithText("Media and link previews stay off until you accept.").assertIsDisplayed()
     }
 
@@ -102,7 +134,13 @@ class InviteContextCardScreenshotTest : ShotsComposeTest() {
     }
 
     private fun assertContextCopy(context: InviteTrustContext) {
-        if (context.isInviterFollowed) {
+        val isOfficial = OfficialAccounts.isOfficialAccount(context.inviterAccountIdHex)
+        if (isOfficial) {
+            composeRule.onNodeWithTag(OFFICIAL_VERIFIED_BADGE_TAG).assertIsDisplayed()
+            composeRule.onNodeWithTag(BRAND_IMPERSONATION_BANNER_TAG).assertDoesNotExist()
+            composeRule.onNodeWithText("Not in your follows").assertIsDisplayed()
+            composeRule.onNodeWithText("No groups in common").assertIsDisplayed()
+        } else if (context.isInviterFollowed == true) {
             composeRule.onNodeWithText("You follow Alice").assertIsDisplayed()
             composeRule.onNodeWithText("3 groups in common").assertIsDisplayed()
             composeRule.onNodeWithText("2 of 4 other members are in your network").assertIsDisplayed()
@@ -116,6 +154,8 @@ class InviteContextCardScreenshotTest : ShotsComposeTest() {
     }
 
     private companion object {
+        val officialHex: String = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
+
         val knownGroupContext =
             InviteTrustContext(
                 inviterName = "Alice",
@@ -128,6 +168,7 @@ class InviteContextCardScreenshotTest : ShotsComposeTest() {
                 isGroupInvite = true,
                 totalMemberCount = 5,
                 knownMemberCount = 2,
+                inviterPublishedName = "Alice",
             )
 
         val unknownGroupContext =
@@ -142,6 +183,22 @@ class InviteContextCardScreenshotTest : ShotsComposeTest() {
                 isGroupInvite = true,
                 totalMemberCount = 6,
                 knownMemberCount = 0,
+                inviterPublishedName = "CryptoPromo",
+            )
+
+        val officialInviterContext =
+            InviteTrustContext(
+                inviterName = "White Noise Support",
+                inviterAccountIdHex = officialHex,
+                inviterShortNpub = "npub17292l...w65s4e8g",
+                inviterNip05 = "support@whitenoise.chat",
+                inviterNip05Verified = true,
+                isInviterFollowed = false,
+                sharedGroupCount = 0,
+                isGroupInvite = false,
+                totalMemberCount = 2,
+                knownMemberCount = 0,
+                inviterPublishedName = "White Noise Support",
             )
     }
 }

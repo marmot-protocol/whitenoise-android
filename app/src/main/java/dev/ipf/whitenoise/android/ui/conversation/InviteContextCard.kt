@@ -18,11 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
-import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -55,7 +50,7 @@ import dev.ipf.whitenoise.android.state.userProfile
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
-import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
+import dev.ipf.whitenoise.android.ui.common.OfficialAccountTrustStatus
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.profile.personSharedGroupsForProfile
@@ -63,7 +58,6 @@ import dev.ipf.whitenoise.android.ui.theme.ConnectedRowShape
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.connectedRowBorder
-import java.util.Locale
 
 internal const val INVITE_CONTEXT_CARD_TAG = "invite.context.card"
 internal const val INVITE_CONTEXT_HEADER_TAG = "invite.context.header"
@@ -96,7 +90,7 @@ internal fun ConversationInvitePreview(
     )
 }
 
-/** Derives [InviteTrustContext] from already-held state; never triggers remote fetches for unfollowed inviters. */
+/** Derives [InviteTrustContext] from already-held state; never triggers remote fetches before accept. */
 @Composable
 internal fun rememberInviteTrustContext(
     appState: WhiteNoiseAppState,
@@ -104,14 +98,16 @@ internal fun rememberInviteTrustContext(
 ): InviteTrustContext {
     val followedPeople = LocalFollowedPeople.current
     val boundAccountRef = controller.boundAccountRef
-    val sameAccount = boundAccountRef == null || boundAccountRef == appState.activeAccountRef
-    val selfHex = controller.boundAccountIdHex ?: appState.activeAccount?.accountIdHex
+    val activeAccountRef = appState.activeAccountRef
+    val sameAccount = boundAccountRef == null || boundAccountRef == activeAccountRef
     val inviterHex = controller.inviteAccount
-    val inviterName = inviterHex?.let { appState.chatMemberTitle(it) }
-    val cleanNip05 = sanitizedInviteNip05(inviterHex?.let { appState.userProfile(it) }?.nip05)
+    val inviterProfile = inviterHex?.let { appState.userProfile(it) }
+    val cleanNip05 = sanitizedInviteNip05(inviterProfile?.nip05)
+    val relationshipRevision = appState.relationshipRevision
     val isInviterFollowed =
-        sameAccount && inviterHex != null && followedPeople.contains(inviterHex.lowercase(Locale.ROOT))
-    val resolvedNip05Hex = rememberInviteNip05ResolvedHex(cleanNip05, isInviterFollowed)
+        inviterHex?.takeIf { sameAccount }?.let {
+            followedPeople.followingOrNull(activeAccountRef, relationshipRevision, it)
+        }
     val shortNpub =
         inviterHex?.let { hex ->
             appState.profileAccountRevisionForCompose(hex)
@@ -121,48 +117,31 @@ internal fun rememberInviteTrustContext(
                 ?.let { IdentityFormatter.short(it, prefix = SHORT_NPUB_PREFIX, suffix = SHORT_NPUB_SUFFIX) }
         }
     appState.forwardTargetMembersRevision
-    val activeChats = if (sameAccount) appState.forwardTargets() else emptyList()
-    val sharedGroupCount =
-        if (sameAccount && inviterHex != null) appState.personSharedGroupsForProfile(inviterHex).groups.size else 0
+    val sharedGroups = inviterHex?.takeIf { sameAccount }?.let { appState.personSharedGroupsForProfile(it) }
     return buildInviteTrustContext(
         InviteTrustInputs(
             inviterAccountIdHex = inviterHex,
-            inviterName = inviterName,
+            inviterName = inviterHex?.let { appState.chatMemberTitle(it) },
             inviterShortNpub = shortNpub,
             inviterNip05 = cleanNip05,
-            inviterNip05ResolvedHex = resolvedNip05Hex,
+            inviterNip05ResolvedHex = resolveInviteNip05FromCacheOnly(cleanNip05),
             isInviterFollowed = isInviterFollowed,
-            sharedGroupCount = sharedGroupCount,
+            sharedGroupCount = resolvedSharedGroupCount(sharedGroups),
             isGroupInvite = !controller.isDm,
-            selfAccountIdHex = selfHex,
+            selfAccountIdHex = controller.boundAccountIdHex ?: appState.activeAccount?.accountIdHex,
             currentGroupIdHex = controller.group.groupIdHex,
             memberAccountIdsHex = controller.members.map { it.memberIdHex },
             totalMemberCount = controller.memberCount,
-            activeChats = activeChats,
-            isAccountFollowed = { hex -> sameAccount && followedPeople.contains(hex) },
+            activeChats = if (sameAccount) appState.forwardTargets() else emptyList(),
+            isAccountFollowed = { hex ->
+                sameAccount && followedPeople.followingOrNull(activeAccountRef, relationshipRevision, hex) == true
+            },
             inviterAvatarSource = inviterHex?.let { appState.privateContactAvatarSource(it, boundAccountRef) },
+            inviterPublishedName =
+                inviterProfile?.displayName?.takeIf(String::isNotBlank)
+                    ?: inviterProfile?.name?.takeIf(String::isNotBlank),
         ),
     )
-}
-
-/** Uses only cached NIP-05 verification for strangers; followed inviters may resolve over HTTPS if uncached. */
-@Composable
-private fun rememberInviteNip05ResolvedHex(
-    cleanNip05: String?,
-    isInviterFollowed: Boolean,
-): String? {
-    val cached = cleanNip05?.let(Nip05Resolver::peekCached)
-    var resolved by remember(cleanNip05, isInviterFollowed) { mutableStateOf(cached) }
-    LaunchedEffect(cleanNip05, isInviterFollowed) {
-        resolved =
-            when {
-                cleanNip05 == null -> null
-                cached != null -> cached
-                isInviterFollowed -> Nip05Resolver.resolve(cleanNip05)
-                else -> null
-            }
-    }
-    return cached ?: resolved
 }
 
 /** Material 3 Expressive welcome request context card shown above the Accept/Decline bar. */
@@ -172,6 +151,7 @@ internal fun InviteContextCard(
     onOpenInviterProfile: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val trustRows = buildTrustSignalRows(context)
     Box(
         modifier = modifier.testTag(INVITE_CONTEXT_CARD_TAG),
         contentAlignment = Alignment.Center,
@@ -186,7 +166,12 @@ internal fun InviteContextCard(
             verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.ConversationCluster),
         ) {
             InviteContextInviterHeader(context = context, onOpenInviterProfile = onOpenInviterProfile)
-            InviteContextTrustSignals(context = context)
+            OfficialAccountTrustStatus(
+                accountIdHexOrNpub = context.inviterAccountIdHex,
+                displayName = context.inviterPublishedName,
+                nip05 = context.inviterNip05,
+            )
+            if (trustRows.isNotEmpty()) InviteContextTrustSignals(rows = trustRows)
             InviteContextPrivacyDisclosure()
         }
     }
@@ -233,7 +218,6 @@ private fun InviteContextInviterHeader(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (OfficialAccounts.isOfficialAccount(context.inviterAccountIdHex)) OfficialVerifiedBadge()
                 InviteContextIdentifierLine(context.inviterNip05, context.inviterNip05Verified)
                 shortNpub?.let { key ->
                     Text(
@@ -288,7 +272,8 @@ private fun InviteContextIdentifierLine(
                 modifier = Modifier.size(VerifiedBadgeSize),
                 tint = MaterialTheme.colorScheme.onSurface,
             )
-            Text(formatted, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Wrap in full so long local parts or subdomains never truncate the registrable root domain.
+            Text(formatted, style = MaterialTheme.typography.bodyMedium)
         }
     } else {
         Text(
@@ -299,15 +284,20 @@ private fun InviteContextIdentifierLine(
     }
 }
 
+private enum class TrustSignalTone {
+    POSITIVE,
+    NEUTRAL,
+    CAUTION,
+}
+
 private data class TrustSignalRowModel(
     @DrawableRes val icon: Int,
     val label: String,
-    val caution: Boolean,
+    val tone: TrustSignalTone,
 )
 
 @Composable
-private fun InviteContextTrustSignals(context: InviteTrustContext) {
-    val rows = buildTrustSignalRows(context)
+private fun InviteContextTrustSignals(rows: List<TrustSignalRowModel>) {
     Column(modifier = Modifier.fillMaxWidth()) {
         rows.forEachIndexed { index, row ->
             InviteContextTrustSignalRow(row = row, index = index, count = rows.size)
@@ -317,59 +307,76 @@ private fun InviteContextTrustSignals(context: InviteTrustContext) {
 
 @Composable
 private fun buildTrustSignalRows(context: InviteTrustContext): List<TrustSignalRowModel> {
+    val official = OfficialAccounts.isOfficialAccount(context.inviterAccountIdHex)
     val followRow =
-        if (context.isInviterFollowed) {
-            val label =
-                context.inviterName
-                    ?.takeIf(String::isNotBlank)
-                    ?.let { stringResource(R.string.invite_context_following_inviter, it) }
-                    ?: stringResource(R.string.invite_context_following_person)
-            TrustSignalRowModel(R.drawable.ic_how_to_reg, label, caution = false)
-        } else {
-            TrustSignalRowModel(
-                R.drawable.ic_gpp_maybe,
-                stringResource(R.string.invite_context_not_in_follows),
-                caution = true,
-            )
+        when (context.isInviterFollowed) {
+            true -> {
+                val label =
+                    context.inviterName
+                        ?.takeIf(String::isNotBlank)
+                        ?.let { stringResource(R.string.invite_context_following_inviter, it) }
+                        ?: stringResource(R.string.invite_context_following_person)
+                TrustSignalRowModel(R.drawable.ic_how_to_reg, label, TrustSignalTone.POSITIVE)
+            }
+            false ->
+                TrustSignalRowModel(
+                    icon = if (official) R.drawable.ic_person else R.drawable.ic_gpp_maybe,
+                    label = stringResource(R.string.invite_context_not_in_follows),
+                    tone = if (official) TrustSignalTone.NEUTRAL else TrustSignalTone.CAUTION,
+                )
+            null -> null
         }
     val sharedGroupsRow =
-        if (context.sharedGroupCount > 0) {
-            val count = context.sharedGroupCount
-            TrustSignalRowModel(
-                R.drawable.ic_group,
-                pluralStringResource(R.plurals.invite_context_shared_groups, count, count),
-                caution = false,
-            )
-        } else {
-            TrustSignalRowModel(
-                R.drawable.ic_gpp_maybe,
-                stringResource(R.string.invite_context_no_shared_groups),
-                caution = true,
-            )
+        when (val count = context.sharedGroupCount) {
+            null -> null
+            0 ->
+                TrustSignalRowModel(
+                    icon = if (official) R.drawable.ic_group else R.drawable.ic_gpp_maybe,
+                    label = stringResource(R.string.invite_context_no_shared_groups),
+                    tone = if (official) TrustSignalTone.NEUTRAL else TrustSignalTone.CAUTION,
+                )
+            else ->
+                TrustSignalRowModel(
+                    icon = R.drawable.ic_group,
+                    label = pluralStringResource(R.plurals.invite_context_shared_groups, count, count),
+                    tone = TrustSignalTone.POSITIVE,
+                )
         }
-    val rosterRow =
-        if (!context.showsGroupRosterSignal) {
-            null
-        } else if (context.knownMemberCount > 0) {
-            TrustSignalRowModel(
-                R.drawable.ic_supervisor_account,
-                pluralStringResource(
-                    R.plurals.invite_context_known_members,
-                    context.knownMemberCount,
-                    context.knownMemberCount,
-                    context.otherMemberCount,
-                ),
-                caution = false,
-            )
-        } else {
-            TrustSignalRowModel(
-                R.drawable.ic_gpp_maybe,
-                stringResource(R.string.invite_context_no_known_members),
-                caution = true,
-            )
-        }
-    return listOfNotNull(followRow, sharedGroupsRow, rosterRow)
+    return listOfNotNull(followRow, sharedGroupsRow, buildRosterSignalRow(context, official))
 }
+
+@Composable
+private fun buildRosterSignalRow(
+    context: InviteTrustContext,
+    official: Boolean,
+): TrustSignalRowModel? =
+    when {
+        !context.showsGroupRosterSignal -> null
+        context.knownMemberCount > 0 ->
+            TrustSignalRowModel(
+                icon = R.drawable.ic_supervisor_account,
+                label =
+                    pluralStringResource(
+                        R.plurals.invite_context_known_members,
+                        context.knownMemberCount,
+                        context.knownMemberCount,
+                        context.otherMemberCount,
+                    ),
+                // Keep inviter-chosen roster rows neutral when the inviter is not followed or official.
+                tone =
+                    if (context.isInviterFollowed == true || official) {
+                        TrustSignalTone.POSITIVE
+                    } else {
+                        TrustSignalTone.NEUTRAL
+                    },
+            )
+        else ->
+            TrustSignalRowModel(
+                icon = if (official) R.drawable.ic_supervisor_account else R.drawable.ic_gpp_maybe,
+                label = stringResource(R.string.invite_context_no_known_members),
+                tone = if (official) TrustSignalTone.NEUTRAL else TrustSignalTone.CAUTION,
+            )
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -380,7 +387,12 @@ private fun InviteContextTrustSignalRow(
 ) {
     val shape = WhiteNoiseListItemDefaults.segmentedShapes(index, count).shape
     val border = amoledOutlineBorder()
-    val iconTint = if (row.caution) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    val iconTint =
+        when (row.tone) {
+            TrustSignalTone.POSITIVE -> MaterialTheme.colorScheme.onSurface
+            TrustSignalTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+            TrustSignalTone.CAUTION -> MaterialTheme.colorScheme.error
+        }
     Surface(
         modifier =
             Modifier

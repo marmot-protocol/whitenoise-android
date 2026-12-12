@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.core.DirectoryLookupCache
 import dev.ipf.whitenoise.android.core.DirectoryLookupOutcome
+import dev.ipf.whitenoise.android.ui.profile.PersonSharedGroups
 import dev.ipf.whitenoise.android.ui.profile.personTestGroup
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -10,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Pure trust-context aggregation, NIP-05 verification gating, and cache-only peek invariants. */
+/** Pure trust-context aggregation, NIP-05 root-domain emphasis, and cache-only peek invariants. */
 class InviteContextCardTest {
     private val selfHex = "a".repeat(64)
     private val aliceHex = "b".repeat(64)
@@ -51,7 +52,7 @@ class InviteContextCardTest {
         assertEquals("Alice", context.inviterName)
         assertEquals("alice@nostr.example", context.inviterNip05)
         assertTrue(context.inviterNip05Verified)
-        assertTrue(context.isInviterFollowed)
+        assertEquals(true, context.isInviterFollowed)
         assertEquals(2, context.sharedGroupCount)
         assertTrue(context.showsGroupRosterSignal)
         assertEquals(5, context.totalMemberCount)
@@ -110,13 +111,91 @@ class InviteContextCardTest {
         assertFalse(uncached.showsGroupRosterSignal)
     }
 
-    /** NIP-05 domain emphasis splits local@ and domain cleanly and rejects malformed inputs. */
-    @Test fun splitNip05ForEmphasisIsolatesDomain() {
+    /** Missing inviter key or unread follow/shared-group state stays unknown rather than claiming negatives. */
+    @Test fun unknownInviterOrUnreadRelationshipStaysNullInsteadOfFalseNegative() {
+        val noInviterKey =
+            buildInviteTrustContext(
+                InviteTrustInputs(
+                    inviterAccountIdHex = null,
+                    inviterName = null,
+                    inviterShortNpub = null,
+                    inviterNip05 = null,
+                    inviterNip05ResolvedHex = null,
+                    isInviterFollowed = false,
+                    sharedGroupCount = 0,
+                    isGroupInvite = true,
+                    selfAccountIdHex = selfHex,
+                    currentGroupIdHex = "grp-missing",
+                    memberAccountIdsHex = listOf(selfHex),
+                    totalMemberCount = 1,
+                    activeChats = emptyList(),
+                    isAccountFollowed = { false },
+                ),
+            )
+        assertNull(noInviterKey.isInviterFollowed)
+        assertNull(noInviterKey.sharedGroupCount)
+
+        val unreadLists =
+            buildInviteTrustContext(
+                InviteTrustInputs(
+                    inviterAccountIdHex = aliceHex,
+                    inviterName = "Alice",
+                    inviterShortNpub = "npub1alice...12345678",
+                    inviterNip05 = null,
+                    inviterNip05ResolvedHex = null,
+                    isInviterFollowed = null,
+                    sharedGroupCount = null,
+                    isGroupInvite = false,
+                    selfAccountIdHex = selfHex,
+                    currentGroupIdHex = "dm-unread",
+                    memberAccountIdsHex = listOf(selfHex, aliceHex),
+                    totalMemberCount = 2,
+                    activeChats = emptyList(),
+                    isAccountFollowed = { false },
+                ),
+            )
+        assertNull(unreadLists.isInviterFollowed)
+        assertNull(unreadLists.sharedGroupCount)
+
+        val sharedRow = personTestGroup("shared", "Crew", members = listOf(selfHex, aliceHex, bobHex))
+        assertNull(resolvedSharedGroupCount(null))
+        assertNull(resolvedSharedGroupCount(PersonSharedGroups(emptyList(), setOf("unresolved"))))
+        assertNull(resolvedSharedGroupCount(PersonSharedGroups(emptyList(), emptySet(), readFailed = true)))
+        assertEquals(0, resolvedSharedGroupCount(PersonSharedGroups(emptyList(), emptySet())))
+        assertEquals(1, resolvedSharedGroupCount(PersonSharedGroups(listOf(sharedRow), setOf("unresolved"))))
+    }
+
+    /** NIP-05 emphasis isolates only the registrable root domain and never bolds leading subdomains. */
+    @Test fun splitNip05ForEmphasisIsolatesRegistrableRootDomain() {
         assertEquals("alice@" to "nostr.example", splitNip05ForEmphasis("alice@nostr.example"))
+        assertEquals("user@sub." to "nostr.example", splitNip05ForEmphasis("user@sub.nostr.example"))
+        assertEquals("user@a.b." to "nostr.example", splitNip05ForEmphasis("user@a.b.nostr.example"))
+        assertEquals("user@mail." to "example.co.uk", splitNip05ForEmphasis("user@mail.example.co.uk"))
+        assertEquals("user@" to "example.co.uk", splitNip05ForEmphasis("user@example.co.uk"))
         assertEquals("_@" to "example.org", splitNip05ForEmphasis("  _@example.org  "))
         assertNull(splitNip05ForEmphasis("nodomain"))
         assertNull(splitNip05ForEmphasis("@example.org"))
         assertNull(splitNip05ForEmphasis("alice@"))
+    }
+
+    /** Pending-invite NIP-05 checks stay strictly cache-only for both strangers and followed inviters. */
+    @Test fun inviteNip05ResolutionUsesOnlyInMemoryCacheForAllInviters() {
+        val peeked = mutableListOf<String>()
+        val cacheHit =
+            resolveInviteNip05FromCacheOnly("alice@nostr.example") { address ->
+                peeked.add(address)
+                aliceHex
+            }
+        assertEquals(aliceHex, cacheHit)
+
+        val cacheMiss =
+            resolveInviteNip05FromCacheOnly("stranger@untrusted.example") { address ->
+                peeked.add(address)
+                null
+            }
+        assertNull(cacheMiss)
+        assertNull(resolveInviteNip05FromCacheOnly(null) { error("null identifier must not peek") })
+        assertEquals(listOf("alice@nostr.example", "stranger@untrusted.example"), peeked)
     }
 
     /** Cache peek returns fresh entries without triggering I/O and returns null once expired. */

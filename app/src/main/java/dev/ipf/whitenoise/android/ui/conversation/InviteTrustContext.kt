@@ -1,16 +1,26 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Immutable
+import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.ProfileFieldValidation
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.ui.chats.newchat.recipientNip05Verified
+import dev.ipf.whitenoise.android.ui.profile.PersonSharedGroups
 import java.util.Locale
 
 private const val MIN_GROUP_ROSTER_SIGNAL_MEMBERS = 3
+private const val TWO_PART_SUFFIX_COUNTRY_CODE_LENGTH = 2
+private const val ROOT_DOMAIN_MIN_LABELS = 2
+private const val TWO_PART_SUFFIX_DOMAIN_LABELS = 3
+private val SECOND_LEVEL_PUBLIC_LABELS =
+    setOf("ac", "co", "com", "edu", "gov", "mil", "ne", "net", "or", "org")
 
 /**
  * Social proof and trust signals presented for a pending invitation before the user accepts.
  * Built strictly from already-available local state so unknown invites trigger no remote fetches.
+ *
+ * Nullable [isInviterFollowed] and [sharedGroupCount] distinguish an unknown/incomplete local
+ * read (omitted from the card) from a verified negative answer.
  */
 @Immutable
 internal data class InviteTrustContext(
@@ -19,12 +29,13 @@ internal data class InviteTrustContext(
     val inviterShortNpub: String?,
     val inviterNip05: String?,
     val inviterNip05Verified: Boolean,
-    val isInviterFollowed: Boolean,
-    val sharedGroupCount: Int,
+    val isInviterFollowed: Boolean?,
+    val sharedGroupCount: Int?,
     val isGroupInvite: Boolean,
     val totalMemberCount: Int,
     val knownMemberCount: Int,
     val inviterAvatarSource: String? = null,
+    val inviterPublishedName: String? = null,
 ) {
     /** Whether the group roster trust signal applies (group invites with more than two total members). */
     val showsGroupRosterSignal: Boolean
@@ -42,8 +53,8 @@ internal data class InviteTrustInputs(
     val inviterShortNpub: String?,
     val inviterNip05: String?,
     val inviterNip05ResolvedHex: String?,
-    val isInviterFollowed: Boolean,
-    val sharedGroupCount: Int,
+    val isInviterFollowed: Boolean?,
+    val sharedGroupCount: Int?,
     val isGroupInvite: Boolean,
     val selfAccountIdHex: String?,
     val currentGroupIdHex: String?,
@@ -52,16 +63,18 @@ internal data class InviteTrustInputs(
     val activeChats: List<ChatListItem>,
     val isAccountFollowed: (String) -> Boolean,
     val inviterAvatarSource: String? = null,
+    val inviterPublishedName: String? = null,
 )
 
 /** Builds a normalized [InviteTrustContext] from local roster, follow, and active-chat snapshots. */
 internal fun buildInviteTrustContext(inputs: InviteTrustInputs): InviteTrustContext {
     val cleanNip05 = sanitizedInviteNip05(inputs.inviterNip05)
+    val inviterHex = inputs.inviterAccountIdHex?.takeIf(String::isNotBlank)
     val nip05Verified =
         recipientNip05Verified(
             declaredNip05 = cleanNip05,
             nip05ResolvedHex = inputs.inviterNip05ResolvedHex,
-            resolvedHex = inputs.inviterAccountIdHex,
+            resolvedHex = inviterHex,
         )
     val activePeers =
         activeChatPeerHexes(
@@ -78,16 +91,17 @@ internal fun buildInviteTrustContext(inputs: InviteTrustInputs): InviteTrustCont
         )
     return InviteTrustContext(
         inviterName = inputs.inviterName?.takeIf(String::isNotBlank),
-        inviterAccountIdHex = inputs.inviterAccountIdHex?.takeIf(String::isNotBlank),
+        inviterAccountIdHex = inviterHex,
         inviterShortNpub = inputs.inviterShortNpub?.takeIf(String::isNotBlank),
         inviterNip05 = cleanNip05,
         inviterNip05Verified = nip05Verified,
-        isInviterFollowed = inputs.isInviterFollowed,
-        sharedGroupCount = inputs.sharedGroupCount.coerceAtLeast(0),
+        isInviterFollowed = if (inviterHex != null) inputs.isInviterFollowed else null,
+        sharedGroupCount = if (inviterHex != null) inputs.sharedGroupCount?.coerceAtLeast(0) else null,
         isGroupInvite = inputs.isGroupInvite,
         totalMemberCount = inputs.totalMemberCount.coerceAtLeast(0),
         knownMemberCount = knownMembers,
         inviterAvatarSource = inputs.inviterAvatarSource,
+        inviterPublishedName = inputs.inviterPublishedName?.takeIf(String::isNotBlank),
     )
 }
 
@@ -131,19 +145,52 @@ internal fun knownInviteMemberCount(
         .count { hex -> isAccountFollowed(hex) || hex in activeChatPeers }
 }
 
+/** Maps a [PersonSharedGroups] snapshot to a count, or null when zero groups could reflect an incomplete read. */
+internal fun resolvedSharedGroupCount(sharedGroups: PersonSharedGroups?): Int? =
+    when {
+        sharedGroups == null -> null
+        sharedGroups.groups.isNotEmpty() -> sharedGroups.groups.size
+        sharedGroups.incomplete -> null
+        else -> 0
+    }
+
 /** Validates a raw kind:0 NIP-05 string without asserting domain ownership. */
 internal fun sanitizedInviteNip05(raw: String?): String? {
     val trimmed = raw?.trim().orEmpty()
     return trimmed.takeIf { it.isNotEmpty() && ProfileFieldValidation.isAcceptableNip05(it) }
 }
 
-/** Splits a verified NIP-05 address into `local@` and `domain` so the domain can be visually emphasized. */
+/**
+ * Resolves a pending invite's NIP-05 strictly from the in-memory cache for every inviter
+ * (followed or not), so viewing an unaccepted invite never triggers an automatic HTTPS lookup.
+ */
+internal fun resolveInviteNip05FromCacheOnly(
+    cleanNip05: String?,
+    peekCached: (String) -> String? = Nip05Resolver::peekCached,
+): String? = cleanNip05?.let(peekCached)
+
+/**
+ * Splits a verified NIP-05 address into a muted prefix (`local@` plus any leading subdomains)
+ * and the emphasized registrable root domain (last two labels, or last three for common
+ * two-part country-code suffixes such as `.co.uk`).
+ */
 internal fun splitNip05ForEmphasis(nip05: String): Pair<String, String>? {
     val trimmed = nip05.trim()
     val at = trimmed.lastIndexOf('@')
-    return if (at in 1 until trimmed.lastIndex) {
-        trimmed.substring(0, at + 1) to trimmed.substring(at + 1)
-    } else {
-        null
-    }
+    if (at !in 1 until trimmed.lastIndex) return null
+    val localPrefix = trimmed.substring(0, at + 1)
+    val host = trimmed.substring(at + 1)
+    val labels = host.split('.')
+    val tld = labels.last().lowercase(Locale.ROOT)
+    val secondLevel = labels.getOrNull(labels.lastIndex - 1)?.lowercase(Locale.ROOT)
+    val twoPartSuffix =
+        labels.size >= TWO_PART_SUFFIX_DOMAIN_LABELS &&
+            tld.length == TWO_PART_SUFFIX_COUNTRY_CODE_LENGTH &&
+            secondLevel in SECOND_LEVEL_PUBLIC_LABELS
+    val rootLabelCount = if (twoPartSuffix) TWO_PART_SUFFIX_DOMAIN_LABELS else ROOT_DOMAIN_MIN_LABELS
+    val splitIndex = (labels.size - rootLabelCount).coerceAtLeast(0)
+    val subdomainPrefix =
+        if (splitIndex > 0) labels.subList(0, splitIndex).joinToString(".") + "." else ""
+    val rootDomain = labels.subList(splitIndex, labels.size).joinToString(".")
+    return (localPrefix + subdomainPrefix) to rootDomain
 }
