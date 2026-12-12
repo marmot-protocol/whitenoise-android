@@ -122,10 +122,14 @@ class ProfileSheetMessageActionTest {
 
     /** In AMOLED, the profile action footer omits its divider at rest and shows it only once scrolled (#5200). */
     @OptIn(ExperimentalMaterial3Api::class)
-    @Test fun amoledFooterDividerAppearsOnlyWhenScrolled() {
+    @Test
+    fun amoledFooterDividerAppearsOnlyWhenScrolled() {
         var scrollState: androidx.compose.material3.TopAppBarState? = null
         composeRule.setContent {
-            val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+            val scrollBehavior =
+                TopAppBarDefaults.pinnedScrollBehavior(
+                    androidx.compose.material3.rememberTopAppBarState(initialHeightOffsetLimit = -100f),
+                )
             scrollState = scrollBehavior.state
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 CompositionLocalProvider(LocalWhiteNoiseHeaderScroll provides scrollBehavior) {
@@ -138,10 +142,20 @@ class ProfileSheetMessageActionTest {
                 }
             }
         }
-        val atRestHeight = composeRule.onNodeWithTag(PROFILE_MESSAGE_ACTION_TAG).fetchSemanticsNode().size.height
+        val atRestHeight =
+            composeRule
+                .onNodeWithTag(PROFILE_MESSAGE_ACTION_TAG)
+                .fetchSemanticsNode()
+                .size
+                .height
         composeRule.runOnIdle { requireNotNull(scrollState).contentOffset = -40f }
         composeRule.waitForIdle()
-        val scrolledHeight = composeRule.onNodeWithTag(PROFILE_MESSAGE_ACTION_TAG).fetchSemanticsNode().size.height
+        val scrolledHeight =
+            composeRule
+                .onNodeWithTag(PROFILE_MESSAGE_ACTION_TAG)
+                .fetchSemanticsNode()
+                .size
+                .height
         assertTrue(
             "AMOLED footer should add divider only after scrolling (rest=$atRestHeight, scrolled=$scrolledHeight)",
             scrolledHeight > atRestHeight,
