@@ -29,7 +29,9 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -45,10 +47,9 @@ internal val CHAT_FOLDER_SWIPE_BOUNDARY_MAX = 48.dp
 internal val CHAT_FOLDER_SWIPE_FLING_VELOCITY = 420.dp
 internal const val CHAT_FOLDER_SWIPE_AXIS_RATIO = 1.35f
 internal const val CHAT_FOLDER_SWIPE_COMMIT_FRACTION = 0.20f
-internal const val CHAT_FOLDER_SWIPE_DRAG_DAMPING = 0.48f
-internal const val CHAT_FOLDER_SWIPE_PILL_SCRUB_CAP = 0.72f
 internal const val CHAT_FOLDER_SWIPE_RETURN_MILLIS = 180
 internal const val CHAT_FOLDER_MAX_SEED_PROGRESS = 0.92f
+private const val CHAT_FOLDER_COMMIT_HOLD_TIMEOUT_MILLIS = 150L
 private const val CHAT_FOLDER_SWIPE_BOUNDARY_DAMPING = 0.22f
 private const val CHAT_FOLDER_ROOT_PILL_KEY = "scope:all"
 
@@ -122,9 +123,16 @@ internal class ChatFolderPillGlideState(
     internal var isGliding by mutableStateOf(false)
     internal val progress = Animatable(1f)
 
-    /** True while either an animated pill glide or a 1:1 finger swipe owns the AMOLED pill outline. */
+    /** True while an animated glide or a 1:1 swipe with measured endpoints owns the AMOLED outline. */
     internal val ownsAmoledBorder: Boolean
-        get() = isGliding || (swipeState?.isScrubbing == true)
+        get() = isGliding || hasScrubRects()
+
+    private fun hasScrubRects(): Boolean {
+        val swipe = swipeState ?: return false
+        return swipe.isScrubbing &&
+            swipe.scrubFromPillKey?.let(itemBounds::containsKey) == true &&
+            swipe.scrubTargetPillKey?.let(itemBounds::containsKey) == true
+    }
 
     /** Records a visible folder pill's bounds in the [ChatFolderPills] strip's coordinate space. */
     internal fun recordPill(
@@ -159,7 +167,8 @@ internal class ChatFolderPillGlideState(
         }
         val swipeSeed = swipeState?.consumePillSeed()
         val isMidFlightReversal = isGliding && progress.value < 1f && nextKey == previousSelectedKey
-        val liveProgress = currentProgress()
+        val bodyProgress = swipeState?.bodyProgressProvider?.invoke()
+        val reversalRemaining = bodyProgress?.takeIf { it < 1f } ?: currentProgress()
         val origin = swipeSeed?.first ?: currentRenderedRect() ?: itemBounds[selectedKey]
         val target = itemBounds[nextKey]
         previousSelectedKey = selectedKey
@@ -169,7 +178,8 @@ internal class ChatFolderPillGlideState(
             targetKey = nextKey
             pendingGlide = true
             pendingPreserveVelocity = swipeSeed != null || isMidFlightReversal
-            pendingDurationMillis = resolvePendingDuration(swipeSeed?.second, isMidFlightReversal, liveProgress)
+            pendingDurationMillis =
+                resolvePendingDuration(swipeSeed?.second, isMidFlightReversal, reversalRemaining)
             isGliding = true
         } else {
             clear()
@@ -360,10 +370,12 @@ internal class ChatFolderSwipeState {
     internal var committedSeedPillRect: Rect? = null
     internal var committedSeedPillProgress: Float = 0f
     internal var livePillRectProvider: (() -> Rect?)? = null
+    internal var bodyProgressProvider: (() -> Float)? = null
     internal var avatarSelect: ((String?) -> Unit)? = null
     internal var hostSwipeEnabled: Boolean = false
     internal var hostOnSelect: ((String?) -> Unit)? = null
     private var returnJob: Job? = null
+    private var commitHoldJob: Job? = null
 
     internal fun bind(
         listIdle: Boolean,
@@ -380,6 +392,11 @@ internal class ChatFolderSwipeState {
         returnJob = null
     }
 
+    private fun cancelCommitHold() {
+        commitHoldJob?.cancel()
+        commitHoldJob = null
+    }
+
     internal fun updateDrag(
         offsetPx: Float,
         fromPillKey: String?,
@@ -387,6 +404,7 @@ internal class ChatFolderSwipeState {
         fraction: Float,
     ) {
         cancelReturn()
+        cancelCommitHold()
         dragOffsetPx = offsetPx
         scrubFromPillKey = fromPillKey
         scrubTargetPillKey = targetPillKey
@@ -394,33 +412,51 @@ internal class ChatFolderSwipeState {
         isScrubbing = fromPillKey != null && targetPillKey != null && scrubFraction > 0f
     }
 
+    /** Seeds the folder switch while holding live drag/scrub state across async selection handoff. */
     internal fun commitTo(
         targetTransitionKey: String?,
         fraction: Float,
+        scope: CoroutineScope? = null,
     ) {
         cancelReturn()
+        cancelCommitHold()
         val seed = fraction.coerceIn(0f, CHAT_FOLDER_MAX_SEED_PROGRESS)
         committedSeedFolderKey = targetTransitionKey
         committedSeedProgress = seed
         committedSeedPillRect = livePillRectProvider?.invoke()
         committedSeedPillProgress = seed
-        dragOffsetPx = 0f
-        scrubFromPillKey = null
-        scrubTargetPillKey = null
-        scrubFraction = 0f
-        isScrubbing = false
+        if (scope != null) {
+            var holdJob: Job? = null
+            holdJob =
+                scope.launch(start = CoroutineStart.LAZY) {
+                    delay(CHAT_FOLDER_COMMIT_HOLD_TIMEOUT_MILLIS)
+                    if (commitHoldJob === holdJob) {
+                        clearScrub()
+                        committedSeedFolderKey = null
+                        committedSeedProgress = 0f
+                        committedSeedPillRect = null
+                        committedSeedPillProgress = 0f
+                    }
+                }
+            commitHoldJob = holdJob
+            holdJob.start()
+        } else {
+            clearScrub()
+        }
     }
 
     internal fun animateBack(scope: CoroutineScope) {
         cancelReturn()
+        cancelCommitHold()
         val startOffset = dragOffsetPx
         val startFraction = scrubFraction
         if (startOffset == 0f && startFraction == 0f) {
             clearScrub()
             return
         }
-        returnJob =
-            scope.launch {
+        var ownJob: Job? = null
+        ownJob =
+            scope.launch(start = CoroutineStart.LAZY) {
                 val anim = Animatable(1f)
                 try {
                     anim.animateTo(0f, tween(CHAT_FOLDER_SWIPE_RETURN_MILLIS, easing = ChatFolderTransitionEasing)) {
@@ -428,16 +464,23 @@ internal class ChatFolderSwipeState {
                         scrubFraction = startFraction * value
                     }
                 } finally {
-                    clearScrub()
+                    if (returnJob === ownJob) {
+                        returnJob = null
+                        clearScrub()
+                    }
                 }
             }
+        returnJob = ownJob
+        ownJob.start()
     }
 
     internal fun consumeTransitionSeed(folderKey: String?): Float? {
         if (committedSeedFolderKey != folderKey) return null
+        cancelCommitHold()
         val seed = committedSeedProgress
         committedSeedFolderKey = null
         committedSeedProgress = 0f
+        dragOffsetPx = 0f
         return seed
     }
 
@@ -446,6 +489,10 @@ internal class ChatFolderSwipeState {
         val progress = committedSeedPillProgress
         committedSeedPillRect = null
         committedSeedPillProgress = 0f
+        scrubFromPillKey = null
+        scrubTargetPillKey = null
+        scrubFraction = 0f
+        isScrubbing = false
         return rect to progress
     }
 
@@ -459,6 +506,7 @@ internal class ChatFolderSwipeState {
 
     internal fun clearAll() {
         cancelReturn()
+        cancelCommitHold()
         clearScrub()
         committedSeedFolderKey = null
         committedSeedProgress = 0f

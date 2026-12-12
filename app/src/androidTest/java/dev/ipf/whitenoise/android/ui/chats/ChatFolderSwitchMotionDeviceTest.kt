@@ -100,17 +100,17 @@ class ChatFolderSwitchMotionDeviceTest {
         val y = (device.displayHeight * 0.52f).toInt()
         device.swipe((w * 0.80f).toInt(), y, (w * 0.22f).toInt(), y, 10)
         SystemClock.sleep(450L)
-        assertNotNull(device.wait(Until.findObject(By.text("Core protocol")), TIMEOUT_MS))
+        assertNotNull(device.wait(Until.findObject(By.text("Mobile UI polish")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
         device.swipe((w * 0.80f).toInt(), y, (w * 0.22f).toInt(), y, 10)
         SystemClock.sleep(450L)
-        assertNotNull(device.wait(Until.findObject(By.text("Release checklist")), TIMEOUT_MS))
+        assertNotNull(device.wait(Until.findObject(By.text("Design review")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
         device.swipe((w * 0.22f).toInt(), y, (w * 0.80f).toInt(), y, 10)
         SystemClock.sleep(450L)
-        assertNotNull(device.wait(Until.findObject(By.text("Core protocol")), TIMEOUT_MS))
+        assertNotNull(device.wait(Until.findObject(By.text("Mobile UI polish")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
     }
 

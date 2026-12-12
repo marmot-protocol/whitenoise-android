@@ -194,6 +194,7 @@ class ChatFolderArrivalTest {
         assertEquals(-48f, chatFolderRubberBandOffset(-500f, 48f), TOLERANCE)
 
         val swipe = ChatFolderSwipeState()
+        swipe.updateDrag(-140f, FOLDER_A, FOLDER_B, 0.35f)
         swipe.commitTo(FOLDER_B, 0.35f)
         val transition = ChatFolderTransitionState(FOLDER_A, 0)
         transition.hasRecordedActive = true
@@ -201,6 +202,11 @@ class ChatFolderArrivalTest {
         transition.syncFolder(FOLDER_B, 1, animationsEnabled = true, allowed = true, seededStartProgress = seed)
         assertEquals(0.35f, transition.currentProgress(), TOLERANCE)
         assertNull("seed must be consumed once", swipe.consumeTransitionSeed(FOLDER_B))
+
+        // Off-screen neighbor pill bounds must not suppress the active AMOLED outline.
+        val glide = ChatFolderPillGlideState(FOLDER_A, swipe)
+        swipe.updateDrag(-80f, FOLDER_A, FOLDER_B, 0.2f)
+        assertEquals(false, glide.ownsAmoledBorder)
     }
 
     private fun mount(
