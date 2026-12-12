@@ -60,13 +60,14 @@ internal suspend fun pendingFcmDeleteJournalState(
  * for private-data cleanup) and are returned so the caller marks them covered for FCM only after Firebase
  * confirms deletion. Returns null if reconciliation fails or a wipe is currently in progress.
  */
-@Suppress("ReturnCount")
+@Suppress("LongParameterList", "ReturnCount")
 internal suspend fun reconcilePendingFcmDeleteJournal(
     appContext: Context,
     pushTokenStore: PushTokenStore,
     storageDispatcher: CoroutineDispatcher,
     authoritativeAccounts: List<AccountSummaryFfi>,
     wipeInProgress: Boolean,
+    knownEntryAccounts: Set<String>? = null,
 ): Set<String>? {
     val presentLabels = authoritativeAccounts.mapTo(mutableSetOf(), AccountSummaryFfi::label)
     return withContext(NonCancellable + Dispatchers.IO) {
@@ -82,6 +83,7 @@ internal suspend fun reconcilePendingFcmDeleteJournal(
             for (entry in pending) {
                 val settled =
                     when {
+                        isUncoveredBySnapshot(entry, presentLabels, knownEntryAccounts) -> false
                         entry.removed || entry.account !in presentLabels -> {
                             val recorded =
                                 withContext(storageDispatcher) {
@@ -107,6 +109,16 @@ internal suspend fun reconcilePendingFcmDeleteJournal(
         }
     }
 }
+
+private fun isUncoveredBySnapshot(
+    entry: AccountWipeCleanup,
+    presentLabels: Set<String>,
+    knownEntryAccounts: Set<String>?,
+): Boolean =
+    knownEntryAccounts != null &&
+        !entry.removed &&
+        entry.account !in presentLabels &&
+        entry.account !in knownEntryAccounts
 
 /**
  * Clears wipe-journal FCM-delete intent flags once [PushTokenStore.recordPendingFcmTokenDelete]

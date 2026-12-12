@@ -202,18 +202,23 @@ internal enum class NativePushDemand {
     Unknown,
 }
 
-/** Only this invocation's fresh callback can replace a failed SDK acquisition. */
+/** Only this invocation's fresh callback can replace a failed SDK acquisition after delete admission passes. */
+@Suppress("ReturnCount")
 private suspend fun NotificationDeliveryController.tokenForNativePushSync(
     freshCallbackToken: String?,
     operationIsCurrent: () -> Boolean,
-): String? =
-    fetchFcmTokenOrNull(freshCallbackToken, operationIsCurrent)
+): String? {
+    if (!nativePushCapability().isAvailable) return null
+    if (!operationIsCurrent()) return null
+    if (!drainPendingFcmTokenDelete(fence = null, ownerIsCurrent = operationIsCurrent)) return null
+    return fetchFcmTokenOrNull(freshCallbackToken, operationIsCurrent, skipDeleteDrain = true)
         ?: freshCallbackToken?.takeIf {
             operationIsCurrent() &&
                 withContext(pushWakeStorageDispatcher) {
                     !pushTokenStore.pendingFcmTokenDelete() && pushTokenStore.lastToken() == it
                 }
         }
+}
 
 /**
  * Registers [token] for [account] when its native push is enabled, caching the fingerprint only after a
@@ -311,6 +316,7 @@ internal suspend fun NotificationDeliveryController.fetchFcmTokenOrNull(
     expectedCallbackToken: String? = null,
     tokenOwnerIsCurrent: () -> Boolean = { true },
     ownerFence: Mutex? = null,
+    skipDeleteDrain: Boolean = false,
 ): String? {
     val rotation = pushTokenRotationSequence.get()
     if (!nativePushCapability().isAvailable) return null
@@ -318,7 +324,9 @@ internal suspend fun NotificationDeliveryController.fetchFcmTokenOrNull(
     val fence = ownerFence ?: Mutex()
     val ownerAdmitted = fence.withLock { tokenOwnerIsCurrent() }
     if (!ownerAdmitted) return null
-    if (!drainPendingFcmTokenDelete(fence = ownerFence, ownerIsCurrent = tokenOwnerIsCurrent)) return null
+    if (!skipDeleteDrain && !drainPendingFcmTokenDelete(fence = ownerFence, ownerIsCurrent = tokenOwnerIsCurrent)) {
+        return null
+    }
     val token =
         runCatchingCancellable {
             val reader: suspend () -> String? = fcmTokenReaderOverride ?: this::readFcmTokenFromSdk
@@ -416,12 +424,8 @@ private suspend fun NotificationDeliveryController.reconcileWipeJournalFcmDelete
 ): Set<String>? {
     val state = pendingFcmDeleteJournalState(appContext, pushTokenStore, pushWakeStorageDispatcher) ?: return null
     if (state.entries.isEmpty() && state.uncoveredUnreadable.isEmpty()) return emptySet()
-    val listed =
-        if (state.entries.isEmpty()) {
-            emptyList()
-        } else {
-            runCatchingCancellable { host.marmotIo { listAccounts() } }.getOrNull() ?: return null
-        }
+    val listed = runCatchingCancellable { host.marmotIo { listAccounts() } }.getOrNull() ?: return null
+    val knownEntries = state.entries.mapTo(mutableSetOf(), AccountWipeCleanup::account)
     return fence.withFenceResult {
         if (!ownerIsCurrent()) return@withFenceResult null
         reconcilePendingFcmDeleteJournal(
@@ -430,6 +434,7 @@ private suspend fun NotificationDeliveryController.reconcileWipeJournalFcmDelete
             storageDispatcher = pushWakeStorageDispatcher,
             authoritativeAccounts = listed,
             wipeInProgress = host.wipeInProgress,
+            knownEntryAccounts = knownEntries,
         )
     }
 }
