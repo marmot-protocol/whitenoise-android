@@ -23,6 +23,8 @@ internal object OutgoingSecretDetector {
     private const val BECH32_FROM_BITS = 5
     private const val BECH32_TO_BITS = 8
     private const val ASCII_LIMIT = 128
+    private const val HORIZONTAL_SPACES = " \t"
+    private const val LINE_BREAKS = "\n\r"
 
     // Bech32 alphabet: a-z and 0-9 excluding b, i, o, 1.
     private val NSEC_TOKEN = Regex("(?i)nsec1[ac-hj-np-z02-9]{58}")
@@ -81,14 +83,14 @@ internal object OutgoingSecretDetector {
         val endExclusive = match.range.last + 1
         val matchedEnd =
             when {
-                isBoundary(text, start, endExclusive) -> endExclusive
                 isChecksumValidBech32(match.value, "ncryptsec", expectedBytes = null) -> endExclusive
-                match.value.length >= NIP49_STANDARD_LENGTH &&
+                match.value.length > NIP49_STANDARD_LENGTH &&
                     isChecksumValidBech32(
                         match.value.substring(0, NIP49_STANDARD_LENGTH),
                         "ncryptsec",
                         expectedBytes = null,
                     ) -> start + NIP49_STANDARD_LENGTH
+                isBoundary(text, start, endExclusive) -> endExclusive
                 else -> null
             }
         return matchedEnd?.let { withOptionalNostrPrefix(text, start) until it }
@@ -149,18 +151,19 @@ internal object OutgoingSecretDetector {
         text: String,
         afterIndex: Int,
     ): Int {
-        val atLineStart = result.isEmpty() || result[result.length - 1] == '\n' || result[result.length - 1] == '\r'
-        val atLineEnd = afterIndex >= text.length || text[afterIndex] == '\n' || text[afterIndex] == '\r'
-        val prevIsSpace = result.isNotEmpty() && (result[result.length - 1] == ' ' || result[result.length - 1] == '\t')
-        val nextIsSpace = afterIndex < text.length && (text[afterIndex] == ' ' || text[afterIndex] == '\t')
+        val prevChar = result.lastOrNull() ?: '\n'
+        val nextChar = text.getOrNull(afterIndex) ?: '\n'
+        val prevIsSpace = prevChar in HORIZONTAL_SPACES
+        val nextIsSpace = nextChar in HORIZONTAL_SPACES
+        val dropFollowing = nextIsSpace && (prevChar in LINE_BREAKS || prevIsSpace)
         return when {
-            (atLineStart || prevIsSpace) && nextIsSpace -> {
+            dropFollowing -> {
                 var next = afterIndex
-                while (next < text.length && (text[next] == ' ' || text[next] == '\t')) next++
+                while (next < text.length && text[next] in HORIZONTAL_SPACES) next++
                 next
             }
-            atLineEnd && prevIsSpace -> {
-                while (result.isNotEmpty() && (result[result.length - 1] == ' ' || result[result.length - 1] == '\t')) {
+            nextChar in LINE_BREAKS && prevIsSpace -> {
+                while (result.isNotEmpty() && result[result.length - 1] in HORIZONTAL_SPACES) {
                     result.deleteCharAt(result.length - 1)
                 }
                 afterIndex

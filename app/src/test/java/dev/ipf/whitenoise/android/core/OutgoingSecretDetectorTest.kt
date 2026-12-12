@@ -108,11 +108,13 @@ class OutgoingSecretDetectorTest {
         assertNull(OutgoingSecretDetector.detect("nsec1" + "b".repeat(58)))
         assertNull(OutgoingSecretDetector.detect("ncryptsec1short"))
         assertNull(OutgoingSecretDetector.detect("ncryptsec1" + "i".repeat(80)))
-        // Invalid-checksum shape-only tokens glued to alphanumeric characters are ignored.
+        // Invalid-checksum shape-only tokens glued to alphanumeric characters or over-length are ignored.
         assertNull(OutgoingSecretDetector.detect("x$shapeOnlyNsec"))
         assertNull(OutgoingSecretDetector.detect("${shapeOnlyNsec}extra"))
         assertNull(OutgoingSecretDetector.detect("x$shapeOnlyNcryptsec"))
-        assertNull(OutgoingSecretDetector.detect("${shapeOnlyNcryptsec}extra"))
+        assertNull(OutgoingSecretDetector.detect("${shapeOnlyNcryptsec}b"))
+        assertNull(OutgoingSecretDetector.detect("${shapeOnlyNcryptsec}1"))
+        assertNull(OutgoingSecretDetector.detect("ncryptsec1" + "q".repeat(301)))
     }
 
     /** Verifies stripSecrets removes detected keys while preserving surrounding text and glued non-key text. */
@@ -135,6 +137,10 @@ class OutgoingSecretDetectorTest {
         assertEquals(
             "prefixsuffix",
             OutgoingSecretDetector.stripSecrets("prefix${validChecksumNsec}suffix"),
+        )
+        assertEquals(
+            "prefixthanks",
+            OutgoingSecretDetector.stripSecrets("prefix${validChecksumNcryptsec}thanks"),
         )
         val mixed = "Line one: nostr:$validChecksumNsec\nLine two: $validChecksumNcryptsec done"
         val cleaned = OutgoingSecretDetector.stripSecrets(mixed)

@@ -212,30 +212,34 @@ internal class AppConversationDictation(
             host.presentDictationSendBlocked()
             rejectDictationDispatchBeforeTransport(request)
         } else {
-            when (
-                val liveReply =
-                    host.replyTargetResolution(
-                        request.accountRef,
-                        request.groupIdHex,
-                        request.replyToMessageIdHex,
-                    )
-            ) {
-                ConversationDictationReplyTargetResolution.Detached ->
-                    when {
-                        request.replyToMessageIdHex != null -> rejectDictationDispatchBeforeTransport(request)
-                        // No composer is mounted to refuse it, and this path sends straight to MDK.
-                        exceedsOutgoingMessageLimit(request.payload.trim()) -> {
-                            host.presentMessageTooLong()
-                            rejectDictationDispatchBeforeTransport(request)
-                        }
-                        else -> host.sendDetachedDictationText(request)
-                    }
-                ConversationDictationReplyTargetResolution.Mismatch -> rejectDictationDispatchBeforeTransport(request)
-                is ConversationDictationReplyTargetResolution.Mounted ->
-                    sendDictationThroughMountedController(liveReply.controller, request)
-            }
+            dispatchDictationToLiveTarget(request)
         }
     }
+
+    /** Routes an approved dictation send to the currently mounted controller or detached sender. */
+    private suspend fun dispatchDictationToLiveTarget(request: ConversationDictationSendRequest): Boolean =
+        when (
+            val liveReply =
+                host.replyTargetResolution(
+                    request.accountRef,
+                    request.groupIdHex,
+                    request.replyToMessageIdHex,
+                )
+        ) {
+            ConversationDictationReplyTargetResolution.Detached ->
+                when {
+                    request.replyToMessageIdHex != null -> rejectDictationDispatchBeforeTransport(request)
+                    // No composer is mounted to refuse it, and this path sends straight to MDK.
+                    exceedsOutgoingMessageLimit(request.payload.trim()) -> {
+                        host.presentMessageTooLong()
+                        rejectDictationDispatchBeforeTransport(request)
+                    }
+                    else -> host.sendDetachedDictationText(request)
+                }
+            ConversationDictationReplyTargetResolution.Mismatch -> rejectDictationDispatchBeforeTransport(request)
+            is ConversationDictationReplyTargetResolution.Mounted ->
+                sendDictationThroughMountedController(liveReply.controller, request)
+        }
 
     private fun rejectDictationDispatchBeforeTransport(request: ConversationDictationSendRequest): Boolean {
         request.onDispatchRejectedBeforeTransport()
