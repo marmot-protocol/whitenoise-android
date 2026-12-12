@@ -103,6 +103,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold as Scaffold
 internal fun ChatListBodyFrame(
     ttsTransport: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    contentModifier: Modifier = Modifier,
     notice: @Composable () -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -112,11 +113,7 @@ internal fun ChatListBodyFrame(
         TopNoticeSlot()
         notice()
         Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .conversationRouteBodyMotion(),
+            Modifier.fillMaxWidth().weight(1f).conversationRouteBodyMotion().then(contentModifier),
             content = content,
         )
     }
@@ -624,8 +621,6 @@ internal fun ChatsScreen(
     val avatarVisibleKeys = rememberChatAvatarVisibleKeys(chatListState)
     // Active/archived viewports keep separate scrolling; only decorative fades share the account lifetime.
     val edgeFadeMotion = rememberScrollEdgeFadeMotion(appState.activeAccountRef to appState.runtimeGeneration)
-    val folderArrival =
-        rememberChatFolderArrival(appState.activeAccountRef to appState.runtimeGeneration, selectedFolderId)
     val gestureGeneration = rememberChatListUserGestureGeneration(chatListState)
     actionMenuOwner.AnchorViewportEffect(chatListState, actionSheetChatIdState)
     val programmaticViewportGenerationState = remember(chatListState) { mutableLongStateOf(0L) }
@@ -1479,6 +1474,7 @@ internal fun ChatsScreen(
             )
             ChatListBodyFrame(
                 modifier = Modifier.fillMaxSize(),
+                contentModifier = rememberChatFolderTransition(appState, selectedFolderId, folderChipModels),
                 ttsTransport = {
                     if (showPlaybackTransport) {
                         PlaybackTransportBar(
@@ -1563,7 +1559,6 @@ internal fun ChatsScreen(
                                             .trackWhiteNoiseHeader(chatListState)
                                             .clipToBounds()
                                             .chatListEdgeFade(chatListState, motion = edgeFadeMotion)
-                                            .then(folderArrival)
                                             .cancelPointersAcrossChatListMotion(chatListInteractionsEnabled)
                                             .onGloballyPositioned(chatDragSelection::updateListBounds),
                                     state = chatListState,

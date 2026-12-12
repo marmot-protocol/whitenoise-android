@@ -79,77 +79,95 @@ internal fun ChatFolderPills(
             label = "Folder row background",
         )
     val animationsEnabled = rememberSystemAnimationsEnabled()
-    val home = chips.firstOrNull { it.unfilteredHome }
-    val showRoot = home == null
-    val selectedIndex =
-        if (selectedFolderId == null) {
-            if (showRoot) 0 else chips.indexOf(home)
-        } else {
-            chips.indexOfFirst { it.folderId == selectedFolderId } + if (showRoot) 1 else 0
-        }.coerceAtLeast(0)
+    val showRoot = chips.none { it.unfilteredHome }
+    val selectedIndex = chatFolderSelectedIndex(chips, selectedFolderId)
     val listState = rememberLazyListState()
     val folderIds = chips.map { it.folderId }
     val selectedKey = folderIds.getOrNull(selectedIndex - if (showRoot) 1 else 0) ?: ALL_CHATS_ITEM_KEY
+    val pillGlide = rememberChatFolderPillGlide(selectedKey, animationsEnabled)
+    val placementSpec = rememberChatFolderPillPlacementSpec(animationsEnabled)
     LaunchedEffect(selectedIndex, selectedKey, showRoot, folderIds) {
         listState.revealFolder(selectedIndex, selectedKey, animate = animationsEnabled)
     }
     LazyRow(
         state = listState,
-        modifier = modifier.fillMaxWidth().drawBehind { drawRect(containerColor.value) }.testTag("chats.folders"),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .drawBehind { drawRect(containerColor.value) }
+                .chatFolderPillGlideOverlay(pillGlide)
+                .testTag("chats.folders"),
         contentPadding = PaddingValues(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showRoot) {
             item(key = ALL_CHATS_ITEM_KEY) {
-                AllChatsPill(selectedFolderId == null, chatsUnreadCount, onSelect, chips, onEditFolder)
+                val itemModifier =
+                    Modifier
+                        .trackChatFolderPill(pillGlide, ALL_CHATS_ITEM_KEY)
+                        .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = placementSpec)
+                AllChatsPill(selectedFolderId == null, chatsUnreadCount, onSelect, chips, onEditFolder, itemModifier)
             }
         }
         items(chips, key = { it.folderId }) { chip ->
+            val itemModifier =
+                Modifier
+                    .trackChatFolderPill(pillGlide, chip.folderId)
+                    .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = placementSpec)
             ChatFolderPill(
-                label =
-                    chip.customLabel.ifEmpty {
-                        when (chip.systemKind) {
-                            SystemFolderKind.CHATS -> stringResource(R.string.chats)
-                            SystemFolderKind.UNREAD -> stringResource(R.string.chat_list_filter_unread)
-                            SystemFolderKind.GROUPS -> stringResource(R.string.chat_list_filter_groups)
-                            SystemFolderKind.ARCHIVED -> stringResource(R.string.archived)
-                            null -> ""
-                        }
-                    },
+                label = chatFolderChipLabel(chip),
                 selected = selectedFolderId == chip.folderId || (selectedFolderId == null && chip.unfilteredHome),
                 tag = if (chip.unfilteredHome) CHAT_LIST_FILTER_CHIP_ALL_TAG else chatListFilterChipTag(chip.folderId),
                 onClick = { onSelect(chip.folderId) },
                 onLongClick = { onEditFolder(chip.folderId) },
                 trailingCount = chip.trailingCount,
                 unreadMessageCount = if (chip.unfilteredScope) chatsUnreadCount else null,
+                modifier = itemModifier,
             )
         }
         if (onFolders != null) {
-            item(key = "manage") {
-                // A full 48 dp IconButton: a size set outside it would shrink the touch target with the visual.
-                IconButton(
-                    onClick = onFolders,
-                    modifier =
-                        Modifier
-                            .testTag("chats.manageFolders")
-                            .explainOnLongPress(
-                                chatsExplanation(
-                                    R.string.manage_folders,
-                                    R.string.explanation_chat_list_manage_folders,
-                                ),
-                            ),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_bookmark_manager),
-                        stringResource(R.string.manage_folders),
-                        Modifier.size(FOLDER_MANAGER_ICON_SIZE),
-                    )
-                }
-            }
+            item(key = "manage") { manageFoldersButton(onFolders) }
         }
     }
 }
+
+/** Trailing 48 dp icon button opening the folder manager sheet. */
+@Composable
+private fun manageFoldersButton(onFolders: () -> Unit) {
+    // A full 48 dp IconButton: a size set outside it would shrink the touch target with the visual.
+    IconButton(
+        onClick = onFolders,
+        modifier =
+            Modifier
+                .testTag("chats.manageFolders")
+                .explainOnLongPress(
+                    chatsExplanation(
+                        R.string.manage_folders,
+                        R.string.explanation_chat_list_manage_folders,
+                    ),
+                ),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_bookmark_manager),
+            stringResource(R.string.manage_folders),
+            Modifier.size(FOLDER_MANAGER_ICON_SIZE),
+        )
+    }
+}
+
+/** Resolves a folder chip's visible label from its custom name or localized system kind. */
+@Composable
+private fun chatFolderChipLabel(chip: ChatFolderChipModel): String =
+    chip.customLabel.ifEmpty {
+        when (chip.systemKind) {
+            SystemFolderKind.CHATS -> stringResource(R.string.chats)
+            SystemFolderKind.UNREAD -> stringResource(R.string.chat_list_filter_unread)
+            SystemFolderKind.GROUPS -> stringResource(R.string.chat_list_filter_groups)
+            SystemFolderKind.ARCHIVED -> stringResource(R.string.archived)
+            null -> ""
+        }
+    }
 
 /** Keeps a visible selection in place and reveals later folders at the trailing edge. */
 private suspend fun LazyListState.revealFolder(
@@ -194,6 +212,7 @@ internal fun ChatFolderPill(
     trailingCount: Int = 0,
     unreadMessageCount: ULong? = null,
     labelMaxWidth: Dp? = null,
+    modifier: Modifier = Modifier,
 ) {
     val resources = LocalContext.current.resources
     val spokenLabel = emojiPlainText(label)
@@ -210,7 +229,7 @@ internal fun ChatFolderPill(
         selected = selected,
         onClick = onClick,
         label = { FolderPillLabel(label, labelMaxWidth, visibleCount, selected) },
-        modifier = Modifier.testTag(tag),
+        modifier = modifier.testTag(tag),
         contentDescription = description,
         onLongClick = onLongClick,
         longClickLabel = if (onLongClick == null) null else stringResource(R.string.edit),
@@ -267,13 +286,14 @@ internal fun chatFolderChipAccessibleDescription(
 
 /** The root pill; while exclusions split the row it also opens the separate Chats folder's editor. */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 private fun AllChatsPill(
     selected: Boolean,
     unreadCount: ULong?,
     onSelect: (String?) -> Unit,
     chips: List<ChatFolderChipModel>,
     onEditFolder: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val chats = chips.firstOrNull { it.systemKind == SystemFolderKind.CHATS }
     ChatFolderPill(
@@ -283,5 +303,6 @@ private fun AllChatsPill(
         { onSelect(null) },
         onLongClick = chats?.let { folder -> { onEditFolder(folder.folderId) } },
         unreadMessageCount = unreadCount,
+        modifier = modifier,
     )
 }

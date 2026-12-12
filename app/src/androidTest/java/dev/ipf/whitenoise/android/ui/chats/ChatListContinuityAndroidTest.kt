@@ -279,6 +279,7 @@ class ChatListContinuityAndroidTest {
             probe.assertEdges("search-return", top = true, bottom = true)
             publishFadeChange { selectedFolder = folders[2] }
             rule.onNodeWithTag(chatListFilterChipTag(folders[2])).assertIsSelected()
+            rule.mainClock.advanceTimeBy(CHAT_FOLDER_TRANSITION_MILLIS.toLong())
             probe.assertFitting("short-first")
             publishFadeChange { selectedFolder = folders[3] }
             rule.onNodeWithTag(chatListFilterChipTag(folders[3])).assertIsSelected()
