@@ -67,4 +67,5 @@
     <string name="explanation_privacy_profile_vibration">選擇來自此人的通知的震動模式。</string>
     <string name="explanation_privacy_storage_attachment_open">開啟此附件，讓你在移除前先檢查。點按勾選標記或長按此列即可選取，與其他附件一起移除。在你選擇「移除」之前，不會移除任何內容。</string>
     <string name="explanation_privacy_erase_all_app_data">刪除此裝置上的每個帳號及其聊天、媒體和金鑰，從中繼移除它們的邀請金鑰，然後清除 White Noise 的設定、通知和捷徑。你需要輸入一個詞來確認；如果開啟了裝置身分驗證，還需要先解鎖。下次開啟時，White Noise 會顯示歡迎畫面。</string>
+    <string name="explanation_privacy_storage_document_destination">選擇點選「儲存」時聊天文件的儲存位置：White Noise 預設下載資料夾、您選擇的資料夾，或每次透過系統選擇器指定。相片與影片仍會儲存到相簿。</string>
 </resources>

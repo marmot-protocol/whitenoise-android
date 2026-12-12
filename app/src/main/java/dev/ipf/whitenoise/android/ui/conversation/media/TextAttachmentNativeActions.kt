@@ -157,38 +157,43 @@ internal fun rememberTextAttachmentNativeActions(
                     },
                 ) {
                     val outcome =
-                        runCatchingCancellable {
-                            trackAttachmentSave(account) {
-                                saveOwnedTextAttachment(
-                                    isCurrent = owned::isCurrent,
-                                    // Streams the original file, as the message Save does, so a document of any size
-                                    // is never read into one array; a pending own send uses its retained bytes.
-                                    materialize = {
-                                        val retained =
-                                            retainedMediaFileBytes(controller, messageIdHex, attachmentIndex, mine)
-                                        materializeDocumentFile(
-                                            context = context,
-                                            controller = controller,
-                                            messageIdHex = messageIdHex,
-                                            attachmentIndex = attachmentIndex,
-                                            reference = reference,
-                                            retained = retained,
-                                        )
-                                    },
-                                    publish = { file, beforePublish ->
-                                        val saved =
-                                            saveDocumentWithFallback(
-                                                context,
-                                                file,
-                                                reference.fileName,
-                                                reference.mediaType,
-                                                fallback,
-                                                beforePublish = beforePublish,
+                        try {
+                            runCatchingCancellable {
+                                trackAttachmentSave(account) {
+                                    saveOwnedTextAttachment(
+                                        isCurrent = owned::isCurrent,
+                                        // Streams the original file, as the message Save does, so a document of any
+                                        // size is never read into one array; a pending own send uses its retained
+                                        // bytes.
+                                        materialize = {
+                                            val retained =
+                                                retainedMediaFileBytes(controller, messageIdHex, attachmentIndex, mine)
+                                            materializeDocumentFile(
+                                                context = context,
+                                                controller = controller,
+                                                messageIdHex = messageIdHex,
+                                                attachmentIndex = attachmentIndex,
+                                                reference = reference,
+                                                retained = retained,
                                             )
-                                        check(saved) { "MediaStore save returned false" }
-                                    },
-                                )
+                                        },
+                                        publish = { file, beforePublish ->
+                                            val saved =
+                                                saveDocumentWithFallback(
+                                                    context,
+                                                    file,
+                                                    reference.fileName,
+                                                    reference.mediaType,
+                                                    fallback,
+                                                    beforePublish = beforePublish,
+                                                )
+                                            check(saved) { "MediaStore save returned false" }
+                                        },
+                                    )
+                                }
                             }
+                        } catch (cancelled: DocumentDestinationCancelledException) {
+                            Result.failure(cancelled)
                         }
                     if (owned.isCurrent()) {
                         appState.presentMediaSaveOutcome(

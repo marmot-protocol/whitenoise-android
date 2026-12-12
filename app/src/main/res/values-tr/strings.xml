@@ -2985,5 +2985,7 @@
         <item quantity="other">%1$d grup</item>
     </plurals>
     <string name="profile_contact_settings_title">Kişi ayarları</string>
+    <string name="document_save_cancelled">Kaydetme iptal edildi</string>
+    <string name="document_save_folder_unavailable">Kaydedilen klasör artık kullanılamıyor. Başka bir hedef seçin.</string>
 </resources>
 

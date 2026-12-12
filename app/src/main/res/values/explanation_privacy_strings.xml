@@ -36,6 +36,7 @@
     <string name="explanation_privacy_storage_chat_remove_older">Asks you to confirm, then removes attachments in this chat received before a date you choose from this device. Messages stay, and you can download attachments again while the sender\'s copy is still available.</string>
     <string name="explanation_privacy_storage_clear_cache">Asks you to confirm, then deletes pictures and temporary files kept on this device. The amount shown is what it frees. Profile and group pictures download again when you need them.</string>
     <string name="explanation_privacy_storage_keep_media">Chooses how long attachments stay on this device. Older ones are removed now and as they age, and downloading one again keeps it for the full period. Messages stay.</string>
+    <string name="explanation_privacy_storage_document_destination">Chooses where chat documents go when you tap Save: the default White Noise Downloads folder, a folder you pick, or the system picker each time. Photos and videos still save to your gallery.</string>
     <string name="explanation_privacy_storage_chat">Opens the attachments stored for this chat.</string>
     <string name="explanation_privacy_storage_remove_all_chat">Asks you to confirm, then removes every attachment in this chat from this device. Messages stay, and you can download attachments again while the sender\'s copy is still available.</string>
     <string name="explanation_privacy_storage_select_all">Selects every attachment in this list so you can remove them together. Nothing is removed until you choose Remove.</string>

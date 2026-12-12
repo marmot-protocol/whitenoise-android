@@ -2993,5 +2993,7 @@
         <item quantity="other">%1$d grupos</item>
     </plurals>
     <string name="profile_contact_settings_title">Ajustes del contacto</string>
+    <string name="document_save_cancelled">Guardado cancelado</string>
+    <string name="document_save_folder_unavailable">La carpeta guardada ya no está disponible. Elige otro destino.</string>
 </resources>
 

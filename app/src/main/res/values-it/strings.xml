@@ -2993,5 +2993,7 @@
         <item quantity="other">%1$d gruppi</item>
     </plurals>
     <string name="profile_contact_settings_title">Impostazioni contatto</string>
+    <string name="document_save_cancelled">Salvataggio annullato</string>
+    <string name="document_save_folder_unavailable">La cartella salvata non è più disponibile. Scegli un\'altra destinazione.</string>
 </resources>
 

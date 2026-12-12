@@ -16,13 +16,18 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentDestinationCancelledException
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentFolderUnavailableException
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.fileProviderUri
 import dev.ipf.whitenoise.android.ui.conversation.media.localAttachmentBytes
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeMediaFile
-import dev.ipf.whitenoise.android.ui.conversation.media.saveDocumentToDownloads
+import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
+import dev.ipf.whitenoise.android.ui.conversation.media.saveDocumentWithFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.trackAttachmentSave
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,24 +36,31 @@ import java.io.File
 private enum class ReceivedContactAction { View, Add, Save }
 
 /**
- * Saves the card to Downloads, removing the pending entry if its conversation owner changed while writing or Sign Out
- * & Wipe of [account] cancelled the save.
+ * Saves the card according to the user's explicit document save destination setting, removing any unfinished entry if
+ * its conversation owner changed while writing or Sign Out & Wipe of [account] cancelled the save.
  */
-private suspend fun saveReceivedContactToDownloads(
+@Suppress("LongParameterList")
+private suspend fun saveReceivedContactDocument(
     context: Context,
     account: String?,
     file: File,
     fileName: String,
+    fallback: DocumentSaveFallback,
     ownerCurrent: () -> Boolean,
 ): Boolean =
     trackAttachmentSave(account) {
-        withContext(Dispatchers.IO) {
-            val save = coroutineContext
-            saveDocumentToDownloads(context, file, fileName, VCARD_MIME_TYPE) {
-                save.ensureActive()
+        val saveContext = currentCoroutineContext()
+        saveDocumentWithFallback(
+            context = context,
+            source = file,
+            fileName = fileName,
+            mediaType = VCARD_MIME_TYPE,
+            fallback = fallback,
+            beforePublish = {
+                saveContext.ensureActive()
                 if (!ownerCurrent()) throw CancellationException("contact card owner changed")
-            }
-        }
+            },
+        )
     }
 
 /**
@@ -104,6 +116,7 @@ internal fun ReceivedContactActions(
     val scope = rememberCoroutineScope()
     val ownerAccount = controller.boundAccountRef
     val ownerGroup = controller.group.groupIdHex
+    val documentSaveFallback = rememberDocumentSaveFallback(appState, ownerGroup)
     var busy by remember(controller, messageIdHex, attachmentIndex, reference.sourceEpoch) { mutableStateOf(false) }
     var error by
         remember(controller, messageIdHex, attachmentIndex, reference.sourceEpoch) {
@@ -114,6 +127,8 @@ internal fun ReceivedContactActions(
     val failed = stringResource(R.string.contact_action_failed)
     val noHandler = stringResource(R.string.media_no_app_to_open)
     val saved = stringResource(R.string.contact_vcf_saved)
+    val saveCancelled = stringResource(R.string.document_save_cancelled)
+    val folderUnavailable = stringResource(R.string.document_save_folder_unavailable)
 
     /** Recheck the destination after the potentially slow native fetch and before any external activity. */
     fun ownerCurrent(): Boolean =
@@ -136,9 +151,13 @@ internal fun ReceivedContactActions(
                 }
                 if (action == ReceivedContactAction.Save) {
                     val success =
-                        saveReceivedContactToDownloads(context, ownerAccount, file, reference.fileName) {
-                            ownerCurrent()
-                        }
+                        saveReceivedContactDocument(
+                            context = context,
+                            account = ownerAccount,
+                            file = file,
+                            fileName = reference.fileName,
+                            fallback = documentSaveFallback,
+                        ) { ownerCurrent() }
                     if (ownerCurrent()) {
                         if (success) appState.present(saved) else error = failed
                     }
@@ -162,8 +181,14 @@ internal fun ReceivedContactActions(
                     ContactLaunchResult.NoHandler -> error = noHandler
                     ContactLaunchResult.Failed -> error = failed
                 }
+            } catch (_: DocumentDestinationCancelledException) {
+                if (ownerCurrent()) appState.present(saveCancelled)
+            } catch (_: DocumentFolderUnavailableException) {
+                if (ownerCurrent()) error = folderUnavailable
             } catch (cancel: CancellationException) {
                 throw cancel
+            } catch (_: java.io.IOException) {
+                if (ownerCurrent()) error = failed
             } catch (_: RuntimeException) {
                 if (ownerCurrent()) error = failed
             } finally {

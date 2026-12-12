@@ -115,8 +115,22 @@ internal fun rememberDocumentSaveFallback(
             }
         }
     }
-    return { source, fileName, mediaType, beforePublish ->
-        saveDocumentToChosenDestination(context, source, beforePublish) { requestDestination(fileName, mediaType) }
+    return object : FolderAwareDocumentSaveFallback {
+        override suspend operator fun invoke(
+            source: File,
+            fileName: String,
+            mediaType: String,
+            beforePublish: () -> Unit,
+        ) {
+            saveDocumentToChosenDestination(context, source, beforePublish) { requestDestination(fileName, mediaType) }
+        }
+
+        override fun reportFolderUnavailable() {
+            val currentOrigin = "${appState.runtimeGeneration}:${appState.activeAccountRef}:$groupIdHex"
+            if (currentOrigin == origin) {
+                appState.present(R.string.document_save_folder_unavailable)
+            }
+        }
     }
 }
 

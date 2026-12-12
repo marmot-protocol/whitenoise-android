@@ -2928,5 +2928,7 @@
         <item quantity="other">%1$d 個群組</item>
     </plurals>
     <string name="profile_contact_settings_title">聯絡人設定</string>
+    <string name="document_save_cancelled">已取消儲存</string>
+    <string name="document_save_folder_unavailable">已儲存的資料夾已無法使用。請選擇其他位置。</string>
 </resources>
 

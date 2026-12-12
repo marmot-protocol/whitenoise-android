@@ -65,6 +65,27 @@ class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
     /** A paused migration explains what is needed while chats are still loading. */
     @Test fun overviewMigrationEmpty() = overview("manage_storage_migration_empty", MigrationEmpty, darkTheme = false)
 
+    /** A revoked chosen document folder shows an explicit recovery prompt in AMOLED theme. */
+    @Test
+    @Config(qualifiers = "w360dp-h1500dp-mdpi")
+    fun overviewDocumentFolderUnavailableAmoled() =
+        overview(
+            "manage_storage_document_folder_unavailable_amoled",
+            Populated,
+            darkTheme = true,
+            amoled = true,
+            documentDestination =
+                dev.ipf.whitenoise.android.ui.settings.StorageDocumentDestinationState(
+                    preference =
+                        dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationPreference(
+                            mode = dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationMode.CHOSEN_FOLDER,
+                            folderTreeUri = "content://test/tree/projects",
+                            folderDisplayName = "Projects",
+                        ),
+                    folderAvailable = false,
+                ),
+        )
+
     /** The account's largest attachments with two selected and the selection bar. */
     @Test fun largestSelecting() = attachments("manage_storage_largest_selecting", groupIdHex = null, darkTheme = false)
 
@@ -85,11 +106,25 @@ class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
         amoled: Boolean = false,
         fontScale: Float = 1f,
         rtl: Boolean = false,
+        documentDestination: dev.ipf.whitenoise.android.ui.settings.StorageDocumentDestinationState =
+            dev.ipf.whitenoise.android.ui.settings.StorageDocumentDestinationState(),
         interact: () -> Unit = {},
     ) {
         val appState = testAppState(name)
         render(darkTheme, amoled, fontScale, rtl) {
-            ManageStorageContent(appState, state, onBack = {}, actions = ManageStorageActions({}, {}, {}, {}))
+            ManageStorageContent(
+                appState,
+                state,
+                onBack = {},
+                actions =
+                    ManageStorageActions(
+                        onRefresh = {},
+                        onAction = {},
+                        onOpenList = {},
+                        onLoadMoreChats = {},
+                        documentDestination = documentDestination,
+                    ),
+            )
         }
         interact()
         composeRule.waitForIdle()

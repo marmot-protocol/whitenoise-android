@@ -2993,5 +2993,7 @@
         <item quantity="other">%1$d groupes</item>
     </plurals>
     <string name="profile_contact_settings_title">Paramètres du contact</string>
+    <string name="document_save_cancelled">Enregistrement annulé</string>
+    <string name="document_save_folder_unavailable">Le dossier enregistré n\'est plus disponible. Choisissez une autre destination.</string>
 </resources>
 

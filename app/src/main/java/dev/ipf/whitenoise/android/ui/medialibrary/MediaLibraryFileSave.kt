@@ -5,6 +5,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentDestinationCancelledException
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentExportOwnerCheck
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaSaveOutcome
@@ -27,19 +28,23 @@ internal suspend fun saveLibraryFile(
 ) {
     val requireOwner = controller.attachmentExportOwnerCheck()
     val outcome =
-        runCatchingCancellable {
-            val saved =
-                trackAttachmentSave(controller.conversationAccountRef) {
-                    saveDocumentWithFallback(
-                        context = context,
-                        source = fetchFile(),
-                        fileName = row.reference.fileName,
-                        mediaType = row.reference.mediaType,
-                        fallback = fallback,
-                        beforePublish = requireOwner,
-                    )
-                }
-            check(saved) { "MediaStore save returned false" }
+        try {
+            runCatchingCancellable {
+                val saved =
+                    trackAttachmentSave(controller.conversationAccountRef) {
+                        saveDocumentWithFallback(
+                            context = context,
+                            source = fetchFile(),
+                            fileName = row.reference.fileName,
+                            mediaType = row.reference.mediaType,
+                            fallback = fallback,
+                            beforePublish = requireOwner,
+                        )
+                    }
+                check(saved) { "MediaStore save returned false" }
+            }
+        } catch (cancelled: DocumentDestinationCancelledException) {
+            Result.failure(cancelled)
         }
     appState.presentMediaSaveOutcome(
         outcome = outcome,

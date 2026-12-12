@@ -3077,5 +3077,7 @@
         <item quantity="other">%1$d ryhmää</item>
     </plurals>
     <string name="profile_contact_settings_title">Yhteystiedon asetukset</string>
+    <string name="document_save_cancelled">Tallennus peruttu</string>
+    <string name="document_save_folder_unavailable">Tallennettu kansio ei ole enää käytettävissä. Valitse toinen kohde.</string>
 </resources>
 
