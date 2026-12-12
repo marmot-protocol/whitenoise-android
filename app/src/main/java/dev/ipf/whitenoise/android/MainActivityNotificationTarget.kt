@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android
 
 import android.content.Intent
+import dev.ipf.whitenoise.android.notifications.NotificationInboundState
 import dev.ipf.whitenoise.android.notifications.NotificationNavigation
 import dev.ipf.whitenoise.android.notifications.NotificationProfileTileRoute
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
