@@ -167,6 +167,7 @@ internal fun ComposerAttachmentMenu(
     textShortcuts: ComposerMenuTextShortcuts = ComposerMenuTextShortcuts(),
     onCustomize: (() -> Unit)? = null,
     onRouteOrigin: (ComposerShortcut, Rect?) -> Unit = { _, _ -> },
+    overlayBackRegistrar: ComposerOverlayBackRegistrar? = null,
 ) {
     // Holding any row closes the menu and explains it; Customize composer is the last row.
     val explain: @Composable (ComposerShortcut) -> Modifier = { shortcut ->
@@ -201,7 +202,23 @@ internal fun ComposerAttachmentMenu(
                 edgePx = with(density) { 8.dp.roundToPx() },
             )
         }
-    KeyboardSafePopup(expanded, onDismiss, position) {
+    // Tracks a tapped item's post-exit action so Back pressed while Plus is closing cancels it.
+    val queuedAction = remember(expanded) { QueuedComposerMenuAction() }
+    val backRegistration = remember(overlayBackRegistrar) { overlayBackRegistrar?.let { it::register } }
+    KeyboardSafePopup(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        popupPositionProvider = position,
+        backRegistration = backRegistration,
+        consumeBack = {
+            if (queuedAction.run != null) {
+                queuedAction.run = null
+                true
+            } else {
+                false
+            }
+        },
+    ) {
         val popupMotion = this
         BoxWithConstraints {
             val menuMaxHeight =
@@ -227,9 +244,12 @@ internal fun ComposerAttachmentMenu(
                             rememberMeasuredControlClick { origin ->
                                 if (popupMotion.acceptsInput && item.enabled) {
                                     item.onOrigin?.invoke(origin)
+                                    queuedAction.run = item.onClick
                                     popupMotion.close {
+                                        val pending = queuedAction.run
+                                        queuedAction.run = null
                                         onDismiss()
-                                        item.onClick()
+                                        pending?.invoke()
                                     }
                                 }
                             }
@@ -415,4 +435,8 @@ private fun composerMenuShortcutItem(
     onClick,
     shortcut.iconRes,
     modifier = modifier.testTag("conversation.attachment.menu.${shortcut.id}"),
+)
+
+private class QueuedComposerMenuAction(
+    var run: (() -> Unit)? = null,
 )

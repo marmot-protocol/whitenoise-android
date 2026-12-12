@@ -1286,8 +1286,7 @@ internal fun ComposerBar(
                 val voiceSelected = configuredToolbar && ComposerShortcut.VoiceNote in renderedToolbar.second
                 val configuredVoiceVisible = voiceSelected && voiceSlotBounds != null
                 // Send placement shares Send's slot while empty, matching the unconfigured composer.
-                val voiceOnSend =
-                    !configuredToolbar || renderedToolbar.first.voiceOnSend
+                val voiceOnSend = !configuredToolbar || renderedToolbar.first.voiceOnSend
                 val showAgentStop by remember(textState, hasPendingAttachments, editingMessageId, voicePhase) {
                     derivedStateOf(structuralEqualityPolicy()) {
                         composerShowsStop(textFieldValue.text, hasPendingAttachments, editingMessageId, voicePhase)
@@ -1535,6 +1534,7 @@ internal fun ComposerBar(
                                     onPoll = plus.hidden(ComposerShortcut.Poll),
                                     onSticker = plus.hidden(ComposerShortcut.Sticker),
                                     onVoiceNote = plus.hidden(ComposerShortcut.VoiceNote),
+                                    overlayBackRegistrar = overlayBackRegistrar,
                                 )
                             },
                             // Close the active popup before Back reaches the keyboard.
