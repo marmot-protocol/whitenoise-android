@@ -1,0 +1,200 @@
+package dev.ipf.whitenoise.android.audio.tts
+
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import java.util.Locale
+import java.util.concurrent.Executor
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+/** Marks a sentence whose voice changed during its check, so it checks again against the new voice. */
+internal const val RECHECK_VOICE = Int.MIN_VALUE
+
+/** How long an idle hand-off worker keeps its thread. */
+private const val HAND_OFF_IDLE_SECONDS = 30L
+
+/** Outcome of one per-sentence voice check plus any fresh post-read services snapshot to reuse immediately. */
+internal class VoiceCheckResult(
+    val allowed: Boolean?,
+    val postReadServices: TtsServicesSnapshot? = null,
+)
+
+/** Callbacks used to verify offline voice identity on catalogue or playback-connection routes. */
+internal data class OfflineVoiceChecks(
+    val current: () -> Boolean,
+    val awaitPlaybackSilent: () -> Boolean,
+    val playbackVoice: () -> Voice?,
+    val playbackVoices: () -> Set<Voice>?,
+    val readCatalogue: () -> TtsVoiceRead?,
+)
+
+internal fun stillListsOffline(
+    applied: Voice?,
+    appliedKey: TtsVoiceKey?,
+    checks: OfflineVoiceChecks,
+): VoiceCheckResult =
+    when (val read = checks.readCatalogue() ?: TtsVoiceRead.EngineUnverified) {
+        is TtsVoiceRead.Listed -> VoiceCheckResult(read.voices.confirmsUniqueOffline(applied), read.postReadServices)
+        TtsVoiceRead.EngineUnverified ->
+            VoiceCheckResult(
+                if (checks.awaitPlaybackSilent()) {
+                    verifyUnverifiedPlaybackVoice(applied, appliedKey, checks)
+                } else {
+                    null
+                },
+            )
+        TtsVoiceRead.Unreadable -> VoiceCheckResult(false)
+    }
+
+@Suppress("ReturnCount")
+private fun verifyUnverifiedPlaybackVoice(
+    applied: Voice?,
+    appliedKey: TtsVoiceKey?,
+    checks: OfflineVoiceChecks,
+): Boolean? {
+    if (!checks.current()) return null
+    val currentVoice = checks.playbackVoice() ?: return false
+    if (!checks.current()) return null
+    val voices = checks.playbackVoices() ?: return false
+    val identityMatches =
+        when {
+            applied != null -> currentVoice.matchesVoiceIdentity(applied)
+            appliedKey != null -> currentVoice.matchesVoiceKey(appliedKey)
+            else -> true
+        }
+    return currentVoice.isInstalledOffline() && identityMatches && voices.confirmsUniqueOffline(currentVoice)
+}
+
+/**
+ * A worker of one engine's own that hands its sentences to the speech service in order, off the main thread, so a voice
+ * lookup stuck on a replaced engine never holds up the next one. Its thread ends once idle.
+ */
+internal fun newHandOffWorker(): Executor =
+    ThreadPoolExecutor(0, 1, HAND_OFF_IDLE_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue()) { task ->
+        Thread(task, "tts-hand-off").apply { isDaemon = true }
+    }
+
+/**
+ * The utterances the playback connection accepted and has not yet finished, failed or stopped. They are known only
+ * while the queue's listener reports their ends; until then any of them may be audible.
+ */
+internal class PlaybackActivity {
+    private val lock = ReentrantLock()
+    private val changed = lock.newCondition()
+
+    /** Optional hook invoked right as a waiter enters [awaitSilent]'s blocking wait (deterministic testing). */
+    @Volatile
+    var onAwaitEntered: (() -> Unit)? = null
+
+    /** Guarded by [lock]. */
+    private val active = mutableSetOf<String>()
+
+    /** Guarded by [lock]. Whether a listener reports each utterance's end. */
+    private var tracking = false
+
+    /** Starts or stops tracking with the queue's listener. Without it, no utterance can be known to have ended. */
+    fun track(listening: Boolean) =
+        lock.withLock {
+            tracking = listening
+            active.clear()
+            changed.signalAll()
+        }
+
+    /** Records an utterance about to be handed to the playback connection. */
+    fun started(utteranceId: String) =
+        lock.withLock {
+            if (tracking) active += utteranceId
+        }
+
+    /** Records that the playback connection finished, failed or stopped [utteranceId]. */
+    fun finished(utteranceId: String?) =
+        lock.withLock {
+            if (active.remove(utteranceId)) changed.signalAll()
+        }
+
+    /** Whether an accepted utterance may still be audible. Without a listener reporting their ends, any may be. */
+    fun mayBeAudible(): Boolean = lock.withLock { !tracking || active.isNotEmpty() }
+
+    /**
+     * Waits until no accepted utterance is audible, or until [current] reports its queue stopped. True when the
+     * connection is silent and the queue still current.
+     */
+    fun awaitSilent(current: () -> Boolean): Boolean =
+        lock.withLock {
+            while (active.isNotEmpty() && current()) {
+                onAwaitEntered?.invoke()
+                changed.await()
+            }
+            current()
+        }
+
+    /** Forgets every utterance once a stop has silenced them, and wakes waiting checks and language changes. */
+    fun clear() =
+        lock.withLock {
+            active.clear()
+            changed.signalAll()
+        }
+}
+
+/**
+ * What one language change did on the playback connection. [applied] is false when Android kept its current language
+ * and voice, and then nothing else is recorded. [refused] marks a language without an installed offline voice.
+ */
+internal class LanguageChange(
+    val status: Int,
+    val applied: Boolean = false,
+    val locale: Locale? = null,
+    val voice: Voice? = null,
+    val voiceKey: TtsVoiceKey? = null,
+    val enforceOfflineVoice: Boolean? = null,
+    val refused: Boolean = false,
+)
+
+internal fun androidTtsProgressListener(
+    onStart: (String?) -> Unit,
+    onDone: (String?) -> Unit,
+    onError: (String?, Int) -> Unit,
+    onRangeStart: (String?, Int, Int, Int) -> Unit,
+    onStop: (String?, Boolean) -> Unit,
+): UtteranceProgressListener =
+    object : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) {
+            onStart(utteranceId)
+        }
+
+        override fun onDone(utteranceId: String?) {
+            onDone(utteranceId)
+        }
+
+        override fun onStop(
+            utteranceId: String?,
+            interrupted: Boolean,
+        ) {
+            onStop(utteranceId, interrupted)
+        }
+
+        override fun onRangeStart(
+            utteranceId: String?,
+            start: Int,
+            end: Int,
+            frame: Int,
+        ) {
+            onRangeStart(utteranceId, start, end, frame)
+        }
+
+        @Deprecated("Framework fallback without a detailed error code")
+        override fun onError(utteranceId: String?) {
+            onError(utteranceId, TextToSpeech.ERROR)
+        }
+
+        override fun onError(
+            utteranceId: String?,
+            errorCode: Int,
+        ) {
+            onError(utteranceId, errorCode)
+        }
+    }

@@ -81,14 +81,23 @@ internal class TtsSerialHandOff(
      * speak call is in flight. It never waits for a language change itself.
      */
     fun stop(halt: () -> Unit) {
+        dropQueuedHandOffs()
+        gate.withLock {
+            halt()
+            voiceSettled.signalAll()
+        }
+    }
+
+    /** Invalidates pending hand-offs without blocking on a wedged in-flight gate holder. */
+    fun quarantine() {
+        dropQueuedHandOffs()
+    }
+
+    private fun dropQueuedHandOffs() {
         synchronized(waiting) {
             queue.incrementAndGet()
             if (executor is ThreadPoolExecutor) waiting.keys.forEach(executor::remove)
             waiting.clear()
-        }
-        gate.withLock {
-            halt()
-            voiceSettled.signalAll()
         }
     }
 

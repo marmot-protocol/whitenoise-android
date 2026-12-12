@@ -12,13 +12,18 @@ import dev.ipf.whitenoise.android.audio.tts.TtsSeekResult
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableSource
 import dev.ipf.whitenoise.android.audio.tts.TtsState
+import dev.ipf.whitenoise.android.audio.tts.boundedSpeakableEntries
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
+import dev.ipf.whitenoise.android.state.isMessageDeleted
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
+import dev.ipf.whitenoise.android.state.speakAloudAutoRead
 import dev.ipf.whitenoise.android.state.ttsStartFailureText
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
+import dev.ipf.whitenoise.android.ui.conversation.areCapturedTtsEntriesCurrent
+import dev.ipf.whitenoise.android.ui.conversation.capturedSpeakFromHereLiveTail
 import dev.ipf.whitenoise.android.ui.markdownHasLinkAnnotationAt
 
 /**
@@ -77,9 +82,17 @@ internal class MessageBubbleReadAloud(
     // A text press retains its rendered hit; genuine gutter/edge presses retain
     // the deterministic message-top fallback without guessing a nearby glyph.
 
-    private suspend fun Inputs.speakFromHereEntries(literalCode: Boolean): List<TtsSpeakableEntry> =
-        ttsSpeakFromHereCandidates(timeline = controller.timeline, selected = record)
-            .mapNotNull { entryRecord -> ttsEntry(entryRecord) }
+    private suspend fun Inputs.speakFromHereEntries(literalCode: Boolean): List<TtsSpeakableEntry> {
+        val liveById = controller.timeline.associateBy { it.record.messageIdHex }
+        return ttsSpeakFromHereCandidates(timeline = controller.timeline, selected = record)
+            .filter { candidate ->
+                val id = candidate.messageIdHex
+                val live = liveById[id]
+                !controller.isMessageDeleted(id) &&
+                    !candidate.invalidated &&
+                    live?.projected?.deleted != true &&
+                    live?.projected?.invalidationStatus == null
+            }.mapNotNull { entryRecord -> ttsEntry(entryRecord) }
             .mapIndexed { index, entry ->
                 if (index == 0 && literalCode) {
                     entry.copy(speechMode = dev.ipf.whitenoise.android.audio.tts.speech.SpeechMode.LiteralCode)
@@ -87,6 +100,7 @@ internal class MessageBubbleReadAloud(
                     entry
                 }
             }
+    }
 
     /** Starts from the selected sentence and preserves a specific start-gate explanation. */
     fun startSpeakAloud(
@@ -103,42 +117,45 @@ internal class MessageBubbleReadAloud(
             val canCommit = captureTtsLongPressGuard(owner, record, controller, appState)
             if (!canCommit()) return
             val projectionStillCurrent = appState.ttsController.speechStartProjectionGuard()
+            val snapshotTimeline = controller.timeline
+            val hasMoreAfterAtCapture = controller.hasMoreAfterTimeline
             val locale = java.util.Locale.getDefault()
             appState.launchMutation {
                 val entries = speakFromHereEntries(literalCode)
-                if (!canCommit() || !projectionStillCurrent()) {
-                    return@launchMutation
-                }
-                if (entries.firstOrNull()?.messageIdHex != record.messageIdHex) {
+                val commitEntries = boundedSpeakableEntries(entries)
+                if (!canCommit() || !projectionStillCurrent()) return@launchMutation
+                val first = commitEntries.firstOrNull()
+                if (first?.messageIdHex != record.messageIdHex) {
                     appState.present(R.string.tts_bar_error)
                     return@launchMutation
                 }
-                val fallbackSentenceIndex =
-                    if (fallbackVisibleText == null || fallbackVisibleOffset == null) {
-                        0
-                    } else {
-                        speakableSentenceIndexAtVisibleOffset(
-                            visibleText = fallbackVisibleText,
-                            speakableText = entries.first().text,
-                            visibleOffset = fallbackVisibleOffset,
-                            locale = locale,
-                        )
-                    }
-                if (!appState.confirmTtsPlaybackTrust(locale, canCommit)) return@launchMutation
+                val entriesCanCommit = {
+                    canCommit() &&
+                        controller.areCapturedTtsEntriesCurrent(commitEntries, record, owner.allowStandaloneFallback)
+                }
+                val capturedTail =
+                    capturedSpeakFromHereLiveTail(
+                        snapshotTimeline,
+                        hasMoreAfterAtCapture,
+                        record.messageIdHex,
+                        entries,
+                        commitEntries,
+                    )
+                val startSentence =
+                    fallbackSentenceIndexFor(fallbackVisibleText, fallbackVisibleOffset, first.text, locale)
+                if (!appState.confirmTtsPlaybackTrust(locale, entriesCanCommit)) return@launchMutation
                 val started =
                     appState.speakAloudAutoRead(
                         controller.group.groupIdHex,
-                        entries,
+                        commitEntries,
                         locale,
-                        startSentenceIndex = fallbackSentenceIndex,
-                        startRenderedHit =
-                            startRenderedHit?.let {
-                                preparedHitFromRenderedHit(entries.first(), it)
-                            },
+                        startSentenceIndex = startSentence,
+                        startRenderedHit = startRenderedHit?.let { preparedHitFromRenderedHit(first, it) },
                         backgroundPreparation = true,
-                        canCommit = canCommit,
+                        capturedLiveTailId = capturedTail,
+                        canCommit = entriesCanCommit,
                     )
-                if (!started && canCommit()) appState.presentText(appState.ttsStartFailureText())
+                if (!started && entriesCanCommit()) appState.presentText(appState.ttsStartFailureText())
             }
         }
     }
@@ -232,19 +249,10 @@ internal class MessageBubbleReadAloud(
             } ?: return
         val runtimeGeneration = appState.runtimeGeneration
         val expectedText = ttsSpeakableSource?.text
+        val allowStandaloneFallback = controller.timeline.isEmpty()
         val canCommit = {
-            val live = controller.timeline.firstOrNull { it.record.messageIdHex == record.messageIdHex }
-            val source =
-                dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource(
-                    live?.record ?: record,
-                    controller.editsByTarget[record.messageIdHex]?.latestText,
-                )
             val sameOwner = appState.activeAccountRef == account && appState.runtimeGeneration == runtimeGeneration
-            val unavailable =
-                record.messageIdHex in controller.deletedMessageIds ||
-                    live?.projected?.deleted == true ||
-                    live?.projected?.invalidationStatus != null
-            sameOwner && !unavailable && source?.text == expectedText
+            sameOwner && controller.isRenderedSeekRowCurrent(record, expectedText, allowStandaloneFallback)
         }
         if (!canCommit()) return
         val accepted =
@@ -253,8 +261,9 @@ internal class MessageBubbleReadAloud(
                 record.recordedAt,
                 expectedSource = owner,
                 resolveTarget = {
-                    if (!canCommit()) return@requestRenderedSentenceSeek null
-                    val entry = ttsEntry(record) ?: return@requestRenderedSentenceSeek null
+                    val liveRecord =
+                        if (canCommit()) controller.currentRecordForSeek(record, allowStandaloneFallback) else null
+                    val entry = liveRecord?.let { ttsEntry(it) } ?: return@requestRenderedSentenceSeek null
                     val projection = entry.speakableProjection()
                     dev.ipf.whitenoise.android.audio.tts.TtsRenderedSeekRequest(
                         entry = entry,
@@ -345,4 +354,51 @@ internal fun rememberMessageBubbleReadAloud(
             latest = latest,
         )
     }
+}
+
+private fun fallbackSentenceIndexFor(
+    fallbackVisibleText: String?,
+    fallbackVisibleOffset: Int?,
+    speakableText: String,
+    locale: java.util.Locale,
+): Int =
+    if (fallbackVisibleText == null || fallbackVisibleOffset == null) {
+        0
+    } else {
+        speakableSentenceIndexAtVisibleOffset(
+            visibleText = fallbackVisibleText,
+            speakableText = speakableText,
+            visibleOffset = fallbackVisibleOffset,
+            locale = locale,
+        )
+    }
+
+private fun ConversationController.currentRecordForSeek(
+    record: AppMessageRecordFfi,
+    allowStandaloneFallback: Boolean,
+): AppMessageRecordFfi? =
+    timeline.firstOrNull { it.record.messageIdHex == record.messageIdHex }?.record
+        ?: record.takeIf { allowStandaloneFallback && timeline.isEmpty() }
+
+private fun ConversationController.isRenderedSeekRowCurrent(
+    record: AppMessageRecordFfi,
+    expectedText: String?,
+    allowStandaloneFallback: Boolean,
+): Boolean {
+    val live = timeline.firstOrNull { it.record.messageIdHex == record.messageIdHex }
+    val effectiveRecord =
+        live?.record ?: record.takeIf { allowStandaloneFallback && timeline.isEmpty() }
+    val revoked =
+        effectiveRecord == null ||
+            effectiveRecord.invalidated ||
+            record.messageIdHex in deletedMessageIds
+    val projectedRevoked = live?.projected?.deleted == true || live?.projected?.invalidationStatus != null
+    val source =
+        effectiveRecord?.let {
+            dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource(
+                it,
+                editsByTarget[record.messageIdHex]?.latestText,
+            )
+        }
+    return !revoked && !projectedRevoked && source?.text == expectedText
 }

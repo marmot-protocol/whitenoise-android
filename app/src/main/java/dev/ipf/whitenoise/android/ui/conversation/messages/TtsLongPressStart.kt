@@ -13,6 +13,7 @@ internal data class TtsLongPressStart(
     val accountRef: String?,
     val groupIdHex: String,
     val runtimeGeneration: Int,
+    val allowStandaloneFallback: Boolean = false,
 ) {
     fun isCurrent(
         text: String?,
@@ -37,6 +38,7 @@ internal fun captureTtsLongPressStart(
         controller.boundAccountRef,
         controller.group.groupIdHex,
         appState.runtimeGeneration,
+        allowStandaloneFallback = controller.timeline.isEmpty(),
     )
 
 /** Retires a captured speech start when the pressed message or its owner changes. */
@@ -62,16 +64,19 @@ internal fun isTtsLongPressStartCurrent(
     appState: WhiteNoiseAppState,
 ): Boolean {
     val live = controller.timeline.firstOrNull { it.record.messageIdHex == record.messageIdHex }
+    val effectiveRecord =
+        live?.record ?: record.takeIf { owner.allowStandaloneFallback && controller.timeline.isEmpty() }
     val source =
-        resolveTtsSpeakableSource(
-            live?.record ?: record,
-            controller.editsByTarget[record.messageIdHex]?.latestText,
-        )
-    val unavailable =
-        record.messageIdHex in controller.deletedMessageIds ||
-            live?.projected?.deleted == true ||
-            live?.projected?.invalidationStatus != null
-    return !unavailable &&
+        effectiveRecord?.let {
+            resolveTtsSpeakableSource(it, controller.editsByTarget[record.messageIdHex]?.latestText)
+        }
+    val revoked =
+        effectiveRecord == null ||
+            effectiveRecord.invalidated ||
+            record.messageIdHex in controller.deletedMessageIds
+    val projectedRevoked = live?.projected?.deleted == true || live?.projected?.invalidationStatus != null
+    return !revoked &&
+        !projectedRevoked &&
         owner.isCurrent(
             source?.text,
             appState.activeAccountRef,

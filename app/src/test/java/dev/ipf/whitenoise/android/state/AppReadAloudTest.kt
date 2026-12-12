@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.test.core.app.ApplicationProvider
@@ -41,6 +42,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
@@ -422,6 +424,80 @@ class AppReadAloudTest {
             readAloud.publishTtsResolution(null)
         }
     }
+
+    /** Refresh updates displayed Settings voice choices even when keeping the healthy active handle. */
+    @Test
+    fun refreshUpdatesDisplayedVoicesWhileKeepingHealthyHandleAndPlayback() =
+        runBlocking {
+            val previousLocale = Locale.getDefault()
+            Locale.setDefault(Locale.US)
+            val initialVoice = Voice("Initial", Locale.US, 300, 100, false, emptySet())
+            val addedVoice = Voice("Added", Locale.US, 400, 100, false, emptySet())
+            val firstTts = CountingVoiceTextToSpeech(initialVoice).apply { finishAtOnce = false }
+            val secondTts = CountingVoiceTextToSpeech(addedVoice)
+            val instances = ArrayDeque(listOf<TextToSpeech>(firstTts, secondTts))
+            val resolver =
+                TtsEngineResolver(
+                    context,
+                    ttsFactory =
+                        TtsFactory { _, listener, _ ->
+                            instances.removeFirst().also { listener.onInit(TextToSpeech.SUCCESS) }
+                        },
+                    engineCatalog =
+                        object : TtsEngineCatalog {
+                            override fun installedEngines(tts: TextToSpeech) =
+                                listOf(
+                                    TextToSpeech.EngineInfo().apply {
+                                        name = ENGINE
+                                        label = "Engine"
+                                    },
+                                )
+
+                            override fun defaultEnginePackage(tts: TextToSpeech): String = ENGINE
+
+                            override fun connectedEnginePackage(
+                                tts: TextToSpeech,
+                                requestedPackage: String?,
+                            ): String = ENGINE
+                        },
+                    bindableEngines = { setOf(ENGINE) },
+                )
+            readAloud = AppReadAloud(context, host, ttsEngineResolver = resolver)
+            host.readAloud = readAloud
+            var keptHandle: TtsEngineHandle? = null
+            try {
+                shadowOf(context.getSystemService(AudioManager::class.java))
+                    .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+                readAloud.refreshTtsAvailability()
+                keptHandle = readAloud.attachedTtsHandle
+                assertEquals(listOf("Initial"), readAloud.ttsVoiceResolution.options.map { it.label })
+
+                // Start a controlled utterance on the healthy handle before refreshing Settings voice choices.
+                val approval =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        readAloud.confirmTtsPlaybackTrust(Locale.US) { true }
+                    }
+                readAloud.ttsPlaybackTrust.pending?.respond(true)
+                assertTrue(approval.await())
+                assertTrue(readAloud.speakAloud(listOf(entry("Active utterance.")), Locale.US))
+                val sessionBefore = readAloud.ttsController.state.value.sessionId
+                val queuedBefore = readAloud.ttsController.queuedMessageIds()
+                val stopsBefore = firstTts.events.count { it == "stop" }
+
+                readAloud.refreshTtsAvailability()
+                assertSame("healthy handle must be preserved across refresh", keptHandle, readAloud.attachedTtsHandle)
+                assertEquals(listOf("Added"), readAloud.ttsVoiceResolution.options.map { it.label })
+                assertTrue(readAloud.ttsController.state.value is TtsState.Speaking)
+                assertTrue("audio focus must remain held", readAloud.ttsController.listensForNoisyRoute)
+                assertEquals(sessionBefore, readAloud.ttsController.state.value.sessionId)
+                assertEquals(queuedBefore, readAloud.ttsController.queuedMessageIds())
+                assertEquals(stopsBefore, firstTts.events.count { it == "stop" })
+            } finally {
+                readAloud.publishTtsResolution(null)
+                keptHandle?.release()
+                Locale.setDefault(previousLocale)
+            }
+        }
 
     /** A discovery result whose only engine is [handle]. */
     private fun resolution(handle: TtsEngineHandle): TtsResolutionResult {

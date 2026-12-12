@@ -106,7 +106,11 @@ internal class AppReadAloud(
 
     // Process-wide read-aloud playback: survives navigation between chats and
     // back to the chat list, matching VoicePlaybackController's lifetime.
-    val ttsController = createAppTtsController(appContext, ttsRatePreferences, ttsMediaMixPreferences)
+    val ttsController =
+        createAppTtsController(appContext, ttsRatePreferences, ttsMediaMixPreferences).apply {
+            onRecoverQuarantinedEngine = ::requestStalledPlaybackRecovery
+        }
+    internal var stalledRecoveryInFlight = false
     var ttsResolution by mutableStateOf<TtsResolutionResult?>(null)
         private set
     var ttsVoiceResolution by mutableStateOf(TtsVoiceResolution.Empty)
@@ -191,14 +195,7 @@ internal class AppReadAloud(
         return started
     }
 
-    /**
-     * Prepares reader text off the controller lock, preserving caller/account ownership through playback commit.
-     * Account-switch generation prevents an A-B-A return from reviving old work. Cleanup is session-scoped so
-     * a revoked or cancelled request cannot clear a replacement queue's ownership.
-     * The start's placeholder session replaces the previous queue as soon as it is claimed, so the previous
-     * conversation's auto-read and history ownership is revoked there, before the language check; a change to that
-     * conversation's auto-read setting can then no longer stop the new start. A refused start clears what it claimed.
-     */
+    /** Prepares reader text off-lock while preserving caller/account ownership and revoking prior ownership. */
     suspend fun speakAloudPrepared(
         entries: List<TtsSpeakableEntry>,
         locale: Locale,
@@ -247,6 +244,7 @@ internal class AppReadAloud(
         }
     }
 
+    @Suppress("LongParameterList")
     suspend fun speakAloudAutoRead(
         groupIdHex: String,
         entries: List<TtsSpeakableEntry>,
@@ -255,6 +253,7 @@ internal class AppReadAloud(
         startRenderedHit: PreparedRenderedHit? = null,
         backgroundPreparation: Boolean,
         canCommit: () -> Boolean = { true },
+        capturedLiveTailId: String? = null,
     ): Boolean {
         if (!canCommit()) return false
         val ownerAccount = host.activeAccountRef
@@ -271,7 +270,7 @@ internal class AppReadAloud(
                 ).also { started ->
                     if (started) {
                         ttsAutoReadSessionKey = owner
-                        ttsHistorySession.onConversationSessionStarted(ownerAccount, groupIdHex)
+                        ttsHistorySession.onConversationSessionStarted(ownerAccount, groupIdHex, capturedLiveTailId)
                         ownerAccount?.let { ttsAutoReadContinuation.start(it, groupIdHex, locale) }
                     }
                 }
@@ -410,12 +409,18 @@ internal class AppReadAloud(
     private val voiceResolutionLock = Any()
 
     /** Publishes discovery state and atomically replaces the controller's engine adapter. */
-    internal fun publishTtsResolution(resolution: TtsResolutionResult?) {
+    internal fun publishTtsResolution(
+        resolution: TtsResolutionResult?,
+        refreshedVoices: TtsVoiceResolution? = null,
+    ) {
         if (resolution?.handle != null) ttsLanguageRecheckPending = false
         ttsResolution = resolution
         val handle = resolution?.handle
-        // Reattaching the same healthy handle would stop speech and reset its current voice.
-        if (handle === attachedTtsHandle) return
+        // Reattaching the same healthy handle would stop speech; still refresh displayed voice choices.
+        if (handle === attachedTtsHandle) {
+            if (handle != null && refreshedVoices != null) publishVoiceResolution(handle, refreshedVoices)
+            return
+        }
         ttsPlaybackTrust.onHandleReplaced()
         clearTtsPlaybackOwnership()
         synchronized(voiceResolutionLock) {
@@ -429,11 +434,12 @@ internal class AppReadAloud(
                     enginePackage = handle.enginePackage,
                     selectedVoice = { ttsVoicePreferences.selectedVoice(handle.enginePackage) },
                     onVoiceResolved = { voiceResolution -> publishVoiceResolution(handle, voiceResolution) },
-                    requireOfflineVoice = handle.voiceResolution.effectiveKey != null,
+                    requireOfflineVoice = handle.requiresOfflineVoice(),
                     onConnectionUncertain = { retireFailedTtsConnection(handle) },
                     voiceCatalogue = handle.voiceCatalogue,
                     connectionHealth = handle.connectionHealth,
                     providerRouteIsCurrent = handle.providerRouteIsCurrent,
+                    initialVoiceKey = handle.voiceResolution.effectiveKey,
                 ),
                 engineKey = handle.enginePackage,
             )
@@ -540,14 +546,11 @@ internal class AppReadAloud(
                 val recheckFailed = languageRecheckFailed(replacement, choiceRequired)
                 if (recheckFailed && previousRouteIsCurrent) return@withLock
                 ttsLanguageRecheckPending = recheckFailed
-                val published =
-                    when {
-                        previousRouteIsCurrent && keepsPreviousHandle(previousHandle, replacement) ->
-                            replacement.copy(handle = previousHandle)
-                        else -> replacement
-                    }
+                val keepPrevious = previousRouteIsCurrent && keepsPreviousHandle(previousHandle, replacement)
+                val refreshedVoices = if (keepPrevious) replacement.handle?.voiceResolution else null
+                val published = if (keepPrevious) replacement.copy(handle = previousHandle) else replacement
                 adoptedHandle = published.handle
-                publishTtsResolution(published)
+                publishTtsResolution(published, refreshedVoices)
                 replacementPublished = true
             } finally {
                 candidateHandles
@@ -575,20 +578,13 @@ internal class AppReadAloud(
                 else -> {
                     val selected = resolveTtsOnDispatcher { ttsEngineResolver.resolve(preferredPackage) }
                     selected.handle?.let(handles::add)
-                    if (selected.handle?.enginePackage == preferredPackage) {
-                        selected
-                    } else {
-                        bootstrap.copy(handle = null)
-                    }
+                    if (selected.handle?.enginePackage == preferredPackage) selected else bootstrap.copy(handle = null)
                 }
             }
         return replacement to (preferredPackage == null && bootstrap.hasUsableEngine)
     }
 
-    /**
-     * Whether a refresh keeps [previous], and its speech, in place of [candidate]'s connection: the same engine,
-     * healthy, and the same voice report.
-     */
+    /** Keeps a healthy same-package handle and its speech when its voice availability matches. */
     private fun keepsPreviousHandle(
         previous: TtsEngineHandle?,
         candidate: TtsResolutionResult,

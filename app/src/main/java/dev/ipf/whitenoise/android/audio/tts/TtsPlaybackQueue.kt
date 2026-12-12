@@ -54,15 +54,12 @@ internal class TtsPlaybackQueue(
     private var conversationMemberCount: Int? = null
     private var lastSpokenSenderKey: String? = null
 
-    // Generation of a deferred edge navigation the caller has not resolved
-    // yet, and the generation whose final chunk finished while that request
-    // was still in flight. Both are stamped rather than cleared: every reset
-    // path advances the generation, so a late resolve is inert for the same
-    // reason a stale utterance callback is.
+    // Stamped edge-deferral tokens; every reset advances the generation so late resolves are inert.
     // staleness-exempt: captured playback-guard tokens, not counter owners.
     private var edgeRequestGeneration: Long? = null
     private var parkedTerminalGeneration: Long? = null
     private var targetSeekGeneration: Long? = null
+    private val bufferedCompletions = mutableSetOf<Int>()
     private val progress = TtsPlaybackProgress()
 
     /** Best-effort remaining time for the active message using the calibrated voice pace. */
@@ -122,10 +119,10 @@ internal class TtsPlaybackQueue(
         stopEngine()
         messageProgressGeneration += 1
         if (_state.value !is TtsState.Preparing || _state.value.chunkCount != 0) {
-            playbackSessionId = nextPlaybackSessionId
-            nextPlaybackSessionId += 1
+            playbackSessionId = nextPlaybackSessionId++
         }
         rangeTracker.clear()
+        bufferedCompletions.clear()
         refreshAtNextBoundary = false
         replaceMessages(messages)
         conversationMemberCount = messages.firstOrNull()?.conversationMemberCount
@@ -136,7 +133,7 @@ internal class TtsPlaybackQueue(
             } else {
                 firstChunkIndexForSentence(startSentenceIndex.coerceAtLeast(0))
             }
-        resetMessageProgress()
+        progress.reset()
         pendingResumeAnnouncement = null
         messageIndexAtPause = null
         if (chunks.isEmpty()) {
@@ -208,16 +205,10 @@ internal class TtsPlaybackQueue(
         messageCount: Int = 0,
         messagePreview: String = "",
     ) {
-        fail(
-            error = error,
-            chunkIndex = 0,
-            chunkCount = chunkCount,
-            messageIndex = 0,
-            messageCount = messageCount,
-            sentenceIndex = 0,
-            sentenceCount = 0,
-            messagePreview = messagePreview,
-        )
+        clearTerminalQueue(finalChunkIndex = 0, stopEngineNow = true)
+        val meta = TtsQueueSessionMeta(playbackSessionId, messageProgressGeneration)
+        _state.value = buildBeforePlaybackErrorState(error, meta, chunkCount, messageCount, messagePreview)
+        onTerminal()
     }
 
     fun pause() {
@@ -242,6 +233,7 @@ internal class TtsPlaybackQueue(
     private fun pauseAt(
         chunkIndex: Int,
         error: TtsError? = null,
+        stopEngineNow: Boolean = true,
     ) {
         val frozenPassage =
             when (val current = _state.value) {
@@ -250,11 +242,10 @@ internal class TtsPlaybackQueue(
                 else -> null
             }
         playbackCallbacks.advance()
-        stopEngine()
+        if (stopEngineNow) stopEngine()
         progress.clearSpokenPayloads()
         rangeTracker.clear()
-        // Resume re-reads the rate per utterance anyway, a leaked flag would
-        // only force a needless engine restart at the first boundary.
+        bufferedCompletions.clear()
         refreshAtNextBoundary = false
         currentIndex = chunkIndex
         nextEnqueueIndex = 0
@@ -272,9 +263,7 @@ internal class TtsPlaybackQueue(
     fun resume() {
         val paused = _state.value as? TtsState.Paused ?: return
         currentIndex = paused.chunkIndex
-        // A deferred Announce that navigated back to the message interrupted
-        // by pause() would repeat a sender the listener already heard, so it
-        // demotes to Suppress. A genuinely unheard sender keeps its Announce.
+        // Demote Announce to Suppress when resuming the message already interrupted by pause().
         val backAtPausedMessage = projection.messageIndexForChunk(currentIndex) == messageIndexAtPause
         val announcement =
             if (pendingResumeAnnouncement == SenderAnnouncement.Announce && backAtPausedMessage) {
@@ -293,10 +282,7 @@ internal class TtsPlaybackQueue(
                 senderAnnouncedAtMessageIndex = projection.messageIndexForChunk(currentIndex)
             }
 
-            // The previous engine queue was stopped by pause(). Recompute
-            // sender narration when the paused sentence is the first chunk of
-            // a message — otherwise a changed speaker can resume without their
-            // announcement.
+            // Recompute sender narration when resuming at a message's first chunk.
             else -> {
                 announceSenderForCurrentMessage = false
                 senderAnnouncedAtMessageIndex = null
@@ -311,13 +297,14 @@ internal class TtsPlaybackQueue(
         playbackCallbacks.advance()
         stopEngine()
         rangeTracker.clear()
+        bufferedCompletions.clear()
         messages = emptyList()
         conversationMemberCount = null
         lastSpokenSenderKey = null
         projection = TtsQueueProjection.EMPTY
         currentIndex = 0
         nextEnqueueIndex = 0
-        resetMessageProgress()
+        progress.reset()
         announceSenderForCurrentMessage = false
         senderAnnouncedAtMessageIndex = null
         pendingResumeAnnouncement = null
@@ -459,8 +446,9 @@ internal class TtsPlaybackQueue(
         val announcedId = senderAnnouncedAtMessageIndex?.let(::messageIdAt)
         val pausedId = messageIndexAtPause?.let(::messageIdAt)
         applyResolvedMemberCount(resolvedMemberCount)
+        bufferedCompletions.clear()
         messages = window
-        rebuildFlatChunks()
+        projection = TtsQueueProjection.from(messages)
         senderAnnouncedAtMessageIndex = announcedId?.let(::messageIndexOf)
         messageIndexAtPause = pausedId?.let(::messageIndexOf)
         val targetChunk =
@@ -557,6 +545,23 @@ internal class TtsPlaybackQueue(
         return if (active) rangeTracker.submitted(index) else null
     }
 
+    /** Returns a pre-buffered successor chunk submitted in the active generation (for early `onStart`). */
+    fun bufferedSubmittedChunk(utteranceId: String?): TtsChunk? {
+        val index = parseCurrentGenerationIndex(utteranceId) ?: return null
+        val future = _state.value is TtsState.Speaking && index in (currentIndex + 1) until nextEnqueueIndex
+        return if (future) rangeTracker.submitted(index) else null
+    }
+
+    /** Returns the chunk index if [utteranceId] belongs to the active generation's submitted window. */
+    fun submittedIndexInCurrentGeneration(utteranceId: String?): Int? {
+        val index = parseCurrentGenerationIndex(utteranceId) ?: return null
+        val inWindow = _state.value is TtsState.Speaking && index in currentIndex until nextEnqueueIndex
+        return if (inWindow) index else null
+    }
+
+    /** Returns the text length of chunk [index] in the current queue, if present. */
+    fun chunkTextLength(index: Int): Int? = chunks.getOrNull(index)?.text?.length
+
     /** Records audible identity only after a current engine callback and tops up lookahead chunks. */
     fun onStarted(utteranceId: String?) {
         val index = parseCurrentGenerationIndex(utteranceId) ?: return
@@ -571,32 +576,56 @@ internal class TtsPlaybackQueue(
         if (message.attachmentDisplayName == null) lastSpokenSenderKey = message.senderKey
     }
 
-    /** Advances only the current audible chunk and retains its speaker through deferred history loads. */
-    fun onDone(utteranceId: String?) {
-        val completedIndex = parseCurrentGenerationIndex(utteranceId) ?: return
-        if (_state.value !is TtsState.Speaking || completedIndex != currentIndex) return
-        recordSpokenSender(completedIndex)
-        val completedMessage = projection.messageIndexForChunk(completedIndex)
-        rangeTracker.remove(completedIndex)
-        val next = completedIndex + 1
-        when {
+    /**
+     * Advances playback in submission order. Future buffered completions are recorded without
+     * skipping [currentIndex] and drained in order when their predecessors finish.
+     */
+    fun onDone(utteranceId: String?): TtsDoneOutcome {
+        val completedIndex = parseCurrentGenerationIndex(utteranceId) ?: return TtsDoneOutcome.Ignored
+        val valid = _state.value is TtsState.Speaking && completedIndex in currentIndex until nextEnqueueIndex
+        return when {
+            !valid -> TtsDoneOutcome.Ignored
+            completedIndex > currentIndex ->
+                if (bufferedCompletions.add(completedIndex)) TtsDoneOutcome.Buffered else TtsDoneOutcome.Ignored
+            else -> drainCompletedFromCurrent()
+        }
+    }
+
+    private fun drainCompletedFromCurrent(): TtsDoneOutcome {
+        val rangeStart = currentIndex
+        var lastCompleted = currentIndex
+        while (bufferedCompletions.remove(lastCompleted + 1)) lastCompleted += 1
+        for (idx in rangeStart..lastCompleted) {
+            recordSpokenSender(idx)
+            rangeTracker.remove(idx)
+        }
+        val completedRange = rangeStart..lastCompleted
+        val completedMessage = projection.messageIndexForChunk(lastCompleted)
+        val next = lastCompleted + 1
+        return when {
             next < chunks.size -> {
-                if (projection.messageIndexForChunk(next) == completedMessage) {
-                    progress.advanceWithinMessage(progressAtChunkEnd(completedIndex))
-                }
+                val sameMessage =
+                    completedMessage == projection.messageIndexForChunk(rangeStart) &&
+                        projection.messageIndexForChunk(next) == completedMessage
+                if (sameMessage) progress.advanceWithinMessage(progressAtChunkEnd(lastCompleted))
                 advanceToChunk(next)
+                TtsDoneOutcome.Advanced(next, completedRange)
             }
-            // An edge request is still hunting for history past this chunk, so
-            // the terminal parks: publishing Idle here would tear the session
-            // down (and drop audio focus) moments before the page extends it.
             edgeRequestGeneration == generation -> {
+                if (lastCompleted != rangeStart) {
+                    currentIndex = lastCompleted
+                    publishSpeaking(lastCompleted)
+                }
                 parkedTerminalGeneration = generation
                 if (targetSeekGeneration == generation) {
-                    val speaking = _state.value as? TtsState.Speaking
-                    if (speaking != null) _state.value = TtsState.Preparing(speaking)
+                    (_state.value as? TtsState.Speaking)?.let { _state.value = TtsState.Preparing(it) }
                 }
+                TtsDoneOutcome.Parked(completedRange)
             }
-            else -> finishPlayback()
+            else -> {
+                finishPlayback()
+                TtsDoneOutcome.Completed(completedRange)
+            }
         }
     }
 
@@ -606,7 +635,7 @@ internal class TtsPlaybackQueue(
         publishSpeaking(currentIndex)
         if (refreshAtNextBoundary) {
             refreshAtNextBoundary = false
-            requeueFrom(next, SenderAnnouncement.Natural)
+            requeueFrom(next, SenderAnnouncement.Natural, preservePendingSeek = true)
         } else {
             topUpEnqueuedChunks()
         }
@@ -648,6 +677,18 @@ internal class TtsPlaybackQueue(
         onInterrupted()
     }
 
+    /** Transitions a confirmed stalled utterance to recoverable pause without blocking on engine stop. */
+    fun onStalled(
+        stalledGeneration: Long,
+        stalledChunkIndex: Int,
+    ): Boolean {
+        val active = _state.value is TtsState.Speaking
+        if (!active || stalledGeneration != generation || stalledChunkIndex != currentIndex) return false
+        pauseAt(currentIndex, TtsError.Synthesis, stopEngineNow = false)
+        onInterrupted()
+        return true
+    }
+
     enum class RangeApplication {
         Stale,
         FallbackOnly,
@@ -672,8 +713,8 @@ internal class TtsPlaybackQueue(
             chunkIndex = callbackIndex,
             start = start,
             end = end,
-            messageOffsetBeforeChunk = chunkOffsetInMessage(callbackIndex),
-            messageSpeakableLength = messageSpeakableLength(messageIndex),
+            messageOffsetBeforeChunk = projection.chunkOffsetInMessage(callbackIndex),
+            messageSpeakableLength = projection.messageSpeakableLength(messageIndex),
             sentenceFallback = sentenceFallbackProgress(callbackIndex),
         )
         _state.value =
@@ -752,85 +793,55 @@ internal class TtsPlaybackQueue(
 
     /** Publishes terminal idle state after invalidating callbacks from the completed queue. */
     private fun finishPlayback() {
-        playbackCallbacks.advance()
-        rangeTracker.clear()
         val completedCount = chunks.size
-        val completedMessages = messages.size
-        val lastPreview = messages.lastOrNull()?.preview.orEmpty()
-        val lastSentenceCount = messageSentenceCount.lastOrNull() ?: 0
-        messages = emptyList()
-        projection = TtsQueueProjection.EMPTY
-        currentIndex = completedCount
-        nextEnqueueIndex = 0
-        resetMessageProgress()
-        announceSenderForCurrentMessage = false
-        pendingResumeAnnouncement = null
-        messageIndexAtPause = null
-        _state.value =
-            TtsState.Idle(
-                sessionId = playbackSessionId,
-                chunkIndex = completedCount,
+        val meta = TtsQueueSessionMeta(playbackSessionId, messageProgressGeneration)
+        val completedState =
+            buildCompletedIdleState(
+                meta = meta,
                 chunkCount = completedCount,
-                messageIndex = completedMessages,
-                messageCount = completedMessages,
-                sentenceIndexWithinMessage = lastSentenceCount,
-                sentenceCountWithinMessage = lastSentenceCount,
-                messagePreview = lastPreview,
-                messageProgressFraction = 1f,
-                messageProgressGeneration = messageProgressGeneration,
+                messageCount = messages.size,
+                lastSentenceCount = messageSentenceCount.lastOrNull() ?: 0,
+                lastPreview = messages.lastOrNull()?.preview.orEmpty(),
             )
+        clearTerminalQueue(completedCount)
+        _state.value = completedState
         onTerminal()
     }
 
-    /** Publishes a terminal error and prevents the failed queue from reporting more progress. */
-    private fun fail(
-        error: TtsError,
-        chunkIndex: Int,
-        chunkCount: Int,
-        messageIndex: Int,
-        messageCount: Int,
-        sentenceIndex: Int,
-        sentenceCount: Int,
-        messagePreview: String,
-        messageProgressFraction: Float = TtsMessageProgress.sentenceFallback(sentenceIndex, sentenceCount),
+    private fun clearTerminalQueue(
+        finalChunkIndex: Int,
+        stopEngineNow: Boolean = false,
     ) {
         playbackCallbacks.advance()
-        stopEngine()
+        if (stopEngineNow) stopEngine()
         rangeTracker.clear()
+        bufferedCompletions.clear()
         messages = emptyList()
         projection = TtsQueueProjection.EMPTY
-        currentIndex = chunkIndex
+        currentIndex = finalChunkIndex
         nextEnqueueIndex = 0
-        resetMessageProgress()
+        progress.reset()
         announceSenderForCurrentMessage = false
         pendingResumeAnnouncement = null
         messageIndexAtPause = null
-        _state.value =
-            TtsState.Error(
-                error = error,
-                sessionId = playbackSessionId,
-                chunkIndex = chunkIndex,
-                chunkCount = chunkCount,
-                messageIndex = messageIndex,
-                messageCount = messageCount,
-                sentenceIndexWithinMessage = sentenceIndex,
-                sentenceCountWithinMessage = sentenceCount,
-                messagePreview = messagePreview,
-                messageProgressFraction = messageProgressFraction,
-                messageProgressGeneration = messageProgressGeneration,
-            )
-        onTerminal()
     }
 
-    /** Replaces pending engine utterances from [chunkIndex] under a new callback token. */
+    /** Replaces pending engine utterances from [index] under a new callback token. */
     private fun requeueFrom(
         index: Int,
         announcement: SenderAnnouncement,
+        preservePendingSeek: Boolean = false,
     ) {
+        val previousGeneration = generation
+        val hadEdgeRequest = preservePendingSeek && edgeRequestGeneration == previousGeneration
+        val hadTargetSeek = preservePendingSeek && targetSeekGeneration == previousGeneration
         playbackCallbacks.advance()
+        if (hadEdgeRequest) edgeRequestGeneration = generation
+        if (hadTargetSeek) targetSeekGeneration = generation
         stopEngine()
         progress.clearSpokenPayloads()
         rangeTracker.clear()
+        bufferedCompletions.clear()
         refreshAtNextBoundary = false
         currentIndex = index
         announceSenderForCurrentMessage = announcement == SenderAnnouncement.Announce
@@ -950,7 +961,7 @@ internal class TtsPlaybackQueue(
     private fun replaceMessages(newMessages: List<TtsQueuedMessage>) {
         rangeTracker.clear()
         messages = newMessages
-        rebuildFlatChunks()
+        projection = TtsQueueProjection.from(messages)
     }
 
     private fun appendMessages(moreMessages: List<TtsQueuedMessage>): Int {
@@ -960,36 +971,20 @@ internal class TtsPlaybackQueue(
         return firstAppendedChunkIndex
     }
 
-    private fun rebuildFlatChunks() {
-        projection = TtsQueueProjection.from(messages)
-    }
-
-    private fun messageSpeakableLength(messageIndex: Int): Int = projection.messageSpeakableLength(messageIndex)
-
-    private fun chunkOffsetInMessage(chunkIndex: Int): Int = projection.chunkOffsetInMessage(chunkIndex)
-
-    private fun sentenceFallbackProgress(chunkIndex: Int): Float {
-        val messageIndex = projection.messageIndexForChunk(chunkIndex)
-        return TtsMessageProgress.sentenceFallback(
-            sentenceIndex = chunks[chunkIndex].sentenceIndex,
-            sentenceCount = messageSentenceCount[messageIndex],
+    private fun sentenceFallbackProgress(chunkIndex: Int): Float =
+        TtsMessageProgress.sentenceFallback(
+            chunks[chunkIndex].sentenceIndex,
+            messageSentenceCount[projection.messageIndexForChunk(chunkIndex)],
         )
-    }
 
-    private fun progressAtChunkEnd(chunkIndex: Int): Float {
-        val messageIndex = projection.messageIndexForChunk(chunkIndex)
-        return TtsMessageProgress.chunkEndProgress(
-            messageOffsetBeforeChunk = chunkOffsetInMessage(chunkIndex),
-            chunkLength = chunks[chunkIndex].text.length,
-            messageTotalLength = messageSpeakableLength(messageIndex),
+    private fun progressAtChunkEnd(chunkIndex: Int): Float =
+        TtsMessageProgress.chunkEndProgress(
+            projection.chunkOffsetInMessage(chunkIndex),
+            chunks[chunkIndex].text.length,
+            projection.messageSpeakableLength(projection.messageIndexForChunk(chunkIndex)),
         )
-    }
 
-    private fun resetMessageProgress() {
-        progress.reset()
-    }
-
-    private fun publishSpeaking(chunkIndex: Int) {
+    private fun syncedPosition(chunkIndex: Int): TtsQueuePositionState {
         val messageIndex = projection.messageIndexForChunk(chunkIndex)
         progress.syncBaseline(
             message = messages[messageIndex],
@@ -997,20 +992,23 @@ internal class TtsPlaybackQueue(
             messageIndex = messageIndex,
             sentenceFallback = sentenceFallbackProgress(chunkIndex),
         )
-        _state.value =
-            TtsState.Speaking(
-                sessionId = playbackSessionId,
-                chunkIndex = chunkIndex,
-                chunkCount = chunks.size,
-                messageIndex = messageIndex,
-                messageCount = messages.size,
-                sentenceIndexWithinMessage = chunks[chunkIndex].sentenceIndex,
-                sentenceCountWithinMessage = messageSentenceCount[messageIndex],
-                messagePreview = messages[messageIndex].preview,
-                messageProgressFraction = progress.fraction,
-                messageProgressGeneration = messageProgressGeneration,
-                passage = rangeTracker.fallbackPassage(chunks[chunkIndex]),
-            )
+        return TtsQueuePositionState(
+            sessionId = playbackSessionId,
+            chunkIndex = chunkIndex,
+            chunkCount = chunks.size,
+            messageIndex = messageIndex,
+            messageCount = messages.size,
+            sentenceIndex = chunks[chunkIndex].sentenceIndex,
+            sentenceCount = messageSentenceCount[messageIndex],
+            messagePreview = messages[messageIndex].preview,
+            messageProgressFraction = progress.fraction,
+            messageProgressGeneration = messageProgressGeneration,
+        )
+    }
+
+    private fun publishSpeaking(chunkIndex: Int) {
+        val passage = rangeTracker.fallbackPassage(chunks[chunkIndex])
+        _state.value = buildSpeakingTtsState(syncedPosition(chunkIndex), passage)
     }
 
     private fun publishPaused(
@@ -1018,28 +1016,7 @@ internal class TtsPlaybackQueue(
         passage: TtsPassage? = rangeTracker.fallbackPassage(chunks[chunkIndex]),
         error: TtsError? = (_state.value as? TtsState.Paused)?.error,
     ) {
-        val messageIndex = projection.messageIndexForChunk(chunkIndex)
-        progress.syncBaseline(
-            message = messages[messageIndex],
-            chunkIndex = chunkIndex,
-            messageIndex = messageIndex,
-            sentenceFallback = sentenceFallbackProgress(chunkIndex),
-        )
-        _state.value =
-            TtsState.Paused(
-                error = error,
-                sessionId = playbackSessionId,
-                chunkIndex = chunkIndex,
-                chunkCount = chunks.size,
-                messageIndex = messageIndex,
-                messageCount = messages.size,
-                sentenceIndexWithinMessage = chunks[chunkIndex].sentenceIndex,
-                sentenceCountWithinMessage = messageSentenceCount[messageIndex],
-                messagePreview = messages[messageIndex].preview,
-                messageProgressFraction = progress.fraction,
-                messageProgressGeneration = messageProgressGeneration,
-                passage = passage,
-            )
+        _state.value = buildPausedTtsState(error, syncedPosition(chunkIndex), passage)
     }
 
     private fun parseCurrentGenerationIndex(id: String?): Int? = parseTtsUtteranceIndex(id, generation, chunks.size)

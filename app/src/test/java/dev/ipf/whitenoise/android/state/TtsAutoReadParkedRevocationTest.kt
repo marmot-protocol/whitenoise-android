@@ -1,0 +1,332 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.TimelineEditSummaryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.audio.tts.FakeHistoryPager
+import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
+import dev.ipf.whitenoise.android.audio.tts.FakeSessionFocus
+import dev.ipf.whitenoise.android.audio.tts.TtsController
+import dev.ipf.whitenoise.android.audio.tts.TtsHistorySession
+import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
+import dev.ipf.whitenoise.android.audio.tts.TtsState
+import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
+import dev.ipf.whitenoise.android.core.TimelineProjector
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/** Verifies native revocation across parked target-seek preparation and suspended live projection. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class TtsAutoReadParkedRevocationTest {
+    @Test
+    fun parkedTargetSeekKeepsNativeSubscriptionAliveAndDeletionRevokesBeforeResume() =
+        runTest {
+            val fixture = Fixture(this, timelinePage(timelineRecord("m1", 0uL, "Secret text.")))
+            val gate = CompletableDeferred<Unit>()
+            val source = requireNotNull(fixture.session.conversationSource.value)
+            assertTrue(
+                fixture.session.requestRenderedSentenceSeek(
+                    messageIdHex = "m2",
+                    timelineAt = 2uL,
+                    expectedSource = source,
+                    resolveTarget = {
+                        gate.await()
+                        null
+                    },
+                    onCommitted = {},
+                ),
+            )
+            runCurrent()
+            fixture.engine.complete(0)
+            runCurrent()
+
+            assertTrue("parked seek holds Preparing(Speaking)", fixture.controller.state.value is TtsState.Preparing)
+            assertEquals("native subscription must stay open while parked", 0, fixture.closes)
+
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertTrue("deadline settles back to resumable Paused", fixture.controller.state.value is TtsState.Paused)
+            assertEquals("native subscription remains open after settlement", 0, fixture.closes)
+
+            val deleted = timelineRecord("m1", 0uL, "Secret text.").copy(deleted = true)
+            fixture.currentSnapshot = timelinePage(deleted)
+            fixture.windows.send(fixture.currentSnapshot)
+            runCurrent()
+
+            assertTrue("deletion revokes parked-then-paused queue", fixture.controller.state.value is TtsState.Idle)
+            assertTrue(fixture.controller.queuedMessageIds().isEmpty())
+            assertEquals(1, fixture.closes)
+
+            val spokenBeforeResume = fixture.engine.spoken.size
+            fixture.controller.resume()
+            assertTrue(fixture.controller.state.value is TtsState.Idle)
+            assertEquals(spokenBeforeResume, fixture.engine.spoken.size)
+            gate.complete(Unit)
+        }
+
+    @Test
+    fun parkedTargetSeekRevokesEditedMessageAfterTimeoutSettlement() =
+        runTest {
+            val fixture = Fixture(this, timelinePage(timelineRecord("m1", 0uL, "Original body.")))
+            val gate = CompletableDeferred<Unit>()
+            val source = requireNotNull(fixture.session.conversationSource.value)
+            assertTrue(
+                fixture.session.requestRenderedSentenceSeek(
+                    messageIdHex = "m2",
+                    timelineAt = 2uL,
+                    expectedSource = source,
+                    resolveTarget = {
+                        gate.await()
+                        null
+                    },
+                    onCommitted = {},
+                ),
+            )
+            runCurrent()
+            fixture.engine.complete(0)
+            runCurrent()
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertTrue(fixture.controller.state.value is TtsState.Paused)
+
+            val edited =
+                timelineRecord("m1", 0uL, "Edited body.").copy(
+                    edit = TimelineEditSummaryFfi(1uL, "edit-m1", 2uL),
+                )
+            fixture.currentSnapshot = timelinePage(edited)
+            fixture.windows.send(fixture.currentSnapshot)
+            runCurrent()
+
+            assertTrue(fixture.controller.state.value is TtsState.Idle)
+            assertTrue(fixture.controller.queuedMessageIds().isEmpty())
+            assertEquals(1, fixture.closes)
+            val spokenBeforeResume = fixture.engine.spoken.size
+            fixture.controller.resume()
+            assertEquals(spokenBeforeResume, fixture.engine.spoken.size)
+            gate.complete(Unit)
+        }
+
+    @Test
+    fun initialStartupPreparationStillClosesPriorContinuationSubscription() =
+        runTest {
+            val fixture =
+                Fixture(
+                    scope = this,
+                    initial = timelinePage(timelineRecord("m1", 0uL, "Original body.")),
+                    preparationDispatcher = Dispatchers.IO,
+                )
+            assertEquals(0, fixture.closes)
+
+            val hold = fixture.engine.holdNextLanguageChange()
+            val startJob =
+                backgroundScope.launch {
+                    fixture.controller.speakAsync(
+                        entries = listOf(entry("m2", "Replacement.")),
+                        locale = Locale.US,
+                    ) { true }
+                }
+            try {
+                runCurrent()
+                assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+                runCurrent()
+                assertTrue(fixture.controller.state.value is TtsState.Preparing)
+                assertEquals("replacement Preparing(Idle) must end prior subscription", 1, fixture.closes)
+            } finally {
+                hold.release.countDown()
+            }
+            startJob.join()
+        }
+
+    @Test
+    fun editedLiveMessageDuringSuspendedNativeProjectionNeverReachesEngine() =
+        runTest {
+            val m1 = timelineRecord("m1", 0uL, "First.")
+            val fixture = Fixture(this, timelinePage(m1))
+            val projectionStarted = CompletableDeferred<Unit>()
+            val releaseProjection = CompletableDeferred<Unit>()
+            fixture.onProject = { record ->
+                if (record.messageIdHex == "m2" && record.plaintext == "Superseded draft.") {
+                    projectionStarted.complete(Unit)
+                    releaseProjection.await()
+                }
+            }
+
+            val m2Draft = timelineRecord("m2", 1uL, "Superseded draft.")
+            fixture.currentSnapshot = timelinePage(m1, m2Draft)
+            fixture.windows.send(fixture.currentSnapshot)
+            runCurrent()
+            projectionStarted.await()
+
+            // Sender edits m2 while m2's draft is suspended inside native projection.
+            val m2Edited =
+                timelineRecord("m2", 1uL, "Final edited body.").copy(
+                    edit = TimelineEditSummaryFfi(1uL, "edit-m2", 2uL),
+                )
+            fixture.currentSnapshot = timelinePage(m1, m2Edited)
+            fixture.windows.send(fixture.currentSnapshot)
+            releaseProjection.complete(Unit)
+            runCurrent()
+
+            val spokenTexts = fixture.engine.spoken.map { it.text }
+            assertFalse("superseded live body must never reach the engine", spokenTexts.any { "Superseded" in it })
+            assertTrue("edited live body should be appended cleanly", spokenTexts.any { "Final edited body." in it })
+            fixture.controller.stop()
+            runCurrent()
+        }
+
+    @Test
+    fun deletedLiveMessageDuringSuspendedNativeProjectionNeverReachesEngine() =
+        runTest {
+            val m1 = timelineRecord("m1", 0uL, "First.")
+            val fixture = Fixture(this, timelinePage(m1))
+            val projectionStarted = CompletableDeferred<Unit>()
+            val releaseProjection = CompletableDeferred<Unit>()
+            fixture.onProject = { record ->
+                if (record.messageIdHex == "m2") {
+                    projectionStarted.complete(Unit)
+                    releaseProjection.await()
+                }
+            }
+
+            val m2 = timelineRecord("m2", 1uL, "Deleted while projecting.")
+            fixture.currentSnapshot = timelinePage(m1, m2)
+            fixture.windows.send(fixture.currentSnapshot)
+            runCurrent()
+            projectionStarted.await()
+
+            fixture.currentSnapshot = timelinePage(m1, m2.copy(deleted = true))
+            fixture.windows.send(fixture.currentSnapshot)
+            releaseProjection.complete(Unit)
+            runCurrent()
+
+            assertEquals(listOf("m1"), fixture.controller.queuedMessageIds())
+            assertFalse(fixture.engine.spoken.any { "Deleted while projecting." in it.text })
+            fixture.controller.stop()
+            runCurrent()
+        }
+
+    private class Fixture(
+        scope: TestScope,
+        initial: TimelinePageFfi,
+        preparationDispatcher: CoroutineDispatcher? = null,
+    ) : TtsAutoReadContinuationHost {
+        private val dispatcher = StandardTestDispatcher(scope.testScheduler)
+        val engine = FakeSessionEngine()
+        val focus = FakeSessionFocus()
+        override val controller =
+            TtsController(
+                audioFocus = focus,
+                maxChunkLength = 4_000,
+                preparationDispatcher = preparationDispatcher ?: dispatcher,
+                clock = { scope.testScheduler.currentTime },
+            )
+        val pager = FakeHistoryPager()
+        val session =
+            TtsHistorySession(
+                controller = controller,
+                scope = CoroutineScope(dispatcher + SupervisorJob()),
+                resolvePager = { _, _ -> pager },
+                preparationDispatcher = dispatcher,
+            )
+        val windows = Channel<TimelinePageFfi>(Channel.UNLIMITED)
+        var currentSnapshot: TimelinePageFfi = initial
+        var onProject: suspend (TimelineMessageRecordFfi) -> Unit = {}
+        var closes = 0
+            private set
+
+        init {
+            controller.attachEngine(engine)
+            val firstText = initial.messages.first().plaintext
+            controller.speak(listOf(entry("m1", firstText)), Locale.US)
+            session.onConversationSessionStarted("account", "group")
+            TtsAutoReadContinuation(this, scope.backgroundScope, dispatcher).start("account", "group", Locale.US)
+            scope.runCurrent()
+        }
+
+        override fun owns(
+            account: String,
+            group: String,
+            session: Long,
+        ): Boolean = controller.state.value.sessionId == session
+
+        override val appendDeferred: Boolean get() = session.liveAppendDeferred
+
+        override suspend fun awaitAppendReadiness() {
+            session.edgeState.first { !appendDeferred }
+        }
+
+        override suspend fun awaitTailAttachment() {
+            session.edgeState.first { !appendDeferred && allowsAppend() }
+        }
+
+        override fun allowsAppend(): Boolean = session.allowsLiveAppend(reconciledNativeWindow = true)
+
+        override suspend fun project(record: TimelineMessageRecordFfi): TtsSpeakableEntry? {
+            onProject(record)
+            return projectTtsSpeakableEntry(
+                message = TimelineProjector.toAppMessageRecord(record),
+                editedText = null,
+                senderDisplayName = "Alice",
+                parseMarkdown = { record.contentTokens },
+            )
+        }
+
+        override suspend fun open(
+            account: String,
+            group: String,
+        ): ConversationTimelineSubscriptionHandle =
+            ParkedRevocationHandle(
+                snapshotProvider = { currentSnapshot },
+                windows = windows,
+                onClose = { closes += 1 },
+            )
+    }
+
+    private companion object {
+        fun entry(
+            id: String,
+            text: String,
+        ) = TtsSpeakableEntry("alice", "Alice", text, messageIdHex = id, sourceText = text)
+    }
+}
+
+private class ParkedRevocationHandle(
+    private val snapshotProvider: () -> TimelinePageFfi,
+    private val windows: Channel<TimelinePageFfi>,
+    private val onClose: () -> Unit,
+) : ConversationTimelineSubscriptionHandle {
+    override fun snapshot(): TimelinePageFfi = snapshotProvider()
+
+    override suspend fun nextWindow(): TimelinePageFfi? = windows.receiveCatching().getOrNull()
+
+    override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = unchanged()
+
+    override suspend fun paginateForwards(count: UInt): TimelinePageOutcome = unchanged()
+
+    override suspend fun jumpToMessage(messageIdHex: String): ConversationJumpOutcome = ConversationJumpOutcome.Missing
+
+    override fun close() = onClose()
+
+    private fun unchanged(): TimelinePageOutcome =
+        TimelinePageOutcome.Unchanged(
+            ConversationWindowUnchangedReason.TERMINAL,
+            snapshotProvider(),
+        )
+}

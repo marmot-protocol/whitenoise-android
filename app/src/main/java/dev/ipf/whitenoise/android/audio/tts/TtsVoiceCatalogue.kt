@@ -5,9 +5,13 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Reads a speech engine's current voices for the per-sentence offline-voice check. */
 fun interface TtsVoiceCatalogue {
@@ -62,6 +66,10 @@ class ConnectedTtsVoiceCatalogue(
     @Volatile
     internal var captureServices: (() -> TtsServicesSnapshot)? = null
 
+    /** Executor used to open new framework catalogue connections under [readyTimeoutMs]. */
+    @Volatile
+    internal var openOn: Executor = Dispatchers.IO.asExecutor()
+
     private val lock = Any()
 
     /** Written under [lock]. */
@@ -93,8 +101,9 @@ class ConnectedTtsVoiceCatalogue(
      * Android could have bound to another engine, is closed, and the next check opens a fresh one.
      */
     override fun read(): TtsVoiceRead {
+        val engineOnly = reachesOnlyEnginePackage().first
         val current =
-            if (reachesOnlyEnginePackage().first) {
+            if (engineOnly) {
                 currentOrConnect()
             } else {
                 discard(synchronized(lock) { connection })
@@ -102,7 +111,7 @@ class ConnectedTtsVoiceCatalogue(
             }
         val voices = current?.read(readyTimeoutMs)
         // Rechecked after the read, so a connection survives only while no other engine could have been bound.
-        val postRead = if (current != null) reachesOnlyEnginePackage() else false to null
+        val postRead = if (current != null) reachesOnlyEnginePackage() else engineOnly to null
         val verified = postRead.first
         if (current != null && (current.failed || !verified)) discard(current)
         return when {
@@ -128,17 +137,45 @@ class ConnectedTtsVoiceCatalogue(
     }
 
     /**
-     * The open connection, or a new one when there is none. The new one opens outside [lock], since Android may bind
-     * its service synchronously there, and a [release] meanwhile must not wait for it. It is kept only while this
-     * catalogue is still active and no other check installed one first, otherwise it is closed off the caller's thread.
+     * Opens a new connection off [lock] with a bounded timeout so a wedged framework bind during warm-up or read
+     * cannot strand the caller indefinitely. Cleanup ownership is assigned once: timeout/interruption registers
+     * completion-based cleanup, while successful adoption exclusively owns installation or rejection.
      */
     private fun currentOrConnect(): CatalogueConnection? {
-        // Release clears the connection, so a released catalogue returns null here.
         synchronized(lock) { if (released || connection != null) return connection }
-        val fresh = CatalogueConnection(context, factory, enginePackage)
-        val installed = synchronized(lock) { if (released) null else connection ?: fresh.also { connection = it } }
-        if (installed !== fresh) closeOn.execute(fresh::close)
-        return installed
+        val future =
+            CompletableFuture.supplyAsync(
+                { CatalogueConnection(context, factory, enginePackage) },
+                openOn,
+            )
+        return awaitCatalogueOpen(future)?.let { fresh ->
+            val installed = synchronized(lock) { if (released) null else connection ?: fresh.also { connection = it } }
+            if (installed !== fresh) closeOn.execute(fresh::close)
+            installed
+        }
+    }
+
+    private fun awaitCatalogueOpen(future: CompletableFuture<CatalogueConnection>): CatalogueConnection? =
+        try {
+            future.get(readyTimeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            abandonLateOpen(future)
+            null
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            abandonLateOpen(future)
+            null
+        } catch (_: ExecutionException) {
+            null
+        }
+
+    private fun abandonLateOpen(future: CompletableFuture<CatalogueConnection>) {
+        val cleaned = AtomicBoolean(false)
+        future.whenComplete { late, error ->
+            if (error == null && late != null && cleaned.compareAndSet(false, true)) {
+                closeOn.execute(late::close)
+            }
+        }
     }
 
     /** Whether Android can bind no engine but [enginePackage], plus any single-pass services snapshot captured. */

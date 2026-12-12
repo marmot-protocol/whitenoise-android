@@ -14,14 +14,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 
 /**
- * Process-wide read-aloud controller. Engine lifecycle and trust selection stay
- * with the engine resolver; this class owns text chunking and playback state.
- *
- * Word-level position comes only from usable engine range callbacks. When an
- * engine omits timing, the queue keeps its sentence-level passage: elapsed time
- * cannot establish which word is audible during engine startup or starvation.
- * Queue preparation, history navigation, persistence, and pace tracking live in
- * smaller collaborators; methods share the engine/session lock owned here.
+ * Process-wide read-aloud controller. Engine lifecycle and trust selection stay with the engine
+ * resolver; this class owns text chunking and playback state. Word position comes only from usable
+ * engine range callbacks; elapsed time never infers word motion during startup or stalls.
  */
 @Suppress("LargeClass", "LongParameterList", "TooManyFunctions")
 class TtsController internal constructor(
@@ -37,6 +32,9 @@ class TtsController internal constructor(
     private val preparationDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     noisyRoutes: NoisyAudioRouteRegistrar = NoisyAudioRouteRegistrar.None,
+    stallWatchdogFactory: ((Long, Long, Int) -> Unit) -> TtsPlaybackStallWatchdog = {
+        TtsPlaybackStallWatchdog(onStall = it)
+    },
 ) {
     private companion object {
         const val MIN_SPEECH_VOLUME = 0f
@@ -47,11 +45,13 @@ class TtsController internal constructor(
     // headphone-disconnect listener lives exactly as long as the focus hold.
     private val audioFocus = TtsNoisyRouteFocus(audioFocus, noisyRoutes, ::pauseForNoisyRoute)
 
-    /** Advanced by each headphone disconnect or audio focus loss; a seek loading across one cannot resume speech. */
+    /** Advanced by each silence (pause, interruption, focus loss, noisy route); an in-flight seek cannot resume. */
     private val playbackSilences = StalenessGuard()
 
-    /** Silence generation when the pending target seek was deferred. */
-    private var targetSeekRoute = playbackSilences.capture()
+    /** Silence generation captured when a target seek was deferred, or null when none is deferred. */
+    private var targetSeekRoute: Long? = null
+
+    private val stallWatchdog = stallWatchdogFactory(::handlePlaybackStall)
 
     /** True while the headphone-disconnect listener is registered. */
     internal val listensForNoisyRoute: Boolean get() = audioFocus.listening
@@ -62,9 +62,10 @@ class TtsController internal constructor(
     private var engineKey: String = ""
     private val rangeProbe = TtsRangeCapabilityProbe()
     private val pace = TtsPaceTracker(timingStore, { engineKey }, clock)
-    private val utteranceRates = mutableMapOf<String, Float>()
+    private val utterances = TtsUtteranceTracking()
     private var batchSpeechRate: Float? = null
     private var activeTiming: ActiveUtteranceTiming? = null
+    internal var onRecoverQuarantinedEngine: (() -> Boolean)? = null
     private val mutableAppliedPlaybackSpeed = MutableStateFlow(0f)
     internal val appliedPlaybackSpeed: StateFlow<Float> = mutableAppliedPlaybackSpeed.asStateFlow()
 
@@ -85,46 +86,18 @@ class TtsController internal constructor(
     private val queue =
         TtsPlaybackQueue(
             stopEngine = {
-                utteranceRates.clear()
+                stallWatchdog.cancel()
+                utterances.clear()
                 activeTiming = null
-                // Whatever is submitted next belongs to a new engine queue, so
-                // no gap may span this point. The opener is deliberately LEFT
-                // in place rather than discarded: refusing it by the epoch it
-                // carries is what makes the refusal reason say what actually
-                // happened, and a trace that reports every pause, skip and rate
-                // change as "there was no opener" is worth less than one that
-                // names the queue replacement. engineHasSpoken and
-                // bootstrapRetired survive too: the voice does not go cold
-                // again because a session ended, and re-colding it here would
-                // refuse the only gap a two-sentence message produces.
+                // Preserve calibration opener and bootstrap state across queue replacement.
                 pace.onQueueReplaced()
                 engine?.stop()
             },
-            enqueue = { chunk, utteranceId ->
-                engine?.let {
-                    val appliedRate = batchSpeechRate ?: speechRate()
-                    it.setSpeechRate(appliedRate)
-                    utteranceRates[utteranceId] = appliedRate
-                    val result =
-                        if (activeFocusMode == TtsAudioFocusMode.MediaMix) {
-                            it.speak(
-                                chunk.text,
-                                utteranceId,
-                                mediaMixVolume().coerceIn(MIN_SPEECH_VOLUME, MAX_SPEECH_VOLUME),
-                            )
-                        } else {
-                            it.speak(chunk.text, utteranceId)
-                        }
-                    if (result != TextToSpeech.SUCCESS) {
-                        utteranceRates.remove(utteranceId)
-                    } else if (chunk.index == state.value.chunkIndex) {
-                        syncPlaybackSpeed(appliedRate)
-                    }
-                    result
-                } ?: TextToSpeech.ERROR
-            },
+            enqueue = ::enqueueChunk,
             onTerminal = ::releaseTerminalAudioFocus,
             onInterrupted = {
+                stallWatchdog.cancel()
+                playbackSilences.advance()
                 this.audioFocus.release()
                 syncPlaybackSpeed()
             },
@@ -138,6 +111,56 @@ class TtsController internal constructor(
             },
         )
 
+    private fun enqueueChunk(
+        chunk: TtsChunk,
+        utteranceId: String,
+    ): Int {
+        val activeEngine = engine?.takeUnless(TtsSpeechEngine::isQuarantined) ?: return TextToSpeech.ERROR
+        val appliedRate = batchSpeechRate ?: speechRate()
+        activeEngine.setSpeechRate(appliedRate)
+        utterances.rates[utteranceId] = appliedRate
+        val result =
+            if (activeFocusMode == TtsAudioFocusMode.MediaMix) {
+                activeEngine.speak(
+                    chunk.text,
+                    utteranceId,
+                    mediaMixVolume().coerceIn(MIN_SPEECH_VOLUME, MAX_SPEECH_VOLUME),
+                )
+            } else {
+                activeEngine.speak(chunk.text, utteranceId)
+            }
+        if (result != TextToSpeech.SUCCESS) {
+            utterances.rates.remove(utteranceId)
+        } else {
+            onChunkSubmitted(activeEngine, chunk.index, utteranceId, appliedRate)
+        }
+        return result
+    }
+
+    private fun onChunkSubmitted(
+        activeEngine: TtsSpeechEngine,
+        chunkIndex: Int,
+        utteranceId: String,
+        appliedRate: Float,
+    ) {
+        val activeChunk = chunkIndex == state.value.chunkIndex
+        utterances.armAfterSubmit(
+            stallWatchdog,
+            playbackCallbackGeneration(),
+            chunkIndex,
+            activeChunk,
+            activeEngine.reportsAsyncAcceptance,
+        )
+        if (!activeChunk) return
+        val speed =
+            if (activeEngine.reportsConfirmedSpeechRate) {
+                activeEngine.confirmedSpeechRateFor(utteranceId)
+            } else {
+                appliedRate
+            }
+        syncPlaybackSpeed(speed)
+    }
+
     /** Approximate seconds until the active message finishes at the current voice pace and rate. */
     @Synchronized
     fun estimatedMessageRemainingSeconds(): Int? =
@@ -147,11 +170,7 @@ class TtsController internal constructor(
         )
 
     /**
-     * The rate the audible utterance actually started at. A rate change only re-queues pending
-     * chunks at the next boundary, so the sentence being spoken keeps the rate it was enqueued
-     * with — reading the requested rate here would shorten the estimate before playback speeds
-     * up. With nothing audible, after a pause or a re-queue, the requested rate is the one the
-     * next chunk will use.
+     * The rate the audible utterance actually started at; pending changes land at the next boundary.
      */
     private fun audibleSpeechRate(): Float = activeTiming?.rate ?: speechRate()
 
@@ -170,38 +189,34 @@ class TtsController internal constructor(
     ) {
         if (this.engine === engine) return
         if (this.engine != null) {
-            stopForEngineReplacement()
+            stopQueueAndFocus(stopIdleEngine = true)
             this.engine?.clearCallbacks()
         }
         this.engine = engine
-        // A different engine is a different capability and a different voice:
-        // seed both from what this engine taught in earlier sessions, never
-        // from whatever the previous engine left behind.
-        this.engineKey = engineKey
-        rangeProbe.restore(null)
-        capabilityLocale = null
-        rangeVerdictKey = ""
+        resetEngineState(engineKey)
         pace.resetCalibration()
-        utteranceRates.clear()
-        activeTiming = null
-        pace.resetMeasurements()
         engine.setCallbacks(::onStart, ::onDone, ::onError, ::onRangeStart, ::onStop)
+        engine.onUtteranceAccepted = ::onUtteranceAccepted
     }
 
     @Synchronized
     internal fun detachEngine() {
         if (engine == null) return
-        stopForEngineReplacement()
+        stopQueueAndFocus(stopIdleEngine = true)
         engine?.clearCallbacks()
         engine = null
-        engineKey = ""
+        resetEngineState("")
+        syncPlaybackSpeed()
+    }
+
+    private fun resetEngineState(newEngineKey: String) {
+        engineKey = newEngineKey
         rangeProbe.restore(null)
         capabilityLocale = null
         rangeVerdictKey = ""
-        utteranceRates.clear()
+        utterances.clear()
         activeTiming = null
         pace.resetMeasurements()
-        syncPlaybackSpeed()
     }
 
     /** Starts a queue only after engine, focus, and language gates succeed. */
@@ -232,7 +247,7 @@ class TtsController internal constructor(
         preparedStatus: Int? = null,
     ): Boolean {
         lastStartFailure = TtsStartFailure.None
-        val activeEngine = engine
+        val activeEngine = engine?.takeUnless(TtsSpeechEngine::isQuarantined)
         val messages =
             if (activeEngine == null) {
                 lastStartFailure = TtsStartFailure.EngineUnavailable
@@ -257,6 +272,7 @@ class TtsController internal constructor(
         }
         capabilityLocale = locale
         activeFocusMode = focus.requestedMode
+        targetSeekRoute = null
         queue.start(messages, startSentenceIndex = startSentenceIndex.coerceAtLeast(0))
         return state.value !is TtsState.Error
     }
@@ -419,7 +435,7 @@ class TtsController internal constructor(
     }
 
     private fun validatedEngine(entries: List<TtsSpeakableEntry>): TtsSpeechEngine? {
-        val activeEngine = engine
+        val activeEngine = engine?.takeUnless(TtsSpeechEngine::isQuarantined)
         val failure =
             when {
                 activeEngine == null -> TtsStartFailure.EngineUnavailable
@@ -490,11 +506,7 @@ class TtsController internal constructor(
         return message != null && queue.append(listOf(message))
     }
 
-    /**
-     * Called when the global speech rate changes so an in-flight queue picks
-     * the new rate up at the next sentence boundary (the engine pre-buffers
-     * remaining utterances, so without this the change would never land).
-     */
+    /** Applies changed speech rate at the next sentence boundary. */
     @Synchronized
     fun onSpeechRateChanged() {
         queue.refreshPendingChunksAtNextBoundary()
@@ -510,10 +522,22 @@ class TtsController internal constructor(
 
     @Synchronized
     fun pause() {
-        if (state.value !is TtsState.Speaking) return
-        queue.pause()
-        audioFocus.release()
-        syncPlaybackSpeed()
+        when (val current = state.value) {
+            is TtsState.Speaking -> {
+                playbackSilences.advance()
+                queue.pause()
+                audioFocus.release()
+                syncPlaybackSpeed()
+            }
+            is TtsState.Preparing -> {
+                if (current.retained !is TtsState.Speaking) return
+                playbackSilences.advance()
+                queue.pauseParked()
+                audioFocus.release()
+                syncPlaybackSpeed()
+            }
+            else -> Unit
+        }
     }
 
     /** Returns the callback generation invalidated by later TTS playback actions. */
@@ -538,25 +562,15 @@ class TtsController internal constructor(
         }
     }
 
-    /**
-     * Headphones disconnected: nothing may continue on the speaker. Speech pauses at its sentence,
-     * a session parked for a seek pauses too, and a first start still preparing is cancelled.
-     */
+    /** Headphones disconnected: pause speech/parked seek or cancel a first start preparing. */
     @Synchronized
     private fun pauseForNoisyRoute() = silencePlayback()
 
-    /**
-     * Audio focus was lost or surrendered: speech pauses, and a start still preparing must not speak
-     * once it finishes. A first start is cancelled and a session parked for a seek pauses, so only an
-     * explicit resume or start speaks again (#3708).
-     */
+    /** Audio focus lost or surrendered: silence speech and pending preparation (#3708). */
     @Synchronized
     private fun pauseForFocusLoss() = silencePlayback()
 
-    /**
-     * Stops every state that could still produce speech without discarding a resumable session, and
-     * keeps a seek that is still loading from resuming afterwards.
-     */
+    /** Stops every state that could still produce speech and keeps an in-flight seek from resuming. */
     private fun silencePlayback() {
         playbackSilences.advance()
         cancelPendingStart()
@@ -577,6 +591,13 @@ class TtsController internal constructor(
     @Synchronized
     fun resume() {
         if (state.value !is TtsState.Paused) return
+        if (engine?.isQuarantined == true) {
+            if (onRecoverQuarantinedEngine?.invoke() != true) {
+                lastStartFailure = TtsStartFailure.EngineUnavailable
+                queue.reportPausedError(TtsError.Synthesis)
+            }
+            return
+        }
         if (!acquireAudioFocus()) {
             lastStartFailure = TtsStartFailure.AudioFocusDenied
             queue.reportPausedError(TtsError.AudioFocusDenied)
@@ -600,23 +621,7 @@ class TtsController internal constructor(
     }
 
     @Synchronized
-    fun stop() {
-        cancelPendingStart()
-        preparationRequests.advance()
-        when (state.value) {
-            is TtsState.Speaking, is TtsState.Preparing -> {
-                queue.stop()
-                audioFocus.release()
-            }
-
-            is TtsState.Paused,
-            is TtsState.Error,
-            -> queue.stop()
-
-            is TtsState.Idle -> Unit
-        }
-        syncPlaybackSpeed()
-    }
+    fun stop() = stopQueueAndFocus(stopIdleEngine = false)
 
     @Synchronized
     fun skipNextMessage(deferAtEdge: Boolean = false): TtsNavigationOutcome {
@@ -664,16 +669,18 @@ class TtsController internal constructor(
         sentenceIndex: Int,
     ): TtsSeekResult {
         val wasPaused = state.value is TtsState.Paused
-        // A tap-to-jump is a playback intent. Do not silently move the paused
-        // cursor when another audio owner refuses focus.
-        if (wasPaused && !acquireAudioFocus()) return TtsSeekResult.SessionInactive
+        val canResumeNow = wasPaused && engine?.isQuarantined != true
+        // A tap-to-jump is a playback intent. Do not silently move the paused cursor when focus is denied.
+        if (canResumeNow && !acquireAudioFocus()) {
+            lastStartFailure = TtsStartFailure.AudioFocusDenied
+            queue.reportPausedError(TtsError.AudioFocusDenied)
+            return TtsSeekResult.SessionInactive
+        }
         val result = queue.seekTo(messageIdHex, sentenceIndex)
-        if (
-            wasPaused &&
-            (result == TtsSeekResult.Repositioned || result == TtsSeekResult.RepositionedAcrossMessages)
-        ) {
-            queue.resume()
-        } else if (wasPaused) {
+        val moved = result == TtsSeekResult.Repositioned || result == TtsSeekResult.RepositionedAcrossMessages
+        if (wasPaused && moved) {
+            if (canResumeNow) queue.resume() else onRecoverQuarantinedEngine?.invoke()
+        } else if (canResumeNow) {
             // Validation can race a window replacement between the rendered
             // hit and this synchronized call. Return focus if no seek landed.
             audioFocus.release()
@@ -688,9 +695,9 @@ class TtsController internal constructor(
     @Synchronized
     internal fun settleEdgeRequest(settlement: TtsEdgeSettlement) {
         val wasSpeaking = state.value is TtsState.Speaking || state.value is TtsState.Preparing
+        targetSeekRoute = null
         queue.settleEdgeRequest(settlement)
-        // A settle that parks the session has nothing left to speak, so focus goes back as for a user-driven
-        // pause, unless a pending start now holds it with its headphone listener.
+        if (state.value !is TtsState.Speaking) stallWatchdog.cancel()
         if (wasSpeaking && state.value is TtsState.Paused && !preflights.holdsFocus) audioFocus.release()
         syncPlaybackSpeed()
     }
@@ -702,85 +709,28 @@ class TtsController internal constructor(
     }
 
     /** A tap-to-jump resumes a paused session unless playback was silenced while its target loaded. */
-    private fun targetSeekMayResume(): Boolean = playbackSilences.isCurrent(targetSeekRoute)
+    internal fun mayResumeSeek(route: Long?): Boolean = route == null || playbackSilences.isCurrent(route)
 
-    /** Prepares off-lock and resolves the rendered sentence against that exact speech without replacing the session. */
-    internal suspend fun installRenderedSeekTarget(
-        request: TtsRenderedSeekRequest,
-        sessionId: Long,
-        isCurrent: () -> Boolean,
-    ): Boolean {
-        val ticket =
-            synchronized(this) {
-                engine?.takeIf { state.value.sessionId == sessionId && canNavigate() }?.let { it to queueLocale }
-            }
-        return ticket?.let { (ownerEngine, locale) ->
-            preparation
-                .prepareRenderedSeekTargetOffLock(preparationDispatcher, request, locale, isCurrent)
-                ?.let { target ->
-                    synchronized(this) {
-                        val sameOwner =
-                            state.value.sessionId == sessionId && engine === ownerEngine && queueLocale == locale
-                        val eligible = sameOwner && canNavigate() && isCurrent()
-                        val ordinal = if (eligible) renderedSeekOrdinal(request, target) else null
-                        ordinal != null && installPreparedSeekTarget(request.entry, ordinal, target)
-                    }
-                }
-        } ?: false
+    internal val currentEngine: TtsSpeechEngine? get() = engine
+    internal val currentQueueLocale: Locale get() = queueLocale
+    internal val currentQueue: TtsPlaybackQueue get() = queue
+    internal val currentPreparation: TtsQueuePreparation get() = preparation
+    internal val currentPreparationDispatcher: CoroutineDispatcher get() = preparationDispatcher
+
+    internal fun captureSeekRoute(): Long = targetSeekRoute ?: playbackSilences.capture()
+
+    internal fun clearSeekRoute() {
+        targetSeekRoute = null
     }
 
-    /** Commit a freshly revalidated seek target without replacing the playback session. */
-    @Synchronized
-    internal fun installSeekTarget(
-        entry: TtsSpeakableEntry,
-        sentenceOrdinal: Int,
-        sessionId: Long,
-        projectionId: String,
-        prepared: PreparedTtsMessage? = null,
-    ): Boolean {
-        if (state.value.sessionId != sessionId || !canNavigate() || entry.projectionId != projectionId) return false
-        val queued =
-            if (prepared != null && prepared.locale == queueLocale) {
-                prepared.message
-            } else {
-                with(preparation) { entry.toQueuedMessage(queueLocale) }
-            }
-        return queued
-            ?.takeIf { target -> target.chunks.any { it.sentenceIndex == sentenceOrdinal } }
-            ?.let { target -> installPreparedSeekTarget(entry, sentenceOrdinal, target) } ?: false
-    }
+    internal fun canNavigateNow(): Boolean = canNavigate()
 
-    /** Installs fresh target context separately from chronological retained entries. */
-    private fun installPreparedSeekTarget(
-        entry: TtsSpeakableEntry,
-        sentenceOrdinal: Int,
-        target: TtsQueuedMessage,
-    ): Boolean {
-        val current = queue.queuedMessagesSnapshot()
-        val direction =
-            if (entry.timelineAt <
-                (current.firstOrNull()?.timelineAt ?: 0uL)
-            ) {
-                TtsHistoryDirection.Older
-            } else {
-                TtsHistoryDirection.Newer
-            }
-        val merged = TtsHistoryWindow.merge(current, listOf(target), direction, entry.messageIdHex)
-        // A headphone disconnect while the target loaded paused the session;
-        // the seek still moves the cursor but must not resume speech.
-        val wasPaused = state.value is TtsState.Paused && targetSeekMayResume()
-        if (wasPaused && !acquireAudioFocus()) return false
-        val installed =
-            queue.replaceWindow(
-                merged,
-                entry.messageIdHex,
-                TtsWindowSentenceTarget.First,
-                sentenceOrdinal,
-                resolvedMemberCount = target.conversationMemberCount,
-            )
-        if (installed && wasPaused) queue.resume()
-        if (!installed && wasPaused) audioFocus.release()
-        return installed
+    internal fun acquireFocusForSeek(): Boolean = acquireAudioFocus()
+
+    internal fun releaseFocusForSeek() = audioFocus.release()
+
+    internal fun recordStartFailure(failure: TtsStartFailure) {
+        lastStartFailure = failure
     }
 
     /** Message ids of the queued window in playback order, empty ids included. */
@@ -790,48 +740,6 @@ class TtsController internal constructor(
     /** Queued window in playback order, for edge-walk anchoring by id + timeline position. */
     @Synchronized
     internal fun queuedMessagesSnapshot(): List<TtsQueuedMessage> = queue.queuedMessagesSnapshot()
-
-    /**
-     * Extends an active session's window with freshly projected history and
-     * repositions onto [targetMessageIdHex]. Deliberately NOT routed through
-     * [boundedSpeakableEntries]: the auto-read hazard cap must not silently
-     * end a history session the user is steering — this window is bounded by
-     * [TTS_HISTORY_WINDOW_MAX_MESSAGES] eviction instead.
-     */
-    @Synchronized
-    internal fun extendReadAloudWindow(
-        direction: TtsHistoryDirection,
-        entries: List<TtsSpeakableEntry>,
-        targetMessageIdHex: String,
-        targetSentence: TtsWindowSentenceTarget,
-        prepared: PreparedTtsWindowExtension? = null,
-    ): Boolean {
-        val incoming =
-            when {
-                !canNavigate() -> emptyList()
-                prepared != null && prepared.locale == queueLocale -> prepared.messages
-                else -> with(preparation) { entries.mapNotNull { it.toQueuedMessage(queueLocale) } }
-            }
-        // An empty extension has nothing to land on, so repositioning onto the
-        // existing target would jump playback without adding any history.
-        return if (incoming.isEmpty()) {
-            false
-        } else {
-            val merged =
-                TtsHistoryWindow.merge(
-                    existing = queue.queuedMessagesSnapshot(),
-                    incoming = incoming,
-                    direction = direction,
-                    targetMessageIdHex = targetMessageIdHex,
-                )
-            queue.replaceWindow(
-                merged,
-                targetMessageIdHex,
-                targetSentence,
-                resolvedMemberCount = incoming.asReversed().firstNotNullOfOrNull { it.conversationMemberCount },
-            )
-        }
-    }
 
     // Navigation never acquires audio focus: while paused it only repositions
     // the queue, and speech starts again on resume().
@@ -856,16 +764,13 @@ class TtsController internal constructor(
         audioFocus.acquire(
             mode = mode,
             onFocusLoss = ::pauseForFocusLoss,
-            // Permanent focus loss (another app took over playback, a voice
-            // note started) pauses too: interruptions must not silently
-            // discard the session's position (#1484). The retained session
-            // stays resumable until explicit dismissal, natural completion, or
-            // a security boundary ends it.
+            // Permanent focus loss pauses too so interruptions keep the session's position (#1484).
             onOwnerSurrender = ::pauseForFocusLoss,
         )
 
     /** Returns focus, unless a pending start now holds it with its headphone listener, and clears the focus policy. */
     private fun releaseTerminalAudioFocus() {
+        stallWatchdog.cancel()
         if (!preflights.holdsFocus) audioFocus.release()
         activeFocusMode = TtsAudioFocusMode.Full
         syncPlaybackSpeed()
@@ -882,39 +787,120 @@ class TtsController internal constructor(
         }
     }
 
-    /** Accepts a current utterance start and opens its range and pace-measurement window. */
+    /** Arms callback-silence startup once an async engine handoff confirms framework speak acceptance. */
+    @Synchronized
+    private fun onUtteranceAccepted(utteranceId: String) {
+        val index = queue.submittedIndexInCurrentGeneration(utteranceId) ?: return
+        val activeChunk = index == state.value.chunkIndex
+        utterances.onAccepted(stallWatchdog, playbackCallbackGeneration(), index, activeChunk)
+        if (activeChunk) syncPlaybackSpeed()
+    }
+
+    /** Accepts a current utterance start, or records early start evidence for a buffered successor. */
     @Synchronized
     private fun onStart(utteranceId: String?) {
-        // A stale or superseded utterance cannot open a calibration window.
         val activeUtteranceId = utteranceId ?: return
-        val chunk = queue.submittedChunk(activeUtteranceId) ?: return
+        val chunk = queue.submittedChunk(activeUtteranceId)
+        if (chunk == null) {
+            queue.bufferedSubmittedChunk(activeUtteranceId)?.let { future ->
+                utterances.markEarlyStarted(playbackCallbackGeneration(), future.index)
+            }
+            return
+        }
+        val gen = playbackCallbackGeneration()
+        utterances.markStarted(gen, chunk.index)
         queue.onStarted(activeUtteranceId)
         rangeProbe.onUtteranceStart()
-        val appliedRate = utteranceRates[activeUtteranceId] ?: speechRate()
+        val confirmedRate = confirmedRateFor(activeUtteranceId)
         val startedAt = clock()
-        pace.onStart(chunk, appliedRate, startedAt)
-        activeTiming = ActiveUtteranceTiming(activeUtteranceId, startedAt, appliedRate)
-        syncPlaybackSpeed(appliedRate)
-        // No wall-clock word schedule: an engine may buffer or stall after onStart.
-        // The existing sentence passage stays until a usable native range arrives.
+        activeTiming =
+            confirmedRate?.let {
+                pace.onStart(chunk, it, startedAt)
+                ActiveUtteranceTiming(activeUtteranceId, startedAt, it)
+            }
+        stallWatchdog.armTerminal(gen, state.value.chunkIndex, chunk.text.length, conservativeRateFor(confirmedRate))
+        syncPlaybackSpeed(confirmedRate)
     }
+
+    private fun confirmedRateFor(utteranceId: String): Float? =
+        if (engine?.reportsConfirmedSpeechRate == true) {
+            engine?.confirmedSpeechRateFor(utteranceId)
+        } else {
+            utterances.rates[utteranceId] ?: speechRate()
+        }
+
+    private fun conservativeRateFor(confirmedRate: Float?): Float = confirmedRate ?: minOf(speechRate(), 1.0f)
 
     @Synchronized
     private fun onDone(utteranceId: String?) {
-        // Measure before the queue advances: submittedChunk validates that this
-        // utterance is the one actually speaking, in the current generation.
+        val generationBefore = playbackCallbackGeneration()
         val chunk = queue.submittedChunk(utteranceId)
         if (chunk != null) {
             val timing = activeTiming?.takeIf { it.utteranceId == utteranceId }
             if (timing != null) activeTiming = null
-            utteranceId?.let(utteranceRates::remove)
             pace.onDone(chunk, timing, state.value.chunkCount)
             if (rangeProbe.needsUtteranceEvidence && rangeProbe.onUtteranceDone(chunk.answerableLength())) {
                 timingStore?.setRangeVerdict(rangeVerdictKey, false)
             }
         }
-        queue.onDone(utteranceId)
+        when (val outcome = queue.onDone(utteranceId)) {
+            TtsDoneOutcome.Ignored, TtsDoneOutcome.Buffered -> return
+            is TtsDoneOutcome.Parked -> finishRetiredGeneration(generationBefore, outcome.completedIndices)
+            is TtsDoneOutcome.Completed -> finishRetiredGeneration(generationBefore, outcome.completedIndices)
+            is TtsDoneOutcome.Advanced -> onAdvancedToNextChunk(generationBefore, outcome)
+        }
         syncPlaybackSpeed()
+    }
+
+    private fun finishRetiredGeneration(
+        generation: Long,
+        completedIndices: IntRange,
+    ) {
+        utterances.retireCompleted(generation, completedIndices)
+        activeTiming = null
+        stallWatchdog.cancel()
+    }
+
+    private fun onAdvancedToNextChunk(
+        generationBefore: Long,
+        outcome: TtsDoneOutcome.Advanced,
+    ) {
+        utterances.retireCompleted(generationBefore, outcome.completedIndices)
+        activeTiming = null
+        if (playbackCallbackGeneration() != generationBefore) return
+        val nextIndex = outcome.chunkIndex
+        val nextId = formatTtsUtteranceId(generationBefore, nextIndex)
+        utterances.armAfterAdvance(
+            stallWatchdog,
+            generationBefore,
+            nextIndex,
+            engine?.reportsAsyncAcceptance == true,
+        ) {
+            queue.onStarted(nextId)
+            rangeProbe.onUtteranceStart()
+            val rate = conservativeRateFor(confirmedRateFor(nextId))
+            stallWatchdog.armTerminal(generationBefore, nextIndex, queue.chunkTextLength(nextIndex) ?: 0, rate)
+        }
+    }
+
+    private fun handlePlaybackStall(
+        token: Long,
+        stalledGeneration: Long,
+        stalledChunkIndex: Int,
+    ) {
+        val stalledEngine =
+            synchronized(this) {
+                val active = stallWatchdog.consumeIfCurrent(token, stalledGeneration, stalledChunkIndex)
+                if (!active || !queue.onStalled(stalledGeneration, stalledChunkIndex)) {
+                    null
+                } else {
+                    utterances.clear()
+                    activeTiming = null
+                    pace.onQueueReplaced()
+                    engine
+                }
+            }
+        stalledEngine?.onPlaybackStalled()
     }
 
     @Synchronized
@@ -922,12 +908,10 @@ class TtsController internal constructor(
         utteranceId: String?,
         errorCode: Int,
     ) {
-        // Only the active utterance may clear its measurement: a stale
-        // callback delivered after a requeue must not clear the timing measurement
-        // for the utterance that replaced it.
+        // Only the active utterance may clear its timing measurement.
         if (queue.submittedChunk(utteranceId) != null) {
             if (activeTiming?.utteranceId == utteranceId) activeTiming = null
-            utteranceId?.let(utteranceRates::remove)
+            utteranceId?.let(utterances.rates::remove)
         }
         queue.onError(utteranceId, errorCode)
         syncPlaybackSpeed()
@@ -940,18 +924,14 @@ class TtsController internal constructor(
         end: Int,
         frame: Int,
     ) {
-        // Only an active callback that maps to a visible word proves range
-        // capability. Stale, zero-width, partial, or unmappable callbacks must
-        // not establish timing capability or poison the persisted engine verdict.
-        val application =
-            queue.onRangeStart(
-                utteranceId,
-                start,
-                end,
-                frame,
-            )
-        if (application != TtsPlaybackQueue.RangeApplication.VisibleWord) return
-        confirmTtsRangeCapability(rangeProbe, timingStore, rangeVerdictKey)
+        val application = queue.onRangeStart(utteranceId, start, end, frame)
+        if (application == TtsPlaybackQueue.RangeApplication.Stale) return
+        if (utterances.advanceRangeStart(start)) {
+            stallWatchdog.armRangeActivity(playbackCallbackGeneration(), state.value.chunkIndex)
+        }
+        if (application == TtsPlaybackQueue.RangeApplication.VisibleWord) {
+            confirmTtsRangeCapability(rangeProbe, timingStore, rangeVerdictKey)
+        }
     }
 
     @Synchronized
@@ -962,39 +942,37 @@ class TtsController internal constructor(
         // Same staleness rule as onError: see there.
         if (queue.submittedChunk(utteranceId) != null) {
             if (activeTiming?.utteranceId == utteranceId) activeTiming = null
-            utteranceId?.let(utteranceRates::remove)
+            utteranceId?.let(utterances.rates::remove)
         }
         queue.onStopped(utteranceId, interrupted)
         syncPlaybackSpeed()
     }
 
-    /** Publishes the real applied utterance speed while speaking and 0f when paused or inactive. */
+    /** Publishes the real applied utterance speed while speaking and 0f when paused, unknown, or inactive. */
     private fun syncPlaybackSpeed(rate: Float? = null) {
         val current = state.value
         mutableAppliedPlaybackSpeed.value =
             if (current is TtsState.Speaking) {
-                rate ?: activeTiming?.rate
-                    ?: utteranceRates[formatTtsUtteranceId(queue.callbackGeneration, current.chunkIndex)]
-                    ?: speechRate()
+                val activeId = formatTtsUtteranceId(queue.callbackGeneration, current.chunkIndex)
+                val fallback = activeTiming?.rate ?: utterances.rates[activeId] ?: speechRate()
+                resolvePublishedPlaybackSpeed(engine, activeId, rate, fallback)
             } else {
                 0f
             }
     }
 
-    private fun stopForEngineReplacement() {
+    private fun stopQueueAndFocus(stopIdleEngine: Boolean) {
         cancelPendingStart()
         preparationRequests.advance()
+        targetSeekRoute = null
+        stallWatchdog.cancel()
         when (state.value) {
             is TtsState.Speaking, is TtsState.Preparing -> {
                 queue.stop()
                 audioFocus.release()
             }
-
-            is TtsState.Paused,
-            is TtsState.Error,
-            -> queue.stop()
-
-            is TtsState.Idle -> engine?.stop()
+            is TtsState.Paused, is TtsState.Error -> queue.stop()
+            is TtsState.Idle -> if (stopIdleEngine) engine?.stop()
         }
         syncPlaybackSpeed()
     }

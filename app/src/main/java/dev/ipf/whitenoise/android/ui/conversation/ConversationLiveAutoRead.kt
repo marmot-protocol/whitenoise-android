@@ -6,12 +6,14 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.tts.TTS_AUTO_READ_MAX_MESSAGES
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
+import dev.ipf.whitenoise.android.audio.tts.boundedSpeakableEntries
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
 import dev.ipf.whitenoise.android.state.isConversationReadVisible
 import dev.ipf.whitenoise.android.state.isMessageDeleted
+import dev.ipf.whitenoise.android.state.speakAloudAutoRead
 import kotlinx.coroutines.flow.combine
 import java.util.Locale
 
@@ -88,6 +90,11 @@ internal class ConversationLiveAutoReadCursor(
         retryFrom = null
     }
 
+    /** Finalizes a pending arrival transaction after playback starts successfully. */
+    fun commit() {
+        retryFrom = null
+    }
+
     /** Returns rows to speak now and moves the cursor past rows that need no later handling. */
     fun arrivals(
         timeline: List<TimelineMessage>,
@@ -116,6 +123,29 @@ internal class ConversationLiveAutoReadCursor(
             attachedBefore = false
         }
         return rows
+    }
+
+    /**
+     * Reads additional live-tail rows that arrived while an in-flight batch awaited consent, advancing
+     * [cursor] without overwriting [retryFrom] so a later [retry] still restores the entire transaction.
+     */
+    fun extendPendingArrivals(
+        timeline: List<TimelineMessage>,
+        attachedToLiveTail: Boolean,
+        visible: Boolean,
+        enabled: Boolean,
+        playback: ConversationLivePlayback,
+    ): List<TimelineMessage> {
+        val attached = attachedToLiveTail && attachedBefore
+        val eligible = attached && enabled && !stopped
+        val ready = eligible && visible && playback == ConversationLivePlayback.Idle
+        if (!ready || timeline.isEmpty()) return emptyList()
+        val more = conversationMessagesAfterAutoReadCursor(timeline, cursor)
+        if (more.isNotEmpty()) {
+            cursor = conversationAutoReadCursor(timeline)
+            attachedBefore = attachedToLiveTail
+        }
+        return more
     }
 }
 
@@ -183,71 +213,125 @@ internal class ConversationLiveAutoRead(
             val visible = visible()
             cursor.observe(appState.readAloud.ttsReaderStops, visible)
             val playback = appState.ttsController.state.value
-            val rows =
+            val atLiveTail = !controller.hasMoreAfterTimeline
+            val allRows =
                 cursor
                     .arrivals(
                         timeline = controller.timeline,
-                        attachedToLiveTail = !controller.hasMoreAfterTimeline,
+                        attachedToLiveTail = atLiveTail,
                         visible = visible,
                         enabled = enabled(),
                         playback = conversationLivePlayback(playback, appState.ownsTtsAutoReadSession(group)),
                     ).filter(::speakable)
             // Later rows reach the queue through the continuation once this start commits.
-            if (rows.isEmpty() || !start(rows.take(TTS_AUTO_READ_MAX_MESSAGES * 2))) return
+            val cap = TTS_AUTO_READ_MAX_MESSAGES * 2
+            val uncappedAtLiveTail = atLiveTail && allRows.size <= cap
+            if (allRows.isEmpty() || !start(allRows.take(cap), uncappedAtLiveTail)) return
         }
     }
 
     /** Returns true when the start was superseded and playback is idle again, so the rows can be tried now. */
-    private suspend fun start(rows: List<TimelineMessage>): Boolean {
+    private suspend fun start(
+        rows: List<TimelineMessage>,
+        uncappedAtLiveTail: Boolean,
+    ): Boolean {
         val ownerIsCurrent = captureOwner()
         // Any explicit playback change before the queue is claimed cancels this start.
         val playbackIsCurrent = appState.ttsController.speechStartProjectionGuard()
-        val ids = rows.map { it.record.messageIdHex }
-
-        // A row deleted or invalidated during projection, consent or preparation cancels the start.
-        fun canCommit(): Boolean = ownerIsCurrent() && visible() && ids.all(::stillSpeakable)
-
         val locale = Locale.getDefault()
-        val entries = rows.mapNotNull { row -> project(row.record) }
+        val projected = rows.mapNotNull { row -> project(row.record) }
+        val initialEntries = boundedSpeakableEntries(projected)
+        val initialUncapped =
+            uncappedAtLiveTail && projected.count { it.text.isNotBlank() } <= initialEntries.size
         // Rows with nothing to read aloud are passed over, not retried.
-        if (entries.isEmpty()) return false
-        val result = speak(entries, locale, playbackIsCurrent, ::canCommit)
+        if (initialEntries.isEmpty()) return false
+        val result = speak(initialEntries, initialUncapped, locale, ownerIsCurrent, playbackIsCurrent)
         val failed = result != LiveStart.Started && ownerIsCurrent() && enabled()
         if (failed) afterFailedStart(result)
         return failed && result == LiveStart.Superseded && appState.ttsController.state.value is TtsState.Idle
     }
 
-    private fun stillSpeakable(id: String): Boolean {
-        val row = controller.timeline.firstOrNull { it.record.messageIdHex == id }
-        return row != null && speakable(row)
-    }
+    private fun canCommitEntries(
+        entries: List<TtsSpeakableEntry>,
+        ownerIsCurrent: () -> Boolean,
+    ): Boolean =
+        ownerIsCurrent() &&
+            visible() &&
+            entries.all { entry ->
+                val row = controller.timeline.firstOrNull { it.record.messageIdHex == entry.messageIdHex }
+                row != null && speakable(row) && controller.isCapturedTtsEntryCurrent(entry)
+            }
 
     /** Other speech that began before the claim supersedes the start; it is not a failure. */
     private suspend fun speak(
-        entries: List<TtsSpeakableEntry>,
+        initialEntries: List<TtsSpeakableEntry>,
+        initialUncapped: Boolean,
         locale: Locale,
+        ownerIsCurrent: () -> Boolean,
         playbackIsCurrent: () -> Boolean,
-        canCommit: () -> Boolean,
     ): LiveStart {
+        val canCommitInitial = { canCommitEntries(initialEntries, ownerIsCurrent) }
         val confirmed =
             playbackIsCurrent() &&
-                canCommit() &&
-                appState.confirmTtsPlaybackTrust(locale) { playbackIsCurrent() && canCommit() }
-        if (!playbackIsCurrent()) return LiveStart.Superseded
-        val started =
-            confirmed &&
-                appState.speakAloudAutoRead(
-                    group,
-                    entries,
-                    locale,
-                    backgroundPreparation = true,
-                    canCommit = canCommit,
-                )
+                canCommitInitial() &&
+                appState.confirmTtsPlaybackTrust(locale) { playbackIsCurrent() && canCommitInitial() }
         return when {
-            started -> LiveStart.Started
-            confirmed && appState.readAloud.ttsLacksVoiceFor(locale) -> LiveStart.Refused
-            else -> LiveStart.Failed
+            !playbackIsCurrent() -> LiveStart.Superseded
+            !confirmed -> LiveStart.Failed
+            else -> {
+                val (entries, uncapped) = collectArrivalsAfterConsent(initialEntries, initialUncapped)
+                val canCommit = { canCommitEntries(entries, ownerIsCurrent) }
+                if (!playbackIsCurrent()) {
+                    LiveStart.Superseded
+                } else {
+                    val capturedTail = controller.capturedLiveTailForEntries(entries, uncapped)
+                    val started =
+                        appState.speakAloudAutoRead(
+                            group,
+                            entries,
+                            locale,
+                            backgroundPreparation = true,
+                            capturedLiveTailId = capturedTail,
+                            canCommit = canCommit,
+                        )
+                    if (started) cursor.commit()
+                    resolveLiveStartOutcome(started, appState.readAloud.ttsLacksVoiceFor(locale))
+                }
+            }
         }
+    }
+
+    /** Collects additional live-tail rows that arrived while waiting for first-use consent. */
+    private suspend fun collectArrivalsAfterConsent(
+        initialEntries: List<TtsSpeakableEntry>,
+        initialUncapped: Boolean,
+    ): Pair<List<TtsSpeakableEntry>, Boolean> {
+        val remaining = TTS_AUTO_READ_MAX_MESSAGES - initialEntries.size
+        if (controller.hasMoreAfterTimeline || remaining <= 0) return initialEntries to initialUncapped
+        val playback =
+            conversationLivePlayback(
+                appState.ttsController.state.value,
+                appState.ownsTtsAutoReadSession(group),
+            )
+        val moreRows =
+            cursor
+                .extendPendingArrivals(
+                    timeline = controller.timeline,
+                    attachedToLiveTail = !controller.hasMoreAfterTimeline,
+                    visible = visible(),
+                    enabled = enabled(),
+                    playback = playback,
+                ).filter(::speakable)
+        val existingIds = initialEntries.mapTo(hashSetOf()) { it.messageIdHex }
+        val freshRows = moreRows.filter { it.record.messageIdHex !in existingIds }
+        val projectedMore = freshRows.take(remaining).mapNotNull { row -> project(row.record) }
+        val combined =
+            if (projectedMore.isEmpty()) initialEntries else boundedSpeakableEntries(initialEntries + projectedMore)
+        val uncapped =
+            initialUncapped &&
+                freshRows.size <= remaining &&
+                projectedMore.count { it.text.isNotBlank() } + initialEntries.size <= combined.size
+        return combined to uncapped
     }
 
     /**
@@ -263,13 +347,23 @@ internal class ConversationLiveAutoRead(
             result == LiveStart.Refused -> cursor.stop()
         }
     }
-
-    private enum class LiveStart {
-        Started,
-        Superseded,
-
-        /** The language has no voice, so every later arrival would be refused too. */
-        Refused,
-        Failed,
-    }
 }
+
+private enum class LiveStart {
+    Started,
+    Superseded,
+
+    /** The language has no voice, so every later arrival would be refused too. */
+    Refused,
+    Failed,
+}
+
+private fun resolveLiveStartOutcome(
+    started: Boolean,
+    lacksVoice: Boolean,
+): LiveStart =
+    when {
+        started -> LiveStart.Started
+        lacksVoice -> LiveStart.Refused
+        else -> LiveStart.Failed
+    }

@@ -22,6 +22,7 @@ import org.robolectric.Shadows.shadowOf
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -190,7 +191,7 @@ class TtsVoiceCatalogueTest {
     @Test
     fun connectionThatNeverStartsIsReplacedAtTheNextCheck() {
         initStatus = null
-        val catalogue = catalogue(readyTimeoutMs = 10)
+        val catalogue = catalogue(readyTimeoutMs = 10, openOn = Runnable::run)
         assertSame(TtsVoiceRead.Unreadable, catalogue.read())
 
         initStatus = TextToSpeech.SUCCESS
@@ -397,15 +398,19 @@ class TtsVoiceCatalogueTest {
     }
 
     /** A catalogue for engine.a that closes connections in place, so a test sees each shutdown at once. */
-    private fun catalogue(readyTimeoutMs: Long = 5_000L) =
-        ConnectedTtsVoiceCatalogue(
-            context,
-            factory,
-            "engine.a",
-            fallbackEngines = { fallbackEngines },
-            readyTimeoutMs = readyTimeoutMs,
-            closeOn = Runnable::run,
-        )
+    private fun catalogue(
+        readyTimeoutMs: Long = 5_000L,
+        openOn: Executor? = null,
+    ) = ConnectedTtsVoiceCatalogue(
+        context,
+        factory,
+        "engine.a",
+        fallbackEngines = { fallbackEngines },
+        readyTimeoutMs = readyTimeoutMs,
+        closeOn = Runnable::run,
+    ).apply {
+        openOn?.let { this.openOn = it }
+    }
 
     /** Holds the next connection's reads on [readGate] and completes with that connection once it opens. */
     private fun gatedConnection(readGate: CountDownLatch): CompletableFuture<CatalogueTextToSpeech> {

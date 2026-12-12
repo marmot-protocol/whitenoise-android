@@ -1,0 +1,92 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.whitenoise.android.audio.tts.TTS_AUTO_READ_MAX_MESSAGES
+import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
+import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.isMessageDeleted
+
+/**
+ * True while [entry] still matches its live conversation row's effective body, deletion, and
+ * invalidation state. A stale [fallbackRecord] is accepted only when [allowStandaloneFallback]
+ * was captured on an empty timeline (standalone bubble tests) and the timeline is still empty;
+ * a row removed from a populated timeline always fails closed.
+ */
+internal fun ConversationController.isCapturedTtsEntryCurrent(
+    entry: TtsSpeakableEntry,
+    fallbackRecord: AppMessageRecordFfi? = null,
+    liveById: Map<String, TimelineMessage>? = null,
+    allowStandaloneFallback: Boolean = false,
+): Boolean {
+    val id = entry.messageIdHex
+    if (id.isEmpty()) return true
+    val live = liveById?.get(id) ?: timeline.firstOrNull { it.record.messageIdHex == id }
+    val record =
+        live?.record
+            ?: fallbackRecord?.takeIf { allowStandaloneFallback && timeline.isEmpty() && it.messageIdHex == id }
+    return record != null &&
+        isRecordEligible(id, record, live) &&
+        matchesEffectiveBody(id, record, entry.sourceText)
+}
+
+/** Revalidates every captured message entry before a delayed consent or preparation commit. */
+internal fun ConversationController.areCapturedTtsEntriesCurrent(
+    entries: List<TtsSpeakableEntry>,
+    fallbackRecord: AppMessageRecordFfi? = null,
+    allowStandaloneFallback: Boolean = false,
+): Boolean {
+    if (entries.isEmpty()) return false
+    val liveById = timeline.associateBy { it.record.messageIdHex }
+    return entries.all { entry ->
+        isCapturedTtsEntryCurrent(entry, fallbackRecord, liveById, allowStandaloneFallback)
+    }
+}
+
+/**
+ * Returns the canonical captured live-tail message ID when [entries] were captured at the live tail
+ * without omitting newer speakable rows.
+ */
+internal fun ConversationController.capturedLiveTailForEntries(
+    entries: List<TtsSpeakableEntry>,
+    uncappedAtLiveTail: Boolean,
+): String? {
+    if (!uncappedAtLiveTail || hasMoreAfterTimeline) return null
+    return entries.lastOrNull()?.messageIdHex?.takeIf(String::isNotEmpty)
+}
+
+/** Computes whether a Speak-from-here snapshot reached the live tail without truncation. */
+internal fun capturedSpeakFromHereLiveTail(
+    snapshotTimeline: List<TimelineMessage>,
+    hasMoreAfterAtCapture: Boolean,
+    selectedMessageIdHex: String,
+    projectedEntries: List<TtsSpeakableEntry>,
+    commitEntries: List<TtsSpeakableEntry>,
+): String? {
+    if (hasMoreAfterAtCapture || commitEntries.isEmpty()) return null
+    val startIndex = snapshotTimeline.indexOfFirst { it.record.messageIdHex == selectedMessageIdHex }
+    if (startIndex < 0) return null
+    val reachedWindowEnd = snapshotTimeline.size - startIndex <= TTS_AUTO_READ_MAX_MESSAGES * 2
+    val uncapped = reachedWindowEnd && projectedEntries.count { it.text.isNotBlank() } <= commitEntries.size
+    return if (uncapped) commitEntries.last().messageIdHex.takeIf(String::isNotEmpty) else null
+}
+
+private fun ConversationController.isRecordEligible(
+    id: String,
+    record: AppMessageRecordFfi,
+    live: TimelineMessage?,
+): Boolean {
+    val projectedRevoked = live?.projected?.deleted == true || live?.projected?.invalidationStatus != null
+    return !isMessageDeleted(id) && !record.invalidated && !projectedRevoked
+}
+
+private fun ConversationController.matchesEffectiveBody(
+    id: String,
+    record: AppMessageRecordFfi,
+    expectedSourceText: String?,
+): Boolean {
+    if (expectedSourceText == null) return true
+    val currentSource = resolveTtsSpeakableSource(record, editsByTarget[id]?.latestText)
+    return currentSource != null && currentSource.text == expectedSourceText
+}
