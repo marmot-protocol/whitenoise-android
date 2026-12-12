@@ -36,9 +36,9 @@ class ReactionDetailsPopupScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** Reactions on the newest incoming message open the compact card upward, aligned to the bubble's start edge. */
-    @Test
-    fun newestMessageOpensAboveLight() =
+    @Test fun newestMessageOpensAboveLight() {
         capture("reaction_details_popup_newest_light", dark = false, newest = true, mine = false)
+    }
 
     /** The AMOLED card stays black with the long-press menu's outline and aligns to the incoming bubble edge. */
     @Test fun newestMessageOpensAboveAmoled() {
@@ -51,14 +51,14 @@ class ReactionDetailsPopupScreenshotTest : ShotsComposeTest() {
     }
 
     /** Reactions higher in the chat open the compact card downward, aligned to the incoming bubble edge. */
-    @Test
-    fun earlierMessageOpensBelowDark() =
+    @Test fun earlierMessageOpensBelowDark() {
         capture("reaction_details_popup_earlier_dark", dark = true, newest = false, mine = false)
+    }
 
     /** Reactions on an earlier outgoing message open downward aligned with the outgoing bubble's end edge. */
-    @Test
-    fun outgoingMessageOpensBelowDark() =
+    @Test fun outgoingMessageOpensBelowDark() {
         capture("reaction_details_popup_outgoing_dark", dark = true, newest = false, mine = true)
+    }
 
     @Suppress("LongParameterList")
     private fun capture(
