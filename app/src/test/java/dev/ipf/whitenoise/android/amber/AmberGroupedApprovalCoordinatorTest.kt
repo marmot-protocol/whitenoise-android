@@ -18,6 +18,7 @@ import java.time.Duration
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /** Grouped (batched) Amber approval sessions: admission, correlation, cancellation and timeouts. */
@@ -38,6 +39,8 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
                     "rate-budget-account",
                     "unavailable-budget-account",
                     "private-account-marker",
+                    "locked-account",
+                    "race-account",
                 ),
         )
     }
@@ -845,8 +848,8 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
 
     @Test
     fun interactiveGateRefusesSerializedAndGroupedLaunchesWhenLockedOrBackgrounded() {
-        var interactiveAllowed = false
-        AmberActivityCoordinator.attach(context, coordinatorLauncher) { interactiveAllowed }
+        val interactiveAllowed = AtomicBoolean(false)
+        AmberActivityCoordinator.attach(context, coordinatorLauncher) { interactiveAllowed.get() }
         repeat(AmberActivityCoordinator.MAX_GROUPED_SCREEN_STARTS) { index ->
             assertEquals(
                 AmberActivityCoordinator.Outcome.NoForegroundActivity,
@@ -871,7 +874,7 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
         assertTrue("locked/background gate must prevent any launcher invocation", launches.isEmpty())
 
         // Once unlocked and in foreground, the screen-start budget was not consumed and launches succeed.
-        interactiveAllowed = true
+        interactiveAllowed.set(true)
         val outcome = AtomicReference<AmberActivityCoordinator.Outcome>()
         val done = CountDownLatch(1)
         Thread {
@@ -898,8 +901,8 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
     fun interactiveGateClosingBeforeMainThreadLaunchAbortsSerializedAndGroupedRequests() {
         for (allowGrouping in listOf(false, true)) {
             launches.clear()
-            var interactiveAllowed = true
-            AmberActivityCoordinator.attach(context, coordinatorLauncher) { interactiveAllowed }
+            val interactiveAllowed = AtomicBoolean(true)
+            AmberActivityCoordinator.attach(context, coordinatorLauncher) { interactiveAllowed.get() }
             val outcome = AtomicReference<AmberActivityCoordinator.Outcome>()
             val done = CountDownLatch(1)
             val requestId = if (allowGrouping) "race-grouped" else "race-serialized"
@@ -923,7 +926,7 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
 
             // Wait until the worker has posted its main-thread launch task, then lock before draining main looper.
             Thread.sleep(25)
-            interactiveAllowed = false
+            interactiveAllowed.set(false)
             shadowOf(Looper.getMainLooper()).idle()
 
             assertTrue(done.await(2, TimeUnit.SECONDS))

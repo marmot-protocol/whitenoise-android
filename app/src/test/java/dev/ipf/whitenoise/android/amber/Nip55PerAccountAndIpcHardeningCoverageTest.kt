@@ -351,6 +351,7 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
 
         val relayLaunch = awaitRelayLaunch()
         val requestId = checkNotNull(relayLaunch.getStringExtra(AmberSignerRelay.EXTRA_REQUEST_ID))
+
         @Suppress("DEPRECATION")
         val signerIntent = checkNotNull(relayLaunch.getParcelableExtra<Intent>(AmberSignerRelay.EXTRA_SIGNER_INTENT))
         assertEquals(SIGNER_A, signerIntent.`package`)
@@ -383,9 +384,9 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
     fun amberLockGateAndSetupReconnectPinPreservationGuardsStayWired() {
         val mainActivity = appModuleSource("src/main/java/dev/ipf/whitenoise/android/MainActivity.kt")
         val registerBody = mainActivity.functionBody("registerAmberSignerLauncher")
-        assertTrue("registerGatedAmberSignerLauncher(appState.appLock)" in registerBody)
+        assertTrue("registerGatedAmberLauncher(appState.appLock)" in registerBody)
         val launcher = appModuleSource("src/main/java/dev/ipf/whitenoise/android/MainActivityAmberLauncher.kt")
-        val launcherBody = launcher.functionBody("registerGatedAmberSignerLauncher")
+        val launcherBody = launcher.functionBody("registerGatedAmberLauncher")
         assertTrue("lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)" in launcherBody)
         assertTrue("appLock.foregroundWorkAllowed" in launcherBody)
 

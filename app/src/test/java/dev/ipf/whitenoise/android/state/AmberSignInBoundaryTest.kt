@@ -3,6 +3,9 @@ package dev.ipf.whitenoise.android.state
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ResolveInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
@@ -27,6 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import java.lang.reflect.Proxy
@@ -53,6 +57,8 @@ class AmberSignInBoundaryTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             context.installSigner(SIGNER_A, AMBER_CERT)
             context.installSigner(SIGNER_B, OTHER_CERT)
+            context.registerSignerHandler(SIGNER_A)
+            context.registerSignerHandler(SIGNER_B)
             assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_ID, SIGNER_A))
             fixture.state.amberPublicKeyRequest = {
                 runBlocking { fixture.state.accountSession.publishCreatedIdentity("replacement") {} }
@@ -72,6 +78,8 @@ class AmberSignInBoundaryTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             context.installSigner(SIGNER_A, AMBER_CERT)
             context.installSigner(SIGNER_B, OTHER_CERT)
+            context.registerSignerHandler(SIGNER_A)
+            context.registerSignerHandler(SIGNER_B)
             assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_ID, SIGNER_A))
             val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_B)
 
@@ -87,6 +95,8 @@ class AmberSignInBoundaryTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             context.installSigner(SIGNER_A, AMBER_CERT)
             context.installSigner(SIGNER_B, OTHER_CERT)
+            context.registerSignerHandler(SIGNER_A)
+            context.registerSignerHandler(SIGNER_B)
             assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_ID, SIGNER_A))
             val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_B)
 
@@ -112,6 +122,8 @@ class AmberSignInBoundaryTest {
             val signAuthority = "$SIGNER_B.${SignerOp.SignEvent.contentAuthoritySuffix}"
             context.installSigner(SIGNER_A, AMBER_CERT)
             context.installSigner(SIGNER_B, OTHER_CERT, providers = arrayOf(testProviderInfo(SIGNER_B, signAuthority)))
+            context.registerSignerHandler(SIGNER_A)
+            context.registerSignerHandler(SIGNER_B)
             ShadowContentResolver.registerProviderInternal(
                 signAuthority,
                 StaticSignedEventProvider("""{"pubkey":"$ACCOUNT_ID","sig":"${"0".repeat(128)}"}"""),
@@ -148,6 +160,8 @@ class AmberSignInBoundaryTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             context.installSigner(SIGNER_A, AMBER_CERT)
             context.installSigner(SIGNER_B, OTHER_CERT)
+            context.registerSignerHandler(SIGNER_A)
+            context.registerSignerHandler(SIGNER_B)
             assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_ID, SIGNER_A))
             val savedPin = checkNotNull(Nip55.savedSignerCertificate(context, ACCOUNT_ID))
             val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_A, installSigner = false)
@@ -375,6 +389,21 @@ class AmberSignInBoundaryTest {
             selection: String?,
             selectionArgs: Array<out String>?,
         ): Int = 0
+    }
+
+    private fun Context.registerSignerHandler(packageName: String) {
+        val resolveInfo =
+            ResolveInfo().apply {
+                activityInfo =
+                    ActivityInfo().apply {
+                        this.packageName = packageName
+                        name = "$packageName.SignerActivity"
+                    }
+            }
+        shadowOf(packageManager).addResolveInfoForIntent(
+            Intent(Intent.ACTION_VIEW, Uri.parse("${Nip55.SCHEME}:")).setPackage(packageName),
+            resolveInfo,
+        )
     }
 
     private companion object {

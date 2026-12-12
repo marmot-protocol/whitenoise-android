@@ -9,13 +9,13 @@ import dev.ipf.whitenoise.android.amber.AmberActivityCoordinator
 import dev.ipf.whitenoise.android.state.AppLockController
 
 /** Registers the NIP-55 approval launcher gated on unlocked, started foreground state (#5126). */
-internal fun AppCompatActivity.registerGatedAmberSignerLauncher(
-    appLock: AppLockController,
-): ActivityResultLauncher<Intent> =
-    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        AmberActivityCoordinator.deliverResult(result.resultCode == AppCompatActivity.RESULT_OK, result.data)
-    }.also { launcher ->
-        AmberActivityCoordinator.attach(applicationContext, launcher) {
-            lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && appLock.foregroundWorkAllowed
+internal fun AppCompatActivity.registerGatedAmberLauncher(appLock: AppLockController): ActivityResultLauncher<Intent> {
+    val launcher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            AmberActivityCoordinator.deliverResult(result.resultCode == AppCompatActivity.RESULT_OK, result.data)
         }
+    AmberActivityCoordinator.attach(applicationContext, launcher) {
+        lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && appLock.foregroundWorkAllowed
     }
+    return launcher
+}

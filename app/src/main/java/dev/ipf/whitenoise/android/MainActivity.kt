@@ -311,7 +311,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Registers the NIP-55 approval launcher on [AmberActivityCoordinator]; detached in `onDestroy`. */
     private fun registerAmberSignerLauncher() {
-        amberSignerLauncher = registerGatedAmberSignerLauncher(appState.appLock)
+        amberSignerLauncher = registerGatedAmberLauncher(appState.appLock)
     }
 
     /**

@@ -63,8 +63,7 @@ class AmberSignerController(
      * the launcher runs on the main thread). Throws a typed [MarmotKitException]
      * on rejection / unavailability so the caller keeps the user in the flow.
      */
-    fun requestPublicKey(): AmberPublicKeyResult =
-        requestPublicKey(targetSignerPackage = null, expectedCertificatePin = null)
+    fun requestPublicKey(): AmberPublicKeyResult = requestPublicKey(null, null)
 
     /**
      * `get_public_key` round trip that targets [targetSignerPackage] directly when an existing
