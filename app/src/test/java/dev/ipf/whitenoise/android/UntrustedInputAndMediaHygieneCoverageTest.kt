@@ -177,11 +177,12 @@ class UntrustedInputAndMediaHygieneCoverageTest {
         assertNull(cache.get("account-a-query"))
 
         val scan = byteArrayOf(0x11, 0x22, 0xff.toByte(), 0xd9.toByte())
+        val standardJfif = "JFIF\u0000".encodeToByteArray() + byteArrayOf(1, 1, 0, 0, 1, 0, 1, 0, 0)
         val validIcc = "ICC_PROFILE\u0000app2-icc".encodeToByteArray()
         val validAdobe = "Adobe".encodeToByteArray() + byteArrayOf(0, 100, 0, 0, 0, 0, 1)
         val jpeg =
             byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
-                jpegSegment(0xe0, "JFIF".encodeToByteArray()) +
+                jpegSegment(0xe0, standardJfif) +
                 jpegSegment(0xe2, validIcc) +
                 jpegSegment(0xe2, "MPF\u0000app2-mpf".encodeToByteArray()) +
                 jpegSegment(0xeb, "APP11-C2PA".encodeToByteArray()) +

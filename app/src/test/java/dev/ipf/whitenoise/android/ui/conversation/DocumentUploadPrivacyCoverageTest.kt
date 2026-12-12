@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.taggedVoiceM4aBytes
 import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataRefusal
@@ -367,6 +368,52 @@ class DocumentUploadPrivacyCoverageTest {
                 assertCleanCopyOf("shared", source, read.attachments.single().plaintextBytes)
             } finally {
                 files.leases.releaseRequest(request.requestId)
+            }
+        }
+
+    /** Unscrubbed voice notes are scrubbed before reaching MDK, and malformed voice files fail closed (#5133). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun outgoingVoiceNotesAreScrubbedBeforeMdkUploadAndMalformedVoiceFailsClosed() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val state = mediaSendReconciliationAppState()
+            val uploads = ConcurrentHashMap<String, ByteArray>()
+            val uploaded = CompletableDeferred<Unit>()
+            val controller =
+                uploadCapturingController(
+                    state,
+                    inMemory = { req ->
+                        req.attachments.forEach { uploads[it.fileName] = it.plaintext }
+                        uploaded.complete(Unit)
+                        acceptedUploadResult(req.attachments.size)
+                    },
+                )
+            try {
+                controller.retryMembers()
+                val sender =
+                    ConversationMediaSender(state, controller, state.appContext, fileBackedLimits = { LIMITS }) {}
+                val badFile = File(context.cacheDir, "bad-voice.m4a").apply { writeText("not-m4a") }
+                val badOutcome = CompletableDeferred<Boolean>()
+                sender.sendVoiceAttachment(badFile, 1_000L, { true }) { badOutcome.complete(it) }
+                testScheduler.advanceUntilIdle()
+                assertFalse("malformed voice note must fail closed", badOutcome.await())
+                assertTrue("malformed voice note must never reach MDK", uploads.isEmpty())
+
+                val tagged = taggedVoiceM4aBytes("voice-payload".toByteArray(), "com.android.version\u0000Android 15")
+                val taggedFile = File(context.cacheDir, "tagged-voice.m4a").apply { writeBytes(tagged) }
+                val goodOutcome = CompletableDeferred<Boolean>()
+                sender.sendVoiceAttachment(taggedFile, 1_500L, { true }) { goodOutcome.complete(it) }
+                testScheduler.advanceUntilIdle()
+                assertTrue(goodOutcome.await())
+                uploaded.await()
+                val sent = uploads.values.single()
+                val ascii = String(sent, Charsets.ISO_8859_1)
+                assertFalse("com.android.version" in ascii)
+                assertTrue("voice-payload" in ascii)
+            } finally {
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
             }
         }
 

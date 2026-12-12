@@ -511,7 +511,7 @@ class VoiceNoteForegroundServiceTest {
         private var stopped = false
 
         /** Writes placeholder audio so a later stop has a recording to return. */
-        override fun start() = file.writeText("captured audio")
+        override fun start() = file.writeBytes(minimalCleanM4aBytes())
 
         /** Finishes the take and returns the recorded file with a fixed duration. */
         override fun stop(): VoiceRecordingResult {

@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.media.editor.EditorAttachmentSession
 import dev.ipf.whitenoise.android.media.editor.EditorEncryptedPayloadStore
 import dev.ipf.whitenoise.android.media.editor.EditorSessionPhase
@@ -540,7 +541,8 @@ class AccountWipePrivateCleanupTest {
     private fun saveVoiceDraft(account: String): File {
         val store = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
         val key = VoiceNoteKey(account, GROUP)
-        val capture = store.recordingDirectory(key).resolve("voice-fixture.m4a").apply { writeText("audio") }
+        val capture =
+            store.recordingDirectory(key).resolve("voice-fixture.m4a").apply { writeBytes(minimalCleanM4aBytes()) }
         return checkNotNull(store.commit(key, capture, 2_000L, stopReason = null)).file
     }
 

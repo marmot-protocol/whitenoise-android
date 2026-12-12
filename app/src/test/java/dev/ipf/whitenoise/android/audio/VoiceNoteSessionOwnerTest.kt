@@ -178,7 +178,10 @@ class VoiceNoteSessionOwnerTest {
         runTest {
             val fixture = Fixture(this)
             val store = VoiceDraftStore(folder.root)
-            val recording = store.recordingDirectory(chat).resolve("voice-accepted.m4a").apply { writeText("audio") }
+            val recording =
+                store.recordingDirectory(chat).resolve("voice-accepted.m4a").apply {
+                    writeBytes(minimalCleanM4aBytes())
+                }
             val draft = checkNotNull(store.commit(chat, recording, 2_000L, stopReason = null))
             val marker = store.directory(chat).resolve("take.consumed")
             assertTrue(marker.mkdir())
@@ -201,7 +204,8 @@ class VoiceNoteSessionOwnerTest {
             val fixture = Fixture(this)
             val store = VoiceDraftStore(folder.root)
             val directory = store.recordingDirectory(chat)
-            val recording = directory.resolve("voice-accepted.m4a").apply { writeText("audio") }
+            val recording =
+                directory.resolve("voice-accepted.m4a").apply { writeBytes(minimalCleanM4aBytes()) }
             val draft = checkNotNull(store.commit(chat, recording, 2_000L, stopReason = null))
             fixture.owner.bind(chat) { true }
             runCurrent()
@@ -867,7 +871,7 @@ class VoiceNoteSessionOwnerTest {
     ) : VoiceRecordingSession {
         private var stopped = false
 
-        override fun start() = file.writeText("captured audio")
+        override fun start() = file.writeBytes(minimalCleanM4aBytes())
 
         override fun stop(): VoiceRecordingResult {
             stopped = true

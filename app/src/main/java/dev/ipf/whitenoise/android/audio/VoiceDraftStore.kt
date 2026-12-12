@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
 import dev.ipf.whitenoise.android.ui.conversation.composer.voiceReviewRecoveryOwner
+import dev.ipf.whitenoise.android.media.VideoMetadataScrubber
+import dev.ipf.whitenoise.android.media.VideoScrubResult
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
@@ -68,6 +70,10 @@ internal class VoiceDraftStore(
         return synchronized(chatLockFor(dir)) {
             dir.mkdirs()
             if (!finishConsumption(dir)) return@synchronized null
+            if (VideoMetadataScrubber.scrub(file) !is VideoScrubResult.Scrubbed) {
+                file.delete()
+                return@synchronized null
+            }
             val target = File(dir, "$TAKE_PREFIX${System.nanoTime()}.$ENCRYPTED_EXTENSION")
             val draft = VoiceDraft(target, durationMs, stopReason)
             val pending = File(dir, PENDING_METADATA)

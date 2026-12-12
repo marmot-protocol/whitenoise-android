@@ -118,5 +118,5 @@ class VoiceDraftStoreTest {
         store: VoiceDraftStore,
         name: String,
         scope: VoiceNoteKey = key,
-    ): File = File(store.recordingDirectory(scope), name).apply { writeBytes(byteArrayOf(1, 2, 3)) }
+    ): File = File(store.recordingDirectory(scope), name).apply { writeBytes(minimalCleanM4aBytes()) }
 }

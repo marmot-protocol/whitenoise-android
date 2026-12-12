@@ -99,51 +99,46 @@ class OutgoingJpegPassthroughTest {
             assertTrue(remoteReencoded.bytes.size > strippedExpected.size)
         }
 
-    /** Verifies APP0 thumbnails, JFXX extensions, and ICC profiles fail closed to fresh re-encoding. */
+    /** Verifies APP0 thumbnails are dropped on strip and ICC profiles fail closed to re-encoding without leaks. */
     @Test
     fun app0ThumbnailsAndIccProfilesFailClosedToReencodeWithoutLeakingCanaries() =
         runTest {
             val baseCompact = encodeTestJpeg(width = 320, height = 240, quality = 45)
-            val jfifThumbCanary = "JFIF-THUMB-LEAK"
-            val jfxxCanary = "JFXX-THUMB-LEAK"
-            val iccCanary = "ICC-MAKER-MODEL-LEAK"
-
             val cases =
                 listOf(
-                    "jfif-thumb" to (injectJfifThumbnailApp0(baseCompact, jfifThumbCanary) to jfifThumbCanary),
-                    "jfxx-thumb" to (injectJfxxApp0(baseCompact, jfxxCanary) to jfxxCanary),
-                    "icc-profile" to (injectIccApp2(baseCompact, iccCanary) to iccCanary),
+                    Triple("jfif-thumb", injectJfifThumbnailApp0(baseCompact, "JFIF-THUMB-LEAK"), "JFIF-THUMB-LEAK"),
+                    Triple("jfxx-thumb", injectJfxxApp0(baseCompact, "JFXX-THUMB-LEAK"), "JFXX-THUMB-LEAK"),
+                    Triple("icc-profile", injectIccApp2(baseCompact, "ICC-MAKER-MODEL-LEAK"), "ICC-MAKER-MODEL-LEAK"),
                 )
             val resolver = RuntimeEnvironment.getApplication().contentResolver
             val renderer = PhotoEditorRenderer(renderDispatcher = UnconfinedTestDispatcher())
-
-            cases.forEach { (name, pair) ->
-                val (source, canary) = pair
-                val stripped = requireNotNull(stripJpegMetadata(source))
+            cases.forEach { (name, source, canary) ->
                 assertFalse(
-                    "$name must be rejected by passthrough allowlist",
-                    hasOnlySafePassthroughJpegSegments(stripped),
+                    "$name raw source must fail passthrough allowlist",
+                    hasOnlySafePassthroughJpegSegments(source),
                 )
-
+                val stripped = requireNotNull(stripJpegMetadata(source))
+                if (name == "icc-profile") {
+                    assertFalse("$name must fail passthrough allowlist", hasOnlySafePassthroughJpegSegments(stripped))
+                } else {
+                    assertFalse(
+                        "$name strip must drop canary",
+                        stripped.toString(StandardCharsets.ISO_8859_1).contains(canary),
+                    )
+                }
                 val file = temporary.newFile("$name.jpg").apply { writeBytes(source) }
                 val uriResult =
                     requireNotNull(
                         MediaPipeline.readDownscaledJpeg(resolver, Uri.fromFile(file), maxEdgePx = 2048, quality = 85),
                     )
-                assertFalse("$name URI path must re-encode", uriResult.bytes.contentEquals(stripped))
-                assertFalse(
-                    "$name URI output must not leak canary",
-                    uriResult.bytes.toString(StandardCharsets.ISO_8859_1).contains(canary),
-                )
-
                 val rendered = renderer.render(source, PhotoEditRecipe.Original, MediaQuality.Standard)
-                assertTrue(rendered is PhotoEditorRenderResult.Success)
                 val editorBytes = (rendered as PhotoEditorRenderResult.Success).image.bytes
-                assertFalse("$name editor path must re-encode", editorBytes.contentEquals(stripped))
-                assertFalse(
-                    "$name editor output must not leak canary",
-                    editorBytes.toString(StandardCharsets.ISO_8859_1).contains(canary),
-                )
+                if (name == "icc-profile") {
+                    assertFalse("$name URI path must re-encode", uriResult.bytes.contentEquals(stripped))
+                    assertFalse("$name editor path must re-encode", editorBytes.contentEquals(stripped))
+                }
+                assertFalse("$name URI leak", uriResult.bytes.toString(StandardCharsets.ISO_8859_1).contains(canary))
+                assertFalse("$name editor leak", editorBytes.toString(StandardCharsets.ISO_8859_1).contains(canary))
             }
         }
 

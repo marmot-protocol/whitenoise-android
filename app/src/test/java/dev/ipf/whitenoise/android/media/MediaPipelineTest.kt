@@ -137,9 +137,10 @@ class MediaPipelineTest {
     @Test
     fun originalJpegStrip_dropsMetadataSegmentsButKeepsScanBytes() {
         val scan = byteArrayOf(0x11, 0x22, 0xff.toByte(), 0x00, 0x33, 0xff.toByte(), 0xd9.toByte())
+        val standardJfif = "JFIF\u0000".encodeToByteArray() + byteArrayOf(1, 1, 0, 0, 1, 0, 1, 0, 0)
         val jpeg =
             byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
-                jpegSegment(0xe0, "JFIF".encodeToByteArray()) +
+                jpegSegment(0xe0, standardJfif) +
                 jpegSegment(0xe1, "Exif\u0000\u0000gps".encodeToByteArray()) +
                 jpegSegment(0xfe, "camera comment".encodeToByteArray()) +
                 jpegSegment(0xdb, byteArrayOf(1, 2, 3)) +
@@ -159,9 +160,10 @@ class MediaPipelineTest {
         val validIccPayload = "ICC_PROFILE\u0000app2-icc".encodeToByteArray()
         val validAdobePayload = "Adobe".encodeToByteArray() + byteArrayOf(0, 100, 0, 0, 0, 0, 2)
         val bogusAdobePayload = "Adobe-secret-metadata".encodeToByteArray()
+        val standardJfif = "JFIF\u0000".encodeToByteArray() + byteArrayOf(1, 1, 0, 0, 1, 0, 1, 0, 0)
         val jpeg =
             byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
-                jpegSegment(0xe0, "JFIF\u0000\u0001\u0001".encodeToByteArray()) +
+                jpegSegment(0xe0, standardJfif) +
                 jpegSegment(0xe1, "Exif\u0000\u0000app1-gps".encodeToByteArray()) +
                 jpegSegment(0xe2, validIccPayload) +
                 jpegSegment(0xe2, "MPF\u0000app2-mpf".encodeToByteArray()) +

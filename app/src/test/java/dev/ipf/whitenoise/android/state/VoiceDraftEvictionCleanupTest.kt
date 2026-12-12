@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.audio.VoiceDraftRecovery
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -412,7 +413,9 @@ class VoiceDraftEvictionCleanupTest {
     ) = checkNotNull(
         store.commit(
             chat,
-            store.recordingDirectory(chat).resolve("voice-$name.m4a").apply { writeText(name) },
+            store.recordingDirectory(chat).resolve("voice-$name.m4a").apply {
+                writeBytes(minimalCleanM4aBytes(name.toByteArray()))
+            },
             durationMs = 2_000L,
             stopReason = null,
         ),
