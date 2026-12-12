@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
@@ -160,7 +161,7 @@ class ComposerEditMotionTest {
             earlyFrame.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA,
         )
 
-        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.mainClock.advanceTimeBy(850)
         composeRule.waitForIdle()
         assertFalse("Flight must clear once animation finishes", editMotion.hidesEditorText)
         assertEquals("Shared backdrop blur must release to zero once flight ends", 0f, backdrop.presence, 0.001f)
@@ -184,15 +185,100 @@ class ComposerEditMotionTest {
             Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.mainClock.advanceTimeBy(700)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
+        composeRule.mainClock.advanceTimeBy(160)
+        composeRule.waitForIdle()
 
         val landing = checkNotNull(observed.lastOrNull())
         assertTrue(
             "Final landing frame must track live composer top ($expectedBottom), got ${landing.bounds.top}",
             abs(landing.bounds.top - expectedBottom) < 40f,
         )
+    }
+
+    /** Proves bubble morph and rising IME unify into one motion with zero bottom plunge and zero drop-back. */
+    @Test
+    fun editFlightUnifiesWithRisingImeAndLandsWithoutDropBack() {
+        val sendMotion = ComposerSendMotion()
+        val editingId = mutableStateOf<String?>(null)
+        val imeBottom = mutableIntStateOf(0)
+        val imeTarget = mutableIntStateOf(0)
+        val observed = mutableListOf<ComposerEditFlightGeometry>()
+        val (editMotion, layout) =
+            mountEditMotionHost(sendMotion, editingId, mutableStateOf(true), observed, imeBottom)
+        editMotion.imeMetricsProvider = {
+            EditImeMetrics(
+                imeBottomPx = imeBottom.intValue,
+                imeTargetBottomPx = imeTarget.intValue,
+                navBottomPx = 0,
+                presentedImeBottomPx = 0,
+            )
+        }
+        configureComposerDestination(sendMotion)
+        val restingBottomTop = checkNotNull(sendMotion.sourceSurface?.boundsInWindow()).top
+        val source = sampleEditSource("ff".repeat(32), "Glide smoothly in lockstep with rising keyboard", layout)
+
+        composeRule.runOnIdle {
+            editingId.value = source.messageIdHex
+            assertTrue(editMotion.start(source))
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(96)
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureToImage()
+        val early = checkNotNull(observed.lastOrNull())
+        assertTrue("Motion must begin immediately without waiting for IME", early.progress > 0.15f)
+        assertEquals(
+            "Real composer pill must stay hidden before keyboard aligns",
+            0f,
+            editMotion.composerSurfaceAlpha,
+            0.001f,
+        )
+
+        // Simulate keyboard waking and rising smoothly 0 -> 220px.
+        val raisedTop = restingBottomTop - 220f
+        for (step in listOf(40, 100, 160, 200)) {
+            composeRule.runOnIdle {
+                imeTarget.intValue = 220
+                imeBottom.intValue = step
+                Snapshot.sendApplyNotifications()
+            }
+            composeRule.mainClock.advanceTimeBy(32)
+            composeRule.waitForIdle()
+            composeRule.onRoot().captureToImage()
+            assertEquals(
+                "Real composer pill must stay hidden mid-keyboard rise",
+                0f,
+                editMotion.composerSurfaceAlpha,
+                0.001f,
+            )
+        }
+        val maxTopDuringRise = observed.maxOf { it.bounds.top }
+        assertTrue(
+            "Bubble must never plunge to resting bottom ($restingBottomTop); peak top was $maxTopDuringRise",
+            maxTopDuringRise <= raisedTop + 25f,
+        )
+
+        composeRule.runOnIdle {
+            imeBottom.intValue = 220
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeBy(64)
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureToImage()
+        composeRule.mainClock.advanceTimeBy(240)
+        composeRule.waitForIdle()
+
+        val landing = checkNotNull(observed.lastOrNull())
+        assertTrue(
+            "Final landing frame must match raised composer top ($raisedTop), got ${landing.bounds.top}",
+            abs(landing.bounds.top - raisedTop) < 20f,
+        )
+        assertFalse("Flight must clear cleanly once aligned with raised composer", editMotion.hidesEditorText)
+        assertEquals("Composer pill returns to full opacity on completion", 1f, editMotion.composerSurfaceAlpha, 0.001f)
     }
 
     /** First genuine user draft change during IME wait must cancel the flight and reveal the real editor. */
@@ -262,6 +348,7 @@ class ComposerEditMotionTest {
         editingId: MutableState<String?>,
         motionEnabled: MutableState<Boolean>,
         observed: MutableList<ComposerEditFlightGeometry>? = null,
+        imeBottomPx: MutableState<Int>? = null,
         onHostContent: (@Composable () -> Unit)? = null,
     ): Pair<ComposerEditMotion, TextLayoutResult> {
         var editMotionRef: ComposerEditMotion? = null
@@ -276,6 +363,7 @@ class ComposerEditMotionTest {
                     ComposerMotionHost(sendMotion, editingId.value, motionEnabled.value) {
                         editMotionRef = LocalComposerEditMotion.current
                         onHostContent?.invoke()
+                        val bottomPad = (imeBottomPx?.value ?: 0).dp
                         Box(Modifier.fillMaxSize().background(Color.Black)) {
                             Text(
                                 text = "Edit me smoothly into the composer",
@@ -286,6 +374,7 @@ class ComposerEditMotionTest {
                             Box(
                                 Modifier
                                     .align(Alignment.BottomCenter)
+                                    .padding(bottom = bottomPad)
                                     .fillMaxWidth()
                                     .height(72.dp)
                                     .onGloballyPositioned {

@@ -4,6 +4,8 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -63,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
@@ -555,4 +558,13 @@ internal fun rememberFocusedMessagePopupMotion(
         presentationReady = lift.motionStarted,
         onCloseStart = lift::dismiss,
         awaitExitFrame = lift::awaitTranscriptDraw,
+        closeSpec = {
+            if (lift.handedOff) {
+                tween(EDIT_HANDOFF_POPUP_CLOSE_MILLIS, easing = FastOutSlowInEasing)
+            } else {
+                SurfaceMotion.Close.spec()
+            }
+        },
     )
+
+private const val EDIT_HANDOFF_POPUP_CLOSE_MILLIS = 80

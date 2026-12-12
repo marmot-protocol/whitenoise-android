@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.design
 
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
@@ -119,6 +120,7 @@ internal fun rememberPopupSurfaceMotion(
     inputDuringEntry: Boolean = false,
     onCloseStart: (Float) -> Unit = {},
     awaitExitFrame: (suspend () -> Unit)? = null,
+    closeSpec: (() -> FiniteAnimationSpec<Float>)? = null,
 ): PopupSurfaceMotion {
     val motion = rememberSystemAnimationsEnabled() && animate
     var completion by remember(ownerKey, expanded) { mutableStateOf<PopupCloseRequest?>(null) }
@@ -133,7 +135,7 @@ internal fun rememberPopupSurfaceMotion(
                 } else if (targetState) {
                     SurfaceMotion.Open.spec()
                 } else {
-                    SurfaceMotion.Close.spec()
+                    closeSpec?.invoke() ?: SurfaceMotion.Close.spec()
                 }
             },
             label = "popup presence",
