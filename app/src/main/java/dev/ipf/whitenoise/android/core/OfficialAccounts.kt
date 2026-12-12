@@ -378,7 +378,7 @@ private fun nip05LocalVariants(
 private fun matchesNip05DomainPatterns(
     compactVariants: List<String>,
     exactBrandNames: Set<String>,
-    unambiguousRoots: Set<String>,
+    unambiguousRoots: List<String>,
 ): Pair<Boolean, Boolean> {
     val exactBrandDomain = compactVariants.any { it in exactBrandNames || it == "marmot" }
     val domainCarriesBrand = compactVariants.any { compact -> unambiguousRoots.any { it in compact } }
