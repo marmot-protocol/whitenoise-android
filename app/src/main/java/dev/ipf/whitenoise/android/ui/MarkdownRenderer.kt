@@ -32,7 +32,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -229,20 +228,11 @@ internal fun MarkdownMessageBody(
             blankLinesBefore = document.blankLinesBefore,
         )
     }
-    val currentOnWebLinkActivated by rememberUpdatedState(onWebLinkActivated)
-    pendingLinkUrl?.let { url ->
-        WebLinkConfirmation(
-            url = url,
-            onDismiss = { pendingLinkUrl = null },
-            onConfirm = {
-                if (pendingLinkUrl == url) {
-                    pendingLinkUrl = null
-                    openMarkdownLink(context, url, currentOnWebLinkActivated)
-                }
-            },
-            showWholeDestination = true,
-        )
-    }
+    MarkdownPendingLinkConfirmation(
+        url = pendingLinkUrl,
+        onDismiss = { pendingLinkUrl = null },
+        onOpen = { openMarkdownLink(context, it, onWebLinkActivated) },
+    )
 }
 
 /** Vertical gap between adjacent top-level Markdown blocks. */

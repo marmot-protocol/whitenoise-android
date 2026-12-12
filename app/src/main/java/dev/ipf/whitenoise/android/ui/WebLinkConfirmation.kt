@@ -64,3 +64,25 @@ internal fun WebLinkConfirmation(
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+/** Confirms a pending Markdown link showing the full scrollable destination before opening (#5074). */
+@Composable
+@Suppress("FunctionNaming")
+internal fun MarkdownPendingLinkConfirmation(
+    url: String?,
+    onDismiss: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
+    val currentOnOpen by rememberUpdatedState(onOpen)
+    url?.let { target ->
+        WebLinkConfirmation(
+            url = target,
+            onDismiss = onDismiss,
+            onConfirm = {
+                onDismiss()
+                currentOnOpen(target)
+            },
+            showWholeDestination = true,
+        )
+    }
+}
