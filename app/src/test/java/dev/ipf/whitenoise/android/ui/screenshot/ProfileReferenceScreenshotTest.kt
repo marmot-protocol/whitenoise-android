@@ -76,52 +76,36 @@ class ProfileReferenceScreenshotTest : ShotsComposeV2Test() {
         largeRtl: Boolean = false,
     ) {
         val doc =
-            MarkdownDocumentFfi(
-                listOf(
-                    MarkdownBlockFfi.Paragraph(
-                        listOf(
-                            MarkdownInlineFfi.Text("Hey "),
-                            MarkdownInlineFfi.NostrMention(
-                                MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, MEMBER_NPUB),
-                            ),
-                            MarkdownInlineFfi.Text(" and "),
-                            MarkdownInlineFfi.NostrUri(
-                                MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, MEMBER_NPROFILE),
-                            ),
-                            MarkdownInlineFfi.Text("!"),
-                        ),
-                    ),
-                ),
-                false,
-                byteArrayOf(),
+            mdParagraphDoc(
+                mdText("Hey "),
+                mdMention(MEMBER_NPUB),
+                mdText(" and "),
+                mdNostrUri(MEMBER_NPROFILE, MarkdownNostrHrpFfi.NPROFILE),
+                mdText("!"),
             )
         val names: (String) -> String? = { if (it == MEMBER_NPUB) ":marmot:" else "Ada :marmot_wave: :unknown:" }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
-                val layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                    Surface(modifier = Modifier.width(400.dp).testTag("profile-emoji-mentions")) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            val incoming = messageBubblePresentation(deleted = false, mine = false)
-                            Surface(
-                                color = colorFromArgb(incoming.backgroundArgb),
-                                contentColor = colorFromArgb(incoming.contentArgb),
-                            ) {
-                                MarkdownMessageBody(doc, modifier = Modifier.padding(12.dp), mentionDisplayName = names)
-                            }
-                            ChatRowPreviewLine(
-                                preview =
-                                    rememberMarkdownPreviewText(
-                                        doc,
-                                        applyProfileDirection = false,
-                                        mentionDisplayName = names,
-                                    ),
-                                fontStyle = FontStyle.Normal,
-                                attachmentKind = null,
-                            )
-                        }
-                    }
+        composeRule.setThemedSurface(
+            look = ShotsLook(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl),
+            modifier = Modifier.width(400.dp).testTag("profile-emoji-mentions"),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                val incoming = messageBubblePresentation(deleted = false, mine = false)
+                Surface(
+                    color = colorFromArgb(incoming.backgroundArgb),
+                    contentColor = colorFromArgb(incoming.contentArgb),
+                ) {
+                    MarkdownMessageBody(doc, modifier = Modifier.padding(12.dp), mentionDisplayName = names)
                 }
+                ChatRowPreviewLine(
+                    preview =
+                        rememberMarkdownPreviewText(
+                            doc,
+                            applyProfileDirection = false,
+                            mentionDisplayName = names,
+                        ),
+                    fontStyle = FontStyle.Normal,
+                    attachmentKind = null,
+                )
             }
         }
         composeRule.onNodeWithTag("profile-emoji-mentions").captureRoboImage("src/test/snapshots/$file")
