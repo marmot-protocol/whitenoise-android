@@ -716,6 +716,7 @@ internal fun VoiceAttachmentContent(
     }
 }
 
+/** Renders the 48 dp voice action circle with shared shaped press feedback and an optional sending ring overlay. */
 @Suppress("FunctionNaming")
 @Composable
 private fun VoiceActionCircle(

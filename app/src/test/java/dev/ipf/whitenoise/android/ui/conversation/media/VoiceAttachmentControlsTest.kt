@@ -256,17 +256,21 @@ class VoiceAttachmentControlsTest {
         )
     }
 
-    /** Production group-bubble widths keep >=48 dp seek targets across shipped in-app and system font scales. */
+    /** Production group and 1:1 bubble widths keep >=48 dp seek targets at 100%, in-app, and system font scales. */
     @Test
+    @Suppress("LongMethod")
     fun constrainedGroupBubbleWidthsKeepSeekTargetAcrossShippedAndSystemScales() {
         val cases =
             listOf(
-                ConstrainedScaleCase(outerWidth = 220.dp, appFontScale = 1.15f, systemFontScale = 1f),
-                ConstrainedScaleCase(outerWidth = 220.dp, appFontScale = 1.3f, systemFontScale = 1f),
-                ConstrainedScaleCase(outerWidth = 236.dp, appFontScale = 1.15f, systemFontScale = 1f),
-                ConstrainedScaleCase(outerWidth = 236.dp, appFontScale = 1.3f, systemFontScale = 1f),
-                ConstrainedScaleCase(outerWidth = 180.dp, appFontScale = 1f, systemFontScale = 1f),
-                ConstrainedScaleCase(outerWidth = 220.dp, appFontScale = 1f, systemFontScale = 2f),
+                ConstrainedScaleCase(220.dp, appFontScale = 1f, systemFontScale = 1f),
+                ConstrainedScaleCase(236.dp, appFontScale = 1f, systemFontScale = 1f),
+                ConstrainedScaleCase(256.dp, appFontScale = 1f, systemFontScale = 1f, expectSingleRow = true),
+                ConstrainedScaleCase(220.dp, appFontScale = 1.15f, systemFontScale = 1f),
+                ConstrainedScaleCase(220.dp, appFontScale = 1.3f, systemFontScale = 1f),
+                ConstrainedScaleCase(236.dp, appFontScale = 1.15f, systemFontScale = 1f),
+                ConstrainedScaleCase(236.dp, appFontScale = 1.3f, systemFontScale = 1f),
+                ConstrainedScaleCase(180.dp, appFontScale = 1f, systemFontScale = 1f),
+                ConstrainedScaleCase(220.dp, appFontScale = 1f, systemFontScale = 2f),
             )
         var currentCase by mutableStateOf(cases.first())
         var currentDirection by mutableStateOf(LayoutDirection.Ltr)
@@ -311,7 +315,7 @@ class VoiceAttachmentControlsTest {
                     fontScale = testCase.appFontScale * testCase.systemFontScale,
                     direction = direction,
                     isPlaying = true,
-                    expectSingleRow = false,
+                    expectSingleRow = testCase.expectSingleRow,
                 )
             }
         }
@@ -623,6 +627,7 @@ class VoiceAttachmentControlsTest {
         val outerWidth: Dp,
         val appFontScale: Float,
         val systemFontScale: Float,
+        val expectSingleRow: Boolean = false,
     )
 
     private companion object {

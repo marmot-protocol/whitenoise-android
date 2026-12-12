@@ -23,7 +23,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
-import dev.ipf.whitenoise.android.ui.theme.Typography
 
 internal const val VOICE_CARD_TAG = "voice-attachment-card"
 internal const val VOICE_TIME_TEXT_TAG = "voice-time-text"
@@ -42,7 +41,6 @@ internal enum class VoiceCardLayoutMode {
 internal data class VoiceLayoutMetrics(
     val actionSize: Int,
     val minSeekWidth: Int,
-    val singleRowBaselineSeekMinWidth: Int,
     val hGap: Int,
     val vGap: Int,
     val fallbackWidth: Int,
@@ -50,7 +48,6 @@ internal data class VoiceLayoutMetrics(
     val worstTimeHeight: Int,
     val worstSpeedWidth: Int,
     val worstSpeedHeight: Int,
-    val effectiveTextScale: Float,
 )
 
 /** Chooses a deterministic voice-card layout from available width and worst-case typography metrics only. */
@@ -58,16 +55,10 @@ internal fun selectVoiceLayoutMode(
     availableWidth: Int,
     metrics: VoiceLayoutMetrics,
 ): VoiceCardLayoutMode {
-    val requiredSingleRowSeek =
-        if (metrics.effectiveTextScale > VOICE_SCALED_TEXT_THRESHOLD) {
-            metrics.minSeekWidth
-        } else {
-            metrics.singleRowBaselineSeekMinWidth
-        }
     val singleRowNeeded =
         metrics.actionSize +
             metrics.hGap * VOICE_SINGLE_ROW_GAPS +
-            requiredSingleRowSeek +
+            metrics.minSeekWidth +
             metrics.worstTimeWidth +
             metrics.worstSpeedWidth
     val twoRowFooterNeeded = metrics.worstTimeWidth + metrics.hGap + metrics.worstSpeedWidth
@@ -149,6 +140,7 @@ internal fun VoiceAttachmentLayout(
     }
 }
 
+/** Measures worst-case time, speed, and touch-target dimensions once per style and density change. */
 @Composable
 private fun rememberVoiceLayoutMetrics(
     timeStyle: TextStyle,
@@ -179,17 +171,9 @@ private fun rememberVoiceLayoutMetrics(
             val fallbackWidth =
                 (ConversationMessageMetrics.RichContentCanvasWidth - ConversationMessageMetrics.RichComponentInset * 2)
                     .roundToPx()
-            val baselineTimeSp = Typography.labelMedium.fontSize.value
-            val effectiveTextScale =
-                if (timeStyle.fontSize.isSp && baselineTimeSp > 0f) {
-                    (timeStyle.fontSize.value / baselineTimeSp) * fontScale
-                } else {
-                    fontScale
-                }
             VoiceLayoutMetrics(
                 actionSize = VoiceActionTargetSize.roundToPx(),
                 minSeekWidth = VoiceSeekMinWidth.roundToPx(),
-                singleRowBaselineSeekMinWidth = VoiceSingleRowBaselineSeekMinWidth.roundToPx(),
                 hGap = VoiceControlHorizontalGap.roundToPx(),
                 vGap = VoiceControlVerticalGap.roundToPx(),
                 fallbackWidth = fallbackWidth,
@@ -197,7 +181,6 @@ private fun rememberVoiceLayoutMetrics(
                 worstTimeHeight = worstTime.size.height,
                 worstSpeedWidth = maxOf(worstSpeed.size.width + speedPadX, minInteractivePx),
                 worstSpeedHeight = maxOf(worstSpeed.size.height + speedPadY, minInteractivePx),
-                effectiveTextScale = effectiveTextScale,
             )
         }
     }
@@ -315,13 +298,11 @@ private const val TRAVERSAL_INDEX_SPEED = 3f
 /** Supported constant-height single-line time bound used to reserve stable card height across phases. */
 private const val VOICE_WORST_TIME_SAMPLE = "59:59 / 59:59"
 private const val VOICE_WORST_SPEED_SAMPLE = "1.5×"
-private const val VOICE_SCALED_TEXT_THRESHOLD = 1.01f
 private const val VOICE_SINGLE_ROW_GAPS = 3
 private const val VOICE_TWO_SLOT_GAPS = 2
 private val VoiceActionTargetSize = 48.dp
 private val VoiceSeekMinWidth = 48.dp
-private val VoiceSingleRowBaselineSeekMinWidth = 4.dp
-private val VoiceControlHorizontalGap = 8.dp
+private val VoiceControlHorizontalGap = 6.dp
 private val VoiceControlVerticalGap = 4.dp
 private const val VOICE_SPEED_DOUBLE_THRESHOLD = 1.95f
 private const val VOICE_SPEED_FAST_THRESHOLD = 1.45f
