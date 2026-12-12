@@ -57,8 +57,12 @@ internal data class AgentSelectorSetting(
     val setting: AgentSessionSetting,
     val enabled: Boolean,
 ) {
-    /** True when the row opens the setting's options. A setting without options only shows its value. */
-    val opensOptions: Boolean get() = enabled && setting.options.isNotEmpty()
+    /** Model and effort also accept typed values when the agent supplies no presets. */
+    val opensOptions: Boolean
+        get() {
+            val acceptsText = setting.id == AGENT_MODEL_SETTING_ID || setting.id == AGENT_EFFORT_SETTING_ID
+            return enabled && (setting.options.isNotEmpty() || acceptsText)
+        }
 }
 
 /** An agent's overview with the time of its newest session or turn, which breaks ties between equally urgent agents. */
@@ -170,8 +174,12 @@ internal sealed interface AgentSelectorPage {
         val agent: String,
         val session: String?,
         val setting: String,
+        // Pin a typed edit to its original value. A live refresh must never switch windows on its own.
+        val editing: AgentSessionSetting? = null,
     ) : AgentSelectorPage {
         override val depth: Int = 2
+
+        fun accepts(live: AgentSessionSetting) = if (editing == null) live.options.isNotEmpty() else live == editing
     }
 }
 
@@ -204,6 +212,7 @@ internal fun List<AgentSelectorEntry>.resolvePage(target: AgentSelectorPage): Re
                 ?.let { ResolvedAgentPage.Agent(target, it) }
         is AgentSelectorPage.Options ->
             resolveSetting(target.agent, target.session, target.setting)
+                ?.takeIf { (_, setting) -> target.accepts(setting) }
                 ?.let { (entry, setting) -> ResolvedAgentPage.Options(target, entry, setting) }
     }
 

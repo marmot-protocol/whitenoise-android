@@ -16,10 +16,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -70,6 +73,12 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
 
     /** The same menu in the AMOLED theme. */
     @Test fun menuDark() = recordMenu(dark = true, LayoutDirection.Ltr, fontScale = 1f, "dark")
+
+    @Test fun modelEditorLight() = recordEditor(false, LayoutDirection.Ltr, 1f, "light")
+
+    @Test fun modelEditorAmoled() = recordEditor(true, LayoutDirection.Ltr, 1f, "amoled")
+
+    @Test fun modelEditorLargeRtl() = recordEditor(true, LayoutDirection.Rtl, 1.4f, "rtl_large")
 
     /** The menu mirrors in right-to-left and keeps its values readable in a large font. */
     @Test fun menuRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, fontScale = 1.3f, "rtl_large")
@@ -322,6 +331,82 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         assertEquals(emptyList<String>(), sets)
     }
 
+    @Test fun editSecondAgentThenExplicitlyHandOff() {
+        val first = local.copy(name = "First", pubkeyHex = "aa", session = "shared", targeted = true)
+        val second = local.copy(name = "Second", pubkeyHex = "bb", session = "shared", label = "server")
+        var entries by mutableStateOf(listOf(first, second))
+        val sets = mutableListOf<Triple<String, String, String>>()
+        val targets = mutableListOf<String>()
+        setThemed(dark = false) {
+            Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
+                AgentComposerSelector(
+                    entries = entries,
+                    onSet = { entry, setting, value -> sets += Triple(entry.pubkeyHex, setting.id, value) },
+                    onTarget = { targets += it.pubkeyHex },
+                    onDetails = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.onNodeWithText("Second").performClick()
+        composeRule.onNodeWithText("Model").performClick()
+        composeRule.onNodeWithText("Second · server").assertExists()
+        composeRule.onNodeWithText("Apply").assertIsNotEnabled()
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("  llama-3.3-70b ")
+        composeRule.onNodeWithText("Apply").assertIsNotEnabled()
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("  ")
+        composeRule.onNodeWithText("Apply").assertIsNotEnabled()
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("  local-2  ")
+        entries = listOf(second.copy(status = AgentStatus.Working), first)
+        composeRule.onNodeWithText("Apply").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(Triple("bb", "model", "local-2")), sets)
+        assertEquals(emptyList<String>(), targets)
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.onNodeWithText("Second").performClick()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("bb"), targets)
+    }
+
+    @Test fun cancelledOrStaleEditorNeverSends() {
+        var entry by mutableStateOf(local.copy(session = "s1"))
+        val sets = mutableListOf<String>()
+        setThemed(dark = true) {
+            Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
+                AgentComposerSelector(listOf(entry), onSet = { _, _, value -> sets += value }, onDetails = {})
+            }
+        }
+
+        fun edit() {
+            composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+            composeRule.onNodeWithText("Model").performClick()
+            composeRule.onNode(hasSetTextAction()).performTextReplacement("local-2")
+        }
+
+        edit()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        edit()
+        entry = entry.copy(session = "s2")
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
+        edit()
+        entry = entry.copy(settings = listOf(setting("model", "Model", "a", listOf("a", "b"))))
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
+        assertEquals(emptyList<String>(), sets)
+
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.onNodeWithText("Model").performClick()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertExists()
+        entry = entry.copy(settings = listOf(setting("model", "Model", "a", listOf("a", "c"))))
+        composeRule.onNodeWithText("b").assertDoesNotExist()
+        composeRule.onNodeWithText("c").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("c"), sets)
+    }
+
     private fun menuOrder(): List<String> =
         listOf("Codex", "Claude Code")
             .map { name -> name to top(name) }
@@ -347,6 +432,18 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
             }
         }
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_button_$suffix.png")
+    }
+
+    private fun recordEditor(
+        dark: Boolean,
+        direction: LayoutDirection,
+        fontScale: Float,
+        suffix: String,
+    ) {
+        setThemed(dark, direction, fontScale) {
+            AgentSelectorValueDialog(local, local.settings.first().setting, onDismiss = {}, onApply = {})
+        }
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/agent_selector_editor_$suffix.png")
     }
 
     private fun recordMenu(

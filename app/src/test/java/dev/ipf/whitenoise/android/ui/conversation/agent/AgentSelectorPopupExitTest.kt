@@ -7,12 +7,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntRect
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
@@ -67,6 +70,37 @@ class AgentSelectorPopupExitTest {
         rule.waitForIdle()
         rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun revokingPermissionDuringEditorExitKeepsTheMenuClosed() {
+        val expanded = mutableStateOf(true)
+        val enabled = mutableStateOf(true)
+        val settings = listOf(AgentSessionSetting("model", "Model", "fast"))
+        val chosen = mutableListOf<String>()
+        renderPopup(expanded, enabled, settings) { chosen += it }
+        for (action in listOf("Cancel", "Apply")) {
+            rule.runOnIdle {
+                enabled.value = true
+                expanded.value = true
+            }
+            rule.onNodeWithText("Model").performClick()
+            rule.onNode(hasSetTextAction()).performTextReplacement("deep")
+            rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+            try {
+                rule.onNodeWithText(action).performClick()
+                rule.mainClock.advanceTimeBy(48)
+                enabled.value = false
+                rule.mainClock.advanceTimeBy(500)
+            } finally {
+                rule.mainClock.autoAdvance = true
+            }
+            rule.waitForIdle()
+            rule.onNode(isDialog()).assertDoesNotExist()
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
+            assertEquals(false, expanded.value)
+            assertEquals(emptyList<String>(), chosen)
+        }
     }
 
     /** Outgoing menu page clears accessibility actions and ignores taps outside the entering options page. */
