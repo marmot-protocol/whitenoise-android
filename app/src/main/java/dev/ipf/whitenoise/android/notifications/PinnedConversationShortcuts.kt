@@ -148,26 +148,41 @@ internal class PinnedConversationShortcuts(
     fun approved(capability: PinnedConversationCapability): Boolean =
         synchronized(UserEventNotificationGroup.mutationLock) {
             ConversationShortcutWrites.pinApproved()
-            val prior =
+            val matches =
                 runCatching {
-                    platform.shortcuts().firstOrNull { it.matchesCapability(context, capability) }
-                }.getOrNull()
-            val targetId = prior?.id ?: capability.shortcutId
+                    platform.shortcuts().filter { it.matchesCapability(context, capability) }
+                }.getOrDefault(emptyList())
+            val keyedId = capability.keyedShortcutIdOrNull(context)
+            val prior =
+                matches.firstOrNull { it.isPinned && it.id == keyedId }
+                    ?: matches.firstOrNull { it.isPinned }
+                    ?: matches.firstOrNull { it.id == keyedId }
+                    ?: matches.firstOrNull()
+            val targetIds = matches.map { it.id }.ifEmpty { listOf(keyedId ?: capability.shortcutId) }
             if (!tokens.isValid(capability)) {
                 try {
-                    prior?.let { platform.update(listOf(genericNotificationShortcut(context, it))) }
+                    if (matches.isNotEmpty()) {
+                        platform.update(matches.map { genericNotificationShortcut(context, it) })
+                    }
                 } finally {
-                    platform.disable(listOf(targetId))
+                    platform.disable(targetIds)
                 }
                 return@synchronized false
             }
             if (prior == null) return@synchronized false
             val previewAllowed = shortcutPreviewAllowed(context, prior)
             val contactOwned = contactPictureOwnsConversationIcon(prior)
-            if (!previewAllowed || contactOwned) {
-                val scrubbed = runCatching { platform.update(listOf(genericNotificationShortcut(context, prior))) }
+            val toScrub =
+                matches.filter {
+                    !shortcutPreviewAllowed(context, it) || contactPictureOwnsConversationIcon(it)
+                }
+            if (toScrub.isNotEmpty()) {
+                val scrubbed =
+                    runCatching {
+                        platform.update(toScrub.map { genericNotificationShortcut(context, it) })
+                    }
                 if (!scrubbed.getOrDefault(false)) {
-                    platform.disable(listOf(targetId))
+                    platform.disable(toScrub.map { it.id })
                     scrubbed.getOrThrow()
                     return@synchronized false
                 }

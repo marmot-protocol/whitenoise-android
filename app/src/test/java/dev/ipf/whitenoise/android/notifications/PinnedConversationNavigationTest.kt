@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.PinnedShortcutLockDecision
 import dev.ipf.whitenoise.android.state.pinnedShortcutLockDecision
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -397,6 +398,46 @@ class PinnedConversationNavigationTest {
         assertEquals(capability.legacyShortcutId, updatedAfterRefresh.id)
         assertEquals("Refreshed Title", updatedAfterRefresh.longLabel)
     }
+
+    @Test
+    fun approvedScrubsPinnedKeyedPinEvenWhenUnpinnedLegacyEntryAppearsFirst() =
+        runBlocking {
+            val tokens = PinnedConversationTokens.create(context)
+            val capability = checkNotNull(tokens.issue("account-a", GROUP))
+            val keyedId = checkNotNull(capability.keyedShortcutIdOrNull(context))
+            val unpinnedLegacy =
+                ShortcutInfoCompat
+                    .Builder(context, capability.legacyShortcutId)
+                    .setShortLabel("Cached Legacy")
+                    .setLongLabel("Cached Legacy")
+                    .setIntent(legacyPinIntent(capability))
+                    .build()
+            val pinnedKeyed =
+                ShortcutInfoCompat
+                    .Builder(context, keyedId)
+                    .setShortLabel("Secret Chat")
+                    .setLongLabel("Secret Chat")
+                    .setIntent(PinnedConversationNavigation.intent(context, capability))
+                    .build()
+            val platform = PinnedShortcutTestPlatform(context)
+            platform.approve(pinnedKeyed)
+            val approvedPinnedKeyed = platform.inventory.single { it.id == keyedId }
+            platform.inventory = listOf(unpinnedLegacy, approvedPinnedKeyed)
+            NotificationPreviewPreferences.setEnabled(context, false) { true }
+            try {
+                val shortcuts = PinnedConversationShortcuts(context, platform, tokens)
+
+                shortcuts.approved(capability)
+
+                val updatedIds = platform.updates.last().map { it.id }
+                assertTrue(
+                    "pinned keyed shortcut must be scrubbed even when unpinned legacy entry appears first",
+                    keyedId in updatedIds,
+                )
+            } finally {
+                NotificationPreviewPreferences.setEnabled(context, true) { true }
+            }
+        }
 
     private fun legacyPinIntent(capability: PinnedConversationCapability): Intent =
         Intent(
