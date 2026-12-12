@@ -14,6 +14,15 @@
         ]
       },
       {
+        "surface": "VoiceActionCircle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVoice.kt",
+        "anchor": "fun VoiceActionCircle(",
+        "test_ids": [
+          "MED-008",
+          "MED-025"
+        ]
+      },
+      {
         "surface": "VoiceAttachmentContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVoice.kt",
         "anchor": "fun VoiceAttachmentContent(",
