@@ -3,8 +3,8 @@ package dev.ipf.whitenoise.android.ui.devices
 import android.app.Activity
 import android.hardware.biometrics.BiometricPrompt
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
-import dev.ipf.whitenoise.android.repoRoot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,7 +12,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 
@@ -127,7 +126,7 @@ class DeviceLinkAuthCoverageTest {
      */
     @Test
     fun noProductionSourceStartsDeviceLinkWithoutAuthGate() {
-        val mainRoot = File(repoRoot(), "app/src/main/java")
+        val mainRoot = appModuleFile("src/main/java")
         val allowed =
             setOf(
                 "DeviceLinkAuthGate.kt",
@@ -147,7 +146,7 @@ class DeviceLinkAuthCoverageTest {
                 val callsControllerStart =
                     "DeviceLinkController" in text && controllerStartCall.containsMatchIn(text)
                 if (importsStart || callsControllerStart) {
-                    offenders += file.relativeTo(repoRoot()).path
+                    offenders += file.relativeTo(mainRoot).path
                 }
             }
         assertTrue(
