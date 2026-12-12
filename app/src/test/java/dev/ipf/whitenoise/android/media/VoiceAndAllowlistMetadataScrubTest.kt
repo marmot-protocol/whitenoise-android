@@ -107,12 +107,18 @@ class VoiceAndAllowlistMetadataScrubTest {
         val decoded = BitmapFactory.decodeByteArray(stripped, 0, stripped.size)
         assertNotNull("stripped JPEG must decode", decoded)
         decoded?.recycle()
+    }
 
-        // Invalid ICC_PROFILE APP2 payloads (arbitrary bytes, truncated/incomplete chunks, trailing bytes) are dropped.
+    @Test
+    fun jpegAllowlistDropsInvalidIncompleteOrTrailingIccApp2Segments() {
+        val validJpeg = encodeBitmap(Bitmap.CompressFormat.JPEG)
+        val realIcc = ICC_Profile.getInstance(ColorSpace.CS_sRGB).data
+        val splitAt = realIcc.size / 2
+        val iccChunk1 = "ICC_PROFILE\u0000\u0001\u0002".encodeToByteArray() + realIcc.copyOfRange(0, splitAt)
         val invalidIccCases =
             listOf(
                 listOf("ICC_PROFILE\u0000\u0001\u0001ARBITRARY-ICC-SECRET".encodeToByteArray()),
-                listOf(iccChunk1), // missing chunk 2/2
+                listOf(iccChunk1),
                 listOf(
                     "ICC_PROFILE\u0000\u0001\u0001".encodeToByteArray() +
                         realIcc +
@@ -199,67 +205,24 @@ class VoiceAndAllowlistMetadataScrubTest {
 
     @Test
     fun animatedWebpStripsNestedAnmfMetadataSubchunksRecalculatesLengthsAndStillAnimates() {
-        val frame1Vp8l =
-            byteArrayOf(
-                0x2f,
-                0,
-                0,
-                0,
-                0,
-                0x07,
-                0x10,
-                0xfd.toByte(),
-                0x8f.toByte(),
-                0xfe.toByte(),
-                0x07,
-                0x22,
-                0xa2.toByte(),
-                0xff.toByte(),
-                0x01,
-            )
-        val frame2Vp8l =
-            byteArrayOf(
-                0x2f,
-                0,
-                0,
-                0,
-                0,
-                0x07,
-                0x10,
-                0xd1.toByte(),
-                0xff.toByte(),
-                0xfe.toByte(),
-                0x07,
-                0x22,
-                0xa2.toByte(),
-                0xff.toByte(),
-                0x01,
-            )
         val frameHeader = ByteArray(16)
         val frame1WithMeta =
             webpChunk(
                 "ANMF",
                 frameHeader +
-                    webpChunk("VP8L", frame1Vp8l) +
+                    webpChunk("VP8L", SAMPLE_VP8L_FRAME_1) +
                     webpChunk("PROP", "ANMF-PROP-SECRET-1".encodeToByteArray()),
             )
         val frame2WithMeta =
             webpChunk(
                 "ANMF",
                 frameHeader +
-                    webpChunk("VP8L", frame2Vp8l) +
+                    webpChunk("VP8L", SAMPLE_VP8L_FRAME_2) +
                     webpChunk("C2PA", "ANMF-C2PA-SECRET-2".encodeToByteArray()),
             )
-        val vp8xPayload = byteArrayOf(0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-        val body =
-            "WEBP".encodeToByteArray() +
-                webpChunk("VP8X", vp8xPayload) +
-                webpChunk("ANIM", byteArrayOf(0, 0, 0, 0, 0, 0)) +
-                frame1WithMeta +
-                frame2WithMeta
-        val animatedWithNestedMeta = "RIFF".encodeToByteArray() + u32le(body.size) + body
+        val animatedWithNestedMeta =
+            animatedWebp(byteArrayOf(0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0), frame1WithMeta, frame2WithMeta)
 
-        // Confirm the unstripped animated WebP passes animation admission before scrubbing.
         assertEquals(ImageAnimationStatus.ANIMATED, MediaPipeline.imageAnimationStatus(animatedWithNestedMeta))
 
         val stripped = requireNotNull(stripWebpMetadata(animatedWithNestedMeta))
@@ -268,28 +231,40 @@ class VoiceAndAllowlistMetadataScrubTest {
         assertFalse("nested C2PA subchunk must be stripped", "ANMF-C2PA-SECRET-2" in text)
         assertEquals((stripped.size - 8).toLong(), u32le(stripped, 4))
         assertEquals(ImageAnimationStatus.ANIMATED, MediaPipeline.imageAnimationStatus(stripped))
+    }
 
-        // Verify ALPH + VP8 inside ANMF are preserved while unknown subchunks are discarded.
+    @Test
+    fun animatedWebpAnmfPreservesAlphAndVp8WhileDiscardingUnknownSubchunks() {
         val vp8WithAlpha =
             webpChunk(
                 "ANMF",
-                frameHeader +
+                ByteArray(16) +
                     webpChunk("ALPH", byteArrayOf(0, 0xff.toByte())) +
                     webpChunk("VP8 ", byteArrayOf(0x11, 0x22, 0x33, 0x44)) +
                     webpChunk("JUMD", "ANMF-JUMD-SECRET".encodeToByteArray()),
             )
-        val alphaBody =
-            "WEBP".encodeToByteArray() +
-                webpChunk("VP8X", byteArrayOf(0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0)) +
-                webpChunk("ANIM", byteArrayOf(0, 0, 0, 0, 0, 0)) +
-                vp8WithAlpha
-        val alphaWebp = "RIFF".encodeToByteArray() + u32le(alphaBody.size) + alphaBody
+        val alphaWebp = animatedWebp(byteArrayOf(0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0), vp8WithAlpha)
         val strippedAlpha = requireNotNull(stripWebpMetadata(alphaWebp))
         val alphaText = String(strippedAlpha, Charsets.ISO_8859_1)
         assertTrue("ALPH subchunk kept", "ALPH" in alphaText)
         assertTrue("VP8  subchunk kept", "VP8 " in alphaText)
         assertFalse("nested JUMD subchunk dropped", "ANMF-JUMD-SECRET" in alphaText)
         assertEquals((strippedAlpha.size - 8).toLong(), u32le(strippedAlpha, 4))
+    }
+
+    private fun animatedWebp(
+        vp8xPayload: ByteArray,
+        vararg frames: ByteArray,
+    ): ByteArray {
+        val body =
+            ByteArrayOutputStream()
+                .apply {
+                    write("WEBP".encodeToByteArray())
+                    write(webpChunk("VP8X", vp8xPayload))
+                    write(webpChunk("ANIM", byteArrayOf(0, 0, 0, 0, 0, 0)))
+                    frames.forEach(::write)
+                }.toByteArray()
+        return "RIFF".encodeToByteArray() + u32le(body.size) + body
     }
 
     @Test
@@ -393,19 +368,24 @@ class VoiceAndAllowlistMetadataScrubTest {
         val out = ByteArrayOutputStream(jpeg.size)
         out.write(jpeg, 0, 2)
         var pos = 2
-        while (pos < jpeg.size && u8(jpeg, pos) == 0xff) {
+        var done = false
+        while (!done && pos < jpeg.size && u8(jpeg, pos) == 0xff) {
             val start = pos
             while (pos < jpeg.size && u8(jpeg, pos) == 0xff) pos++
-            if (pos >= jpeg.size) break
-            val marker = u8(jpeg, pos++)
-            if (marker == 0xd9 || marker == 0xda) {
-                out.write(jpeg, start, jpeg.size - start)
-                break
+            if (pos >= jpeg.size) {
+                done = true
+            } else {
+                val marker = u8(jpeg, pos++)
+                if (marker == 0xd9 || marker == 0xda) {
+                    out.write(jpeg, start, jpeg.size - start)
+                    done = true
+                } else {
+                    val length = u16be(jpeg, pos)
+                    val end = pos + length
+                    if (marker != 0xe2) out.write(jpeg, start, end - start)
+                    pos = end
+                }
             }
-            val length = u16be(jpeg, pos)
-            val end = pos + length
-            if (marker != 0xe2) out.write(jpeg, start, end - start)
-            pos = end
         }
         return out.toByteArray()
     }
@@ -489,4 +469,44 @@ class VoiceAndAllowlistMetadataScrubTest {
             (value ushr 16).toByte(),
             (value ushr 24).toByte(),
         )
+
+    private companion object {
+        val SAMPLE_VP8L_FRAME_1 =
+            byteArrayOf(
+                0x2f,
+                0,
+                0,
+                0,
+                0,
+                0x07,
+                0x10,
+                0xfd.toByte(),
+                0x8f.toByte(),
+                0xfe.toByte(),
+                0x07,
+                0x22,
+                0xa2.toByte(),
+                0xff.toByte(),
+                0x01,
+            )
+
+        val SAMPLE_VP8L_FRAME_2 =
+            byteArrayOf(
+                0x2f,
+                0,
+                0,
+                0,
+                0,
+                0x07,
+                0x10,
+                0xd1.toByte(),
+                0xff.toByte(),
+                0xfe.toByte(),
+                0x07,
+                0x22,
+                0xa2.toByte(),
+                0xff.toByte(),
+                0x01,
+            )
+    }
 }

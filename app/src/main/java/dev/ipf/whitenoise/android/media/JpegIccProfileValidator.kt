@@ -191,13 +191,7 @@ private fun hasValidIccTagTable(profile: ByteArray): Boolean {
 private fun hasValidIccTagElementHeader(
     profile: ByteArray,
     offset: Int,
-): Boolean {
-    if (!isPrintableAsciiFourCc(profile, offset)) return false
-    for (i in 4 until 8) {
-        if (profile[offset + i].toInt() != 0) return false
-    }
-    return true
-}
+): Boolean = isPrintableAsciiFourCc(profile, offset) && (4 until 8).all { profile[offset + it].toInt() == 0 }
 
 private fun isPrintableAsciiFourCc(
     bytes: ByteArray,
