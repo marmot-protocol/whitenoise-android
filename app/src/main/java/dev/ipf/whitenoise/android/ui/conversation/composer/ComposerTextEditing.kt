@@ -170,6 +170,7 @@ private fun repairPartialChipReplacement(
         }
     }
 }
+
 /**
  * Deleting part of a rendered shortcode deletes all of it, so one backspace removes the emoji instead of
  * revealing a broken `:shortcode`. Null when [proposed] is not a deletion that splits one.
