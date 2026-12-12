@@ -160,8 +160,7 @@ private fun emptyShareChatPickerDataSource(): ShareChatPickerDataSource =
         retryLoad = {},
     )
 
-private fun BlockListMirror.isReadyFor(accountRef: String): Boolean =
-    this.accountRef == accountRef && (revision != null || !available)
+private fun BlockListMirror.isReadyFor(account: String) = accountRef == account && (revision != null || !available)
 
 private fun buildDestinationAccountDataSource(
     accountController: ChatsController,

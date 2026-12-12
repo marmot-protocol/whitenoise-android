@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -72,6 +73,7 @@ internal class ChatListMemberFetches(
     // `finally`. Failed or transiently-empty loads schedule a backoff retry;
     // `bind()` clears the set alongside the cache to reset both at once.
     private val inFlightMemberFetches = mutableSetOf<String>()
+    private val inFlightCompletions = mutableMapOf<String, CompletableDeferred<Unit>>()
 
     // Exponential-backoff tier per group for roster reads that fail or return a
     // roster too incomplete to cache (e.g. empty while catch-up is still
@@ -117,17 +119,27 @@ internal class ChatListMemberFetches(
      * The caller must release each claim with [finishInFlight] once that read publishes or fails.
      */
     fun markInFlight(groupIds: Collection<String>) {
-        inFlightMemberFetches.addAll(groupIds)
+        groupIds.forEach { groupIdHex ->
+            inFlightMemberFetches.add(groupIdHex)
+            inFlightCompletions.putIfAbsent(groupIdHex, CompletableDeferred())
+        }
     }
 
     /** Releases a claim taken by [markInFlight]. */
     fun finishInFlight(groupIdHex: String) {
         inFlightMemberFetches.remove(groupIdHex)
+        inFlightCompletions.remove(groupIdHex)?.complete(Unit)
     }
 
     /** Releases the claims taken by [markInFlight] for [groupIds]. */
     fun finishInFlight(groupIds: Iterable<String>) {
-        groupIds.forEach { inFlightMemberFetches.remove(it) }
+        groupIds.forEach(::finishInFlight)
+    }
+
+    /** Suspends until any currently in-flight roster fetch for [groupIds] completes or is cancelled. */
+    suspend fun awaitInFlight(groupIds: Collection<String>) {
+        val pending = groupIds.mapNotNull { inFlightCompletions[it] }
+        pending.forEach { it.await() }
     }
 
     /** Runs [action] under the controller-wide permit pool shared by every roster read. */
@@ -162,6 +174,8 @@ internal class ChatListMemberFetches(
     /** Resets every group's fetch state with the backing projection. */
     fun clear() {
         inFlightMemberFetches.clear()
+        inFlightCompletions.values.forEach { it.complete(Unit) }
+        inFlightCompletions.clear()
         memberFetchRetryJobsByGroup.values.forEach(Job::cancel)
         memberFetchRetryJobsByGroup.clear()
         memberFetchRetryBackoffTierByGroup.clear()
@@ -204,7 +218,7 @@ internal class ChatListMemberFetches(
                 .toList()
         if (pending.isEmpty()) return
         if (failedMemberFetches.removeAll(pending.toSet())) host.advanceMemberSnapshotsRevision()
-        inFlightMemberFetches.addAll(pending)
+        markInFlight(pending)
         pending.forEach { groupIdHex ->
             host.recomputeScope.launch {
                 try {
@@ -235,7 +249,7 @@ internal class ChatListMemberFetches(
                     // already cleared the set; removing again would be
                     // a no-op but obscures the invariant.
                     if (host.isActiveBindEpoch(epoch)) {
-                        inFlightMemberFetches.remove(groupIdHex)
+                        finishInFlight(groupIdHex)
                         if (
                             !host.memberCacheLifetime.isCurrent(cacheEpoch) &&
                             host.memberSnapshotNeedsFetch(groupIdHex)

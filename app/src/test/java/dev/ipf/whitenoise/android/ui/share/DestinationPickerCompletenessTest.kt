@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.share
 
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
@@ -198,21 +197,9 @@ class DestinationPickerCompletenessTest {
                 )
             SideEffect { source = current }
         }
-        try {
-            awaitPicker {
-                val ids = source?.targets?.map { it.group.groupIdHex }.orEmpty()
-                source?.targetsComplete == true && fixture.retainedUnblocked in ids && fixture.offWindowUnblocked in ids
-            }
-        } catch (timeout: ComposeTimeoutException) {
-            val current = source
-            val controller = current?.controller
-            val ids = current?.targets?.map { it.group.groupIdHex.take(4) }.orEmpty()
-            val hasRetained = controller?.containsGroup(fixture.retainedUnblocked)
-            val detail =
-                "complete=${current?.targetsComplete} loading=${current?.isLoading} ids=$ids " +
-                    "membersRev=${current?.memberSnapshotsRevision} targetsRev=${current?.targetsRevision} " +
-                    "bound=${controller?.boundAccountRef} hasRet=$hasRetained"
-            throw AssertionError(detail, timeout)
+        awaitPicker {
+            val ids = source?.targets?.map { it.group.groupIdHex }.orEmpty()
+            source?.targetsComplete == true && fixture.retainedUnblocked in ids && fixture.offWindowUnblocked in ids
         }
         composeRule.runOnIdle {
             assertEquals(ACCOUNT_REF, fixture.state.runtimeMirrors.blocks.accountRef)

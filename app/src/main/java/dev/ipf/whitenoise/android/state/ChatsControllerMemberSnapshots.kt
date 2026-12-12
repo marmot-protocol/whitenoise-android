@@ -34,12 +34,12 @@ internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String): 
 internal suspend fun ChatsController.resolveForwardTargetMembers(presented: List<PresentedChatRowFfi>) {
     val account = accountRef ?: return
     val epoch = bindEpoch
+    val distinct = presented.distinctBy { it.row.groupIdHex }
     do {
         val cacheEpoch = memberCacheEpoch
-        val pending =
-            presented.distinctBy { it.row.groupIdHex }.filter {
-                memberSnapshotNeedsFetch(it.row.groupIdHex) && !memberFetches.isInFlight(it.row.groupIdHex)
-            }
+        val needingFetch = distinct.filter { memberSnapshotNeedsFetch(it.row.groupIdHex) }
+        val alreadyInFlight = needingFetch.map { it.row.groupIdHex }.filter(memberFetches::isInFlight)
+        val pending = needingFetch.filterNot { memberFetches.isInFlight(it.row.groupIdHex) }
         val ids = pending.map { it.row.groupIdHex }
         memberFetches.markInFlight(ids)
         try {
@@ -47,8 +47,13 @@ internal suspend fun ChatsController.resolveForwardTargetMembers(presented: List
         } finally {
             if (isActiveBindEpoch(epoch)) memberFetches.finishInFlight(ids)
         }
-        // A live roster invalidation supersedes this read; retry under the same picker-owned coroutine.
-    } while (isActiveBindEpoch(epoch) && !memberCacheLifetime.isCurrent(cacheEpoch))
+        if (alreadyInFlight.isNotEmpty() && isActiveBindEpoch(epoch)) {
+            memberFetches.awaitInFlight(alreadyInFlight)
+        }
+        val retryUnresolved =
+            alreadyInFlight.any { memberSnapshotNeedsFetch(it) && !memberFetches.isInFlight(it) }
+        // A live roster invalidation or cancelled sibling fetch supersedes this read; retry under this coroutine.
+    } while (isActiveBindEpoch(epoch) && (!memberCacheLifetime.isCurrent(cacheEpoch) || retryUnresolved))
 }
 
 /** Prefers identifier-only local pages; failure falls back to the existing shared permit pool. */
