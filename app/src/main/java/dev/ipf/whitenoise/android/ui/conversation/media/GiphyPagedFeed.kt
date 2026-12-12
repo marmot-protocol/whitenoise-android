@@ -137,8 +137,8 @@ internal class GiphyPagedFeed(
         val current = stateHolder.value as? GiphySearchState.Results
         val offset = nextOffset
         val ready = !disposed && source != GiphyFeedSource.Idle && appendJob?.isActive != true
-        return if (ready && current != null && offset != null && canContinue(current)) {
-            AppendTarget(current, offset)
+        return if (ready && current != null && offset != null) {
+            AppendTarget(current, offset).takeIf { canContinue(current) }
         } else {
             null
         }
