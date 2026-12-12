@@ -22,6 +22,7 @@ internal class PinnedShortcutTapGate(
     private val evaluationPending: () -> Boolean,
     private val evaluateForeground: () -> Unit = {},
     private val pending: PinnedShortcutTapState = PinnedShortcutTapState(),
+    private val appContext: Context? = null,
 ) {
     /** Production ownership stays in AppState; callbacks let routing interleavings use the actual gate in tests. */
     constructor(
@@ -33,13 +34,14 @@ internal class PinnedShortcutTapGate(
         evaluationPending = { appState.appLock.evaluationPending },
         evaluateForeground = { appState.appLock.maybeShowForForeground() },
         pending = pending,
+        appContext = appState.appContext,
     )
 
     /** True while the lock decision for this pin tap is still loading; the tap is retained for [release]. */
     fun hold(intent: Intent?): Boolean {
         val validAction =
             intent?.action == PinnedConversationNavigation.ACTION_OPEN &&
-                PinnedConversationNavigation.capability(intent) != null
+                PinnedConversationNavigation.capability(intent, appContext) != null
         if (!validAction) return false
         evaluateForeground()
         val waiting = lockDecision() == PinnedShortcutLockDecision.WAIT

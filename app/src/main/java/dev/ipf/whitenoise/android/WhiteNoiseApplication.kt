@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.openMarmotRuntime
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity
@@ -209,7 +210,11 @@ open class WhiteNoiseApplication :
         AttachmentTransfers.install(this)
         ConversationShortcutKey.attach(this)
         applicationScope.launch(Dispatchers.IO) {
-            ConversationShortcutKey.warmAndPurgeLegacyShortcuts(this@WhiteNoiseApplication)
+            runCatchingCancellable {
+                ConversationShortcutKey.warmAndPurgeLegacyShortcuts(this@WhiteNoiseApplication)
+            }.onFailure {
+                Log.w("WhiteNoiseApplication", "conversation shortcut key warmup will retry")
+            }
             recoverSharedPlaintextWipes(this@WhiteNoiseApplication) { _, _ ->
                 Log.w("WhiteNoiseApplication", "shared plaintext cleanup will retry")
             }

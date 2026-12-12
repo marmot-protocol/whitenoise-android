@@ -32,8 +32,14 @@ internal object PinnedConversationNavigation {
             data = uri(capability)
         }
 
-    /** Accepts only the strict launcher URI shape; credentials are validated separately against private storage. */
-    fun capability(intent: Intent?): PinnedConversationCapability? =
+    /**
+     * Accepts only install-keyed launcher URIs (unforgeable without the install secret) or still-valid pre-upgrade
+     * legacy pinned shortcuts whose credentials match private verifiers (#5135).
+     */
+    fun capability(
+        intent: Intent?,
+        context: Context? = null,
+    ): PinnedConversationCapability? =
         runCatching {
             val data = intent?.data ?: return@runCatching null
             val expectedLocation = data.scheme == SCHEME && data.host == "conversation" && data.fragment.isNullOrEmpty()
@@ -43,13 +49,20 @@ internal object PinnedConversationNavigation {
             val accountToken = data.getQueryParameter("account_token") ?: return@runCatching null
             val groupToken = data.getQueryParameter("group_token") ?: return@runCatching null
             val capability = PinnedConversationCapability(account, group, accountToken, groupToken)
-            capability.takeIf { data.path == "/${it.shortcutId}" || data.path == "/${it.legacyShortcutId}" }
+            val keyedPath = capability.keyedShortcutIdOrNull(context)?.let { "/$it" }
+            val isKeyed = keyedPath != null && data.path == keyedPath
+            val isValidLegacy =
+                !isKeyed &&
+                    context != null &&
+                    data.path == "/${capability.legacyShortcutId}" &&
+                    PinnedConversationTokens.create(context).isValid(capability)
+            capability.takeIf { isKeyed || isValidLegacy }
         }.getOrNull()
 
     /**
-     * Parses a pinned-shortcut tap. Bare or malformed intents without a valid capability URI are ignored (`null`)
-     * so external callers cannot disrupt active conversations or pending routes; a structurally valid capability
-     * that is revoked or arrives while locked safely falls back to the app root.
+     * Parses a pinned-shortcut tap. Bare, malformed, or forged intents without an authentic capability URI are
+     * ignored (`null`) so external callers cannot disrupt active conversations or pending routes; an authentic
+     * install-keyed capability that is revoked, or any valid capability arriving while locked, falls back to root.
      */
     fun target(
         context: Context,
@@ -57,7 +70,7 @@ internal object PinnedConversationNavigation {
         activeAccountRef: String?,
         locked: Boolean,
     ): NotificationTarget? {
-        val capability = intent?.takeIf { it.action == ACTION_OPEN }?.let(::capability) ?: return null
+        val capability = intent?.takeIf { it.action == ACTION_OPEN }?.let { capability(it, context) } ?: return null
         return if (!locked && PinnedConversationTokens.create(context).isValid(capability)) {
             NotificationTarget(
                 capability.accountRef,

@@ -12,6 +12,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 private const val SHORTCUT_KEY_NAME = "conversation_shortcut_id_key"
+private const val LEGACY_PURGE_DONE_NAME = "conversation_shortcut_legacy_purge_done"
 private const val SHORTCUT_KEY_BYTES = 32
 private const val SHORTCUT_HMAC = "HmacSHA256"
 private const val SHORTCUT_DIGEST_HEX_CHARS = 32
@@ -44,27 +45,32 @@ internal object ConversationShortcutKey {
     }
 
     /**
-     * Loads or creates the install key off-main; when a fresh key is created on an upgraded install, removes
-     * non-card legacy Direct Share dynamic shortcuts so chat-list refresh republishes them under keyed IDs.
+     * Loads or creates the install key off-main and removes non-card legacy Direct Share dynamic shortcuts until
+     * migration completion is durably recorded, so interrupted or failed purges retry on the next startup.
      */
     fun warmAndPurgeLegacyShortcuts(context: Context) {
         val dir = context.noBackupFilesDir
-        val created =
+        val loaded =
             synchronized(lock) {
                 attachedDirectory = dir
-                loadOrCreateLocked(dir).second
+                runCatching { loadOrCreateLocked(dir) }.isSuccess
             }
-        if (created) {
-            purgeLegacyDirectShareShortcuts(context.applicationContext)
+        if (!loaded) return
+        val marker = File(dir, LEGACY_PURGE_DONE_NAME)
+        if (!marker.exists() && purgeLegacyDirectShareShortcuts(context.applicationContext)) {
+            runCatching { marker.writeBytes(byteArrayOf(1)) }
         }
     }
 
-    /** Computes the install-keyed HMAC-SHA256 prefix for [input], optionally scoped to [context]'s install dir. */
+    /**
+     * Computes the install-keyed HMAC-SHA256 prefix for [input], or returns null if persisted key storage fails
+     * so key-storage errors never crash Compose composition or fall back to an unstable ephemeral key.
+     */
     fun hmacHex(
         input: String,
         context: Context? = null,
-    ): String {
-        val key = resolveKey(context)
+    ): String? {
+        val key = resolveKey(context) ?: return null
         val mac = Mac.getInstance(SHORTCUT_HMAC).apply { init(SecretKeySpec(key, SHORTCUT_HMAC)) }
         val digest = mac.doFinal(input.toByteArray(Charsets.UTF_8))
         return digest
@@ -72,32 +78,30 @@ internal object ConversationShortcutKey {
             .take(SHORTCUT_DIGEST_HEX_CHARS)
     }
 
-    private fun resolveKey(context: Context?): ByteArray =
+    private fun resolveKey(context: Context?): ByteArray? =
         synchronized(lock) {
             val dir = context?.noBackupFilesDir ?: attachedDirectory
             val cached = cachedKey
             when {
                 dir == null -> ephemeralFallbackKey
                 cached != null && cachedPath == dir.absolutePath -> cached
-                else -> loadOrCreateLocked(dir).first
+                else -> runCatching { loadOrCreateLocked(dir) }.getOrNull()
             }
         }
 
-    private fun loadOrCreateLocked(directory: File): Pair<ByteArray, Boolean> {
+    private fun loadOrCreateLocked(directory: File): ByteArray {
         directory.mkdirs()
         val keyFile = AtomicFile(File(directory, SHORTCUT_KEY_NAME))
-        var created = false
         val key =
             try {
                 keyFile.readFully()
             } catch (_: FileNotFoundException) {
-                created = true
                 writeNewKey(keyFile)
             }
         check(key.size == SHORTCUT_KEY_BYTES) { "invalid conversation shortcut key" }
         cachedPath = directory.absolutePath
         cachedKey = key
-        return key to created
+        return key
     }
 
     private fun writeNewKey(keyFile: AtomicFile): ByteArray {
@@ -115,7 +119,7 @@ internal object ConversationShortcutKey {
         return persisted
     }
 
-    private fun purgeLegacyDirectShareShortcuts(context: Context) {
+    private fun purgeLegacyDirectShareShortcuts(context: Context): Boolean =
         runCatching {
             val cardIds = liveCardShortcutIds(context)
             val staleIds =
@@ -129,6 +133,6 @@ internal object ConversationShortcutKey {
             if (staleIds.isNotEmpty()) {
                 ShortcutManagerCompat.removeDynamicShortcuts(context, staleIds)
             }
-        }
-    }
+            true
+        }.getOrDefault(false)
 }

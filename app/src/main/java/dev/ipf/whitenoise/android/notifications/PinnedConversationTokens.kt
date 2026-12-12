@@ -26,9 +26,16 @@ class PinnedConversationCapability internal constructor(
 ) {
     /** A new account/group incarnation gets a different platform ID, so stale callbacks cannot disable a new pin. */
     internal val shortcutId: String
-        get() =
-            checkNotNull(conversationShortcutId(accountRef, groupIdHex)) +
-                "-pin-" + sha256Hex("$accountToken\u0000$groupToken").take(24)
+        get() = checkNotNull(keyedShortcutIdOrNull())
+
+    /** Install-keyed launcher shortcut ID, or null when persisted shortcut-key storage is unavailable. */
+    internal fun keyedShortcutIdOrNull(context: Context? = null): String? {
+        val base =
+            context?.let { conversationShortcutId(it, accountRef, groupIdHex) }
+                ?: conversationShortcutId(accountRef, groupIdHex)
+                ?: return null
+        return "$base-pin-${sha256Hex("$accountToken\u0000$groupToken").take(24)}"
+    }
 
     /** Pre-upgrade unkeyed launcher ID so existing pinned shortcuts stay recognized after shortcut-key migration. */
     internal val legacyShortcutId: String

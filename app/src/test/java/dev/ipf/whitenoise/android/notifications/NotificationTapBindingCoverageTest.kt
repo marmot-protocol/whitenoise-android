@@ -140,6 +140,15 @@ class NotificationTapBindingCoverageTest {
         assertNotEquals(idA, idB)
         assertNotEquals(idA, unkeyed)
         assertNotEquals(idB, unkeyed)
+
+        // Unreadable/corrupt key storage fails closed to null rather than throwing into Compose UI.
+        val brokenDir = File(context.cacheDir, "shortcut-install-broken").apply { mkdirs() }
+        File(brokenDir, "conversation_shortcut_id_key").writeBytes(byteArrayOf(1, 2, 3))
+        val brokenInstall =
+            object : ContextWrapper(context) {
+                override fun getNoBackupFilesDir(): File = brokenDir
+            }
+        assertNull(conversationShortcutId(brokenInstall, "account-a", "group-1"))
     }
 
     private fun source(path: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$path")

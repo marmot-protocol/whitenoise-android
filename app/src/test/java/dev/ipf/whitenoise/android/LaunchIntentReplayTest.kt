@@ -8,12 +8,18 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
+import dev.ipf.whitenoise.android.notifications.NotificationInboundState
 import dev.ipf.whitenoise.android.notifications.NotificationProfileTileRoute
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
+import dev.ipf.whitenoise.android.notifications.PinnedConversationCapability
 import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
+import dev.ipf.whitenoise.android.notifications.SignInAlertNavigation
+import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.PinnedShortcutLockDecision
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -113,27 +119,81 @@ class LaunchIntentReplayTest {
     fun forgedInternalNavigationIntentsAreIgnoredAndPreservePendingRoute() {
         val context = RuntimeEnvironment.getApplication()
         val tokens = NotificationTapTokens.create(context)
-        val first = launch(startsTap = true)
+        val inbound = NotificationInboundState()
+        val appState = WhiteNoiseAppState(context = context, draftStore = DraftStore.forContext(context))
         val tileRoute = NotificationProfileTileRoute()
-        val pinGate = PinnedShortcutTapGate({ PinnedShortcutLockDecision.WAIT }, { "account-a" }, { true })
-
-        val forgedIntents =
-            listOf(
-                Intent(NotificationProfileTileRoute.ACTION_OPEN),
-                Intent(AppUpdateNavigation.ACTION_OPEN_UPDATE, Uri.parse("darkmatter-update://available/9.9.9")),
-                Intent(PinnedConversationNavigation.ACTION_OPEN),
-                Intent(PinnedConversationNavigation.ACTION_OPEN, Uri.parse("whitenoise-pinned://conversation/bad")),
+        val dismissal = ForegroundConversationDismissalCoordinator()
+        val pinGate =
+            PinnedShortcutTapGate(
+                lockDecision = { PinnedShortcutLockDecision.WAIT },
+                activeAccount = { "account-a" },
+                evaluationPending = { true },
+                appContext = context,
             )
-        for (forged in forgedIntents) {
-            assertFalse(tileRoute.accept(forged, tokens))
-            assertFalse(AppUpdateNavigation.isUpdateTap(forged, tokens))
+        val first =
+            Host(savedState = null, generationProvider = { inbound.routeGeneration }) {
+                listOf(inbound.target, inbound.pendingLink)
+            }
+        inbound.route(
+            parsedTarget = null,
+            parsedShare = null,
+            dataString = "whitenoise:peer",
+            profilePayload = null,
+            shareRequest = null,
+        )
+        first.recordRouted()
+        val initialGeneration = inbound.routeGeneration
+        var updateTaps = 0
+        for (forged in forgedInternalIntents()) {
+            assertFalse(
+                consumeInternalNavigationIntent(
+                    intent = forged,
+                    tokens = tokens,
+                    appState = appState,
+                    pinTapGate = pinGate,
+                    notificationInboundState = inbound,
+                    foregroundConversationDismissal = dismissal,
+                    notificationProfileTileRoute = tileRoute,
+                    onUpdateTap = { updateTaps += 1 },
+                ),
+            )
             assertFalse(pinGate.hold(forged))
-            assertNull(PinnedConversationNavigation.target(context, forged, "account-a", locked = false))
+            assertNull(pinGate.target(context, forged))
             assertNull(inboundProfileDataString(forged, retainNotification = false))
         }
-        assertTrue(
-            "forged internal intents must leave the pending launch route intact",
-            create(first.save()).routesLaunch,
+        assertEquals(0, updateTaps)
+        assertEquals(initialGeneration, inbound.routeGeneration)
+        assertEquals("whitenoise:peer", inbound.pendingLink)
+        val restored =
+            Host(savedState = first.save(), generationProvider = { inbound.routeGeneration }) {
+                listOf(inbound.target, inbound.pendingLink)
+            }
+        assertTrue("forged internal intents must leave the pending launch route intact", restored.routesLaunch)
+    }
+
+    private fun forgedInternalIntents(): List<Intent> {
+        val legacyCap = PinnedConversationCapability("account-a", "ab".repeat(16), "forged-a", "forged-g")
+        val forgedLegacyPin =
+            Intent(
+                PinnedConversationNavigation.ACTION_OPEN,
+                Uri
+                    .Builder()
+                    .scheme("whitenoise-pinned")
+                    .authority("conversation")
+                    .appendPath(legacyCap.legacyShortcutId)
+                    .appendQueryParameter("account", legacyCap.accountRef)
+                    .appendQueryParameter("group", legacyCap.groupIdHex)
+                    .appendQueryParameter("account_token", legacyCap.accountToken)
+                    .appendQueryParameter("group_token", legacyCap.groupToken)
+                    .build(),
+            )
+        return listOf(
+            Intent(NotificationProfileTileRoute.ACTION_OPEN),
+            Intent(AppUpdateNavigation.ACTION_OPEN_UPDATE, Uri.parse("darkmatter-update://available/9.9.9")),
+            Intent(SignInAlertNavigation.ACTION_OPEN).putExtra("account_ref", "account-a"),
+            Intent(PinnedConversationNavigation.ACTION_OPEN),
+            Intent(PinnedConversationNavigation.ACTION_OPEN, Uri.parse("whitenoise-pinned://conversation/bad")),
+            forgedLegacyPin,
         )
     }
 
@@ -143,10 +203,12 @@ class LaunchIntentReplayTest {
 
     private inner class Host(
         savedState: Bundle?,
+        generationProvider: () -> Long = { generation },
+        pendingProvider: () -> List<Any?> = { listOf(pendingTap, devicesRequest) },
     ) : SavedStateRegistryOwner {
         private val registry = LifecycleRegistry.createUnsafe(this)
         private val controller = SavedStateRegistryController.create(this)
-        private val replay = LaunchIntentReplay({ generation }) { listOf(pendingTap, devicesRequest) }
+        private val replay = LaunchIntentReplay(generationProvider, pendingProvider)
         val routesLaunch: Boolean
 
         override val lifecycle: Lifecycle get() = registry
@@ -157,6 +219,11 @@ class LaunchIntentReplayTest {
             controller.performRestore(savedState)
             registry.currentState = Lifecycle.State.CREATED
             routesLaunch = replay.attach(savedStateRegistry, savedState)
+        }
+
+        /** Marks a real inbound route as started by this launch without touching the default fixture fields. */
+        fun recordRouted() {
+            replay.launched(routed = true)
         }
 
         /** Routes the creation intent, which advances the generation and may leave a tap pending. */

@@ -285,6 +285,49 @@ class PinnedConversationNavigationTest {
         assertNull(PinnedConversationNavigation.target(context, Intent(Intent.ACTION_MAIN), "account-a", false))
     }
 
+    /** Forged legacy unkeyed pin URIs cannot hold or redirect; genuine still-valid legacy pins still route (#5135). */
+    @Test
+    fun forgedLegacyPinUriIsRejectedWhileValidLegacyPinStillRoutes() {
+        val gate =
+            PinnedShortcutTapGate(
+                lockDecision = { PinnedShortcutLockDecision.WAIT },
+                activeAccount = { "account-a" },
+                evaluationPending = { true },
+                appContext = context,
+            )
+        val validCap = requireNotNull(tokens.issue("account-a", GROUP))
+        val validLegacyIntent = legacyPinIntent(validCap)
+        assertTrue(gate.hold(validLegacyIntent))
+        val held = requireNotNull(gate.release())
+        assertEquals(GROUP, PinnedConversationNavigation.target(context, held, "account-a", locked = false)?.groupIdHex)
+        assertEquals(
+            NotificationTargetKind.CHAT_LIST,
+            PinnedConversationNavigation.target(context, held, "account-a", locked = true)?.kind,
+        )
+
+        val forgedCap = PinnedConversationCapability("account-a", GROUP, "forged-account-token", "forged-group-token")
+        val forgedLegacyIntent = legacyPinIntent(forgedCap)
+        assertTrue(gate.hold(validLegacyIntent))
+        assertFalse(gate.hold(forgedLegacyIntent))
+        assertEquals(validLegacyIntent.data, gate.release()?.data)
+        assertNull(PinnedConversationNavigation.target(context, forgedLegacyIntent, "account-a", locked = false))
+    }
+
+    private fun legacyPinIntent(capability: PinnedConversationCapability): Intent =
+        Intent(
+            PinnedConversationNavigation.ACTION_OPEN,
+            Uri
+                .Builder()
+                .scheme("whitenoise-pinned")
+                .authority("conversation")
+                .appendPath(capability.legacyShortcutId)
+                .appendQueryParameter("account", capability.accountRef)
+                .appendQueryParameter("group", capability.groupIdHex)
+                .appendQueryParameter("account_token", capability.accountToken)
+                .appendQueryParameter("group_token", capability.groupToken)
+                .build(),
+        )
+
     private companion object {
         /** The 32-hex shape MDK emits for a 16-byte group ID. */
         val GROUP = "ab".repeat(16)
