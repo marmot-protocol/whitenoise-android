@@ -104,7 +104,9 @@ class NotificationTapTokens internal constructor(
     ): Boolean {
         val stored = preferences.getString(storageKey(notificationKey), null)?.takeIf(::isPlausibleToken)
         val candidate = token?.takeIf(::isPlausibleToken)
-        return stored != null && candidate != null && constantTimeEquals(stored, candidate)
+        return stored != null &&
+            candidate != null &&
+            MessageDigest.isEqual(stored.toByteArray(Charsets.UTF_8), candidate.toByteArray(Charsets.UTF_8))
     }
 
     private fun pruneIfNeeded() {

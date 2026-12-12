@@ -127,11 +127,12 @@ internal object NotificationPreviewPreferences {
                 runCatching {
                     preferences(context)
                         .edit()
-                        .putString(MODE_KEY, mode.storedValue)
-                        .putBoolean(KEY, mode == NotificationPreviewMode.FULL)
-                        .putLong(EPOCH_KEY, savedEpoch)
-                        .putLong(MODE_EPOCH_KEY, savedEpoch)
-                        .commit()
+                        .apply {
+                            putString(MODE_KEY, mode.storedValue)
+                            putBoolean(KEY, mode == NotificationPreviewMode.FULL)
+                            putLong(EPOCH_KEY, savedEpoch)
+                            putLong(MODE_EPOCH_KEY, savedEpoch)
+                        }.commit()
                 }.getOrDefault(false)
             synchronized(UserEventNotificationGroup.mutationLock) {
                 synchronized(stateLock) {
