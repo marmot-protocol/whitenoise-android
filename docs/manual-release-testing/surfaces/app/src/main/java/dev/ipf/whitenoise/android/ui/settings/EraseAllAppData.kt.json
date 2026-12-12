@@ -158,14 +158,6 @@
         ]
       },
       {
-        "surface": "string:sign_out_and_wipe_sheet_destroyed_heading",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
-        "anchor": "R.string.sign_out_and_wipe_sheet_destroyed_heading",
-        "test_ids": [
-          "SET-096"
-        ]
-      },
-      {
         "surface": "string:toast_app_lock_screen_lock_required",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
         "anchor": "R.string.toast_app_lock_screen_lock_required",

@@ -1,0 +1,49 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowTitleMetadata.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ChatRowTitleMetadata",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowTitleMetadata.kt",
+        "anchor": "fun ChatRowTitleMetadata(",
+        "test_ids": [
+          "PRO-014",
+          "PRO-015",
+          "CHL-002",
+          "GRP-052"
+        ]
+      },
+      {
+        "surface": "ChatRowTitleStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowTitleMetadata.kt",
+        "anchor": "fun ChatRowTitleStatus(",
+        "test_ids": [
+          "CHL-002",
+          "CHL-011",
+          "CHL-016",
+          "FIND-003"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.chat_muted_badge",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowTitleMetadata.kt",
+        "anchor": "R.string.chat_muted_badge",
+        "test_ids": [
+          "CHL-002"
+        ]
+      },
+      {
+        "surface": "R.string.disappearing_messages",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowTitleMetadata.kt",
+        "anchor": "R.string.disappearing_messages",
+        "test_ids": [
+          "CHL-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -152,30 +152,3 @@ internal fun VoiceTransportBarContent(
         },
     )
 }
-
-/** Static design preview uses the same stateless renderer as the live shell. */
-@androidx.compose.ui.tooling.preview.Preview(showBackground = true)
-@Composable
-@Suppress("FunctionNaming")
-private fun VoiceTransportPreview() {
-    dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme {
-        VoiceTransportBarContent(
-            state =
-                VoicePlaybackController.PlaybackState(
-                    key = "preview",
-                    isPlaying = true,
-                    positionMs = 12_000,
-                    durationMs = 45_000,
-                    ready = true,
-                    source =
-                        dev.ipf.whitenoise.android.audio
-                            .VoicePlaybackSource("personal", "group", "message", "Maya"),
-                ),
-            onPlayingChange = {},
-            onStop = {},
-            onSeekBy = {},
-            onCycleSpeed = {},
-            onBodyClick = {},
-        )
-    }
-}

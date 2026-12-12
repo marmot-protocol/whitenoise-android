@@ -78,7 +78,7 @@ internal object ConversationActionFixtures {
         activeAccountRef: String = PREVIOUS_REF,
     ) = WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext(),
-        draftStore = DraftStore(NoopDraftPersistence()),
+        draftStore = DraftStore(NoOpDraftPersistence),
         accountIdHexResolver = { PREVIOUS_ID },
         accounts =
             listOf(
@@ -105,16 +105,4 @@ internal object ConversationActionFixtures {
             relays = listOf("wss://relay.example"),
             nostrGroupIdHex = "04".repeat(32),
         )
-
-    /** Draft storage that keeps nothing, so each test starts with an empty composer. */
-    private class NoopDraftPersistence : DraftPersistence {
-        /** Starts every test with no saved drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards every draft write. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 }

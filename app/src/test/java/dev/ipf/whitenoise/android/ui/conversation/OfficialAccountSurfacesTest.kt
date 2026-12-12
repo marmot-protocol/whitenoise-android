@@ -11,8 +11,8 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.SupportContact
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.BRAND_IMPERSONATION_BANNER_TAG
@@ -168,7 +168,7 @@ class OfficialAccountSurfacesTest {
         val appState =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(NoOpDraftPersistence()),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { candidate ->
                     when {
                         candidate.equals(ACCOUNT_REF, ignoreCase = true) -> SELF_HEX
@@ -215,15 +215,6 @@ class OfficialAccountSurfacesTest {
             )
         controller.membersLoaded = true
         return controller
-    }
-
-    private class NoOpDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

@@ -258,7 +258,7 @@ class ConversationControllerAccountPinningTest {
     private fun appState(activeAccountRef: String) =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
-            draftStore = DraftStore(NoopDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { PREVIOUS_ID },
             accounts =
                 listOf(
@@ -282,15 +282,6 @@ class ConversationControllerAccountPinningTest {
             relays = listOf("wss://relay.example"),
             nostrGroupIdHex = "04".repeat(32),
         )
-
-    private class NoopDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val PREVIOUS_REF = "alice"

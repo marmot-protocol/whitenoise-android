@@ -98,4 +98,6 @@
     <string name="agent_selector_description_several_waiting">%1$d agents dans cette discussion, %2$s en attente d’une réponse. Options de l’agent</string>
     <string name="agent_overview_no_session_status">Aucune session active</string>
     <string name="agent_overview_no_session_message">Les commandes de session ne sont pas encore disponibles pour cet agent. Ouvrez Activité ci-dessous pour voir l’activité de la discussion.</string>
+    <string name="agent_account_badge_label">Agent</string>
+    <string name="agent_account_badge_description">Agent IA</string>
 </resources>

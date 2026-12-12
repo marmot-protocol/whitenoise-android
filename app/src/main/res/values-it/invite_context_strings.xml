@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="invite_context_no_verified_identifier">Nessun identificatore verificato</string>
+    <string name="invite_context_view_profile">Visualizza il profilo di chi invita</string>
+    <string name="invite_context_following_inviter">Segui %1$s</string>
+    <string name="invite_context_following_person">Segui questa persona</string>
+    <string name="invite_context_not_in_follows">Non tra le persone che segui</string>
+    <plurals name="invite_context_shared_groups">
+        <item quantity="one">%1$d gruppo in comune</item>
+        <item quantity="other">%1$d gruppi in comune</item>
+    </plurals>
+    <string name="invite_context_no_shared_groups">Nessun gruppo in comune</string>
+    <plurals name="invite_context_known_members">
+        <item quantity="one">%1$d di %2$d altri membri è nella tua rete</item>
+        <item quantity="other">%1$d di %2$d altri membri sono nella tua rete</item>
+    </plurals>
+    <string name="invite_context_no_known_members">Nessun altro membro nella tua rete</string>
+    <string name="invite_context_privacy_disclosure">Le anteprime di media e link restano disattivate finché non accetti.</string>
+</resources>

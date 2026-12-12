@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
-import android.util.Log
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.text.TextRange
@@ -594,40 +593,6 @@ class DraftStore internal constructor(
         fun forContext(
             @Suppress("UNUSED_PARAMETER") context: Context,
         ): DraftStore = DraftStore(NoOpDraftPersistence)
-    }
-}
-
-internal class LegacyDraftMigrationSource(
-    context: Context,
-) {
-    private val app = context.applicationContext
-    private val store =
-        KeystoreSecureStore(
-            context = app,
-            fileName = SECURE_FILE,
-            keyProvider = AndroidKeystoreSecretKeyProvider(KEY_ALIAS),
-        )
-
-    fun read(): Map<String, String> =
-        runCatching { store.readAll() }.getOrElse {
-            Log.w(LOG_TAG, "legacy_draft_store_unreadable")
-            emptyMap()
-        }
-
-    fun confirmMigrated(key: String): Boolean =
-        runCatching {
-            val remaining = store.readAll() - key
-            store.replaceAllDurably(remaining).also { committed ->
-                if (committed && remaining.isEmpty()) {
-                    store.clear()
-                }
-            }
-        }.getOrDefault(false)
-
-    private companion object {
-        const val LOG_TAG = "DMDrafts"
-        const val SECURE_FILE = "whitenoise.drafts.keystore"
-        const val KEY_ALIAS = "whitenoise.drafts.aes_gcm.v1"
     }
 }
 

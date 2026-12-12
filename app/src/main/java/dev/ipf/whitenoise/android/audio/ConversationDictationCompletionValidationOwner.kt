@@ -17,8 +17,6 @@ internal class ConversationDictationCompletionValidationOwner {
 
     fun validationInProgress(sessionId: Long): Boolean = validatingSessionId == sessionId
 
-    fun validationStillOwned(token: Any): Boolean = validationToken === token
-
     fun finishValidation(token: Any): Boolean {
         if (validationToken !== token) return false
         validationToken = null

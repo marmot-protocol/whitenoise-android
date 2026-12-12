@@ -1,9 +1,20 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.content.Context
 import android.speech.tts.TextToSpeech
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.AnnotatedString
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
@@ -15,11 +26,21 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownListItemFfi
+import dev.ipf.marmotkit.MarkdownListKindFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeechEngine
+import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import java.util.Locale
 
@@ -73,12 +94,66 @@ internal object TtsHighlightPlacementFixtures {
         tolerance: Float = 1f,
     ): Boolean = x >= left - tolerance && x <= right + tolerance && y >= top - tolerance && y <= bottom + tolerance
 
+    /** Captures a root-sized frame so exact changed-pixel coordinates remain comparable. */
+    fun ComposeContentTestRule.captureFrame(useUnmergedTree: Boolean = true): RenderedFrame {
+        val pixelMap = onRoot(useUnmergedTree = useUnmergedTree).captureToImage().toPixelMap()
+        return RenderedFrame(
+            width = pixelMap.width,
+            height = pixelMap.height,
+            pixels =
+                IntArray(pixelMap.width * pixelMap.height) { index ->
+                    pixelMap[index % pixelMap.width, index / pixelMap.width].toArgb()
+                },
+        )
+    }
+
+    /** Mounts a full-width production timeline row and waits for initial layout to settle. */
+    fun ComposeContentTestRule.mountTtsTimelineRow(
+        record: AppMessageRecordFfi,
+        controller: ConversationController,
+        appState: WhiteNoiseAppState,
+    ) {
+        setContent {
+            val item = timelineMessage(record)
+            WhiteNoiseTheme {
+                Box(Modifier.fillMaxWidth()) {
+                    key(item.record.messageIdHex) {
+                        TtsHighlightTimelineRow(item, controller, appState)
+                    }
+                }
+            }
+        }
+        waitForIdle()
+    }
+
+    /** Projects [record] into a speakable entry using [document] as its parsed Markdown tree. */
+    fun projectSpeakableEntry(
+        record: AppMessageRecordFfi,
+        document: MarkdownDocumentFfi = record.contentTokens,
+    ): TtsSpeakableEntry =
+        runBlocking {
+            projectTtsSpeakableEntry(
+                message = record,
+                editedText = null,
+                senderDisplayName = SENDER_NAME,
+                parseMarkdown = { document },
+            )!!
+        }
+
+    fun timelineMessage(record: AppMessageRecordFfi): TimelineMessage =
+        TimelineMessage(
+            id = "msg:${record.messageIdHex}",
+            record = record,
+            status = MessageStatus.Received,
+        )
+
     /** Builds a received message record whose plaintext and markdown document can be spoken. */
     fun speakableRecord(
         plaintext: String,
         document: MarkdownDocumentFfi = plainTextDocument(plaintext),
+        messageIdHex: String = MESSAGE_ID,
     ) = AppMessageRecordFfi(
-        messageIdHex = MESSAGE_ID,
+        messageIdHex = messageIdHex,
         invalidated = false,
         direction = "received",
         groupIdHex = GROUP_ID,
@@ -102,6 +177,67 @@ internal object TtsHighlightPlacementFixtures {
             blocks = listOf(MarkdownBlockFfi.Paragraph(inlines = listOf(MarkdownInlineFfi.Text(text)))),
         )
 
+    /**
+     * Mirrors the shapes a tester actually reads aloud: a heading, emphasis,
+     * inline code, a link, a list, and a quote. Each rendered leaf must still
+     * align with the projected speech text for the highlight to survive.
+     */
+    fun richDocument() =
+        MarkdownDocumentFfi(
+            truncated = false,
+            blankLinesBefore = byteArrayOf(0, 0, 0, 0),
+            blocks =
+                listOf(
+                    MarkdownBlockFfi.Heading(
+                        level = 1u,
+                        inlines = listOf(MarkdownInlineFfi.Text("Release notes")),
+                    ),
+                    MarkdownBlockFfi.Paragraph(
+                        inlines =
+                            listOf(
+                                MarkdownInlineFfi.Text("Important "),
+                                MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("bright"))),
+                                MarkdownInlineFfi.Text(" details with "),
+                                MarkdownInlineFfi.Code("code"),
+                                MarkdownInlineFfi.Text(" and "),
+                                MarkdownInlineFfi.Link(
+                                    dest = "https://example.com/docs",
+                                    title = null,
+                                    children = listOf(MarkdownInlineFfi.Text("a link")),
+                                    classification = MarkdownLinkDestinationKindFfi.WEB,
+                                ),
+                                MarkdownInlineFfi.Text("."),
+                            ),
+                    ),
+                    MarkdownBlockFfi.ListBlock(
+                        kind = MarkdownListKindFfi.Bullet("-"),
+                        tight = true,
+                        items =
+                            listOf(
+                                MarkdownListItemFfi(
+                                    blocks =
+                                        listOf(
+                                            MarkdownBlockFfi.Paragraph(
+                                                inlines = listOf(MarkdownInlineFfi.Text("First item.")),
+                                            ),
+                                        ),
+                                    checked = null,
+                                    blankLinesBefore = byteArrayOf(0),
+                                ),
+                            ),
+                    ),
+                    MarkdownBlockFfi.BlockQuote(
+                        blocks =
+                            listOf(
+                                MarkdownBlockFfi.Paragraph(
+                                    inlines = listOf(MarkdownInlineFfi.Text("A quoted line.")),
+                                ),
+                            ),
+                        blankLinesBefore = byteArrayOf(0),
+                    ),
+                ),
+        )
+
     /** Keeps the selected second sentence in a styled Markdown leaf between plain siblings. */
     fun markdownSentenceDocument() =
         MarkdownDocumentFfi(
@@ -121,7 +257,7 @@ internal object TtsHighlightPlacementFixtures {
         )
 
     /** Builds an app state with one running local-signing account for TTS highlight tests. */
-    fun appState(context: android.content.Context) =
+    fun appState(context: Context) =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore(EmptyDraftPersistence()),
@@ -141,13 +277,13 @@ internal object TtsHighlightPlacementFixtures {
             activeAccountRef = ACCOUNT_REF,
         )
 
-    fun group() =
+    fun group(name: String = "Read-aloud placement group") =
         AppGroupRecordFfi(
             groupIdHex = GROUP_ID,
             protocolProfile = AppProtocolProfileFfi.LEGACY,
             endpoint = "wss://relay.example",
             profilePresent = true,
-            name = "Read-aloud placement group",
+            name = name,
             description = "",
             admins = listOf(ACCOUNT_ID),
             relays = emptyList(),
@@ -276,6 +412,10 @@ internal object TtsHighlightPlacementFixtures {
     val GROUP_ID = "04" + "00".repeat(31)
     val MESSAGE_ID = "09" + "00".repeat(31)
 
+    const val RICH_BODY =
+        "# Release notes\n\nImportant **bright** details with `code` and " +
+            "[a link](https://example.com/docs).\n\n- First item.\n\n> A quoted line."
+
     const val BODY = "Hello bright world of steady careful reading."
     val WORDS = listOf("Hello", "bright", "world", "steady", "careful", "reading")
 
@@ -293,4 +433,45 @@ internal object TtsHighlightPlacementFixtures {
     const val RTL_SECOND_SENTENCE = "המשפט השני מודגש."
     const val RTL_THIRD_SENTENCE = "המשפט השלישי נשאר נקי."
     const val RTL_THREE_SENTENCES = "$RTL_FIRST_SENTENCE $RTL_SECOND_SENTENCE $RTL_THIRD_SENTENCE"
+}
+
+/** Renders the production timeline message bubble with inert chrome callbacks for TTS tests. */
+@Composable
+internal fun TtsHighlightTimelineRow(
+    item: TimelineMessage,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    collapseLongMessages: Boolean = false,
+) {
+    TimelineRowMessageBubble(
+        messageIdHex = item.record.messageIdHex,
+        item = item,
+        controller = controller,
+        appState = appState,
+        highlighted = false,
+        selectionMode = false,
+        textSelectionMode = false,
+        onTextSelectionModeChange = {},
+        onTextSelectionBoundsChange = {},
+        batchSelectable = false,
+        selected = false,
+        onToggleSelection = {},
+        rangeDragActive = false,
+        onDragSelectionStart = {},
+        onDragSelection = { false },
+        onDragSelectionEnd = {},
+        onDragSelectionCancel = {},
+        quickReactionEmojis = emptyList(),
+        recentEmojis = emptyList(),
+        onEmojiUsed = {},
+        isActionMenuOpen = false,
+        onActionMenuOpenChange = {},
+        onQuickReactionsSave = {},
+        onReplyPreviewClick = {},
+        showSenderName = false,
+        showSenderAvatar = false,
+        collapseLongMessages = collapseLongMessages,
+        readOnly = false,
+        parseMarkdown = { item.record.contentTokens },
+    )
 }

@@ -230,13 +230,6 @@ internal class ConversationNotificationSettingsTrace(
         )
     }
 
-    /** Records the separately measured system transition when Settings first renders. */
-    fun firstSettingsFrame(clickTrace: ConversationNotificationSettingsClickTrace): Long {
-        val duration = (elapsedRealtime() - clickTrace.clickedAtElapsedMs).coerceAtLeast(0L)
-        record(clickTrace.operationId, STAGE_FIRST_SETTINGS_FRAME, duration, OUTCOME_OK)
-        return duration
-    }
-
     /** Current monotonic clock used to bound a full preparation pass. */
     fun now(): Long = elapsedRealtime()
 
@@ -276,7 +269,6 @@ internal class ConversationNotificationSettingsTrace(
         private const val STAGE_CLICK_RECEIVED = "click_received"
         private const val STAGE_START_ACTIVITY = "start_activity"
         private const val STAGE_START_ACTIVITY_RETURN = "start_activity_return"
-        private const val STAGE_FIRST_SETTINGS_FRAME = "first_settings_frame"
     }
 }
 

@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PeoplePickerRanking
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
@@ -178,12 +179,7 @@ internal fun TransferAdminSheet(
                     ) {
                         itemsIndexed(filtered, key = { _, member -> member.memberIdHex }) { index, member ->
                             val memberName = controller.memberDisplayName(member)
-                            val keys =
-                                personKeyPlacement(
-                                    title = memberName,
-                                    subtitle = controller.memberSubtitle(member).takeIf { it.isNotBlank() },
-                                    npub = appState.npubForDisplay(member.memberIdHex),
-                                )
+                            val keys = transferAdminKeyPlacement(controller, appState, member, memberName)
                             PersonRow(
                                 title = memberName,
                                 subtitle = keys.subtitle,
@@ -197,6 +193,7 @@ internal fun TransferAdminSheet(
                                 publicKey = keys.publicKey,
                                 publicKeyInTitle = keys.inTitle,
                                 avatarDomain = AvatarImageLoader.publicProfiles(),
+                                allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
                             )
                         }
                     }
@@ -257,19 +254,16 @@ internal fun SoleAdminDeletePicker(
                     val npub = appState.npubForDisplay(member.memberIdHex)
                     val titleIsKey = abbreviatesPublicKey(title, npub)
                     Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable(role = Role.Button) { terminal.close(member, onPick) }
-                                .padding(vertical = 10.dp),
+                        modifier = soleAdminRowModifier { terminal.close(member, onPick) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         PersonAvatar(
-                            title = appState.displayName(member.memberIdHex),
+                            title = title,
                             seed = member.memberIdHex,
                             size = WhiteNoiseSizes.AvatarCompact,
                             pictureUrl = appState.contactAvatarSource(member.memberIdHex),
                             followedAccount = member.memberIdHex,
+                            allowRemoteFetch = appState.allowsRemoteMemberAvatar(member.memberIdHex),
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -291,3 +285,20 @@ internal fun SoleAdminDeletePicker(
         }
     }
 }
+
+private fun transferAdminKeyPlacement(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    member: AppGroupMemberRecordFfi,
+    memberName: String,
+) = personKeyPlacement(
+    title = memberName,
+    subtitle = controller.memberSubtitle(member).takeIf { it.isNotBlank() },
+    npub = appState.npubForDisplay(member.memberIdHex),
+)
+
+private fun soleAdminRowModifier(onClick: () -> Unit): Modifier =
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp)
+
+private fun WhiteNoiseAppState.allowsRemoteMemberAvatar(memberIdHex: String): Boolean =
+    !runtimeMirrors.blocks.isBlockedOrUnresolved(activeAccountRef, memberIdHex)

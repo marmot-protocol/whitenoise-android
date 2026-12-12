@@ -109,8 +109,11 @@ internal class PinnedConversationShortcuts(
                 when {
                     !platform.supported() -> ConversationPinResult.UNSUPPORTED
                     !stillCurrent() || !tokens.isValid(capability) -> ConversationPinResult.UNAVAILABLE
-                    platform.shortcuts().any { it.id == capability.shortcutId && it.isPinned && it.isEnabled } -> {
-                        val prior = platform.shortcuts().firstOrNull { it.id == capability.shortcutId }
+                    platform.shortcuts().any { matchesCapability(it, capability) && it.isPinned && it.isEnabled } -> {
+                        val prior =
+                            platform.shortcuts().firstOrNull {
+                                matchesCapability(it, capability) && it.isPinned && it.isEnabled
+                            }
                         val current = build(capability, title, avatarUrl, avatar, presentation, prior).shortcut
                         if (!stillCurrent() || !tokens.isValid(capability)) {
                             return@synchronized ConversationPinResult.UNAVAILABLE
@@ -148,12 +151,14 @@ internal class PinnedConversationShortcuts(
     fun approved(capability: PinnedConversationCapability): Boolean =
         synchronized(UserEventNotificationGroup.mutationLock) {
             ConversationShortcutWrites.pinApproved()
-            val prior = runCatching { platform.shortcuts().firstOrNull { it.id == capability.shortcutId } }.getOrNull()
+            val prior =
+                runCatching { platform.shortcuts().firstOrNull { matchesCapability(it, capability) } }.getOrNull()
+            val targetId = prior?.id ?: capability.shortcutId
             if (!tokens.isValid(capability)) {
                 try {
                     prior?.let { platform.update(listOf(genericNotificationShortcut(context, it))) }
                 } finally {
-                    platform.disable(listOf(capability.shortcutId))
+                    platform.disable(listOf(targetId))
                 }
                 return@synchronized false
             }
@@ -163,7 +168,7 @@ internal class PinnedConversationShortcuts(
             if (!previewAllowed || contactOwned) {
                 val scrubbed = runCatching { platform.update(listOf(genericNotificationShortcut(context, prior))) }
                 if (!scrubbed.getOrDefault(false)) {
-                    platform.disable(listOf(capability.shortcutId))
+                    platform.disable(listOf(targetId))
                     scrubbed.getOrThrow()
                     return@synchronized false
                 }
@@ -307,9 +312,10 @@ internal class PinnedConversationShortcuts(
                 priorIdentity in picture.missingIdentities &&
                 original != null &&
                 shortcutPreviewAllowed(context, original)
+        val platformId = original?.id ?: capability.shortcutId
         val icon =
             if (privacy.allowed) {
-                notificationConversationIcon(label, capability.shortcutId, picture.bitmap?.let(::boundedPinnedAvatar))
+                notificationConversationIcon(label, platformId, picture.bitmap?.let(::boundedPinnedAvatar))
             } else {
                 IconCompat.createWithResource(context, R.drawable.ic_conversation_shortcut_mark)
             }
@@ -322,7 +328,7 @@ internal class PinnedConversationShortcuts(
             }
         val shortcut =
             ShortcutInfoCompat
-                .Builder(context, capability.shortcutId)
+                .Builder(context, platformId)
                 .setShortLabel(label.take(MAX_LABEL_LENGTH))
                 .setLongLabel(label)
                 // Android preserves its existing icon when an update omits that property.
@@ -364,12 +370,18 @@ internal class PinnedConversationShortcuts(
         )
     }
 
+    /** Matches either a post-migration keyed pin ID or a pre-upgrade legacy unkeyed pin ID. */
+    private fun matchesCapability(
+        shortcut: ShortcutInfoCompat,
+        capability: PinnedConversationCapability,
+    ): Boolean = shortcut.id == capability.keyedShortcutIdOrNull(context) || shortcut.id == capability.legacyShortcutId
+
     /** Only our explicit pin action can identify an owned pinned conversation. */
     private fun pinCapability(shortcut: ShortcutInfoCompat): PinnedConversationCapability? =
         shortcut.intent
             .takeIf { it.action == PinnedConversationNavigation.ACTION_OPEN }
             ?.let { PinnedConversationNavigation.capability(it, context) }
-            ?.takeIf { it.keyedShortcutIdOrNull(context) == shortcut.id || it.legacyShortcutId == shortcut.id }
+            ?.takeIf { matchesCapability(shortcut, it) }
 
     private companion object {
         const val PICTURE_IDENTITY = "dev.ipf.whitenoise.PINNED_PICTURE_IDENTITY"

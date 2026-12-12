@@ -38,26 +38,44 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
+import dev.ipf.whitenoise.android.state.LookalikeMatchRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.dismissLookalikeWarning
 import dev.ipf.whitenoise.android.state.signedInSigningAccountIds
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.LookalikeWarningBanner
 import dev.ipf.whitenoise.android.ui.common.OfficialAccountTrustStatus
 import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
+import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
+import dev.ipf.whitenoise.android.ui.common.isOfficialOrBrandImpersonator
+import dev.ipf.whitenoise.android.ui.common.rememberLookalikeMatch
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-/** Empty-history invitation placeholder naming the inviter and showing an official badge when verified. */
+/** Empty-history invitation placeholder naming the inviter with verified and AI agent badges when applicable. */
 @Composable
 internal fun InvitePreviewPlaceholder(
     inviterName: String?,
     inviterAccountId: String? = null,
+    trustContext: InviteTrustContext? = null,
+    onOpenInviterProfile: (() -> Unit)? = null,
 ) {
+    if (trustContext != null) {
+        InviteContextCard(
+            context = trustContext,
+            onOpenInviterProfile = onOpenInviterProfile,
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+    val inviterIsAgent = isKnownAgentAccount(inviterAccountId)
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(
@@ -77,6 +95,9 @@ internal fun InvitePreviewPlaceholder(
             )
             if (OfficialAccounts.isOfficialAccount(inviterAccountId)) {
                 OfficialVerifiedBadge()
+            }
+            if (inviterIsAgent) {
+                AgentAccountBadge()
             }
         }
     }
@@ -115,6 +136,24 @@ internal fun ConversationInviteActions(
     val inviterPublishedName =
         inviterProfile?.displayName?.takeIf { it.isNotBlank() }
             ?: inviterProfile?.name?.takeIf { it.isNotBlank() }
+    val inviterNip05 = inviterProfile?.nip05
+    val accountRef = controller.boundAccountRef ?: appState.activeAccountRef
+    val brandTrustHandled =
+        isOfficialOrBrandImpersonator(inviterAccount, inviterPublishedName ?: inviterName, inviterNip05)
+    val lookalikeMatch =
+        if (brandTrustHandled) {
+            null
+        } else {
+            rememberLookalikeMatch(
+                LookalikeMatchRequest(
+                    appState = appState,
+                    accountRef = accountRef,
+                    candidateHex = inviterAccount,
+                    candidateLabels = listOfNotNull(inviterPublishedName, inviterName),
+                    candidateNip05 = inviterNip05,
+                ),
+            )
+        }
     InviteDeclineGate(appState, controller, onDeclined = onBack) { onDecline ->
         InvitationActions(
             inviterName = inviterName,
@@ -122,7 +161,18 @@ internal fun ConversationInviteActions(
             mutationInFlight = controller.mutationInFlight,
             inviterAccountId = inviterAccount,
             inviterPublishedName = inviterPublishedName,
-            inviterNip05 = inviterProfile?.nip05,
+            inviterNip05 = inviterNip05,
+            warningBanner =
+                lookalikeMatch?.let { match ->
+                    {
+                        LookalikeWarningBanner(
+                            match = match,
+                            onDismiss = {
+                                appState.dismissLookalikeWarning(accountRef, inviterAccount, match.matchedAccountIdHex)
+                            },
+                        )
+                    }
+                },
             onAccept = onAccept,
             onDecline = onDecline,
         )
@@ -142,6 +192,7 @@ internal fun InvitationActions(
     inviterAccountId: String? = null,
     inviterPublishedName: String? = null,
     inviterNip05: String? = null,
+    warningBanner: (@Composable () -> Unit)? = null,
 ) {
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Box(
@@ -157,20 +208,13 @@ internal fun InvitationActions(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
             ) {
-                Text(
-                    stringResource(
-                        R.string.invited_to_chat_by,
-                        inviterName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.someone),
-                    ),
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                InvitationInviterHeader(
+                    inviterName = inviterName,
+                    inviterAccountId = inviterAccountId,
+                    inviterPublishedName = inviterPublishedName,
+                    inviterNip05 = inviterNip05,
                 )
-                OfficialAccountTrustStatus(
-                    accountIdHexOrNpub = inviterAccountId,
-                    displayName = inviterPublishedName ?: inviterName,
-                    nip05 = inviterNip05,
-                )
+                warningBanner?.invoke()
                 if (receivingAccount != null) {
                     InvitationReceivingAccountRow(receivingAccount)
                 }
@@ -212,6 +256,34 @@ private fun InvitationActionButtons(
         ) {
             Text(acceptLabel)
         }
+    }
+}
+
+/** Shows the inviter heading, official/impersonation trust status, and AI agent badge when applicable. */
+@Suppress("FunctionNaming")
+@Composable
+private fun InvitationInviterHeader(
+    inviterName: String?,
+    inviterAccountId: String?,
+    inviterPublishedName: String?,
+    inviterNip05: String?,
+) {
+    Text(
+        stringResource(
+            R.string.invited_to_chat_by,
+            inviterName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.someone),
+        ),
+        modifier = Modifier.semantics { heading() },
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    OfficialAccountTrustStatus(
+        accountIdHexOrNpub = inviterAccountId,
+        displayName = inviterPublishedName ?: inviterName,
+        nip05 = inviterNip05,
+    )
+    if (isKnownAgentAccount(inviterAccountId)) {
+        AgentAccountBadge()
     }
 }
 

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotEventFfi
@@ -22,9 +23,9 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineUserReactionFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.putTimelineRecord
@@ -183,23 +184,15 @@ open class PollMessageTestFixtures(
     protected fun stateWithNativeDispatcher(dispatcher: CoroutineDispatcher) =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
-            draftStore =
-                DraftStore(
-                    object : DraftPersistence {
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = listOf(AccountSummaryFfi("personal", "01" + "00".repeat(31), true, false, false, true, false)),
             activeAccountRef = "personal",
             initialMarmotRuntime = AppMarmotRuntime("test", native),
             marmotIoDispatcher = dispatcher,
-        )
+        ).also { state ->
+            state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = "personal")
+        }
 
     protected val pollController =
         ConversationController(

@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 /** Presentation-only styles; plain notification text never initializes Compose text classes. */
-internal enum class MarkdownPreviewStyle { Code, Bold, Italic, Strike, Timestamp }
+internal enum class MarkdownPreviewStyle { Code, Bold, Italic, Strike, Timestamp, ProfileMention }
 
 /** A half-open styled range in the shared UTF-16 preview projection. */
 internal data class MarkdownPreviewRange(

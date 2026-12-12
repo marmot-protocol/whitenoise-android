@@ -7,11 +7,14 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
+import android.os.Build
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
+import dev.ipf.whitenoise.android.notifications.isNotificationDeviceLocked
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -46,7 +49,10 @@ internal class VoiceNoteForegroundService(
         val current = token?.let { owner?.foregroundRecorder(it) }
         if (intent.action != ACTION_START) {
             if (current != null && current === recorder) {
-                if (intent.action == ACTION_STOP) current.stop() else current.cancel()
+                when (intent.action) {
+                    ACTION_STOP -> current.stop()
+                    ACTION_DISCARD -> if (!isDiscardBlockedByLock()) current.cancel()
+                }
             } else {
                 service.foreground.stopIfIdleWithoutPlaceholder(startId)
             }
@@ -100,14 +106,21 @@ internal class VoiceNoteForegroundService(
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(action(ACTION_STOP, R.string.voice_recording_stop, token))
-            .addAction(action(ACTION_DISCARD, R.string.discard, token))
+            .addAction(action(ACTION_DISCARD, R.string.discard, token, authenticationRequired = true))
             .build()
+    }
+
+    /** Rejects destructive lock-screen discard while the device keyguard or App Lock is active (#5130). */
+    private fun isDiscardBlockedByLock(): Boolean {
+        if (isNotificationDeviceLocked(service)) return true
+        return !appLockAllowsActionsResolver(service)
     }
 
     private fun action(
         command: String,
         label: Int,
         token: String,
+        authenticationRequired: Boolean = false,
     ): Notification.Action {
         val intent =
             Intent(service, NotificationStreamForegroundService::class.java)
@@ -115,7 +128,11 @@ internal class VoiceNoteForegroundService(
                 .setIdentifier(token)
                 .putExtra(EXTRA_TOKEN, token)
         val pending = PendingIntent.getService(service, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Action.Builder(null, service.getString(label), pending).build()
+        val builder = Notification.Action.Builder(null as Icon?, service.getString(label), pending)
+        if (authenticationRequired && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAuthenticationRequired(true)
+        }
+        return builder.build()
     }
 
     companion object {
@@ -128,6 +145,12 @@ internal class VoiceNoteForegroundService(
         /** Test seam for resolving the process-owned voice-note session owner. */
         internal var ownerResolver: (NotificationStreamForegroundService) -> VoiceNoteSessionOwner? = { host ->
             (host.application as? WhiteNoiseApplication)?.initializedAppState()?.voiceNotes
+        }
+
+        /** Test seam for checking App Lock notification-action admission on destructive voice commands (#5130). */
+        internal var appLockAllowsActionsResolver: (NotificationStreamForegroundService) -> Boolean = { host ->
+            (host.application as? WhiteNoiseApplication)?.initializedAppState()?.appLock?.notificationActionsAllowed
+                ?: false
         }
 
         fun isCommand(intent: Intent?): Boolean = intent?.action in setOf(ACTION_START, ACTION_STOP, ACTION_DISCARD)

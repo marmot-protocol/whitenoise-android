@@ -144,7 +144,7 @@ internal class MountedContractApp(
      * Puts [appState] on its ready surface with a bootstrap attempt already in flight, so the root's own bootstrap
      * call attaches to that attempt and never starts a native runtime.
      */
-    private fun seedReadyStartup(
+    internal fun seedReadyStartup(
         appState: WhiteNoiseAppState,
         attempt: CompletableDeferred<Unit>,
     ) {

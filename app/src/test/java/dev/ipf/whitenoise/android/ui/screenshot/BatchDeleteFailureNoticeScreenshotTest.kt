@@ -1,20 +1,15 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteAttempt
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteFailureCategory
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteFailureNotice
@@ -23,7 +18,6 @@ import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteOperationOutcome
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteRetryState
 import dev.ipf.whitenoise.android.ui.conversation.BatchMessageActionItem
 import dev.ipf.whitenoise.android.ui.conversation.BatchMessageSelection
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -85,21 +79,17 @@ class BatchDeleteFailureNoticeScreenshotTest : ShotsComposeV2Test() {
         onDismiss: () -> Unit = {},
         onCopyReport: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-                WhiteNoiseTheme(darkTheme = darkTheme) {
-                    Surface(modifier = Modifier.width(width.dp).testTag(TAG)) {
-                        BatchDeleteFailureNotice(
-                            state = state,
-                            retryInFlight = false,
-                            onRetry = onRetry,
-                            onDismiss = onDismiss,
-                            onCopyReport = onCopyReport,
-                        )
-                    }
-                }
-            }
+        composeRule.setScaledSurface(
+            look = ShotsLook(darkTheme = darkTheme, fontScale = fontScale),
+            modifier = Modifier.width(width.dp).testTag(TAG),
+        ) {
+            BatchDeleteFailureNotice(
+                state = state,
+                retryInFlight = false,
+                onRetry = onRetry,
+                onDismiss = onDismiss,
+                onCopyReport = onCopyReport,
+            )
         }
     }
 
@@ -134,29 +124,7 @@ class BatchDeleteFailureNoticeScreenshotTest : ShotsComposeV2Test() {
         id: String,
         operation: BatchDeleteOperationKind,
     ): BatchDeleteAttempt {
-        val record =
-            AppMessageRecordFfi(
-                invalidated = false,
-                messageIdHex = id,
-                direction = "received",
-                groupIdHex = "group",
-                sender = "alice",
-                plaintext = "not rendered",
-                contentTokens =
-                    MarkdownDocumentFfi(
-                        truncated = false,
-                        blocks = emptyList(),
-                        blankLinesBefore = ByteArray(0),
-                    ),
-                kind = 9uL,
-                tags = emptyList(),
-                sourceEpoch = null,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
-            )
+        val record = StateRecords.messageRecord(messageIdHex = id, sender = "alice", plaintext = "not rendered")
         return BatchDeleteAttempt(
             selection =
                 BatchMessageSelection(

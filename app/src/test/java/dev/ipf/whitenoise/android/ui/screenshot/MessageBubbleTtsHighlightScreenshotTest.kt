@@ -22,11 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarkdownListItemFfi
-import dev.ipf.marmotkit.MarkdownListKindFfi
 import dev.ipf.whitenoise.android.audio.tts.TtsPassage
 import dev.ipf.whitenoise.android.audio.tts.TtsRangeTracker
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
@@ -47,6 +43,14 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsReadAloudH
 import dev.ipf.whitenoise.android.ui.conversation.messages.ttsReadAloudHighlight
 import dev.ipf.whitenoise.android.ui.legacyTextToSpeakableProjection
 import dev.ipf.whitenoise.android.ui.markdownDocumentToSpeakableProjection
+import dev.ipf.whitenoise.android.ui.mdBulletList
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdEmph
+import dev.ipf.whitenoise.android.ui.mdListItem
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdStrong
+import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import org.junit.Test
@@ -99,14 +103,18 @@ class MessageBubbleTtsHighlightScreenshotTest : ShotsComposeTest() {
     }
 
     @Test fun plainIncomingWordHighlightLight() {
-        renderPlain(mine = false, darkTheme = false, amoled = false)
-        capture("message_bubble_tts_plain_incoming_word_light")
+        capturePlain("message_bubble_tts_plain_incoming_word_light", "Hello bright world.", 6, 12, mine = false)
     }
 
-    @Test fun plainOutgoingWordHighlightDark() {
-        renderPlain(mine = true, darkTheme = true, amoled = false)
-        capture("message_bubble_tts_plain_outgoing_word_dark")
-    }
+    @Test fun plainOutgoingWordHighlightDark() =
+        capturePlain(
+            "message_bubble_tts_plain_outgoing_word_dark",
+            "Hello bright world.",
+            6,
+            12,
+            mine = true,
+            look = ShotsLook(darkTheme = true),
+        )
 
     /**
      * Records the visual contract that an active progress announcement shares
@@ -114,26 +122,12 @@ class MessageBubbleTtsHighlightScreenshotTest : ShotsComposeTest() {
      */
     @Test fun activeProgressKeepsNaturalBubbleHeightLight() {
         val text = "A naturally sized message bubble."
-        val projection = legacyTextToSpeakableProjection(text)
-        val passage =
-            TtsPassage(
-                messageIdHex = "m1",
-                sentenceIndex = 0,
-                projectionId = projection.projectionId,
-                visibleWord = listOf(TtsVisibleTextSpan("plain", 2, 11)),
-            )
-        val resolver = buildTtsLeafHighlightResolver(passage, "m1", projection, preparedHighlightSpeech(projection))
+        val resolver = plainResolver(text, 2, 11)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false, amoled = false) {
                 BubbleFixture(mine = false, tag = TAG) { style ->
                     readAloudMessageSemantics(
-                        progress =
-                            TtsReadAloudProgress(
-                                sentenceIndex = 0,
-                                sentenceCount = 1,
-                                messageIndex = 0,
-                                messageCount = 1,
-                            ),
+                        progress = TtsReadAloudProgress(0, 1, 0, 1),
                     ) {
                         HighlightedPlainLeaf(text = text, resolver = resolver, style = style)
                     }
@@ -144,195 +138,134 @@ class MessageBubbleTtsHighlightScreenshotTest : ShotsComposeTest() {
     }
 
     @Test fun rangeSilentEstimatedWordHighlightLight() {
-        renderEstimatedWord()
-        capture("message_bubble_tts_range_silent_estimated_word_light")
-    }
-
-    @Test fun plainIncomingOmittedUrlSentenceBandLight() {
-        renderOmittedUrl(mine = false, darkTheme = false, amoled = false)
-        capture("message_bubble_tts_omitted_url_incoming_light")
-    }
-
-    @Test fun plainOutgoingOmittedUrlSentenceBandAmoled() {
-        renderOmittedUrl(mine = true, darkTheme = true, amoled = true)
-        capture("message_bubble_tts_omitted_url_outgoing_amoled")
-    }
-
-    @Test fun markdownIncomingSentenceFallbackAmoled() {
-        renderMarkdown(mine = false, darkTheme = true, amoled = true, sentenceFallback = true)
-        capture("message_bubble_tts_markdown_incoming_sentence_amoled")
-    }
-
-    @Test fun markdownOutgoingWordHighlightLargeFont() {
-        renderMarkdown(mine = true, darkTheme = false, amoled = false, sentenceFallback = false, largeFont = true)
-        capture("message_bubble_tts_markdown_outgoing_word_large_font")
-    }
-
-    @Test fun editedMarkdownIncomingWordHighlightLight() {
-        renderEditedMarkdown(mine = false, darkTheme = false, amoled = false)
-        capture("message_bubble_tts_edited_markdown_incoming_word_light")
-    }
-
-    @Test fun nestedListIncomingWordHighlightLight() {
-        renderNestedList(mine = false, darkTheme = false, amoled = false, largeFont = false)
-        capture("message_bubble_tts_nested_list_incoming_word_light")
-    }
-
-    private fun capture(name: String) {
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
-    }
-
-    private fun renderPlain(
-        mine: Boolean,
-        darkTheme: Boolean,
-        amoled: Boolean,
-    ) {
-        val projection = legacyTextToSpeakableProjection("Hello bright world.")
-        val passage =
-            TtsPassage(
-                messageIdHex = "m1",
-                sentenceIndex = 0,
-                projectionId = projection.projectionId,
-                visibleWord = listOf(TtsVisibleTextSpan("plain", 6, 12)),
-            )
-        val resolver = buildTtsLeafHighlightResolver(passage, "m1", projection, preparedHighlightSpeech(projection))
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                BubbleFixture(mine = mine, tag = TAG) { style ->
-                    HighlightedPlainLeaf(text = "Hello bright world.", resolver = resolver, style = style)
-                }
-            }
-        }
-    }
-
-    private fun renderEstimatedWord() {
         val text = "Estimated timing follows speech."
         val wordStart = text.indexOf("timing")
-        val projection = legacyTextToSpeakableProjection(text)
-        val passage =
-            TtsPassage(
-                messageIdHex = "m1",
-                sentenceIndex = 0,
-                projectionId = projection.projectionId,
-                visibleWord = listOf(TtsVisibleTextSpan("plain", wordStart, wordStart + "timing".length)),
-            )
-        val resolver = buildTtsLeafHighlightResolver(passage, "m1", projection, preparedHighlightSpeech(projection))
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false, amoled = false) {
-                BubbleFixture(mine = false, tag = TAG) { style ->
-                    HighlightedPlainLeaf(text = text, resolver = resolver, style = style)
-                }
-            }
-        }
+        capturePlain(
+            "message_bubble_tts_range_silent_estimated_word_light",
+            text,
+            wordStart,
+            wordStart + "timing".length,
+            mine = false,
+        )
     }
 
     // The URL is rendered but never spoken, so the sentence band covers the
     // two rendered pieces around it and leaves the link itself unpainted.
-    private fun renderOmittedUrl(
-        mine: Boolean,
-        darkTheme: Boolean,
-        amoled: Boolean,
-    ) {
-        val text = "Check https://example.com/page now."
-        val wordStart = text.indexOf("now")
+    @Test fun plainIncomingOmittedUrlSentenceBandLight() {
+        captureOmittedUrl("message_bubble_tts_omitted_url_incoming_light", mine = false, look = ShotsLook())
+    }
+
+    @Test fun plainOutgoingOmittedUrlSentenceBandAmoled() =
+        captureOmittedUrl(
+            "message_bubble_tts_omitted_url_outgoing_amoled",
+            mine = true,
+            look = ShotsLook(darkTheme = true, amoled = true),
+        )
+
+    @Test fun markdownIncomingSentenceFallbackAmoled() =
+        captureMarkdownHighlight(
+            "message_bubble_tts_markdown_incoming_sentence_amoled",
+            READ_ALOUD_DOC,
+            mine = false,
+            look = ShotsLook(darkTheme = true, amoled = true),
+        )
+
+    @Test fun markdownOutgoingWordHighlightLargeFont() =
+        captureMarkdownHighlight(
+            "message_bubble_tts_markdown_outgoing_word_large_font",
+            READ_ALOUD_DOC,
+            mine = true,
+            look = ShotsLook(fontScale = 1.3f),
+            word = TtsVisibleTextSpan("b0/n1/n0", 0, 5),
+        )
+
+    @Test fun editedMarkdownIncomingWordHighlightLight() =
+        captureMarkdownHighlight(
+            "message_bubble_tts_edited_markdown_incoming_word_light",
+            mdParagraphDoc(mdText("Edited "), mdEmph("value")),
+            mine = false,
+            word = TtsVisibleTextSpan("b0/n1/n0", 0, 5),
+        )
+
+    @Test fun nestedListIncomingWordHighlightLight() {
+        val nested = mdBulletList(mdListItem(mdParagraph(mdText("Nested "), mdStrong("word"), mdText(" active"))))
+        val document =
+            mdDoc(mdBulletList(mdListItem(mdParagraph("Outer row"), nested), mdListItem(mdParagraph("Sibling row"))))
+        captureMarkdownHighlight(
+            "message_bubble_tts_nested_list_incoming_word_light",
+            document,
+            mine = false,
+            sentenceIndex = 1,
+            word = TtsVisibleTextSpan("b0/i0/b1/i0/b0/n1/n0", 0, 4),
+        )
+    }
+
+    private fun capture(name: String) = composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
+
+    private fun plainResolver(
+        text: String,
+        wordStart: Int,
+        wordEnd: Int,
+    ): TtsLeafHighlightResolver? {
         val projection = legacyTextToSpeakableProjection(text)
         val passage =
             TtsPassage(
                 messageIdHex = "m1",
                 sentenceIndex = 0,
                 projectionId = projection.projectionId,
-                visibleWord = listOf(TtsVisibleTextSpan("plain", wordStart, wordStart + 3)),
+                visibleWord = listOf(TtsVisibleTextSpan("plain", wordStart, wordEnd)),
             )
-        val resolver = buildTtsLeafHighlightResolver(passage, "m1", projection, preparedHighlightSpeech(projection))
+        return buildTtsLeafHighlightResolver(passage, "m1", projection, preparedHighlightSpeech(projection))
+    }
+
+    private fun capturePlain(
+        name: String,
+        text: String,
+        wordStart: Int,
+        wordEnd: Int,
+        mine: Boolean,
+        look: ShotsLook = ShotsLook(),
+    ) {
+        val resolver = plainResolver(text, wordStart, wordEnd)
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+            WhiteNoiseTheme(darkTheme = look.darkTheme, amoled = look.amoled, fontScale = look.fontScale) {
                 BubbleFixture(mine = mine, tag = TAG) { style ->
                     HighlightedPlainLeaf(text = text, resolver = resolver, style = style)
                 }
             }
         }
+        capture(name)
     }
 
-    private fun renderMarkdown(
+    private fun captureOmittedUrl(
+        name: String,
         mine: Boolean,
-        darkTheme: Boolean,
-        amoled: Boolean,
-        sentenceFallback: Boolean,
-        largeFont: Boolean = false,
+        look: ShotsLook,
     ) {
-        val document =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            inlines =
-                                listOf(
-                                    MarkdownInlineFfi.Text("Read "),
-                                    MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("aloud"))),
-                                    MarkdownInlineFfi.Text(" now."),
-                                ),
-                        ),
-                    ),
-            )
-        val projection = markdownDocumentToSpeakableProjection(document)
-        val passage =
-            if (sentenceFallback) {
-                TtsPassage("m1", sentenceIndex = 0, projectionId = projection.projectionId)
-            } else {
-                TtsPassage(
-                    messageIdHex = "m1",
-                    sentenceIndex = 0,
-                    projectionId = projection.projectionId,
-                    visibleWord = listOf(TtsVisibleTextSpan("b0/n1/n0", 0, 5)),
-                )
-            }
-        val resolver = buildTtsLeafHighlightResolver(passage, "m1", projection, preparedHighlightSpeech(projection))
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = if (largeFont) 1.3f else 1f) {
-                BubbleFixture(mine = mine, tag = TAG) { style ->
-                    MarkdownMessageBody(
-                        document,
-                        ttsLeafHighlightResolver = resolver,
-                        ttsReadAloudHighlightStyle = style,
-                    )
-                }
-            }
-        }
+        val text = "Check https://example.com/page now."
+        val wordStart = text.indexOf("now")
+        capturePlain(name, text, wordStart, wordStart + 3, mine = mine, look = look)
     }
 
-    private fun renderEditedMarkdown(
+    private fun captureMarkdownHighlight(
+        name: String,
+        document: MarkdownDocumentFfi,
         mine: Boolean,
-        darkTheme: Boolean,
-        amoled: Boolean,
+        look: ShotsLook = ShotsLook(),
+        sentenceIndex: Int = 0,
+        word: TtsVisibleTextSpan? = null,
     ) {
-        val document =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            inlines =
-                                listOf(
-                                    MarkdownInlineFfi.Text("Edited "),
-                                    MarkdownInlineFfi.Emph(listOf(MarkdownInlineFfi.Text("value"))),
-                                ),
-                        ),
-                    ),
-            )
         val projection = markdownDocumentToSpeakableProjection(document)
         val passage =
             TtsPassage(
                 messageIdHex = "m1",
-                sentenceIndex = 0,
+                sentenceIndex = sentenceIndex,
                 projectionId = projection.projectionId,
-                visibleWord = listOf(TtsVisibleTextSpan("b0/n1/n0", 0, 5)),
+                visibleWord = listOfNotNull(word),
             )
         val resolver = buildTtsLeafHighlightResolver(passage, "m1", projection, preparedHighlightSpeech(projection))
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
+            WhiteNoiseTheme(darkTheme = look.darkTheme, amoled = look.amoled, fontScale = look.fontScale) {
                 BubbleFixture(mine = mine, tag = TAG) { style ->
                     MarkdownMessageBody(
                         document,
@@ -342,82 +275,12 @@ class MessageBubbleTtsHighlightScreenshotTest : ShotsComposeTest() {
                 }
             }
         }
-    }
-
-    private fun renderNestedList(
-        mine: Boolean,
-        darkTheme: Boolean,
-        amoled: Boolean,
-        largeFont: Boolean,
-    ) {
-        fun paragraph(vararg inlines: MarkdownInlineFfi) = MarkdownBlockFfi.Paragraph(inlines.toList())
-
-        fun item(vararg blocks: MarkdownBlockFfi) =
-            MarkdownListItemFfi(
-                blocks = blocks.toList(),
-                checked = null,
-                blankLinesBefore = byteArrayOf(),
-            )
-        val nestedList =
-            MarkdownBlockFfi.ListBlock(
-                kind = MarkdownListKindFfi.Bullet("-"),
-                tight = true,
-                items =
-                    listOf(
-                        item(
-                            paragraph(
-                                MarkdownInlineFfi.Text("Nested "),
-                                MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("word"))),
-                                MarkdownInlineFfi.Text(" active"),
-                            ),
-                        ),
-                    ),
-            )
-        val document =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.ListBlock(
-                            kind = MarkdownListKindFfi.Bullet("-"),
-                            tight = true,
-                            items =
-                                listOf(
-                                    item(paragraph(MarkdownInlineFfi.Text("Outer row")), nestedList),
-                                    item(paragraph(MarkdownInlineFfi.Text("Sibling row"))),
-                                ),
-                        ),
-                    ),
-            )
-        val projection = markdownDocumentToSpeakableProjection(document)
-        val passage =
-            TtsPassage(
-                messageIdHex = "m1",
-                sentenceIndex = 1,
-                projectionId = projection.projectionId,
-                visibleWord = listOf(TtsVisibleTextSpan("b0/i0/b1/i0/b0/n1/n0", 0, 4)),
-            )
-        val resolver = buildTtsLeafHighlightResolver(passage, "m1", projection, preparedHighlightSpeech(projection))
-        composeRule.setContent {
-            WhiteNoiseTheme(
-                darkTheme = darkTheme,
-                amoled = amoled,
-                fontScale = if (largeFont) 1.3f else 1f,
-            ) {
-                BubbleFixture(mine = mine, tag = TAG) { style ->
-                    MarkdownMessageBody(
-                        document,
-                        ttsLeafHighlightResolver = resolver,
-                        ttsReadAloudHighlightStyle = style,
-                    )
-                }
-            }
-        }
+        capture(name)
     }
 
     private companion object {
         const val TAG = "message-bubble-tts-highlight"
+        val READ_ALOUD_DOC = mdParagraphDoc(mdText("Read "), mdStrong("aloud"), mdText(" now."))
     }
 }
 

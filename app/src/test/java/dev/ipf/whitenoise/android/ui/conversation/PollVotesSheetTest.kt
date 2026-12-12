@@ -209,6 +209,7 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         }
         pollState.runtimeMirrors.blocks.install(
             BlockListSnapshotFfi(1uL, listOf(BlockedUserFfi(voterB, isPrivate = false, createdAtMs = 1L))),
+            accountRef = pollState.activeAccountRef,
         )
         render(votedPoll())
 

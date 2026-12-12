@@ -138,15 +138,17 @@ internal val LocalReadyPeople = compositionLocalOf { ReadyPeople.None }
 /** The active account's source, so the People you follow check can publish what it reads; null without an account. */
 internal val LocalReadyPeopleSource = staticCompositionLocalOf<ReadyPeopleSource?> { null }
 
-/** Supplies [LocalFollowedPeople], [LocalReadyPeople] and [LocalReadyPeopleSource] for the whole app. */
+/** Supplies [LocalFollowedPeople], [LocalReadyPeople], [LocalReadyPeopleSource] and [LocalKnownAgentAccounts]. */
 @Composable
 internal fun peopleRelationshipsFor(appState: WhiteNoiseAppState): Array<ProvidedValue<*>> {
     val followed = rememberFollowedPeople(appState)
     val source = rememberReadyPeopleSource(appState, followed)
+    val knownAgents = rememberKnownAgentAccounts(appState)
     return arrayOf(
         LocalFollowedPeople provides followed,
         LocalReadyPeopleSource provides source,
         LocalReadyPeople provides (source?.people ?: ReadyPeople.None),
+        LocalKnownAgentAccounts provides knownAgents,
     )
 }
 

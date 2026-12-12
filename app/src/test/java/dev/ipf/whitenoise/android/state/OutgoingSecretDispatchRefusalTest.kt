@@ -233,19 +233,6 @@ class OutgoingSecretDispatchRefusalTest {
             } as MarmotInterface
     }
 
-    private class InMemoryDraftPersistence : DraftPersistence {
-        private val values = mutableMapOf<String, String>()
-
-        override fun read(): Map<String, String> = values.toMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) {
-            if (value == null) values.remove(key) else values[key] = value
-        }
-    }
-
     private companion object {
         const val ACCOUNT = "alice"
         val VIEWER = "01".repeat(32)

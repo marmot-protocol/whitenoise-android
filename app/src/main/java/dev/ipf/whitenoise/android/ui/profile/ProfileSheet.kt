@@ -63,7 +63,6 @@ import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatAttemptResult
-import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorCard
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorUiState
 import dev.ipf.whitenoise.android.ui.chats.newchat.attemptOpenOrStartProfileChat
 import dev.ipf.whitenoise.android.ui.chats.newchat.recipientNip05Verified
@@ -614,18 +613,15 @@ internal fun ProfileSheet(
             onBanner = { if (owner.canAct()) fullBannerOpen = true },
             onCopyLightning = { if (owner.canAct()) lightningAddress?.let { clipboard.copy(it) } },
             error = {
-                startChatError?.let { error ->
-                    StartChatErrorCard(
-                        error,
-                        onRetry = { openOrCreateProfileChat(error.retryGroupIdHex) },
-                        onInvite = {
-                            if (owner.canAct()) {
-                                appState.shareAppInviteText(context, invite, "PROFILE_INVITE_SHARE")
-                            }
-                        },
-                        onCopy = { clipboard.copy(it) },
+                val target = ProfileSheetLookalikeTarget(hex, targetIsSelf, listOfNotNull(personName), nip05)
+                val errors =
+                    ProfileSheetChatErrorActions(
+                        startChatError,
+                        { openOrCreateProfileChat(it) },
+                        { if (owner.canAct()) appState.shareAppInviteText(context, invite, "PROFILE_INVITE_SHARE") },
+                        { clipboard.copy(it) },
                     )
-                }
+                ProfileSheetStatusBanners(appState, accountAtOpen, target, errors)
             },
             adminActions = {
                 if (groupContextController != null && hex != null) {

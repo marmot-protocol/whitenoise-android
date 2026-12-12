@@ -31,9 +31,6 @@
     <string name="dictation_recovery_open">Открыть приложение</string>
     <string name="dictation_recovery_expired_title">Диктовку можно восстановить в приложении</string>
     <string name="dictation_recovery_expired_text">Фоновая защита завершена. Откройте White Noise для восстановления сохранённой диктовки.</string>
-    <string name="dictation_incomplete_title">Неполная диктовка</string>
-    <string name="dictation_incomplete_text">Расшифровка остановилась до завершения. Проверьте распознанный текст в черновике перед отправкой.</string>
-    <string name="dictation_send_recognized_text">Отправить распознанный текст</string>
     <string name="dictation_stopped_remaining">Запись остановлена. Часть аудио не расшифрована.</string>
     <string name="dictation_finishing_microphone">Закрытие микрофона…</string>
     <string name="dictation_audio_state_unavailable">Не удалось проверить сохранённое аудио. Сохраните его и попробуйте снова.</string>

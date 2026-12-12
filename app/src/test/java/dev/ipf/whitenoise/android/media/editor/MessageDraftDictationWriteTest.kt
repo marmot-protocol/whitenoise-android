@@ -14,8 +14,8 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationTargetValidation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
 import dev.ipf.whitenoise.android.state.ComposerDraftExpansionBridge
 import dev.ipf.whitenoise.android.state.ComposerExpansionStateRetention
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -550,7 +550,7 @@ class MessageDraftDictationWriteTest {
         ioDispatcher: CoroutineDispatcher,
     ) = MessageDraftRepository(
         gateway = gateway,
-        editorSessions = EditorSessionStore(TestStringStore()),
+        editorSessions = EditorSessionStore(NoOpEditorStringStore),
         ioDispatcher = ioDispatcher,
     )
 
@@ -659,15 +659,6 @@ private class DraftDictationPlatform : ConversationDictationPlatform {
     }
 }
 
-private data object NoOpDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
-
 private class KeyedDraftGateway(
     val values: MutableMap<Pair<String, String>, MessageDraftFfi>,
 ) : MessageDraftGateway {
@@ -711,14 +702,6 @@ private class KeyedDraftGateway(
     }
 
     override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
-}
-
-private class TestStringStore : EditorStringStore {
-    override fun readAll(): Map<String, String> = emptyMap()
-
-    override fun replaceAll(values: Map<String, String>): Boolean = true
-
-    override fun clear() = Unit
 }
 
 private fun draft(

@@ -5,8 +5,32 @@ internal object CodeSyntaxRules {
     private const val DIFF_FILE_MARKER_LEN = 3
     private const val HUNK_MARKER_LEN = 2
 
-    val noSlashCommentLanguages =
-        setOf("py", "python", "python3", "sh", "bash", "zsh", "fish", "rb", "ruby", "yaml", "yml", "toml", "make")
+    val noSlashLineCommentLanguages =
+        setOf(
+            "py",
+            "python",
+            "python3",
+            "sh",
+            "bash",
+            "zsh",
+            "fish",
+            "shell",
+            "rb",
+            "ruby",
+            "yaml",
+            "yml",
+            "toml",
+            "make",
+            "makefile",
+            "pl",
+            "perl",
+            "r",
+            "dockerfile",
+            "nix",
+            "ps1",
+            "powershell",
+        )
+    val noBlockCommentLanguages = noSlashLineCommentLanguages - "nix"
     val hashCommentLanguages =
         setOf(
             "py",

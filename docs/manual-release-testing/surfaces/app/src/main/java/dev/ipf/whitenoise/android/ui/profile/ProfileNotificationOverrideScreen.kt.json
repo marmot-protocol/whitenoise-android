@@ -28,14 +28,6 @@
         ]
       },
       {
-        "surface": "ProfileNotificationOverridePreview",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNotificationOverrideScreen.kt",
-        "anchor": "fun ProfileNotificationOverridePreview(",
-        "test_ids": [
-          "NTF-033"
-        ]
-      },
-      {
         "surface": "Profile notifications: R.string.notifications",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileNotificationOverrideScreen.kt",
         "anchor": "R.string.notifications",

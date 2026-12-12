@@ -69,15 +69,14 @@ import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.isPeerSourced
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.state.selectedAvatarIsPersonPicture
-import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchTopBar
 import dev.ipf.whitenoise.android.ui.common.BrandImpersonationBanner
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.common.HoldClaim
+import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
-import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.claimsHold
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -319,11 +318,9 @@ internal fun ConversationTopBar(
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(CONVERSATION_TITLE_LINE_SPACING_DP.dp),
                                 ) {
-                                    ConversationHeaderTitle(
+                                    ConversationHeaderTitleRow(
                                         title = presentedTitle,
-                                        official =
-                                            controller.isDm &&
-                                                OfficialAccounts.isOfficialAccount(presentedAvatarAccount),
+                                        dmPeerAccountIdHex = presentedAvatarAccount?.takeIf { controller.isDm },
                                     )
                                     val membersSubtitle =
                                         if (
@@ -341,35 +338,25 @@ internal fun ConversationTopBar(
                                     val disappearingSecs = presentedGroup.disappearingMessageSecs
                                     val showTimer = disappearingSecs > 0uL
                                     val timerLabel = disappearingMessagesLabel(disappearingSecs)
-                                    if (membersSubtitle != null || showTimer) {
+                                    val hasAgentMembers =
+                                        conversationHasKnownAgentMember(
+                                            isDm = controller.isDm,
+                                            members = controller.members,
+                                            selfAccountIdHex = controller.conversationAccountIdHex,
+                                            knownAgents = LocalKnownAgentAccounts.current,
+                                        )
+                                    if (membersSubtitle != null || hasAgentMembers || showTimer) {
                                         val labelStyle = MaterialTheme.typography.labelSmall
                                         val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
                                         val subtitleRow: @Composable () -> Unit = {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ConversationHeaderSubtitleRow(
+                                                membersSubtitle = membersSubtitle,
+                                                hasAgentMembers = hasAgentMembers,
+                                                showTimer = showTimer,
+                                                labelStyle = labelStyle,
+                                                labelColor = labelColor,
                                             ) {
-                                                // The timer keeps its width; a long member line yields first.
-                                                if (membersSubtitle != null) {
-                                                    Text(
-                                                        membersSubtitle,
-                                                        style = labelStyle,
-                                                        color = labelColor,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.weight(1f, fill = false),
-                                                    )
-                                                }
-                                                if (showTimer) {
-                                                    if (membersSubtitle != null) {
-                                                        Text("·", style = labelStyle, color = labelColor)
-                                                    }
-                                                    HeaderTimerBadge(
-                                                        label = timerLabel,
-                                                        labelStyle = labelStyle,
-                                                        labelColor = labelColor,
-                                                    )
-                                                }
+                                                HeaderTimerBadge(timerLabel, labelStyle, labelColor)
                                             }
                                         }
                                         if (showTimer) {
@@ -472,7 +459,7 @@ private val BASE_TITLE_SIZE = 16.dp
  * Gives this element its own pointer target. Compose prefers a direct hit to a neighbour's widened touch area, so a
  * press on the chat name stays the title's rather than reaching the timer line just below.
  */
-private fun Modifier.directHitTarget(): Modifier = pointerInput(Unit) {}
+internal fun Modifier.directHitTarget(): Modifier = pointerInput(Unit) {}
 
 /** The header's member count: the viewer alone, one member, or the count in the locale's plural form. */
 @Composable
@@ -516,38 +503,6 @@ private fun ConversationHeaderImpersonationBanner(
                 vertical = WhiteNoiseSpacing.NoticeVerticalInset,
             ),
     )
-}
-
-/** Conversation title line with an optional compact verified chip for official DM accounts. */
-@Suppress("FunctionNaming")
-@Composable
-private fun ConversationHeaderTitle(
-    title: String,
-    official: Boolean,
-) {
-    if (!official) {
-        EmojiLabel(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("conversation.header.name").directHitTarget(),
-        )
-        return
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        EmojiLabel(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).testTag("conversation.header.name").directHitTarget(),
-        )
-        OfficialVerifiedBadge(compact = true)
-    }
 }
 
 /** Read-only disappearing-messages indicator inside the header's chat-details tap target. */

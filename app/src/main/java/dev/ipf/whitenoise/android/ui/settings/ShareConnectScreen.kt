@@ -48,11 +48,11 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ProfileLink
-import dev.ipf.whitenoise.android.share.QrShareCardRenderer
 import dev.ipf.whitenoise.android.share.QrShareCardSpec
 import dev.ipf.whitenoise.android.share.launchOutboundShare
 import dev.ipf.whitenoise.android.share.outboundShareIntent
 import dev.ipf.whitenoise.android.share.presentOutboundShareFailure
+import dev.ipf.whitenoise.android.share.shareProfileCard
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -201,23 +201,20 @@ internal fun ShareConnectScreen(
             appState.noteNotificationMoment()
             appState.launchMutation {
                 runCatchingCancellable {
-                    val staged =
-                        QrShareCardRenderer.stage(
-                            context,
+                    appState.shareProfileCard(
+                        context = context,
+                        accountRef = account.label,
+                        spec =
                             QrShareCardSpec(
                                 headline = profileCardHeadline,
                                 qrPayload = link.qrUri,
                                 displayName = profile.name,
                                 avatar = AvatarImageLoader.peekBitmap(profile.pictureUrl),
                             ),
-                        )
-                    if (ownsScreen()) {
-                        launchOutboundShare(
-                            context,
-                            outboundShareIntent(link.uri, listOf(staged.stream)),
-                            shareProfileTitle,
-                        ).getOrThrow()
-                    }
+                        fallbackText = link.uri,
+                        title = shareProfileTitle,
+                        isCurrent = ::ownsScreen,
+                    )
                 }.onFailure {
                     if (ownsScreen()) appState.presentOutboundShareFailure("PROFILE_PICTURE_SHARE", it)
                 }

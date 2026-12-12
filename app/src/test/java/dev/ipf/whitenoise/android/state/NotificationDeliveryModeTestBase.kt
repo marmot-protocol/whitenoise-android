@@ -78,11 +78,7 @@ internal abstract class NotificationDeliveryModeTestBase {
     protected suspend fun awaitStart(
         fixture: NotificationBootstrapTestFixture,
         platform: RecordingNativePushFallbackPlatform,
-    ) {
-        fixture.runWithMainLooperPumping {
-            withTimeout(10_000L) { platform.awaitFirstStart() }
-        }
-    }
+    ) = fixture.runWithMainLooperPumping { withTimeout(10_000L) { platform.awaitFirstStart() } }
 
     /** Replays the existing runtime-publication fence without deleting any account data. */
     protected fun replaceRuntimeOwner(appState: WhiteNoiseAppState) {
@@ -104,7 +100,7 @@ internal abstract class NotificationDeliveryModeTestBase {
         appState.notificationDelivery.notificationDeliveryModeIntent.capture()
 
     /** Builds a running local-signing account summary for the given ref. */
-    protected fun account(ref: String) = AccountSummaryFfi(ref, "$ref-id", true, false, false, true, false)
+    protected fun account(ref: String) = stateBAccount(ref, "$ref-id")
 
     protected fun settings(
         ref: String,

@@ -1,0 +1,67 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeWarningBanner.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "LookalikeWarningBanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeWarningBanner.kt",
+        "anchor": "fun LookalikeWarningBanner(",
+        "test_ids": [
+          "SEC-024"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.lookalike_warning_high_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeWarningBanner.kt",
+        "anchor": "R.string.lookalike_warning_high_title",
+        "test_ids": [
+          "SEC-024"
+        ]
+      },
+      {
+        "surface": "R.string.lookalike_warning_caution_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeWarningBanner.kt",
+        "anchor": "R.string.lookalike_warning_caution_title",
+        "test_ids": [
+          "SEC-024"
+        ]
+      },
+      {
+        "surface": "R.string.lookalike_warning_homoglyph_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeWarningBanner.kt",
+        "anchor": "R.string.lookalike_warning_homoglyph_body",
+        "test_ids": [
+          "SEC-024"
+        ]
+      },
+      {
+        "surface": "R.string.lookalike_warning_name_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeWarningBanner.kt",
+        "anchor": "R.string.lookalike_warning_name_body",
+        "test_ids": [
+          "SEC-024"
+        ]
+      },
+      {
+        "surface": "R.string.lookalike_warning_nip05_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeWarningBanner.kt",
+        "anchor": "R.string.lookalike_warning_nip05_body",
+        "test_ids": [
+          "SEC-024"
+        ]
+      },
+      {
+        "surface": "R.string.dismiss",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeWarningBanner.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "SEC-024"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

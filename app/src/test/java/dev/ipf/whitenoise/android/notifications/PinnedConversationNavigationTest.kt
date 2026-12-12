@@ -359,6 +359,37 @@ class PinnedConversationNavigationTest {
         assertEquals(listOf(capability.legacyShortcutId), disabled)
     }
 
+    /** Pre-upgrade legacy pins stay recognized by request() and preserve their platform ID on refresh (#5135). */
+    @Test
+    fun legacyPinnedShortcutMatchesRequestAndPreservesPlatformIdOnRefresh() {
+        val capability = requireNotNull(tokens.issue("account-a", GROUP))
+        val legacyPin =
+            ShortcutInfoCompat
+                .Builder(context, capability.legacyShortcutId)
+                .setShortLabel("Old Title")
+                .setLongLabel("Old Title")
+                .setIntent(legacyPinIntent(capability))
+                .build()
+        val platform = PinnedShortcutTestPlatform(context)
+        platform.approve(legacyPin)
+        val shortcuts = PinnedConversationShortcuts(context, platform, tokens)
+
+        val requestResult = shortcuts.request(capability, "Updated Title", null) { true }
+        assertEquals(ConversationPinResult.ALREADY_PINNED, requestResult)
+        assertTrue("existing legacy pin must not request a duplicate pin", platform.requests.isEmpty())
+        assertEquals(capability.legacyShortcutId, platform.updates.last().single().id)
+        assertEquals("Updated Title", platform.updates.last().single().longLabel)
+
+        assertTrue(
+            shortcuts.refresh(
+                "account-a",
+                mapOf(GROUP to PinnedConversationPresentation(title = "Refreshed Title")),
+            ),
+        )
+        assertEquals(capability.legacyShortcutId, platform.updates.last().single().id)
+        assertEquals("Refreshed Title", platform.updates.last().single().longLabel)
+    }
+
     private fun legacyPinIntent(capability: PinnedConversationCapability): Intent =
         Intent(
             PinnedConversationNavigation.ACTION_OPEN,

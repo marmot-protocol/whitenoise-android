@@ -228,9 +228,6 @@ internal data class GlobalSearchResultsState(
     /** MDK returned a continuation, or the first batch has not finished yet. */
     val hasMore: Boolean get() = !endReached
 
-    /** Nothing has been shown for this generation yet, and no failure has ended the first read. */
-    val initialLoading: Boolean get() = batches == 0 && !failed
-
     /** The next batch may load unasked: more history, no failure, and only a few empty batches in a row. */
     val autoReads: Boolean get() = hasMore && !failed && emptyBatches < GLOBAL_SEARCH_AUTO_EMPTY_BATCHES
 }

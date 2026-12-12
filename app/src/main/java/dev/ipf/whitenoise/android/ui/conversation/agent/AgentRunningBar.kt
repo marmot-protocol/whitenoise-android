@@ -60,8 +60,10 @@ internal fun rememberAgentWaitingItems(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): List<AgentItem> {
-    val waiting = rememberTimelineDerived(controller) { it.waitingAgentItems() }
+    val blocks = appState.runtimeMirrors.blocks
+    val rawWaiting = rememberTimelineDerived(controller) { it.waitingAgentItems() }
     val account = controller.conversationAccountRef
+    val waiting = rawWaiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val group = controller.group.groupIdHex
     val agents = remember(waiting) { waiting.map { it.agentPubkeyHex }.distinctBy { it.lowercase() } }
     // A new session version can change rights while the waiting rows stay the same; its loaded row changes then.
@@ -176,16 +178,19 @@ internal fun AgentRunningBar(
     modifier: Modifier = Modifier,
 ) {
     val appState = controller.appState
-    val subagents = rememberSubagentBar(controller, waiting)
-    val named = working.size > 1
+    val account = controller.conversationAccountRef
+    val blocks = appState.runtimeMirrors.blocks
+    val allowedWaiting = waiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
+    val allowedWorking = working.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
+    val subagents = rememberSubagentBar(controller, allowedWaiting)
+    val named = allowedWorking.size > 1
     // Same gate as the composer's Stop and selector: no answers to review while sending is unavailable.
     val canSend = controller.canSendMessages && !controller.group.pendingConfirmation
     // Requests inside a subagent thread are answered from the subagent row, which opens that thread.
-    val ownWaiting = waiting.filterNot { it.rowId in subagents.waitingRowIds }
+    val ownWaiting = allowedWaiting.filterNot { it.rowId in subagents.waitingRowIds }
     val subagentState = subagents.state
     val idle = (ownWaiting.isEmpty() || !canSend) && !named
     if (idle && subagentState == null) return
-    val account = controller.conversationAccountRef
     val needsYou =
         ownWaiting.firstOrNull()?.takeIf { canSend }?.let { first ->
             AgentNeedsYou(
@@ -197,7 +202,7 @@ internal fun AgentRunningBar(
         }
     val turns =
         if (named) {
-            working.take(RUNNING_BAR_MAX_TURNS).map { turn ->
+            allowedWorking.take(RUNNING_BAR_MAX_TURNS).map { turn ->
                 key(turn.rowId) {
                     val requests =
                         rememberAgentRequestSender(turn, controller, appState, rememberAgentRequestProgress(controller))

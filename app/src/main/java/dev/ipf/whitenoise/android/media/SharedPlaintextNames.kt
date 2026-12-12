@@ -11,12 +11,13 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 internal const val ACCOUNT_SHARE_PREFIX = "account_"
+internal const val APP_INVITE_CARD_PREFIX = "app_invite_card_"
 
-/** Legacy FileProvider copies did not identify their owner; public profile cards use the same directory. */
+/** Legacy FileProvider copies did not identify their owner; generic app-invite cards carry no account data. */
 internal fun isUnownedPrivateShare(name: String): Boolean {
     val accountScoped = name.startsWith(ACCOUNT_SHARE_PREFIX)
-    val publicProfileCard = name.startsWith("profile_card_")
-    return !accountScoped && !publicProfileCard
+    val genericInviteCard = name.startsWith(APP_INVITE_CARD_PREFIX)
+    return !accountScoped && !genericInviteCard
 }
 
 private const val SHARE_KEY_NAME = "shared_plaintext_filename_key"

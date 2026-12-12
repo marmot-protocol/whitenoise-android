@@ -315,19 +315,7 @@ class AppStateContactPictureTest {
     private fun app() =
         WhiteNoiseAppState(
             context = RuntimeEnvironment.getApplication(),
-            draftStore =
-                DraftStore(
-                    object : DraftPersistence {
-                        /** Starts from no persisted drafts. */
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        /** Discards draft writes. */
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = listOf(account("a"), account("b")),
             activeAccountRef = "a",

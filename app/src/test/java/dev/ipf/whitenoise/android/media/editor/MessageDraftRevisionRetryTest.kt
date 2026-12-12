@@ -19,7 +19,7 @@ class MessageDraftRevisionRetryTest {
     private fun kotlinx.coroutines.test.TestScope.repositoryFor(gateway: MessageDraftGateway) =
         MessageDraftRepository(
             gateway = gateway,
-            editorSessions = EditorSessionStore(RetryEditorStrings()),
+            editorSessions = EditorSessionStore(InMemoryEditorStrings()),
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
         )
 
@@ -66,20 +66,6 @@ class MessageDraftRevisionRetryTest {
             assertEquals(1, gateway.conditionalClears)
             assertEquals(null, gateway.current)
         }
-}
-
-/** In-memory editor string store for the retry cases. */
-private class RetryEditorStrings : EditorStringStore {
-    private var values = linkedMapOf<String, String>()
-
-    override fun readAll(): Map<String, String>? = values.toMap()
-
-    override fun replaceAll(values: Map<String, String>): Boolean {
-        this.values = LinkedHashMap(values)
-        return true
-    }
-
-    override fun clear() = values.clear()
 }
 
 /** Gateway whose revision advances per write; the first [conflictsBeforeSuccess] conditional saves lose the race. */
