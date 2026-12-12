@@ -37,7 +37,7 @@ val ConversationController.usesDirectTranscriptChrome: Boolean
 
 /** Whether incoming rows in this group omit the outside sender avatar column while keeping sender names. */
 internal fun ConversationController.hidesTranscriptSenderAvatars(appState: WhiteNoiseAppState): Boolean =
-    !usesDirectTranscriptChrome && appState.wideGroupMessagesInGroup(group.groupIdHex)
+    !usesDirectTranscriptChrome && appState.wideGroupMessagesInGroup(group.groupIdHex, accountRef = boundAccountRef)
 
 /** Whether a message bubble reserves the outside sender avatar column. */
 internal fun ConversationController.reservesTranscriptSenderAvatarSlot(

@@ -60,6 +60,15 @@
         ]
       },
       {
+        "surface": "AgentOperationSenderLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentOperationRow.kt",
+        "anchor": "fun AgentOperationSenderLabel(",
+        "test_ids": [
+          "CON-001",
+          "SET-100"
+        ]
+      },
+      {
         "surface": "AgentOperationStatus",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentOperationRow.kt",
         "anchor": "fun AgentOperationStatus(",

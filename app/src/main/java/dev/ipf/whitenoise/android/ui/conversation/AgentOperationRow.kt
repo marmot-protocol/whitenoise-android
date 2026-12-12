@@ -243,19 +243,42 @@ internal fun AgentOperationRow(
             }
             Column(modifier = Modifier.weight(1f)) {
                 if (sender != null) {
-                    val labelClickable = !sender.showAvatar && onSenderClick != null
-                    val labelMod = if (labelClickable) senderModifier.clickable(onClick = senderClick) else Modifier
-                    EmojiLabel(
-                        text = sender.name,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = labelMod,
+                    AgentOperationSenderLabel(
+                        name = sender.name,
+                        clickable = !sender.showAvatar && onSenderClick != null,
+                        senderModifier = senderModifier,
+                        onSenderClick = senderClick,
                     )
                 }
                 AgentOperationChip(operation, expanded, { expanded = !expanded }, onRequestDelete, modifier)
             }
         }
     }
+}
+
+@Composable
+private fun AgentOperationSenderLabel(
+    name: String,
+    clickable: Boolean,
+    senderModifier: Modifier,
+    onSenderClick: () -> Unit,
+) {
+    val labelModifier =
+        if (clickable) {
+            senderModifier.clickable(
+                onClickLabel = stringResource(R.string.chat_list_search_open_profile),
+                role = Role.Button,
+                onClick = onSenderClick,
+            )
+        } else {
+            Modifier
+        }
+    EmojiLabel(
+        text = name,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = labelModifier,
+    )
 }
 
 /** Compact tool-call chip with full wire details available on demand. */

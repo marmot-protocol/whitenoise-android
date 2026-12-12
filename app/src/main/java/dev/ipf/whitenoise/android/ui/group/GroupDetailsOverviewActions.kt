@@ -140,7 +140,11 @@ internal fun ChatSettingsScreen(
     }
     if (showWideGroupMessagesPicker && !inputs.sheets.isDm) {
         val labels = wideGroupMessagesChoiceLabels(appState.wideGroupMessagesGlobalDefault)
-        val currentOverride = appState.wideGroupMessagesOverrideInGroup(controller.group.groupIdHex)
+        val currentOverride =
+            appState.wideGroupMessagesOverrideInGroup(
+                controller.group.groupIdHex,
+                accountRef = controller.boundAccountRef,
+            )
         ChoiceDialog(
             title = stringResource(R.string.wide_group_messages),
             values = WideGroupMessagesChoice.entries,
@@ -150,7 +154,11 @@ internal fun ChatSettingsScreen(
             onDismiss = { showWideGroupMessagesPicker = false },
             onSelect = { choice ->
                 showWideGroupMessagesPicker = false
-                appState.updateWideGroupMessagesOverrideInGroup(controller.group.groupIdHex, choice.override)
+                appState.updateWideGroupMessagesOverrideInGroup(
+                    controller.group.groupIdHex,
+                    choice.override,
+                    accountRef = controller.boundAccountRef,
+                )
             },
         )
     }
@@ -196,7 +204,11 @@ private fun ChatSettingsPreferencesGroup(
         } else {
             stringResource(
                 wideGroupMessagesLabelRes(
-                    override = appState.wideGroupMessagesOverrideInGroup(controller.group.groupIdHex),
+                    override =
+                        appState.wideGroupMessagesOverrideInGroup(
+                            controller.group.groupIdHex,
+                            accountRef = controller.boundAccountRef,
+                        ),
                     globalDefaultEnabled = appState.wideGroupMessagesGlobalDefault,
                 ),
             )

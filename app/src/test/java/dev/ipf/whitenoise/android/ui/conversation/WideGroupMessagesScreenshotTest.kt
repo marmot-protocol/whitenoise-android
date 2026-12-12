@@ -148,8 +148,8 @@ class WideGroupMessagesScreenshotTest : ConversationRowSpacingFixtures() {
                 dark = dark,
                 amoled = amoled,
                 rtl = rtl,
-                fontScale = if (rtl) 1.6f else 1f,
-                height = if (rtl) 520.dp else 480.dp,
+                fontScale = if (rtl) 2f else 1f,
+                height = if (rtl) 640.dp else 480.dp,
             )
         }
         composeRule.onNodeWithTag("compact-transcript").captureRoboImage("src/test/snapshots/$name.png")

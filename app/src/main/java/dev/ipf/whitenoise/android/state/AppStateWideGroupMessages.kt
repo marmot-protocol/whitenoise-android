@@ -74,20 +74,23 @@ fun WhiteNoiseAppState.updateWideGroupMessagesGlobalDefault(enabled: Boolean) {
     wideGroupMessagesState.updateGlobalDefault(enabled)
 }
 
-/** Explicit per-group wide-message override for the active account, or null to inherit the global default. */
-fun WhiteNoiseAppState.wideGroupMessagesOverrideInGroup(groupIdHex: String): WideGroupMessagesOverride? =
-    wideGroupMessagesState.overrideFor(activeAccountRef, groupIdHex)
+/** Explicit per-group wide-message override for [accountRef], or null to inherit the global default. */
+fun WhiteNoiseAppState.wideGroupMessagesOverrideInGroup(
+    groupIdHex: String,
+    accountRef: String? = activeAccountRef,
+): WideGroupMessagesOverride? = wideGroupMessagesState.overrideFor(accountRef, groupIdHex)
 
-/** Updates the per-group wide-message override for the active account; null clears it to follow the global default. */
+/** Updates the per-group wide-message override for [accountRef]; null clears it to follow the global default. */
 fun WhiteNoiseAppState.updateWideGroupMessagesOverrideInGroup(
     groupIdHex: String,
     override: WideGroupMessagesOverride?,
+    accountRef: String? = activeAccountRef,
 ) {
-    wideGroupMessagesState.updateOverride(activeAccountRef, groupIdHex, override)
+    wideGroupMessagesState.updateOverride(accountRef, groupIdHex, override)
 }
 
-/** Whether incoming messages in [groupIdHex] use the wide group layout for the active account. */
-fun WhiteNoiseAppState.wideGroupMessagesInGroup(groupIdHex: String): Boolean {
-    val account = activeAccountRef
-    return wideGroupMessagesState.isWideGroupMessages(account, groupIdHex)
-}
+/** Whether incoming messages in [groupIdHex] use the wide group layout for [accountRef]. */
+fun WhiteNoiseAppState.wideGroupMessagesInGroup(
+    groupIdHex: String,
+    accountRef: String? = activeAccountRef,
+): Boolean = wideGroupMessagesState.isWideGroupMessages(accountRef, groupIdHex)

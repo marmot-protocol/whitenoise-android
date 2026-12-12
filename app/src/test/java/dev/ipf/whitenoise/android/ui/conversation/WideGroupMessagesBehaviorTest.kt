@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.WideGroupMessagesOverride
+import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
 import dev.ipf.whitenoise.android.state.updateWideGroupMessagesGlobalDefault
 import dev.ipf.whitenoise.android.state.updateWideGroupMessagesOverrideInGroup
 import dev.ipf.whitenoise.android.state.wideGroupMessagesGlobalDefault
@@ -215,13 +216,13 @@ class WideGroupMessagesBehaviorTest : ConversationRowSpacingFixtures() {
         composeRule.waitForIdle()
         val bubbleTag = messageBubbleColumnTestTag(longMessage.record.messageIdHex)
         val senderName = pollState.displayName(longMessage.record.sender)
-        val standardBounds = composeRule.onNodeWithTag(bubbleTag).getUnclippedBoundsInRoot()
+        val standardBounds = composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
         composeRule.onNodeWithText(senderName, useUnmergedTree = true).assertExists()
 
         // Enable globally -> incoming bubble moves left and gets wider; sender name remains visible.
         composeRule.runOnIdle { pollState.updateWideGroupMessagesGlobalDefault(true) }
         composeRule.waitForIdle()
-        val wideBounds = composeRule.onNodeWithTag(bubbleTag).getUnclippedBoundsInRoot()
+        val wideBounds = composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue(
             "Expected wide bubble to start closer to edge (std=${standardBounds.left}, wide=${wideBounds.left})",
             wideBounds.left.value < standardBounds.left.value - 30f,
@@ -237,8 +238,61 @@ class WideGroupMessagesBehaviorTest : ConversationRowSpacingFixtures() {
             pollState.updateWideGroupMessagesOverrideInGroup(groupId, WideGroupMessagesOverride.OFF)
         }
         composeRule.waitForIdle()
-        val overriddenOffBounds = composeRule.onNodeWithTag(bubbleTag).getUnclippedBoundsInRoot()
+        val overriddenOffBounds =
+            composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(standardBounds.left.value, overriddenOffBounds.left.value, 1f)
         assertEquals(standardBounds.width.value, overriddenOffBounds.width.value, 1f)
+    }
+
+    @Test
+    fun controllerResolvesWideOverrideForBoundAccountWhenInactive() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context
+            .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { if (it == "account-b") "self-b" else "self-a" },
+                accounts =
+                    listOf(
+                        UiOtherFixtures.account("account-a", "self-a"),
+                        UiOtherFixtures.account("account-b", "self-b"),
+                    ),
+                activeAccountRef = "account-a",
+                profileReader = { null },
+            )
+        appState.updateWideGroupMessagesOverrideInGroup(
+            "group-shared",
+            WideGroupMessagesOverride.OFF,
+            accountRef = "account-a",
+        )
+        appState.updateWideGroupMessagesOverrideInGroup(
+            "group-shared",
+            WideGroupMessagesOverride.ON,
+            accountRef = "account-b",
+        )
+        val inactiveAccountController =
+            ConversationController(
+                appState = appState,
+                initialGroup = UiOtherFixtures.groupRecord("group-shared", "nostr-group-shared"),
+                accountRefOverride = "account-b",
+                initialMemberSnapshot =
+                    GroupMemberSnapshot(
+                        listOf(
+                            AppGroupMemberRecordFfi("self-b", account = "account-b", local = true),
+                            AppGroupMemberRecordFfi("member-c", account = null, local = false),
+                            AppGroupMemberRecordFfi("member-d", account = null, local = false),
+                        ),
+                    ),
+            )
+        try {
+            assertTrue(inactiveAccountController.hidesTranscriptSenderAvatars(appState))
+        } finally {
+            inactiveAccountController.onCleared()
+        }
     }
 }
