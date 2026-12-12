@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
+import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
+import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -32,6 +34,7 @@ suspend fun WhiteNoiseAppState.sweepExpiredDisappearingMessages() {
         runAdmittedRetentionSweep(account.label, System.currentTimeMillis())
     }
     scheduleDisplayThumbnailReconciliation().join()
+    withContext(Dispatchers.IO) { sweepAgedSharedMedia(appContext, SHARED_MEDIA_MAX_AGE_MS) }
 }
 
 /**

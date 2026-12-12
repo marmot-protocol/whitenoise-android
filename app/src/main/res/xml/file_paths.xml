@@ -10,5 +10,4 @@
     <cache-path name="audit_logs" path="audit_logs/" />
     <cache-path name="startup_diagnostics" path="startup_diagnostics/" />
     <cache-path name="transcripts" path="transcripts/" />
-    <cache-path name="video_attachments" path="video_attachments/" />
 </paths>

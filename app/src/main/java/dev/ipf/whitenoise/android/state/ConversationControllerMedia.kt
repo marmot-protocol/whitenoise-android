@@ -242,9 +242,9 @@ internal suspend fun ConversationController.performMediaUpload(
                 // returns the canonical app-event id, which lets a later
                 // projection settle this exact bubble even when other media
                 // sends are queued at the same time.
-                val acceptedPendingMessageIdHex =
-                    canonicalId?.takeIf(HEX_MESSAGE_ID::matches)
+                val acceptedPendingMessageIdHex = canonicalId?.takeIf(HEX_MESSAGE_ID::matches)
                 diagnostics.recordAcceptedPending(tempId, acceptedPending = true)
+                acceptedPendingMessageIdHex?.let { rebindPendingSharedMediaNow(tempId, it, references) }
                 // A retry can be discarded while the FFI call is suspended.
                 // MDK cannot retract an accepted intent, but the user chose
                 // to discard this local bubble, so don't retain its bytes or
@@ -302,7 +302,7 @@ internal suspend fun ConversationController.performMediaUpload(
             val imetaTags = mediaImetaTagsBuilder(account, group.groupIdHex, references)
             val confirmedId = canonicalId ?: tempId
             diagnostics.mediaTransportComplete(tempId)
-            transferRetentionAtSend(tempId, confirmedId)
+            transferRetentionAtSend(tempId, confirmedId, references)
             appState
                 .boundChats(conversationAccountRef)
                 ?.commitOptimisticSentPreview(group.groupIdHex, tempId, confirmedId)
@@ -589,23 +589,18 @@ internal suspend fun ConversationController.evictExpiredMediaCaches(
 }
 
 /**
- * Race-fix for own-sent media bubbles: when an outgoing media projection
- * arrives and we reconcile it against the pending `_media_pending`
- * optimistic, we already hold the JPEG bytes in [retainedMediaUploads].
- * Seed L1 plaintext + decoded thumbnail under the projection's cache
- * key so the bubble's `LaunchedEffect` finds bytes immediately —
- * otherwise it would call `downloadAttachment` → empty L1 → empty L2
- * (background disk write hasn't flushed yet) → re-download from
- * Blossom, even though we just uploaded the same bytes.
- *
- * L2 (disk) write is scheduled in the background, same pattern as
- * `downloadAttachment`'s post-fetch path.
+ * Race-fix for own-sent media bubbles: seeds L1/L2 caches and rebinds any pending shared-media entries
+ * onto [projectedMessageIdHex] when a pending optimistic reconciles against its confirmed projection.
  */
 internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
     optimisticKey: String,
     projectedMessageIdHex: String,
+    projectedReferences: List<dev.ipf.marmotkit.MediaAttachmentReferenceFfi> = emptyList(),
 ) {
-    val retained = retainedMediaUploads.get(optimisticKey) ?: return
+    val retained = retainedMediaUploads.get(optimisticKey)
+    val boundRefs = projectedReferences.ifEmpty { retained?.uploadedReferences.orEmpty() }
+    rebindPendingSharedMedia(optimisticKey.removePrefix("msg:"), projectedMessageIdHex, boundRefs)
+    if (retained == null) return
     val account = conversationAccountRef?.takeIf(::mediaUploadSessionStillCurrent) ?: return
     // Seed every attachment under its own (messageId, attachmentIndex)
     // key so the projected album bubble's per-tile cache lookups all

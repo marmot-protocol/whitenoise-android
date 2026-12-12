@@ -1,13 +1,20 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.PlaybackPlaintextName
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
+import dev.ipf.whitenoise.android.media.purgeMessageSharedPlaintext
+import dev.ipf.whitenoise.android.media.rebindSharedMediaMessageId
+import dev.ipf.whitenoise.android.media.recordPendingSharedMediaRebind
+import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
+import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Whether the voice clip playing from [source] is one of [messageIdsHex] in this account and group. */
@@ -42,9 +49,11 @@ internal suspend fun WhiteNoiseAppState.purgeRemovedMessagePlayback(
             withContext(Dispatchers.IO) {
                 purgeMessagePlaybackPlaintext(appContext.cacheDir, messageIdsHex, ciphertextSha256)
             }
+        val removed = messageIdsHex + purged.map { it.messageIdHex }
+        val removedHashes = ciphertextSha256 + purged.mapNotNull { it.ciphertextSha256 }
+        purgeMessageSharedPlaintext(appContext, removed, removedHashes)
         withContext(Dispatchers.Main.immediate) {
             val source = VoicePlaybackController.state.value.source
-            val removed = messageIdsHex + purged.map { it.messageIdHex }
             if (shouldStopVoicePlaybackOnRemoval(source, accountRef, groupIdHex, removed)) {
                 VoicePlaybackController.stop()
             }
@@ -128,6 +137,61 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
         removeMessageDisplayThumbnails(account, groupIdHex, messageIdHex)
     }
 }
+
+/** Flushes pending drafts and reaps aged `shared_media/` copies when the app leaves the foreground. */
+internal fun WhiteNoiseAppState.scheduleBackgroundDraftFlushAndSharedMediaSweep() {
+    mutationsScope.launch {
+        draftWriter.flush()
+        withContext(Dispatchers.IO) { sweepAgedSharedMedia(appContext, SHARED_MEDIA_MAX_AGE_MS) }
+    }
+}
+
+/**
+ * Carries `shared_media/` copies staged while an optimistic send was still pending onto the confirmed canonical
+ * message ID and uploaded attachment hashes so later expiry or delete-for-everyone finds and purges them.
+ */
+internal fun ConversationController.rebindPendingSharedMedia(
+    tempMessageIdHex: String,
+    confirmedMessageIdHex: String,
+    references: List<MediaAttachmentReferenceFfi> = emptyList(),
+) {
+    if (tempMessageIdHex.isBlank() || confirmedMessageIdHex.isBlank()) return
+    if (tempMessageIdHex.equals(confirmedMessageIdHex, ignoreCase = true) && references.isEmpty()) return
+    val hashes = references.map { it.ciphertextSha256 }
+    recordPendingSharedMediaRebind(tempMessageIdHex, confirmedMessageIdHex, hashes)
+    appState.mutationsScope.launch {
+        rebindSharedMediaMessageId(appState.appContext, tempMessageIdHex, confirmedMessageIdHex, hashes)
+    }
+}
+
+/**
+ * Synchronously aliases and durably persists the rebind of `shared_media/` copies staged under [tempMessageIdHex]
+ * onto [confirmedMessageIdHex] and [references] before returning, so a process restart between local acceptance and
+ * timeline projection cannot leave a staged share orphaned under its temporary ID.
+ */
+internal suspend fun ConversationController.rebindPendingSharedMediaNow(
+    tempMessageIdHex: String,
+    confirmedMessageIdHex: String,
+    references: List<MediaAttachmentReferenceFfi> = emptyList(),
+) {
+    if (tempMessageIdHex.isBlank() || confirmedMessageIdHex.isBlank()) return
+    if (tempMessageIdHex.equals(confirmedMessageIdHex, ignoreCase = true) && references.isEmpty()) return
+    val hashes = references.map { it.ciphertextSha256 }
+    recordPendingSharedMediaRebind(tempMessageIdHex, confirmedMessageIdHex, hashes)
+    withContext(NonCancellable) {
+        rebindSharedMediaMessageId(appState.appContext, tempMessageIdHex, confirmedMessageIdHex, hashes)
+    }
+}
+
+/** Hands off own-sent media caches and pending shared-media copies onto [record]'s confirmed ID and hashes. */
+internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
+    optimisticKey: String,
+    record: TimelineMessageRecordFfi,
+) = handoffOwnMediaCacheOnReconcile(
+    optimisticKey,
+    record.messageIdHex,
+    MessageAttachments.acceptedReferences(record.media),
+)
 
 /** The shared prefix of every attachment key of [messageIdHex], ending at the index separator. */
 private fun messageMediaKeyPrefix(

@@ -643,43 +643,15 @@ internal fun FullScreenMediaViewer(
                                         requireExportPageOwner(selected, controller)
                                         onShareRequest(request).getOrThrow()
                                     }
-                                    MediaReferenceSupport.isVideoMedia(request.reference) ->
-                                        withMaterializedVideoFile(
-                                            context,
-                                            controller,
-                                            request.messageIdHex,
-                                            request.attachmentIndex,
-                                            request.reference,
-                                            request.mine,
-                                        ) { file ->
-                                            shareVideo(
-                                                context,
-                                                file,
-                                                request.reference.fileName,
-                                                request.reference.mediaType,
-                                                chooserTitle = shareChooserTitle,
-                                                accountRef = checkNotNull(controller.conversationAccountRef),
-                                                beforeLaunch = { requireExportPageOwner(selected, controller) },
-                                            ).getOrThrow()
-                                        }
                                     else ->
-                                        // Stream the verified file only while this viewer owns the share.
-                                        shareAttachmentExternally(
+                                        shareMediaViewerAttachment(
                                             context = context,
-                                            accountRef = checkNotNull(controller.conversationAccountRef),
-                                            attachmentIndex = request.attachmentIndex,
-                                            reference = request.reference,
+                                            controller = controller,
+                                            request = request,
                                             chooserTitle = shareChooserTitle,
                                             isCurrent = { exportPageOwnerIsCurrent(selected, controller) },
-                                        ) {
-                                            attachmentSource(
-                                                controller,
-                                                request.messageIdHex,
-                                                request.attachmentIndex,
-                                                request.reference,
-                                                request.mine,
-                                            )
-                                        }
+                                            requireOwner = { requireExportPageOwner(selected, controller) },
+                                        )
                                 }
                             }.onFailure { error ->
                                 if (MediaReferenceSupport.isVideoMedia(request.reference)) {

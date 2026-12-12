@@ -195,7 +195,7 @@ internal fun ConversationController.upsertProjectedRecord(
         // empty for the confirmed messageIdHex, and triggers an FFI
         // downloadMedia round-trip — re-downloading bytes we literally
         // just uploaded.
-        handoffOwnMediaCacheOnReconcile(optimisticKey, record.messageIdHex)
+        handoffOwnMediaCacheOnReconcile(optimisticKey, record)
         optimisticMessages.remove(optimisticKey)
         optimisticSendPhases.remove(optimisticKey)
         messageById.remove(optimisticId)
@@ -251,7 +251,9 @@ internal fun ConversationController.rememberRetentionAtSend(
 internal fun ConversationController.transferRetentionAtSend(
     fromMessageId: String,
     toMessageId: String,
+    references: List<dev.ipf.marmotkit.MediaAttachmentReferenceFfi> = emptyList(),
 ): ULong? {
+    rebindPendingSharedMedia(fromMessageId, toMessageId, references)
     if (fromMessageId == toMessageId) return retentionAtSendByMessageId[toMessageId]
     val snapshot = retentionAtSendByMessageId.remove(fromMessageId) ?: retentionAtSendByMessageId[toMessageId]
     if (snapshot != null) retentionAtSendByMessageId[toMessageId] = snapshot
