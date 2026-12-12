@@ -125,7 +125,7 @@ internal fun rememberShareChatPickerDataSource(
                 accountController = accountController,
                 accountWideTargets = accountWideTargets,
                 destinationBlocks = destinationBlocks,
-                destinationBlocksBound = !hasBlockListSource || destinationBlocks.accountRef == selectedAccountRef,
+                destinationBlocksReady = !hasBlockListSource || destinationBlocks.isReadyFor(selectedAccountRef),
                 onRetry = {
                     retryRevision.value += 1
                     accountController.retryLoad()
@@ -160,25 +160,28 @@ private fun emptyShareChatPickerDataSource(): ShareChatPickerDataSource =
         retryLoad = {},
     )
 
+private fun BlockListMirror.isReadyFor(accountRef: String): Boolean =
+    this.accountRef == accountRef && (revision != null || !available)
+
 private fun buildDestinationAccountDataSource(
     accountController: ChatsController,
     accountWideTargets: AccountWidePickerTargets,
     destinationBlocks: BlockListMirror,
-    destinationBlocksBound: Boolean,
+    destinationBlocksReady: Boolean,
     onRetry: () -> Unit,
 ): ShareChatPickerDataSource {
     val targets =
-        if (destinationBlocksBound) {
+        if (destinationBlocksReady) {
             accountWideTargets.mergeRetained(accountController.forwardTargets(destinationBlocks), destinationBlocks)
         } else {
             emptyList()
         }
-    val loading = !accountWideTargets.ownsSelectedAccount || !destinationBlocksBound || accountController.isLoading
+    val loading = !accountWideTargets.ownsSelectedAccount || !destinationBlocksReady || accountController.isLoading
     return ShareChatPickerDataSource(
         controller = accountController,
         targets = targets,
         isLoading = loading,
-        targetsComplete = accountWideTargets.isComplete && destinationBlocksBound,
+        targetsComplete = accountWideTargets.isComplete && destinationBlocksReady,
         error = accountController.error.takeIf { accountWideTargets.ownsSelectedAccount },
         memberSnapshotsRevision = accountController.memberSnapshotsRevision,
         targetsRevision = accountController.forwardTargetsRevision,

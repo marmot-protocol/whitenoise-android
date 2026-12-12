@@ -307,7 +307,8 @@ class BlockedDmOutboundGateTest {
                 composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
                 composeRule.waitForIdle()
 
-                fixture.state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(2uL, emptyList()))
+                val blocks = fixture.state.runtimeMirrors.blocks
+                blocks.install(BlockListSnapshotFfi(2uL, emptyList()))
                 readOnly.value = false
                 menuOpen.value = true
                 composeRule.waitForIdle()
