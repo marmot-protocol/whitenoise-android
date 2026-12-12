@@ -273,6 +273,16 @@ class UntrustedInputAndMediaHygieneCoverageTest {
         val widgetProvider =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgetProvider.kt")
         assertFalse("\"\${row.account}:" in widgetProvider)
+
+        val shell = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt")
+        assertTrue(
+            "contentKey = { content -> content?.let { it.accountRef to it.chat.id } ?: MAIN_SHELL_ROUTE_KEY }" in shell,
+        )
+        val screen =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+        assertTrue(
+            "val attachmentRouteStates = remember(attachmentOrigin) { ConversationAttachmentRouteStates() }" in screen,
+        )
     }
 
     private fun jpegSegment(
