@@ -78,6 +78,7 @@ internal class ConversationDictationAudioChunkBuffer(
     // With no replay anchor a live stream must protect short tails before closing the pipe.
     private val rotationLookaheadBytes = if (retainAnchor) 0 else minimumTailBytes
     private var rotationAt = chunkBytes - rotationLookaheadBytes
+
     // A retry can split the active buffer before rotation. Keep the end of the last voiced read.
     private var lastSpeechEnd = 0
     private var currentSize = 0
