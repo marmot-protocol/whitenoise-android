@@ -467,67 +467,12 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         val accepted = controllers.last()
         installBlockedSender(state)
         val blockedMember = AppGroupMemberRecordFfi(memberIdHex = SENDER_HEX, account = null, local = false)
-        val sessionBody = AgentItemBody.Session(settings = emptyList(), title = "Session")
-        val overview =
-            AgentOverview(
-                session =
-                    AgentItem(
-                        rowId = "session-1",
-                        agentPubkeyHex = SENDER_HEX,
-                        version = 1,
-                        state = AgentItemState.Running,
-                        title = "Session",
-                        text = "",
-                        itemId = "session-1",
-                        session = "s1",
-                        turn = null,
-                        body = sessionBody,
-                    ),
-                body = sessionBody,
-                status = AgentStatus.Idle,
-            )
+        val overview = sampleAgentOverview()
 
         composeRule.setContent {
             WhiteNoiseTheme {
                 controllers.forEach { controller ->
-                    AgentLabAvatar(
-                        entry =
-                            AgentSelectorEntry(
-                                pubkeyHex = SENDER_HEX,
-                                name = "Mallory",
-                                pictureUrl = SENDER_PICTURE_URL,
-                                status = AgentStatus.Idle,
-                                lab = null,
-                                settings = emptyList(),
-                                allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(SENDER_HEX),
-                            ),
-                        size = 24.dp,
-                    )
-                    AgentOverviews(
-                        overviews = listOf(overview),
-                        appState = state,
-                        controller = controller,
-                        readOnly = true,
-                        onOpenActivity = {},
-                        selectedAgentHex = SENDER_HEX,
-                    )
-                    GroupMemberRosterRow(
-                        appState = state,
-                        controller = controller,
-                        member = blockedMember,
-                        index = 0,
-                        count = 1,
-                        isSelfRow = false,
-                        mutationPending = false,
-                        nativeGroup = "roster",
-                        suppressChrome = { false },
-                    )
-                    ReactionDetailsContent(
-                        participants = listOf(ReactionParticipant(SENDER_HEX, "👍", 1uL)),
-                        appState = state,
-                        onRemoveOwnReaction = null,
-                        allowRemoteAvatarFetch = { sender -> !controller.automaticMediaBlockedFor(sender) },
-                    )
+                    SecondaryAvatarSurfaces(state, controller, blockedMember, overview)
                 }
                 TransferAdminSheet(listOf(blockedMember), accepted, state, busy = false, onPick = {}, onDismiss = {})
                 SoleAdminDeletePicker(listOf(blockedMember), state, onPick = {}, onDismiss = {})
@@ -535,6 +480,75 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         }
         settleComposeEffects()
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+    }
+
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun SecondaryAvatarSurfaces(
+        state: WhiteNoiseAppState,
+        controller: ConversationController,
+        blockedMember: AppGroupMemberRecordFfi,
+        overview: AgentOverview,
+    ) {
+        AgentLabAvatar(
+            entry =
+                AgentSelectorEntry(
+                    pubkeyHex = SENDER_HEX,
+                    name = "Mallory",
+                    pictureUrl = SENDER_PICTURE_URL,
+                    status = AgentStatus.Idle,
+                    lab = null,
+                    settings = emptyList(),
+                    allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(SENDER_HEX),
+                ),
+            size = 24.dp,
+        )
+        AgentOverviews(
+            overviews = listOf(overview),
+            appState = state,
+            controller = controller,
+            readOnly = true,
+            onOpenActivity = {},
+            selectedAgentHex = SENDER_HEX,
+        )
+        GroupMemberRosterRow(
+            appState = state,
+            controller = controller,
+            member = blockedMember,
+            index = 0,
+            count = 1,
+            isSelfRow = false,
+            mutationPending = false,
+            nativeGroup = "roster",
+            suppressChrome = { false },
+        )
+        ReactionDetailsContent(
+            participants = listOf(ReactionParticipant(SENDER_HEX, "👍", 1uL)),
+            appState = state,
+            onRemoveOwnReaction = null,
+            allowRemoteAvatarFetch = { sender -> !controller.automaticMediaBlockedFor(sender) },
+        )
+    }
+
+    private fun sampleAgentOverview(): AgentOverview {
+        val sessionBody = AgentItemBody.Session(settings = emptyList(), title = "Session")
+        return AgentOverview(
+            session =
+                AgentItem(
+                    rowId = "session-1",
+                    agentPubkeyHex = SENDER_HEX,
+                    version = 1,
+                    state = AgentItemState.Running,
+                    title = "Session",
+                    text = "",
+                    itemId = "session-1",
+                    session = "s1",
+                    turn = null,
+                    body = sessionBody,
+                ),
+            body = sessionBody,
+            status = AgentStatus.Idle,
+        )
     }
 
     /** Verifies conversation avatar, event-card, preview, and media surfaces remain wired to the shared guards. */

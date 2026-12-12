@@ -52,58 +52,49 @@ class BlockedAgentChromeCoverageTest {
         // Reset the mirror to unbound so cold-start fail-closed behavior is exercised first.
         state.runtimeMirrors.blocks.stop()
         val controller = harness.controller(state, group = true).also { tracked += it }
-        val timeline = AgentRecordingFixtures.load("codex_approval_allowed", events = 6)
-        controller.timeline = timeline
+        controller.timeline = AgentRecordingFixtures.load("codex_approval_allowed", events = 6)
 
         val waiting = mutableStateOf<List<AgentItem>>(emptyList())
         val working = mutableStateOf<List<AgentItem>>(emptyList())
-        val subagents = mutableStateOf(AgentSubagentBar.None)
         composeRule.setContent {
             WhiteNoiseTheme {
                 waiting.value = rememberAgentWaitingItems(controller, state)
                 working.value = rememberWorkingAgentTurns(controller, state)
-                subagents.value = rememberSubagentBar(controller, waiting.value)
-                AgentRunningBar(
-                    waiting = waiting.value,
-                    working = working.value,
-                    subagents = subagents.value,
-                    controller = controller,
-                    appState = state,
-                    onReview = {},
-                    onOpenSubagent = {},
-                )
+                val subagents = rememberSubagentBar(controller, waiting.value)
+                AgentRunningBar(waiting.value, working.value, subagents, controller, state, onReview = {}, {})
             }
         }
-        composeRule.waitForIdle()
-        assertEquals(emptyList<AgentItem>(), waiting.value)
-        assertEquals(emptyList<AgentItem>(), working.value)
-        assertEquals(0, composeRule.onAllNodes(hasTestTag(AGENT_NEEDS_YOU_TAG)).fetchSemanticsNodes().size)
+        assertChromeSuppressed(waiting, working)
 
         // Blocking the agent explicitly continues to suppress all live chrome.
-        composeRule.runOnIdle {
-            state.runtimeMirrors.blocks.install(
-                BlockListSnapshotFfi(
-                    revision = 1uL,
-                    users = listOf(BlockedUserFfi(AgentRecordingFixtures.AGENT_ID, false, 1L)),
-                ),
-                accountRef = AgentTranscriptHarness.ACCOUNT_REF,
-            )
-        }
+        composeRule.runOnIdle { installBlockList(state, revision = 1uL, blocked = AgentRecordingFixtures.AGENT_ID) }
+        assertChromeSuppressed(waiting, working)
+
+        // Unblocking the agent restores the waiting approval row and open turn immediately.
+        composeRule.runOnIdle { installBlockList(state, revision = 2uL, blocked = null) }
+        composeRule.waitUntil(5_000L) { waiting.value.isNotEmpty() && working.value.isNotEmpty() }
+    }
+
+    private fun assertChromeSuppressed(
+        waiting: androidx.compose.runtime.State<List<AgentItem>>,
+        working: androidx.compose.runtime.State<List<AgentItem>>,
+    ) {
         composeRule.waitForIdle()
         assertEquals(emptyList<AgentItem>(), waiting.value)
         assertEquals(emptyList<AgentItem>(), working.value)
         assertEquals(0, composeRule.onAllNodes(hasTestTag(AGENT_NEEDS_YOU_TAG)).fetchSemanticsNodes().size)
+    }
 
-        // Unblocking the agent restores the waiting approval row and open turn immediately.
-        composeRule.runOnIdle {
-            state.runtimeMirrors.blocks.install(
-                BlockListSnapshotFfi(revision = 2uL, users = emptyList()),
-                accountRef = AgentTranscriptHarness.ACCOUNT_REF,
-            )
-        }
-        composeRule.waitUntil(5_000L) {
-            waiting.value.isNotEmpty() && working.value.isNotEmpty()
-        }
+    private fun installBlockList(
+        state: dev.ipf.whitenoise.android.state.WhiteNoiseAppState,
+        revision: ULong,
+        blocked: String?,
+    ) {
+        val users = blocked?.let { listOf(BlockedUserFfi(it, false, 1L)) }.orEmpty()
+        state.runtimeMirrors.blocks.install(
+            BlockListSnapshotFfi(revision = revision, users = users),
+            accountRef = AgentTranscriptHarness.ACCOUNT_REF,
+        )
     }
 
     /** A blocked agent's waiting approval timeline card forces read-only controls even when the chat is writable. */
