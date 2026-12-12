@@ -337,10 +337,10 @@ internal class VoiceNoteSessionOwner(
         }
     }
 
-    /** Finalizes every active take, including foreground-protected capture, preserving encrypted drafts (#5130). */
+    /** Finalizes every active or tail-closing take, including foreground capture, preserving drafts (#5130). */
     fun interruptActiveCapture() {
         controllers.values.forEach { recorder ->
-            if (recorder.isRecording) recorder.interrupt()
+            if (recorder.isRecording || recorder.isFinalizing) recorder.interrupt()
         }
     }
 

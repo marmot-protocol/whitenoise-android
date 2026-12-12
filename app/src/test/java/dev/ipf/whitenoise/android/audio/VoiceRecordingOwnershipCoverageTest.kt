@@ -140,8 +140,13 @@ class VoiceRecordingOwnershipCoverageTest {
         val owner = source("audio/VoiceNoteSessionOwner.kt")
         val interruptBody = owner.functionBody("interruptActiveCapture")
         assertTrue(
-            "interruptActiveCapture must interrupt every recording controller",
-            "recorder.interrupt()" in interruptBody,
+            "interruptActiveCapture must interrupt active and tail-finalizing controllers",
+            "recorder.isRecording || recorder.isFinalizing" in interruptBody &&
+                "recorder.interrupt()" in interruptBody,
+        )
+        assertTrue(
+            "VoiceRecordingController.interrupt must cut any pending post-Stop capture tail",
+            "tailCut?.complete(Unit)" in source("audio/VoiceRecordingController.kt").functionBody("interrupt"),
         )
         assertFalse(
             "interruptActiveCapture must not exempt foreground-protected takes",
