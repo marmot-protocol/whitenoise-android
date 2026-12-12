@@ -1,10 +1,11 @@
 package dev.ipf.whitenoise.android.ui
 
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,7 +26,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class AddAccountSheetContentTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private fun string(res: Int): String = ApplicationProvider.getApplicationContext<android.content.Context>().getString(res)
 
@@ -38,6 +39,7 @@ class AddAccountSheetContentTest {
         onCreate: () -> Unit = {},
         onLoginWithAmber: () -> Unit = {},
         onImport: () -> Unit = {},
+        onBack: () -> Unit = {},
     ) {
         composeRule.setUiOtherContent {
             AddAccountSheetContent(
@@ -50,6 +52,7 @@ class AddAccountSheetContentTest {
                 onIdentityChange = {},
                 onErrorChange = {},
                 onImport = onImport,
+                onBack = onBack,
                 signingInState = remember { mutableStateOf(startOnSignIn) },
             )
         }
@@ -114,6 +117,22 @@ class AddAccountSheetContentTest {
         val errorRes = importIdentityErrorRes(npub)
         setContent(amberSignerAvailable = false, identity = npub, importErrorRes = errorRes)
         composeRule.onNodeWithText(string(R.string.sign_in_error_public_key)).assertExists()
+    }
+
+    /** Both Back controls dismiss Add profile once per press while an import is pending. */
+    @Test fun bothBackControlsDismissDuringImport() = assertBusyBackDismisses(OnboardingAction.Importing)
+
+    /** An in-flight Amber request exposes the same dismissal as key import. */
+    @Test fun bothBackControlsDismissDuringAmberLogin() = assertBusyBackDismisses(OnboardingAction.AmberLogin)
+
+    /** Keep the sheet mounted to exercise both paths against the same busy state. */
+    private fun assertBusyBackDismisses(action: OnboardingAction) {
+        var dismissals = 0
+        setContent(amberSignerAvailable = true, inFlightAction = action, onBack = { dismissals++ })
+        composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
+        assertEquals(1, dismissals)
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        assertEquals(2, dismissals)
     }
 
     /** Sign in or restore opens on key entry, and Back closes the entry instead of showing Welcome. */

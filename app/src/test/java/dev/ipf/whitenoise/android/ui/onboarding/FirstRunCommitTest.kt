@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -166,6 +167,37 @@ class FirstRunCommitTest {
         }
     }
 
+    /** Trying the scanner after a failed lookup must leave the field's own recovery hint intact. */
+    @Test fun dismissingASecondScanRetainsTheRejectedDraftHint() {
+        var deliver: ((String) -> Unit)? = null
+        var dismiss: (() -> Unit)? = null
+        composeRule.setUiOtherContent {
+            FirstRunFindPage(
+                resolve = { null },
+                onBack = {},
+                onContact = { error("Opened") },
+                onSearchByName = {},
+                scannerContent = { close, scan ->
+                    dismiss = close
+                    deliver = scan
+                },
+            )
+        }
+        val field = composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true)
+        field.performTextInput("Alex")
+        field.performImeAction()
+        val scan = composeRule.onNodeWithTag("first_run.scan")
+        scan.performClick()
+        composeRule.runOnIdle { checkNotNull(deliver)("unknown") }
+        val warning = composeRule.onNodeWithText("That QR code doesn’t contain a White Noise profile.")
+        warning.assertExists()
+        scan.performClick()
+        composeRule.runOnIdle { checkNotNull(dismiss)() }
+        warning.assertDoesNotExist()
+        composeRule.onNodeWithText("Try Search by name.", substring = true).assertExists()
+        composeRule.onNodeWithTag("first_run.open_contact").assertDoesNotExist()
+    }
+
     @Test fun anInvalidContactShowsAnErrorAndOpensNothing() {
         val opened = mutableListOf<String>()
         composeRule.setUiOtherContent {
@@ -177,6 +209,9 @@ class FirstRunCommitTest {
         composeRule.onNodeWithText("Try Search by name.", substring = true).assertExists()
         composeRule.onNodeWithTag("first_run.open_contact").assertDoesNotExist()
         composeRule.onNodeWithTag("first_run.search_by_name").assertIsEnabled()
+        field.performTextReplacement("nsec1example")
+        composeRule.onNodeWithText("Keep sign-in details private.", substring = true).assertExists()
+        composeRule.onNodeWithTag("first_run.open_contact").assertDoesNotExist()
         assertEquals(emptyList<String>(), opened)
     }
 
@@ -218,9 +253,12 @@ class FirstRunCommitTest {
         }
         composeRule.onNodeWithTag("first_run.change_name").performClick()
         val name = composeRule.onNodeWithTag("first_run.name", useUnmergedTree = true)
+        name.assertIsFocused()
         composeRule.onNodeWithText("Save").assertIsNotEnabled()
         name.performImeAction()
         assertEquals(emptyList<String>(), saved)
+        name.performTextInput("Ash")
+        composeRule.onNodeWithText("Ash", useUnmergedTree = true).assertExists()
         val randomize = composeRule.onNodeWithContentDescription("Suggest name")
         randomize.assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         randomize.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))

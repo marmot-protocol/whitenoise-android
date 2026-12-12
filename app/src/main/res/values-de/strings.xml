@@ -2964,13 +2964,13 @@
     <string name="first_run_search_people">Personen nach Name oder npub suchen</string>
     <string name="first_run_connect_agent">Deinen Agenten verbinden</string>
     <string name="first_run_suggested_name">Dein öffentlicher Name</string>
-    <string name="first_run_instant_setup">Chatte oder teile deinen Kontakt und dein Konto ist in Sekunden eingerichtet. Ohne Telefonnummer oder E-Mail.</string>
+    <string name="first_run_instant_setup">In Sekunden loschatten. Ohne Telefonnummer oder E-Mail.</string>
     <string name="first_run_change_name">Namen ändern</string>
     <string name="first_run_change_name_detail">Sobald du dein Konto erstellst, ist dieser Name öffentlich.</string>
     <string name="first_run_find_people">Leute finden</string>
-    <string name="first_run_share_contact">Deinen Kontakt teilen</string>
+    <string name="first_run_share_contact">Kontakt teilen</string>
     <string name="first_run_say_hi_team">Team anschreiben</string>
-    <string name="first_run_sign_in_existing">Vorhandenes Konto nutzen</string>
+    <string name="first_run_sign_in_existing">Anmelden</string>
     <string name="first_run_setting_up">Dein Konto wird eingerichtet …</string>
     <string name="first_run_find_detail">Dein Konto wird erstellt, wenn du einen Kontakt öffnest oder nach einem Namen suchst.</string>
     <string name="first_run_contact_field">Kontaktlink oder öffentlicher Schlüssel</string>

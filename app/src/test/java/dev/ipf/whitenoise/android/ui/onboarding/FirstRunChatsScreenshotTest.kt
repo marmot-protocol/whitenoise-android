@@ -39,7 +39,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule
             .onNodeWithTag("first_run.change_name")
             .assertIsEnabled()
-            .assertTextEquals("Apricot Heron")
+            .assertTextEquals("Your public name", "Apricot Heron")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
             .assert(SemanticsMatcher("rename") { it.config[SemanticsActions.OnClick].label == "Change name" })
         composeRule.onNodeWithTag("first_run.settings").assertIsDisplayed().assertIsEnabled()
@@ -76,6 +76,36 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
             .assertIsEnabled()
     }
 
+    /** Longer translations may scroll, but every action must remain reachable at 200%. */
+    @Config(qualifiers = "de-rDE-w360dp-h780dp-mdpi")
+    @Test
+    fun germanLargeText() {
+        renderChats("first_run_chats_de_200", failed = false, amoled = true, large = true)
+        composeRule.onNodeWithTag("first_run.settings").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("first_run.signin")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+    }
+
+    /** Name search stays first even if the contact field needs more room. */
+    @Config(qualifiers = "de-rDE-w360dp-h780dp-mdpi")
+    @Test
+    fun germanFindLargeText() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                    FirstRunFindPage(resolve = { null }, onBack = {}, onContact = {}, onSearchByName = {})
+                }
+            }
+        }
+        composeRule.onNodeWithTag("first_run.search_by_name").assertIsDisplayed()
+        composeRule.onNodeWithTag("first_run.scan").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_find_de_200.png")
+        composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun retryKeepsSignInAvailable() {
         renderChats("first_run_chats_retry", failed = true)
         composeRule.onNodeWithText("Couldn’t create your account", substring = true).assertIsDisplayed()
@@ -109,8 +139,15 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     /** Only a filled contact field offers Open profile, outside the input. */
     @Test fun contactDraft() {
         renderFind(null, amoled = true)
-        composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true).performTextInput("npub1friend")
+        val search = composeRule.onNodeWithTag("first_run.search_by_name")
+        val scan = composeRule.onNodeWithTag("first_run.scan")
+        val field = composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true)
+        val before = listOf(search, scan).map { it.fetchSemanticsNode().boundsInRoot }
+        check(before.first().bottom <= before.last().top)
+        check(before.last().bottom <= field.fetchSemanticsNode().boundsInRoot.top)
+        field.performTextInput("npub1friend")
         composeRule.onNodeWithText("Open profile").assertIsEnabled()
+        check(before == listOf(search, scan).map { it.fetchSemanticsNode().boundsInRoot })
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_contact_draft_amoled.png")
     }
 
@@ -135,12 +172,13 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         failed: Boolean,
         amoled: Boolean = false,
         rtl: Boolean = false,
+        large: Boolean = rtl,
         connecting: Boolean = false,
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalDensity provides Density(LocalDensity.current.density, fontScale = if (rtl) 2f else 1f),
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = if (large) 2f else 1f),
             ) {
                 WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) {
                     FirstRunChatsContent(

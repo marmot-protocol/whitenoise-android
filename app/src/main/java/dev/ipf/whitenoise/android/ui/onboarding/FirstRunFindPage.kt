@@ -75,7 +75,10 @@ internal fun FirstRunFindPage(
 ) {
     val contact = rememberTextFieldState()
     // An error belongs to the field text it was shown for, so any edit clears it.
-    var invalid by rememberSaveable(contact.text.toString()) { mutableStateOf<Int?>(null) }
+    var fieldError by rememberSaveable(contact.text.toString()) { mutableStateOf<Int?>(null) }
+    var scanFailed by rememberSaveable(contact.text.toString()) { mutableStateOf(false) }
+    // A later scan or paste warning must not revive Open profile for a rejected draft.
+    var rejectedDraft by rememberSaveable(contact.text.toString()) { mutableStateOf(false) }
     var scanning by rememberSaveable { mutableStateOf(false) }
 
     /** Opens [raw] when it is a contact, or shows [error] for the current field text. */
@@ -87,7 +90,11 @@ internal fun FirstRunFindPage(
         if (found != null) {
             onContact(found)
         } else if (raw.isNotBlank()) {
-            invalid = error
+            scanFailed = error == R.string.error_not_white_noise_profile_qr
+            if (!scanFailed) {
+                rejectedDraft = true
+                fieldError = error
+            }
         }
     }
 
@@ -103,19 +110,23 @@ internal fun FirstRunFindPage(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
         )
-        FirstRunContactField(
-            state = contact,
-            error = invalid?.takeUnless { it == R.string.error_not_white_noise_profile_qr },
-            onBlocked = { invalid = R.string.first_run_contact_blocked },
-            onSubmit = { submit(contact.text.toString(), R.string.first_run_contact_invalid) },
-        )
-        if (invalid == R.string.error_not_white_noise_profile_qr) InvalidContactScan()
         FindPeopleOptions(
             onScan = {
-                if (invalid == R.string.error_not_white_noise_profile_qr) invalid = null
+                scanFailed = false
                 scanning = true
             },
             onSearchByName = onSearchByName,
+        )
+        if (scanFailed) InvalidContactScan()
+        FirstRunContactField(
+            state = contact,
+            rejectedDraft = rejectedDraft,
+            error = fieldError,
+            onBlocked = {
+                scanFailed = false
+                fieldError = R.string.first_run_contact_blocked
+            },
+            onSubmit = { submit(contact.text.toString(), R.string.first_run_contact_invalid) },
         )
     }
 
@@ -145,22 +156,13 @@ private fun InvalidContactScan() {
     )
 }
 
-/** Keeps both alternatives next to the contact field even when the keyboard is visible. */
+/** Put name search first. Both actions stay in place when the contact field expands. */
 @Composable
 private fun FindPeopleOptions(
     onScan: () -> Unit,
     onSearchByName: () -> Unit,
 ) {
     SettingsGroup(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
-        row("scan") { context ->
-            SettingsLink(
-                context,
-                stringResource(R.string.scan_qr_code),
-                onClick = onScan,
-                modifier = Modifier.testTag("first_run.scan"),
-                leading = { SettingsLeadingIcon(R.drawable.ic_settings_qr_code_2) },
-            )
-        }
         row("search") { context ->
             SettingsLink(
                 context,
@@ -168,6 +170,15 @@ private fun FindPeopleOptions(
                 onClick = onSearchByName,
                 modifier = Modifier.testTag("first_run.search_by_name"),
                 leading = { SettingsLeadingIcon(R.drawable.ic_search) },
+            )
+        }
+        row("scan") { context ->
+            SettingsLink(
+                context,
+                stringResource(R.string.scan_qr_code),
+                onClick = onScan,
+                modifier = Modifier.testTag("first_run.scan"),
+                leading = { SettingsLeadingIcon(R.drawable.ic_settings_qr_code_2) },
             )
         }
     }
@@ -186,6 +197,7 @@ private fun contactInput(onBlocked: () -> Unit): InputTransformation =
 @Composable
 private fun FirstRunContactField(
     state: TextFieldState,
+    rejectedDraft: Boolean,
     @StringRes error: Int?,
     onBlocked: () -> Unit,
     onSubmit: () -> Unit,
@@ -243,7 +255,7 @@ private fun FirstRunContactField(
         onKeyboardAction = { onSubmit() },
         lineLimits = TextFieldLineLimits.SingleLine,
     )
-    if (state.text.isNotBlank() && error != R.string.first_run_contact_invalid) {
+    if (state.text.isNotBlank() && !rejectedDraft) {
         WhiteNoiseButton(
             onClick = onSubmit,
             modifier =

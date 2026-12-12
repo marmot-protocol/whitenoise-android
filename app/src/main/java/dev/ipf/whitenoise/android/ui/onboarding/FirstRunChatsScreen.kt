@@ -36,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -48,6 +50,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.LineBreak
@@ -301,31 +304,30 @@ private fun FirstRunName(
     editable: Boolean,
     onChangeName: () -> Unit,
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    val edit =
+        if (editable) {
+            Modifier
+                .testTag("first_run.change_name")
+                .clip(MaterialTheme.shapes.small)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.first_run_change_name),
+                    onClick = onChangeName,
+                ).padding(horizontal = WhiteNoiseSpacing.Related)
+        } else {
+            Modifier
+        }
+    Column(edit.semantics { heading() }, horizontalAlignment = Alignment.CenterHorizontally) {
         if (editable) {
             Text(
                 stringResource(R.string.first_run_suggested_name),
-                modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
         }
-        val edit =
-            if (editable) {
-                Modifier
-                    .testTag("first_run.change_name")
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = stringResource(R.string.first_run_change_name),
-                        onClick = onChangeName,
-                    ).padding(horizontal = WhiteNoiseSpacing.Related)
-            } else {
-                Modifier.semantics { heading() }
-            }
         Row(
-            edit.heightIn(min = 48.dp),
+            Modifier.heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         ) {
@@ -375,7 +377,7 @@ private fun FirstRunRenameDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
-    val name: TextFieldState = rememberTextFieldState(nickname)
+    val name: TextFieldState = rememberTextFieldState(nickname, TextRange(0, nickname.length))
     var suggestion by remember { mutableStateOf<String?>(null) }
     // A user edit retires the announcement even if they later type the same name.
     LaunchedEffect(name.text) {
@@ -390,9 +392,11 @@ private fun FirstRunRenameDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField)) {
                 Text(stringResource(R.string.first_run_change_name_detail))
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(focus) { focus.requestFocus() }
                 WhiteNoiseTextField(
                     state = name,
-                    modifier = Modifier.fillMaxWidth().testTag("first_run.name"),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("first_run.name"),
                     label = { Text(stringResource(R.string.name)) },
                     trailingIcon = {
                         RandomProfileNameButton(
