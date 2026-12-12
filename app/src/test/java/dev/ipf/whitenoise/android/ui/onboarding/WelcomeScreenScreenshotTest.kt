@@ -3,8 +3,18 @@ package dev.ipf.whitenoise.android.ui.onboarding
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -20,6 +30,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -62,7 +73,10 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
     @Test fun signInLight() {
         render("sign_in_light", signIn = true, amber = true)
         composeRule.onNodeWithText("nsec1…", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Use a Nostr private key or a signer.", useUnmergedTree = true).assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Use a Nostr private key or a signer.", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
         composeRule.onNodeWithTag("onboarding.sign_in.private_key").assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding.sign_in.scan").assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithTag("onboarding.sign_in.remote_signer").assertIsDisplayed().assertIsEnabled()
@@ -104,6 +118,38 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
             dark = true,
             amoled = true,
         )
+
+    /** Rejection explains the required key without marking the existing masked draft as invalid. */
+    @Test fun rejectedScanKeepsMaskedDraft() {
+        val key = TextFieldState("fixture original identity")
+        val error = mutableStateOf<Int?>(null)
+        var deliver: ((String) -> Unit)? = null
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                Box(
+                    Modifier
+                        .testTag("scan_result")
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(WhiteNoiseSpacing.CompactScreenMargin),
+                ) {
+                    SignInKeyField(
+                        key = key,
+                        busy = false,
+                        errorRes = error.value,
+                        onIdentityChange = { error("Rejected scan replaced the draft") },
+                        onErrorChange = { error.value = it },
+                        onSubmit = { error("Unexpected submission") },
+                        scannerContent = { _, scan -> deliver = scan },
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
+        composeRule.runOnIdle { checkNotNull(deliver)("invalid fixture scan") }
+        composeRule.onNodeWithText("Enter a valid Nostr private key.").assertIsDisplayed()
+        assertEquals("fixture original identity", key.text.toString())
+        composeRule.onNodeWithTag("scan_result").captureRoboImage("src/test/snapshots/sign_in_rejected_scan_amoled.png")
+    }
 
     /** Form wrapping at 200% with the optional signer action. */
     @Test fun signInRtlLargeText() = render("sign_in_rtl_200", signIn = true, amber = true, rtl = true, scale = 2f)

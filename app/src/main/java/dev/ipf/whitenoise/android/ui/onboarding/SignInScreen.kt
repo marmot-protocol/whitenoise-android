@@ -69,6 +69,7 @@ internal fun SignInContent(
     // The real onboarding owner supplies the native state; the fallback retains existing standalone callers/tests.
     val field = signInField ?: remember { SignInFieldState(identity) }
     val key = field.key
+    val scanRejection = field.scanRejection
     val changed by rememberUpdatedState(onIdentityChange)
     var lastReportedKey by remember(key) { mutableStateOf(key.text.toString()) }
 
@@ -76,6 +77,7 @@ internal fun SignInContent(
     fun reportKeyEdit(value: String) {
         field.discardPasteForDifferentValue(value)
         if (value != lastReportedKey) {
+            scanRejection.value = null
             lastReportedKey = value
             changed(value)
         }
@@ -97,9 +99,11 @@ internal fun SignInContent(
         // Flush a just-typed edit before native work; its queued observer cannot erase the resulting error or consent.
         reportKeyEdit(value)
         if (onUseRemoteSigner != null && isBunkerLink(value)) {
+            // Pairing can return to this draft with the same scan notice, just like the signer row.
             onUseRemoteSigner(RemoteSignerEntry(value.trim(), field.clipboardPaste))
             return
         }
+        scanRejection.value = null
         when (IdentityEntryInput.classify(value)) {
             IdentityEntryInput.Kind.Invalid -> onErrorChange(R.string.identity_entry_error_invalid_key)
             IdentityEntryInput.Kind.PublicKey -> onErrorChange(R.string.sign_in_error_public_key)
@@ -110,8 +114,9 @@ internal fun SignInContent(
             }
         }
     }
-    val back: () -> Unit = { if (busy) onSystemBackWhileBusy?.invoke() else onBack() }
-    BackHandler(onBack = back)
+    val back = if (busy) onSystemBackWhileBusy else onBack
+    // A non-dismissible import still consumes Android Back while the arrow is disabled.
+    BackHandler { back?.invoke() }
     OnboardingPinnedActionPage(
         title = stringResource(R.string.sign_in),
         onBack = back,
@@ -130,6 +135,7 @@ internal fun SignInContent(
                 onErrorChange,
                 ::submit,
                 onBunkerClipboardPaste = { field.clipboardPaste = it },
+                scanRejection = scanRejection,
                 signerAvailable = onUseRemoteSigner != null || amberSignerAvailable,
             )
             WhiteNoiseButton(

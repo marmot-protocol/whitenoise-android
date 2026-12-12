@@ -2964,7 +2964,7 @@
     <string name="first_run_search_people">Personen nach Name oder npub suchen</string>
     <string name="first_run_connect_agent">Deinen Agenten verbinden</string>
     <string name="first_run_suggested_name">Dein öffentlicher Name</string>
-    <string name="first_run_instant_setup">In Sekunden loschatten. Ohne Telefonnummer oder E-Mail.</string>
+    <string name="first_run_instant_setup">Beim Chatten oder Teilen entsteht sofort dein Konto. Ohne Telefonnummer oder E-Mail.</string>
     <string name="first_run_change_name">Namen ändern</string>
     <string name="first_run_change_name_detail">Sobald du dein Konto erstellst, ist dieser Name öffentlich.</string>
     <string name="first_run_find_people">Leute finden</string>

@@ -40,6 +40,16 @@
           "ONB-011",
           "ONB-024"
         ]
+      },
+      {
+        "surface": "RowScope.SignInScanButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
+        "anchor": "fun RowScope.SignInScanButton(",
+        "test_ids": [
+          "ONB-005",
+          "ONB-006",
+          "SEC-022"
+        ]
       }
     ],
     "settings_controls": [

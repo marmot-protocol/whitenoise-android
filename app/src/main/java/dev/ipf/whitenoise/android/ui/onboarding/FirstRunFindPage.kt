@@ -4,6 +4,8 @@ package dev.ipf.whitenoise.android.ui.onboarding
 
 import android.content.ClipboardManager
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,6 +29,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -74,29 +78,9 @@ internal fun FirstRunFindPage(
     },
 ) {
     val contact = rememberTextFieldState()
-    // An error belongs to the field text it was shown for, so any edit clears it.
-    var fieldError by rememberSaveable(contact.text.toString()) { mutableStateOf<Int?>(null) }
-    var scanFailed by rememberSaveable(contact.text.toString()) { mutableStateOf(false) }
-    // A later scan or paste warning must not revive Open profile for a rejected draft.
-    var rejectedDraft by rememberSaveable(contact.text.toString()) { mutableStateOf(false) }
+    // A scan or paste warning can temporarily replace the draft hint, never its validation state.
+    var notice by rememberSaveable(contact.text.toString()) { mutableStateOf<Int?>(null) }
     var scanning by rememberSaveable { mutableStateOf(false) }
-
-    /** Opens [raw] when it is a contact, or shows [error] for the current field text. */
-    fun submit(
-        raw: String,
-        @StringRes error: Int,
-    ) {
-        val found = resolve(raw)
-        if (found != null) {
-            onContact(found)
-        } else if (raw.isNotBlank()) {
-            scanFailed = error == R.string.error_not_white_noise_profile_qr
-            if (!scanFailed) {
-                rejectedDraft = true
-                fieldError = error
-            }
-        }
-    }
 
     OnboardingPinnedActionPage(
         title = stringResource(R.string.first_run_find_people),
@@ -111,22 +95,21 @@ internal fun FirstRunFindPage(
             style = MaterialTheme.typography.bodyLarge,
         )
         FindPeopleOptions(
+            scanFailed = notice == R.string.error_not_white_noise_profile_qr,
             onScan = {
-                scanFailed = false
+                notice = null
                 scanning = true
             },
             onSearchByName = onSearchByName,
         )
-        if (scanFailed) InvalidContactScan()
         FirstRunContactField(
             state = contact,
-            rejectedDraft = rejectedDraft,
-            error = fieldError,
-            onBlocked = {
-                scanFailed = false
-                fieldError = R.string.first_run_contact_blocked
+            notice = notice,
+            onBlocked = { notice = R.string.first_run_contact_blocked },
+            openDraft = { raw ->
+                notice = null
+                resolve(raw)?.also(onContact) != null
             },
-            onSubmit = { submit(contact.text.toString(), R.string.first_run_contact_invalid) },
         )
     }
 
@@ -137,50 +120,45 @@ internal fun FirstRunFindPage(
         scannerContent({ if (active) scanning = false }) { raw ->
             if (active && scanning) {
                 scanning = false
-                submit(raw, R.string.error_not_white_noise_profile_qr)
+                val found = resolve(raw)
+                if (found == null) notice = R.string.error_not_white_noise_profile_qr else onContact(found)
             }
         }
     }
 }
 
-/** A scan failure belongs to the scanner, independent of the contact the user typed. */
-@Composable
-private fun InvalidContactScan() {
-    Text(
-        stringResource(R.string.error_not_white_noise_profile_qr),
-        color = MaterialTheme.colorScheme.error,
-        modifier =
-            Modifier
-                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-    )
-}
-
 /** Put name search first. Both actions stay in place when the contact field expands. */
 @Composable
 private fun FindPeopleOptions(
+    scanFailed: Boolean,
     onScan: () -> Unit,
     onSearchByName: () -> Unit,
 ) {
-    SettingsGroup(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
-        row("search") { context ->
-            SettingsLink(
-                context,
-                stringResource(R.string.first_run_search_by_name),
-                onClick = onSearchByName,
-                modifier = Modifier.testTag("first_run.search_by_name"),
-                leading = { SettingsLeadingIcon(R.drawable.ic_search) },
-            )
+    Column {
+        SettingsGroup(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
+            row("search") { context ->
+                SettingsLink(
+                    context,
+                    stringResource(R.string.first_run_search_by_name),
+                    onClick = onSearchByName,
+                    modifier = Modifier.testTag("first_run.search_by_name"),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_search) },
+                )
+            }
+            row("scan") { context ->
+                SettingsLink(
+                    context,
+                    stringResource(R.string.scan_qr_code),
+                    onClick = onScan,
+                    modifier = Modifier.testTag("first_run.scan"),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_settings_qr_code_2) },
+                )
+            }
         }
-        row("scan") { context ->
-            SettingsLink(
-                context,
-                stringResource(R.string.scan_qr_code),
-                onClick = onScan,
-                modifier = Modifier.testTag("first_run.scan"),
-                leading = { SettingsLeadingIcon(R.drawable.ic_settings_qr_code_2) },
-            )
-        }
+        ContactNotice(
+            if (scanFailed) stringResource(R.string.error_not_white_noise_profile_qr) else null,
+            Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+        )
     }
 }
 
@@ -197,8 +175,64 @@ private fun contactInput(onBlocked: () -> Unit): InputTransformation =
 @Composable
 private fun FirstRunContactField(
     state: TextFieldState,
-    rejectedDraft: Boolean,
-    @StringRes error: Int?,
+    @StringRes notice: Int?,
+    onBlocked: () -> Unit,
+    openDraft: (String) -> Boolean,
+) {
+    var rejectedDraft by rememberSaveable(state.text.toString()) { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+
+    /** Return focus to the input before removing a rejected draft’s submit button. */
+    fun submit() {
+        val raw = state.text.toString()
+        if (raw.isNotBlank() && !openDraft(raw)) {
+            focus.requestFocus()
+            rejectedDraft = true
+        }
+    }
+
+    val error = if (rejectedDraft && notice == null) stringResource(R.string.first_run_contact_invalid) else null
+    val message = if (notice == R.string.first_run_contact_blocked) stringResource(notice) else error
+    Column(Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)) {
+        ContactInput(state, focus, error, onBlocked, ::submit)
+        ContactNotice(message, Modifier.padding(start = WhiteNoiseSpacing.CompactScreenMargin))
+    }
+    if (state.text.isNotBlank() && !rejectedDraft) {
+        WhiteNoiseButton(
+            onClick = ::submit,
+            modifier =
+                Modifier
+                    .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                    .fillMaxWidth()
+                    .testTag("first_run.open_contact"),
+        ) { Text(stringResource(R.string.chat_list_search_open_profile)) }
+    }
+}
+
+/** Keep the announcement attached to the action that failed, even when the draft stays valid. */
+@Composable
+private fun ContactNotice(
+    message: String?,
+    modifier: Modifier,
+) {
+    Box(modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+        if (message != null) {
+            Text(
+                message,
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+/** Present input, paste and clear as a single field, without persisting rejected text. */
+@Composable
+private fun ContactInput(
+    state: TextFieldState,
+    focus: FocusRequester,
+    error: String?,
     onBlocked: () -> Unit,
     onSubmit: () -> Unit,
 ) {
@@ -226,7 +260,7 @@ private fun FirstRunContactField(
         inputTransformation = input,
         modifier =
             Modifier
-                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                .focusRequester(focus)
                 .fillMaxWidth()
                 .testTag("first_run.contact"),
         label = { Text(stringResource(R.string.first_run_contact_field)) },
@@ -248,23 +282,11 @@ private fun FirstRunContactField(
                 }
             }
         },
-        supportingText =
-            error?.let { { Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
-        errorMessage = error?.let { stringResource(it) },
+        errorMessage = error,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
         onKeyboardAction = { onSubmit() },
         lineLimits = TextFieldLineLimits.SingleLine,
     )
-    if (state.text.isNotBlank() && !rejectedDraft) {
-        WhiteNoiseButton(
-            onClick = onSubmit,
-            modifier =
-                Modifier
-                    .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                    .fillMaxWidth()
-                    .testTag("first_run.open_contact"),
-        ) { Text(stringResource(R.string.chat_list_search_open_profile)) }
-    }
 }
 
 /** The npub or nprofile a pasted or scanned [raw] names, decoded on the device, or null when it names no profile. */

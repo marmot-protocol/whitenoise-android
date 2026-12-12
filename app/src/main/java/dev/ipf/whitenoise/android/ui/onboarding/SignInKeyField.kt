@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.onboarding
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,12 +15,14 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +73,7 @@ internal fun SignInKeyField(
     onSubmit: () -> Unit,
     onBunkerClipboardPaste: (BunkerClipboardPaste?) -> Unit = {},
     signerAvailable: Boolean = false,
+    scanRejection: MutableState<Int?> = remember(key, busy) { mutableStateOf(null) },
     scannerContent: @Composable (() -> Unit, (String) -> Unit) -> Unit = { dismiss, scan ->
         SignInQrScanner(onDismiss = dismiss, onScan = scan)
     },
@@ -127,7 +131,8 @@ internal fun SignInKeyField(
                     style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                 )
             },
-            errorMessage = errorText,
+            // The same mapped hint covers both paths. Only field validation marks the draft invalid.
+            errorMessage = errorText.takeUnless { scanRejection.value == errorRes },
             supportingText = { SignInHint(errorText, signerAvailable) },
             trailingIcon = {
                 if (!busy && (key.text.isNotEmpty() || canPaste)) {
@@ -164,19 +169,10 @@ internal fun SignInKeyField(
             onKeyboardAction = { if (!busy && key.text.isNotBlank()) onSubmit() },
             containerModifier = Modifier.testTag("onboarding.sign_in.private_key_container"),
         )
-        FilledTonalIconButton(
-            onClick = {
-                if (!currentBusy && active) scannerSession = ++nextScannerSession
-            },
-            enabled = !busy,
-            shape = MaterialTheme.shapes.extraLarge,
-            modifier =
-                Modifier
-                    .alignBy { it.measuredHeight / 2 }
-                    .size(WhiteNoiseButtonDefaults.TaskHeight)
-                    .testTag("onboarding.sign_in.scan"),
-        ) {
-            Icon(painterResource(R.drawable.ic_qr_code_scanner), stringResource(R.string.scan_qr_code))
+        SignInScanButton(enabled = !busy) {
+            if (!currentBusy && active) {
+                scannerSession = ++nextScannerSession
+            }
         }
     }
     val session = scannerSession
@@ -190,12 +186,34 @@ internal fun SignInKeyField(
                     // A scanned bunker link fills the field like a pasted one; Sign in then opens the remote signer.
                     val scanned = IdentityEntryInput.scannedValue(raw) ?: raw.trim().takeIf(::isBunkerLink)
                     val error = signInScanError(scanned)
-                    // A rejected scan reports through the field's supporting text, like a rejected paste.
+                    scanRejection.value = error?.takeIf { key.text.isNotBlank() }
                     if (error != null || errorRes.isScanRejection()) onErrorChange(error)
                     if (scanned != null && error == null) replaceKey(scanned)
                 }
             },
         )
+    }
+}
+
+/** Center the scanner on the input surface regardless of wrapped help or error text. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Suppress("FunctionNaming")
+@Composable
+private fun RowScope.SignInScanButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier =
+            Modifier
+                .alignBy { it.measuredHeight / 2 }
+                .size(WhiteNoiseButtonDefaults.TaskHeight)
+                .testTag("onboarding.sign_in.scan"),
+    ) {
+        Icon(painterResource(R.drawable.ic_qr_code_scanner), stringResource(R.string.scan_qr_code))
     }
 }
 
@@ -220,11 +238,11 @@ private fun SignInHint(
     errorText: String?,
     signerAvailable: Boolean,
 ) {
-    if (errorText == null) {
-        Text(stringResource(keyHelp(signerAvailable)))
-    } else {
-        Text(errorText, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-    }
+    Text(
+        errorText ?: stringResource(keyHelp(signerAvailable)),
+        modifier = if (errorText == null) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        color = if (errorText == null) LocalContentColor.current else MaterialTheme.colorScheme.error,
+    )
 }
 
 /** Mention alternative signers only when this entry point can actually open one. */

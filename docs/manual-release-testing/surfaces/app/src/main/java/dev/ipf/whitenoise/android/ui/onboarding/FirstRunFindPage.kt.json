@@ -28,9 +28,17 @@
         ]
       },
       {
-        "surface": "InvalidContactScan",
+        "surface": "ContactInput",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
-        "anchor": "fun InvalidContactScan(",
+        "anchor": "fun ContactInput(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "ContactNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "fun ContactNotice(",
         "test_ids": [
           "ONB-032"
         ]

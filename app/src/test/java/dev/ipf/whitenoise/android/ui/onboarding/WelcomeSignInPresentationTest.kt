@@ -388,7 +388,7 @@ class WelcomeSignInPresentationTest {
         composeRule.onNodeWithText(context.getString(R.string.amber_signin_waiting_proof)).assertExists()
         composeRule.onNodeWithTag("onboarding.sign_in.action").assertIsNotEnabled()
         composeRule.onNodeWithTag("onboarding.sign_in.amber").assertIsNotEnabled()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.back)).assertIsNotEnabled()
         assertEquals(0, backs)
     }
 
@@ -417,11 +417,20 @@ class WelcomeSignInPresentationTest {
         composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
         composeRule.runOnIdle { checkNotNull(deliver)("npub1" + "q".repeat(58)) }
         composeRule.onNodeWithText(context.getString(R.string.sign_in_error_public_key)).assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("onboarding.sign_in.private_key", useUnmergedTree = true)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+        assertEquals(R.string.sign_in_error_public_key, error.value)
+        composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
+        composeRule.runOnIdle { checkNotNull(deliver)("invalid fixture scan") }
+        assertEquals(R.string.identity_entry_error_invalid_key, error.value)
+        composeRule.onNodeWithText(context.getString(R.string.sign_in_error_invalid_key)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.identity_entry_error_invalid_key)).assertDoesNotExist()
         composeRule.onAllNodes(isDialog()).assertCountEquals(0)
         composeRule.runOnIdle { assertEquals(SECRET, key.text.toString()) }
         composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
         composeRule.runOnIdle { checkNotNull(deliver)(SECRET) }
-        composeRule.onNodeWithText(context.getString(R.string.sign_in_error_public_key)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.sign_in_error_invalid_key)).assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(SECRET, key.text.toString()) }
     }
 

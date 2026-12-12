@@ -196,6 +196,22 @@
         "test_ids": [
           "ONB-032"
         ]
+      },
+      {
+        "surface": "Retry opening a contact",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.chat_list_search_open_profile",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Retry searching by name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_search_by_name",
+        "test_ids": [
+          "ONB-032"
+        ]
       }
     ]
   },

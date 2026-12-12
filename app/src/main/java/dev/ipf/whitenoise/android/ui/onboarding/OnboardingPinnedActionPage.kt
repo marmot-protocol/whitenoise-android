@@ -51,7 +51,7 @@ internal val MinPinnedContentHeight = 120.dp
 @Composable
 internal fun OnboardingPinnedActionPage(
     title: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     actions: (@Composable ColumnScope.() -> Unit)?,
     modifier: Modifier = Modifier,
     contentHorizontalPadding: Dp = WhiteNoiseSpacing.CompactScreenMargin,
@@ -60,7 +60,7 @@ internal fun OnboardingPinnedActionPage(
     WhiteNoiseScaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-        topBar = { WhiteNoiseTopBar(title, onBack = onBack) },
+        topBar = { WhiteNoiseTopBar(title, onBack = onBack ?: {}, navigationEnabled = onBack != null) },
     ) { padding ->
         // Heights are measured into state and only the pinned/inline decision is read in composition, so an
         // animating keyboard re-lays out the page without recomposing it until the placement flips.

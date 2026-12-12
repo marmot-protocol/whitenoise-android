@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.isDialog
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
@@ -30,9 +32,13 @@ import org.robolectric.annotation.Config
 
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class FirstRunChatsScreenshotTest : ShotsComposeTest() {
+    /** First launch offers an editable public name and a way into Settings before signup. */
     @Test fun light() {
         renderChats("first_run_chats_light", failed = false)
-        composeRule.onNodeWithText("No phone number or email needed", substring = true).assertIsDisplayed()
+        composeRule
+            .onNodeWithText("No phone number or email needed", substring = true)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
         composeRule.onNodeWithText("Your account is ready", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Your public name").assertIsDisplayed()
         composeRule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "White Noise")).assertExists()
@@ -81,6 +87,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     @Test
     fun germanLargeText() {
         renderChats("first_run_chats_de_200", failed = false, amoled = true, large = true)
+        composeRule.onNodeWithText("Beim Chatten oder Teilen entsteht sofort dein Konto.", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("first_run.settings").assertIsDisplayed()
         composeRule
             .onNodeWithTag("first_run.signin")
@@ -110,6 +117,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         renderChats("first_run_chats_retry", failed = true)
         composeRule.onNodeWithText("Couldn’t create your account", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Retry").assertIsEnabled()
+        composeRule.onNodeWithTag("first_run.retry").assertTextEquals("Retry", "Message the team")
         composeRule.onNodeWithText("Share your contact").assertDoesNotExist()
         composeRule.onNodeWithText("Use an existing account").assertIsEnabled()
     }
@@ -151,6 +159,42 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_contact_draft_amoled.png")
     }
 
+    /** A rejected draft leaves one recovery hint and returns focus to the editable field. */
+    @Test fun rejectedContact() {
+        renderFind(null, amoled = true)
+        val field = composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true)
+        field.performTextInput("Alex")
+        composeRule.onNodeWithTag("first_run.open_contact").performClick()
+        field.assertIsFocused()
+        composeRule.onNodeWithText("Try Search by name.", substring = true).assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_contact_invalid_amoled.png")
+    }
+
+    /** A bad QR is explained between its action and the untouched contact field. */
+    @Test fun rejectedScan() {
+        var deliver: ((String) -> Unit)? = null
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                FirstRunFindPage(
+                    resolve = { null },
+                    onBack = {},
+                    onContact = { error("Opened") },
+                    onSearchByName = {},
+                    scannerContent = { _, scan -> deliver = scan },
+                )
+            }
+        }
+        val scan = composeRule.onNodeWithTag("first_run.scan")
+        scan.performClick()
+        composeRule.runOnIdle { checkNotNull(deliver)("unknown") }
+        val warning = composeRule.onNodeWithText("That QR code doesn’t contain a White Noise profile.")
+        val bounds = warning.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val field = composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true)
+        check(scan.fetchSemanticsNode().boundsInRoot.bottom <= bounds.top)
+        check(bounds.bottom <= field.fetchSemanticsNode().boundsInRoot.top)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_scan_invalid_amoled.png")
+    }
+
     /** Capture the same contact entry options in both themes. */
     private fun renderFind(
         name: String?,
@@ -167,6 +211,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Render the first screen with the same suggested name across sizes, themes and setup states. */
     private fun renderChats(
         name: String?,
         failed: Boolean,
@@ -185,6 +230,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
                         nickname = "Apricot Heron",
                         connecting = connecting,
                         failed = failed,
+                        retryDestination = if (failed) R.string.first_run_say_hi_team else null,
                         suggestName = { "Cedar Wren" },
                         onRename = {},
                         onSettings = {},

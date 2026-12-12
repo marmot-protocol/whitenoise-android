@@ -122,6 +122,14 @@ internal fun FirstRunChatsScreen(
                 nickname = nickname,
                 connecting = setup.connecting,
                 failed = setup.failed && !setup.connecting,
+                retryDestination =
+                    when {
+                        setup.pendingProfile != null -> R.string.chat_list_search_open_profile
+                        setup.pendingAction == WelcomeAction.Support.name -> R.string.first_run_say_hi_team
+                        setup.pendingAction == WelcomeAction.ShareProfile.name -> R.string.first_run_share_contact
+                        setup.pendingAction == WelcomeAction.Search.name -> R.string.first_run_search_by_name
+                        else -> null
+                    },
                 suggestName = appState::randomProfilePseudonym,
                 onSettings = { page = FirstRunPage.Settings },
                 onRename = setup::updateNickname,
@@ -159,6 +167,7 @@ internal fun FirstRunChatsContent(
     suggestName: (String?) -> String,
     onRename: (String) -> Unit,
     onSettings: () -> Unit,
+    @StringRes retryDestination: Int? = null,
     onAction: (FirstRunAction) -> Unit,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -191,7 +200,7 @@ internal fun FirstRunChatsContent(
                 if (connecting) {
                     FirstRunProgress()
                 } else {
-                    FirstRunChoices(failed, onAction)
+                    FirstRunChoices(failed, retryDestination, onAction)
                 }
             }
         }
@@ -213,6 +222,7 @@ internal fun FirstRunChatsContent(
 @Suppress("FunctionNaming")
 private fun FirstRunChoices(
     failed: Boolean,
+    @StringRes retryDestination: Int?,
     onAction: (FirstRunAction) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
@@ -226,6 +236,7 @@ private fun FirstRunChoices(
                         context,
                         stringResource(FirstRunAction.Retry.title),
                         onClick = { onAction(FirstRunAction.Retry) },
+                        subtitle = retryDestination?.let { stringResource(it) },
                         modifier = Modifier.testTag("first_run.retry"),
                         leading = { SettingsLeadingIcon(FirstRunAction.Retry.icon) },
                     )
@@ -317,7 +328,7 @@ private fun FirstRunName(
         } else {
             Modifier
         }
-    Column(edit.semantics { heading() }, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(edit.semantics(mergeDescendants = true) { heading() }, horizontalAlignment = Alignment.CenterHorizontally) {
         if (editable) {
             Text(
                 stringResource(R.string.first_run_suggested_name),

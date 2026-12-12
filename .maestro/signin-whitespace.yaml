@@ -31,7 +31,8 @@ name: signin-whitespace
 - hideKeyboard
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "That's a public key. Enter your private key (nsec) to sign in."
+- assertVisible:
+    text: That's a public key\. Enter your private key \(nsec\) to sign in\.
 - tapOn: "Back"
 - assertVisible: "Sign up"
 - assertVisible: "Sign in"

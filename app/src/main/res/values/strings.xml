@@ -3152,6 +3152,7 @@
     <string name="first_run_search_people">Find people by name or npub</string>
     <string name="first_run_connect_agent">Connect your agent</string>
     <string name="first_run_suggested_name">Your public name</string>
+    <!-- Even in a shorter translation, keep both actions (chat and share) and explain that either creates the account. -->
     <string name="first_run_instant_setup">Chat or share to sign up in seconds. No phone number or email needed.</string>
     <string name="first_run_change_name">Change name</string>
     <string name="first_run_change_name_detail">This name will be public when you create your account.</string>

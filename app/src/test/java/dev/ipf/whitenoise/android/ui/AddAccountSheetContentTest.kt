@@ -30,6 +30,7 @@ class AddAccountSheetContentTest {
 
     private fun string(res: Int): String = ApplicationProvider.getApplicationContext<android.content.Context>().getString(res)
 
+    /** Open Add profile at the requested step with the supplied signer and import state. */
     private fun setContent(
         amberSignerAvailable: Boolean,
         identity: String = "",
