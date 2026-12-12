@@ -76,11 +76,11 @@ internal fun parseSharedLocationFromText(text: String): SharedLocation? {
 }
 
 private fun isValidUrlPrefix(prefix: String): Boolean {
-    val core = prefix.trimStart { it in URL_OPENING_DELIMITERS }
+    val core = prefix.trimStart { it in "(\"<'" }
     val hasMarkdownWrapper = core.startsWith('[') && core.endsWith("](")
     val hasSafeLabel = !core.contains("//") && core.none { it in "?=:" }
     val isMarkdownPrefix = hasMarkdownWrapper && hasSafeLabel
-    return core.isEmpty() ||
+    return prefix.all { it in URL_OPENING_DELIMITERS } ||
         prefix.equals(LOCATION_PREFIX, ignoreCase = true) ||
         isMarkdownPrefix
 }
