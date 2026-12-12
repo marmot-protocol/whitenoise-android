@@ -89,7 +89,7 @@ class AgentSelectorModelTest {
         assertEquals(live, live.inMenuOrder(emptyList()))
     }
 
-    /** With every gate open, each setting the viewer has the right for is enabled; only settings with options open. */
+    /** With every gate open, each setting the viewer has the right for is enabled; paths stay in details. */
     @Test
     fun openGatesEnableSettingsWithRights() {
         val rights = AgentSessionRights(prompt = AgentRightHolders.Everyone, approve = members(OTHER))
@@ -125,9 +125,9 @@ class AgentSelectorModelTest {
         assertTrue(agentSelectorSettings(overview(rights = listed), null, false, true).none { it.enabled })
     }
 
-    /** Quick composer controls include only changeable settings, prioritizing model then effort and capping at two. */
+    /** Quick composer controls include only changeable settings, prioritizing model then effort. */
     @Test
-    fun quickSettingsKeepOnlyActionableControlsPrioritizedAndCapped() {
+    fun quickSettingsKeepAllActionableControlsPrioritized() {
         val entry =
             AgentSelectorEntry(
                 pubkeyHex = AGENT,
@@ -159,8 +159,19 @@ class AgentSelectorModelTest {
                         ),
                     ),
             )
-        assertEquals(listOf("model", "effort"), entry.quickSettings.map { it.setting.id })
+        assertEquals(listOf("model", "effort", "mode"), entry.quickSettings.map { it.setting.id })
         assertEquals("gpt-5.1", entry.modelValue)
+    }
+
+    @Test
+    fun ownerOnlyControlsNeedBothOwnershipAndTheDeclaredRight() {
+        val setting = AgentSessionSetting("activity", "Activity", "full", approve = true, requiredOwner = VIEWER)
+        val restricted = AgentSessionRights(AgentRightHolders.Everyone, AgentRightHolders.Members(listOf(OTHER)))
+        val everyone = AgentSessionRights(AgentRightHolders.Everyone, AgentRightHolders.Everyone)
+        assertTrue(everyone.allowsChange(setting, VIEWER))
+        assertFalse(everyone.allowsChange(setting, OTHER))
+        assertFalse(everyone.allowsChange(setting.copy(requiredOwner = ""), VIEWER))
+        assertFalse(restricted.allowsChange(setting, VIEWER))
     }
 
     private val AgentSelectorAgent.key: String get() = overview.agentPubkeyHex

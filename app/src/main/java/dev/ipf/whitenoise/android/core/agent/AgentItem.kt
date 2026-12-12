@@ -267,6 +267,9 @@ data class AgentSessionSetting(
     val options: List<String> = emptyList(),
     /** True when changing it needs the right to approve rather than the right to prompt. */
     val approve: Boolean = false,
+    val suggested: Boolean = false,
+    /** Null for normal controls, empty when an owner-only control has no identified owner. */
+    val requiredOwner: String? = null,
 )
 
 /**

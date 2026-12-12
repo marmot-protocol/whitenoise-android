@@ -1,0 +1,149 @@
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.core.agent.parseAgentSetting
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+/** Render the same session choices used by the composer, Agent details and Activity. */
+@Config(qualifiers = "w360dp-h800dp-xhdpi")
+class AgentSettingChoicesScreenshotTest : ShotsComposeV2Test() {
+    private val first =
+        AgentSelectorEntry(
+            "a1".repeat(32),
+            "Atlas",
+            null,
+            AgentStatus.Idle,
+            AgentLab.OpenAi,
+            listOf(
+                choice("model", "Model", "gpt-6.2-sol"),
+                choice("effort", "Reasoning effort", "high"),
+                choice("mode", "Mode", "default"),
+                choice("approval_policy", "Approval policy", "on-request"),
+                choice("sandbox", "Sandbox", "workspaceWrite"),
+            ),
+            session = "one",
+            targeted = true,
+        )
+    private val second =
+        AgentSelectorEntry(
+            "b2".repeat(32),
+            "Robin",
+            null,
+            AgentStatus.Idle,
+            AgentLab.Anthropic,
+            listOf(
+                choice("model", "Model", "sonnet", "claude"),
+                choice("permission_mode", "Permission mode", "default", "claude"),
+            ),
+            session = "two",
+        )
+
+    @Test fun agentControls() = controls(first, "controls")
+
+    @Test fun secondAgentControls() = controls(second, "second_agent")
+
+    @Test fun models() = options(first, "model")
+
+    @Test fun secondAgentModels() = options(second, "model", "second_models")
+
+    @Test fun effort() = options(first, "effort")
+
+    @Test fun mode() = options(first, "mode")
+
+    @Test fun approval() = options(first, "approval_policy")
+
+    @Test fun sandbox() = options(first, "sandbox")
+
+    @Test fun permissions() = options(second, "permission_mode")
+
+    @Test fun permissionsDark() = options(second, "permission_mode", "permissions_dark", dark = true)
+
+    @Test fun permissionsRtl() = options(second, "permission_mode", "permissions_rtl", rtl = true)
+
+    @Test fun detailsPermissions() {
+        val sent = mutableListOf<AgentRequest>()
+        render {
+            Column {
+                second.settings.forEach {
+                    AgentSessionSettingControl(it.setting, AgentItemActions(second.name, true, onSend = { sent += it }))
+                }
+            }
+        }
+        composeRule.onNodeWithText("Permission mode").performClick()
+        composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
+        capture("details_permissions")
+        composeRule.onNodeWithText("plan").performClick()
+        assertEquals(listOf(AgentRequest.Set("permission_mode", "plan", "Permission mode · plan")), sent)
+    }
+
+    private fun controls(
+        entry: AgentSelectorEntry,
+        name: String,
+    ) {
+        render {
+            AgentSelectorAgentPageContent(entry, onBack = {}, onSetting = {}, onDetails = {}, onTarget = {})
+        }
+        capture(name)
+    }
+
+    private fun options(
+        entry: AgentSelectorEntry,
+        id: String,
+        name: String = id,
+        dark: Boolean = false,
+        rtl: Boolean = false,
+    ) {
+        val setting = entry.quickSettings.single { it.setting.id == id }.setting
+        render(dark, rtl) {
+            AgentSelectorOptionsContent(entry.name, setting, onBack = {}, onChoose = {})
+        }
+        composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
+        capture(name)
+    }
+
+    private fun render(
+        dark: Boolean = false,
+        rtl: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = dark, amoled = dark, rtl = rtl, fontScale = if (rtl) 1.3f else 1f) {
+                Surface {
+                    Box(Modifier.padding(16.dp).testTag("choices")) { content() }
+                }
+            }
+        }
+    }
+
+    private fun capture(name: String) {
+        composeRule.onNodeWithTag("choices").captureRoboImage("src/test/snapshots/agent_choices_$name.png")
+    }
+
+    private fun choice(
+        id: String,
+        label: String,
+        value: String,
+        harness: String = "codex",
+    ): AgentSelectorSetting {
+        val json = JSONObject().put("id", id).put("label", label).put("value", value)
+        return AgentSelectorSetting(requireNotNull(parseAgentSetting(json, harness, null, null)), true)
+    }
+}

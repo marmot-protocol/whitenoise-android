@@ -330,6 +330,14 @@ internal fun agentSelectorSubtitle(
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
 
+internal val AgentSessionSetting.choiceNotice: Int?
+    get() =
+        when {
+            suggested -> R.string.agent_setting_suggestions
+            options.isEmpty() -> R.string.agent_setting_no_choices
+            else -> null
+        }
+
 internal val AgentSessionSetting.icon: Int
     get() = if (id == AGENT_MODEL_SETTING_ID) R.drawable.ic_memory else R.drawable.ic_tune
 

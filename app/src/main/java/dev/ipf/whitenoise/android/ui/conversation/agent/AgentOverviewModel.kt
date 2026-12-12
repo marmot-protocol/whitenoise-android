@@ -178,7 +178,11 @@ internal fun AgentSessionRights?.allowsApprove(viewerPubkeyHex: String?): Boolea
 internal fun AgentSessionRights?.allowsChange(
     setting: AgentSessionSetting,
     viewerPubkeyHex: String?,
-): Boolean = if (setting.approve) allowsApprove(viewerPubkeyHex) else allowsPrompt(viewerPubkeyHex)
+): Boolean {
+    val owner = setting.requiredOwner
+    if (owner != null && (owner.isBlank() || !owner.equals(viewerPubkeyHex, ignoreCase = true))) return false
+    return if (setting.approve) allowsApprove(viewerPubkeyHex) else allowsPrompt(viewerPubkeyHex)
+}
 
 /**
  * Names who holds a right in one short line: [everyone], [nobody] for an empty list, or the members with the viewer

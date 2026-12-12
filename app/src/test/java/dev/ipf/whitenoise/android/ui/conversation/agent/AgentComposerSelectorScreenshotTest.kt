@@ -15,7 +15,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -24,6 +27,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
+import dev.ipf.whitenoise.android.core.agent.addressedToAgent
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
@@ -97,7 +101,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_button_multi_light.png")
     }
 
-    /** Single-agent popup: shows only actionable quick controls (Model, Reasoning effort) + Agent details. */
+    /** Single-agent popup: shows only actionable quick controls (Model, Reasoning effort and Mode) + Agent details. */
     @Test fun singleMenuLight() {
         setThemed(dark = false) {
             Box(Modifier.padding(16.dp).testTag(TAG)) {
@@ -111,6 +115,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         }
         composeRule.onNodeWithText("Model").assertExists()
         composeRule.onNodeWithText("Reasoning effort").assertExists()
+        composeRule.onNodeWithText("Mode").assertExists()
         composeRule.onNodeWithText("Sandbox").assertDoesNotExist()
         composeRule.onNodeWithText("Folder").assertDoesNotExist()
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_single_menu_light.png")
@@ -320,6 +325,49 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         entries = listOf(entries.single().copy(settings = entries.single().settings.map { it.copy(enabled = false) }))
         composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
         assertEquals(emptyList<String>(), sets)
+    }
+
+    /** Late choices replace suggestions in place. Only explicit targeting changes the next mention. */
+    @Test fun changingSecondAgentModelPreservesTargetUntilHandoff() {
+        val changes = mutableListOf<Triple<String, String, String>>()
+        val target = AgentMessageTarget()
+        target.toggle(codex.pubkeyHex, "npub1first")
+        var second by mutableStateOf(claude.copy(settings = listOf(setting("model", "Model", "a"))))
+        setThemed(dark = false) {
+            Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
+                AgentComposerSelector(
+                    entries = listOf(codex, second).map { it.copy(targeted = target.targets(it.pubkeyHex)) },
+                    onSet = { entry, setting, value -> changes += Triple(entry.pubkeyHex, setting.id, value) },
+                    onDetails = {},
+                    onTarget = { target.toggle(it.pubkeyHex, "npub1second") },
+                )
+            }
+        }
+
+        fun openSecond() {
+            composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+            composeRule.onNodeWithText("Claude Code").performClick()
+        }
+
+        openSecond()
+        composeRule.onNodeWithText("Model").performClick()
+        composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
+        composeRule.onNodeWithText("This agent hasn't shared any choices yet.").assertHasNoClickAction().assertIsEnabled()
+        val suggested = AgentSessionSetting("model", "Model", "a", listOf("a", "preview"), suggested = true)
+        second = second.copy(settings = listOf(AgentSelectorSetting(suggested, true)))
+        val notice = composeRule.onNodeWithText("Suggestions only. Availability depends on the agent.")
+        notice.assertHasNoClickAction().assertIsEnabled()
+        composeRule.onNodeWithText("preview").assertExists()
+        second = second.copy(settings = listOf(setting("model", "Model", "a", listOf("a", "b", "c"))))
+        notice.assertDoesNotExist()
+        composeRule.onNodeWithText("preview").assertDoesNotExist()
+        composeRule.onNodeWithText("gpt-5.1").assertDoesNotExist()
+        composeRule.onNodeWithText("c").performClick()
+        assertEquals(listOf(Triple(claude.pubkeyHex, "model", "c")), changes)
+        assertEquals("@npub1first Continue", addressedToAgent("Continue", target.agent?.npub))
+        openSecond()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).performClick()
+        assertEquals("@npub1second Continue", addressedToAgent("Continue", target.agent?.npub))
     }
 
     private fun menuOrder(): List<String> =

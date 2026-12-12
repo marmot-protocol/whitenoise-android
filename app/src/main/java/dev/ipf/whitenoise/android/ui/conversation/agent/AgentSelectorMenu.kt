@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -458,6 +459,7 @@ internal fun AgentSelectorOptionsContent(
     onChoose: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val notice = setting.choiceNotice
     val count = setting.options.size + 1
     DropdownMenuGroup(
         shapes = MenuDefaults.groupShapes(),
@@ -486,6 +488,14 @@ internal fun AgentSelectorOptionsContent(
                 shape = MenuDefaults.itemShape(0, count).shape,
                 colors = MenuDefaults.selectableItemColors(),
             )
+            if (notice != null) {
+                Text(
+                    text = stringResource(notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
             setting.options.forEachIndexed { index, option ->
                 DropdownMenuItem(
                     selected = option == setting.value,
