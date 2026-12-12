@@ -26,7 +26,8 @@ internal class ConversationDictationAudioRequestLedger(
         val contiguous: Boolean =
             parts.zipWithNext().all { (left, right) -> left.lastSampleExclusive == right.firstSample }
 
-        fun continuesAt(sample: Long): Boolean = contiguous && parts.last().lastSampleExclusive == sample
+        /** Returns true when this contiguous request ends immediately before [sample]. */
+    fun continuesAt(sample: Long): Boolean = contiguous && parts.last().lastSampleExclusive == sample
     }
 
     private var anchor: Anchor? = null
@@ -159,6 +160,7 @@ internal class ConversationDictationAudioRequestLedger(
             ConversationDictationAudioSettlement(latest.spanId, request.replacedSpanId, normalized)
         }
 
+    /** Releases retained PCM up to the end of an unanchored request when it matches the live replay cursor. */
     private fun acknowledgeUnanchored(
         chunk: ConversationDictationAudioChunk,
         replacedSpanId: Long?,
@@ -202,6 +204,7 @@ internal class ConversationDictationAudioRequestLedger(
             contextChunkId = null
         }
 
+    /** Returns true when [request] is the exact head request currently replaying from the ledger. */
     private fun matchesReplay(request: ConversationDictationAudioRequest): Boolean {
         val replacement = request.replacedSpanId
         if (replacement == null) return contextChunkId != request.chunk.chunkId
@@ -210,6 +213,7 @@ internal class ConversationDictationAudioRequestLedger(
         return matchingAnchor && contextChunkId == request.chunk.chunkId
     }
 
+    /** Frees PCM buffers covered by an acknowledged sample range and clears obsolete replay state. */
     private fun releaseCoveredPcm(
         previous: Anchor?,
         latest: Anchor,

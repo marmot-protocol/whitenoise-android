@@ -45,6 +45,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
         }
 
+    /** Detaching after the dispatch claim still delivers a confirmed reply via process transport. */
     @Test
     fun confirmedReplyDetachAfterDispatchClaimSendsAsReplyViaProcessTransport() =
         runBlocking {
@@ -64,6 +65,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals(listOf(CONFIRMED_REPLY_MESSAGE_ID), fixture.calls.replyTargets)
         }
 
+    /** A stored draft targeting a different reply message rejects the detached reply before transport. */
     @Test
     fun detachedConfirmedReplyWithConflictingStoredDraftReplyRejectsBeforeTransport() =
         runBlocking {

@@ -217,6 +217,10 @@ private suspend fun ConversationDictationController.prepareOutgoingTranslation(
     }
 }
 
+/**
+ * Translates an outgoing transcript through the mounted composer binding while capturing a runtime-generation fence so
+ * a mounted-to-detached transition still fails closed on runtime reset, lock, account switch, or remounted change.
+ */
 private suspend fun ConversationDictationController.prepareMountedOutgoingTranslation(
     sessionId: Long?,
     mountedBinding: ConversationDictationTranslationBinding,

@@ -47,10 +47,20 @@ internal suspend fun MarmotInterface.sendComposerText(
  * pending row exists once it returns, so the dictation controls release with it instead of waiting
  * for relays. One token covers the logical send, so a retried admission probes MDK before sending.
  */
+@Suppress("ReturnCount")
 internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean {
     val replyTarget = request.replyToMessageIdHex?.takeIf(String::isNotBlank)
-    val addressed = prepareDetachedDictationPayload(request, replyTarget) ?: return false
+    if (replyTarget != null && !isPublishableReplyTarget(replyTarget)) {
+        request.onDispatchRejectedBeforeTransport()
+        return false
+    }
     val pendingClear = captureDraftForSend(request.accountRef, request.groupIdHex)
+    val addressed = addressDetachedDictationForAgent(request.accountRef, request.groupIdHex, request.payload)
+    if (exceedsOutgoingMessageLimit(addressed.trim())) {
+        present(R.string.toast_message_too_long)
+        request.onDispatchRejectedBeforeTransport()
+        return false
+    }
     val clientToken = UUID.randomUUID().toString()
     val summary =
         withConversationTextSendOrder(request.accountRef, request.groupIdHex) {
@@ -61,16 +71,16 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
                 withGroupCommitLock(request.accountRef, request.groupIdHex) {
                     marmotIo(MarmotTraceSection.TEXT_SEND) {
                         val canAdmit =
-                            if (attempt > 1) {
-                                true
-                            } else {
-                                val selected = selectedDraftOrNull(request.accountRef, request.groupIdHex)
-                                val storedReply = selected?.draft?.replyToMessageIdHex?.takeIf(String::isNotBlank)
-                                val replyCompatible =
-                                    storedReply == null || storedReply.equals(replyTarget, ignoreCase = true)
-                                selected != null && selected.draft?.mediaAttachments.isNullOrEmpty() && replyCompatible
-                            }
-                        if (canAdmit) {
+                            attempt > 1 ||
+                                selectedDraftOrNull(request.accountRef, request.groupIdHex)?.let { selected ->
+                                    val storedReply = selected.draft?.replyToMessageIdHex?.takeIf(String::isNotBlank)
+                                    val replyOk =
+                                        storedReply == null || storedReply.equals(replyTarget, ignoreCase = true)
+                                    selected.draft?.mediaAttachments.isNullOrEmpty() && replyOk
+                                } == true
+                        if (!canAdmit) {
+                            null
+                        } else {
                             sendComposerTextWithToken(
                                 account = request.accountRef,
                                 group = request.groupIdHex,
@@ -79,8 +89,6 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
                                 token = clientToken,
                                 probeExistingAdmission = attempt > 1,
                             )
-                        } else {
-                            null
                         }
                     }
                 }
@@ -93,24 +101,6 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
         settleDetachedDictationSend(request, summary, pendingClear)
     }
 }
-
-private suspend fun WhiteNoiseAppState.prepareDetachedDictationPayload(
-    request: ConversationDictationSendRequest,
-    replyTarget: String?,
-): String? =
-    if (replyTarget != null && !isPublishableReplyTarget(replyTarget)) {
-        request.onDispatchRejectedBeforeTransport()
-        null
-    } else {
-        val addressed = addressDetachedDictationForAgent(request.accountRef, request.groupIdHex, request.payload)
-        if (exceedsOutgoingMessageLimit(addressed.trim())) {
-            present(R.string.toast_message_too_long)
-            request.onDispatchRejectedBeforeTransport()
-            null
-        } else {
-            addressed
-        }
-    }
 
 /** Keeps unprojected native ownership recoverable and clears only accepted text for this send. */
 private fun WhiteNoiseAppState.settleDetachedDictationSend(

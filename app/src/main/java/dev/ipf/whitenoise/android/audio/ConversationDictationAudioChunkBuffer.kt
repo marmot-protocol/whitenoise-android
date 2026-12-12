@@ -461,8 +461,10 @@ internal class ConversationDictationAudioChunkBuffer(
     }
 
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+    /** Wakes any live-feed reader blocked waiting for fresh PCM samples or seal/close transitions. */
     private fun notifyBuffer() = (this as Object).notifyAll()
 
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+    /** Waits up to [timeoutMillis] for live PCM arrival or a buffer state change. */
     private fun waitBuffer(timeoutMillis: Long) = (this as Object).wait(timeoutMillis)
 }

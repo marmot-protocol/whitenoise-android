@@ -368,6 +368,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
             messageIdHex = summary.messageIds.single(),
         )
 
+    /** Records a localSendStatus probe and returns the fixture's configured status for the client token. */
     private fun readLocalSendStatus(
         calls: LifecycleCalls,
         arguments: Array<out Any?>?,

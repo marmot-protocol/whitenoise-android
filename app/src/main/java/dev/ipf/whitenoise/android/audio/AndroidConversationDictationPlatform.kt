@@ -347,6 +347,7 @@ internal class AndroidConversationDictationPlatform(
         return source
     }
 
+    /** Returns true when the active session targets the verified offline provider with continuous audio support. */
     private fun sessionUsesContinuousCallerAudio(): Boolean = sessionProvider?.verifiedOffline == true && sessionProviderSupportsContinuous
 
     /** Reports retained audio even after microphone closure. */
