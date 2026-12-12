@@ -184,6 +184,7 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
         render(
             "sign_in_invalid_amoled",
             signIn = true,
+            identity = "invalid",
             error = true,
             dark = true,
             amoled = true,
@@ -321,7 +322,13 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
 
     /** A masked signer link identifies its destination before the user commits. */
     @Test fun maskedSignerLink() {
-        render("sign_in_signer_link_amoled", dark = true, amoled = true, signIn = true, signerLink = true)
+        render(
+            "sign_in_signer_link_amoled",
+            dark = true,
+            amoled = true,
+            signIn = true,
+            identity = "bunker://test?relay=wss://signer.example",
+        )
         composeRule.onNodeWithText("Bunker link").assertIsDisplayed()
         composeRule
             .onNodeWithText("Sign in to pair with your signer.")
@@ -356,21 +363,17 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
         busy: Boolean = false,
         offline: Boolean = false,
         signIn: Boolean = false,
-        signerLink: Boolean = false,
+        identity: String = "",
         amber: Boolean = false,
         error: Boolean = false,
         rtl: Boolean = false,
         scale: Float = 1f,
     ) {
+        val waitingForAmber = amber && busy
         composeRule.setContent {
             ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = scale, rtl = rtl) {
                 OnboardingContent(
-                    identity =
-                        when {
-                            signerLink -> "bunker://test?relay=wss://signer.example"
-                            error -> "invalid"
-                            else -> ""
-                        },
+                    identity = identity,
                     creatingIdentity = false,
                     signingInBusy = signIn && busy && !amber,
                     onIdentityChange = {},
@@ -378,8 +381,8 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
                     onImportIdentity = {},
                     importErrorRes = if (error) R.string.identity_entry_error_invalid_key else null,
                     offlineErrorVisible = offline,
-                    loggingInWithAmber = amber && busy,
-                    amberSignInStage = if (amber && busy) 2 else null,
+                    loggingInWithAmber = waitingForAmber,
+                    amberSignInStage = if (waitingForAmber) 2 else null,
                     amberSignerAvailable = amber,
                     savedAccounts = if (retained) listOf(saved("Alice"), saved("Bob")) else emptyList(),
                     reactivatingAccountLabel = if (retained && busy) "Alice" else null,

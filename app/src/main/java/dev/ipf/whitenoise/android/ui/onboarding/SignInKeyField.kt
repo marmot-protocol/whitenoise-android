@@ -323,13 +323,15 @@ internal fun Int?.isSignInScanNotice(): Boolean =
     }
 
 /** Only a direct-import key or a remote signer link may replace the draft. */
-private fun signInScanError(scanned: String?): Int? {
-    if (scanned == null) return R.string.sign_in_scan_invalid
-    if (isBunkerLink(scanned)) return null
-    return when (IdentityEntryInput.classify(scanned)) {
-        IdentityEntryInput.Kind.PublicKey -> R.string.sign_in_scan_public
-        IdentityEntryInput.Kind.EncryptedSecretKey -> R.string.sign_in_scan_encrypted
-        IdentityEntryInput.Kind.Invalid -> R.string.sign_in_scan_invalid
-        IdentityEntryInput.Kind.SecretKey -> null
+private fun signInScanError(scanned: String?): Int? =
+    when {
+        scanned == null -> R.string.sign_in_scan_invalid
+        isBunkerLink(scanned) -> null
+        else ->
+            when (IdentityEntryInput.classify(scanned)) {
+                IdentityEntryInput.Kind.PublicKey -> R.string.sign_in_scan_public
+                IdentityEntryInput.Kind.EncryptedSecretKey -> R.string.sign_in_scan_encrypted
+                IdentityEntryInput.Kind.Invalid -> R.string.sign_in_scan_invalid
+                IdentityEntryInput.Kind.SecretKey -> null
+            }
     }
-}
