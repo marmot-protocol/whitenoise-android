@@ -22,6 +22,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -151,6 +155,88 @@ class SecretSurfaceHardeningTest {
         mounted = false
         composeRule.runOnIdle {
             assertFalse(composeRule.activity.window.hasHideOverlayWindowsFlag())
+        }
+    }
+
+    /** WindowSecureFlag applies FLAG_SECURE to both Compose Dialog and Activity windows even when chat shots are on. */
+    @Test
+    fun windowSecureFlagProtectsComposeDialogWindowWhenActivityAllowsScreenshots() {
+        var showDialog by mutableStateOf(true)
+        var capturedDialogWindow: Window? = null
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                if (showDialog) {
+                    Dialog(onDismissRequest = { showDialog = false }) {
+                        capturedDialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+                        SecureSecretSurface()
+                        Text("Link Code")
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            val activityWindow = composeRule.activity.window
+            val dialogWindow = checkNotNull(capturedDialogWindow)
+            assertTrue(
+                "Compose Dialog secret surface must set FLAG_SECURE on its own Window",
+                (dialogWindow.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0,
+            )
+            assertTrue(
+                "Compose Dialog secret surface must also retain FLAG_SECURE on the host Activity Window",
+                (activityWindow.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0,
+            )
+        }
+
+        showDialog = false
+        composeRule.runOnIdle {
+            val activityWindow = composeRule.activity.window
+            val dialogWindow = checkNotNull(capturedDialogWindow)
+            assertEquals(0, dialogWindow.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+            assertEquals(0, activityWindow.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    /** Leaving a secret child step inside an already-secure Dialog preserves FLAG_SECURE on the open dialog (#5130). */
+    @Test
+    fun windowSecureFlagPreservesAlreadySecureDialogWindowWhenChildHoldDisposes() {
+        var showChildSecret by mutableStateOf(true)
+        var capturedDialogWindow: Window? = null
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                WindowSecureFlag(enabled = true)
+                Dialog(
+                    onDismissRequest = {},
+                    properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+                ) {
+                    capturedDialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+                    if (showChildSecret) {
+                        SecureSecretSurface()
+                        Text("Link Code")
+                    } else {
+                        Text("Devices Roster")
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            val dialogWindow = checkNotNull(capturedDialogWindow)
+            assertTrue((dialogWindow.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
+            assertTrue((composeRule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
+        }
+
+        showChildSecret = false
+        composeRule.runOnIdle {
+            val dialogWindow = checkNotNull(capturedDialogWindow)
+            assertTrue(
+                "disposing the last child hold must not strip FLAG_SECURE from an already-secure dialog",
+                (dialogWindow.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0,
+            )
+            assertTrue(
+                "host activity must retain its own FLAG_SECURE hold",
+                (composeRule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0,
+            )
         }
     }
 

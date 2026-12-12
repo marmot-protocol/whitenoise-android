@@ -51,7 +51,7 @@ class PrivacySecurityScreenBehaviorTest {
         composeRule.onNodeWithText("Auto-lock").assertDoesNotExist()
     }
 
-    /** With a credential and the lock on, Auto-lock shows the delay and its dialog writes the chosen one. */
+    /** With a credential and the lock on, weakening Auto-Lock or disabling App Lock requires a verified challenge. */
     @Test fun withCredentialAutoLockChoiceWritesTheDelay() {
         val state =
             privacyAppState(
@@ -59,14 +59,54 @@ class PrivacySecurityScreenBehaviorTest {
                 preferencesName = "privacy-behaviour-secure",
                 seedPreferences = { putBoolean("require_app_unlock", true) },
             )
-        show(state, secure = true)
+        var allowChallenge = false
+        var challengeRequests = 0
+        val challenge =
+            RawKeyExportAuthentication { onAuthenticated ->
+                challengeRequests += 1
+                if (allowChallenge) onAuthenticated()
+            }
+        show(state, secure = true, challenge = challenge)
         composeRule.onNodeWithText("Open Android security settings").assertDoesNotExist()
         composeRule.onNodeWithText("Immediately").assertExists()
+
+        // Extending Auto-Lock or disabling App Lock fails closed when the challenge is cancelled/rejected.
         composeRule.onNodeWithText("Auto-lock").performClick()
         composeRule.onNodeWithText("After 5 minutes").performClick()
-        composeRule.runOnIdle { assertEquals(AppLockDelay.FiveMinutes, state.appLock.lockDelay) }
+        composeRule.runOnIdle {
+            assertEquals(1, challengeRequests)
+            assertEquals(AppLockDelay.Immediately, state.appLock.lockDelay)
+        }
+        composeRule.onNodeWithTag("privacy.device_authentication").performClick()
+        composeRule.runOnIdle {
+            assertEquals(2, challengeRequests)
+            assertTrue(state.appLock.required)
+        }
+
+        // Accepting the challenge allows extending Auto-Lock; tightening needs no extra challenge.
+        allowChallenge = true
+        composeRule.onNodeWithText("Auto-lock").performClick()
+        composeRule.onNodeWithText("After 5 minutes").performClick()
+        composeRule.runOnIdle {
+            assertEquals(3, challengeRequests)
+            assertEquals(AppLockDelay.FiveMinutes, state.appLock.lockDelay)
+        }
         composeRule.onNodeWithText("After 15 minutes").assertDoesNotExist()
         composeRule.onNodeWithText("After 5 minutes").assertExists()
+
+        composeRule.onNodeWithText("Auto-lock").performClick()
+        composeRule.onNodeWithText("After 1 minute").performClick()
+        composeRule.runOnIdle {
+            assertEquals(3, challengeRequests)
+            assertEquals(AppLockDelay.OneMinute, state.appLock.lockDelay)
+        }
+
+        // Disabling App Lock succeeds once the challenge authenticates.
+        composeRule.onNodeWithTag("privacy.device_authentication").performClick()
+        composeRule.runOnIdle {
+            assertEquals(4, challengeRequests)
+            assertFalse(state.appLock.required)
+        }
     }
 
     /** The Diagnostics & improvements row summarises the granted usage choice and opens the detail once per tap. */
@@ -131,6 +171,7 @@ class PrivacySecurityScreenBehaviorTest {
     private fun show(
         state: WhiteNoiseAppState,
         secure: Boolean,
+        challenge: RawKeyExportAuthentication? = null,
     ) {
         runBlocking { state.refreshSecurityPrivacySettings() }
         composeRule.setUiOtherContent(darkTheme = false) {
@@ -139,6 +180,7 @@ class PrivacySecurityScreenBehaviorTest {
                 onBack = { backCount++ },
                 onOpenDiagnostics = { diagnosticsOpened++ },
                 credentialAvailableOverride = secure,
+                appLockChallenge = challenge,
             )
         }
     }
