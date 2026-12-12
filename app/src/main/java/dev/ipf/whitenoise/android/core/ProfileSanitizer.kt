@@ -10,24 +10,6 @@ object ProfileSanitizer {
 
     /** Max consecutive Unicode mark code points after one base character (Zalgo guard). */
     private const val MAX_COMBINING_MARKS_PER_BASE = 4
-    private const val BLACK_FLAG_CODE_POINT = 0x1F3F4
-    private const val TAG_ASCII_OFFSET = 0xE0000
-    private const val TAG_CANCEL_CODE_POINT = 0xE007F
-    private const val SUBDIVISION_FLAG_CODE_POINTS = 7
-    private const val SUBDIVISION_FLAG_LENGTH = SUBDIVISION_FLAG_CODE_POINTS * 2
-    private const val SUBDIVISION_FLAG_MAX_BACKTRACK = SUBDIVISION_FLAG_CODE_POINTS - 1
-
-    /**
-     * The three Unicode fully-qualified emoji subdivision flags (England, Scotland, Wales).
-     * Display text preserves only these exact 7-codepoint sequences; all other tag characters
-     * remain stripped so arbitrary invisible tag runs cannot smuggle hidden text.
-     */
-    private val SUBDIVISION_FLAGS =
-        listOf(
-            subdivisionFlag("gbeng"),
-            subdivisionFlag("gbsct"),
-            subdivisionFlag("gbwls"),
-        )
 
     /**
      * Characters that render blank but are not whitespace or format characters:
@@ -98,17 +80,6 @@ object ProfileSanitizer {
         return collapsed.takeIf { it.isNotEmpty() }?.let { safeTake(it, maxLength) }
     }
 
-    /**
-     * NFKC folds compatibility/fullwidth look-alikes to their canonical forms
-     * (`ＡＢＣ` → `ABC`, `ﬁ` → `fi`), removing a large class of display-name
-     * homoglyphs. Applied to the display-name surface only, not message
-     * bodies, which must keep the author's exact text. This is compatibility
-     * normalization, not full confusables mapping: it does not fold
-     * cross-script look-alikes (Cyrillic `а` vs Latin `a`) — that needs the
-     * Unicode confusables skeleton table and a mixed-script policy.
-     */
-    private fun normalizeCompatibilityForms(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
-
     private fun multiline(
         raw: String?,
         maxLength: Int,
@@ -125,12 +96,12 @@ object ProfileSanitizer {
     fun safeTake(
         value: String,
         maxLength: Int,
-    ): String {
-        if (maxLength <= 0) return ""
-        if (value.codePointCount(0, value.length) <= maxLength) return value
-        val end = subdivisionFlagSafeEnd(value, value.offsetByCodePoints(0, maxLength))
-        return value.substring(0, end)
-    }
+    ): String =
+        when {
+            maxLength <= 0 -> ""
+            value.codePointCount(0, value.length) <= maxLength -> value
+            else -> value.substring(0, subdivisionFlagSafeEnd(value, value.offsetByCodePoints(0, maxLength)))
+        }
 
     /**
      * Adjusts a surrogate-safe UTF-16 prefix [end] so truncation never splits one of the
@@ -141,15 +112,21 @@ object ProfileSanitizer {
         value: String,
         end: Int,
     ): Int {
-        if (end <= 0 || end >= value.length) return end
-        var cursor = end
-        repeat(SUBDIVISION_FLAG_MAX_BACKTRACK) {
-            if (cursor <= 0) return end
-            cursor -= Character.charCount(Character.codePointBefore(value, cursor))
-            val flag = matchSubdivisionFlagAt(value, cursor)
-            if (flag != null && cursor + flag.length > end) return cursor
+        var safeEnd = end
+        if (end in 1 until value.length) {
+            var cursor = end
+            var steps = 0
+            while (steps < SUBDIVISION_FLAG_MAX_BACKTRACK && cursor > 0) {
+                steps++
+                cursor -= Character.charCount(Character.codePointBefore(value, cursor))
+                val flag = matchSubdivisionFlagAt(value, cursor)
+                if (flag != null && cursor + flag.length > end) {
+                    safeEnd = cursor
+                    break
+                }
+            }
         }
-        return end
+        return safeEnd
     }
 
     /** Strips unsafe invisible/control characters while preserving the three Unicode subdivision flags. */
@@ -211,25 +188,56 @@ object ProfileSanitizer {
                 }
             }
         }
+}
 
-    private fun matchSubdivisionFlagAt(
-        value: String,
-        offset: Int,
-    ): String? {
-        if (offset + SUBDIVISION_FLAG_LENGTH > value.length) return null
-        if (value.codePointAt(offset) != BLACK_FLAG_CODE_POINT) return null
-        return SUBDIVISION_FLAGS.firstOrNull { flag -> value.regionMatches(offset, flag, 0, flag.length) }
+private const val BLACK_FLAG_CODE_POINT = 0x1F3F4
+private const val TAG_ASCII_OFFSET = 0xE0000
+private const val TAG_CANCEL_CODE_POINT = 0xE007F
+private const val SUBDIVISION_FLAG_CODE_POINTS = 7
+private const val SUBDIVISION_FLAG_LENGTH = SUBDIVISION_FLAG_CODE_POINTS * 2
+private const val SUBDIVISION_FLAG_MAX_BACKTRACK = SUBDIVISION_FLAG_CODE_POINTS - 1
+
+/**
+ * The three Unicode fully-qualified emoji subdivision flags (England, Scotland, Wales).
+ * Display text preserves only these exact 7-codepoint sequences; all other tag characters
+ * remain stripped so arbitrary invisible tag runs cannot smuggle hidden text.
+ */
+private val SUBDIVISION_FLAGS =
+    listOf(
+        subdivisionFlag("gbeng"),
+        subdivisionFlag("gbsct"),
+        subdivisionFlag("gbwls"),
+    )
+
+/**
+ * NFKC folds compatibility/fullwidth look-alikes to their canonical forms
+ * (`ＡＢＣ` → `ABC`, `ﬁ` → `fi`), removing a large class of display-name
+ * homoglyphs. Applied to the display-name surface only, not message
+ * bodies, which must keep the author's exact text. This is compatibility
+ * normalization, not full confusables mapping: it does not fold
+ * cross-script look-alikes (Cyrillic `а` vs Latin `a`) — that needs the
+ * Unicode confusables skeleton table and a mixed-script policy.
+ */
+private fun normalizeCompatibilityForms(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
+
+private fun matchSubdivisionFlagAt(
+    value: String,
+    offset: Int,
+): String? =
+    if (offset + SUBDIVISION_FLAG_LENGTH <= value.length && value.codePointAt(offset) == BLACK_FLAG_CODE_POINT) {
+        SUBDIVISION_FLAGS.firstOrNull { flag -> value.regionMatches(offset, flag, 0, flag.length) }
+    } else {
+        null
     }
 
-    private fun subdivisionFlag(subdivision: String): String =
-        buildString(SUBDIVISION_FLAG_LENGTH) {
-            appendCodePoint(BLACK_FLAG_CODE_POINT)
-            for (ch in subdivision) appendCodePoint(TAG_ASCII_OFFSET + ch.code)
-            appendCodePoint(TAG_CANCEL_CODE_POINT)
-        }
+private fun subdivisionFlag(subdivision: String): String =
+    buildString(SUBDIVISION_FLAG_LENGTH) {
+        appendCodePoint(BLACK_FLAG_CODE_POINT)
+        for (ch in subdivision) appendCodePoint(TAG_ASCII_OFFSET + ch.code)
+        appendCodePoint(TAG_CANCEL_CODE_POINT)
+    }
 
-    private fun isCombiningMark(type: Int): Boolean =
-        type == Character.NON_SPACING_MARK.toInt() ||
-            type == Character.COMBINING_SPACING_MARK.toInt() ||
-            type == Character.ENCLOSING_MARK.toInt()
-}
+private fun isCombiningMark(type: Int): Boolean =
+    type == Character.NON_SPACING_MARK.toInt() ||
+        type == Character.COMBINING_SPACING_MARK.toInt() ||
+        type == Character.ENCLOSING_MARK.toInt()

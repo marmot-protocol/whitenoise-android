@@ -80,7 +80,11 @@ internal fun <T> capNotificationHistory(
     historyCap: Int,
 ): List<T> = history.takeLast(historyCap.coerceAtLeast(0))
 
-internal fun boundedNotificationMessageText(text: CharSequence): String = ProfileSanitizer.safeTake(text.toString(), MAX_NOTIFICATION_MESSAGE_BODY_CODE_POINTS)
+internal fun boundedNotificationMessageText(text: CharSequence): String =
+    ProfileSanitizer.safeTake(
+        text.toString(),
+        MAX_NOTIFICATION_MESSAGE_BODY_CODE_POINTS,
+    )
 
 /**
  * How many conversation shortcuts must go before [shortcutId] can be published, counting every dynamic shortcut in
