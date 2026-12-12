@@ -36,9 +36,7 @@ internal fun PushTokenStore.recordPendingFcmTokenDelete(): Boolean =
  * for private-data cleanup (#5129).
  */
 @SuppressLint("ApplySharedPref")
-internal fun PushTokenStore.clearPendingFcmTokenDelete(
-    coveredUnreadableRecords: Set<String> = emptySet(),
-): Boolean =
+internal fun PushTokenStore.clearPendingFcmTokenDelete(coveredUnreadableRecords: Set<String> = emptySet()): Boolean =
     synchronized(PushTokenStore.LOCK) {
         runCatching {
             val editor = preferences.edit().remove(KEY_PENDING_FCM_TOKEN_DELETE)

@@ -100,7 +100,10 @@ internal class AccountWipeCleanupJournal(
         val digest =
             runCatching {
                 val bytes = AtomicFile(File(directory, name)).readFully()
-                val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                val hash =
+                    java.security.MessageDigest
+                        .getInstance("SHA-256")
+                        .digest(bytes)
                 hash.joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
             }.getOrDefault("io-error")
         return "$name:$digest"
