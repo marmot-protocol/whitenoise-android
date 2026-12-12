@@ -412,9 +412,9 @@ private fun isValidLutABTag(
     val mOff = u32be(profile, o + 20)
     val clutOff = u32be(profile, o + 24)
     val aOff = u32be(profile, o + 28)
-    val invalidA = clutOff == 0L && aOff != 0L
-    val invalidMatrix = matOff != 0L && mOff == 0L
-    if (bOff == 0L || invalidA || invalidMatrix) return false
+    val invalidClut = clutOff == 0L && (aOff != 0L || inCh != outCh)
+    val invalidMatrix = (matOff != 0L) != (mOff != 0L)
+    if (bOff == 0L || invalidClut || invalidMatrix) return false
     val bCount = if (isA2B) outCh else inCh
     val aCount = if (isA2B) inCh else outCh
     if (!isValidCurveSequence(profile, slice, bOff, bCount)) return false
