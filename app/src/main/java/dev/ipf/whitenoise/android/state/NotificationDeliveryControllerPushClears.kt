@@ -118,7 +118,7 @@ private suspend fun NotificationDeliveryController.disableFcmAutoInitWithoutNati
                 storageDispatcher = pushWakeStorageDispatcher,
                 authoritativeAccounts = listed,
                 wipeInProgress = true,
-            )
+            ) != null
     val signerRefs = listed?.filter { it.isSignedInSigningAccount() }?.map { it.label }
     val demand =
         when {
