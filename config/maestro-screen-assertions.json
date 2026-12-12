@@ -4391,8 +4391,21 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
       "symbol": "StorageDocumentDestinationDialog",
-      "bindings": [],
-      "remaining": "Add a Manage storage Maestro flow that opens Save documents to and asserts Downloads, Choose folder, and Ask each time choices."
+      "bindings": [
+        {
+          "case": "settings-manage-storage",
+          "selector": {
+            "text": "Ask each time"
+          },
+          "scope": "Document save destination dialog opened from Manage storage and dismissed with Cancel.",
+          "entry_assertion": {
+            "text": "Ask each time"
+          },
+          "opened_by": {
+            "text": "Save documents to"
+          }
+        }
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ManageStorageScreen.kt",
