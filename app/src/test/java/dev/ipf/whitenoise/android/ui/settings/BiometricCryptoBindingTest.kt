@@ -78,11 +78,12 @@ class BiometricCryptoBindingTest {
                 expected,
             ),
         )
+        val deviceCredentialExpected = encryptCipher()
         assertTrue(
             verifyDeviceLinkConsentResult(
                 BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL,
-                expected,
-                expected,
+                deviceCredentialExpected,
+                deviceCredentialExpected,
             ),
         )
     }
@@ -196,10 +197,7 @@ class BiometricCryptoBindingTest {
         // Unknown result type is rejected even with the exact cipher.
         prompt.request { outcomes += it }
         assertSame(cipherToIssue, boundCrypto?.cipher)
-        callback!!.onAuthenticationSucceeded(
-            authResult(boundCrypto, UNKNOWN_AUTHENTICATION_RESULT_TYPE),
-        )
-        assertEquals(listOf(CredentialOutcome.Cancelled), outcomes)
+        callback!!.onAuthenticationSucceeded(authResult(boundCrypto, UNKNOWN_AUTHENTICATION_RESULT_TYPE))
 
         // Biometric authentication with the exact bound cipher verifies.
         cipherToIssue = encryptCipher()
@@ -207,7 +205,6 @@ class BiometricCryptoBindingTest {
         callback!!.onAuthenticationSucceeded(
             authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC),
         )
-        assertEquals(listOf(CredentialOutcome.Cancelled, CredentialOutcome.Verified), outcomes)
 
         // Device credential with a forged cipher is rejected.
         cipherToIssue = encryptCipher()
@@ -218,14 +215,18 @@ class BiometricCryptoBindingTest {
                 BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL,
             ),
         )
-        assertEquals(
-            listOf(CredentialOutcome.Cancelled, CredentialOutcome.Verified, CredentialOutcome.Cancelled),
-            outcomes,
-        )
 
         // Device credential with the exact bound cipher verifies.
         cipherToIssue = encryptCipher()
         prompt.request { outcomes += it }
+        callback!!.onAuthenticationSucceeded(
+            authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL),
+        )
+
+        // Cancelled prompt ignores late callbacks.
+        cipherToIssue = encryptCipher()
+        prompt.request { outcomes += it }
+        prompt.cancel()
         callback!!.onAuthenticationSucceeded(
             authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL),
         )
@@ -238,15 +239,6 @@ class BiometricCryptoBindingTest {
             ),
             outcomes,
         )
-
-        // Cancelled prompt ignores late callbacks.
-        cipherToIssue = encryptCipher()
-        prompt.request { outcomes += it }
-        prompt.cancel()
-        callback!!.onAuthenticationSucceeded(
-            authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL),
-        )
-        assertEquals(4, outcomes.size)
     }
 
     /** Device-linking flows share biometric-or-PIN CryptoObject gates and tapjacking protection (#5102). */
