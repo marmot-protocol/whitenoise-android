@@ -76,18 +76,12 @@ class ShellShareRouteContractTest {
 
     /** An eligible archived conversation still resolves directly as a Direct Share target control. */
     @Test fun eligibleArchivedShortcutOpensThatChatDirectly() {
-        withShareRoutedShell { fixture, holder ->
+        withShareRoutedShell(customizeTarget = { row -> row.copy(archived = true) }) { fixture, holder ->
             val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
             val targetId = fixture.target.groupIdHex
             val controller = holder.chatsController(accountRef, fixture.appState.runtimeGeneration)
-            val targetGroup = controller.items.first { it.group.groupIdHex == targetId }.group
-            composeRule.runOnIdle {
-                controller.applyLocalGroupUpdate(targetGroup.copy(archived = true))
-            }
-            shell.awaitCondition {
-                controller.archivedItems.any { it.group.groupIdHex == targetId } &&
-                    controller.items.none { it.group.groupIdHex == targetId }
-            }
+            assertTrue(controller.archivedItems.any { it.group.groupIdHex == targetId })
+            assertTrue(controller.items.none { it.group.groupIdHex == targetId })
             val shortcut = conversationShortcutId(accountRef, targetId)
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcut)) }
             shell.awaitCondition { holder.selectedChat.value?.id == targetId }
