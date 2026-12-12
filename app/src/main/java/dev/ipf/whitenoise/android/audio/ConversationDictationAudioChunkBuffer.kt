@@ -78,7 +78,8 @@ internal class ConversationDictationAudioChunkBuffer(
     // With no replay anchor a live stream must protect short tails before closing the pipe.
     private val rotationLookaheadBytes = if (retainAnchor) 0 else minimumTailBytes
     private var rotationAt = chunkBytes - rotationLookaheadBytes
-    private var successorHasSpeech = false
+    // A retry can split the active buffer before rotation. Keep the end of the last voiced read.
+    private var lastSpeechEnd = 0
     private var currentSize = 0
     private var currentHasSpeech = false
     private var nextChunkId = 0L
@@ -125,7 +126,7 @@ internal class ConversationDictationAudioChunkBuffer(
             if (currentSize < rotationAt && hasSpeech) currentHasSpeech = true
             currentSize += copied
             sourceOffset += copied
-            if (currentSize > rotationAt && hasSpeech) successorHasSpeech = true
+            if (hasSpeech) lastSpeechEnd = currentSize
             if (currentSize == rotationAt + rotationLookaheadBytes) sealCurrent(rotationAt)
         }
         bufferedBytes += length
@@ -381,9 +382,22 @@ internal class ConversationDictationAudioChunkBuffer(
                 )
             }
         }
-        queued.addFirst(merged)
+        queued.addFirst(extendFromLiveAudio(merged))
         notifyBuffer()
         return true
+    }
+
+    /** Borrow only contiguous, unclaimed PCM and keep a decodable successor even if Send follows immediately. */
+    private fun extendFromLiveAudio(chunk: ConversationDictationAudioChunk): ConversationDictationAudioChunk {
+        val available = currentSize - rotationLookaheadBytes
+        val take = minOf(chunkBytes - chunk.pcm.size, available)
+        if (take <= 0 || queued.isNotEmpty() || chunk.lastSampleExclusive != nextSample) return chunk
+
+        val pcm = chunk.pcm.copyOf(chunk.pcm.size + take)
+        current.copyInto(pcm, destinationOffset = chunk.pcm.size, endIndex = take)
+        val hasSpeech = chunk.hasSpeech || currentHasSpeech
+        consumeCurrentPrefix(take)
+        return chunk.copy(lastSampleExclusive = nextSample, hasSpeech = hasSpeech, pcm = pcm)
     }
 
     /** A partial retry must leave enough audio for the next standalone live request. */
@@ -406,6 +420,7 @@ internal class ConversationDictationAudioChunkBuffer(
         inFlight.clear()
         currentSize = 0
         currentHasSpeech = false
+        lastSpeechEnd = 0
         bufferedBytes = 0
         finished = true
         discarded = true
@@ -463,7 +478,7 @@ internal class ConversationDictationAudioChunkBuffer(
                 chunkId = chunkId,
                 firstSample = firstSample,
                 lastSampleExclusive = firstSample + sampleCount,
-                hasSpeech = currentHasSpeech || (prefixBytes == currentSize && successorHasSpeech),
+                hasSpeech = currentHasSpeech || (prefixBytes == currentSize && lastSpeechEnd > 0),
                 pcm = pcm,
             )
         if (liveFeedActive) {
@@ -476,15 +491,20 @@ internal class ConversationDictationAudioChunkBuffer(
         } else {
             queued.addLast(chunk)
         }
-        nextSample += sampleCount
+        consumeCurrentPrefix(prefixBytes)
+        notifyBuffer()
+    }
+
+    /** Advance only the consumed samples. The remainder still belongs to the active recording. */
+    private fun consumeCurrentPrefix(prefixBytes: Int) {
+        nextSample += prefixBytes / 2L
         val remaining = currentSize - prefixBytes
         if (remaining > 0) current.copyInto(current, startIndex = prefixBytes, endIndex = currentSize)
         current.fill(0, remaining, currentSize)
         currentSize = remaining
-        currentHasSpeech = remaining > 0 && successorHasSpeech
-        successorHasSpeech = false
+        lastSpeechEnd = (lastSpeechEnd - prefixBytes).coerceIn(0, remaining)
+        currentHasSpeech = lastSpeechEnd > 0
         rotationAt = chunkBytes - rotationLookaheadBytes
-        notifyBuffer()
     }
 
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
