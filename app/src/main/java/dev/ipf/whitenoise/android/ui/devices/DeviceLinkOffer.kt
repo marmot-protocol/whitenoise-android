@@ -6,8 +6,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -77,8 +80,18 @@ private fun DeviceLinkOfferSteps(
 ) {
     val controller = rememberDeviceLinkController(appState) ?: return
     val scope = rememberCoroutineScope()
-    val auth = rememberLinkedDevicesAuth(appState, controller, controller.accountRef to appState.runtimeGeneration)
-    val failureMessage = rememberLinkFailureMessage(controller)
+    var authUnavailableMessage by remember(controller) { mutableStateOf<Int?>(null) }
+    val auth =
+        rememberLinkedDevicesAuth(
+            appState = appState,
+            controller = controller,
+            key = controller.accountRef to appState.runtimeGeneration,
+            onUnavailable = { authUnavailableMessage = R.string.toast_app_lock_screen_lock_required },
+        )
+    val failureMessage = authUnavailableMessage ?: rememberLinkFailureMessage(controller)
+    LaunchedEffect(controller.running) {
+        if (controller.running != null) authUnavailableMessage = null
+    }
     DeviceLinkOfferSettled(appState, controller)
     LaunchedEffect(controller) {
         controller.refreshLink()
@@ -101,7 +114,10 @@ private fun DeviceLinkOfferSteps(
                 controller = controller,
                 onClose = offers::closeLinking,
                 failureMessage = failureMessage,
-                onStartNewLink = { authorizeDeviceLinkStart(scope, controller, auth) },
+                onStartNewLink = {
+                    authUnavailableMessage = null
+                    authorizeDeviceLinkStart(scope, controller, auth)
+                },
             )
         }
     }

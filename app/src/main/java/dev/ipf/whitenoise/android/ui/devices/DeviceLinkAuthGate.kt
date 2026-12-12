@@ -280,13 +280,14 @@ internal fun rememberLinkedDevicesAuth(
     appState: WhiteNoiseAppState,
     controller: DeviceLinkController,
     key: Pair<String, Int>,
+    onUnavailable: () -> Unit = { appState.present(R.string.toast_app_lock_screen_lock_required) },
 ): DeviceLinkActionAuth =
     rememberDeviceLinkActionAuth(
         ownerKey = key,
         stillCurrent = {
             appState.activeAccountRef == controller.accountRef && appState.runtimeGeneration == key.second
         },
-        onUnavailable = { appState.present(R.string.toast_app_lock_screen_lock_required) },
+        onUnavailable = onUnavailable,
     )
 
 /** Gates starting a fresh link or move behind fresh biometric-or-PIN verification. */
