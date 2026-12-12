@@ -34,6 +34,7 @@ internal suspend fun WhiteNoiseAppState.speakAloudAutoRead(
     )
 
 private data class StalledPlaybackSnapshot(
+    val pausedSessionId: Long,
     val stalledEngine: TtsSpeechEngine,
     val locale: Locale,
     val entries: List<TtsSpeakableEntry>,
@@ -73,8 +74,14 @@ private fun AppReadAloud.hasRecoveryAuthority(snapshot: StalledPlaybackSnapshot)
 }
 
 private suspend fun AppReadAloud.recoverStalledPlayback(snapshot: StalledPlaybackSnapshot) {
-    refreshTtsAvailability()
-    val readyIdleSessionId = (ttsController.state.value as? TtsState.Idle)?.sessionId ?: return
+    var published = false
+    refreshTtsAvailability(
+        canPublish = {
+            canPublishStalledReplacement(snapshot).also { allowed -> if (allowed) published = true }
+        },
+    )
+    val readyIdleSessionId = if (published) (ttsController.state.value as? TtsState.Idle)?.sessionId else null
+    if (readyIdleSessionId == null) return
     val preClaimValid = {
         isStalledRecoveryStillValid(snapshot, readyIdleSessionId, allowClaimedPreparing = false)
     }
@@ -132,6 +139,7 @@ private fun AppReadAloud.captureStalledPlaybackSnapshot(): StalledPlaybackSnapsh
     val ready = paused != null && stalledEngine != null && locale != null
     return if (ready && entries.isNotEmpty()) {
         StalledPlaybackSnapshot(
+            pausedSessionId = requireNotNull(paused).sessionId,
             stalledEngine = requireNotNull(stalledEngine),
             locale = requireNotNull(locale),
             entries = entries,
@@ -163,6 +171,13 @@ private fun AppReadAloud.isStalledRecoveryStillValid(
             else -> false
         }
     return isStalledRecoveryOwnerValid(snapshot) && allowedState && usableEngine
+}
+
+private fun AppReadAloud.canPublishStalledReplacement(snapshot: StalledPlaybackSnapshot): Boolean {
+    val paused = ttsController.state.value as? TtsState.Paused
+    val sameSession = paused != null && paused.sessionId == snapshot.pausedSessionId
+    val stillStalled = ttsController.currentEngine === snapshot.stalledEngine
+    return sameSession && stillStalled && hasRecoveryAuthority(snapshot) && isStalledRecoveryOwnerValid(snapshot)
 }
 
 private fun AppReadAloud.isStalledRecoveryOwnerValid(snapshot: StalledPlaybackSnapshot): Boolean {

@@ -532,35 +532,37 @@ internal class AppReadAloud(
     }
 
     /** Discovers a connection, keeping a healthy same-package handle, and its speech, when its voice report matches. */
-    suspend fun refreshTtsAvailability(onlyIfUnresolved: Boolean = false) =
-        ttsRefreshMutex.withLock {
-            if (onlyIfUnresolved && ttsDiscoveryComplete && !ttsLanguageRecheckPending) return@withLock
-            val previousHandle = ttsResolution?.handle
-            val candidateHandles = mutableListOf<TtsEngineHandle>()
-            var adoptedHandle: TtsEngineHandle? = null
-            var replacementPublished = false
-            try {
-                val (replacement, choiceRequired) = resolveReplacement(candidateHandles)
-                val previousRouteIsCurrent =
-                    previousHandle != null && withContext(Dispatchers.IO) { previousHandle.providerRouteIsCurrent() }
-                val recheckFailed = languageRecheckFailed(replacement, choiceRequired)
-                if (recheckFailed && previousRouteIsCurrent) return@withLock
-                ttsLanguageRecheckPending = recheckFailed
-                val keepPrevious = previousRouteIsCurrent && keepsPreviousHandle(previousHandle, replacement)
-                val refreshedVoices = if (keepPrevious) replacement.handle?.voiceResolution else null
-                val published = if (keepPrevious) replacement.copy(handle = previousHandle) else replacement
-                adoptedHandle = published.handle
-                publishTtsResolution(published, refreshedVoices)
-                replacementPublished = true
-            } finally {
-                candidateHandles
-                    .filter { it !== adoptedHandle }
-                    .forEach { handle -> runCatching { handle.release() } }
-                if (replacementPublished && previousHandle !== adoptedHandle) {
-                    runCatching { previousHandle?.release() }
-                }
+    suspend fun refreshTtsAvailability(
+        onlyIfUnresolved: Boolean = false,
+        canPublish: () -> Boolean = { true },
+    ) = ttsRefreshMutex.withLock {
+        if (onlyIfUnresolved && ttsDiscoveryComplete && !ttsLanguageRecheckPending) return@withLock
+        val previousHandle = ttsResolution?.handle
+        val candidateHandles = mutableListOf<TtsEngineHandle>()
+        var adoptedHandle: TtsEngineHandle? = null
+        var replacementPublished = false
+        try {
+            val (replacement, choiceRequired) = resolveReplacement(candidateHandles)
+            val previousRouteIsCurrent =
+                previousHandle != null && withContext(Dispatchers.IO) { previousHandle.providerRouteIsCurrent() }
+            val recheckFailed = languageRecheckFailed(replacement, choiceRequired)
+            if ((recheckFailed && previousRouteIsCurrent) || !canPublish()) return@withLock
+            ttsLanguageRecheckPending = recheckFailed
+            val keepPrevious = previousRouteIsCurrent && keepsPreviousHandle(previousHandle, replacement)
+            val refreshedVoices = if (keepPrevious) replacement.handle?.voiceResolution else null
+            val published = if (keepPrevious) replacement.copy(handle = previousHandle) else replacement
+            adoptedHandle = published.handle
+            publishTtsResolution(published, refreshedVoices)
+            replacementPublished = true
+        } finally {
+            candidateHandles
+                .filter { it !== adoptedHandle }
+                .forEach { handle -> runCatching { handle.release() } }
+            if (replacementPublished && previousHandle !== adoptedHandle) {
+                runCatching { previousHandle?.release() }
             }
         }
+    }
 
     private suspend fun resolveReplacement(handles: MutableList<TtsEngineHandle>): Pair<TtsResolutionResult, Boolean> {
         val bootstrap = resolveTtsOnDispatcher { ttsEngineResolver.resolve(enginePackage = null) }

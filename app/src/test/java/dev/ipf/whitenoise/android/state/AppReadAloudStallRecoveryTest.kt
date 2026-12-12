@@ -32,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -45,6 +46,7 @@ import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** End-to-end tests for production [AppReadAloud] stalled-engine recovery, ownership, and fail-closed gates. */
 @RunWith(RobolectricTestRunner::class)
@@ -107,6 +109,64 @@ class AppReadAloudStallRecoveryTest {
                 )
                 assertTrue("live tail attachment must survive recovery", readAloud.ttsHistorySession.liveTailAttached)
             } finally {
+                fixture.releaseWedgedSpeak.countDown()
+            }
+        }
+
+    @Test
+    fun stalledRecoveryKeepsPausedCursorWhenPagerUnmountsDuringDiscoveryThenResumes() =
+        runBlocking {
+            val discoveryEntered = CountDownLatch(1)
+            val releaseDiscovery = CountDownLatch(1)
+            val fixture =
+                startWedgedAutoReadSession(
+                    onReplacementResolve = {
+                        if (discoveryEntered.count > 0L) {
+                            discoveryEntered.countDown()
+                            releaseDiscovery.await(5, TimeUnit.SECONDS)
+                        }
+                    },
+                )
+            val savedPager = host.pager
+            try {
+                readAloud.ttsController.pause()
+                val pausedCursor = readAloud.ttsController.state.value.sentenceIndexWithinMessage
+                fixture.useReplacement.set(true)
+
+                // Start Retry while mounted, then leave the chat while replacement discovery is pending.
+                readAloud.ttsController.resume()
+                assertTrue(discoveryEntered.await(5, TimeUnit.SECONDS))
+                host.pager = null
+                releaseDiscovery.countDown()
+                awaitCondition("aborted discovery settles cleanly") { !readAloud.stalledRecoveryInFlight }
+
+                assertSame(
+                    "candidate must be discarded without replacing engine",
+                    fixture.initialHandle,
+                    readAloud.attachedTtsHandle,
+                )
+                assertTrue("aborted candidate must be shut down", fixture.replacementTts.shutdownCount.get() >= 1)
+                assertTrue(fixture.replacementTts.spokenTexts.isEmpty())
+                val stillPaused = readAloud.ttsController.state.value as? TtsState.Paused
+                assertNotNull("paused queue must stay retryable when pager unmounts mid-discovery", stillPaused)
+                assertEquals(pausedCursor, stillPaused?.sentenceIndexWithinMessage)
+                assertEquals(listOf("m1"), readAloud.ttsController.queuedMessageIds())
+                assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
+
+                // Reopen chat (remount pager) and tap Retry: now replaces engine and resumes at saved sentence.
+                host.pager = savedPager
+                readAloud.ttsController.resume()
+                awaitCondition("replacement handle prompts for consent") { readAloud.ttsPlaybackTrust.pending != null }
+                readAloud.ttsPlaybackTrust.pending?.respond(true)
+                awaitCondition("resumed playback speaks on replacement engine") {
+                    readAloud.ttsController.state.value is TtsState.Speaking &&
+                        fixture.replacementTts.spokenTexts.isNotEmpty()
+                }
+                assertEquals(pausedCursor, readAloud.ttsController.state.value.sentenceIndexWithinMessage)
+                assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
+            } finally {
+                host.pager = savedPager
+                releaseDiscovery.countDown()
                 fixture.releaseWedgedSpeak.countDown()
             }
         }
@@ -311,6 +371,7 @@ class AppReadAloudStallRecoveryTest {
         private val onSpeakEntered: () -> Unit = {},
     ) : TextToSpeech(context, {}) {
         val spokenTexts: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val shutdownCount = AtomicInteger(0)
 
         override fun setLanguage(locale: Locale?): Int = LANG_AVAILABLE
 
@@ -336,6 +397,10 @@ class AppReadAloudStallRecoveryTest {
         }
 
         override fun stop(): Int = SUCCESS
+
+        override fun shutdown() {
+            shutdownCount.incrementAndGet()
+        }
     }
 
     private class RecoveryTestHost : AppReadAloudHost {
