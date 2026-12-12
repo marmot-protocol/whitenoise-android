@@ -49,10 +49,12 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
         composeRule.runOnIdle { assertEquals(choice, selected) }
     }
 
-    @Test fun providerWindowAt200PercentFontAndRtlWrapsAndScrolls() {
+    @Test
+    @Config(fontScale = 2f)
+    fun providerWindowAt200PercentFontAndRtlWrapsAndScrolls() {
         val choice = choice().copy(activity = ComponentName("example", "example.Window"))
         composeRule.setContent {
-            ShotsScaledTheme(darkTheme = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
+            ShotsTheme(darkTheme = true, rtl = true) {
                 DictationProviderSheet(
                     listOf(ConversationDictationProvider("example", "Example", listOf(choice))),
                     choice,
@@ -61,9 +63,11 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
                 )
             }
         }
+        composeRule.onNodeWithTag("dictation_provider_choices").performScrollToNode(hasText("Example"))
+        assertAlignedWithTitle("Example", rtl = true, expectedFontScale = 2f)
         composeRule.onNodeWithTag("dictation_provider_choices").performScrollToNode(hasText("Opens provider window"))
-        composeRule.onNodeWithText("Opens provider window").assertIsDisplayed()
-        assertAlignedWithTitle("Example", rtl = true)
+        composeRule.onNodeWithText("Opens provider window", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Engine", useUnmergedTree = true).assertIsDisplayed()
         val choices = composeRule.onNodeWithTag("dictation_provider_choices").getUnclippedBoundsInRoot()
         val engine = composeRule.onNodeWithText("Engine").assertIsSelected().getUnclippedBoundsInRoot()
         assertTrue(
@@ -154,26 +158,42 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
 
     @Test fun emptyStatusAlignsWithTitleInRtl() = assertRtlStatus(emptyList(), "No speech provider found.")
 
+    @Test
+    @Config(fontScale = 2f)
+    fun largeLoadingStatusAlignsWithTitleInRtl() = assertRtlStatus(null, "Finding speech providers…", 2f)
+
+    @Test
+    @Config(fontScale = 2f)
+    fun largeEmptyStatusAlignsWithTitleInRtl() = assertRtlStatus(emptyList(), "No speech provider found.", 2f)
+
     private fun assertRtlStatus(
         providers: List<ConversationDictationProvider>?,
         label: String,
+        expectedFontScale: Float = 1f,
     ) {
         composeRule.setContent {
-            ShotsScaledTheme(darkTheme = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
+            ShotsTheme(darkTheme = true, rtl = true) {
                 DictationProviderSheet(providers, null, {}, {})
             }
         }
         composeRule.onNodeWithTag("dictation_provider_choices").performScrollToNode(hasText(label, substring = true))
-        assertAlignedWithTitle(label, rtl = true)
+        assertAlignedWithTitle(label, rtl = true, expectedFontScale = expectedFontScale)
     }
 
     private fun assertAlignedWithTitle(
         label: String,
         rtl: Boolean = false,
+        expectedFontScale: Float = 1f,
     ) {
-        val sheet = composeRule.onNodeWithTag("dictation_provider_choices").getUnclippedBoundsInRoot()
-        val title = composeRule.onNodeWithText("Speech provider").getUnclippedBoundsInRoot()
-        val text = composeRule.onNodeWithText(label, substring = true).getUnclippedBoundsInRoot()
+        // The modal window can use a different font scale from the activity.
+        val choices = composeRule.onNodeWithTag("dictation_provider_choices")
+        val layout = choices.fetchSemanticsNode().layoutInfo
+        assertEquals(expectedFontScale, layout.density.fontScale, 0f)
+        assertEquals(if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr, layout.layoutDirection)
+        val sheet = choices.getUnclippedBoundsInRoot()
+        val title = composeRule.onNodeWithText("Speech provider").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val target = composeRule.onNodeWithText(label, substring = true).assertIsDisplayed()
+        val text = target.getUnclippedBoundsInRoot()
         assertEquals("Title inset", 24.dp, if (rtl) sheet.right - title.right else title.left - sheet.left)
         assertEquals("Start edge of $label", if (rtl) title.right else title.left, if (rtl) text.right else text.left)
     }
