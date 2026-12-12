@@ -30,6 +30,7 @@ val fuzzProductionIncludes =
         "dev/ipf/whitenoise/android/core/nostr/NostrRelayFrames.kt",
         "dev/ipf/whitenoise/android/core/CanonicalNpub.kt",
         "dev/ipf/whitenoise/android/core/ProfileLink.kt",
+        "dev/ipf/whitenoise/android/core/SensitiveQrUriGuard.kt",
         "dev/ipf/whitenoise/android/core/RecipientReference.kt",
         "dev/ipf/whitenoise/android/core/GroupSystemEventJson.kt",
         "dev/ipf/whitenoise/android/amber/Nip55SignerPure.kt",

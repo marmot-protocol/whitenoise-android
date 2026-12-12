@@ -1385,6 +1385,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "qr",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SEC-022"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/search/GlobalSearchContentFilterChips.kt",
       "calls": {
         "fadingVerticalScroll": 1

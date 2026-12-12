@@ -6,138 +6,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-sealed interface TtsState {
-    /** Changes only when a new playback queue is started, not on pause or requeue. */
-    val sessionId: Long
-    val chunkIndex: Int
-    val chunkCount: Int
-    val messageIndex: Int
-    val messageCount: Int
-    val sentenceIndexWithinMessage: Int
-    val sentenceCountWithinMessage: Int
-    val messagePreview: String
-    val messageProgressFraction: Float
-    val messageProgressGeneration: Long
-    val passage: TtsPassage?
-
-    data class Idle(
-        override val sessionId: Long = 0L,
-        override val chunkIndex: Int = 0,
-        override val chunkCount: Int = 0,
-        override val messageIndex: Int = 0,
-        override val messageCount: Int = 0,
-        override val sentenceIndexWithinMessage: Int = 0,
-        override val sentenceCountWithinMessage: Int = 0,
-        override val messagePreview: String = "",
-        override val messageProgressFraction: Float = 0f,
-        override val messageProgressGeneration: Long = 0L,
-        override val passage: TtsPassage? = null,
-    ) : TtsState
-
-    data class Preparing(
-        val retained: TtsState,
-    ) : TtsState by retained {
-        override val passage: TtsPassage? = null
-    }
-
-    data class Speaking(
-        override val sessionId: Long = 0L,
-        override val chunkIndex: Int,
-        override val chunkCount: Int,
-        override val messageIndex: Int,
-        override val messageCount: Int,
-        override val sentenceIndexWithinMessage: Int,
-        override val sentenceCountWithinMessage: Int,
-        override val messagePreview: String,
-        override val messageProgressFraction: Float = 0f,
-        override val messageProgressGeneration: Long = 0L,
-        override val passage: TtsPassage? = null,
-    ) : TtsState
-
-    data class Paused(
-        val error: TtsError? = null,
-        override val sessionId: Long = 0L,
-        override val chunkIndex: Int,
-        override val chunkCount: Int,
-        override val messageIndex: Int,
-        override val messageCount: Int,
-        override val sentenceIndexWithinMessage: Int,
-        override val sentenceCountWithinMessage: Int,
-        override val messagePreview: String,
-        override val messageProgressFraction: Float = 0f,
-        override val messageProgressGeneration: Long = 0L,
-        override val passage: TtsPassage? = null,
-    ) : TtsState
-
-    data class Error(
-        val error: TtsError,
-        override val sessionId: Long = 0L,
-        override val chunkIndex: Int,
-        override val chunkCount: Int,
-        override val messageIndex: Int,
-        override val messageCount: Int,
-        override val sentenceIndexWithinMessage: Int,
-        override val sentenceCountWithinMessage: Int,
-        override val messagePreview: String,
-        override val messageProgressFraction: Float = 0f,
-        override val messageProgressGeneration: Long = 0L,
-        override val passage: TtsPassage? = null,
-    ) : TtsState
-}
-
-enum class TtsError {
-    Network,
-    Synthesis,
-}
-
-/**
- * What a navigation request did. Edge outcomes are only reported when the
- * caller asked for edge deferral — they mean the queue deliberately did NOT
- * complete or clamp, leaving the cursor for a history load to resolve.
- */
-enum class TtsNavigationOutcome {
-    Moved,
-    Completed,
-    AtOlderEdge,
-    AtNewerEdge,
-    Inactive,
-}
-
-/** Exact result of an explicit sentence seek within the active queue window. */
-enum class TtsSeekResult {
-    Repositioned,
-    RepositionedAcrossMessages,
-    MessageNotInWindow,
-    SentenceOutOfRange,
-    SessionInactive,
-}
-
-/**
- * How the outcome of a deferred edge request resolves the cursor it left
- * behind. The tap's meaning was fixed when it armed the deferral, so the
- * outcome only names the verdict — the queue applies it under its own lock,
- * where the cursor it has to reason about cannot drift underneath it.
- */
-internal enum class TtsEdgeSettlement {
-    /** The request repositioned playback itself, or had nothing to add. */
-    Resolved,
-
-    /** Retryable failure: the window and cursor stay put for a re-tap. */
-    Retained,
-
-    /** Older history really ended: the window replays from its first sentence. */
-    RestartedWindow,
-
-    /** Newer history really ended: the session ends, like an undeferred tail tap. */
-    CompletedSession,
-}
-
-/** Which sentence of the target message a window replacement lands on. */
-internal enum class TtsWindowSentenceTarget {
-    First,
-    Last,
-}
-
 /**
  * Pure message-aware sentence queue. The Android TTS owner supplies the two
  * engine operations so queue/progress behavior remains deterministic in tests.
@@ -250,8 +118,8 @@ internal class TtsPlaybackQueue(
         messages: List<TtsQueuedMessage>,
         startSentenceIndex: Int = 0,
     ) {
-        stopEngine()
         playbackCallbacks.advance()
+        stopEngine()
         messageProgressGeneration += 1
         if (_state.value !is TtsState.Preparing || _state.value.chunkCount != 0) {
             playbackSessionId = nextPlaybackSessionId
@@ -322,7 +190,14 @@ internal class TtsPlaybackQueue(
             publishSpeaking(currentIndex)
             topUpEnqueuedChunks()
         } else {
-            publishPaused(currentIndex)
+            val paused = current as? TtsState.Paused
+            val preservedPassage =
+                if (paused?.error != null) {
+                    paused.passage
+                } else {
+                    rangeTracker.fallbackPassage(chunks[currentIndex])
+                }
+            publishPaused(currentIndex, passage = preservedPassage)
         }
         return true
     }
@@ -364,7 +239,10 @@ internal class TtsPlaybackQueue(
     }
 
     /** Freezes playback at [chunkIndex] after invalidating callbacks from the stopped engine queue. */
-    private fun pauseAt(chunkIndex: Int) {
+    private fun pauseAt(
+        chunkIndex: Int,
+        error: TtsError? = null,
+    ) {
         val frozenPassage =
             when (val current = _state.value) {
                 is TtsState.Speaking -> current.passage
@@ -382,7 +260,13 @@ internal class TtsPlaybackQueue(
         nextEnqueueIndex = 0
         pendingResumeAnnouncement = null
         messageIndexAtPause = projection.messageIndexForChunk(currentIndex)
-        publishPaused(currentIndex, frozenPassage)
+        publishPaused(currentIndex, frozenPassage, error = error)
+    }
+
+    /** Records a recoverable error on a paused queue while preserving cursor and highlight passage. */
+    fun reportPausedError(error: TtsError) {
+        val paused = _state.value as? TtsState.Paused ?: return
+        _state.value = paused.copy(error = error)
     }
 
     fun resume() {
@@ -424,8 +308,8 @@ internal class TtsPlaybackQueue(
 
     /** Clears the queue and makes every outstanding platform callback stale. */
     fun stop() {
-        stopEngine()
         playbackCallbacks.advance()
+        stopEngine()
         rangeTracker.clear()
         messages = emptyList()
         conversationMemberCount = null
@@ -535,7 +419,7 @@ internal class TtsPlaybackQueue(
         if (_state.value is TtsState.Paused) {
             currentIndex = target
             pendingResumeAnnouncement = announcement
-            publishPaused(target)
+            publishPaused(target, error = null)
         } else {
             requeueFrom(target, announcement)
         }
@@ -598,7 +482,7 @@ internal class TtsPlaybackQueue(
                     pendingResumeAnnouncement == SenderAnnouncement.Announce -> SenderAnnouncement.Announce
                     else -> SenderAnnouncement.Suppress
                 }
-            publishPaused(targetChunk)
+            publishPaused(targetChunk, error = null)
         } else {
             requeueFrom(targetChunk, announcement)
         }
@@ -744,26 +628,24 @@ internal class TtsPlaybackQueue(
                 else -> TtsError.Synthesis
             }
         // A prebuffered later utterance can fail before earlier speech finishes.
-        // Retain the earliest unfinished sentence, rather than skipping to the failed one.
-        pauseAt(currentIndex)
-        val paused = _state.value as TtsState.Paused
-        _state.value = paused.copy(error = error, passage = null)
+        // Retain the earliest unfinished sentence and its frozen passage, rather than skipping ahead.
+        pauseAt(currentIndex, error)
         onInterrupted()
     }
 
     /**
-     * Framework stop callbacks do not imply completion. Queue-owned stop paths
-     * advance [generation] themselves; a synchronous active callback only
-     * clears a word range so it can never masquerade as fresh progress.
+     * Framework stop callbacks never imply completion. Queue-owned stop paths advance
+     * [generation] before stopping the engine, so an active callback means the engine stopped
+     * unexpectedly: pause with a recoverable error so playback is never stranded in Speaking.
      */
     fun onStopped(
         utteranceId: String?,
         @Suppress("UNUSED_PARAMETER") interrupted: Boolean,
     ) {
         val stoppedIndex = parseCurrentGenerationIndex(utteranceId) ?: return
-        if (_state.value is TtsState.Speaking && stoppedIndex == currentIndex) {
-            publishSpeaking(currentIndex)
-        }
+        if (_state.value !is TtsState.Speaking || stoppedIndex < currentIndex) return
+        pauseAt(currentIndex, TtsError.Synthesis)
+        onInterrupted()
     }
 
     enum class RangeApplication {
@@ -855,7 +737,7 @@ internal class TtsPlaybackQueue(
                     pendingResumeAnnouncement == SenderAnnouncement.Announce -> SenderAnnouncement.Announce
                     else -> SenderAnnouncement.Suppress
                 }
-            publishPaused(index)
+            publishPaused(index, error = null)
         } else {
             requeueFrom(index, announcement)
         }
@@ -863,6 +745,7 @@ internal class TtsPlaybackQueue(
 
     /** Stops the engine before publishing terminal completion caused by user navigation. */
     private fun completeThroughNavigation() {
+        playbackCallbacks.advance()
         stopEngine()
         finishPlayback()
     }
@@ -911,8 +794,8 @@ internal class TtsPlaybackQueue(
         messagePreview: String,
         messageProgressFraction: Float = TtsMessageProgress.sentenceFallback(sentenceIndex, sentenceCount),
     ) {
-        stopEngine()
         playbackCallbacks.advance()
+        stopEngine()
         rangeTracker.clear()
         messages = emptyList()
         projection = TtsQueueProjection.EMPTY
@@ -944,8 +827,8 @@ internal class TtsPlaybackQueue(
         index: Int,
         announcement: SenderAnnouncement,
     ) {
-        stopEngine()
         playbackCallbacks.advance()
+        stopEngine()
         progress.clearSpokenPayloads()
         rangeTracker.clear()
         refreshAtNextBoundary = false

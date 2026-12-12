@@ -1836,6 +1836,7 @@
     <string name="tts_bar_preparing">Preparazione della lettura…</string>
     <string name="tts_bar_pause">Sospendi lettura</string>
     <string name="tts_bar_play">Riprendi lettura</string>
+    <string name="tts_bar_retry">Riprova lettura</string>
     <string name="tts_bar_skip_previous">Frase precedente</string>
     <string name="tts_bar_skip_next">Frase successiva</string>
     <string name="tts_bar_previous_message">Messaggio precedente</string>
@@ -1869,6 +1870,9 @@
     <string name="tts_returning_to_passage">Ritorno al passaggio letto…</string>
     <string name="tts_resume_follow">Riprendi a seguire la lettura ad alta voce</string>
     <string name="tts_bar_error">Impossibile leggere ad alta voce</string>
+    <string name="tts_bar_error_retry">Impossibile leggere ad alta voce. Tocca per riprovare.</string>
+    <string name="tts_bar_network_error_retry">Sintesi vocale di rete non disponibile. Tocca per riprovare.</string>
+    <string name="tts_bar_focus_error_retry">Un\'altra app sta usando l\'audio. Tocca per riprovare.</string>
     <string name="tts_bar_history_loading">Caricamento di altri messaggi…</string>
     <string name="tts_bar_history_error">Impossibile caricare altri messaggi. Tocca di nuovo per riprovare.</string>
     <string name="tts_auto_read_title">Leggi i messaggi ad alta voce</string>

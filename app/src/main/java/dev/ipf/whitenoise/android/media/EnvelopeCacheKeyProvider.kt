@@ -22,6 +22,8 @@ internal class EnvelopeCacheKeyProvider(
     private val onCreated: () -> Unit = {},
 ) {
     private var cached: SecretKey? = null
+    private val pendingResetMarker: File
+        get() = File("${wrapped.baseFile.path}.reset-pending")
 
     @Synchronized
     fun getOrCreate(): SecretKey {
@@ -44,10 +46,22 @@ internal class EnvelopeCacheKeyProvider(
     @Synchronized
     fun clear() {
         val backup = File("${wrapped.baseFile.path}.bak")
-        val hadKey = cached != null || wrapped.baseFile.exists() || backup.exists()
+        val marker = pendingResetMarker
+        val hasEnvelope = wrapped.baseFile.exists() || backup.exists()
+        val hadKey = cached != null || hasEnvelope || marker.exists()
         cached = null
         wrapped.delete()
-        val keyReset = if (hadKey) runCatching(resetWrappingKey) else Result.success(Unit)
+        val keyReset =
+            if (hadKey) {
+                runCatching {
+                    resetWrappingKey()
+                    deletePendingResetMarker(marker)
+                }.onFailure { failure ->
+                    writePendingResetMarker(marker, failure)
+                }
+            } else {
+                Result.success(Unit)
+            }
         val diskClear =
             runCatching {
                 if (!clearDerivatives()) throw IOException("Could not clear display avatar files")
@@ -57,6 +71,24 @@ internal class EnvelopeCacheKeyProvider(
                 diskClear.exceptionOrNull()?.let(keyFailure::addSuppressed)
             }.getOrThrow()
         diskClear.getOrThrow()
+    }
+
+    /** Persists a marker next to the envelope so a retry still resets the Keystore wrapping alias. */
+    private fun writePendingResetMarker(
+        marker: File,
+        cause: Throwable,
+    ) {
+        runCatching {
+            marker.parentFile?.mkdirs()
+            marker.writeBytes(ByteArray(0))
+        }.onFailure(cause::addSuppressed)
+    }
+
+    /** Removes the pending-reset marker once the Keystore wrapping alias has been reset. */
+    private fun deletePendingResetMarker(marker: File) {
+        if (marker.exists() && !marker.delete()) {
+            throw IOException("Could not clear display avatar key reset marker")
+        }
     }
 
     private fun recover(): SecretKey {

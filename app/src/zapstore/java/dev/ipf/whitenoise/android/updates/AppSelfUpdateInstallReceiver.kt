@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.updates
 
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -67,14 +68,32 @@ class AppSelfUpdateInstallReceiver : BroadcastReceiver() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 flags = flags and URI_GRANT_FLAGS_MASK.inv()
             }
-        val resolved = context.packageManager.resolveActivity(launchIntent, 0)
-        if (resolved != null && !isTrustedSystemInstallerTarget(context, resolved.activityInfo.applicationInfo)) {
-            Log.w(TAG, "Refusing non-system installer confirmation target")
+        val verifiedComponent = verifiedSystemInstallerComponent(context, launchIntent)
+        if (verifiedComponent == null) {
+            Log.w(TAG, "Refusing unverified or non-system installer confirmation target")
+            AppSelfUpdateInstallCallbacks.clearSession(context, sessionId)
             abandonSessionQuietly(context, sessionId)
+            AppSelfUpdateInstallCallbacks.reportInstallFailure(context)
             return
         }
+        launchIntent.component = verifiedComponent
         launchOrRetainConfirmation(context, sessionId, launchIntent)
     }
+
+    /** Resolves [intent] to an explicit system installer activity component, or null if untrusted. */
+    private fun verifiedSystemInstallerComponent(
+        context: Context,
+        intent: Intent,
+    ): ComponentName? =
+        context.packageManager
+            .resolveActivity(intent, 0)
+            ?.activityInfo
+            ?.takeIf { isTrustedSystemInstallerTarget(context, it.applicationInfo) }
+            ?.let { info ->
+                val packageName = info.packageName?.takeIf { it.isNotBlank() }
+                val activityName = info.name?.takeIf { it.isNotBlank() }
+                if (packageName != null && activityName != null) ComponentName(packageName, activityName) else null
+            }
 
     private fun launchOrRetainConfirmation(
         context: Context,

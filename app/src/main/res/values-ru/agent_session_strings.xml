@@ -96,6 +96,8 @@
     <string name="agent_needs_you_review">Открыть</string>
     <string name="agent_needs_you_review_description">Открыть запрос от %1$s</string>
     <string name="agent_selector_description_several">Агенты в этом чате: %1$d. Параметры агента</string>
+    <string name="agent_selector_description_several_waiting_for_you">Агенты в этом чате: %1$d, %2$s ждёт вас. Параметры агента</string>
+    <string name="agent_selector_description_several_waiting">Агенты в этом чате: %1$d, %2$s ждёт ответа. Параметры агента</string>
     <string name="agent_overview_no_session_status">Нет активной сессии</string>
     <string name="agent_overview_no_session_message">Управление сессией для этого агента пока недоступно. Откройте «Активность» ниже, чтобы посмотреть события чата.</string>
 </resources>

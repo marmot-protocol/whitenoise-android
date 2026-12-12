@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Anti-phishing warning shown in the QR scanner when a contact or profile scan reads a private key (nsec or ncryptsec). -->
+    <string name="qr_blocked_private_key_title">Private key QR blocked</string>
+    <string name="qr_blocked_private_key_body">This QR code contains a private key, not a contact. Never scan or share it at someone else’s request.</string>
+    <!-- Anti-phishing warning shown in the QR scanner when a contact or profile scan reads a remote signer grant or reserved account-action URI. -->
+    <string name="qr_blocked_account_access_title">Account access QR blocked</string>
+    <string name="qr_blocked_remote_signer_body">This QR code grants remote signer access, not a contact link. Never scan it if someone asked you to.</string>
+    <string name="qr_blocked_privileged_uri_body">This QR code requests device or account access, not a contact link. Never scan it if someone asked you to.</string>
+    <!-- Primary button on the blocked-QR warning card to dismiss the warning and return to live scanning. -->
+    <string name="qr_scan_again">Scan again</string>
+    <!-- Fallback toast when a blocked sensitive QR payload reaches a contact or recipient handler directly. -->
+    <string name="toast_blocked_private_key_qr">Private key QR blocked. Never scan or share it at someone else’s request.</string>
+    <string name="toast_blocked_account_access_qr">Account access QR blocked. Never scan it if someone asked you to.</string>
+    <!-- Anti-phishing toast shown when a public deep link targets a reserved privileged marmot:// or whitenoise:// authority. -->
+    <string name="toast_blocked_privileged_link">Account access link blocked. Never open a device-link or signer link if someone asked you to.</string>
+</resources>

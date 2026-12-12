@@ -85,6 +85,18 @@ class TtsPlaybackForegroundServiceTest {
         return installed
     }
 
+    /** Builds a notification action intent bound to [controller]'s active opaque session token. */
+    private fun actionIntent(
+        controller: TtsController,
+        service: TtsPlaybackForegroundService,
+        action: String,
+    ): Intent {
+        val token = TtsPlaybackNotificationTokens.tokenFor(controller, controller.state.value.sessionId)
+        return Intent(RuntimeEnvironment.getApplication(), service::class.java)
+            .setAction(action)
+            .setData(TtsPlaybackNotificationTokens.actionUri(token, action))
+    }
+
     /** The read-aloud notification currently posted under the service's id, including post-promotion updates. */
     private fun postedNotification(): android.app.Notification? =
         shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java))
@@ -151,7 +163,7 @@ class TtsPlaybackForegroundServiceTest {
         val context = RuntimeEnvironment.getApplication()
         service.onStartCommand(Intent(context, service::class.java), 0, 1)
         service.onStartCommand(
-            Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_PAUSE),
+            actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PAUSE),
             0,
             2,
         )
@@ -176,7 +188,7 @@ class TtsPlaybackForegroundServiceTest {
             assertFalse("notification must not leak document text", visible.contains("private sentence"))
         }
         service.onStartCommand(
-            Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_PLAY),
+            actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PLAY),
             0,
             3,
         )
@@ -294,7 +306,7 @@ class TtsPlaybackForegroundServiceTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         service.onStartCommand(
-            Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_PAUSE),
+            actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PAUSE),
             0,
             2,
         )
@@ -302,7 +314,7 @@ class TtsPlaybackForegroundServiceTest {
         assertTrue(harness.controller.state.value is TtsState.Paused)
 
         service.onStartCommand(
-            Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_PLAY),
+            actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PLAY),
             0,
             3,
         )
@@ -310,12 +322,12 @@ class TtsPlaybackForegroundServiceTest {
         assertTrue(harness.controller.state.value is TtsState.Speaking)
 
         service.onStartCommand(
-            Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_NEXT_SENTENCE),
+            actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_NEXT_SENTENCE),
             0,
             4,
         )
         service.onStartCommand(
-            Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_PREVIOUS_SENTENCE),
+            actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PREVIOUS_SENTENCE),
             0,
             5,
         )
@@ -324,7 +336,7 @@ class TtsPlaybackForegroundServiceTest {
         assertEquals(1, harness.previousSentences)
 
         service.onStartCommand(
-            Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_STOP),
+            actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_STOP),
             0,
             6,
         )
@@ -369,7 +381,7 @@ class TtsPlaybackForegroundServiceTest {
             shadowOf(Looper.getMainLooper()).idle()
 
             service.onStartCommand(
-                Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_NEXT_SENTENCE),
+                actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_NEXT_SENTENCE),
                 0,
                 2,
             )
@@ -423,7 +435,7 @@ class TtsPlaybackForegroundServiceTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         service.onStartCommand(
-            Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_PAUSE),
+            actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PAUSE),
             0,
             2,
         )
@@ -614,7 +626,7 @@ class TtsPlaybackForegroundServiceTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         service.onStartCommand(
-            Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_DISMISS),
+            actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_DISMISS),
             0,
             2,
         )
@@ -658,7 +670,7 @@ class TtsPlaybackForegroundServiceTest {
         assertFalse(playingActions.getValue("Stop").isAuthenticationRequired)
 
         service.onStartCommand(
-            Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_PAUSE),
+            actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PAUSE),
             0,
             2,
         )
@@ -687,7 +699,7 @@ class TtsPlaybackForegroundServiceTest {
 
             keyguard.setIsDeviceLocked(true)
             service.onStartCommand(
-                Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_PAUSE),
+                actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PAUSE),
                 0,
                 2,
             )
@@ -695,17 +707,17 @@ class TtsPlaybackForegroundServiceTest {
             assertTrue(harness.controller.state.value is TtsState.Paused)
 
             service.onStartCommand(
-                Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_PLAY),
+                actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PLAY),
                 0,
                 3,
             )
             service.onStartCommand(
-                Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_NEXT_SENTENCE),
+                actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_NEXT_SENTENCE),
                 0,
                 4,
             )
             service.onStartCommand(
-                Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_PREVIOUS_SENTENCE),
+                actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PREVIOUS_SENTENCE),
                 0,
                 5,
             )
@@ -744,8 +756,6 @@ class TtsPlaybackForegroundServiceTest {
                     }
                     return true
                 }
-
-                override fun playbackNavigationAllowed(): Boolean = enforceAppLockBoundary()
             }
         installHost(gatedHost)
         harness.speak()
@@ -759,7 +769,7 @@ class TtsPlaybackForegroundServiceTest {
 
         appLockAllowed = false
         service.onStartCommand(
-            Intent(context, service::class.java).setAction(TtsPlaybackForegroundService.ACTION_PLAY),
+            actionIntent(harness.controller, service, TtsPlaybackForegroundService.ACTION_PLAY),
             0,
             2,
         )
@@ -831,6 +841,11 @@ class TtsPlaybackForegroundServiceTest {
             end: Int,
         ) {
             rangeCallback?.invoke(spoken[index], start, end, 0)
+        }
+
+        /** Reports utterance completion for the utterance at [index]. */
+        fun complete(index: Int) {
+            doneCallback?.invoke(spoken[index])
         }
 
         override fun speak(

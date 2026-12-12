@@ -30,6 +30,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.util.Collections
 import kotlin.coroutines.CoroutineContext
@@ -191,6 +192,56 @@ class ReceiveContentImportCoverageTest {
         assertEquals(1, pasteDir.listFiles().orEmpty().size)
     }
 
+    @Test
+    fun providerOpenReadAndCloseFailuresLeaveNoTemporaryPasteFiles() {
+        val failingStreams: List<Pair<String, () -> InputStream>> =
+            listOf(
+                "open" to { throw IOException("provider open failed") },
+                "read" to {
+                    object : InputStream() {
+                        private var servedHeader = false
+
+                        override fun read(): Int = throw IOException("provider read failed")
+
+                        override fun read(
+                            b: ByteArray,
+                            off: Int,
+                            len: Int,
+                        ): Int {
+                            if (!servedHeader) {
+                                servedHeader = true
+                                IMAGE_BYTES.copyInto(b, off, 0, minOf(len, 4))
+                                return minOf(len, 4)
+                            }
+                            throw IOException("provider read failed")
+                        }
+                    }
+                },
+                "close" to {
+                    object : ByteArrayInputStream(IMAGE_BYTES) {
+                        override fun close() {
+                            super.close()
+                            throw IOException("provider close failed")
+                        }
+                    }
+                },
+            )
+        for ((kind, factory) in failingStreams) {
+            delivered.clear()
+            discarded.clear()
+            provider.streamFactory = factory
+
+            importDrop(listOf(dropUri(1)))
+            drain()
+
+            val result = delivered.single()
+            assertTrue("failed $kind must not stage a URI", result.localUris.isEmpty())
+            assertEquals("failed $kind must report unreadable", 1, result.unreadableCount)
+            assertTrue("failed $kind must not hand off a URI", discarded.isEmpty())
+            assertTrue("failed $kind must leave pasteDir empty", pasteDir.listFiles().isNullOrEmpty())
+        }
+    }
+
     /** The synchronous receive-content decision must not reach a provider; the screen must not copy inline. */
     @Test
     fun receiverAndScreenKeepProviderIpcOffTheCallback() {
@@ -271,6 +322,7 @@ class ReceiveContentImportCoverageTest {
         var typeCalls = 0
         var openCalls = 0
         var onType: () -> Unit = {}
+        var streamFactory: () -> InputStream = { ByteArrayInputStream(IMAGE_BYTES) }
 
         override fun onCreate() = true
 
@@ -282,7 +334,7 @@ class ReceiveContentImportCoverageTest {
 
         fun openSource(): InputStream {
             openCalls += 1
-            return ByteArrayInputStream(IMAGE_BYTES)
+            return streamFactory()
         }
 
         override fun query(

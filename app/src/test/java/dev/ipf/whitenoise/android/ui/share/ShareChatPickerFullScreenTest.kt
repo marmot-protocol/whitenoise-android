@@ -133,7 +133,7 @@ class ShareChatPickerFullScreenTest {
         composeRule.onNodeWithText(app.getString(R.string.share_no_chats)).assertDoesNotExist()
     }
 
-    /** Chats MDK holds beyond the retained window are listed under the retained rows (#2618). */
+    /** Chats MDK holds beyond the retained window are listed under the retained rows and selectable (#2618). */
     @Test fun chatsBeyondTheRetainedWindowJoinTheRecipientList() {
         val appState = emptyAppState(profiles = mutableMapOf(PEER_A to profile(displayName = "Cached person")))
         appState.liveSubscriptionOverrides.chatList =
@@ -147,20 +147,30 @@ class ShareChatPickerFullScreenTest {
         val controller = ChatsController(appState, ACCOUNT_REF) { _, _ -> emptyList() }
         controller.applyLocalDirectChat(GROUP_A, ACCOUNT_HEX, PEER_A)
         appState.attachChatsController(controller)
+        var stagedGroupIds = emptyList<String>()
+        var dismissed = false
         composeRule.setUiOtherContent(darkTheme = true) {
             ShareChatPickerFullScreenContent(
                 appState = appState,
                 payload = payload,
-                onDismiss = {},
-                onStage = { _, _ -> true },
+                onDismiss = { dismissed = true },
+                onStage = { _, groupIds ->
+                    stagedGroupIds = groupIds
+                    true
+                },
             )
         }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("Beyond the window").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Cached person").assertIsDisplayed()
-        composeRule.onNodeWithText("Beyond the window").assertIsDisplayed()
+        composeRule.onNodeWithText("Beyond the window").assertIsDisplayed().performClick()
         composeRule.onNodeWithText(app.getString(R.string.share_no_chats)).assertDoesNotExist()
+        composeRule
+            .onNodeWithText(app.resources.getQuantityString(R.plurals.share_to_chats_count, 1, 1))
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { dismissed }
+        assertEquals(listOf(GROUP_B), stagedGroupIds)
     }
 
     /** Offline refresh failure is actionable without replacing the local-first empty picker. */

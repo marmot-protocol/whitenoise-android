@@ -37,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -124,7 +125,9 @@ class AutomaticAttachmentSourceGuardTest {
                     override suspend fun next(): BlockListSnapshotFfi? = null
                 }
             }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5L)
             while (mirror.revision != 1uL) {
+                assertTrue("timed out waiting for block-list revision 1", System.nanoTime() < deadline)
                 advanceUntilIdle()
                 Thread.sleep(5L)
             }

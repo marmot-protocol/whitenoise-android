@@ -51,14 +51,30 @@ class TtsPlaybackForegroundStopTest {
         harness.speak()
         val activeController = Robolectric.buildService(TtsPlaybackForegroundService::class.java).create()
         val activeService = activeController.get()
+        val sessionToken =
+            TtsPlaybackNotificationTokens.tokenFor(harness.controller, harness.controller.state.value.sessionId)
         activeService.onStartCommand(Intent(context, activeService::class.java), 0, 1)
         activeService.onStartCommand(
-            Intent(context, activeService::class.java).setAction(TtsPlaybackForegroundService.ACTION_PAUSE),
+            Intent(context, activeService::class.java)
+                .setAction(TtsPlaybackForegroundService.ACTION_PAUSE)
+                .setData(
+                    TtsPlaybackNotificationTokens.actionUri(
+                        sessionToken,
+                        TtsPlaybackForegroundService.ACTION_PAUSE,
+                    ),
+                ),
             0,
             2,
         )
         activeService.onStartCommand(
-            Intent(context, activeService::class.java).setAction(TtsPlaybackForegroundService.ACTION_STOP),
+            Intent(context, activeService::class.java)
+                .setAction(TtsPlaybackForegroundService.ACTION_STOP)
+                .setData(
+                    TtsPlaybackNotificationTokens.actionUri(
+                        sessionToken,
+                        TtsPlaybackForegroundService.ACTION_STOP,
+                    ),
+                ),
             0,
             6,
         )

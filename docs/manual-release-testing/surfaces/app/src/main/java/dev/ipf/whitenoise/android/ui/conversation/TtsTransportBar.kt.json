@@ -95,6 +95,22 @@
         "test_ids": [
           "TTS-001"
         ]
+      },
+      {
+        "surface": "PausedErrorStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportBar.kt",
+        "anchor": "fun PausedErrorStatus(",
+        "test_ids": [
+          "TTS-002"
+        ]
+      },
+      {
+        "surface": "rememberActiveTtsRate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportBar.kt",
+        "anchor": "fun rememberActiveTtsRate(",
+        "test_ids": [
+          "TTS-002"
+        ]
       }
     ],
     "source_coverage": [
@@ -202,6 +218,38 @@
         "anchor": "TtsMessageCursor.of(state)",
         "test_ids": [
           "TTS-001"
+        ]
+      },
+      {
+        "surface": "R.string.tts_bar_retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportBar.kt",
+        "anchor": "R.string.tts_bar_retry",
+        "test_ids": [
+          "TTS-002"
+        ]
+      },
+      {
+        "surface": "R.string.tts_bar_error_retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportBar.kt",
+        "anchor": "R.string.tts_bar_error_retry",
+        "test_ids": [
+          "TTS-002"
+        ]
+      },
+      {
+        "surface": "R.string.tts_bar_network_error_retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportBar.kt",
+        "anchor": "R.string.tts_bar_network_error_retry",
+        "test_ids": [
+          "TTS-002"
+        ]
+      },
+      {
+        "surface": "R.string.tts_bar_focus_error_retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportBar.kt",
+        "anchor": "R.string.tts_bar_focus_error_retry",
+        "test_ids": [
+          "TTS-002"
         ]
       }
     ]
