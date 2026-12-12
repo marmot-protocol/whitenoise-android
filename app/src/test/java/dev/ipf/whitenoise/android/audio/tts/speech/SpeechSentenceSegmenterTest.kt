@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio.tts.speech
 
+import dev.ipf.whitenoise.android.audio.tts.TtsTextRange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -139,6 +140,32 @@ class SpeechSentenceSegmenterTest {
 
         assertEquals(first, second)
         assertEquals(emptyList<String>(), first.intersect(otherRevision.toSet()).toList())
+    }
+
+    /** Verifies closing delimiters inside a protected inline-code range are never split across sentences. */
+    @Test
+    fun punctuationEndNeverStepsIntoProtectedInlineCodeRange() {
+        val attached = "Wait.) x"
+        val attachedSentences =
+            SpeechSentenceSegmenter.segment(
+                source = attached,
+                role = SpeechRole.Prose,
+                context = SpeechContext(voiceLocale = Locale.US),
+                revisionId = "rev-1",
+                protectedRanges = listOf(TtsTextRange(5, 8)),
+            )
+        assertEquals(listOf("Wait.) x"), attachedSentences.map { attached.slice(it) })
+
+        val spaced = "Wait. ) x"
+        val spacedSentences =
+            SpeechSentenceSegmenter.segment(
+                source = spaced,
+                role = SpeechRole.Prose,
+                context = SpeechContext(voiceLocale = Locale.US),
+                revisionId = "rev-1",
+                protectedRanges = listOf(TtsTextRange(6, 9)),
+            )
+        assertEquals(listOf("Wait.", ") x"), spacedSentences.map { spaced.slice(it) })
     }
 
     private fun segment(

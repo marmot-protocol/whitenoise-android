@@ -108,7 +108,7 @@ internal fun ConversationDictationController.promoteFollowUp(previousDelivered: 
         }
     val adopted =
         target != null &&
-            runCatching { targetAvailable(target) }.getOrDefault(false) &&
+            runCatching { targetAvailable(target, allowDetachedReply = true) }.getOrDefault(false) &&
             runCatching { platform.followUpCaptures()?.adoptFollowUp(pending.sessionId) }.getOrNull() == true
     dequeueFollowUpHead()
     if (target == null || !adopted) {

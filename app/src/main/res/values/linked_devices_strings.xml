@@ -215,7 +215,6 @@
     <string name="link_request_expired_attempt">A device tried to link at %1$s.</string>
     <string name="link_consent_requested_at">Requested at %1$s</string>
     <string name="link_consent_access">A linked device can read your chats, get your chat history and send messages as you.</string>
-    <string name="link_consent_have_device">Continue only if you started setting up White Noise on a device in front of you.</string>
     <string name="link_consent_scam">White Noise will never contact you to ask you to link a device or check emoji. If someone asked you to do this, it’s a scam.</string>
     <string name="link_consent_on_call">You’re on a call. Scammers often guide people through device linking by phone.</string>
     <string name="link_consent_with_me">The new device is with me</string>
@@ -223,6 +222,10 @@
     <string name="link_consent_someone_asked">Someone asked me to do this</string>
     <string name="link_consent_unlock">Unlock this phone to compare emoji</string>
     <string name="link_consent_lock_required">Set a screen lock on this phone to link a device.</string>
+    <string name="link_device_auth_title">Confirm it\'s you to link this device</string>
+    <string name="device_move_auth_title">Confirm it\'s you to move this device</string>
+    <string name="device_detail_remove_auth_title">Confirm it\'s you to remove this device</string>
+    <string name="devices_repair_auth_title">Confirm it\'s you to repair this device\'s link</string>
     <string name="link_consent_report_guidance">Link declined. Open the sign-in in Devices to report it.</string>
     <string name="link_touch_blocked">Another app is covering White Noise. Close its window and try again.</string>
 </resources>

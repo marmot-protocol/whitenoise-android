@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSentence
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechContext
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechMappingKind
+import dev.ipf.whitenoise.android.audio.tts.speech.SpeechMode
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechPreparation
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechPreparationRequest
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechPreparationResult
@@ -18,7 +19,7 @@ internal fun TtsSpeakableEntry.prepareSpeech(
     context: SpeechContext,
     isCancelled: () -> Boolean = { false },
 ): PreparedSpeechMessage? {
-    val runs = preparationRuns()
+    val runs = preparationRuns(context.mode)
     val request = SpeechPreparationRequest(messageIdHex, projectionId, runs, context)
     val prepared = prepareBatches(request, isCancelled)?.let { joinBatches(it, isCancelled) } ?: return null
     return mapSentences(prepared, isCancelled)?.let { sentences ->
@@ -66,26 +67,17 @@ private fun TtsSpeakableEntry.mapSentences(
 }
 
 /** Builds ordered preparation runs, keeping table cell structure and inline-code prose punctuation intact. */
-private fun TtsSpeakableEntry.preparationRuns(): List<SpeechSourceRun> {
+private fun TtsSpeakableEntry.preparationRuns(mode: SpeechMode): List<SpeechSourceRun> {
     val runs = mutableListOf<SpeechSourceRun>()
     val groups = preparationGroups()
+    val proseAppender =
+        ProseRunAppender(
+            text = text,
+            sortedSpans = spokenTextSpans.sortedBy { it.spoken.start },
+            mergeInlineCode = mode != SpeechMode.LiteralCode,
+            runs = runs,
+        )
     var cursor = 0
-
-    /** Emits prose between structured groups while preserving inline punctuation and inter-code spacing. */
-    fun prose(
-        start: Int,
-        end: Int,
-        afterInlineCode: Boolean,
-        nextIsInlineCode: Boolean,
-    ) {
-        val part = text.substring(start, end)
-        val hasContent = part.any { !it.isWhitespace() && it !in ".!?" }
-        val hasInlinePunct = afterInlineCode && part.any { !it.isWhitespace() }
-        val isInlineCodeSeparator = afterInlineCode && nextIsInlineCode && part.isNotEmpty()
-        if (hasContent || hasInlinePunct || isInlineCodeSeparator) {
-            runs += SpeechSourceRun("projection:$start", part, SpeechRole.Prose)
-        }
-    }
     var prevWasInlineCode = false
     for (spans in groups) {
         val start = spans.minOf { it.spoken.start }
@@ -94,19 +86,82 @@ private fun TtsSpeakableEntry.preparationRuns(): List<SpeechSourceRun> {
         val isTable = tablePath.matches(firstLeaf)
         val nextRoleRun = if (isTable) null else speechRoles.getValue(firstLeaf)
         val nextIsInlineCode = nextRoleRun?.role == SpeechRole.InlineCode
-        if (cursor < start) prose(cursor, start, prevWasInlineCode, nextIsInlineCode)
+        if (cursor < start) proseAppender.append(cursor, start, prevWasInlineCode, nextIsInlineCode)
         if (isTable) {
             runs += tableRuns(spans, start, end)
             prevWasInlineCode = false
         } else {
-            val roleRun = requireNotNull(nextRoleRun)
-            runs += roleRun
+            runs += requireNotNull(nextRoleRun)
             prevWasInlineCode = nextIsInlineCode
         }
         cursor = end
     }
-    if (cursor < text.length) prose(cursor, text.length, prevWasInlineCode, nextIsInlineCode = false)
+    if (cursor < text.length) proseAppender.append(cursor, text.length, prevWasInlineCode, nextIsInlineCode = false)
     return runs
+}
+
+/** Emits prose runs between structured groups with amortized O(1) synthetic-boundary skipping. */
+private class ProseRunAppender(
+    private val text: String,
+    private val sortedSpans: List<TtsSpokenTextSpan>,
+    private val mergeInlineCode: Boolean,
+    private val runs: MutableList<SpeechSourceRun>,
+) {
+    private var spanCursor = 0
+
+    /** Appends a prose run for `[start, end)` when it carries spoken content or a needed inline boundary. */
+    fun append(
+        start: Int,
+        end: Int,
+        afterInlineCode: Boolean,
+        nextIsInlineCode: Boolean,
+    ) {
+        val effectiveStart =
+            if (!mergeInlineCode && afterInlineCode) {
+                skipLeadingSyntheticBoundary(start, end)
+            } else {
+                start
+            }
+        if (effectiveStart >= end) return
+        val part = text.substring(effectiveStart, end)
+        if (part.shouldEmitProse(mergeInlineCode, afterInlineCode, nextIsInlineCode)) {
+            runs += SpeechSourceRun("projection:$effectiveStart", part, SpeechRole.Prose)
+        }
+    }
+
+    /** Advances past synthetic terminal punctuation and spacing left after a detached inline-code run. */
+    private fun skipLeadingSyntheticBoundary(
+        start: Int,
+        end: Int,
+    ): Int {
+        while (spanCursor < sortedSpans.size && sortedSpans[spanCursor].spoken.end <= start) {
+            spanCursor++
+        }
+        val firstMapped =
+            sortedSpans
+                .getOrNull(spanCursor)
+                ?.takeIf { it.spoken.start < end }
+                ?.let { maxOf(start, it.spoken.start) }
+                ?: end
+        var index = start
+        while (index < firstMapped && (text[index].isWhitespace() || text[index] in ".!?")) {
+            index++
+        }
+        return index
+    }
+}
+
+/** Returns true when a prose slice carries spoken text or an inline-code boundary needed in Default mode. */
+private fun String.shouldEmitProse(
+    mergeInlineCode: Boolean,
+    afterInlineCode: Boolean,
+    nextIsInlineCode: Boolean,
+): Boolean {
+    val keepInlineBoundary = mergeInlineCode && afterInlineCode
+    val hasContent = any { !it.isWhitespace() && it !in ".!?" }
+    val hasInlinePunct = keepInlineBoundary && any { !it.isWhitespace() }
+    val isInlineCodeSeparator = keepInlineBoundary && nextIsInlineCode && isNotEmpty()
+    return hasContent || hasInlinePunct || isInlineCodeSeparator
 }
 
 private fun prepareBatches(
