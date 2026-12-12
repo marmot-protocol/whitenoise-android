@@ -41,6 +41,7 @@ internal enum class VoiceCardLayoutMode {
 internal data class VoiceLayoutMetrics(
     val actionSize: Int,
     val minSeekWidth: Int,
+    val actionGap: Int,
     val hGap: Int,
     val vGap: Int,
     val fallbackWidth: Int,
@@ -57,15 +58,21 @@ internal fun selectVoiceLayoutMode(
 ): VoiceCardLayoutMode {
     val singleRowNeeded =
         metrics.actionSize +
-            metrics.hGap * VOICE_SINGLE_ROW_GAPS +
+            metrics.actionGap +
             metrics.minSeekWidth +
+            metrics.hGap +
             metrics.worstTimeWidth +
             metrics.worstSpeedWidth
-    val twoRowFooterNeeded = metrics.worstTimeWidth + metrics.hGap + metrics.worstSpeedWidth
-    val twoRowTrackFits = availableWidth >= metrics.actionSize + metrics.hGap + metrics.minSeekWidth
+    val twoRowTrackFits =
+        availableWidth >=
+            metrics.actionSize +
+            metrics.actionGap +
+            metrics.minSeekWidth +
+            metrics.actionGap +
+            metrics.worstSpeedWidth
     return when {
         availableWidth >= singleRowNeeded -> VoiceCardLayoutMode.SingleRow
-        twoRowTrackFits && availableWidth >= twoRowFooterNeeded -> VoiceCardLayoutMode.TwoRow
+        twoRowTrackFits -> VoiceCardLayoutMode.TwoRow
         else -> VoiceCardLayoutMode.ThreeRow
     }
 }
@@ -174,6 +181,7 @@ private fun rememberVoiceLayoutMetrics(
             VoiceLayoutMetrics(
                 actionSize = VoiceActionTargetSize.roundToPx(),
                 minSeekWidth = VoiceSeekMinWidth.roundToPx(),
+                actionGap = VoiceActionHorizontalGap.roundToPx(),
                 hGap = VoiceControlHorizontalGap.roundToPx(),
                 vGap = VoiceControlVerticalGap.roundToPx(),
                 fallbackWidth = fallbackWidth,
@@ -196,8 +204,7 @@ private fun MeasureScope.layoutSingleRow(
     speedMeasurable: Measurable?,
 ) = run {
     val speed = speedMeasurable?.measure(Constraints(maxWidth = availableWidth))
-    val gapCount = if (speed != null) VOICE_SINGLE_ROW_GAPS else VOICE_TWO_SLOT_GAPS
-    val totalGaps = metrics.hGap * gapCount
+    val totalGaps = metrics.actionGap + metrics.hGap
     val speedWidth = speed?.width ?: 0
     val maxTimeWidth = (availableWidth - action.width - speedWidth - totalGaps).coerceAtLeast(0)
     val time = timeMeasurable.measure(Constraints(maxWidth = maxTimeWidth))
@@ -207,12 +214,12 @@ private fun MeasureScope.layoutSingleRow(
     layout(availableWidth, rowHeight) {
         var x = 0
         action.placeRelative(x, (rowHeight - action.height) / 2)
-        x += action.width + metrics.hGap
+        x += action.width + metrics.actionGap
         seek.placeRelative(x, (rowHeight - seek.height) / 2)
         x += seek.width + metrics.hGap
         time.placeRelative(x, (rowHeight - time.height) / 2)
         if (speed != null) {
-            x += time.width + metrics.hGap
+            x += time.width
             speed.placeRelative(x, (rowHeight - speed.height) / 2)
         }
     }
@@ -227,30 +234,26 @@ private fun MeasureScope.layoutTwoRow(
     timeMeasurable: Measurable,
     speedMeasurable: Measurable?,
 ) = run {
-    val seekWidth = (availableWidth - action.width - metrics.hGap).coerceAtLeast(0)
-    val seek = seekMeasurable.measure(Constraints.fixed(seekWidth, metrics.actionSize))
     val speed = speedMeasurable?.measure(Constraints(maxWidth = availableWidth))
-    val maxTimeWidth =
-        if (speed != null) {
-            (availableWidth - speed.width - metrics.hGap).coerceAtLeast(0)
-        } else {
-            availableWidth
-        }
-    val time = timeMeasurable.measure(Constraints(maxWidth = maxTimeWidth))
-    val row1Height = metrics.actionSize
-    val row2Height = maxOf(metrics.worstTimeHeight, metrics.worstSpeedHeight)
+    val speedReservation = if (speed != null) speed.width + metrics.actionGap else 0
+    val seekWidth = (availableWidth - action.width - metrics.actionGap - speedReservation).coerceAtLeast(0)
+    val seek = seekMeasurable.measure(Constraints.fixed(seekWidth, metrics.actionSize))
+    val time = timeMeasurable.measure(Constraints(maxWidth = availableWidth))
+    val row1Height = maxOf(metrics.actionSize, metrics.worstSpeedHeight)
+    val row2Height = metrics.worstTimeHeight
     val totalHeight = row1Height + metrics.vGap + row2Height
     layout(availableWidth, totalHeight) {
+        val seekStart = action.width + metrics.actionGap
         action.placeRelative(0, (row1Height - action.height) / 2)
-        seek.placeRelative(action.width + metrics.hGap, (row1Height - seek.height) / 2)
-        val row2Top = row1Height + metrics.vGap
-        time.placeRelative(0, row2Top + (row2Height - time.height) / 2)
+        seek.placeRelative(seekStart, (row1Height - seek.height) / 2)
         if (speed != null) {
             speed.placeRelative(
                 (availableWidth - speed.width).coerceAtLeast(0),
-                row2Top + (row2Height - speed.height) / 2,
+                (row1Height - speed.height) / 2,
             )
         }
+        val timeX = seekStart.coerceAtMost((availableWidth - time.width).coerceAtLeast(0))
+        time.placeRelative(timeX, row1Height + metrics.vGap)
     }
 }
 
@@ -298,12 +301,11 @@ private const val TRAVERSAL_INDEX_SPEED = 3f
 /** Supported constant-height single-line time bound used to reserve stable card height across phases. */
 private const val VOICE_WORST_TIME_SAMPLE = "59:59 / 59:59"
 private const val VOICE_WORST_SPEED_SAMPLE = "1.5×"
-private const val VOICE_SINGLE_ROW_GAPS = 3
-private const val VOICE_TWO_SLOT_GAPS = 2
 private val VoiceActionTargetSize = 48.dp
 private val VoiceSeekMinWidth = 48.dp
+private val VoiceActionHorizontalGap = 2.dp
 private val VoiceControlHorizontalGap = 6.dp
-private val VoiceControlVerticalGap = 4.dp
+private val VoiceControlVerticalGap = 0.dp
 private const val VOICE_SPEED_DOUBLE_THRESHOLD = 1.95f
 private const val VOICE_SPEED_FAST_THRESHOLD = 1.45f
 

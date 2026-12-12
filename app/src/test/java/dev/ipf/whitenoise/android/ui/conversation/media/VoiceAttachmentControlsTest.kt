@@ -321,6 +321,39 @@ class VoiceAttachmentControlsTest {
         }
     }
 
+    @Test
+    fun twoRowVoiceCardKeepsCompactHeightWithoutSecondControlRow() {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Box(modifier = Modifier.width(236.dp)) {
+                    VoiceAttachmentContent(
+                        loading = false,
+                        failed = false,
+                        startDownload = true,
+                        localFileAvailable = true,
+                        isPlaying = true,
+                        isPaused = false,
+                        activePositionMs = 0,
+                        activeDurationMs = 12_000,
+                        totalDurationMs = 12_000,
+                        progressFraction = 0.25f,
+                        outgoing = false,
+                        onLongPress = {},
+                        onActionClick = {},
+                        playbackSpeed = 1f,
+                        onSeek = {},
+                    )
+                }
+            }
+        }
+        val cardBounds = composeRule.onNodeWithTag(VOICE_CARD_TAG).getBoundsInRoot()
+        val cardHeight = cardBounds.bottom - cardBounds.top
+        assertTrue(
+            "Two-row card height must stay compact without a second 48 dp control row (was $cardHeight)",
+            cardHeight <= 84.dp,
+        )
+    }
+
     /** Card height stays constant across download, ready, paused, playing, and digit changes at 200% font RTL. */
     @Test
     @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
@@ -561,6 +594,10 @@ class VoiceAttachmentControlsTest {
                 )
             }
         }
+        assertTrue(
+            "Expected speed ($speedRect) on row 1 alongside action ($actionRect)",
+            speedRect.top < actionRect.bottom && speedRect.bottom > actionRect.top,
+        )
         if (expectSingleRow) {
             assertTrue(
                 "Expected single row: time ($timeRect) vertically aligned with action ($actionRect)",

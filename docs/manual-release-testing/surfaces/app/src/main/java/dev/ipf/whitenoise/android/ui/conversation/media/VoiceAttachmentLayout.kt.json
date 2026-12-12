@@ -4,7 +4,7 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "VoiceAttachmentLayout",
+        "surface": "VoiceAttachmentLayout (compact single, two, and three-row voice card)",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VoiceAttachmentLayout.kt",
         "anchor": "fun VoiceAttachmentLayout(",
         "test_ids": [
