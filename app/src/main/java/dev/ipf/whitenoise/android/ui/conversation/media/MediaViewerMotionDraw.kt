@@ -121,7 +121,7 @@ internal class MediaViewerMotionDraw(
                 lastFrame = resolved
                 resolved
             } else if (retainLast) {
-                lastFrame?.takeIf { !it.thumbnail.thumbnail.layer.isReleased }?.copy(progress = fraction)
+                lastFrame?.copy(progress = fraction)
             } else {
                 null
             }
