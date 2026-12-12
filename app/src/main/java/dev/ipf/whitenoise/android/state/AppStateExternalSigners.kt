@@ -186,7 +186,10 @@ private suspend fun WhiteNoiseAppState.verifyAndCommitUnpinnedAmberBinding(
             withContext(Dispatchers.IO) {
                 amberSigner.buildSigner(canonical, pendingBinding).signEvent(challenge.toUnsignedEventJson())
             }
-        val verified = withContext(Dispatchers.IO) { challenge.verifySignedEvent(signedEventJson, verifyChallengeEvent) }
+        val verified =
+            withContext(Dispatchers.IO) {
+                challenge.verifySignedEvent(signedEventJson, verifyChallengeEvent)
+            }
         if (!verified) {
             throw MarmotKitException.Runtime("could not verify signer proof of possession")
         }

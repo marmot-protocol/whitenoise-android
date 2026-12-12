@@ -120,24 +120,14 @@ class AmberSignInBoundaryTest {
         }
 
     /**
-     * Unpinned setup reconnect verifies a fresh signed kind-450 challenge and persists package + certificate pin
-     * BEFORE registering the signer / retrying onboarding, while rejecting forged or tampered challenge responses.
+     * Unpinned setup reconnect refuses forged signatures, tampered challenge nonces, and stale setup mounts
+     * without persisting a signer pin or registering the signer.
      */
     @Test
-    fun setupReconnectVerifiesFreshChallengeAndCommitsPinBeforeOnboardingRetry() =
+    fun setupReconnectRejectsForgedTamperedOrStaleChallengeWithoutPersistingPin() =
         runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val signAuthority = "$SIGNER_B.${SignerOp.SignEvent.contentAuthoritySuffix}"
-            context.installSigner(SIGNER_A, AMBER_CERT)
-            context.installSigner(SIGNER_B, OTHER_CERT, providers = arrayOf(testProviderInfo(SIGNER_B, signAuthority)))
-            context.registerSignerHandler(SIGNER_A)
-            context.registerSignerHandler(SIGNER_B)
-            val provider = EchoSigningChallengeProvider()
-            ShadowContentResolver.registerProviderInternal(signAuthority, provider)
-            assertTrue(Nip55.saveSignerPackage(context, OTHER_ACCOUNT_ID, SIGNER_A))
-            val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_B, installSigner = false)
+            val (context, provider, fixture) = setupChallengeReconnectFixture()
 
-            // 1) Forged signature (verifier rejects) must fail before persisting pin or registering signer.
             val badSigFailure =
                 runCatching {
                     fixture.state.reconnectSetupSigner(
@@ -149,9 +139,8 @@ class AmberSignInBoundaryTest {
                 }.exceptionOrNull()
             assertTrue(badSigFailure is MarmotKitException.Runtime)
             assertEquals(listOf("accountIdHex"), fixture.calls.toList())
-            assertNull("forged challenge signature must not persist a pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
+            assertNull("forged signature must not persist pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
 
-            // 2) Tampered/replayed nonce must fail even if signature verifier would accept.
             provider.tamperNonce = true
             val tamperedNonceFailure =
                 runCatching {
@@ -163,9 +152,8 @@ class AmberSignInBoundaryTest {
                     )
                 }.exceptionOrNull()
             assertTrue(tamperedNonceFailure is MarmotKitException.Runtime)
-            assertNull("tampered challenge nonce must not persist a pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
+            assertNull("tampered nonce must not persist pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
 
-            // 3) Replaced setup mount during challenge wait cancels before committing pin or registering signer.
             provider.tamperNonce = false
             var mountCurrent = true
             val cancelled =
@@ -181,10 +169,17 @@ class AmberSignInBoundaryTest {
                     )
                 }.exceptionOrNull()
             assertTrue(cancelled is CancellationException)
-            assertNull("stale mount must not persist a pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
+            assertNull("stale mount must not persist pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
+        }
 
-            // 4) Verified fresh challenge persists package + certificate pin immediately before registering signer.
-            fixture.calls.clear()
+    /**
+     * Unpinned setup reconnect verifies a fresh signed kind-450 challenge and persists package + certificate pin
+     * immediately before registering the signer / retrying onboarding.
+     */
+    @Test
+    fun setupReconnectVerifiesFreshChallengeAndCommitsPinBeforeOnboardingRetry() =
+        runBlocking {
+            val (context, _, fixture) = setupChallengeReconnectFixture()
             var verifiedEvent: NostrEvent? = null
             fixture.state.reconnectSetupSigner(
                 runtime = fixture.state.marmot(),
@@ -207,6 +202,20 @@ class AmberSignInBoundaryTest {
             )
             assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, OTHER_ACCOUNT_ID))
         }
+
+    private fun setupChallengeReconnectFixture(): Triple<Context, EchoSigningChallengeProvider, Fixture> {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val signAuthority = "$SIGNER_B.${SignerOp.SignEvent.contentAuthoritySuffix}"
+        context.installSigner(SIGNER_A, AMBER_CERT)
+        context.installSigner(SIGNER_B, OTHER_CERT, providers = arrayOf(testProviderInfo(SIGNER_B, signAuthority)))
+        context.registerSignerHandler(SIGNER_A)
+        context.registerSignerHandler(SIGNER_B)
+        val provider = EchoSigningChallengeProvider()
+        ShadowContentResolver.registerProviderInternal(signAuthority, provider)
+        assertTrue(Nip55.saveSignerPackage(context, OTHER_ACCOUNT_ID, SIGNER_A))
+        val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_B, installSigner = false)
+        return Triple(context, provider, fixture)
+    }
 
     /** Setup reconnect targets an existing verified pin directly and refuses cross-package replacement (#5126). */
     @Test
@@ -425,7 +434,7 @@ class AmberSignInBoundaryTest {
             selectionArgs: Array<out String>?,
             sortOrder: String?,
         ): Cursor {
-            val unsigned = JSONObject(selectionArgs?.firstOrNull().orEmpty())
+            val unsigned = JSONObject(projection?.firstOrNull().orEmpty())
             if (tamperNonce) {
                 unsigned.put("tags", JSONArray().put(JSONArray().put("challenge").put("0".repeat(64))))
             }
