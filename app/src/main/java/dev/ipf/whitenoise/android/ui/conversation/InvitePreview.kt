@@ -38,17 +38,22 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
+import dev.ipf.whitenoise.android.state.LookalikeMatchRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.dismissLookalikeWarning
 import dev.ipf.whitenoise.android.state.signedInSigningAccountIds
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.LookalikeWarningBanner
 import dev.ipf.whitenoise.android.ui.common.OfficialAccountTrustStatus
 import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
+import dev.ipf.whitenoise.android.ui.common.isOfficialOrBrandImpersonator
+import dev.ipf.whitenoise.android.ui.common.rememberLookalikeMatch
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
@@ -131,6 +136,24 @@ internal fun ConversationInviteActions(
     val inviterPublishedName =
         inviterProfile?.displayName?.takeIf { it.isNotBlank() }
             ?: inviterProfile?.name?.takeIf { it.isNotBlank() }
+    val inviterNip05 = inviterProfile?.nip05
+    val accountRef = controller.boundAccountRef ?: appState.activeAccountRef
+    val brandTrustHandled =
+        isOfficialOrBrandImpersonator(inviterAccount, inviterPublishedName ?: inviterName, inviterNip05)
+    val lookalikeMatch =
+        if (brandTrustHandled) {
+            null
+        } else {
+            rememberLookalikeMatch(
+                LookalikeMatchRequest(
+                    appState = appState,
+                    accountRef = accountRef,
+                    candidateHex = inviterAccount,
+                    candidateLabels = listOfNotNull(inviterPublishedName, inviterName),
+                    candidateNip05 = inviterNip05,
+                ),
+            )
+        }
     InviteDeclineGate(appState, controller, onDeclined = onBack) { onDecline ->
         InvitationActions(
             inviterName = inviterName,
@@ -138,7 +161,18 @@ internal fun ConversationInviteActions(
             mutationInFlight = controller.mutationInFlight,
             inviterAccountId = inviterAccount,
             inviterPublishedName = inviterPublishedName,
-            inviterNip05 = inviterProfile?.nip05,
+            inviterNip05 = inviterNip05,
+            warningBanner =
+                lookalikeMatch?.let { match ->
+                    {
+                        LookalikeWarningBanner(
+                            match = match,
+                            onDismiss = {
+                                appState.dismissLookalikeWarning(accountRef, inviterAccount, match.matchedAccountIdHex)
+                            },
+                        )
+                    }
+                },
             onAccept = onAccept,
             onDecline = onDecline,
         )
@@ -158,6 +192,7 @@ internal fun InvitationActions(
     inviterAccountId: String? = null,
     inviterPublishedName: String? = null,
     inviterNip05: String? = null,
+    warningBanner: (@Composable () -> Unit)? = null,
 ) {
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Box(
@@ -179,6 +214,7 @@ internal fun InvitationActions(
                     inviterPublishedName = inviterPublishedName,
                     inviterNip05 = inviterNip05,
                 )
+                warningBanner?.invoke()
                 if (receivingAccount != null) {
                     InvitationReceivingAccountRow(receivingAccount)
                 }
