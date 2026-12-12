@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.resolveNotificationPreviewText
 import dev.ipf.whitenoise.android.ui.conversation.messages.focusedMessagePreviewText
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsContentText
 import dev.ipf.whitenoise.android.ui.conversation.replies.replyFallbackPreviewAnnotatedText
+import dev.ipf.whitenoise.android.ui.conversation.replies.replyFallbackPreviewText
 import dev.ipf.whitenoise.android.ui.group.MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.group.MEMBER_NPROFILE
 import dev.ipf.whitenoise.android.ui.group.MEMBER_NPUB
@@ -432,6 +433,12 @@ class ProfileReferencePresentationCoverageTest {
 
         val clipped = bubble.clipPreviewDroppingSplitInlineContent(5)
         assertTrue(inlineIds(clipped).isEmpty())
+
+        val relayHintBody = "hi @$MEMBER_NPUB?relay=wss://relay.example, and nostr:$MEMBER_NPROFILE!"
+        assertEquals(
+            replyFallbackPreviewText(relayHintBody, lookup),
+            replyFallbackPreviewAnnotatedText(relayHintBody, null, lookup).text,
+        )
     }
 
     private fun inlineIds(text: androidx.compose.ui.text.AnnotatedString): List<String> =

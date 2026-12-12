@@ -114,8 +114,9 @@ private fun AnnotatedString.Builder.addIdentityEmojiAnnotations(
 }
 
 /**
- * Clips [this] to [maxLength] on a safe grapheme boundary and drops any inline-content annotation
- * whose original span extended past the cut so half-clipped `:mar` never draws artwork.
+ * Clips inert preview text [this] to [maxLength] on a safe grapheme boundary and drops any inline-content
+ * annotation whose original span extended past the cut so half-clipped `:mar` never draws artwork.
+ * Does not preserve interactive `LinkAnnotation` entries.
  */
 internal fun AnnotatedString.clipPreviewDroppingSplitInlineContent(maxLength: Int): AnnotatedString {
     if (length <= maxLength) return this
