@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -39,6 +40,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /** Verifies message-edit bubble flight lifecycle, geometry interpolation, reduced motion, and cancellation. */
 @RunWith(RobolectricTestRunner::class)
@@ -165,35 +167,31 @@ class ComposerEditMotionTest {
         assertNull("Shared backdrop owner must clear once flight ends", backdrop.owner)
     }
 
-    /** Cold IME targets arriving mid-flight must ramp smoothly from zero with no single-frame jump. */
+    /** Final edit flight frame tracks live laid-out composer bounds so clearing never drops text back. */
     @Test
-    fun lateColdImeTargetBlendsWithoutSingleFrameJump() {
-        assertEquals(0f, blendLateEditImeLiftPx(800f, progress = 0.25f, arrivalProgress = 0.25f), 0.001f)
-        val halfway = blendLateEditImeLiftPx(800f, progress = 0.625f, arrivalProgress = 0.25f)
-        assertTrue("Mid-blend lift should smoothly ramp between 0 and 800 (was $halfway)", halfway in 250f..750f)
-        assertEquals(800f, blendLateEditImeLiftPx(800f, progress = 1f, arrivalProgress = 0.25f), 0.001f)
-    }
+    fun editFlightLandsAtLiveComposerBoundsWithoutDropBack() {
+        val sendMotion = ComposerSendMotion()
+        val editingId = mutableStateOf<String?>(null)
+        val observed = mutableListOf<ComposerEditFlightGeometry>()
+        val (editMotion, layout) = mountEditMotionHost(sendMotion, editingId, mutableStateOf(true), observed)
+        configureComposerDestination(sendMotion)
+        val expectedBottom = checkNotNull(sendMotion.sourceSurface?.boundsInWindow()).top
+        val source = sampleEditSource("ee".repeat(32), "Land cleanly at live composer", layout)
 
-    /** Held keyboard height behind the menu must never be subtracted twice from composer bounds. */
-    @Test
-    fun heldKeyboardInsetIsNotDoubleCountedInEditProjection() {
-        assertEquals(
-            "When scaffold already holds full target keyboard height, unapplied lift is zero",
-            0f,
-            unappliedEditImeLiftPx(imeBottom = 200, imeTargetBottom = 800, navBottom = 60, presentedImeBottom = 800),
-            0.001f,
-        )
-        assertEquals(
-            "When target keyboard is taller than held inset, only the unapplied delta is projected",
-            200f,
-            unappliedEditImeLiftPx(imeBottom = 200, imeTargetBottom = 800, navBottom = 60, presentedImeBottom = 600),
-            0.001f,
-        )
-        assertEquals(
-            "With no held inset, live-to-target keyboard lift projects the full remaining delta",
-            600f,
-            unappliedEditImeLiftPx(imeBottom = 200, imeTargetBottom = 800, navBottom = 60, presentedImeBottom = 0),
-            0.001f,
+        composeRule.runOnIdle {
+            editingId.value = source.messageIdHex
+            assertTrue(editMotion.start(source))
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureToImage()
+
+        val landing = checkNotNull(observed.lastOrNull())
+        assertTrue(
+            "Final landing frame must track live composer top ($expectedBottom), got ${landing.bounds.top}",
+            abs(landing.bounds.top - expectedBottom) < 40f,
         )
     }
 

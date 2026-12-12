@@ -39,8 +39,12 @@ internal class MediaViewerMotionDraw(
     private var retainingClose = false
     private var stillBodyBlend: StillBodyBlend? = null
 
-    /** True while a close fallback still retains its last valid travel geometry for video-alpha matching. */
-    val hasRetainedCloseFrame: Boolean get() = retainingClose && lastFrame != null
+    /** True while a close fallback still retains a live (unreleased) travel frame for video-alpha matching. */
+    val hasRetainedCloseFrame: Boolean
+        get() {
+            val frame = lastFrame ?: return false
+            return retainingClose && !frame.thumbnail.thumbnail.layer.isReleased
+        }
 
     fun body(
         modifier: Modifier,
@@ -117,7 +121,7 @@ internal class MediaViewerMotionDraw(
                 lastFrame = resolved
                 resolved
             } else if (retainLast) {
-                lastFrame?.copy(progress = fraction)
+                lastFrame?.takeIf { !it.thumbnail.thumbnail.layer.isReleased }?.copy(progress = fraction)
             } else {
                 null
             }

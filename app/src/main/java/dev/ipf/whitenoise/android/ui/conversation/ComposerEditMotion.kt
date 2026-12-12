@@ -7,12 +7,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imeAnimationTarget
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,7 +40,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
@@ -62,7 +56,6 @@ import androidx.compose.ui.util.lerp as lerpFloat
 internal const val COMPOSER_EDIT_MOTION_MILLIS = 260
 internal const val COMPOSER_EDIT_OVERLAY_TAG = "composer-edit-motion-overlay"
 private val EditFlightEasing = FastOutSlowInEasing
-private const val LATE_IME_BLEND_MIN_SPAN = 0.05f
 internal const val EDIT_HANDOFF_SCRIM_ALPHA = 0.88f
 private const val EDIT_COMPOSER_REVEAL_START = 0.62f
 private const val EDIT_COMPOSER_REVEAL_SPAN = 0.34f
@@ -199,18 +192,10 @@ internal class ComposerEditMotion {
         clear()
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
     @Composable
-    fun DrawFlight(
-        sendMotion: ComposerSendMotion,
-        presentedImeBottom: (() -> Int)? = null,
-    ) {
+    fun DrawFlight(sendMotion: ComposerSendMotion) {
         val active = flight
         if (active == null || !enabled) return
-        val density = LocalDensity.current
-        val imeInsets = WindowInsets.ime
-        val imeTargetInsets = WindowInsets.imeAnimationTarget
-        val navInsets = WindowInsets.navigationBars
         val progress = remember(active) { Animatable(0f) }
         leaseFlightBackdrop(active, progress)
         launchFlightAnimation(active, progress)
@@ -225,19 +210,12 @@ internal class ComposerEditMotion {
                 .onGloballyPositioned { canvasCoordinates = it },
         ) {
             val p = progress.value.coerceIn(0f, 1f)
-            val imeBottom = imeInsets.getBottom(density)
-            val imeTargetBottom = imeTargetInsets.getBottom(density)
-            val navBottom = navInsets.getBottom(density)
-            val liveTarget = if (waitForImeRise) maxOf(imeBottom, imeTargetBottom) else imeBottom
-            val rawLift =
-                unappliedEditImeLiftPx(imeBottom, liveTarget, navBottom, presentedImeBottom?.invoke() ?: 0)
             drawEditFlightFrame(
                 active = active,
                 sendMotion = sendMotion,
                 editorViewport = editorViewport,
                 canvasCoordinates = canvasCoordinates,
                 progress = p,
-                remainingImeLiftPx = targetCache.smoothImeLift(rawLift, p),
                 fallbackDestTextColor = fallbackDestTextColor,
                 targetCache = targetCache,
                 geometryObserver = geometryObserver,
@@ -284,7 +262,6 @@ internal class ComposerEditMotion {
         editorViewport: LayoutCoordinates?,
         canvasCoordinates: LayoutCoordinates?,
         progress: Float,
-        remainingImeLiftPx: Float,
         fallbackDestTextColor: Color,
         targetCache: EditDestinationCache,
         geometryObserver: ((ComposerEditFlightGeometry) -> Unit)?,
@@ -295,7 +272,7 @@ internal class ComposerEditMotion {
         if (drawnScrimAlpha > 0f) drawRect(active.scrimColor, alpha = drawnScrimAlpha)
 
         val source = active.source
-        val resolved = targetCache.resolve(sendMotion, editorViewport, source, remainingImeLiftPx)
+        val resolved = targetCache.resolve(sendMotion, editorViewport, source)
         val bounds = lerp(source.frameBoundsOnScreen, resolved.surface, progress)
         val topRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, progress)
         val bottomRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceBottomRadius, progress)
@@ -339,22 +316,6 @@ private class EditDestinationCache {
     val borderPath = Path()
     private var cachedDestLayout: TextLayoutResult? = null
     private var cachedSameWrap = true
-    private var observedInitialLift = false
-    private var hadInitialLift = false
-    private var lateLiftStartProgress: Float? = null
-
-    fun smoothImeLift(
-        rawLiftPx: Float,
-        progress: Float,
-    ): Float {
-        if (!observedInitialLift) {
-            observedInitialLift = true
-            hadInitialLift = rawLiftPx > 0f
-        }
-        if (hadInitialLift || rawLiftPx <= 0f) return rawLiftPx
-        val start = lateLiftStartProgress ?: progress.also { lateLiftStartProgress = it }
-        return blendLateEditImeLiftPx(rawLiftPx, progress, start)
-    }
 
     fun buildShell(
         bounds: Rect,
@@ -373,15 +334,10 @@ private class EditDestinationCache {
         sendMotion: ComposerSendMotion,
         editorViewport: LayoutCoordinates?,
         source: ComposerEditSource,
-        remainingImeLiftPx: Float,
     ): ResolvedEditTargets {
-        val destSurface =
-            sendMotion.sourceSurface?.screenBounds()?.translate(0f, -remainingImeLiftPx)
-                ?: surface ?: source.frameBoundsOnScreen
-        val destEditor =
-            sendMotion.sourceEditor?.screenBounds()?.translate(0f, -remainingImeLiftPx) ?: editor ?: destSurface
-        val destViewport =
-            editorViewport?.screenBounds()?.translate(0f, -remainingImeLiftPx) ?: viewport ?: destEditor
+        val destSurface = sendMotion.sourceSurface?.screenBounds() ?: surface ?: source.frameBoundsOnScreen
+        val destEditor = sendMotion.sourceEditor?.screenBounds() ?: editor ?: destSurface
+        val destViewport = editorViewport?.screenBounds() ?: viewport ?: destEditor
         surface = destSurface
         editor = destEditor
         viewport = destViewport
@@ -400,26 +356,11 @@ private class EditDestinationCache {
 }
 
 /**
- * Computes only the keyboard lift not yet applied to the scaffold, preventing double projection
- * when the conversation already holds the previous keyboard inset behind the long-press menu.
- */
-internal fun unappliedEditImeLiftPx(
-    imeBottom: Int,
-    imeTargetBottom: Int,
-    navBottom: Int,
-    presentedImeBottom: Int,
-): Float {
-    val appliedBottom = maxOf(imeBottom, navBottom, presentedImeBottom)
-    val targetBottom = maxOf(imeTargetBottom, navBottom)
-    return (targetBottom - appliedBottom).coerceAtLeast(0).toFloat()
-}
-
-/**
  * Wraps [ComposerSendMotionHost] to also host [ComposerEditMotion] at the same overlay level
  * (above the conversation backdrop blur) without growing `ConversationScreen.kt`.
  */
 @Composable
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "UnusedParameter")
 internal fun ComposerMotionHost(
     motion: ComposerSendMotion,
     editingMessageId: String?,
@@ -443,25 +384,13 @@ internal fun ComposerMotionHost(
             LocalComposerEditMotion provides editMotion,
         ) {
             content()
-            editMotion.DrawFlight(motion, presentedImeBottom)
+            editMotion.DrawFlight(motion)
         }
     }
 }
 
 internal fun resolveEditParagraphDirection(layout: TextLayoutResult): ResolvedTextDirection =
     if (layout.lineCount == 0) ResolvedTextDirection.Ltr else layout.getParagraphDirection(0)
-
-/** Smoothly ramps a cold IME target that arrives mid-flight so the landing path never snaps in one frame. */
-internal fun blendLateEditImeLiftPx(
-    rawLiftPx: Float,
-    progress: Float,
-    arrivalProgress: Float,
-): Float {
-    if (rawLiftPx <= 0f) return 0f
-    val span = (1f - arrivalProgress).coerceAtLeast(LATE_IME_BLEND_MIN_SPAN)
-    val t = ((progress - arrivalProgress) / span).coerceIn(0f, 1f)
-    return rawLiftPx * EditFlightEasing.transform(t)
-}
 
 private suspend fun runEditFlight(progress: Animatable<Float, AnimationVector1D>) {
     val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
