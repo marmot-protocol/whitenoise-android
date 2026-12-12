@@ -163,15 +163,27 @@ class BlockedDmOutboundGateTest {
                         memberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
                         ownerAccountIdHex = ACCOUNT_ID,
                     )
+                val unresolvedDm =
+                    ChatListItem(
+                        group = group(pending = false, name = ""),
+                        latest = null,
+                        otherMemberAccount = null,
+                        memberCount = 2,
+                        memberSnapshot = null,
+                        ownerAccountIdHex = ACCOUNT_ID,
+                    )
                 val blockedDmBlocked = chats.isForwardTargetDmPeerBlocked(blockedDm)
                 val unblockedDmBlocked = chats.isForwardTargetDmPeerBlocked(unblockedDm)
                 val sharedGroupBlocked = chats.isForwardTargetDmPeerBlocked(sharedGroup)
+                val unresolvedDmBlocked = chats.isForwardTargetDmPeerBlocked(unresolvedDm)
                 assertTrue(blockedDmBlocked)
                 assertFalse(isEligibleForwardTarget(blockedDm, ACCOUNT_ID, blockedDmBlocked))
                 assertFalse(unblockedDmBlocked)
                 assertTrue(isEligibleForwardTarget(unblockedDm, ACCOUNT_ID, unblockedDmBlocked))
                 assertFalse(sharedGroupBlocked)
                 assertTrue(isEligibleForwardTarget(sharedGroup, ACCOUNT_ID, sharedGroupBlocked))
+                assertTrue(unresolvedDmBlocked)
+                assertFalse(isEligibleForwardTarget(unresolvedDm, ACCOUNT_ID, unresolvedDmBlocked))
             } finally {
                 chats.onCleared()
             }
