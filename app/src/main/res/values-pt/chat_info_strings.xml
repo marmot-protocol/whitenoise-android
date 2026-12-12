@@ -4,4 +4,12 @@
     <string name="advanced">Avançado</string>
     <string name="save_conversation_transcript">Salvar transcrição</string>
     <string name="conversation_transcript_scope">A transcrição contém o histórico salvo da conversa e pode incluir mensagens ocultas com «Excluir para mim».</string>
+    <string name="save_markdown_transcript">Salvar transcrição legível</string>
+    <string name="saving_markdown_transcript">Preparando transcrição em Markdown…</string>
+    <string name="save_markdown_transcript_confirm_title">Salvar transcrição legível?</string>
+    <string name="save_markdown_transcript_confirm">Escolher local</string>
+    <string name="save_markdown_transcript_confirm_range">Inclui as mensagens visíveis salvas neste dispositivo (%1$s – %2$s). Mensagens ocultas com «Excluir para mim» ou removidas por temporizadores de mensagens temporárias são excluídas, e anexos são listados apenas pelo nome do arquivo.\n\nO arquivo Markdown salvo não é criptografado e pode ser lido por qualquer app com acesso ao local escolhido.</string>
+    <string name="save_markdown_transcript_confirm_stored">Inclui as mensagens visíveis salvas neste dispositivo. Mensagens ocultas com «Excluir para mim» ou removidas por temporizadores de mensagens temporárias são excluídas, e anexos são listados apenas pelo nome do arquivo.\n\nO arquivo Markdown salvo não é criptografado e pode ser lido por qualquer app com acesso ao local escolhido.</string>
+    <string name="markdown_transcript_saved">Transcrição salva</string>
+    <string name="explanation_chat_info_save_markdown_transcript">Salva uma cópia em Markdown somente texto das mensagens visíveis salvas desta conversa. Mensagens ocultas com «Excluir para mim» ou expiradas são excluídas, e o arquivo salvo não é criptografado.</string>
 </resources>

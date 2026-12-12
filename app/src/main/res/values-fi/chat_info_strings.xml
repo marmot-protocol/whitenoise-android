@@ -4,4 +4,12 @@
     <string name="advanced">Lisäasetukset</string>
     <string name="save_conversation_transcript">Tallenna keskusteluhistoria</string>
     <string name="conversation_transcript_scope">Keskustelutallenne sisältää tallennetun keskusteluhistorian ja voi sisältää Poista minulta -toiminnolla piilotettuja viestejä.</string>
+    <string name="save_markdown_transcript">Tallenna luettava keskusteluhistoria</string>
+    <string name="saving_markdown_transcript">Valmistellaan Markdown-tallennusta…</string>
+    <string name="save_markdown_transcript_confirm_title">Tallennetaanko luettava keskusteluhistoria?</string>
+    <string name="save_markdown_transcript_confirm">Valitse sijainti</string>
+    <string name="save_markdown_transcript_confirm_range">Sisältää tälle laitteelle tallennetut näkyvät viestit (%1$s – %2$s). Poista minulta -toiminnolla piilotetut ja katoavien viestien ajastimilla poistetut viestit jätetään pois, ja liitteistä merkitään vain tiedostonimi.\n\nTallennettu Markdown-tiedosto on salaamaton, ja kaikki sijaintiin pääsevät sovellukset voivat lukea sen.</string>
+    <string name="save_markdown_transcript_confirm_stored">Sisältää tälle laitteelle tallennetut näkyvät viestit. Poista minulta -toiminnolla piilotetut ja katoavien viestien ajastimilla poistetut viestit jätetään pois, ja liitteistä merkitään vain tiedostonimi.\n\nTallennettu Markdown-tiedosto on salaamaton, ja kaikki sijaintiin pääsevät sovellukset voivat lukea sen.</string>
+    <string name="markdown_transcript_saved">Keskusteluhistoria tallennettu</string>
+    <string name="explanation_chat_info_save_markdown_transcript">Tallentaa vain tekstiä sisältävän Markdown-kopion tämän keskustelun näkyvistä tallennetuista viesteistä. Poista minulta -piilotetut ja vanhentuneet viestit jätetään pois, ja tallennettu tiedosto on salaamaton.</string>
 </resources>

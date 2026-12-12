@@ -4,4 +4,12 @@
     <string name="advanced">進階</string>
     <string name="save_conversation_transcript">儲存聊天記錄</string>
     <string name="conversation_transcript_scope">匯出的聊天記錄包含已儲存的聊天歷史，也可能包含透過「僅為我刪除」隱藏的訊息。</string>
+    <string name="save_markdown_transcript">儲存可讀聊天記錄</string>
+    <string name="saving_markdown_transcript">正在準備 Markdown 聊天記錄…</string>
+    <string name="save_markdown_transcript_confirm_title">要儲存可讀聊天記錄嗎？</string>
+    <string name="save_markdown_transcript_confirm">選擇位置</string>
+    <string name="save_markdown_transcript_confirm_range">包含此裝置上已儲存的可見訊息（%1$s – %2$s）。透過「僅為我刪除」隱藏或因自動消失計時器移除的訊息不會包含在內，附件僅列出檔案名稱。\n\n儲存的 Markdown 檔案未加密，任何可存取儲存位置的應用程式都可讀取該檔案。</string>
+    <string name="save_markdown_transcript_confirm_stored">包含此裝置上已儲存的可見訊息。透過「僅為我刪除」隱藏或因自動消失計時器移除的訊息不會包含在內，附件僅列出檔案名稱。\n\n儲存的 Markdown 檔案未加密，任何可存取儲存位置的應用程式都可讀取該檔案。</string>
+    <string name="markdown_transcript_saved">已儲存聊天記錄</string>
+    <string name="explanation_chat_info_save_markdown_transcript">將此聊天中已儲存的可見訊息另存為純文字 Markdown 副本。透過「僅為我刪除」隱藏或已過期的訊息不會包含在內，且儲存的檔案未加密。</string>
 </resources>

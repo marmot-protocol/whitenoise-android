@@ -4,4 +4,12 @@
     <string name="advanced">Gelişmiş</string>
     <string name="save_conversation_transcript">Dökümü kaydet</string>
     <string name="conversation_transcript_scope">Sohbet dökümü, kayıtlı sohbet geçmişini içerir ve Benim için sil ile gizlenen mesajları da içerebilir.</string>
+    <string name="save_markdown_transcript">Okunabilir dökümü kaydet</string>
+    <string name="saving_markdown_transcript">Markdown dökümü hazırlanıyor…</string>
+    <string name="save_markdown_transcript_confirm_title">Okunabilir döküm kaydedilsin mi?</string>
+    <string name="save_markdown_transcript_confirm">Konum seç</string>
+    <string name="save_markdown_transcript_confirm_range">Bu cihazda kayıtlı görünür mesajları içerir (%1$s – %2$s). Benim için sil ile gizlenen veya kaybolan mesaj zamanlayıcılarıyla kaldırılan mesajlar hariç tutulur; ekler yalnızca dosya adıyla listelenir.\n\nKaydedilen Markdown dosyası şifrelenmez ve kaydettiğiniz konuma erişimi olan herhangi bir uygulama tarafından okunabilir.</string>
+    <string name="save_markdown_transcript_confirm_stored">Bu cihazda kayıtlı görünür mesajları içerir. Benim için sil ile gizlenen veya kaybolan mesaj zamanlayıcılarıyla kaldırılan mesajlar hariç tutulur; ekler yalnızca dosya adıyla listelenir.\n\nKaydedilen Markdown dosyası şifrelenmez ve kaydettiğiniz konuma erişimi olan herhangi bir uygulama tarafından okunabilir.</string>
+    <string name="markdown_transcript_saved">Döküm kaydedildi</string>
+    <string name="explanation_chat_info_save_markdown_transcript">Bu sohbetteki görünür kayıtlı mesajların yalnızca metin içeren bir Markdown kopyasını kaydeder. Benim için sil ile gizlenen veya süresi dolan mesajlar hariç tutulur ve kaydedilen dosya şifrelenmez.</string>
 </resources>

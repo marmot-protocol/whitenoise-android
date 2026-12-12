@@ -4,4 +4,12 @@
     <string name="advanced">Erweitert</string>
     <string name="save_conversation_transcript">Transkript speichern</string>
     <string name="conversation_transcript_scope">Das Transkript enthält den gespeicherten Chatverlauf und kann Nachrichten enthalten, die mit „Für mich löschen“ ausgeblendet wurden.</string>
+    <string name="save_markdown_transcript">Lesbares Transkript speichern</string>
+    <string name="saving_markdown_transcript">Markdown-Transkript wird vorbereitet…</string>
+    <string name="save_markdown_transcript_confirm_title">Lesbares Transkript speichern?</string>
+    <string name="save_markdown_transcript_confirm">Speicherort wählen</string>
+    <string name="save_markdown_transcript_confirm_range">Enthält sichtbare auf diesem Gerät gespeicherte Nachrichten (%1$s – %2$s). Nachrichten, die mit „Für mich löschen“ ausgeblendet oder durch Timer für selbstlöschende Nachrichten entfernt wurden, sind ausgeschlossen, und Anhänge werden nur mit ihrem Dateinamen aufgeführt.\n\nDie gespeicherte Markdown-Datei ist unverschlüsselt und kann von jeder App gelesen werden, die Zugriff auf den gewählten Speicherort hat.</string>
+    <string name="save_markdown_transcript_confirm_stored">Enthält sichtbare auf diesem Gerät gespeicherte Nachrichten. Nachrichten, die mit „Für mich löschen“ ausgeblendet oder durch Timer für selbstlöschende Nachrichten entfernt wurden, sind ausgeschlossen, und Anhänge werden nur mit ihrem Dateinamen aufgeführt.\n\nDie gespeicherte Markdown-Datei ist unverschlüsselt und kann von jeder App gelesen werden, die Zugriff auf den gewählten Speicherort hat.</string>
+    <string name="markdown_transcript_saved">Transkript gespeichert</string>
+    <string name="explanation_chat_info_save_markdown_transcript">Speichert eine reine Textkopie im Markdown-Format der sichtbaren gespeicherten Nachrichten dieses Chats. Mit „Für mich löschen“ ausgeblendete oder abgelaufene Nachrichten werden ausgeschlossen, und die gespeicherte Datei ist unverschlüsselt.</string>
 </resources>

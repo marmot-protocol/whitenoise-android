@@ -32,6 +32,14 @@ name: groups-notifications-back
 - assertVisible: "Collapse long messages"
 - back
 - assertVisible: "Chat settings"
+- scrollUntilVisible:
+    element:
+      text: "Save readable transcript"
+    direction: DOWN
+- tapOn: "Save readable transcript"
+- assertVisible: "Save readable transcript?"
+- tapOn: "Cancel"
+- assertVisible: "Chat settings"
 - back
 - assertVisible:
     id: "chat_info.list"

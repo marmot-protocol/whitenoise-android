@@ -4,4 +4,12 @@
     <string name="advanced">Дополнительно</string>
     <string name="save_conversation_transcript">Сохранить переписку</string>
     <string name="conversation_transcript_scope">Расшифровка содержит сохранённую историю чата и может включать сообщения, скрытые с помощью «Удалить у меня».</string>
+    <string name="save_markdown_transcript">Сохранить читаемую переписку</string>
+    <string name="saving_markdown_transcript">Подготовка переписки в Markdown…</string>
+    <string name="save_markdown_transcript_confirm_title">Сохранить читаемую переписку?</string>
+    <string name="save_markdown_transcript_confirm">Выбрать место</string>
+    <string name="save_markdown_transcript_confirm_range">Включает видимые сообщения, сохранённые на этом устройстве (%1$s – %2$s). Сообщения, скрытые через «Удалить у меня» или удалённые по таймеру исчезающих сообщений, исключаются, а вложения указываются только по имени файла.\n\nСохранённый файл Markdown не зашифрован и доступен любому приложению с доступом к выбранной папке.</string>
+    <string name="save_markdown_transcript_confirm_stored">Включает видимые сообщения, сохранённые на этом устройстве. Сообщения, скрытые через «Удалить у меня» или удалённые по таймеру исчезающих сообщений, исключаются, а вложения указываются только по имени файла.\n\nСохранённый файл Markdown не зашифрован и доступен любому приложению с доступом к выбранной папке.</string>
+    <string name="markdown_transcript_saved">Переписка сохранена</string>
+    <string name="explanation_chat_info_save_markdown_transcript">Сохраняет текстовую копию видимых сохранённых сообщений этого чата в формате Markdown. Сообщения, скрытые через «Удалить у меня» или истёкшие по таймеру, исключаются, а сохранённый файл не зашифрован.</string>
 </resources>

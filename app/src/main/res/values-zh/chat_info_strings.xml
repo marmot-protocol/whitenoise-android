@@ -4,4 +4,12 @@
     <string name="advanced">高级</string>
     <string name="save_conversation_transcript">保存聊天记录</string>
     <string name="conversation_transcript_scope">聊天记录导出包含已保存的聊天历史，也可能包含通过“仅为我删除”隐藏的消息。</string>
+    <string name="save_markdown_transcript">保存可读聊天记录</string>
+    <string name="saving_markdown_transcript">正在准备 Markdown 聊天记录…</string>
+    <string name="save_markdown_transcript_confirm_title">保存可读聊天记录？</string>
+    <string name="save_markdown_transcript_confirm">选择位置</string>
+    <string name="save_markdown_transcript_confirm_range">包含此设备上已保存的可见消息（%1$s – %2$s）。通过“仅为我删除”隐藏或因消失消息计时器移除的消息不会包含在内，附件仅列出文件名。\n\n保存的 Markdown 文件未加密，任何可访问保存位置的应用都可读取该文件。</string>
+    <string name="save_markdown_transcript_confirm_stored">包含此设备上已保存的可见消息。通过“仅为我删除”隐藏或因消失消息计时器移除的消息不会包含在内，附件仅列出文件名。\n\n保存的 Markdown 文件未加密，任何可访问保存位置的应用都可读取该文件。</string>
+    <string name="markdown_transcript_saved">聊天记录已保存</string>
+    <string name="explanation_chat_info_save_markdown_transcript">将此聊天中已保存的可见消息另存为纯文本 Markdown 副本。通过“仅为我删除”隐藏或已过期的消息不会包含在内，且保存的文件未加密。</string>
 </resources>

@@ -4,4 +4,12 @@
     <string name="advanced">Avancé</string>
     <string name="save_conversation_transcript">Enregistrer la transcription</string>
     <string name="conversation_transcript_scope">La transcription contient l’historique enregistré de la discussion et peut inclure des messages masqués avec « Supprimer pour moi ».</string>
+    <string name="save_markdown_transcript">Enregistrer une transcription lisible</string>
+    <string name="saving_markdown_transcript">Préparation de la transcription Markdown…</string>
+    <string name="save_markdown_transcript_confirm_title">Enregistrer une transcription lisible ?</string>
+    <string name="save_markdown_transcript_confirm">Choisir un emplacement</string>
+    <string name="save_markdown_transcript_confirm_range">Inclut les messages visibles stockés sur cet appareil (%1$s – %2$s). Les messages masqués avec « Supprimer pour moi » ou supprimés par les messages éphémères sont exclus, et les pièces jointes sont listées uniquement par leur nom de fichier.\n\nLe fichier Markdown enregistré n’est pas chiffré et peut être lu par toute application ayant accès à son emplacement.</string>
+    <string name="save_markdown_transcript_confirm_stored">Inclut les messages visibles stockés sur cet appareil. Les messages masqués avec « Supprimer pour moi » ou supprimés par les messages éphémères sont exclus, et les pièces jointes sont listées uniquement par leur nom de fichier.\n\nLe fichier Markdown enregistré n’est pas chiffré et peut être lu par toute application ayant accès à son emplacement.</string>
+    <string name="markdown_transcript_saved">Transcription enregistrée</string>
+    <string name="explanation_chat_info_save_markdown_transcript">Enregistre une copie Markdown en texte seul des messages visibles stockés dans cette discussion. Les messages masqués avec « Supprimer pour moi » ou expirés sont exclus, et le fichier enregistré n’est pas chiffré.</string>
 </resources>

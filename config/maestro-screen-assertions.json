@@ -7791,6 +7791,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+      "symbol": "MarkdownTranscriptConfirmDialog",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "Save readable transcript?"
+          },
+          "scope": "Markdown transcript confirmation dialog opened from Chat settings and dismissed with Cancel.",
+          "entry_assertion": {
+            "text": "Save readable transcript?"
+          },
+          "opened_by": {
+            "text": "Save readable transcript"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
       "symbol": "GroupDetailsDisappearingDialog",
       "bindings": [

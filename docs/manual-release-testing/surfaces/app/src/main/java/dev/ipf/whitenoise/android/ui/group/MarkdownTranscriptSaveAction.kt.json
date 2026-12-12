@@ -1,0 +1,115 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "MarkdownTranscriptAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "fun MarkdownTranscriptAction(",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "MarkdownTranscriptActionRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "fun MarkdownTranscriptActionRow(",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "MarkdownTranscriptConfirmDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "fun MarkdownTranscriptConfirmDialog(",
+        "test_ids": [
+          "GRP-057"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.save_markdown_transcript",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "R.string.save_markdown_transcript",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.saving_markdown_transcript",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "R.string.saving_markdown_transcript",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.save_markdown_transcript_confirm_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "R.string.save_markdown_transcript_confirm_title",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.save_markdown_transcript_confirm_range",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "R.string.save_markdown_transcript_confirm_range",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.save_markdown_transcript_confirm_stored",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "R.string.save_markdown_transcript_confirm_stored",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.save_markdown_transcript_confirm",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "R.string.save_markdown_transcript_confirm",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.markdown_transcript_saved",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "R.string.markdown_transcript_saved",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_chat_info_save_markdown_transcript",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "R.string.explanation_chat_info_save_markdown_transcript",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.document_save_interrupted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "R.string.document_save_interrupted",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.toast_couldnt_export_transcript",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/MarkdownTranscriptSaveAction.kt",
+        "anchor": "R.string.toast_couldnt_export_transcript",
+        "test_ids": [
+          "GRP-057"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

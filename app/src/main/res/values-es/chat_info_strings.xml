@@ -4,4 +4,12 @@
     <string name="advanced">Avanzado</string>
     <string name="save_conversation_transcript">Guardar transcripción</string>
     <string name="conversation_transcript_scope">La transcripción contiene el historial guardado del chat y puede incluir mensajes ocultos con «Eliminar para mí».</string>
+    <string name="save_markdown_transcript">Guardar transcripción legible</string>
+    <string name="saving_markdown_transcript">Preparando transcripción en Markdown…</string>
+    <string name="save_markdown_transcript_confirm_title">¿Guardar transcripción legible?</string>
+    <string name="save_markdown_transcript_confirm">Elegir ubicación</string>
+    <string name="save_markdown_transcript_confirm_range">Incluye los mensajes visibles guardados en este dispositivo (%1$s – %2$s). Se excluyen los mensajes ocultos con «Eliminar para mí» o eliminados por temporizadores de mensajes temporales, y los adjuntos aparecen solo por su nombre de archivo.\n\nEl archivo Markdown guardado no está cifrado y cualquier app con acceso a esa ubicación podrá leerlo.</string>
+    <string name="save_markdown_transcript_confirm_stored">Incluye los mensajes visibles guardados en este dispositivo. Se excluyen los mensajes ocultos con «Eliminar para mí» o eliminados por temporizadores de mensajes temporales, y los adjuntos aparecen solo por su nombre de archivo.\n\nEl archivo Markdown guardado no está cifrado y cualquier app con acceso a esa ubicación podrá leerlo.</string>
+    <string name="markdown_transcript_saved">Transcripción guardada</string>
+    <string name="explanation_chat_info_save_markdown_transcript">Guarda una copia en Markdown solo de texto con los mensajes visibles guardados de este chat. Se excluyen los mensajes ocultos con «Eliminar para mí» o vencidos, y el archivo guardado no está cifrado.</string>
 </resources>

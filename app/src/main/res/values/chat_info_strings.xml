@@ -4,4 +4,12 @@
     <string name="advanced">Advanced</string>
     <string name="save_conversation_transcript">Save transcript</string>
     <string name="conversation_transcript_scope">The transcript contains stored chat history and can include messages hidden with Delete for me.</string>
+    <string name="save_markdown_transcript">Save readable transcript</string>
+    <string name="saving_markdown_transcript">Preparing Markdown transcript…</string>
+    <string name="save_markdown_transcript_confirm_title">Save readable transcript?</string>
+    <string name="save_markdown_transcript_confirm">Choose location</string>
+    <string name="save_markdown_transcript_confirm_range">Includes visible messages stored on this device (%1$s – %2$s). Messages hidden with Delete for me or removed by disappearing timers are excluded, and attachments are listed by filename only.\n\nThe saved Markdown file is unencrypted and can be read by any app with access to where you save it.</string>
+    <string name="save_markdown_transcript_confirm_stored">Includes visible messages stored on this device. Messages hidden with Delete for me or removed by disappearing timers are excluded, and attachments are listed by filename only.\n\nThe saved Markdown file is unencrypted and can be read by any app with access to where you save it.</string>
+    <string name="markdown_transcript_saved">Transcript saved</string>
+    <string name="explanation_chat_info_save_markdown_transcript">Saves a text-only Markdown copy of visible stored messages from this chat. Messages hidden with Delete for me or expired by disappearing timers are excluded, and the saved file is unencrypted.</string>
 </resources>

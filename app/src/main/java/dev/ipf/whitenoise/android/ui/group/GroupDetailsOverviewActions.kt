@@ -227,6 +227,9 @@ private fun ChatSettingsActionsGroup(
         row("pin_shortcut") { rowContext ->
             PinConversationAction(rowContext, appState, controller, inputs.sheets.conversationTitle)
         }
+        row("save_markdown_transcript") { rowContext ->
+            MarkdownTranscriptAction(rowContext, appState, controller, inputs.sheets.conversationTitle)
+        }
         if (!inputs.readOnlyInvite) {
             archiveChatRow(
                 archived = controller.presentedArchived,

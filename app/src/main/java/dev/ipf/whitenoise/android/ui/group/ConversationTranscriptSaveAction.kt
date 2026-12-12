@@ -157,7 +157,7 @@ internal fun rememberConversationTranscriptSave(
 }
 
 /** Removes an incomplete SAF document, or truncates it when the provider does not support deletion. */
-private fun discardTranscriptDocument(
+internal fun discardTranscriptDocument(
     resolver: ContentResolver,
     uri: Uri,
 ) {

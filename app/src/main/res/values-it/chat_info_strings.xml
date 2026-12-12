@@ -4,4 +4,12 @@
     <string name="advanced">Avanzate</string>
     <string name="save_conversation_transcript">Salva trascrizione</string>
     <string name="conversation_transcript_scope">La trascrizione contiene la cronologia salvata della chat e può includere messaggi nascosti con «Elimina per me».</string>
+    <string name="save_markdown_transcript">Salva trascrizione leggibile</string>
+    <string name="saving_markdown_transcript">Preparazione trascrizione Markdown…</string>
+    <string name="save_markdown_transcript_confirm_title">Salvare la trascrizione leggibile?</string>
+    <string name="save_markdown_transcript_confirm">Scegli posizione</string>
+    <string name="save_markdown_transcript_confirm_range">Include i messaggi visibili archiviati su questo dispositivo (%1$s – %2$s). I messaggi nascosti con «Elimina per me» o rimossi dai timer a scomparsa sono esclusi e gli allegati vengono elencati solo con il nome del file.\n\nIl file Markdown salvato non è cifrato e può essere letto da qualsiasi app con accesso alla posizione scelta.</string>
+    <string name="save_markdown_transcript_confirm_stored">Include i messaggi visibili archiviati su questo dispositivo. I messaggi nascosti con «Elimina per me» o rimossi dai timer a scomparsa sono esclusi e gli allegati vengono elencati solo con il nome del file.\n\nIl file Markdown salvato non è cifrato e può essere letto da qualsiasi app con accesso alla posizione scelta.</string>
+    <string name="markdown_transcript_saved">Trascrizione salvata</string>
+    <string name="explanation_chat_info_save_markdown_transcript">Salva una copia Markdown solo testo dei messaggi visibili archiviati in questa chat. I messaggi nascosti con «Elimina per me» o scaduti sono esclusi e il file salvato non è cifrato.</string>
 </resources>
