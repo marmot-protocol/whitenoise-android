@@ -202,7 +202,8 @@ object GroupProjector {
     fun shouldShowTranscriptSenderAvatar(
         isDm: Boolean,
         mine: Boolean,
-    ): Boolean = !mine && !isDm
+        hideSenderAvatars: Boolean = false,
+    ): Boolean = !mine && !isDm && !hideSenderAvatars
 
     /**
      * Whether the transcript should use the compact two-party presentation.
@@ -224,11 +225,12 @@ object GroupProjector {
         mine: Boolean,
         sameSenderAsOlderBubble: Boolean,
         sameSenderAsNewerBubble: Boolean,
+        hideSenderAvatars: Boolean = false,
     ): TranscriptSenderDecoration {
-        val showSenderIdentity = shouldShowTranscriptSenderAvatar(isDm = isDm, mine = mine)
+        val showSenderIdentity = !mine && !isDm
         return TranscriptSenderDecoration(
             showName = showSenderIdentity && !sameSenderAsOlderBubble,
-            showAvatar = showSenderIdentity && !sameSenderAsNewerBubble,
+            showAvatar = showSenderIdentity && !hideSenderAvatars && !sameSenderAsNewerBubble,
         )
     }
 

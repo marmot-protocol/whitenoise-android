@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -17,6 +19,9 @@ import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.setArchived
 import dev.ipf.whitenoise.android.state.updateMessageRetention
+import dev.ipf.whitenoise.android.state.updateWideGroupMessagesOverrideInGroup
+import dev.ipf.whitenoise.android.state.wideGroupMessagesGlobalDefault
+import dev.ipf.whitenoise.android.state.wideGroupMessagesOverrideInGroup
 import dev.ipf.whitenoise.android.ui.chats.ChatFolderPickerSheet
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -108,6 +113,7 @@ internal fun ChatSettingsScreen(
     val folderNames = rememberChatDetailsFolders(inputs, chatIdLower)
     var showFolderCreate by inputs.sheets.showFolderCreateState
     var showFolderPicker by inputs.pickers.showFolderPickerState
+    var showWideGroupMessagesPicker by rememberSaveable(controller.group.groupIdHex) { mutableStateOf(false) }
     val folderSummary =
         folderNames
             .takeIf { it.isNotEmpty() }
@@ -124,11 +130,22 @@ internal fun ChatSettingsScreen(
                     inputs = inputs,
                     folderSummary = folderSummary,
                     onOpenChild = onOpenChild,
+                    onOpenWideGroupMessages = { showWideGroupMessagesPicker = true },
                     onOpenFolders = { showFolderPicker = true },
                 )
             }
             item(key = "chat_actions") { ChatSettingsActionsGroup(inputs = inputs, actions = actions) }
         }
+    }
+    if (showWideGroupMessagesPicker && !inputs.sheets.isDm) {
+        WideGroupMessagesPickerDialog(
+            globalDefaultEnabled = appState.wideGroupMessagesGlobalDefault,
+            selectedOverride = appState.wideGroupMessagesOverrideInGroup(controller.group.groupIdHex),
+            onDismiss = { showWideGroupMessagesPicker = false },
+            onSelect = { override ->
+                appState.updateWideGroupMessagesOverrideInGroup(controller.group.groupIdHex, override)
+            },
+        )
     }
     if (showFolderPicker) {
         ChatFolderPickerSheet(
@@ -153,17 +170,30 @@ private fun ChatSettingsPreferencesGroup(
     inputs: GroupDetailsOverviewInputs,
     folderSummary: String?,
     onOpenChild: (ChatDetailsDestination) -> Unit,
+    onOpenWideGroupMessages: () -> Unit,
     onOpenFolders: () -> Unit,
 ) {
+    val appState = inputs.sheets.appState
     val controller = inputs.sheets.controller
     val defaultReadingLabel = stringResource(R.string.chat_reading_default)
     val readingLanguageValue =
         chatReadingLanguageSummary(
-            appState = inputs.sheets.appState,
+            appState = appState,
             accountRef = controller.boundAccountRef,
             groupIdHex = controller.group.groupIdHex,
             pickers = inputs.pickers,
         ).takeUnless { it == defaultReadingLabel }
+    val wideGroupMessagesValue =
+        if (inputs.sheets.isDm) {
+            null
+        } else {
+            stringResource(
+                wideGroupMessagesLabelRes(
+                    override = appState.wideGroupMessagesOverrideInGroup(controller.group.groupIdHex),
+                    globalDefaultEnabled = appState.wideGroupMessagesGlobalDefault,
+                ),
+            )
+        }
     SettingsGroup(
         modifier = Modifier.testTag("chat_info.actions"),
         destination = "chat-settings",
@@ -179,6 +209,9 @@ private fun ChatSettingsPreferencesGroup(
                 onClick = { onOpenChild(ChatDetailsDestination.BubbleColors) },
                 leading = { SettingsLeadingIcon(R.drawable.ic_palette) },
             )
+        }
+        if (wideGroupMessagesValue != null) {
+            wideGroupMessagesRow(value = wideGroupMessagesValue, onOpen = onOpenWideGroupMessages)
         }
         readingAndLanguageRow(readingLanguageValue) {
             onOpenChild(ChatDetailsDestination.ReadingAndLanguage)
