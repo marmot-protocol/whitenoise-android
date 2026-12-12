@@ -38,7 +38,7 @@ internal fun ConversationDictationController.recoverPermissionFailure(
 ) {
     val targetStillAvailable =
         try {
-            targetAvailable(target)
+            targetAvailable(target, allowDetachedReply = true)
         } catch (_: RuntimeException) {
             if (state.sessionId == sessionId) {
                 failOrRetainTranscript(sessionId, target, ConversationDictationFailure.Unknown)
@@ -146,7 +146,7 @@ internal fun ConversationDictationController.resumeRecognitionAfterDelay(
 ) {
     val targetStillAvailable =
         try {
-            targetAvailable(target)
+            targetAvailable(target, allowDetachedReply = true)
         } catch (_: RuntimeException) {
             if (state.sessionId == sessionId) {
                 failOrRetainTranscript(sessionId, target, ConversationDictationFailure.Unknown)

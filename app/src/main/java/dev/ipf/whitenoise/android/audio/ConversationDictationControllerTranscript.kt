@@ -157,5 +157,7 @@ internal fun ConversationDictationController.resetTranscriptSession() {
     recognition.resetFailure()
     unresolvedRecognitionFailure = null
     silenceDeadlineElapsedMillis = null
+    originReplyInvalidatedSessionId = null
+    originTranslationInvalidatedSessionId = null
     finishTiming.reset()
 }

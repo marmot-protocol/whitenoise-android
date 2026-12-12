@@ -7,14 +7,12 @@ import android.media.MediaRecorder
 import android.os.SystemClock
 import android.system.Os
 import java.io.FileDescriptor
-import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
-import kotlin.math.abs
 import kotlin.math.max
 
 /** The PCM layout White Noise captures in and declares to the provider. */
@@ -27,13 +25,10 @@ internal const val CALLER_AUDIO_MINIMUM_TAIL_BYTES = CALLER_AUDIO_SAMPLE_RATE_HZ
 /** One read per 100 ms of mono 16 kHz audio. */
 private const val FRAMES_PER_READ = 1_600
 private const val BYTES_PER_FRAME = 2
-private const val PROGRESS_INTERVAL_MILLIS = 1_000L
-private const val SPEECH_PEAK = 0.02f
-private const val SHORT_FULL_SCALE = 32_768f
-private const val MIN_SPEECH_EVIDENCE_PEAK = 1f / SHORT_FULL_SCALE
+internal const val CALLER_AUDIO_SPEECH_PEAK = 0.02f
+internal const val CALLER_AUDIO_SHORT_FULL_SCALE = 32_768f
+private const val MIN_SPEECH_EVIDENCE_PEAK = 1f / CALLER_AUDIO_SHORT_FULL_SCALE
 private const val BUFFER_READS = 4
-private const val BYTE_MASK = 0xFF
-private const val HIGH_BYTE_SHIFT = 8
 
 /** Bounds the in-progress read plus immediately available native-buffer reads after completion. */
 private const val POST_ACTION_CAPTURE_DRAIN_READS = 6
@@ -130,6 +125,8 @@ internal class ConversationDictationCallerAudio internal constructor(
         ConversationDictationAudioPipeWriter { descriptor, source, offset, length ->
             Os.write(descriptor, source, offset, length)
         },
+    private val minSentenceChunkBytes: Int = MIN_SENTENCE_CHUNK_BYTES,
+    internal val continuousStreaming: Boolean = false,
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val lastSpeechAt = AtomicLong(NO_SPEECH_AT)
@@ -169,10 +166,13 @@ internal class ConversationDictationCallerAudio internal constructor(
             releaseRecorder()
             return false
         }
+        val chunkSeconds = if (continuousStreaming) "45-60" else "10-15"
+        val requestSeconds =
+            if (continuousStreaming) CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS else DEFAULT_REQUEST_SECONDS
         conversationDictationDiagnostic(
             "event=caller_audio_started sample_rate=$CALLER_AUDIO_SAMPLE_RATE_HZ " +
-                "channels=$CALLER_AUDIO_CHANNEL_COUNT encoding=pcm16 chunk_seconds=10-15 " +
-                "request_seconds=30 buffer_seconds=90",
+                "channels=$CALLER_AUDIO_CHANNEL_COUNT encoding=pcm16 chunk_seconds=$chunkSeconds " +
+                "request_seconds=$requestSeconds buffer_seconds=90",
         )
         captureThreadStarted.set(true)
         thread(name = "dictation-caller-audio-capture", isDaemon = true, block = ::capture)
@@ -185,10 +185,20 @@ internal class ConversationDictationCallerAudio internal constructor(
     fun openProviderStream(
         onFailure: (ConversationDictationCallerAudioFailure) -> Unit,
         contextEdges: ConversationDictationContextEdges?,
+        continuousStreaming: Boolean = this.continuousStreaming,
     ): ConversationDictationCallerAudioStream? {
         if (discarded.get()) return null
         val pipe = ConversationDictationAudioPipe.open() ?: return null
-        val stream = ConversationDictationCallerAudioStream(this, pipe, buffer, pipeWriter, onFailure, contextEdges)
+        val stream =
+            ConversationDictationCallerAudioStream(
+                this,
+                pipe,
+                buffer,
+                pipeWriter,
+                onFailure,
+                contextEdges,
+                continuousStreaming = continuousStreaming && contextEdges == null,
+            )
         return if (activeStream.compareAndSet(null, stream)) {
             pendingFailure?.let(stream::reportFailure)
             stream
@@ -397,7 +407,7 @@ internal class ConversationDictationCallerAudio internal constructor(
         conversationDictationEncodePcm16(samples, read, encoded)
         val bytes = read * BYTES_PER_FRAME
         val peak = conversationDictationPeak(samples, read)
-        val readHasSpeech = peak >= SPEECH_PEAK
+        val readHasSpeech = peak >= CALLER_AUDIO_SPEECH_PEAK
         val readHasSpeechEvidence = peak >= MIN_SPEECH_EVIDENCE_PEAK
         if (!buffer.append(encoded, bytes, hasSpeech = readHasSpeechEvidence)) {
             progress.stopReason = "buffer_full"
@@ -414,7 +424,7 @@ internal class ConversationDictationCallerAudio internal constructor(
         val atSentenceBoundary = chunkHasSpeech && quietMillis >= SENTENCE_BOUNDARY_SILENCE_MILLIS
         val sealed =
             synchronized(this) {
-                !finishing.get() && atSentenceBoundary && buffer.sealCurrentIfAtLeast(MIN_SENTENCE_CHUNK_BYTES)
+                !finishing.get() && atSentenceBoundary && buffer.sealCurrentIfAtLeast(minSentenceChunkBytes)
             }
         if (sealed) {
             conversationDictationDiagnostic("event=caller_audio_chunk_sealed reason=silence")
@@ -454,15 +464,32 @@ internal class ConversationDictationCallerAudio internal constructor(
         private const val NO_SPEECH_AT = -1L
 
         /** Opens one logical capture without allocating a provider pipe yet. */
-        fun open(sessionId: Long): ConversationDictationCallerAudio? =
+        fun open(
+            sessionId: Long,
+            continuousStreaming: Boolean = false,
+        ): ConversationDictationCallerAudio? =
             openRecorder()?.let { recorder ->
-                ConversationDictationCallerAudio(
-                    device = AndroidConversationDictationAudioCaptureDevice(recorder),
-                    buffer =
+                val buffer =
+                    if (continuousStreaming) {
+                        ConversationDictationAudioChunkBuffer(
+                            sessionId = sessionId,
+                            chunkBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
+                            requestBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
+                            minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+                            retainAnchor = false,
+                        )
+                    } else {
                         ConversationDictationAudioChunkBuffer(
                             sessionId = sessionId,
                             minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-                        ),
+                        )
+                    }
+                ConversationDictationCallerAudio(
+                    device = AndroidConversationDictationAudioCaptureDevice(recorder),
+                    buffer = buffer,
+                    minSentenceChunkBytes =
+                        if (continuousStreaming) CONTINUOUS_PAUSE_SEAL_BYTES else MIN_SENTENCE_CHUNK_BYTES,
+                    continuousStreaming = continuousStreaming,
                 )
             }
 
@@ -498,82 +525,12 @@ internal class ConversationDictationCallerAudio internal constructor(
     }
 }
 
+private const val DEFAULT_REQUEST_SECONDS = 30
 private const val MIN_SENTENCE_CHUNK_SECONDS = 10
 private const val MIN_SENTENCE_CHUNK_BYTES =
     CALLER_AUDIO_SAMPLE_RATE_HZ * BYTES_PER_FRAME * MIN_SENTENCE_CHUNK_SECONDS
+private const val CONTINUOUS_PAUSE_SEAL_BYTES =
+    CALLER_AUDIO_SAMPLE_RATE_HZ * BYTES_PER_FRAME * CONTINUOUS_CALLER_AUDIO_PAUSE_SEAL_SECONDS
+private const val CONTINUOUS_SEGMENT_CHUNK_BYTES =
+    CALLER_AUDIO_SAMPLE_RATE_HZ * BYTES_PER_FRAME * CONTINUOUS_CALLER_AUDIO_SEGMENT_SECONDS
 private const val SENTENCE_BOUNDARY_SILENCE_MILLIS = 500L
-
-/** Privacy-safe running totals for one logical capture. */
-private class CallerAudioProgress(
-    private val elapsedRealtime: () -> Long,
-) {
-    private val startedAt = elapsedRealtime()
-    private var lastReport = startedAt
-    private var totalBytes = 0L
-    private var intervalPeak = 0f
-    private var speechReported = false
-    var stopReason: String? = null
-
-    /** Accumulates byte counts and peak levels, emitting periodic diagnostics without storing speech content. */
-    fun record(
-        frames: Int,
-        peak: Float,
-        bufferedBytes: Int,
-    ) {
-        totalBytes += frames.toLong() * BYTES_PER_FRAME
-        intervalPeak = max(intervalPeak, peak)
-        if (!speechReported && intervalPeak >= SPEECH_PEAK) {
-            speechReported = true
-            conversationDictationDiagnostic(
-                "event=caller_audio_speech_detected ms=${elapsed()} " +
-                    "peak=${format(intervalPeak)}",
-            )
-        }
-        val now = elapsedRealtime()
-        if (now - lastReport >= PROGRESS_INTERVAL_MILLIS) {
-            lastReport = now
-            conversationDictationDiagnostic(
-                "event=caller_audio_progress ms=${elapsed()} bytes=$totalBytes buffered=$bufferedBytes " +
-                    "peak=${format(intervalPeak)}",
-            )
-            intervalPeak = 0f
-        }
-    }
-
-    /** Reports the capture stop cause and retained-byte count without exposing PCM or transcript text. */
-    fun reportClosed(bufferedBytes: Int) {
-        conversationDictationDiagnostic(
-            "event=caller_audio_closed reason=${stopReason ?: "stopped"} bytes=$totalBytes " +
-                "buffered=$bufferedBytes ms=${elapsed()} heard_speech=$speechReported",
-        )
-    }
-
-    /** Uses the monotonic clock to measure capture duration independently of wall-clock changes. */
-    private fun elapsed(): Long = elapsedRealtime() - startedAt
-
-    /** Formats diagnostic peak levels with a stable decimal separator across device locales. */
-    private fun format(peak: Float): String = String.format(Locale.US, "%.3f", peak)
-}
-
-/** Writes `count` samples as little-endian PCM 16-bit, the encoding declared to the provider. */
-internal fun conversationDictationEncodePcm16(
-    samples: ShortArray,
-    count: Int,
-    destination: ByteArray,
-) {
-    for (index in 0 until count) {
-        val sample = samples[index].toInt()
-        destination[index * BYTES_PER_FRAME] = (sample and BYTE_MASK).toByte()
-        destination[index * BYTES_PER_FRAME + 1] = ((sample shr HIGH_BYTE_SHIFT) and BYTE_MASK).toByte()
-    }
-}
-
-/** Loudest sample in the range, normalised to 0..1, so logs can distinguish silence from speech. */
-internal fun conversationDictationPeak(
-    samples: ShortArray,
-    count: Int,
-): Float {
-    var peak = 0
-    for (index in 0 until count) peak = max(peak, abs(samples[index].toInt()))
-    return peak / SHORT_FULL_SCALE
-}
