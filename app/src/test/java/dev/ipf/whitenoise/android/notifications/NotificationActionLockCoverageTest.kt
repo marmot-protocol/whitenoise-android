@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingResult
 import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import dev.ipf.whitenoise.android.audio.awaitCondition
+import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.NotificationReplySendClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -344,7 +345,7 @@ class NotificationActionLockCoverageTest {
     ) : VoiceRecordingSession {
         private var stopped = false
 
-        override fun start() = file.writeText("audio")
+        override fun start() = file.writeBytes(minimalCleanM4aBytes())
 
         override fun stop(): VoiceRecordingResult {
             stopped = true

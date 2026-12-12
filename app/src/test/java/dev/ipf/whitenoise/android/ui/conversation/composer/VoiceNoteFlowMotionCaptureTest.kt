@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.audio.VoiceNoteSessionOwner
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingResult
 import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
+import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.chats.ChatRowVoiceStatus
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
@@ -404,7 +405,7 @@ class VoiceNoteFlowMotionCaptureTest {
         private val file: File,
         private val durationMs: Long,
     ) : VoiceRecordingSession {
-        override fun start() = file.writeText("captured audio")
+        override fun start() = file.writeBytes(minimalCleanM4aBytes())
 
         override fun stop() = VoiceRecordingResult(file, durationMs)
 
