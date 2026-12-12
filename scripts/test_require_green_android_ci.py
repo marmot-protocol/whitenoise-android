@@ -125,12 +125,66 @@ class GreenAndroidCiTest(unittest.TestCase):
         failed = full_run(id=9, run_attempt=1, head_branch='master', conclusion='failure',
                           updated_at='2026-12-10T09:10:00Z')
         reused = {**failed, 'run_attempt': 2, 'conclusion': 'success', 'updated_at': '2026-12-10T09:20:00Z'}
-        jobs = [{'name': ci.REQUIRED_JOB, 'conclusion': 'success', 'status': 'completed'}]
-        with patch.object(ci, 'collection', side_effect=[[queue, reused], jobs]), \
+        passed = {'name': ci.REQUIRED_JOB, 'conclusion': 'success', 'status': 'completed'}
+        attempt1_failed_shard = [
+            {**passed, 'name': name, 'conclusion': 'failure' if name.endswith('shard 0)') else 'success'}
+            for name in sorted(ci.FULL_UNIT_SHARDS)
+        ]
+        with patch.object(ci, 'collection', side_effect=[[queue, reused], [passed], attempt1_failed_shard]), \
                 patch.object(ci, 'api', return_value=failed) as api:
             with self.assertRaisesRegex(ValueError, r'run 9 is failure.*attempt 1'):
                 ci.require_green('master', SHA)
             api.assert_called_once_with('actions/runs/9/attempts/1')
+
+        # An explicit skip on the retry wins even when every shard passed in attempt 1.
+        attempt2_skipped = [
+            passed,
+            *({'name': name, 'status': 'completed', 'conclusion': 'skipped'} for name in sorted(ci.FULL_UNIT_SHARDS)),
+        ]
+        with patch.object(ci, 'collection', side_effect=[[queue, reused], attempt2_skipped]), \
+                patch.object(ci, 'api', return_value=failed) as api:
+            with self.assertRaisesRegex(ValueError, r'run 9 is failure.*attempt 1'):
+                ci.require_green('master', SHA)
+            api.assert_called_once_with('actions/runs/9/attempts/1')
+
+    def test_partial_lint_only_retry_of_full_master_push_carries_passing_shards(self):
+        """Re-running failed jobs carries earlier passing shards across attempts."""
+        older_red = full_run(id=7, event='workflow_dispatch', head_branch='master', conclusion='failure',
+                             updated_at='2026-12-10T09:05:00Z')
+        retried = full_run(id=9, run_attempt=2, head_branch='master', conclusion='success',
+                           updated_at='2026-12-10T09:20:00Z')
+        passed = {'name': ci.REQUIRED_JOB, 'status': 'completed', 'conclusion': 'success'}
+        attempt2_jobs = [
+            {'name': 'Android lint (Play)', 'status': 'completed', 'conclusion': 'success'},
+            passed,
+        ]
+        attempt1_jobs = [
+            *({**passed, 'name': name} for name in sorted(ci.FULL_UNIT_SHARDS)),
+            {'name': 'Android lint (Play)', 'status': 'completed', 'conclusion': 'failure'},
+            {'name': ci.REQUIRED_JOB, 'status': 'completed', 'conclusion': 'failure'},
+        ]
+        with patch.object(ci, 'collection', side_effect=[[older_red, retried], attempt2_jobs, attempt1_jobs]) as api:
+            self.assertEqual(ci.require_green('master', SHA), 9)
+        self.assertEqual(
+            [call.args[0] for call in api.call_args_list[1:]],
+            ['actions/runs/9/attempts/2/jobs?per_page=100', 'actions/runs/9/attempts/1/jobs?per_page=100'],
+        )
+
+    def test_multi_attempt_partial_retry_uses_latest_result_per_job(self):
+        """A later shard failure overrides an attempt-1 pass, while a subsequent retry restores it."""
+        retried = full_run(id=9, run_attempt=3, head_branch='master', conclusion='success',
+                           updated_at='2026-12-10T09:30:00Z')
+        passed = {'name': ci.REQUIRED_JOB, 'status': 'completed', 'conclusion': 'success'}
+        shards = sorted(ci.FULL_UNIT_SHARDS)
+        attempt3_jobs = [{'name': 'Android lint (Play)', 'status': 'completed', 'conclusion': 'success'}, passed]
+        attempt2_jobs = [{'name': shards[0], 'status': 'completed', 'conclusion': 'success'},
+                         {'name': 'Android lint (Play)', 'status': 'completed', 'conclusion': 'failure'}]
+        attempt1_jobs = [
+            {'name': shards[0], 'status': 'completed', 'conclusion': 'failure'},
+            *({**passed, 'name': name} for name in shards[1:]),
+        ]
+        with patch.object(ci, 'collection', side_effect=[[retried], attempt3_jobs, attempt2_jobs, attempt1_jobs]):
+            self.assertEqual(ci.require_green('master', SHA), 9)
 
     def test_pending_or_cancelled_retry_cannot_restore_old_green(self):
         """Read the previous decisive attempt when a rerun hides the run's red result."""

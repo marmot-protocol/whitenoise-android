@@ -67,12 +67,40 @@ def full_run_for_source(run, branch, source):
     return head == branch and event in {'push', 'schedule', 'workflow_dispatch'}
 
 
-def run_jobs(run):
-    """Read the jobs belonging to the observed attempt of the exact CI run."""
-    run_id, attempt = run['id'], run['run_attempt']
+def attempt_jobs(run_id, attempt):
+    """Read the jobs belonging to one numbered attempt of the exact CI run."""
     if any(type(number) is not int or number < 1 for number in (run_id, attempt)):
         raise ValueError('Invalid CI run or attempt identifier')
     return collection(f'actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100', 'jobs')
+
+
+def run_jobs(run):
+    """Read the jobs belonging to the observed attempt of the exact CI run."""
+    return attempt_jobs(run['id'], run['run_attempt'])
+
+
+def effective_run_jobs(run):
+    """Build the latest job result per name across attempts up to this attempt.
+
+    GitHub's "Re-run failed jobs" leaves passing jobs in earlier attempts, so a
+    partial retry's attempt endpoint only lists the re-run jobs. Walking from
+    the observed attempt back to attempt 1 preserves carried-over passes while
+    respecting newer explicit skips or failures.
+    """
+    run_id, number = run['id'], run['run_attempt']
+    latest_jobs = attempt_jobs(run_id, number)
+    resolved = {}
+    for attempt in range(number, 0, -1):
+        jobs = latest_jobs if attempt == number else attempt_jobs(run_id, attempt)
+        by_name = {}
+        for job in jobs:
+            by_name.setdefault(job['name'], []).append(job)
+        for name, matching in by_name.items():
+            if name not in resolved:
+                resolved[name] = matching
+        if FULL_UNIT_SHARDS <= resolved.keys():
+            break
+    return latest_jobs, resolved
 
 
 def failed_before_cancellation(jobs):
@@ -107,9 +135,15 @@ def decisive_attempt(run, branch, source):
         if conclusion == 'success' and branch == 'master' and candidate.get('event') == 'push':
             # A push that reused merge-group validation cannot give that older
             # evidence a new timestamp. Its exact merge-group run stands on its own.
-            jobs = run_jobs(candidate)
-            passed = {job['name'] for job in jobs
-                      if job.get('status') == 'completed' and job.get('conclusion') == 'success'}
+            # Across partial retries ("Re-run failed jobs"), passing shards stay
+            # on earlier attempts while explicit skips in a newer attempt win.
+            jobs, effective = effective_run_jobs(candidate)
+            passed = {
+                name for name, matching in effective.items()
+                if len(matching) == 1
+                and matching[0].get('status') == 'completed'
+                and matching[0].get('conclusion') == 'success'
+            }
             if not FULL_UNIT_SHARDS <= passed:
                 continue
         if conclusion != 'cancelled':
