@@ -31,14 +31,7 @@ private fun buildSyntheticVoiceM4a(
     modificationTime: Int,
     androidVersionTag: String?,
 ): ByteArray {
-    val ftyp =
-        isoBox(
-            "ftyp",
-            ascii("M4A "),
-            u32be(0),
-            ascii("M4A "),
-            ascii("mp42"),
-        )
+    val ftyp = isoBox("ftyp", ascii("M4A "), u32be(0), ascii("M4A "), ascii("mp42"))
     val mdat = isoBox("mdat", audioPayload)
     val mvhd =
         isoFullBox(
@@ -51,6 +44,20 @@ private fun buildSyntheticVoiceM4a(
             u32be(48_000),
             ByteArray(80),
         )
+    val trak = buildSyntheticVoiceTrak(creationTime, modificationTime)
+    val moovChildren =
+        buildList {
+            add(mvhd)
+            add(trak)
+            androidVersionTag?.let { tag -> add(isoFullBox("meta", version = 0, flags = 0, ascii(tag))) }
+        }
+    return concat(ftyp, mdat, isoBox("moov", *moovChildren.toTypedArray()))
+}
+
+private fun buildSyntheticVoiceTrak(
+    creationTime: Int,
+    modificationTime: Int,
+): ByteArray {
     val tkhd =
         isoFullBox(
             "tkhd",
@@ -72,26 +79,8 @@ private fun buildSyntheticVoiceM4a(
             u32be(48_000),
             ByteArray(4),
         )
-    val hdlr =
-        isoFullBox(
-            "hdlr",
-            version = 0,
-            flags = 0,
-            u32be(0),
-            ascii("soun"),
-            ByteArray(12),
-            byteArrayOf(0),
-        )
-    val mdia = isoBox("mdia", mdhd, hdlr)
-    val trak = isoBox("trak", tkhd, mdia)
-    val moovChildren =
-        buildList {
-            add(mvhd)
-            add(trak)
-            androidVersionTag?.let { tag -> add(isoFullBox("meta", version = 0, flags = 0, ascii(tag))) }
-        }
-    val moov = isoBox("moov", *moovChildren.toTypedArray())
-    return concat(ftyp, mdat, moov)
+    val hdlr = isoFullBox("hdlr", version = 0, flags = 0, u32be(0), ascii("soun"), ByteArray(12), byteArrayOf(0))
+    return isoBox("trak", tkhd, isoBox("mdia", mdhd, hdlr))
 }
 
 private fun isoFullBox(
