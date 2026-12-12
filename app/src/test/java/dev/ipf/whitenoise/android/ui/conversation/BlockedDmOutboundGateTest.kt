@@ -147,6 +147,9 @@ class BlockedDmOutboundGateTest {
                         members = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
                     )
                 val unresolvedDm = forwardTargetItem(peer = null, members = null)
+                val stalePresentationDm =
+                    forwardTargetItem(peer = null, members = null)
+                        .copy(presentationOtherMemberAccount = SECOND_MEMBER_HEX)
                 assertTrue(chats.isForwardTargetDmPeerBlocked(blockedDm))
                 assertFalse(isEligibleForwardTarget(blockedDm, ACCOUNT_ID, dmPeerBlocked = true))
                 assertFalse(chats.isForwardTargetDmPeerBlocked(unblockedDm))
@@ -155,6 +158,7 @@ class BlockedDmOutboundGateTest {
                 assertTrue(isEligibleForwardTarget(sharedGroup, ACCOUNT_ID, dmPeerBlocked = false))
                 assertTrue(chats.isForwardTargetDmPeerBlocked(unresolvedDm))
                 assertFalse(isEligibleForwardTarget(unresolvedDm, ACCOUNT_ID, dmPeerBlocked = true))
+                assertTrue(chats.isForwardTargetDmPeerBlocked(stalePresentationDm))
             } finally {
                 chats.onCleared()
             }

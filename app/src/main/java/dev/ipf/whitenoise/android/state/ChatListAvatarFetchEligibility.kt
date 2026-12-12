@@ -34,9 +34,9 @@ internal fun ChatsController.currentChatListItemForPreWarm(groupIdHex: String): 
     items.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
         ?: archivedItems.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
 
-/** True when [item] is a DM whose peer is blocked or unresolved under the live block-list mirror (#5131). */
+/** True when [item] is a DM whose authoritative roster peer is blocked or unresolved (#5131). */
 internal fun ChatsController.isForwardTargetDmPeerBlocked(item: ChatListItem): Boolean {
     if (!item.isDm()) return false
-    val peer = item.otherMemberAccount ?: item.avatarAccount
-    return peer.isNullOrBlank() || appState.runtimeMirrors.blocks.isBlockedOrUnresolved(boundAccountRef, peer)
+    val peer = item.otherMemberAccount?.takeIf(String::isNotBlank)
+    return peer == null || appState.runtimeMirrors.blocks.isBlockedOrUnresolved(boundAccountRef, peer)
 }

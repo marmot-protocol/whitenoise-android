@@ -111,6 +111,11 @@ class AppStateSendLockCoverageTest {
         assertTrue("isForwardTargetDmPeerBlocked(item)" in chats.functionBody("forwardTargets"))
         val accountWide = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AccountWideForwardTargets.kt")
         assertTrue("controller.isForwardTargetDmPeerBlocked(it)" in accountWide.functionBody("items"))
+        val forwardEligibility =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatListAvatarFetchEligibility.kt")
+                .functionBody("isForwardTargetDmPeerBlocked")
+        assertTrue("item.otherMemberAccount" in forwardEligibility)
+        assertFalse("item.avatarAccount" in forwardEligibility)
 
         val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
         assertTrue("rememberAttachmentRouteStates(chat.id, composerGate)" in screen)
