@@ -273,6 +273,20 @@ class UntrustedInputAndMediaHygieneCoverageTest {
         val widgetProvider =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgetProvider.kt")
         assertFalse("\"\${row.account}:" in widgetProvider)
+        assertTrue("IdentityFormatter::isNostrIdentityFallback" in widgetProvider)
+
+        val widgetConfig =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgetConfigureActivity.kt")
+        assertTrue("IdentityFormatter::isNostrIdentityFallback" in widgetConfig)
+
+        val widgetSignal =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/widget/WidgetRefreshSignal.kt")
+        assertTrue("warmProfilePresentationsBlocking" in widgetSignal)
+        assertTrue("chatMemberNameCached" in widgetSignal)
+
+        val agentDetails =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityDetails.kt")
+        assertTrue("formatAgentToolInputJson(input)" in agentDetails)
 
         val shell = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt")
         assertTrue(

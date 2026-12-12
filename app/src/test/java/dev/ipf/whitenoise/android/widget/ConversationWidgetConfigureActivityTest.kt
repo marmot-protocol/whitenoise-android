@@ -26,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 /** Verifies inbound-intent guarding, FLAG_SECURE, and overlay hiding on ConversationWidgetConfigureActivity. */
 @RunWith(RobolectricTestRunner::class)
@@ -85,7 +86,10 @@ class ConversationWidgetConfigureActivityTest {
                 "Alice\u202E" to "Alice: Team",
                 null to "${context.getString(R.string.profile)}: Team",
                 "npub1leakedaccountidentifier" to "${context.getString(R.string.profile)}: Team",
+                "NPUB1LEAKEDACCOUNTIDENTIFIER" to "${context.getString(R.string.profile)}: Team",
+                "\u202ENpub1MixedCaseIdentifier" to "${context.getString(R.string.profile)}: Team",
                 "a".repeat(64) to "${context.getString(R.string.profile)}: Team",
+                "A".repeat(64) to "${context.getString(R.string.profile)}: Team",
             )
         cases.forEach { (displayTitle, expected) ->
             val row =
@@ -100,9 +104,12 @@ class ConversationWidgetConfigureActivityTest {
             val titleText = root.findViewById<TextView>(R.id.widget_row_title).text.toString()
             assertEquals(expected, titleText)
             assertFalse(rawLabel in titleText)
-            assertFalse("npub1" in titleText)
+            assertFalse("npub1" in titleText.lowercase(Locale.ROOT))
             assertFalse('\u202E' in titleText)
         }
+        assertEquals("Profile 1", widgetProfileTitle("NPUB1LEAKEDACCOUNTIDENTIFIER", "Profile", 0))
+        assertEquals("Profile 2", widgetProfileTitle("\u202ENPUB1LEAKED", "Profile", 1))
+        assertEquals("Alice", widgetProfileTitle("Alice\u202E", "Profile", 0))
     }
 
     private fun Window.hasHideOverlayWindowsFlag(): Boolean {

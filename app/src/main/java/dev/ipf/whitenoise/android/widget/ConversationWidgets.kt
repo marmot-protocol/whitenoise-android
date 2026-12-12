@@ -478,15 +478,11 @@ internal object ConversationWidgets {
         profileFallback: String = "Profile",
     ): List<ConversationWidgetRow> {
         val accountDisplayTitles =
-            state.accounts
-                .mapIndexed { index, summary ->
-                    summary.label to
-                        widgetProfileTitle(
-                            state.accountDisplayNameCached(summary.accountIdHex),
-                            profileFallback,
-                            index,
-                        )
-                }.toMap()
+            if (choice.allAccounts) {
+                loadWidgetAccountDisplayTitles(state, accounts, profileFallback)
+            } else {
+                emptyMap()
+            }
         return widgetAccountRows(choice, accounts) { account ->
             var handle: ChatListWindowSubscription? = null
             try {

@@ -11,6 +11,7 @@ import android.widget.RemoteViews
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.notifications.emojiPlainText
 import kotlinx.coroutines.launch
@@ -129,8 +130,8 @@ private fun conversationWidgetRowViews(
     val title = context.emojiPlainText(row.title).ifBlank { context.getString(R.string.widget_conversation) }
     val accountTitle =
         row.accountDisplayTitle
-            ?.let { ProfileSanitizer.displayName(it) }
-            ?.takeUnless { it.isBlank() || it.startsWith("npub1") || it.matches(Regex("[a-fA-F0-9]{64}")) }
+            ?.let(ProfileSanitizer::displayName)
+            ?.takeUnless(IdentityFormatter::isNostrIdentityFallback)
             ?: context.getString(R.string.profile)
     item.setTextViewText(
         R.id.widget_row_title,

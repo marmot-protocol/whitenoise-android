@@ -32,8 +32,18 @@ private const val MAX_AGENT_OPERATION_PREVIEW_LENGTH = 280
 private const val MAX_AGENT_OPERATION_TEXT_LENGTH = 4_096
 private const val MAX_AGENT_OPERATION_ARGUMENTS_LENGTH = 8_192
 
-internal fun formatAgentOperationArguments(argumentsJson: String): String {
-    val sanitized = sanitizeAgentOperationField(argumentsJson, MAX_AGENT_OPERATION_ARGUMENTS_LENGTH)
+/** Formats legacy kind-1202 tool arguments with the legacy 8,192-character display cap. */
+internal fun formatAgentOperationArguments(argumentsJson: String): String =
+    formatBoundedAgentJson(argumentsJson, MAX_AGENT_OPERATION_ARGUMENTS_LENGTH)
+
+/** Formats current kind-1201 tool input JSON (already bounded by [AgentItemBodyParser]) without legacy truncation. */
+internal fun formatAgentToolInputJson(inputJson: String): String = formatBoundedAgentJson(inputJson, maxLength = null)
+
+private fun formatBoundedAgentJson(
+    rawJson: String,
+    maxLength: Int?,
+): String {
+    val sanitized = sanitizeAgentOperationField(rawJson, maxLength)
     if (!GroupSystemEventJson.nestingWithin(sanitized, MAX_AGENT_OPERATION_JSON_DEPTH)) return sanitized
     return runCatching {
         val formatted =
@@ -42,14 +52,17 @@ internal fun formatAgentOperationArguments(argumentsJson: String): String {
                 '[' -> JSONArray(sanitized).toString(2)
                 else -> sanitized
             }
-        sanitizeAgentOperationField(formatted, MAX_AGENT_OPERATION_ARGUMENTS_LENGTH)
+        sanitizeAgentOperationField(formatted, maxLength)
     }.getOrDefault(sanitized)
 }
 
 private fun sanitizeAgentOperationField(
     raw: String,
-    maxLength: Int,
-): String = ProfileSanitizer.safeTake(ProfileSanitizer.stripUnsafe(raw).trim(), maxLength)
+    maxLength: Int?,
+): String {
+    val cleaned = ProfileSanitizer.stripUnsafe(raw).trim()
+    return if (maxLength != null) ProfileSanitizer.safeTake(cleaned, maxLength) else cleaned
+}
 
 object AgentOperationProjector {
     private const val OperationNameTag = "operation-name"

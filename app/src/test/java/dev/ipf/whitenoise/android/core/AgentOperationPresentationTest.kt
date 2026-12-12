@@ -111,6 +111,19 @@ class AgentOperationPresentationTest {
         assertEquals(nested, formatAgentOperationArguments(nested))
     }
 
+    /** Legacy kind-1202 arguments stay capped at 8,192 chars while current kind-1201 tool inputs stay intact. */
+    @Test
+    fun legacyArgumentsRespectCapWhileCurrentToolInputPreservesLargeJson() {
+        val largePayload = "j".repeat(20_000)
+        val largeInput = JSONObject().put("payload", largePayload).toString()
+
+        assertEquals(8_192, formatAgentOperationArguments(largeInput).length)
+
+        val formatted = formatAgentToolInputJson(largeInput)
+        assertTrue(formatted.contains('\n'))
+        assertEquals(largePayload, JSONObject(formatted).getString("payload"))
+    }
+
     @Test
     fun nonAgentOperationDoesNotMapToToolCallPresentation() {
         assertEquals(null, AgentOperationProjector.project(agentOperation("hello").copy(kind = 9uL)))
