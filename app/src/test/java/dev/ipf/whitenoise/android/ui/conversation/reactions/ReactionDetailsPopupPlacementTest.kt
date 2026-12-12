@@ -120,7 +120,7 @@ class ReactionDetailsPopupPlacementTest {
     }
 
     @Test
-    fun horizontalPlacementClampsWithinNarrowAndTwoPaneBounds() {
+    fun horizontalPlacementClampsWithinNarrowPhoneBounds() {
         // Incoming bubble offset past available right room clamps flush to maxRight (348 - 264 = 84).
         assertEquals(
             84,
@@ -147,6 +147,10 @@ class ReactionDetailsPopupPlacementTest {
                 maxRight = 300,
             ),
         )
+    }
+
+    @Test
+    fun horizontalPlacementClampsWithinTwoPaneBounds() {
         // Two-pane detail pane [320..680] with 12 px margin clamps incoming & outgoing inside [332..668].
         val outgoingPos =
             ReactionDetailsPopupPositionProvider(
