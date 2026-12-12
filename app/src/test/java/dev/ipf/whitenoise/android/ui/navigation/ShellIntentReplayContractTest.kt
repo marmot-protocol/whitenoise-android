@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationProfileTileRoute
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
+import dev.ipf.whitenoise.android.notifications.PinnedConversationCapability
 import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapState
 import dev.ipf.whitenoise.android.state.AppLockController
@@ -307,7 +308,14 @@ class ShellIntentReplayContractTest {
     @Test fun aPinTapHeldForTheLockDecisionOutranksAnOlderPendingLinkOnRecreation() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val externalLink = Intent(Intent.ACTION_VIEW, Uri.parse(EXTERNAL_LINK), context, MainActivity::class.java)
-        val pinTap = Intent(context, MainActivity::class.java).setAction(PinnedConversationNavigation.ACTION_OPEN)
+        val capability =
+            PinnedConversationCapability(
+                ConversationTimelineTestIds.ACCOUNT_REF,
+                ConversationTimelineTestIds.GROUP_ID,
+                "a".repeat(32),
+                "b".repeat(32),
+            )
+        val pinTap = PinnedConversationNavigation.intent(context, capability)
         val externalLookupStarted = CountDownLatch(1)
         val releaseExternalLookup = CountDownLatch(1)
         val externalLookups = AtomicInteger()
