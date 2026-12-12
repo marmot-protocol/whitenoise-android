@@ -134,8 +134,8 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         val flagBody = secureFlag.functionBody("WindowSecureFlag")
         assertTrue("WindowSecureFlag must resolve Compose DialogWindowProvider", "DialogWindowProvider" in flagBody)
         assertTrue(
-            "WindowSecureFlag must retain FLAG_SECURE on dialog windows",
-            "dialogWindow?.retainSecureFlag()" in flagBody,
+            "WindowSecureFlag must retain FLAG_SECURE on dialog windows while preserving existing secure flags",
+            "dialogWindow?.retainSecureFlag(preserveExisting = true)" in flagBody,
         )
         assertTrue(
             "WindowSecureFlag must release FLAG_SECURE on dialog windows",
