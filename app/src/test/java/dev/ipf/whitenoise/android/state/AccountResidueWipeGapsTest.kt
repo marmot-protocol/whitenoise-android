@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.audio.sweepOrphanedVoiceDraftPlaybacks
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -262,6 +263,58 @@ class AccountResidueWipeGapsTest {
             cacheRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun missedDeviceLinkDeletionRemainsRetryableWhenConcurrentRereadPublishesBeforeCommit() =
+        runBlocking {
+            val nowSec = System.currentTimeMillis() / 1_000L
+            missedLinksPrefs()
+                .edit()
+                .putStringSet(LEAVING, setOf("$nowSec:false:missed-$LEAVING"))
+                .putStringSet(STAYING, setOf("$nowSec:false:missed-$STAYING"))
+                .commit()
+            var failCommit = true
+            val durableMissed = ConcurrentHashMap.newKeySet<String>().apply { addAll(listOf(LEAVING, STAYING)) }
+            val faultyContext = failingCommitPrefsContext("missed_device_links", durableMissed) { failCommit }
+            val rereadStarted = CompletableDeferred<Unit>()
+            val releaseReread = CompletableDeferred<Unit>()
+            var gateStayingReread = false
+            val watcher =
+                DeviceLinkRequestWatcher(
+                    readSnapshot = { account ->
+                        if (gateStayingReread && account == STAYING) {
+                            rereadStarted.complete(Unit)
+                            releaseReread.await()
+                        }
+                        linkSnapshot("p-$account")
+                    },
+                    records = DeviceLinkRequestRecords(faultyContext),
+                )
+            watcher.refresh(listOf(LEAVING, STAYING))
+            gateStayingReread = true
+            val rereadJob = launch(Dispatchers.Default) { watcher.reread(STAYING) }
+            rereadStarted.await()
+
+            var interleaved = false
+            watcher.beforeDurableRemovalForTests = {
+                if (!interleaved) {
+                    interleaved = true
+                    releaseReread.complete(Unit)
+                    runBlocking { withTimeout(5_000L) { rereadJob.join() } }
+                }
+            }
+            val match = AccountResidueMatch.absentFrom(listOf(account(STAYING)))
+            assertTrue(runCatching { watcher.removeAccounts(match) }.isFailure)
+            assertFalse("async observe apply evicted leaving key from memory", LEAVING in missedLinksPrefs().all)
+            assertTrue("failed commit left leaving missed-link history on durable disk", LEAVING in durableMissed)
+            assertEquals(listOf("missed-$STAYING"), watcher.attempts!!.missed(STAYING).map { it.id })
+
+            failCommit = false
+            watcher.removeAccounts(match)
+            assertFalse("retry commit must remove leaving missed-link history from disk", LEAVING in durableMissed)
+            assertTrue("surviving missed-link history must stay on durable disk", STAYING in durableMissed)
+            assertEquals(listOf("missed-$STAYING"), watcher.attempts!!.missed(STAYING).map { it.id })
+        }
 
     private fun seedAll(
         state: WhiteNoiseAppState,

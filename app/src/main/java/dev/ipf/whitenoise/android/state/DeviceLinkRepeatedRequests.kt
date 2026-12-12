@@ -93,12 +93,25 @@ internal class DeviceLinkRequestHistory(
         commit: Boolean = false,
     ) {
         synchronized(lock) {
+            val removedKeys = preferences.all.keys - history.keys
             pendingRemovedAccounts.removeAll(history.keys)
             val edit = preferences.edit().clear()
             history.forEach { (account, requests) ->
                 edit.putStringSet(account, requests.mapTo(mutableSetOf()) { (prompt, seen) -> "$seen:$prompt" })
             }
-            if (commit) edit.commit() else edit.apply()
+            if (commit) {
+                if (edit.commit()) pendingRemovedAccounts.clear() else pendingRemovedAccounts.addAll(removedKeys)
+            } else {
+                pendingRemovedAccounts.addAll(removedKeys)
+                edit.apply()
+            }
+        }
+    }
+
+    /** Marks matching stored accounts for durable commit even if an async write evicts them first. */
+    fun markPendingRemoval(removeAccount: (String) -> Boolean) {
+        synchronized(lock) {
+            pendingRemovedAccounts.addAll(preferences.all.keys.filter(removeAccount))
         }
     }
 

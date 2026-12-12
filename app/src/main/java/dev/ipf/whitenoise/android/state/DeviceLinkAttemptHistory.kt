@@ -49,6 +49,14 @@ internal class DeviceLinkAttemptHistory(
         return recent(stored).filterNot { it.reviewed }
     }
 
+    /** Marks matching stored or cached accounts for durable commit even if async observe evicts them first. */
+    fun markPendingRemoval(removeAccount: (String) -> Boolean) {
+        synchronized(lock) {
+            pendingRemovedAccounts.addAll(preferences.all.keys.filter(removeAccount))
+            pendingRemovedAccounts.addAll(attempts.keys.filter(removeAccount))
+        }
+    }
+
     fun forget(accountRef: String) =
         synchronized(lock) {
             val staleKeys = preferences.all.keys.filter { it == accountRef }
@@ -132,7 +140,9 @@ internal class DeviceLinkAttemptHistory(
 
     private fun updateLocked(next: Map<String, List<DeviceLinkAttempt>>) {
         if (next == attempts) return
+        val removedByApply = (preferences.all.keys + attempts.keys) - next.keys
         pendingRemovedAccounts.removeAll(next.keys)
+        pendingRemovedAccounts.addAll(removedByApply)
         val editor = preferences.edit().clear()
         next.forEach { (account, entries) ->
             editor.putStringSet(

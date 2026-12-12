@@ -184,6 +184,10 @@ internal class DeviceLinkRequestWatcher(
     private val stateLock = Any()
     private val activeReads = mutableSetOf<InFlightRead>()
 
+    // Runs between releasing stateLock in removeAccounts and committing record cleanup, so tests can interleave reads.
+    @Volatile
+    internal var beforeDurableRemovalForTests: (() -> Unit)? = null
+
     // Serializes read-and-publish so an older read can never replace a newer one.
     private val reads = Mutex()
 
@@ -238,6 +242,8 @@ internal class DeviceLinkRequestWatcher(
     /** Removes the wiped profile and retires reads started before the wipe without letting disk failures escape. */
     fun forgetAccount(accountRef: String) {
         synchronized(stateLock) {
+            records?.attempts?.markPendingRemoval { it == accountRef }
+            records?.unanswered?.markPendingRemoval { it == accountRef }
             retireInFlightReadsLocked { it == accountRef }
             unanswered = unanswered - accountRef
             accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
@@ -252,6 +258,8 @@ internal class DeviceLinkRequestWatcher(
     /** Durably removes persisted and in-memory link-request records for every account [match] selects. */
     fun removeAccounts(match: AccountResidueMatch) {
         synchronized(stateLock) {
+            records?.attempts?.markPendingRemoval(match::label)
+            records?.unanswered?.markPendingRemoval(match::label)
             retireInFlightReadsLocked(match::label)
             val remainingUnanswered = unanswered.filterKeys { !match.label(it) }
             val remainingSnapshots = snapshots.filterKeys { !match.label(it) }
@@ -262,6 +270,7 @@ internal class DeviceLinkRequestWatcher(
             successfulReads = successfulReads.filterKeys { !match.label(it) }
             if (inMemoryChanged) publish(remainingSnapshots, persistRecords = false)
         }
+        beforeDurableRemovalForTests?.invoke()
         records?.attempts?.removeAccounts(match::label)
         records?.unanswered?.removeAccounts(match::label)
     }
