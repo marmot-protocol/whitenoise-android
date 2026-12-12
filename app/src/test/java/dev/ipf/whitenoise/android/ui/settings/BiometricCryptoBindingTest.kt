@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.app.Activity
 import android.hardware.biometrics.BiometricPrompt
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.ui.devices.CredentialOutcome
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkCredentialPrompt
 import dev.ipf.whitenoise.android.ui.devices.verifyDeviceLinkConsentResult
@@ -44,7 +45,7 @@ class BiometricCryptoBindingTest {
         val forged = encryptCipher()
         assertFalse(
             verifyDeviceLinkConsentResult(
-                BiometricPrompt.AUTHENTICATION_RESULT_TYPE_UNKNOWN,
+                UNKNOWN_AUTHENTICATION_RESULT_TYPE,
                 expected,
                 expected,
             ),
@@ -196,7 +197,7 @@ class BiometricCryptoBindingTest {
         prompt.request { outcomes += it }
         assertSame(cipherToIssue, boundCrypto?.cipher)
         callback!!.onAuthenticationSucceeded(
-            authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_UNKNOWN),
+            authResult(boundCrypto, UNKNOWN_AUTHENTICATION_RESULT_TYPE),
         )
         assertEquals(listOf(CredentialOutcome.Cancelled), outcomes)
 
@@ -251,11 +252,11 @@ class BiometricCryptoBindingTest {
     /** Device-linking flows share biometric-or-PIN CryptoObject gates and tapjacking protection (#5102). */
     @Test
     fun deviceLinkingFlowsGateMutationsBehindBiometricOrPinAndProtectDialogs() {
-        val consent = dev.ipf.whitenoise.android.appModuleSource(DEVICE_LINK_CONSENT)
+        val consent = appModuleSource(DEVICE_LINK_CONSENT)
         assertTrue("KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL" in consent)
         assertTrue(".setAllowedAuthenticators(APP_LOCK_ALLOWED_AUTHENTICATORS)" in consent)
 
-        val route = dev.ipf.whitenoise.android.appModuleSource(LINKED_DEVICES_ROUTE)
+        val route = appModuleSource(LINKED_DEVICES_ROUTE)
         assertTrue("rememberDeviceCredentialChallenge(title = R.string.link_consent_unlock)" in route)
         assertTrue("deviceAuth.request {" in route)
         assertTrue("deviceAuth.request { scope.launch { management.devices.remove(device.slotIdHex) } }" in route)
@@ -263,7 +264,7 @@ class BiometricCryptoBindingTest {
             "deviceAuth.request { scope.launch { if (management.devices.resetForRepair()) onRepaired() } }" in route,
         )
 
-        val health = dev.ipf.whitenoise.android.appModuleSource(LINKED_DEVICES_HEALTH)
+        val health = appModuleSource(LINKED_DEVICES_HEALTH)
         assertTrue("protectInput = true" in health)
     }
 
@@ -289,6 +290,7 @@ class BiometricCryptoBindingTest {
             .newInstance(crypto, authenticationType)
 
     private companion object {
+        const val UNKNOWN_AUTHENTICATION_RESULT_TYPE = -1
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val DEVICE_LINK_CONSENT = "src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt"
         const val LINKED_DEVICES_ROUTE = "src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt"
