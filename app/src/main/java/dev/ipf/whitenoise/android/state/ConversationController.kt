@@ -768,13 +768,7 @@ class ConversationController(
     internal val durableAcceptanceCallbacks =
         appState.durableAcceptanceCallbacks(conversationAccountRef, initialGroup.groupIdHex)
     private val initialTimeline =
-        initialConversationTimeline(
-            preview = initialTimelinePreview,
-            accountIdHex = conversationAccountIdHex,
-            groupIdHex = initialGroup.groupIdHex,
-            pendingConfirmation = group.pendingConfirmation || initialInviteConfirmationUnresolved,
-            optimisticMessages = optimisticMessages.values,
-        )
+        buildInitialTimeline(initialTimelinePreview, initialGroup, initialInviteConfirmationUnresolved)
 
     /** Whether construction had enough complete local UI state to paint a real bubble. */
     val hadInitialTimelineSeed: Boolean = initialTimeline.isNotEmpty()
@@ -918,6 +912,7 @@ class ConversationController(
      * retries or cancels (#4902). Main-thread only; a failed read is not kept, so the next composition reads again.
      */
     internal val nativeAttachmentStateReads = HashMap<String, NativeAttachmentStateRead>()
+    internal val displayThumbnailWarms = DisplayThumbnailWarmRegistry()
     private val stickers = appState.stickersFor(conversationAccountRef)
 
     /** The bound account's sticker packs, shared with its other conversations. */

@@ -34,6 +34,13 @@ internal class DisplayThumbnailToken internal constructor(
     internal fun sourceCurrent(): Boolean = revision.get() == capturedRevision
 }
 
+/** Decoded derivative together with its authenticated envelope provenance and generation token. */
+internal data class StoredDisplayThumbnail(
+    val source: DisplayThumbnailSource,
+    val thumbnail: MediaThumbnail,
+    val token: DisplayThumbnailToken,
+)
+
 /**
  * Bounded encrypted derivatives of verified static pixels, never a source of original attachment availability.
  * Slots are account/chat/message/attachment/size scoped through [DisplayThumbnailSource.attachmentKey]. Their
@@ -237,7 +244,15 @@ internal class PersistentDisplayThumbnails(
         token: DisplayThumbnailToken,
     ): MediaThumbnail? {
         if (token.source != source || !isCurrent(token) || source.ciphertextTag.isBlank()) return null
-        for (edge in thumbnailDecodeBuckets.filter { it >= requestedEdge }) {
+        // When the caller passes 0 (pre-warm before layout), prefer the sharpest stored derivative so the
+        // first bubble frame does not trigger an immediate second disk read for a larger bucket.
+        val buckets =
+            if (requestedEdge == 0) {
+                thumbnailDecodeBuckets.reversed()
+            } else {
+                thumbnailDecodeBuckets.filter { it >= requestedEdge }
+            }
+        for (edge in buckets) {
             val key = slot(source, edge)
             val bytes = disk.get(key)
             if (bytes != null) {
@@ -255,6 +270,37 @@ internal class PersistentDisplayThumbnails(
                     return null
                 }
             }
+        }
+        return null
+    }
+
+    /**
+     * Reads the sharpest stored derivative for [attachmentKey] before a timeline record supplies its reference.
+     * The authenticated envelope header binds provenance and dimensions; callers must still verify MDK retention
+     * and [isCurrent] before publishing into memory.
+     */
+    @Suppress("ReturnCount")
+    fun readStoredByAttachmentKey(attachmentKey: String): StoredDisplayThumbnail? {
+        if (attachmentKey.isBlank() || invalidations.get() != 0) return null
+        for (edge in thumbnailDecodeBuckets.reversed()) {
+            val key = slot(attachmentKey, edge)
+            val bytes = disk.get(key) ?: continue
+            val header = runCatching { header(bytes) }.getOrNull()
+            if (header == null) {
+                synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
+                continue
+            }
+            if (header.source.attachmentKey != attachmentKey || header.edge != edge) continue
+            val token = captureGeneration(header.source)
+            if (!isCurrent(token)) return null
+            val entry = runCatching { decode(bytes, header) }.getOrNull()
+            if (entry == null) {
+                synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
+                continue
+            }
+            if (isCurrent(token)) return StoredDisplayThumbnail(header.source, entry, token)
+            entry.bitmap.recycle()
+            return null
         }
         return null
     }

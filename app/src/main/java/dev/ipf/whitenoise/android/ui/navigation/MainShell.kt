@@ -1244,7 +1244,7 @@ internal fun MainShell(
                         initialChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef),
                         initialInviteConfirmationUnresolved = openChat.inviteConfirmationUnresolved,
                         initialIsDm = openChat.isDm(),
-                        initialTimelinePreview = openChat.projection?.lastMessage,
+                        initialTimelinePreview = conversationEntryChatListRow(openChat, chatsController, accountRef)?.lastMessage,
                         accountRefOverride = accountRef.takeIf { it != appState.activeAccountRef },
                         startOnConstruction = true,
                         copy = conversationControllerCopy,

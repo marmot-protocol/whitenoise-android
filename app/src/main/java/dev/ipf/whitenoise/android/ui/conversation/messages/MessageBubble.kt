@@ -240,13 +240,7 @@ internal fun MessageBubble(
             PollMessageActionOwner(controller.boundAccountRef, controller.group.groupIdHex, record.messageIdHex)
         }
     val actionsReadOnly = readOnly || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
-    val protocolAttachments =
-        rememberMessageAttachments(
-            tags = record.tags,
-            messageIdHex = record.messageIdHex,
-            sourceEpoch = record.sourceEpoch,
-            projectedMedia = item.projected?.media,
-        )
+    val protocolAttachments = rememberMessageAttachments(item)
     // NIP-30 artwork renders inline in the text, so it is not listed as a shared file.
     val receivedEmoji = LocalReceivedEmoji.current
     val messageAttachments =

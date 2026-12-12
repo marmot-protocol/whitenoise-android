@@ -35,7 +35,11 @@ class ConversationInitialTimelineTest {
                 preview(plaintext = ""),
                 preview(kind = 7uL),
                 preview(deleted = true),
-                preview(attachmentKind = ChatListAttachmentKindFfi.PHOTO, attachmentCount = 1u),
+                preview(attachmentKind = ChatListAttachmentKindFfi.PHOTO, attachmentCount = 0u),
+                preview(attachmentKind = ChatListAttachmentKindFfi.VIDEO, attachmentCount = 1u),
+                preview(attachmentKind = ChatListAttachmentKindFfi.AUDIO, attachmentCount = 1u),
+                preview(attachmentKind = ChatListAttachmentKindFfi.FILE, attachmentCount = 1u),
+                preview(attachmentKind = ChatListAttachmentKindFfi.MIXED, attachmentCount = 2u),
                 preview(contentTokens = markdown(truncated = true)),
                 preview(deliveryState = ChatListMessageDeliveryStateFfi.FAILED),
                 // A seeded event card would paint as Loading before the first page can warm it (#2238).
@@ -69,6 +73,50 @@ class ConversationInitialTimelineTest {
                 initialConversationTimeline(preview(plaintext = plaintext), GROUP_ID, false, emptyList()).size,
             )
         }
+    }
+
+    @Test
+    fun sixteenByteMlsGroupIdAndPhotoPreviewsSeedOnFirstFrame() {
+        val mlsGroupId = "01".repeat(16)
+        val photo =
+            initialConversationTimeline(
+                preview =
+                    preview(
+                        plaintext = "Sunset",
+                        attachmentKind = ChatListAttachmentKindFfi.PHOTO,
+                        attachmentCount = 3u,
+                    ),
+                groupIdHex = mlsGroupId,
+                pendingConfirmation = false,
+                optimisticMessages = emptyList(),
+                cachedThumbnailDimensions = { _, index -> if (index == 0) 640 to 480 else null },
+            )
+        assertEquals(1, photo.size)
+        val row = photo.single()
+        assertTrue(row.isInitialSeed)
+        assertEquals("Sunset", row.record.plaintext)
+        assertEquals(3, row.seedVisualMedia.size)
+        assertEquals("640x480", row.seedVisualMedia[0].dim)
+        assertEquals(null, row.seedVisualMedia[1].dim)
+        assertEquals("", row.seedVisualMedia[0].ciphertextSha256)
+    }
+
+    @Test
+    fun expiredPreviewIsNotSeeded() {
+        val expired =
+            preview().copy(
+                retentionSeconds = 60uL,
+                retentionExpiresAt = 50uL,
+            )
+        assertTrue(
+            initialConversationTimeline(
+                preview = expired,
+                groupIdHex = GROUP_ID,
+                pendingConfirmation = false,
+                optimisticMessages = emptyList(),
+                nowSeconds = 100uL,
+            ).isEmpty(),
+        )
     }
 
     @Test

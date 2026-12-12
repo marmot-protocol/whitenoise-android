@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.media
 
 import android.graphics.Bitmap
 import android.util.Base64
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -59,6 +62,25 @@ object Thumbhash {
     // of base64 through Base64.decode() during placeholder rendering.
     private const val MAX_THUMBHASH_B64_CHARS = 64
     private const val MAX_THUMBHASH_BYTES = 64
+    private const val DECODED_CACHE_ENTRIES = 256
+
+    // Tiny process-scoped cache of decoded 32x32 (~4 KiB) placeholder bitmaps (~1 MiB max).
+    private val decodedImageCache = LruCache<String, ImageBitmap>(DECODED_CACHE_ENTRIES)
+
+    /** Returns an already-decoded placeholder synchronously so revisited/warmed bubbles draw on frame 0. */
+    fun cachedImageBitmap(base64Hash: String?): ImageBitmap? =
+        base64Hash?.takeIf { it.isNotBlank() && it.length <= MAX_THUMBHASH_B64_CHARS }?.let {
+            synchronized(decodedImageCache) { decodedImageCache.get(it) }
+        }
+
+    /** Decodes off main and populates [decodedImageCache] for instant first-frame reuse. */
+    fun decodeToImageBitmapCached(base64Hash: String?): ImageBitmap? {
+        if (base64Hash.isNullOrBlank() || base64Hash.length > MAX_THUMBHASH_B64_CHARS) return null
+        cachedImageBitmap(base64Hash)?.let { return it }
+        val decoded = decodeToBitmap(base64Hash)?.asImageBitmap() ?: return null
+        synchronized(decodedImageCache) { decodedImageCache.put(base64Hash, decoded) }
+        return decoded
+    }
 
     /**
      * Decode a base64 thumbhash string into a small ARGB_8888 bitmap

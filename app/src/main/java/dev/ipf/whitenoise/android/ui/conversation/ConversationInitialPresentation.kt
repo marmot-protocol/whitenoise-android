@@ -112,6 +112,35 @@ internal fun conversationTranscriptVisibilityCommitted(
         )
 
 /**
+ * Reverse-layout tail opens anchor at index 0 (the newest row), so a seeded row or newly-published
+ * authoritative tail page is already at its physical end on the frame that measures it rather than
+ * burning an extra blank frame in the baseline effect.
+ */
+@Suppress("LongParameterList")
+internal fun conversationReverseTailVisibilityCommitted(
+    controller: ConversationController,
+    initialTimelineAnchored: Boolean,
+    anchorTailImmediately: Boolean,
+    seededTailAlignmentCommitted: Boolean,
+    timelineViewport: ConversationTimelineViewport,
+    listState: LazyListState,
+): Boolean {
+    val reverseTailReady =
+        anchorTailImmediately &&
+            (controller.initialTimelineSeedActive || controller.hasPublishedAuthoritativeTimeline) &&
+            controller.timeline.any(::conversationTimelineRowVisible)
+    val anchoredForPaint = initialTimelineAnchored || reverseTailReady
+    val tailPending = anchoredForPaint && anchorTailImmediately && !seededTailAlignmentCommitted
+    return conversationTranscriptVisibilityCommitted(
+        initialTimelineAnchored = anchoredForPaint,
+        anchorTailImmediately = anchorTailImmediately,
+        seededTailAlignmentCommitted = seededTailAlignmentCommitted,
+        viewportMeasured = tailPending && timelineViewport.readingLayoutInfo().viewportSize.height > 0,
+        canScrollTowardNewest = tailPending && listState.canScrollBackward,
+    )
+}
+
+/**
  * Baselines an immediately seeded transcript after its first measure. If the
  * real final row is taller than the viewport, it is snapped to its measured
  * physical end before [onTailAlignmentCommitted] opens the one-shot draw gate.

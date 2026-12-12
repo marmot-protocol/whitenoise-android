@@ -1,27 +1,60 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.ChatListAttachmentKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
+import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.ui.conversation.media.MAX_VISIBLE_GALLERY_FRAMES
 import dev.ipf.whitenoise.android.ui.conversation.nostr.mayNameNostrEventCard
+
+/** Builds this controller's construction-time timeline seed using already-warm L1 thumbnail dimensions. */
+internal fun ConversationController.buildInitialTimeline(
+    preview: ChatListMessagePreviewFfi?,
+    initialGroup: AppGroupRecordFfi,
+    initialInviteConfirmationUnresolved: Boolean,
+): List<TimelineMessage> =
+    initialConversationTimeline(
+        preview = preview,
+        accountIdHex = conversationAccountIdHex,
+        groupIdHex = initialGroup.groupIdHex,
+        pendingConfirmation = group.pendingConfirmation || initialInviteConfirmationUnresolved,
+        optimisticMessages = optimisticMessages.values,
+        cachedThumbnailDimensions = { messageIdHex, attachmentIndex ->
+            conversationAccountRef?.let { account ->
+                appState
+                    .cachedMediaThumbnailEntry(
+                        mediaCacheKey(account, initialGroup.groupIdHex, messageIdHex, attachmentIndex),
+                        requestedMaxEdgePx = 0,
+                    )?.bitmap
+                    ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+                    ?.let { it.width to it.height }
+            }
+        },
+    )
 
 /**
  * Builds the short-lived timeline shown while the authoritative MDK page opens.
  *
- * The chat-list projection deliberately carries less data than a timeline row.
- * Only an undeleted, complete plain-text kind-9 preview can therefore be
- * reconstructed without inventing tags or rendering a derived protocol event as
- * a chat bubble. A preview that names an event card is left out too, because its
- * card could not be warmed before this seed paints (#2238). Full optimistic rows
- * are already conversation-scoped UI state and take precedence when the
+ * The chat-list projection carries less data than a full timeline row, so only
+ * undeleted, non-expired kind-9 plain-text or photo previews are seeded. Photo
+ * seeds reuse already-cached L1 thumbnail dimensions when present and never
+ * start network transfers or open the viewer before MDK's authoritative page
+ * replaces them. A preview naming an event card stays out so its card never
+ * paints unwarmed (#2238). Full optimistic rows take precedence when the
  * chat-list preview points at the same message.
  */
+@Suppress("LongParameterList")
 internal fun initialConversationTimeline(
     preview: ChatListMessagePreviewFfi?,
     groupIdHex: String,
     pendingConfirmation: Boolean,
     optimisticMessages: Collection<TimelineMessage>,
     accountIdHex: String? = null,
+    nowSeconds: ULong = (System.currentTimeMillis() / 1_000L).coerceAtLeast(0L).toULong(),
+    cachedThumbnailDimensions: (messageIdHex: String, attachmentIndex: Int) -> Pair<Int, Int>? = { _, _ -> null },
 ): List<TimelineMessage> {
     if (pendingConfirmation) return emptyList()
     val byMessageId = linkedMapOf<String, TimelineMessage>()
@@ -30,25 +63,37 @@ internal fun initialConversationTimeline(
         if (messageId.isNotBlank()) byMessageId[messageId] = message
     }
     preview
-        ?.toInitialTimelineMessage(groupIdHex, accountIdHex)
+        ?.toInitialTimelineMessage(groupIdHex, accountIdHex, nowSeconds, cachedThumbnailDimensions)
         ?.let { seed -> byMessageId.putIfAbsent(seed.record.messageIdHex.lowercase(), seed) }
     return byMessageId.values.sortedWith(::compareTimelineMessages)
 }
 
 internal fun shouldDiscardInitialTimelineSeedForFailure(published: Boolean): Boolean = !published
 
-private fun ChatListMessagePreviewFfi.isRenderableInitialSeed(groupIdHex: String): Boolean =
+/** Real OpenMLS group IDs are typically 16 bytes (32 hex chars), up to MDK's 1024-byte ceiling. */
+internal fun isValidMlsGroupIdHex(groupIdHex: String): Boolean =
+    groupIdHex.length in 2..MAX_MLS_GROUP_ID_HEX_CHARS &&
+        groupIdHex.length % 2 == 0 &&
+        groupIdHex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+
+private fun ChatListMessagePreviewFfi.isRenderablePhotoPreview(): Boolean = attachmentKind == ChatListAttachmentKindFfi.PHOTO && attachmentCount >= 1u
+
+private fun ChatListMessagePreviewFfi.isRenderablePlainTextPreview(): Boolean = attachmentKind == null && attachmentCount == 0u && plaintext.isNotBlank()
+
+private fun ChatListMessagePreviewFfi.isRenderableInitialSeed(
+    groupIdHex: String,
+    nowSeconds: ULong,
+): Boolean =
     ConversationController.HEX_MESSAGE_ID.matches(messageIdHex) &&
-        ConversationController.HEX_MESSAGE_ID.matches(groupIdHex) &&
+        isValidMlsGroupIdHex(groupIdHex) &&
         ConversationController.HEX_MESSAGE_ID.matches(sender) &&
         !deleted &&
+        !previewExpired(nowSeconds) &&
         kind == CHAT_MESSAGE_KIND &&
-        plaintext.isNotBlank() &&
         // A seeded card would start as Loading before the first page warms it, so such a preview waits for the page.
         !mayNameNostrEventCard(plaintext) &&
-        attachmentKind == null &&
-        attachmentCount == 0u &&
-        !contentTokens.truncated
+        !contentTokens.truncated &&
+        (isRenderablePlainTextPreview() || isRenderablePhotoPreview())
 
 private fun initialSeedStatus(deliveryState: ChatListMessageDeliveryStateFfi): MessageStatus? =
     when (deliveryState) {
@@ -67,9 +112,11 @@ private fun initialSeedStatus(deliveryState: ChatListMessageDeliveryStateFfi): M
 private fun ChatListMessagePreviewFfi.toInitialTimelineMessage(
     groupIdHex: String,
     accountIdHex: String?,
+    nowSeconds: ULong,
+    cachedThumbnailDimensions: (messageIdHex: String, attachmentIndex: Int) -> Pair<Int, Int>?,
 ): TimelineMessage? {
     val status = initialSeedStatus(deliveryState)
-    if (status == null || !isRenderableInitialSeed(groupIdHex)) return null
+    if (status == null || !isRenderableInitialSeed(groupIdHex, nowSeconds)) return null
     val record =
         AppMessageRecordFfi(
             invalidated = false,
@@ -82,19 +129,50 @@ private fun ChatListMessagePreviewFfi.toInitialTimelineMessage(
             kind = kind,
             tags = emptyList(),
             sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
+            retentionSeconds = retentionSeconds,
+            retentionExpiresAt = retentionExpiresAt,
             recordedAt = timelineAt,
             receivedAt = timelineAt,
             sticker = sticker,
         )
+    val seedVisualMedia =
+        if (isRenderablePhotoPreview()) {
+            val count = attachmentCount.toInt().coerceIn(1, MAX_SEEDED_PHOTO_ATTACHMENTS)
+            List(count) { index ->
+                val dims =
+                    if (index < MAX_VISIBLE_GALLERY_FRAMES) {
+                        cachedThumbnailDimensions(messageIdHex, index)
+                    } else {
+                        null
+                    }
+                MediaAttachmentReferenceFfi(
+                    locators = emptyList(),
+                    ciphertextSha256 = "",
+                    plaintextSha256 = "",
+                    nonceHex = "",
+                    fileName = "",
+                    mediaType = SEED_PHOTO_MEDIA_TYPE,
+                    version = EncryptedMediaVersionFfi.V1,
+                    sourceEpoch = 0uL,
+                    dim = dims?.let { "${it.first}x${it.second}" },
+                    thumbhash = null,
+                )
+            }
+        } else {
+            emptyList()
+        }
     val sibling = status == MessageStatus.Received && sender.equals(accountIdHex, ignoreCase = true)
     return TimelineMessage(
         id = "msg:$messageIdHex",
         record = record,
         status = if (sibling) MessageStatus.Sent else status,
         fromOtherOwnDevice = sibling,
+        isInitialSeed = true,
+        seedVisualMedia = seedVisualMedia,
     )
 }
 
 private const val CHAT_MESSAGE_KIND = 9uL
+private const val MAX_MLS_GROUP_ID_HEX_CHARS = 2048
+private const val MAX_SEEDED_PHOTO_ATTACHMENTS = 64
+private const val SEED_PHOTO_MEDIA_TYPE = "image/jpeg"

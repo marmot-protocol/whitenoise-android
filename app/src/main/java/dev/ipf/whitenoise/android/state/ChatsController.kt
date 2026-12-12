@@ -1474,6 +1474,7 @@ class ChatsController private constructor(
     }
 
     internal val recomputeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val photoThumbnailWarm = ChatListPhotoThumbnailWarmState()
 
     internal val previewEnrichment =
         ChatListPreviewEnrichment(
@@ -1628,6 +1629,7 @@ class ChatsController private constructor(
         removedGroupIds = emptySet()
         memberFetches.clear()
         previewEnrichment.clear()
+        photoThumbnailWarm.clear()
     }
 
     /** Checks that suspended work still belongs to the live account binding. */
@@ -1681,10 +1683,7 @@ class ChatsController private constructor(
         // independently warms each ingested sender/conversation on cold UI-less
         // process starts.
         if (scheduleBackgroundEnrichment) {
-            val warmCount = minOf(visible.size, CHAT_LIST_AVATAR_WARM_ROWS)
-            for (index in 0 until warmCount) {
-                preWarmNotificationAvatars(visible[index])
-            }
+            warmVisibleChatListMedia(visible, CHAT_LIST_AVATAR_WARM_ROWS)
         }
         chatsDebug {
             "recompute visible=${items.size} archived=${archivedItems.size} total=${visible.size + archived.size}"
