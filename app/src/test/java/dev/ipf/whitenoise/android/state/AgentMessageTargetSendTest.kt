@@ -30,6 +30,7 @@ import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -196,14 +197,19 @@ class AgentMessageTargetSendTest {
     @Test
     fun sendDetachedDictationPreservesDraftTypedDuringAgentLookup() =
         runTest {
-            val lookupStarted = CountDownLatch(1)
-            val releaseLookup = CountDownLatch(1)
+            val lookups =
+                listOf(
+                    CountDownLatch(1) to CountDownLatch(1),
+                    CountDownLatch(1) to CountDownLatch(1),
+                )
+            val lookupIndex = AtomicInteger(0)
             val fixture =
                 FakeMarmotFixture(
                     members = listOf(member(VIEWER), member(AGENT_A)),
                     onMembersLookup = {
-                        lookupStarted.countDown()
-                        assertTrue(releaseLookup.await(5, TimeUnit.SECONDS))
+                        val (started, release) = lookups[lookupIndex.getAndIncrement()]
+                        started.countDown()
+                        assertTrue(release.await(5, TimeUnit.SECONDS))
                     },
                 )
             val appState = testAppState(fixture)
@@ -214,13 +220,30 @@ class AgentMessageTargetSendTest {
                 async(start = CoroutineStart.UNDISPATCHED) {
                     appState.sendDetachedDictationText(dictationRequest("spoken prompt"))
                 }
-            assertTrue("detached lookup must enter marmotIo", lookupStarted.await(5, TimeUnit.SECONDS))
+            assertTrue("detached lookup must enter marmotIo", lookups[0].first.await(5, TimeUnit.SECONDS))
             appState.setDraft(ACCOUNT, GROUP, TextFieldValue("typed while looking up"), textChanged = true)
-            releaseLookup.countDown()
+            lookups[0].second.countDown()
 
             assertTrue(send.await())
             assertEquals(listOf("@$AGENT_NPUB spoken prompt"), fixture.sentTexts)
             assertEquals("typed while looking up", appState.draftFor(ACCOUNT, GROUP))
+
+            val blockedMidLookup =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    appState.sendDetachedDictationText(dictationRequest("blocked during lookup"))
+                }
+            assertTrue("second lookup must enter marmotIo", lookups[1].first.await(5, TimeUnit.SECONDS))
+            appState.runtimeMirrors.blocks.install(
+                BlockListSnapshotFfi(
+                    revision = 2uL,
+                    users = listOf(BlockedUserFfi(AGENT_A, isPrivate = false, createdAtMs = 1L)),
+                ),
+                accountRef = ACCOUNT,
+            )
+            lookups[1].second.countDown()
+
+            assertTrue(blockedMidLookup.await())
+            assertEquals(listOf("@$AGENT_NPUB spoken prompt", "blocked during lookup"), fixture.sentTexts)
         }
 
     @Test

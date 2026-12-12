@@ -74,12 +74,14 @@ internal suspend fun WhiteNoiseAppState.addressDetachedDictationForAgent(
                 )
             }
         }.getOrDefault(false)
-    val npub =
-        if (stillTarget) {
+    val stillAllowed = stillTarget && !runtimeMirrors.blocks.isBlockedOrUnresolved(accountRef, storedHex)
+    val resolvedNpub =
+        if (stillAllowed) {
             profiles.cachedNpub(storedHex) ?: withContext(Dispatchers.IO) { npubForDisplay(storedHex) }
         } else {
             null
         }
+    val npub = resolvedNpub.takeIf { !runtimeMirrors.blocks.isBlockedOrUnresolved(accountRef, storedHex) }
     return addressedToAgent(text, npub)
 }
 
