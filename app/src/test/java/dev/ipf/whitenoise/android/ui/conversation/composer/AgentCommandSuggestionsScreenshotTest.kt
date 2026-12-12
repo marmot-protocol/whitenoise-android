@@ -158,21 +158,20 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
                 val unregister: () -> Unit = { if (overlayBack === callback) overlayBack = null }
                 unregister
             }
-        composeRule.mainClock.autoAdvance = false
         render(
             commands = listOf(claude),
             toolbar = ComposerToolbarSettings(),
             animationsEnabled = true,
             overlayBackRegistrar = registrar,
             softwareKeyboardController = keyboardController,
-            waitForIdle = false,
         )
-        composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
-        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("conversation.attachment.menu").assertIsDisplayed()
         assertNotNull(overlayBack)
+        composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithTag("conversation.attachment.menu.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(48)
         composeRule.runOnIdle {
             assertEquals("", observed.text)
@@ -181,6 +180,7 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
             overlayBack!!.onBackInvoked()
         }
         composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("conversation.attachment.menu").assertDoesNotExist()
         assertNull(overlayBack)
         assertEquals("", observed.text)
