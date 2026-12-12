@@ -16,17 +16,14 @@ import dev.ipf.whitenoise.android.media.editor.PhotoDraftStageResult
 import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorCommitResult
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorCommitter
-import dev.ipf.whitenoise.android.media.editor.PhotoEditorRenderer
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorSourceFailure
 import dev.ipf.whitenoise.android.media.editor.hasInlineBody
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoPreview
-import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoQuality
 import dev.ipf.whitenoise.android.ui.conversation.media.clearMediaTempFiles
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorStateHolder
-import dev.ipf.whitenoise.android.ui.conversation.media.photoApprovalOutputQuality
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.UUID
@@ -109,23 +106,6 @@ internal fun preparedPhotoPreviews(
                 bytes = photo.attachment.plaintext,
             )
         }
-
-internal fun preparedPhotoQualities(
-    backedPhotos: Map<String, DraftBackedPhoto>,
-    renderer: PhotoEditorRenderer,
-): Map<String, PreparedPhotoQuality> =
-    backedPhotos.mapValues { (_, photo) ->
-        fun dimensions(quality: MediaQuality): String? =
-            renderer.outputPlan(photo.sourceInfo, photo.recipe, quality)?.geometry?.outputSize?.let {
-                "${it.width} × ${it.height}"
-            }
-        PreparedPhotoQuality(
-            selectedQuality = photo.quality,
-            standardDimensions =
-                dimensions(photoApprovalOutputQuality(photo.quality, MediaQuality.Standard)),
-            hdDimensions = dimensions(photoApprovalOutputQuality(photo.quality, MediaQuality.High)),
-        )
-    }
 
 /** Deletes composer presentation copies, clearing every media temp file only when the draft is [empty]. */
 internal fun releaseDraftPresentationFiles(

@@ -41,11 +41,9 @@ import dev.ipf.whitenoise.android.ui.conversation.media.MediaPreviewScreen
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingCameraCaptureFiles
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoPreview
-import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoQuality
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorDialog
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorStateHolder
 import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
-import dev.ipf.whitenoise.android.ui.conversation.media.selectablePhotoQuality
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -225,48 +223,6 @@ internal class ConversationMediaDraftState(
         }
     }
 
-    /** Starts a user quality edit and revokes any earlier send's ownership before replacing native bytes. */
-    fun selectQuality(
-        slot: PendingMediaSlot,
-        requestedQuality: MediaQuality,
-    ) {
-        val photo = backedPhotos[slot.id]
-        if (photo == null || slot.id in preparingSlotIds) return
-        val quality = requestedQuality.selectablePhotoQuality()
-        val currentlyStandard = photo.quality == MediaQuality.Low || photo.quality == MediaQuality.Standard
-        val accountRef = currentAccountRef
-        if (currentlyStandard == (quality == MediaQuality.Standard) || accountRef == null) return
-
-        editsRevision += 1L
-        preparingSlotIds += slot.id
-        appState.launchMutation {
-            try {
-                val result =
-                    committer.commitPhoto(
-                        accountRef,
-                        controller.group.groupIdHex,
-                        photo,
-                        DraftPhotoEdit(photo.recipe, quality),
-                        controller.outgoingMediaTrustDomain(slot.id),
-                    )
-                if (!ownsSlot(slot.id, accountRef)) return@launchMutation
-                if (result is PhotoEditorCommitResult.Success) {
-                    backedPhotos +=
-                        slot.id to
-                        photo.copy(
-                            attachment = result.attachment,
-                            attachmentDigest = result.attachment.editorDigest(),
-                            quality = quality,
-                        )
-                } else {
-                    appState.presentText(AppText.Plain(messages.saveFailed), copyable = true)
-                }
-            } finally {
-                preparingSlotIds -= slot.id
-            }
-        }
-    }
-
     /** Revokes send ownership immediately, including removal before background preparation has completed. */
     fun releasePreparedPhoto(slot: PendingMediaSlot) {
         val slotId = slot.id
@@ -356,8 +312,6 @@ internal class ConversationMediaDraftState(
     }
 
     fun preparedPreviews(): Map<String, PreparedPhotoPreview> = preparedPhotoPreviews(backedPhotos, preparedPhotos)
-
-    fun preparedQualities(): Map<String, PreparedPhotoQuality> = preparedPhotoQualities(backedPhotos, renderer)
 
     /** Native-owned bytes by slot; a file-backed pick has none, so its send reads the slot's file instead. */
     fun preparedAttachments() =
@@ -853,10 +807,6 @@ internal fun ConversationMediaDraftContent(
             remember(state.backedPhotos, state.preparedPhotos) {
                 state.preparedPreviews()
             }
-        val preparedQualities =
-            remember(state.backedPhotos) {
-                state.preparedQualities()
-            }
         previewStateHolder.SaveableStateProvider(if (onClosePreview == null) chatId else previewKey) {
             androidx.compose.runtime.CompositionLocalProvider(
                 dev.ipf.whitenoise.android.ui.conversation.media.LocalPickMediaDomains provides
@@ -921,11 +871,7 @@ internal fun ConversationMediaDraftContent(
                         ->
                         mediaSlots.getOrNull(index)?.let { state.openEditor(it, origin) }
                     },
-                    onSelectMediaQuality = { slotId, quality ->
-                        mediaSlots.firstOrNull { it.id == slotId }?.let { state.selectQuality(it, quality) }
-                    },
                     preparedPhotoPreviews = preparedPreviews,
-                    preparedPhotoQualities = preparedQualities,
                     preparingPhotoSlotIds = state.preparingSlotIds,
                     nonEditableMediaSlotIds = state.nonEditableDescriptions.keys,
                     nonEditableMediaDescriptions = state.nonEditableDescriptions,
