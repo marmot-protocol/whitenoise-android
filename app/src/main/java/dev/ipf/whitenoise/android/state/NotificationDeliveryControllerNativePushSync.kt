@@ -392,17 +392,20 @@ private suspend fun NotificationDeliveryController.drainPendingFcmTokenDelete(
     fence: Mutex?,
     ownerIsCurrent: () -> Boolean,
 ): Boolean {
-    if (!reconcileWipeJournalFcmDeletes(fence, ownerIsCurrent)) return false
+    val coveredOnDelete = reconcileWipeJournalFcmDeletes(fence, ownerIsCurrent) ?: return false
     val pending =
         fence.withFence {
             if (!ownerIsCurrent()) return false
             withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingFcmTokenDelete() }
         }
-    if (!pending) return true
+    if (!pending && coveredOnDelete.isEmpty()) return true
     val deleted = runCatchingCancellable { nativePushFallbackPlatform.deleteFcmToken() }.getOrDefault(false)
     if (!deleted) return false
     return fence.withFence {
-        ownerIsCurrent() && withContext(pushWakeStorageDispatcher) { pushTokenStore.clearPendingFcmTokenDelete() }
+        ownerIsCurrent() &&
+            withContext(pushWakeStorageDispatcher) {
+                pushTokenStore.clearPendingFcmTokenDelete(coveredUnreadableRecords = coveredOnDelete)
+            }
     }
 }
 
@@ -410,20 +413,27 @@ private suspend fun NotificationDeliveryController.drainPendingFcmTokenDelete(
 private suspend fun NotificationDeliveryController.reconcileWipeJournalFcmDeletes(
     fence: Mutex?,
     ownerIsCurrent: () -> Boolean,
-): Boolean {
-    val entries = pendingFcmDeleteJournalEntries(appContext) ?: return false
-    if (entries.isEmpty()) return true
-    val listed = runCatchingCancellable { host.marmotIo { listAccounts() } }.getOrNull() ?: return false
-    return fence.withFence {
-        ownerIsCurrent() &&
-            reconcilePendingFcmDeleteJournal(
-                appContext = appContext,
-                pushTokenStore = pushTokenStore,
-                storageDispatcher = pushWakeStorageDispatcher,
-                authoritativeAccounts = listed,
-                wipeInProgress = host.wipeInProgress,
-            )
+): Set<String>? {
+    val state = pendingFcmDeleteJournalState(appContext, pushTokenStore, pushWakeStorageDispatcher) ?: return null
+    if (state.entries.isEmpty() && state.uncoveredUnreadable.isEmpty()) return emptySet()
+    val listed =
+        if (state.entries.isEmpty()) {
+            emptyList()
+        } else {
+            runCatchingCancellable { host.marmotIo { listAccounts() } }.getOrNull() ?: return null
+        }
+    return fence.withFenceResult {
+        if (!ownerIsCurrent()) return@withFenceResult null
+        reconcilePendingFcmDeleteJournal(
+            appContext = appContext,
+            pushTokenStore = pushTokenStore,
+            storageDispatcher = pushWakeStorageDispatcher,
+            authoritativeAccounts = listed,
+            wipeInProgress = host.wipeInProgress,
+        )
     }
 }
 
 private suspend inline fun Mutex?.withFence(block: () -> Boolean): Boolean = this?.withLock { block() } ?: block()
+
+private suspend inline fun <T> Mutex?.withFenceResult(block: () -> T): T = this?.withLock { block() } ?: block()

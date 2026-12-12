@@ -197,16 +197,22 @@ class FcmAutoInitCoverageTest {
             "drainPendingFcmTokenDelete must reconcile wipe journal before checking pending delete",
             drain.indexOf("reconcileWipeJournalFcmDeletes(") in 0 until drain.indexOf("pendingFcmTokenDelete()"),
         )
+        assertTrue(
+            "drainPendingFcmTokenDelete must mark unreadable records covered only after Firebase confirms deletion",
+            "coveredUnreadableRecords = coveredOnDelete" in drain,
+        )
         val fcmJournal = appModuleSource("$STATE/AccountWipeFcmDeleteJournal.kt")
-        val pendingScan = fcmJournal.functionBody("pendingFcmDeleteJournalEntries")
+        val pendingScan = fcmJournal.functionBody("pendingFcmDeleteJournalState")
         val reconcileScan = fcmJournal.functionBody("reconcilePendingFcmDeleteJournal")
         assertTrue(
-            "pendingFcmDeleteJournalEntries must fail closed on unreadable records via scan()",
-            ".scan()" in pendingScan && "hasUnreadable" in pendingScan && ".pending()" !in pendingScan,
+            "pendingFcmDeleteJournalState must inspect unreadable records via scan()",
+            ".scan()" in pendingScan && "unreadableRecordFingerprints" in pendingScan && ".pending()" !in pendingScan,
         )
         assertTrue(
-            "reconcilePendingFcmDeleteJournal must fail closed on unreadable records via scan()",
-            ".scan()" in reconcileScan && "hasUnreadable" in reconcileScan && ".pending()" !in reconcileScan,
+            "reconcilePendingFcmDeleteJournal must promote unreadable records via scan()",
+            ".scan()" in reconcileScan &&
+                "unreadableRecordFingerprints" in reconcileScan &&
+                ".pending()" !in reconcileScan,
         )
         val runtime = appModuleSource("$STATE/NativePushFallbackRuntime.kt")
         assertTrue(

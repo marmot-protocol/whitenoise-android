@@ -32,11 +32,13 @@ internal data class AccountWipeCleanup(
     val fcmTokenDelete: Boolean = false,
 )
 
-/** Snapshot of all wipe-journal entries on disk, flagging any unreadable or mismatched record (#5129). */
+/** Snapshot of all wipe-journal entries on disk, identifying any unreadable or mismatched records (#5129). */
 internal data class AccountWipeJournalScan(
     val entries: List<AccountWipeCleanup>,
-    val hasUnreadable: Boolean,
-)
+    val unreadableRecordFingerprints: Set<String>,
+) {
+    val hasUnreadable: Boolean get() = unreadableRecordFingerprints.isNotEmpty()
+}
 
 /** Persists unfinished wipe cleanup so a failed delete is retried after the process restarts. */
 internal class AccountWipeCleanupJournal(
@@ -76,7 +78,7 @@ internal class AccountWipeCleanupJournal(
      * Returns null when the journal directory exists but cannot be listed (#5129).
      */
     fun scan(): AccountWipeJournalScan? {
-        if (!directory.exists()) return AccountWipeJournalScan(emptyList(), hasUnreadable = false)
+        if (!directory.exists()) return AccountWipeJournalScan(emptyList(), emptySet())
         val names = directory.list()
         return names?.let { listed ->
             val records =
@@ -85,13 +87,23 @@ internal class AccountWipeCleanupJournal(
                     .filter { it.endsWith(".json") }
                     .distinct()
             val entries = ArrayList<AccountWipeCleanup>(records.size)
-            var hasUnreadable = false
+            val unreadable = mutableSetOf<String>()
             for (name in records) {
                 val entry = read(name)
-                if (entry != null) entries += entry else hasUnreadable = true
+                if (entry != null) entries += entry else unreadable += unreadableFingerprint(name)
             }
-            AccountWipeJournalScan(entries, hasUnreadable)
+            AccountWipeJournalScan(entries, unreadable)
         }
+    }
+
+    private fun unreadableFingerprint(name: String): String {
+        val digest =
+            runCatching {
+                val bytes = AtomicFile(File(directory, name)).readFully()
+                val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                hash.joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
+            }.getOrDefault("io-error")
+        return "$name:$digest"
     }
 
     /** Reads committed records, including records left with an AtomicFile backup. */

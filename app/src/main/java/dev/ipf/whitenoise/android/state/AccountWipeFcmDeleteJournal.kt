@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
+import dev.ipf.whitenoise.android.notifications.coveredUnreadableFcmWipeRecords
 import dev.ipf.whitenoise.android.notifications.recordPendingFcmTokenDelete
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -10,33 +11,46 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** Pending readable wipe-journal FCM intents and uncovered unreadable wipe records (#5129). */
+internal data class PendingFcmJournalState(
+    val entries: List<AccountWipeCleanup>,
+    val uncoveredUnreadable: Set<String>,
+)
+
 /**
- * Reads wipe-journal entries that still owe durable FCM token invalidation (#5129).
- * Returns null when the journal directory cannot be listed or any journal record is unreadable,
- * so callers fail closed and refuse token reads until recovery or confirmed invalidation.
+ * Reads wipe-journal entries and uncovered unreadable records that still owe FCM token invalidation (#5129).
+ * Returns null when the journal directory cannot be listed or covered-record state cannot be read.
  */
-internal suspend fun pendingFcmDeleteJournalEntries(appContext: Context): List<AccountWipeCleanup>? {
+internal suspend fun pendingFcmDeleteJournalState(
+    appContext: Context,
+    pushTokenStore: PushTokenStore,
+    storageDispatcher: CoroutineDispatcher,
+): PendingFcmJournalState? {
     val scan =
         withContext(Dispatchers.IO) {
             accountWipeCleanupMutex.withLock {
                 val directory = appContext.noBackupFilesDir.resolve("account-wipe-cleanup")
                 runCatching { AccountWipeCleanupJournal(directory).scan() }.getOrNull()
             }
-        }
-    return scan
-        ?.takeUnless(AccountWipeJournalScan::hasUnreadable)
-        ?.entries
-        ?.filter(AccountWipeCleanup::fcmTokenDelete)
+        } ?: return null
+    val covered =
+        withContext(storageDispatcher) {
+            runCatching { pushTokenStore.coveredUnreadableFcmWipeRecords() }.getOrNull()
+        } ?: return null
+    return PendingFcmJournalState(
+        entries = scan.entries.filter(AccountWipeCleanup::fcmTokenDelete),
+        uncoveredUnreadable = scan.unreadableRecordFingerprints - covered,
+    )
 }
 
 /**
  * Reconciles wipe-journal FCM token deletion intents against [authoritativeAccounts] (#5129).
  *
- * Any intent whose account is confirmed removed or absent from [authoritativeAccounts] is promoted
- * durably to [PushTokenStore.recordPendingFcmTokenDelete] before clearing its journal intent flag.
- * An unconfirmed intent for a still-present account is disarmed only when no wipe is in progress;
- * while a wipe is in flight, or if any journal record is unreadable, reconciliation returns false
- * so no token read can proceed with an unresolved deletion obligation.
+ * Readable intents whose account is removed or absent from [authoritativeAccounts] are promoted durably to
+ * [PushTokenStore.recordPendingFcmTokenDelete] before clearing their journal intent flag. Uncovered unreadable
+ * journal records also persist a durable token deletion obligation without removing the damaged file (retained
+ * for private-data cleanup) and are returned so the caller marks them covered for FCM only after Firebase
+ * confirms deletion. Returns null if reconciliation fails or a wipe is currently in progress.
  */
 @Suppress("ReturnCount")
 internal suspend fun reconcilePendingFcmDeleteJournal(
@@ -45,13 +59,17 @@ internal suspend fun reconcilePendingFcmDeleteJournal(
     storageDispatcher: CoroutineDispatcher,
     authoritativeAccounts: List<AccountSummaryFfi>,
     wipeInProgress: Boolean,
-): Boolean {
+): Set<String>? {
     val presentLabels = authoritativeAccounts.mapTo(mutableSetOf(), AccountSummaryFfi::label)
     return withContext(NonCancellable + Dispatchers.IO) {
         accountWipeCleanupMutex.withLock {
             val directory = appContext.noBackupFilesDir.resolve("account-wipe-cleanup")
             val journal = AccountWipeCleanupJournal(directory)
-            val scan = runCatching { journal.scan() }.getOrNull() ?: return@withLock false
+            val scan = runCatching { journal.scan() }.getOrNull() ?: return@withLock null
+            val covered =
+                withContext(storageDispatcher) {
+                    runCatching { pushTokenStore.coveredUnreadableFcmWipeRecords() }.getOrNull()
+                } ?: return@withLock null
             val pending = scan.entries.filter(AccountWipeCleanup::fcmTokenDelete)
             for (entry in pending) {
                 val settled =
@@ -66,9 +84,18 @@ internal suspend fun reconcilePendingFcmDeleteJournal(
                         wipeInProgress -> false
                         else -> journal.record(entry.copy(fcmTokenDelete = false))
                     }
-                if (!settled) return@withLock false
+                if (!settled) return@withLock null
             }
-            !scan.hasUnreadable
+            val uncovered = scan.unreadableRecordFingerprints - covered
+            if (uncovered.isNotEmpty()) {
+                if (wipeInProgress) return@withLock null
+                val recorded =
+                    withContext(storageDispatcher) {
+                        runCatching { pushTokenStore.recordPendingFcmTokenDelete() }.getOrDefault(false)
+                    }
+                if (!recorded) return@withLock null
+            }
+            uncovered
         }
     }
 }
