@@ -405,7 +405,7 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
 
         val setupClient =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupClient.kt")
-        val executeBody = setupClient.functionBody("execute")
+        val executeBody = setupClient.substringAfter("class MarmotAccountSetupClient").functionBody("execute")
         assertTrue("OnboardingStatusFfi.PASSED" in executeBody)
         assertTrue("reconnectLease.commitIfVerified()" in executeBody)
         assertTrue("reconnectLease?.disarm()" in executeBody)

@@ -94,7 +94,7 @@
       {
         "surface": "Amber NIP-55 approval launcher gated on started, unlocked foreground state",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
-        "anchor": "registerGatedAmberSignerLauncher(appState.appLock)",
+        "anchor": "registerGatedAmberLauncher(appState.appLock)",
         "test_ids": [
           "ONB-012",
           "SEC-002"
