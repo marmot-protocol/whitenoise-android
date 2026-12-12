@@ -283,16 +283,17 @@ internal suspend fun stageMessageShareStreams(
         return StagedMessageShareStreams(streams, stagedFiles) {
             forgetSharedMediaMessageFiles(context, stagedFiles)
         }
-    } catch (failure: Throwable) {
-        withContext(NonCancellable + Dispatchers.IO) {
-            protectedFiles.forEach { file ->
-                AttachmentPlaintextCache.unprotectPublicationFile(file)
-                runCatching { file.delete() }
+    } finally {
+        if (protectedFiles.isNotEmpty()) {
+            withContext(NonCancellable + Dispatchers.IO) {
+                protectedFiles.forEach { file ->
+                    AttachmentPlaintextCache.unprotectPublicationFile(file)
+                    runCatching { file.delete() }
+                }
+                forgetSharedMediaMessageFiles(context, protectedFiles)
+                protectedFiles.clear()
             }
-            forgetSharedMediaMessageFiles(context, protectedFiles)
-            protectedFiles.clear()
         }
-        throw failure
     }
 }
 

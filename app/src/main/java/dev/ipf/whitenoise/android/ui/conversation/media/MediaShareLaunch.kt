@@ -119,7 +119,7 @@ internal fun launchImageShare(
     }
 
 /** Stages and launches an outbound share for one viewer page, binding the shared file to its message identity. */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "MissingUseCall") // shareAttachmentExternally owns and closes the returned lease.
 internal suspend fun shareMediaViewerAttachment(
     context: android.content.Context,
     controller: ConversationController,
