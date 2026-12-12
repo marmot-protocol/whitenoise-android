@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.latestAgentSession
 import dev.ipf.whitenoise.android.state.latestAgentTurn
+import dev.ipf.whitenoise.android.state.rememberKnownAgents
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -59,6 +60,9 @@ internal fun rememberAgentOverviews(
                 .filterNot { it.equals(viewer, ignoreCase = true) }
                 .takeIf { items != null }
         }
+    LaunchedEffect(account, senders) {
+        if (!senders.isNullOrEmpty()) appState.rememberKnownAgents(account, senders)
+    }
     // Re-read when the agents, their sessions or the page change; a newer page cancels the pending read.
     var reads by remember(history) { mutableStateOf<AgentReads?>(null) }
     LaunchedEffect(changes, senders, items) {

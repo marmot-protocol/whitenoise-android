@@ -88,6 +88,7 @@ class AccountResidueCoverageTest {
                 Decision.Registry("DeviceLinkOffers.shared(appContext).removeAccounts("),
             "whitenoise.drafts.keystore" to Decision.Own("draftWriter.removeAccount(wipedRef)"),
             "whitenoise.hidden_messages.keystore" to Decision.Registry("removeHiddenMessagesForAccounts("),
+            "whitenoise.known_agent_accounts" to Decision.Registry("knownAgentAccountsStore.removeAccounts("),
             "whitenoise.linked_device_notices" to
                 Decision.Own("LinkedDeviceNotices.shared(appContext).forgetAccount(account)"),
             "whitenoise.member_mute" to Decision.Registry("memberMutePreferences.removeAccounts("),
@@ -160,6 +161,7 @@ class AccountResidueCoverageTest {
             "failure_count_" to Decision.OwnFile("whitenoise.notification_action_retries"),
             "group." to Decision.OwnFile("pinned_conversation_tokens"),
             "hidden_messages:" to Decision.Registry("removeHiddenMessagesForAccounts("),
+            "known_agent_accounts." to Decision.OwnFile("whitenoise.known_agent_accounts"),
             "lock_started_at_" to Decision.OwnFile("whitenoise.notification_action_retries"),
             "marmot-avatar:" to Decision.Device("in-memory image cache key"),
             "media_auto_download_matrix:" to Decision.MainKey,
