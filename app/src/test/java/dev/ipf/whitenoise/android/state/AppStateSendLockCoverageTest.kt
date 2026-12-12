@@ -108,9 +108,14 @@ class AppStateSendLockCoverageTest {
         assertTrue("dmPeerBlocked || group.pendingConfirmation" in reactions)
 
         val chats = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
-        assertTrue("isForwardTargetDmPeerBlocked(item)" in chats.functionBody("forwardTargets"))
+        assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in chats.functionBody("forwardTargets"))
         val accountWide = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AccountWideForwardTargets.kt")
-        assertTrue("controller.isForwardTargetDmPeerBlocked(it)" in accountWide.functionBody("items"))
+        assertTrue("controller.isForwardTargetDmPeerBlocked(it, blocks)" in accountWide.functionBody("items"))
+        val pickerSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerDataSource.kt")
+        assertTrue("missingMemberGroupIds()" in pickerSource)
+        assertTrue("rememberDestinationBlockListMirror(" in pickerSource)
+        val bubble = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt")
+        assertTrue("messageBubbleDeleteCapability(" in bubble)
         val forwardEligibility =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatListAvatarFetchEligibility.kt")
                 .functionBody("isForwardTargetDmPeerBlocked")

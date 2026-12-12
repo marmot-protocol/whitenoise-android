@@ -19,7 +19,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
@@ -38,6 +40,30 @@ internal enum class MessageDeleteSupportingCopy {
 
     /** Only local removal offered; the copy says others still see it. */
     LOCAL_ONLY,
+}
+
+/**
+ * Resolves delete scopes for a timeline bubble: pending invites suppress deletion altogether, while
+ * read-only confirmed history (such as a blocked DM) preserves local Delete for me from the controller's
+ * capability while keeping Delete for everyone gated (#5131).
+ */
+internal fun messageBubbleDeleteCapability(
+    controller: ConversationController,
+    record: AppMessageRecordFfi,
+    alreadyDeleted: Boolean,
+    optimisticKeyOverride: String?,
+    readOnly: Boolean,
+): MessageDeleteCapability {
+    if (controller.group.pendingConfirmation) {
+        return MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = false)
+    }
+    val capability =
+        controller.deleteCapabilityFor(
+            record,
+            alreadyDeleted = alreadyDeleted,
+            optimisticKeyOverride = optimisticKeyOverride,
+        )
+    return if (readOnly) capability.copy(canDeleteForEveryone = false) else capability
 }
 
 internal fun messageDeleteSupportingCopy(

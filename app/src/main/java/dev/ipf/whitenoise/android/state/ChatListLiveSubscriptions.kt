@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.marmotkit.ChatListAnchorOutcomeFfi
 import dev.ipf.marmotkit.ChatListPageDirectionFfi
 import dev.ipf.marmotkit.ChatListViewFfi
@@ -238,10 +239,11 @@ internal class ChatListLiveSubscriptions(
     }
 }
 
-/** Test-only replacement points for both controller subscription families. */
+/** Test-only replacement points for controller subscription families. */
 internal data class LiveSubscriptionOverrides(
     var chatList: ChatListLiveSubscriptions? = null,
     var conversation: ConversationLiveSubscriptions? = null,
+    var blockList: ((String) -> BlockListSubscriptionInterface)? = null,
 )
 
 /** Resolves the test seam or production MarmotKit-backed subscriptions. */

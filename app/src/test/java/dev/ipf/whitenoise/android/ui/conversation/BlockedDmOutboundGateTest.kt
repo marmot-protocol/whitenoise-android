@@ -1,13 +1,19 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.content.Context
 import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
@@ -27,6 +33,8 @@ import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.install
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.membersSnapshot
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.timelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.MsgMediaBubble
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -256,5 +264,63 @@ class BlockedDmOutboundGateTest {
         assertFalse(states.shareUserPickerOpen.value)
         assertFalse(states.locationPickerOpen.value)
         assertTrue(states.shareUserSelection.isEmpty())
+    }
+
+    /**
+     * In a blocked DM, the message menu still offers Delete for me for retained history while keeping
+     * Delete for everyone gated; unblocking restores both scopes (#5131).
+     */
+    @Test
+    fun blockedDmMessageMenuKeepsDeleteForMeWhileGatingDeleteForEveryone() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fixture = ZeroFetchGuardFixtures.newFixture()
+        try {
+            installBlockedSender(fixture.state, SENDER_HEX, revision = 1uL)
+            val controller =
+                ConversationController(
+                    appState = fixture.state,
+                    initialGroup = group(pending = false, name = ""),
+                    initialIsDm = true,
+                    initialMemberSnapshot = membersSnapshot(SENDER_HEX),
+                    groupRosterReader = { _, groupId -> dmRoster(groupId, SENDER_HEX) },
+                )
+            val ownMessage = timelineMessage(sender = ACCOUNT_ID)
+            val menuOpen = mutableStateOf(true)
+            val readOnly = mutableStateOf(true)
+            try {
+                runBlocking { controller.retryMembers() }
+                composeRule.setThemed {
+                    MsgMediaBubble(
+                        item = ownMessage,
+                        controller = controller,
+                        appState = fixture.state,
+                        isActionMenuOpen = menuOpen.value,
+                        onActionMenuOpenChange = { menuOpen.value = it },
+                        readOnly = readOnly.value,
+                    ).Content()
+                }
+                composeRule.waitForIdle()
+                composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithText(context.getString(R.string.delete_for_me)).assertIsDisplayed()
+                composeRule.onNodeWithText(context.getString(R.string.delete_for_everyone)).assertDoesNotExist()
+                composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
+                composeRule.waitForIdle()
+
+                fixture.state.runtimeMirrors.blocks
+                    .install(BlockListSnapshotFfi(2uL, emptyList()))
+                readOnly.value = false
+                menuOpen.value = true
+                composeRule.waitForIdle()
+                composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithText(context.getString(R.string.delete_for_me)).assertIsDisplayed()
+                composeRule.onNodeWithText(context.getString(R.string.delete_for_everyone)).assertIsDisplayed()
+            } finally {
+                controller.onCleared()
+            }
+        } finally {
+            fixture.close()
+        }
     }
 }

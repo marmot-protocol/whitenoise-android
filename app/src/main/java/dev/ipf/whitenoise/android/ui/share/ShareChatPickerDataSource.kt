@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
+import dev.ipf.whitenoise.android.state.BlockListMirror
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ErrorPresentation
@@ -20,8 +21,10 @@ import dev.ipf.whitenoise.android.state.forwardTargetsError
 import dev.ipf.whitenoise.android.state.forwardTargetsLoading
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
+import dev.ipf.whitenoise.android.state.hasBlockListSource
 import dev.ipf.whitenoise.android.state.loadAccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.mergeForwardTargets
+import dev.ipf.whitenoise.android.state.openBlockListSubscription
 import dev.ipf.whitenoise.android.state.retryForwardTargets
 
 internal data class ShareChatPickerDataSource(
@@ -84,7 +87,6 @@ internal fun rememberShareChatPickerSelectionState(
  * controller bound to another account, each merged with the one account-wide read behind the open picker.
  */
 @Composable
-@Suppress("LongMethod") // The three branches assemble the same account-owned source and retry action.
 internal fun rememberShareChatPickerDataSource(
     appState: WhiteNoiseAppState,
     selectedAccountRef: String?,
@@ -106,36 +108,25 @@ internal fun rememberShareChatPickerDataSource(
         }
     }
     val retryRevision = remember(appState, selectedAccountRef) { mutableStateOf(0) }
+    val hasBlockListSource = appState.hasBlockListSource()
+    val destinationBlocks =
+        if (accountController != null && selectedAccountRef != null) {
+            rememberDestinationBlockListMirror(appState, selectedAccountRef, hasBlockListSource, retryRevision.value)
+        } else {
+            null
+        }
     val accountWideTargets =
-        rememberAccountWideForwardTargets(
-            appState = appState,
-            accountController = accountController,
-            selectedAccountRef = selectedAccountRef,
-            retryRevision = retryRevision.value,
-        )
+        rememberAccountWideForwardTargets(appState, accountController, selectedAccountRef, retryRevision.value)
 
     return when {
-        selectedAccountRef == null ->
-            ShareChatPickerDataSource(
-                controller = null,
-                targets = emptyList(),
-                isLoading = false,
-                targetsComplete = true,
-                error = null,
-                memberSnapshotsRevision = 0L,
-                targetsRevision = 0L,
-                retryLoad = {},
-            )
-        accountController != null ->
-            ShareChatPickerDataSource(
-                controller = accountController,
-                targets = accountWideTargets.mergeRetained(accountController.forwardTargets()),
-                isLoading = !accountWideTargets.ownsSelectedAccount || accountController.isLoading,
-                targetsComplete = accountWideTargets.isComplete,
-                error = accountController.error.takeIf { accountWideTargets.ownsSelectedAccount },
-                memberSnapshotsRevision = accountController.memberSnapshotsRevision,
-                targetsRevision = accountController.forwardTargetsRevision,
-                retryLoad = {
+        selectedAccountRef == null -> emptyShareChatPickerDataSource()
+        accountController != null && destinationBlocks != null ->
+            buildDestinationAccountDataSource(
+                accountController = accountController,
+                accountWideTargets = accountWideTargets,
+                destinationBlocks = destinationBlocks,
+                destinationBlocksBound = !hasBlockListSource || destinationBlocks.accountRef == selectedAccountRef,
+                onRetry = {
                     retryRevision.value += 1
                     accountController.retryLoad()
                 },
@@ -143,7 +134,7 @@ internal fun rememberShareChatPickerDataSource(
         else ->
             ShareChatPickerDataSource(
                 controller = null,
-                targets = accountWideTargets.mergeRetained(appState.forwardTargets()),
+                targets = accountWideTargets.mergeRetained(appState.forwardTargets(), appState.runtimeMirrors.blocks),
                 isLoading = !accountWideTargets.ownsSelectedAccount || appState.forwardTargetsLoading,
                 targetsComplete = accountWideTargets.isComplete,
                 error = appState.forwardTargetsError.takeIf { accountWideTargets.ownsSelectedAccount },
@@ -155,6 +146,64 @@ internal fun rememberShareChatPickerDataSource(
                 },
             )
     }
+}
+
+private fun emptyShareChatPickerDataSource(): ShareChatPickerDataSource =
+    ShareChatPickerDataSource(
+        controller = null,
+        targets = emptyList(),
+        isLoading = false,
+        targetsComplete = true,
+        error = null,
+        memberSnapshotsRevision = 0L,
+        targetsRevision = 0L,
+        retryLoad = {},
+    )
+
+private fun buildDestinationAccountDataSource(
+    accountController: ChatsController,
+    accountWideTargets: AccountWidePickerTargets,
+    destinationBlocks: BlockListMirror,
+    destinationBlocksBound: Boolean,
+    onRetry: () -> Unit,
+): ShareChatPickerDataSource {
+    val targets =
+        if (destinationBlocksBound) {
+            accountWideTargets.mergeRetained(accountController.forwardTargets(destinationBlocks), destinationBlocks)
+        } else {
+            emptyList()
+        }
+    val loading = !accountWideTargets.ownsSelectedAccount || !destinationBlocksBound || accountController.isLoading
+    return ShareChatPickerDataSource(
+        controller = accountController,
+        targets = targets,
+        isLoading = loading,
+        targetsComplete = accountWideTargets.isComplete && destinationBlocksBound,
+        error = accountController.error.takeIf { accountWideTargets.ownsSelectedAccount },
+        memberSnapshotsRevision = accountController.memberSnapshotsRevision,
+        targetsRevision = accountController.forwardTargetsRevision,
+        retryLoad = onRetry,
+    )
+}
+
+/** Loads block-list state for a non-active destination profile while the picker stays open on it (#5131). */
+@Composable
+private fun rememberDestinationBlockListMirror(
+    appState: WhiteNoiseAppState,
+    selectedAccountRef: String,
+    hasBlockListSource: Boolean,
+    retryRevision: Int,
+): BlockListMirror {
+    val mirror = remember(appState, selectedAccountRef) { BlockListMirror() }
+    DisposableEffect(mirror) {
+        onDispose { mirror.stop() }
+    }
+    LaunchedEffect(mirror, appState, selectedAccountRef, hasBlockListSource, retryRevision) {
+        if (hasBlockListSource) {
+            mirror.bind(selectedAccountRef, appState::openBlockListSubscription)
+        }
+    }
+    return mirror
 }
 
 /**
@@ -199,11 +248,7 @@ private fun rememberAccountWideForwardTargets(
     val snapshot = targets.value.snapshot?.takeIf { ownsSelectedAccount }
     val missingMembers =
         remember(snapshot, revision, targetRevision, membershipRevision) {
-            snapshot
-                ?.items()
-                .orEmpty()
-                .filter { it.memberSnapshot == null }
-                .mapTo(hashSetOf()) { it.group.groupIdHex }
+            snapshot?.missingMemberGroupIds().orEmpty()
         }
     LaunchedEffect(snapshot, missingMembers, retryRevision) {
         snapshot?.resolveMembers(missingMembers)
@@ -221,13 +266,16 @@ private data class AccountWidePickerTargets(
     val isComplete: Boolean get() = ownsSelectedAccount && complete && snapshot?.hasCurrentMembership == true
 
     /** An old attached controller cannot expose even its retained rows under a newly selected account. */
-    fun mergeRetained(retained: List<ChatListItem>): List<ChatListItem> =
+    fun mergeRetained(
+        retained: List<ChatListItem>,
+        blocks: BlockListMirror,
+    ): List<ChatListItem> =
         if (ownsSelectedAccount) {
-            mergeForwardTargets(retained, items())
+            mergeForwardTargets(retained, items(blocks))
         } else {
             emptyList()
         }
 
     /** Reprojects the native snapshot after observed member and target revisions, without another row read. */
-    fun items(): List<ChatListItem>? = snapshot?.items()
+    fun items(blocks: BlockListMirror): List<ChatListItem>? = snapshot?.items(blocks)
 }

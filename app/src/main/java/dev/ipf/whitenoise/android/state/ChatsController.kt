@@ -1046,11 +1046,11 @@ class ChatsController private constructor(
      * is the less surprising default). Ordering reuses [sortChatListItems] so
      * the picker matches the chat list's "recent first" feel.
      */
-    fun forwardTargets(): List<ChatListItem> {
+    fun forwardTargets(blocks: BlockListMirror = appState.runtimeMirrors.blocks): List<ChatListItem> {
         val accountId = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
         return sortChatListItems(
             currentProjectedItems().filter { item ->
-                isEligibleForwardTarget(item, accountId, isForwardTargetDmPeerBlocked(item))
+                isEligibleForwardTarget(item, accountId, isForwardTargetDmPeerBlocked(item, blocks))
             },
         )
     }
