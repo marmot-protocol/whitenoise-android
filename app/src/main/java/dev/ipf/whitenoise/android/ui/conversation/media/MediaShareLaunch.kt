@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
@@ -129,7 +130,7 @@ internal suspend fun shareMediaViewerAttachment(
     requireOwner: () -> Unit,
 ) {
     val accountRef = checkNotNull(controller.conversationAccountRef)
-    if (dev.ipf.whitenoise.android.media.MediaReferenceSupport.isVideoMedia(request.reference)) {
+    if (MediaReferenceSupport.isVideoMedia(request.reference)) {
         withMaterializedVideoFile(
             context,
             controller,
