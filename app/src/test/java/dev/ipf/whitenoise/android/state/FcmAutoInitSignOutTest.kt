@@ -358,6 +358,60 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
             assertEquals(false, state.readAccountWipeCleanup { pendingFor(accountRef) }?.fcmTokenDelete)
         }
 
+    /** An unreadable wipe-journal record after a committed wipe blocks token reads until recovered (#5129). */
+    @Test
+    fun unreadableWipeJournalAfterCommittedWipeBlocksTokenReadUntilRecovered() =
+        runBlocking {
+            val store = PushTokenStore.create(context)
+            store.setToken("old-wiped-token")
+            val platform = RecordingNativePushFallbackPlatform(context)
+            val tokenReads = AtomicInteger()
+            val state =
+                appState(
+                    pushTokenStore = store,
+                    nativePushFallbackPlatform = platform,
+                    pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
+                    fcmTokenReader = {
+                        platform.fcmLifecycleEvents += "readToken"
+                        tokenReads.incrementAndGet()
+                        "fresh-after-recovery-token"
+                    },
+                    nativePushCapabilityResolver = { NativePushCapability.Available },
+                )
+            val journalDir = context.noBackupFilesDir.resolve("account-wipe-cleanup")
+            assertTrue(journalDir.isDirectory || journalDir.mkdirs())
+            val corruptFile = journalDir.resolve("corrupt-wiped-account.json")
+            corruptFile.writeText("{not-valid-json")
+            assertFalse(store.pendingFcmTokenDelete())
+            val delivery = state.notificationDelivery
+            val owner =
+                checkNotNull(
+                    delivery.captureNotificationDeliveryModeOwner(delivery.notificationDeliveryModeIntent.capture()),
+                )
+
+            assertNull(pendingFcmDeleteJournalEntries(context))
+            assertFalse(
+                reconcilePendingFcmDeleteJournal(
+                    appContext = context,
+                    pushTokenStore = store,
+                    storageDispatcher = delivery.pushWakeStorageDispatcher,
+                    authoritativeAccounts = emptyList(),
+                    wipeInProgress = false,
+                ),
+            )
+            assertNull(delivery.fetchFcmTokenForOwner(owner))
+            assertEquals(0, tokenReads.get())
+            assertEquals(0, platform.fcmTokenDeletes.get())
+
+            // Once the damaged record is recovered to a readable entry, token deletion drains before reading.
+            assertTrue(corruptFile.delete())
+            val journal = state.accountWipeCleanupJournal()
+            assertTrue(journal.record(AccountWipeCleanup("wiped-account", null, fcmTokenDelete = true)))
+            assertEquals("fresh-after-recovery-token", delivery.fetchFcmTokenForOwner(owner))
+            assertEquals(1, tokenReads.get())
+            assertEquals(listOf("deleteToken:true", "readToken"), platform.fcmLifecycleEvents)
+        }
+
     /** A retry after delete timeout awaits the same in-flight Firebase deletion instead of starting a second one. */
     @Test
     fun singleFlightFcmTokenDeleteTimeoutRetryAwaitsSameInFlightTask() =

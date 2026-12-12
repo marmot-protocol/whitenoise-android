@@ -12,20 +12,22 @@ import kotlinx.coroutines.withContext
 
 /**
  * Reads wipe-journal entries that still owe durable FCM token invalidation (#5129).
- * Returns null when the journal directory cannot be inspected so callers fail closed.
+ * Returns null when the journal directory cannot be listed or any journal record is unreadable,
+ * so callers fail closed and refuse token reads until recovery or confirmed invalidation.
  */
-internal suspend fun pendingFcmDeleteJournalEntries(appContext: Context): List<AccountWipeCleanup>? =
-    withContext(Dispatchers.IO) {
-        accountWipeCleanupMutex.withLock {
-            val directory = appContext.noBackupFilesDir.resolve("account-wipe-cleanup")
-            if (directory.exists() && directory.list() == null) return@withLock null
-            runCatching {
-                AccountWipeCleanupJournal(directory)
-                    .pending()
-                    .filter(AccountWipeCleanup::fcmTokenDelete)
-            }.getOrNull()
+internal suspend fun pendingFcmDeleteJournalEntries(appContext: Context): List<AccountWipeCleanup>? {
+    val scan =
+        withContext(Dispatchers.IO) {
+            accountWipeCleanupMutex.withLock {
+                val directory = appContext.noBackupFilesDir.resolve("account-wipe-cleanup")
+                runCatching { AccountWipeCleanupJournal(directory).scan() }.getOrNull()
+            }
         }
-    }
+    return scan
+        ?.takeUnless(AccountWipeJournalScan::hasUnreadable)
+        ?.entries
+        ?.filter(AccountWipeCleanup::fcmTokenDelete)
+}
 
 /**
  * Reconciles wipe-journal FCM token deletion intents against [authoritativeAccounts] (#5129).
@@ -33,7 +35,8 @@ internal suspend fun pendingFcmDeleteJournalEntries(appContext: Context): List<A
  * Any intent whose account is confirmed removed or absent from [authoritativeAccounts] is promoted
  * durably to [PushTokenStore.recordPendingFcmTokenDelete] before clearing its journal intent flag.
  * An unconfirmed intent for a still-present account is disarmed only when no wipe is in progress;
- * while a wipe is in flight, reconciliation returns false so no token read can race it.
+ * while a wipe is in flight, or if any journal record is unreadable, reconciliation returns false
+ * so no token read can proceed with an unresolved deletion obligation.
  */
 @Suppress("ReturnCount")
 internal suspend fun reconcilePendingFcmDeleteJournal(
@@ -47,11 +50,9 @@ internal suspend fun reconcilePendingFcmDeleteJournal(
     return withContext(NonCancellable + Dispatchers.IO) {
         accountWipeCleanupMutex.withLock {
             val directory = appContext.noBackupFilesDir.resolve("account-wipe-cleanup")
-            if (directory.exists() && directory.list() == null) return@withLock false
             val journal = AccountWipeCleanupJournal(directory)
-            val pending =
-                runCatching { journal.pending().filter(AccountWipeCleanup::fcmTokenDelete) }.getOrNull()
-                    ?: return@withLock false
+            val scan = runCatching { journal.scan() }.getOrNull() ?: return@withLock false
+            val pending = scan.entries.filter(AccountWipeCleanup::fcmTokenDelete)
             for (entry in pending) {
                 val settled =
                     when {
@@ -67,7 +68,7 @@ internal suspend fun reconcilePendingFcmDeleteJournal(
                     }
                 if (!settled) return@withLock false
             }
-            true
+            !scan.hasUnreadable
         }
     }
 }

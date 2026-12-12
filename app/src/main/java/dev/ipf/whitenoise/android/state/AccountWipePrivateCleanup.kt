@@ -30,6 +30,12 @@ internal data class AccountWipeCleanup(
     val fcmTokenDelete: Boolean = false,
 )
 
+/** Snapshot of all wipe-journal entries on disk, flagging any unreadable or mismatched record (#5129). */
+internal data class AccountWipeJournalScan(
+    val entries: List<AccountWipeCleanup>,
+    val hasUnreadable: Boolean,
+)
+
 /** Persists unfinished wipe cleanup so a failed delete is retried after the process restarts. */
 internal class AccountWipeCleanupJournal(
     private val directory: File,
@@ -61,6 +67,29 @@ internal class AccountWipeCleanupJournal(
             file.finishWrite(output)
             file.readFully().contentEquals(data)
         }.getOrDefault(false)
+
+    /**
+     * Reads every committed record and reports whether any `.json`/`.json.bak` file could not be read or validated.
+     * Returns null when the journal directory exists but cannot be listed (#5129).
+     */
+    fun scan(): AccountWipeJournalScan? {
+        if (!directory.exists()) return AccountWipeJournalScan(emptyList(), hasUnreadable = false)
+        val names = directory.list()
+        return names?.let { listed ->
+            val records =
+                listed
+                    .map { it.removeSuffix(".bak") }
+                    .filter { it.endsWith(".json") }
+                    .distinct()
+            val entries = ArrayList<AccountWipeCleanup>(records.size)
+            var hasUnreadable = false
+            for (name in records) {
+                val entry = read(name)
+                if (entry != null) entries += entry else hasUnreadable = true
+            }
+            AccountWipeJournalScan(entries, hasUnreadable)
+        }
+    }
 
     /** Reads committed records, including records left with an AtomicFile backup. */
     fun pending(): List<AccountWipeCleanup> =
@@ -176,7 +205,7 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                 val owed = journal.owesConfirmedCleanup(accountRef)
                 val editorPending = existing?.editorPending == true || accountRef in unrecordedWipedEditorCleanups
                 val fcmTokenDelete =
-                    (owed && existing?.fcmTokenDelete == true) ||
+                    (owed && existing?.fcmTokenDelete != false) ||
                         (retireSession && accounts.none { it.label != accountRef && it.isSignedInSigningAccount() })
                 val record =
                     AccountWipeCleanup(
@@ -337,7 +366,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boole
     // Without the share identity the shares cannot be released, so the record and the closed session both stay.
     val cleanup =
         pending?.takeUnless { unreadable }
-            ?: shareAccountOf(account)?.let { AccountWipeCleanup(account, it, removed = true) }
+            ?: shareAccountOf(account)?.let { AccountWipeCleanup(account, it, removed = true, fcmTokenDelete = true) }
     val finished =
         cleanup != null &&
             runCatchingCancellable { finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext)) }

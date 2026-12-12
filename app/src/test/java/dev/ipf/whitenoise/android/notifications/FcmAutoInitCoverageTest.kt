@@ -197,6 +197,17 @@ class FcmAutoInitCoverageTest {
             "drainPendingFcmTokenDelete must reconcile wipe journal before checking pending delete",
             drain.indexOf("reconcileWipeJournalFcmDeletes(") in 0 until drain.indexOf("pendingFcmTokenDelete()"),
         )
+        val fcmJournal = appModuleSource("$STATE/AccountWipeFcmDeleteJournal.kt")
+        val pendingScan = fcmJournal.functionBody("pendingFcmDeleteJournalEntries")
+        val reconcileScan = fcmJournal.functionBody("reconcilePendingFcmDeleteJournal")
+        assertTrue(
+            "pendingFcmDeleteJournalEntries must fail closed on unreadable records via scan()",
+            ".scan()" in pendingScan && "hasUnreadable" in pendingScan && ".pending()" !in pendingScan,
+        )
+        assertTrue(
+            "reconcilePendingFcmDeleteJournal must fail closed on unreadable records via scan()",
+            ".scan()" in reconcileScan && "hasUnreadable" in reconcileScan && ".pending()" !in reconcileScan,
+        )
         val runtime = appModuleSource("$STATE/NativePushFallbackRuntime.kt")
         assertTrue(
             "deleteFcmToken must share one in-flight Firebase deletion task per app instance",

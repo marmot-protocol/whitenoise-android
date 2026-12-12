@@ -110,15 +110,15 @@ internal suspend fun NotificationDeliveryController.wipeSettlingFcmAutoInit(wipe
  */
 private suspend fun NotificationDeliveryController.disableFcmAutoInitWithoutNativeAccountDemand() {
     val listed = runCatchingCancellable { host.marmotIo { listAccounts() } }.getOrNull()
-    if (listed != null) {
-        reconcilePendingFcmDeleteJournal(
-            appContext = appContext,
-            pushTokenStore = pushTokenStore,
-            storageDispatcher = pushWakeStorageDispatcher,
-            authoritativeAccounts = listed,
-            wipeInProgress = true,
-        )
-    }
+    val reconciled =
+        listed != null &&
+            reconcilePendingFcmDeleteJournal(
+                appContext = appContext,
+                pushTokenStore = pushTokenStore,
+                storageDispatcher = pushWakeStorageDispatcher,
+                authoritativeAccounts = listed,
+                wipeInProgress = true,
+            )
     val signerRefs = listed?.filter { it.isSignedInSigningAccount() }?.map { it.label }
     val demand =
         when {
@@ -127,8 +127,11 @@ private suspend fun NotificationDeliveryController.disableFcmAutoInitWithoutNati
             else -> runCatchingCancellable { nativePushDemand(signerRefs) }.getOrNull()
         }
     when (demand) {
-        NativePushDemand.None -> applyFcmAutoInit(enabled = false)
-        NativePushDemand.Required -> Unit
+        NativePushDemand.None -> {
+            applyFcmAutoInit(enabled = false)
+            if (!reconciled) recordPendingRegistrationSync()
+        }
+        NativePushDemand.Required -> if (!reconciled) recordPendingRegistrationSync()
         NativePushDemand.Unknown, null -> recordPendingRegistrationSync()
     }
 }
