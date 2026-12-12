@@ -93,6 +93,12 @@
     <string name="sign_in_secret_key_help">Usa tu clave privada de Nostr para iniciar sesión.</string>
     <string name="sign_in_error_invalid_key">Introduce una clave privada de Nostr válida.</string>
     <string name="sign_in_secret_key_or_signer">Usa tu clave privada de Nostr o un firmante.</string>
+    <string name="sign_in_signer_link_hint">Inicia sesión para vincular tu firmante.</string>
+    <string name="sign_in_key_scanned">Clave escaneada. Pulsa Iniciar sesión para continuar.</string>
+    <string name="sign_in_scan_encrypted">No puedes iniciar sesión con una copia cifrada. Escanea tu clave privada (nsec).</string>
+    <string name="sign_in_error_encrypted">No puedes iniciar sesión con una copia cifrada. Usa tu clave privada (nsec).</string>
+    <string name="sign_in_scan_invalid">Escanea un código QR con una clave privada o un enlace de firmante.</string>
+    <string name="sign_in_scan_public">Este código QR contiene una clave pública. Escanea tu clave privada.</string>
     <string name="nostr_nsec">Introduce tu llave privada</string>
     <string name="back">Volver</string>
     <string name="open_settings">Abrir ajustes</string>
@@ -2950,7 +2956,7 @@
     <string name="first_run_search_people">Buscar personas por nombre o npub</string>
     <string name="first_run_connect_agent">Conectar tu agente</string>
     <string name="first_run_suggested_name">Tu nombre público</string>
-    <string name="first_run_instant_setup">Chatea o comparte tu contacto para registrarte en segundos. Sin teléfono ni correo electrónico.</string>
+    <string name="first_run_instant_setup">Tu cuenta se crea al chatear o compartir tu contacto. Sin teléfono ni correo electrónico.</string>
     <string name="first_run_change_name">Cambiar nombre</string>
     <string name="first_run_change_name_detail">Este nombre será público cuando crees tu cuenta.</string>
     <string name="first_run_find_people">Buscar personas</string>

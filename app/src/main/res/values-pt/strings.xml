@@ -93,6 +93,12 @@
     <string name="sign_in_secret_key_help">Use sua chave privada do Nostr para entrar.</string>
     <string name="sign_in_error_invalid_key">Digite uma chave privada do Nostr válida.</string>
     <string name="sign_in_secret_key_or_signer">Use sua chave privada do Nostr ou um assinador.</string>
+    <string name="sign_in_signer_link_hint">Entre para vincular seu assinador.</string>
+    <string name="sign_in_key_scanned">Chave escaneada. Toque em Entrar para continuar.</string>
+    <string name="sign_in_scan_encrypted">Não é possível entrar com um backup criptografado. Escaneie sua chave privada (nsec).</string>
+    <string name="sign_in_error_encrypted">Não é possível entrar com um backup criptografado. Use sua chave privada (nsec).</string>
+    <string name="sign_in_scan_invalid">Escaneie um código QR com uma chave privada ou um link de assinador.</string>
+    <string name="sign_in_scan_public">Este código QR contém uma chave pública. Escaneie sua chave privada.</string>
     <string name="nostr_nsec">Digite sua chave privada</string>
     <string name="back">Voltar</string>
     <string name="open_settings">Abrir configurações</string>
@@ -2950,7 +2956,7 @@
     <string name="first_run_search_people">Encontrar pessoas por nome ou npub</string>
     <string name="first_run_connect_agent">Conectar seu agente</string>
     <string name="first_run_suggested_name">Seu nome público</string>
-    <string name="first_run_instant_setup">Converse ou compartilhe seu contato para se cadastrar em segundos. Sem número de telefone ou e-mail.</string>
+    <string name="first_run_instant_setup">Sua conta é criada ao conversar ou compartilhar seu contato. Sem telefone ou e-mail.</string>
     <string name="first_run_change_name">Mudar nome</string>
     <string name="first_run_change_name_detail">Este nome será público quando você criar sua conta.</string>
     <string name="first_run_find_people">Encontrar pessoas</string>

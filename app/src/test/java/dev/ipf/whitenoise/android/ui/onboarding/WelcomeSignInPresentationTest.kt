@@ -395,6 +395,12 @@ class WelcomeSignInPresentationTest {
     /** Valid camera output fills the key and waits for the separate import action. */
     @Test fun qrSecretIsFillOnly() = scannerResult(SECRET, busyAtDelivery = false, expected = SECRET)
 
+    /** A signer QR must leave the draft intact when this route cannot pair. */
+    @Test fun qrSignerNeedsRemoteRoute() = scannerResult(SIGNER_LINK, false, SECRET)
+
+    /** Pairing still needs an explicit submit after scanning a supported signer link. */
+    @Test fun qrSignerIsFillOnly() = scannerResult(SIGNER_LINK, false, SIGNER_LINK, remoteSignerAvailable = true)
+
     /** A public QR is rejected immediately and cannot replace an already entered private key. */
     @Test fun qrPublicKeyDoesNotReplaceSecret() = scannerResult("npub1" + "q".repeat(58), false, SECRET)
 
@@ -416,21 +422,25 @@ class WelcomeSignInPresentationTest {
         }
         composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
         composeRule.runOnIdle { checkNotNull(deliver)("npub1" + "q".repeat(58)) }
-        composeRule.onNodeWithText(context.getString(R.string.sign_in_error_public_key)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.sign_in_scan_public)).assertIsDisplayed()
         composeRule
             .onNodeWithTag("onboarding.sign_in.private_key", useUnmergedTree = true)
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
-        assertEquals(R.string.sign_in_error_public_key, error.value)
+        assertEquals(R.string.sign_in_scan_public, error.value)
         composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
         composeRule.runOnIdle { checkNotNull(deliver)("invalid fixture scan") }
-        assertEquals(R.string.identity_entry_error_invalid_key, error.value)
-        composeRule.onNodeWithText(context.getString(R.string.sign_in_error_invalid_key)).assertIsDisplayed()
+        assertEquals(R.string.sign_in_scan_invalid, error.value)
+        composeRule.onNodeWithText(context.getString(R.string.sign_in_scan_invalid)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.identity_entry_error_invalid_key)).assertDoesNotExist()
         composeRule.onAllNodes(isDialog()).assertCountEquals(0)
         composeRule.runOnIdle { assertEquals(SECRET, key.text.toString()) }
         composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
+        assertEquals(null, error.value)
+        composeRule.runOnIdle { checkNotNull(deliver)("invalid fixture scan") }
+        composeRule.onNodeWithText(context.getString(R.string.sign_in_scan_invalid)).assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
         composeRule.runOnIdle { checkNotNull(deliver)(SECRET) }
-        composeRule.onNodeWithText(context.getString(R.string.sign_in_error_invalid_key)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.sign_in_scan_invalid)).assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(SECRET, key.text.toString()) }
     }
 
@@ -525,6 +535,7 @@ class WelcomeSignInPresentationTest {
         busyAtDelivery: Boolean,
         expected: String,
         disposed: Boolean = false,
+        remoteSignerAvailable: Boolean = false,
     ) {
         val key = TextFieldState(SECRET)
         val busy = mutableStateOf(false)
@@ -540,6 +551,7 @@ class WelcomeSignInPresentationTest {
                     {},
                     {},
                     { imports++ },
+                    remoteSignerAvailable = remoteSignerAvailable,
                     scannerContent = { _, scan -> delivered = scan },
                 )
             }
@@ -561,6 +573,7 @@ class WelcomeSignInPresentationTest {
     ) = OnboardingSavedAccountUi(label, label, label, "public-$label", null, recover)
 
     private companion object {
+        const val SIGNER_LINK = "bunker://test?relay=wss://signer.example"
         val SECRET = "nsec1" + "q".repeat(58)
     }
 }

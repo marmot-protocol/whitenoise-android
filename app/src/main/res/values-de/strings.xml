@@ -91,6 +91,12 @@
     <string name="sign_in_secret_key_help">Melde dich mit deinem privaten Nostr-Schlüssel an.</string>
     <string name="sign_in_error_invalid_key">Gib einen gültigen privaten Nostr-Schlüssel ein.</string>
     <string name="sign_in_secret_key_or_signer">Nutze deinen privaten Nostr-Schlüssel oder einen Signer.</string>
+    <string name="sign_in_signer_link_hint">Melde dich an, um deinen Signer zu koppeln.</string>
+    <string name="sign_in_key_scanned">Schlüssel gescannt. Tippe auf „Anmelden“, um fortzufahren.</string>
+    <string name="sign_in_scan_encrypted">Die Anmeldung mit einem verschlüsselten Backup ist nicht möglich. Scanne deinen privaten Schlüssel (nsec).</string>
+    <string name="sign_in_error_encrypted">Die Anmeldung mit einem verschlüsselten Backup ist nicht möglich. Verwende deinen privaten Schlüssel (nsec).</string>
+    <string name="sign_in_scan_invalid">Scanne einen QR-Code mit privatem Schlüssel oder Signer-Link.</string>
+    <string name="sign_in_scan_public">Dieser QR-Code enthält einen öffentlichen Schlüssel. Scanne deinen privaten Schlüssel.</string>
     <string name="nostr_nsec">Privaten Schlüssel eingeben</string>
     <string name="back">Zurück</string>
     <string name="open_settings">Einstellungen öffnen</string>

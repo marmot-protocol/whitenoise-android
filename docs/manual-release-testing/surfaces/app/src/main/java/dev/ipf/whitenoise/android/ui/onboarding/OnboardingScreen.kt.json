@@ -197,6 +197,14 @@
           "ONB-011",
           "ONB-024"
         ]
+      },
+      {
+        "surface": "R.string.toast_amber_sign_in_cancelled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
+        "anchor": "R.string.toast_amber_sign_in_cancelled",
+        "test_ids": [
+          "ONB-012"
+        ]
       }
     ],
     "source_coverage": [

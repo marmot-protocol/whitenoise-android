@@ -91,6 +91,12 @@
     <string name="sign_in_secret_key_help">Giriş yapmak için özel Nostr anahtarınızı kullanın.</string>
     <string name="sign_in_error_invalid_key">Geçerli bir özel Nostr anahtarı girin.</string>
     <string name="sign_in_secret_key_or_signer">Özel Nostr anahtarınızı veya bir imzalayıcı kullanın.</string>
+    <string name="sign_in_signer_link_hint">İmzalayıcınızı eşleştirmek için oturum açın.</string>
+    <string name="sign_in_key_scanned">Anahtar tarandı. Devam etmek için Giriş yap seçeneğine dokunun.</string>
+    <string name="sign_in_scan_encrypted">Şifreli yedekle giriş yapılamaz. Özel anahtarınızı (nsec) tarayın.</string>
+    <string name="sign_in_error_encrypted">Şifreli yedekle giriş yapılamaz. Özel anahtarınızı (nsec) kullanın.</string>
+    <string name="sign_in_scan_invalid">Özel anahtar veya imzalayıcı bağlantısı içeren bir QR kodu tarayın.</string>
+    <string name="sign_in_scan_public">Bu QR kodu bir açık anahtar içeriyor. Özel anahtarınızı tarayın.</string>
     <string name="nostr_nsec">Özel anahtarınızı girin</string>
     <string name="back">Geri dön</string>
     <string name="open_settings">Ayarları aç</string>

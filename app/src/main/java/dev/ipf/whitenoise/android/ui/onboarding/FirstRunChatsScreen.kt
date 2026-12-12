@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import dev.ipf.whitenoise.android.state.FirstRunChats
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.ui.chats.WelcomeAction
@@ -122,14 +123,7 @@ internal fun FirstRunChatsScreen(
                 nickname = nickname,
                 connecting = setup.connecting,
                 failed = setup.failed && !setup.connecting,
-                retryDestination =
-                    when {
-                        setup.pendingProfile != null -> R.string.chat_list_search_open_profile
-                        setup.pendingAction == WelcomeAction.Support.name -> R.string.first_run_say_hi_team
-                        setup.pendingAction == WelcomeAction.ShareProfile.name -> R.string.first_run_share_contact
-                        setup.pendingAction == WelcomeAction.Search.name -> R.string.first_run_search_by_name
-                        else -> null
-                    },
+                retryDestination = setup.retryDestination(),
                 suggestName = appState::randomProfilePseudonym,
                 onSettings = { page = FirstRunPage.Settings },
                 onRename = setup::updateNickname,
@@ -153,6 +147,17 @@ internal fun FirstRunChatsScreen(
         FirstRunPage.SignIn -> OnboardingScreen(appState, onBackFromSignIn = { page = FirstRunPage.Chats })
     }
 }
+
+/** Show which action will resume if the user retries account creation. */
+@StringRes
+private fun FirstRunChats.retryDestination(): Int? =
+    when {
+        pendingProfile != null -> R.string.chat_list_search_open_profile
+        pendingAction == WelcomeAction.Support.name -> R.string.first_run_say_hi_team
+        pendingAction == WelcomeAction.ShareProfile.name -> R.string.first_run_share_contact
+        pendingAction == WelcomeAction.Search.name -> R.string.first_run_search_by_name
+        else -> null
+    }
 
 /**
  * First launch offers an editable name, contact actions and sign-in. Account creation replaces the choices

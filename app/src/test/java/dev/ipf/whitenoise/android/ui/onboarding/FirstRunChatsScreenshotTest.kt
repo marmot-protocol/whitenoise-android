@@ -87,7 +87,9 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     @Test
     fun germanLargeText() {
         renderChats("first_run_chats_de_200", failed = false, amoled = true, large = true)
-        composeRule.onNodeWithText("Beim Chatten oder Teilen entsteht sofort dein Konto.", substring = true).assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Beim Chatten oder Teilen entsteht sofort dein Konto.", substring = true)
+            .assertIsDisplayed()
         composeRule.onNodeWithTag("first_run.settings").assertIsDisplayed()
         composeRule
             .onNodeWithTag("first_run.signin")

@@ -56,7 +56,12 @@ class AmberSignerController(
      * the launcher runs on the main thread). Throws a typed [MarmotKitException]
      * on rejection / unavailability so the caller keeps the user in the flow.
      */
-    fun requestPublicKey(): AmberPublicKeyResult {
+    fun requestPublicKey(): AmberPublicKeyResult = requestPublicKey(allowGrouping = true)
+
+    /** The relay tags even an empty cancellation so an abandoned approval cannot reject the next attempt. */
+    internal fun requestCancellablePublicKey(): AmberPublicKeyResult = requestPublicKey(allowGrouping = false)
+
+    private fun requestPublicKey(allowGrouping: Boolean): AmberPublicKeyResult {
         if (!isSignerInstalled()) throw MarmotKitException.ExternalSignerUnavailable("")
         val requestId = UUID.randomUUID().toString()
         val groupedSignerPackage = Nip55.soleGroupedLoginSignerPackage(appContext)
@@ -69,7 +74,7 @@ class AmberSignerController(
                 intent,
                 approvalTimeoutMs,
                 requestId,
-                allowGrouping = groupedSignerPackage != null,
+                allowGrouping = allowGrouping && groupedSignerPackage != null,
             )
         if (outcome is AmberActivityCoordinator.Outcome.Completed) return parsePublicKey(outcome)
         throw approvalFailure(outcome)

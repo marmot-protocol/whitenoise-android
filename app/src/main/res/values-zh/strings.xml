@@ -86,6 +86,12 @@
     <string name="sign_in_secret_key_help">使用你的 Nostr 私钥登录。</string>
     <string name="sign_in_error_invalid_key">请输入有效的 Nostr 私钥。</string>
     <string name="sign_in_secret_key_or_signer">使用你的 Nostr 私钥或签名器。</string>
+    <string name="sign_in_signer_link_hint">登录以配对你的签名器。</string>
+    <string name="sign_in_key_scanned">已扫描密钥。点按“登录”以继续。</string>
+    <string name="sign_in_scan_encrypted">无法使用加密备份登录。请扫描你的私钥 (nsec)。</string>
+    <string name="sign_in_error_encrypted">无法使用加密备份登录。请使用你的私钥 (nsec)。</string>
+    <string name="sign_in_scan_invalid">请扫描包含私钥或签名器链接的二维码。</string>
+    <string name="sign_in_scan_public">此二维码包含公钥。请扫描你的私钥。</string>
     <string name="nostr_nsec">输入您的私钥</string>
     <string name="back">返回</string>
     <string name="open_settings">打开设置</string>
@@ -2887,7 +2893,7 @@
     <string name="first_run_search_people">按名称或 npub 查找用户</string>
     <string name="first_run_connect_agent">连接你的代理</string>
     <string name="first_run_suggested_name">你的公开名称</string>
-    <string name="first_run_instant_setup">聊天或分享联系方式，几秒钟即可注册。无需手机号或电子邮箱。</string>
+    <string name="first_run_instant_setup">聊天或分享联系方式时自动创建账号。无需手机号或电子邮箱。</string>
     <string name="first_run_change_name">修改名字</string>
     <string name="first_run_change_name_detail">创建账号后，此名称将公开。</string>
     <string name="first_run_find_people">查找联系人</string>

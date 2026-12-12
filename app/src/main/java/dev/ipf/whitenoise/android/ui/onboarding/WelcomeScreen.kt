@@ -79,6 +79,7 @@ internal fun OnboardingContent(
     signInField: SignInFieldState? = null,
     onUseRemoteSigner: ((RemoteSignerEntry) -> Unit)? = null,
     signingInState: MutableState<Boolean> = remember { mutableStateOf(signingInBusy || loggingInWithAmber) },
+    onCancelAmberRequest: (() -> Unit)? = null,
     onSignInCancelled: () -> Unit = {},
 ) {
     var signingIn by signingInState
@@ -107,6 +108,7 @@ internal fun OnboardingContent(
             loggingInWithAmber = loggingInWithAmber,
             amberSignInStage = amberSignInStage,
             onLoginWithAmber = onLoginWithAmber,
+            onCancelAmberRequest = onCancelAmberRequest,
             onUseRemoteSigner = onUseRemoteSigner,
         )
     } else {

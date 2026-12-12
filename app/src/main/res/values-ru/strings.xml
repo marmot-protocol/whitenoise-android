@@ -101,6 +101,12 @@
     <string name="sign_in_secret_key_help">Для входа нужен закрытый ключ Nostr.</string>
     <string name="sign_in_error_invalid_key">Введите действительный закрытый ключ Nostr.</string>
     <string name="sign_in_secret_key_or_signer">Используйте закрытый ключ Nostr или приложение для подписи.</string>
+    <string name="sign_in_signer_link_hint">Войдите, чтобы подключить приложение для подписи.</string>
+    <string name="sign_in_key_scanned">Ключ отсканирован. Нажмите «Войти», чтобы продолжить.</string>
+    <string name="sign_in_scan_encrypted">Войти с помощью зашифрованной резервной копии нельзя. Отсканируйте свой закрытый ключ (nsec).</string>
+    <string name="sign_in_error_encrypted">Войти с помощью зашифрованной резервной копии нельзя. Используйте закрытый ключ (nsec).</string>
+    <string name="sign_in_scan_invalid">Отсканируйте QR-код с закрытым ключом или ссылкой на приложение для подписи.</string>
+    <string name="sign_in_scan_public">Этот QR-код содержит открытый ключ. Отсканируйте свой закрытый ключ.</string>
     <string name="nostr_nsec">Введите ваш приватный ключ</string>
     <string name="back">Назад</string>
     <string name="open_settings">Открыть настройки</string>

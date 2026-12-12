@@ -93,6 +93,12 @@
     <string name="sign_in_secret_key_help">Utilisez votre clé privée Nostr pour vous connecter.</string>
     <string name="sign_in_error_invalid_key">Saisissez une clé privée Nostr valide.</string>
     <string name="sign_in_secret_key_or_signer">Utilisez votre clé privée Nostr ou un signataire.</string>
+    <string name="sign_in_signer_link_hint">Connectez-vous pour associer votre signataire.</string>
+    <string name="sign_in_key_scanned">Clé scannée. Appuyez sur Connexion pour continuer.</string>
+    <string name="sign_in_scan_encrypted">Impossible de se connecter avec une sauvegarde chiffrée. Scannez votre clé privée (nsec).</string>
+    <string name="sign_in_error_encrypted">Impossible de se connecter avec une sauvegarde chiffrée. Utilisez votre clé privée (nsec).</string>
+    <string name="sign_in_scan_invalid">Scannez un code QR contenant une clé privée ou un lien de signataire.</string>
+    <string name="sign_in_scan_public">Ce code QR contient une clé publique. Scannez votre clé privée.</string>
     <string name="nostr_nsec">Entrez votre clé privée</string>
     <string name="back">Retour</string>
     <string name="open_settings">Ouvrir les paramètres</string>
@@ -2950,7 +2956,7 @@
     <string name="first_run_search_people">Trouver des personnes par nom ou npub</string>
     <string name="first_run_connect_agent">Connecter votre agent</string>
     <string name="first_run_suggested_name">Votre nom public</string>
-    <string name="first_run_instant_setup">Discutez ou partagez votre contact pour vous inscrire en quelques secondes. Sans numéro de téléphone ni e-mail.</string>
+    <string name="first_run_instant_setup">Votre compte se crée dès que vous discutez ou partagez votre contact. Sans numéro de téléphone ni e-mail.</string>
     <string name="first_run_change_name">Changer de nom</string>
     <string name="first_run_change_name_detail">Ce nom sera public dès la création de votre compte.</string>
     <string name="first_run_find_people">Trouver des personnes</string>

@@ -96,6 +96,13 @@
     <string name="sign_in_secret_key_help">Use your Nostr private key to sign in.</string>
     <string name="sign_in_error_invalid_key">Enter a valid Nostr private key.</string>
     <string name="sign_in_secret_key_or_signer">Use a Nostr private key or a signer.</string>
+    <string name="sign_in_signer_link_hint">Sign in to pair with your signer.</string>
+    <string name="sign_in_key_scanned">Key scanned. Tap Sign in to continue.</string>
+    <string name="sign_in_scan_encrypted">Encrypted backups can’t be used to sign in. Scan your private key (nsec).</string>
+    <string name="sign_in_error_encrypted">Encrypted backups can’t be used to sign in. Use your private key (nsec).</string>
+    <!-- A rejected QR leaves any text in the key field untouched. A signer link opens remote pairing. -->
+    <string name="sign_in_scan_invalid">Scan a QR code with a private key or signer link.</string>
+    <string name="sign_in_scan_public">This QR code contains a public key. Scan your private key instead.</string>
     <string name="nostr_nsec">Nostr nsec</string>
     <string name="back">Back</string>
     <string name="open_settings">Open settings</string>
@@ -3153,7 +3160,7 @@
     <string name="first_run_connect_agent">Connect your agent</string>
     <string name="first_run_suggested_name">Your public name</string>
     <!-- Even in a shorter translation, keep both actions (chat and share) and explain that either creates the account. -->
-    <string name="first_run_instant_setup">Chat or share to sign up in seconds. No phone number or email needed.</string>
+    <string name="first_run_instant_setup">Chat or share to create an account now. No phone number or email needed.</string>
     <string name="first_run_change_name">Change name</string>
     <string name="first_run_change_name_detail">This name will be public when you create your account.</string>
     <string name="first_run_find_people">Find people</string>

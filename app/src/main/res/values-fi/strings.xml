@@ -92,6 +92,12 @@
     <string name="sign_in_secret_key_help">Kirjaudu sisään yksityisellä Nostr-avaimellasi.</string>
     <string name="sign_in_error_invalid_key">Anna kelvollinen yksityinen Nostr-avain.</string>
     <string name="sign_in_secret_key_or_signer">Käytä yksityistä Nostr-avaintasi tai allekirjoittajaa.</string>
+    <string name="sign_in_signer_link_hint">Yhdistä allekirjoittaja kirjautumalla sisään.</string>
+    <string name="sign_in_key_scanned">Avain skannattu. Jatka napauttamalla Kirjaudu sisään.</string>
+    <string name="sign_in_scan_encrypted">Salatulla varmuuskopiolla ei voi kirjautua. Skannaa yksityinen avaimesi (nsec).</string>
+    <string name="sign_in_error_encrypted">Salatulla varmuuskopiolla ei voi kirjautua. Käytä yksityistä avaintasi (nsec).</string>
+    <string name="sign_in_scan_invalid">Skannaa yksityisen avaimen tai allekirjoittajan linkin sisältävä QR-koodi.</string>
+    <string name="sign_in_scan_public">Tässä QR-koodissa on julkinen avain. Skannaa yksityinen avaimesi.</string>
     <string name="nostr_nsec">Syötä yksityinen avaimesi</string>
     <string name="back">Takaisin</string>
     <string name="open_settings">Avaa asetukset</string>

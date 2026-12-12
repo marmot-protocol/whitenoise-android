@@ -93,6 +93,12 @@
     <string name="sign_in_secret_key_help">Accedi con la tua chiave privata Nostr.</string>
     <string name="sign_in_error_invalid_key">Inserisci una chiave privata Nostr valida.</string>
     <string name="sign_in_secret_key_or_signer">Usa la tua chiave privata Nostr o un firmatario.</string>
+    <string name="sign_in_signer_link_hint">Accedi per associare il tuo firmatario.</string>
+    <string name="sign_in_key_scanned">Chiave scansionata. Tocca Accedi per continuare.</string>
+    <string name="sign_in_scan_encrypted">Non puoi accedere con un backup cifrato. Scansiona la tua chiave privata (nsec).</string>
+    <string name="sign_in_error_encrypted">Non puoi accedere con un backup cifrato. Usa la tua chiave privata (nsec).</string>
+    <string name="sign_in_scan_invalid">Scansiona un codice QR con una chiave privata o un link del firmatario.</string>
+    <string name="sign_in_scan_public">Questo codice QR contiene una chiave pubblica. Scansiona la tua chiave privata.</string>
     <string name="nostr_nsec">Inserisci la tua chiave privata</string>
     <string name="back">Torna indietro</string>
     <string name="open_settings">Apri impostazioni</string>
@@ -2950,7 +2956,7 @@
     <string name="first_run_search_people">Trova persone per nome o npub</string>
     <string name="first_run_connect_agent">Collega il tuo agente</string>
     <string name="first_run_suggested_name">Il tuo nome pubblico</string>
-    <string name="first_run_instant_setup">Chatta o condividi il tuo contatto per registrarti in pochi secondi. Senza numero di telefono né email.</string>
+    <string name="first_run_instant_setup">Il tuo account viene creato quando chatti o condividi il tuo contatto. Senza numero di telefono né email.</string>
     <string name="first_run_change_name">Cambia nome</string>
     <string name="first_run_change_name_detail">Questo nome sarà pubblico quando creerai il tuo account.</string>
     <string name="first_run_find_people">Trova persone</string>

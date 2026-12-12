@@ -19,6 +19,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 /** Callbacks [AppIdentityImport] needs from the process-wide app state; every read is live at call time. */
@@ -275,13 +278,20 @@ internal class AppIdentityImport(
      * Re-registers the signer before exposing the account; failures keep existing accounts intact.
      */
     @Suppress("TooGenericExceptionCaught") // Failures map to a user-facing outcome; cancellation is rethrown.
-    suspend fun loginWithAmber() {
+    suspend fun loginWithAmber(cancellableFirstPrompt: Boolean = false) {
         try {
             val runtime = host.marmot()
             val epoch = host.runtimeGeneration
             val selection = host.accountSession.handoff.capture()
             amberSignInStage = 1
-            val reported = withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
+            val reported =
+                if (cancellableFirstPrompt) {
+                    // Only interrupt a request whose relay can identify a late cancellation.
+                    runInterruptible(Dispatchers.IO) { amberSigner.requestCancellablePublicKey() }
+                } else {
+                    withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
+                }
+            currentCoroutineContext().ensureActive()
 
             // Normalize npub/hex to the canonical hex the account is keyed by, so
             // the login-time signer and the startup re-registration signer share
@@ -305,6 +315,7 @@ internal class AppIdentityImport(
             completeAmberLogin(runtime, epoch, selection, pubkeyHex, reported.signerPackage, ::requireRuntime)
         } catch (error: Throwable) {
             rethrowIfCancellation(error)
+            currentCoroutineContext().ensureActive()
             host.presentAmberSignInFailure(error)
         } finally {
             amberSignInStage = null
