@@ -147,6 +147,29 @@ class GreenAndroidCiTest(unittest.TestCase):
                 ci.require_green('master', SHA)
             api.assert_called_once_with('actions/runs/9/attempts/1')
 
+        # GitHub reports a single unexpanded skipped job when the matrix `if:` skips all shards.
+        attempt1_all_passed_coverage_failed = [
+            *({**passed, 'name': name} for name in sorted(ci.FULL_UNIT_SHARDS)),
+            {'name': 'Screenshot ownership and coverage', 'status': 'completed', 'conclusion': 'failure'},
+        ]
+        attempt2_unexpanded_matrix_skip = [
+            passed,
+            {
+                'name': 'Unit tests and screenshots (${{ matrix.flavor }}, shard ${{ matrix.shard }})',
+                'status': 'completed',
+                'conclusion': 'skipped',
+            },
+        ]
+        with patch.object(
+            ci,
+            'collection',
+            side_effect=[[queue, reused], attempt2_unexpanded_matrix_skip, attempt1_all_passed_coverage_failed],
+        ) as col, patch.object(ci, 'api', return_value=failed) as api:
+            with self.assertRaisesRegex(ValueError, r'run 9 is failure.*attempt 1'):
+                ci.require_green('master', SHA)
+            api.assert_called_once_with('actions/runs/9/attempts/1')
+            self.assertEqual(col.call_count, 2)
+
     def test_partial_lint_only_retry_of_full_master_push_carries_passing_shards(self):
         """Re-running failed jobs carries earlier passing shards across attempts."""
         older_red = full_run(id=7, event='workflow_dispatch', head_branch='master', conclusion='failure',

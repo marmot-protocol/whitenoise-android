@@ -79,13 +79,25 @@ def run_jobs(run):
     return attempt_jobs(run['id'], run['run_attempt'])
 
 
+def _is_skipped_unit_matrix(job):
+    """True when GitHub skipped the unit-test matrix before expanding its shards."""
+    name = job.get('name') or ''
+    return (
+        job.get('conclusion') == 'skipped'
+        and name.startswith('Unit tests and screenshots (')
+        and '${{' in name
+    )
+
+
 def effective_run_jobs(run):
     """Build the latest job result per name across attempts up to this attempt.
 
     GitHub's "Re-run failed jobs" leaves passing jobs in earlier attempts, so a
     partial retry's attempt endpoint only lists the re-run jobs. Walking from
     the observed attempt back to attempt 1 preserves carried-over passes while
-    respecting newer explicit skips or failures.
+    respecting newer explicit skips or failures. When a newer attempt skips the
+    entire unit-test matrix before expansion, GitHub reports one unexpanded
+    skipped job, which counts as a skip for every shard in that attempt.
     """
     run_id, number = run['id'], run['run_attempt']
     latest_jobs = attempt_jobs(run_id, number)
@@ -94,7 +106,11 @@ def effective_run_jobs(run):
         jobs = latest_jobs if attempt == number else attempt_jobs(run_id, attempt)
         by_name = {}
         for job in jobs:
-            by_name.setdefault(job['name'], []).append(job)
+            if _is_skipped_unit_matrix(job):
+                for shard_name in FULL_UNIT_SHARDS:
+                    by_name.setdefault(shard_name, []).append(job)
+            else:
+                by_name.setdefault(job['name'], []).append(job)
         for name, matching in by_name.items():
             if name not in resolved:
                 resolved[name] = matching
