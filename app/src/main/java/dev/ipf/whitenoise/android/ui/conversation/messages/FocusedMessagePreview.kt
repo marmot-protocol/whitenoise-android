@@ -120,36 +120,43 @@ private fun focusedMultiBlockPreview(
 ): AnnotatedString =
     buildAnnotatedString {
         for (block in markdownVisibleSiblings(document.blocks)) {
-            if (length >= maxLength) break
             val separatorLength = if (length > 0) 2 else 0
-            val remaining = (maxLength - length - separatorLength).coerceAtLeast(0)
-            if (remaining == 0) break
-            val fragment =
-                when (block) {
-                    is MarkdownBlockFfi.Paragraph ->
-                        focusedParagraphPreview(block.inlines, mentionDisplayName).let { rendered ->
-                            if (rendered.length <= remaining) {
-                                rendered
-                            } else {
-                                rendered.subSequence(0, rendered.text.previewTake(remaining).length)
-                            }
-                        }
-                    is MarkdownBlockFfi.CodeBlock -> focusedLiteralCodeBlockPreview(block.content, remaining)
-                    is MarkdownBlockFfi.MathBlock -> focusedLiteralCodeBlockPreview(block.content, remaining)
-                    else ->
-                        markdownDocumentToPreviewAnnotatedString(
-                            document = document.copy(blocks = listOf(block)),
-                            codeStyle = SpanStyle(fontFamily = FontFamily.Monospace),
-                            maxLength = remaining,
-                            mentionDisplayName = mentionDisplayName,
-                            applyProfileDirection = false,
-                        )
-                }
+            val remaining = maxLength - length - separatorLength
+            if (remaining <= 0) break
+            val fragment = focusedBlockFragment(document, block, mentionDisplayName, remaining)
             if (fragment.isNotEmpty()) {
                 if (length > 0) append("\n\n")
                 append(fragment)
             }
         }
+    }
+
+/** Renders one block within [remaining] characters while preserving paragraph breaks and literal code. */
+private fun focusedBlockFragment(
+    document: MarkdownDocumentFfi,
+    block: MarkdownBlockFfi,
+    mentionDisplayName: ((String) -> String?)?,
+    remaining: Int,
+): AnnotatedString =
+    when (block) {
+        is MarkdownBlockFfi.Paragraph ->
+            focusedParagraphPreview(block.inlines, mentionDisplayName).let { rendered ->
+                if (rendered.length <= remaining) {
+                    rendered
+                } else {
+                    rendered.subSequence(0, rendered.text.previewTake(remaining).length)
+                }
+            }
+        is MarkdownBlockFfi.CodeBlock -> focusedLiteralCodeBlockPreview(block.content, remaining)
+        is MarkdownBlockFfi.MathBlock -> focusedLiteralCodeBlockPreview(block.content, remaining)
+        else ->
+            markdownDocumentToPreviewAnnotatedString(
+                document = document.copy(blocks = listOf(block)),
+                codeStyle = SpanStyle(fontFamily = FontFamily.Monospace),
+                maxLength = remaining,
+                mentionDisplayName = mentionDisplayName,
+                applyProfileDirection = false,
+            )
     }
 
 /** Sanitizes fenced code/math blocks while keeping them monospace and exempt from shortcode expansion. */

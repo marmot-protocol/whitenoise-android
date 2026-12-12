@@ -40,11 +40,17 @@ class MessageDetailsChromeScreenshotTest : ShotsComposeTest() {
                         MarkdownBlockFfi.Paragraph(
                             listOf(
                                 MarkdownInlineFfi.Text("See you "),
-                                MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, MEMBER_NPUB)),
+                                MarkdownInlineFfi.NostrMention(
+                                    MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, MEMBER_NPUB),
+                                ),
                                 MarkdownInlineFfi.Text(" and "),
-                                MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, MEMBER_NPROFILE)),
+                                MarkdownInlineFfi.NostrUri(
+                                    MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, MEMBER_NPROFILE),
+                                ),
                                 MarkdownInlineFfi.Text(" plus "),
-                                MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, unknownNpub)),
+                                MarkdownInlineFfi.NostrUri(
+                                    MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, unknownNpub),
+                                ),
                                 MarkdownInlineFfi.Text(" (code "),
                                 MarkdownInlineFfi.Code(MEMBER_NPUB),
                                 MarkdownInlineFfi.Text(")."),

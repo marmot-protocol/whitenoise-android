@@ -207,8 +207,8 @@ class ProfileReferencePresentationCoverageTest {
         assertEquals("@Alice @Alice", markdownDocumentToPreviewText(parsed, mentionDisplayName = { "Alice" }))
     }
 
-    /** Message Details shares bubble profile labels while keeping code, non-profile URIs, and polls unchanged. */
-    @Test fun messageDetailsContentCardResolvesProfileReferencesAndPreservesCodeAndPolls() {
+    /** Message Details shares bubble profile labels while keeping code and non-profile URIs literal. */
+    @Test fun messageDetailsContentCardResolvesProfileReferencesAndPreservesCode() {
         val unknownNpub = "npub1" + "z".repeat(58)
         val note = MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, "note1" + "q".repeat(58))
         val parsed =
@@ -218,11 +218,17 @@ class ProfileReferencePresentationCoverageTest {
                         MarkdownBlockFfi.Paragraph(
                             listOf(
                                 MarkdownInlineFfi.Text("Hi "),
-                                MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, MEMBER_NPUB)),
+                                MarkdownInlineFfi.NostrMention(
+                                    MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, MEMBER_NPUB),
+                                ),
                                 MarkdownInlineFfi.Text(", "),
-                                MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, MEMBER_NPROFILE)),
+                                MarkdownInlineFfi.NostrUri(
+                                    MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, MEMBER_NPROFILE),
+                                ),
                                 MarkdownInlineFfi.Text(", "),
-                                MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, unknownNpub)),
+                                MarkdownInlineFfi.NostrUri(
+                                    MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, unknownNpub),
+                                ),
                                 MarkdownInlineFfi.Text(" code "),
                                 MarkdownInlineFfi.Code(MEMBER_NPUB),
                                 MarkdownInlineFfi.Text(" ref "),
@@ -234,14 +240,12 @@ class ProfileReferencePresentationCoverageTest {
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
             )
-        val resolver: (String) -> String? = { bech32 ->
-            when (bech32) {
-                MEMBER_NPUB -> "Alice"
-                MEMBER_NPROFILE -> "🦫"
-                else -> null
-            }
-        }
-        val rendered = messageDetailsContentText(detailsRecord(plaintext = "raw @$MEMBER_NPUB", tokens = parsed), "Poll", resolver)
+        val rendered =
+            messageDetailsContentText(
+                detailsRecord(plaintext = "raw @$MEMBER_NPUB", tokens = parsed),
+                "Poll",
+                ::detailsMentionName,
+            )
         val expectedParagraph =
             "Hi @Alice, @🦫, @${shortenedBech32(unknownNpub)} code $MEMBER_NPUB ref ${shortenedBech32(note.bech32)}"
         assertEquals("$expectedParagraph\n\n$MEMBER_NPROFILE", rendered.text)
@@ -260,8 +264,14 @@ class ProfileReferencePresentationCoverageTest {
                 it.start == codeBlockStart && it.end == rendered.length && it.item.fontFamily == FontFamily.Monospace
             },
         )
+    }
 
-        // Polls keep their dedicated label and never resolve embedded profile references.
+    /** Message Details keeps polls, truncated plaintext, and long multi-block bodies intact. */
+    @Test fun messageDetailsPreservesPollsTruncatedPlaintextAndLongMultilineBodies() {
+        val parsed =
+            document(
+                MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, MEMBER_NPUB)),
+            )
         val poll =
             messageDetailsContentText(
                 record = detailsRecord(plaintext = "raw", tokens = parsed, kind = 1068uL),
@@ -270,16 +280,14 @@ class ProfileReferencePresentationCoverageTest {
             )
         assertEquals("Poll", poll.text)
 
-        // Truncated or empty ASTs keep plaintext intact without silently dropping the tail.
         val truncated =
             messageDetailsContentText(
                 record = detailsRecord(plaintext = "Full message body", tokens = parsed.copy(truncated = true)),
                 pollPreviewText = "Poll",
-                mentionDisplayName = resolver,
+                mentionDisplayName = ::detailsMentionName,
             )
         assertEquals("Full message body", truncated.text)
 
-        // Complete long multi-block messages keep their full body and authored line breaks in Message Details.
         val longChunk = "x".repeat(20_000)
         val longDocument =
             MarkdownDocumentFfi(
@@ -290,7 +298,9 @@ class ProfileReferencePresentationCoverageTest {
                                 MarkdownInlineFfi.Text("Line one"),
                                 MarkdownInlineFfi.SoftBreak,
                                 MarkdownInlineFfi.Text("Line two "),
-                                MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, MEMBER_NPUB)),
+                                MarkdownInlineFfi.NostrMention(
+                                    MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, MEMBER_NPUB),
+                                ),
                             ),
                         ),
                         MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(longChunk))),
@@ -299,30 +309,35 @@ class ProfileReferencePresentationCoverageTest {
                 truncated = false,
                 blankLinesBefore = byteArrayOf(),
             )
-        val longRendered = messageDetailsContentText(detailsRecord("raw", longDocument), "Poll", resolver)
+        val longRendered = messageDetailsContentText(detailsRecord("raw", longDocument), "Poll", ::detailsMentionName)
         assertTrue(longRendered.text.startsWith("Line one\nLine two @Alice\n\n"))
         assertTrue(longRendered.text.endsWith("-TAIL"))
     }
 
     /** Every production MessageDetailsScreen host wires live mention display names. */
     @Test fun productionMessageDetailsHostsPassMentionDisplayName() {
-        val conversationOverlays =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
-                .functionBody("conversationOverlays")
+        val conversationPath = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"
+        val conversationOverlays = appModuleSource(conversationPath).functionBody("conversationOverlays")
         assertTrue(
             "ConversationScreen must pass mentionDisplayName to MessageDetailsScreen",
             conversationOverlays.contains("MessageDetailsScreen(") &&
                 conversationOverlays.contains("mentionDisplayName = appState::mentionDisplayName"),
         )
-        val bubbleInfoHost =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt")
-                .functionBody("MessageBubbleInfoHost")
+        val overlaysPath = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt"
+        val bubbleInfoHost = appModuleSource(overlaysPath).functionBody("MessageBubbleInfoHost")
         assertTrue(
             "MessageBubbleOverlays must pass mentionDisplayName to MessageDetailsScreen",
             bubbleInfoHost.contains("MessageDetailsScreen(") &&
                 bubbleInfoHost.contains("mentionDisplayName = appState::mentionDisplayName"),
         )
     }
+
+    private fun detailsMentionName(bech32: String): String? =
+        when (bech32) {
+            MEMBER_NPUB -> "Alice"
+            MEMBER_NPROFILE -> "🦫"
+            else -> null
+        }
 
     private fun detailsRecord(
         plaintext: String,
