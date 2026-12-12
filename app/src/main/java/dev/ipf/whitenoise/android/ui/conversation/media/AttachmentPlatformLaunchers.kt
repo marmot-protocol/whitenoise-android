@@ -10,6 +10,7 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
@@ -25,6 +26,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Saves through a chosen destination, checking ownership before and after the write. */
+@Stable
 internal fun interface DocumentSaveFallback {
     suspend operator fun invoke(
         source: File,
@@ -200,7 +202,8 @@ internal fun androidPackageInstallPermissionIntent(context: Context): Intent =
 
 /**
  * Saves [source] according to the user's explicit document destination setting (#5166):
- * - Default Downloads: writes to `Download/White Noise` via MediaStore and falls back to [fallback] if MediaStore fails.
+ * - Default Downloads: writes to `Download/White Noise` via MediaStore and falls back to [fallback]
+ *   if MediaStore fails.
  * - Chosen folder: writes directly into the persisted SAF folder; if access was revoked or the folder was removed,
  *   reports the outcome and opens [fallback] without silently writing plaintext to Downloads.
  * - Ask each time: opens [fallback] directly without attempting MediaStore Downloads.

@@ -1,4 +1,4 @@
-@file:Suppress("FunctionNaming") // Jetpack Compose functions intentionally use PascalCase.
+@file:Suppress("FunctionNaming", "MatchingDeclarationName") // Compose functions use PascalCase.
 
 package dev.ipf.whitenoise.android.ui.settings
 
@@ -43,18 +43,16 @@ internal data class StorageDocumentDestinationState(
 
 /** Observes the device's document save destination and checks persisted folder access off the main thread. */
 @Composable
-internal fun rememberStorageDocumentDestinationState(
-    treeAccess: DocumentTreeAccess = AndroidDocumentTreeAccess,
-): StorageDocumentDestinationState {
+internal fun rememberStorageDocumentDestinationState(): StorageDocumentDestinationState {
     val context = LocalContext.current
     val revision by DocumentSaveDestinationPreferences.revision.collectAsStateWithLifecycle()
     val preference = remember(context, revision) { DocumentSaveDestinationPreferences.read(context) }
     var folderAvailable by remember(preference) { mutableStateOf(true) }
-    LaunchedEffect(context, preference, treeAccess) {
+    LaunchedEffect(context, preference) {
         val treeUri = preference.parsedFolderTreeUri
         folderAvailable =
             if (preference.mode == DocumentSaveDestinationMode.CHOSEN_FOLDER && treeUri != null) {
-                withContext(Dispatchers.IO) { treeAccess.isAccessible(context, treeUri) }
+                withContext(Dispatchers.IO) { AndroidDocumentTreeAccess.isAccessible(context, treeUri) }
             } else {
                 true
             }

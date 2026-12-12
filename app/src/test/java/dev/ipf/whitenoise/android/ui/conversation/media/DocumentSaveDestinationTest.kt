@@ -32,6 +32,7 @@ import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import kotlin.io.path.createTempDirectory
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -53,7 +54,7 @@ class DocumentSaveDestinationTest {
             }
         ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, mediaProvider)
 
-        safDir = kotlin.io.path.createTempDirectory("saf-docs").toFile()
+        safDir = createTempDirectory("saf-docs").toFile()
         safProvider =
             TestSafDocumentProvider(safDir).apply {
                 attachInfo(context(), ProviderInfo().apply { authority = SAF_AUTHORITY })
@@ -98,7 +99,10 @@ class DocumentSaveDestinationTest {
 
             assertTrue(saved)
             assertFalse(fallbackCalled)
-            assertNull("Downloads MediaStore must not be touched in chosen-folder mode", mediaProvider.insertedCollection)
+            assertNull(
+                "Downloads MediaStore must not be touched in chosen-folder mode",
+                mediaProvider.insertedCollection,
+            )
             assertEquals(listOf("quarterly-report.pdf"), safProvider.createdDisplayNames)
             assertArrayEquals(PAYLOAD, safProvider.bytesForName("quarterly-report.pdf"))
         }
@@ -129,7 +133,10 @@ class DocumentSaveDestinationTest {
 
             assertTrue(saved)
             assertEquals(listOf("contract.pdf"), pickedNames)
-            assertNull("Downloads MediaStore must not be touched in ask-each-time mode", mediaProvider.insertedCollection)
+            assertNull(
+                "Downloads MediaStore must not be touched in ask-each-time mode",
+                mediaProvider.insertedCollection,
+            )
         }
 
     @Test
@@ -271,17 +278,13 @@ class DocumentSaveDestinationTest {
             shadowOf(context().contentResolver).registerOutputStream(
                 expectedUri,
                 object : OutputStream() {
-                    override fun write(b: Int) {
-                        throw IOException("provider write interrupted")
-                    }
+                    override fun write(b: Int): Unit = throw IOException("provider write interrupted")
 
                     override fun write(
                         b: ByteArray,
                         off: Int,
                         len: Int,
-                    ) {
-                        throw IOException("provider write interrupted")
-                    }
+                    ): Unit = throw IOException("provider write interrupted")
                 },
             )
             val preference =
@@ -419,7 +422,10 @@ class DocumentSaveDestinationTest {
             }
             assertTrue(caught is AttachmentSaveException)
             assertEquals(AttachmentSaveStage.MEDIASTORE_FINALIZE, (caught as AttachmentSaveException).stage)
-            assertTrue("Pending MediaStore entry must be deleted on finalize failure", mediaProvider.deletedUris.isNotEmpty())
+            assertTrue(
+                "Pending MediaStore entry must be deleted on finalize failure",
+                mediaProvider.deletedUris.isNotEmpty(),
+            )
         }
 
     @Test

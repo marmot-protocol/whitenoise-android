@@ -25,9 +25,12 @@ import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.StoredAttachmentsUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationMode
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationPreference
 import dev.ipf.whitenoise.android.ui.settings.LocalStorageChatTitles
 import dev.ipf.whitenoise.android.ui.settings.ManageStorageActions
 import dev.ipf.whitenoise.android.ui.settings.ManageStorageContent
+import dev.ipf.whitenoise.android.ui.settings.StorageDocumentDestinationState
 import dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsActions
 import dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -75,10 +78,10 @@ class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
             darkTheme = true,
             amoled = true,
             documentDestination =
-                dev.ipf.whitenoise.android.ui.settings.StorageDocumentDestinationState(
+                StorageDocumentDestinationState(
                     preference =
-                        dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationPreference(
-                            mode = dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationMode.CHOSEN_FOLDER,
+                        DocumentSaveDestinationPreference(
+                            mode = DocumentSaveDestinationMode.CHOSEN_FOLDER,
                             folderTreeUri = "content://test/tree/projects",
                             folderDisplayName = "Projects",
                         ),
@@ -106,8 +109,7 @@ class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
         amoled: Boolean = false,
         fontScale: Float = 1f,
         rtl: Boolean = false,
-        documentDestination: dev.ipf.whitenoise.android.ui.settings.StorageDocumentDestinationState =
-            dev.ipf.whitenoise.android.ui.settings.StorageDocumentDestinationState(),
+        documentDestination: StorageDocumentDestinationState = StorageDocumentDestinationState(),
         interact: () -> Unit = {},
     ) {
         val appState = testAppState(name)

@@ -4389,6 +4389,12 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+      "symbol": "StorageDocumentDestinationDialog",
+      "bindings": [],
+      "remaining": "Add a Manage storage Maestro flow that opens Save documents to and asserts Downloads, Choose folder, and Ask each time choices."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ManageStorageScreen.kt",
       "symbol": "ManageStorageScreen",
       "bindings": [

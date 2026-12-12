@@ -90,45 +90,52 @@ internal fun rememberDocumentSaveFallback(
             },
         )
     }
-    val requestDestination: suspend (String, String) -> Uri = { fileName, mediaType ->
-        suspendCancellableCoroutine { continuation ->
-            // Only a live caller or an unprocessed lock-time result blocks a new save. A saved owner whose
-            // continuation died with the disposed screen, and whose picker never answered, is superseded.
-            val staleOwnerBlocks = requestedOwner != null && resultReady
-            if (staleOwnerBlocks || !pending.compareAndSet(null, continuation)) {
-                continuation.resumeWithException(IllegalStateException("another document save is pending"))
-            } else {
-                acceptedDestination = null
-                requestedOwner = origin
-                requestedAccount = appState.activeAccountRef
-                continuation.invokeOnCancellation { pending.compareAndSet(continuation, null) }
-                val failure =
-                    launchDocumentDestination(
-                        launch = { launcher.launch(createDocumentIntent(fileName, mediaType)) },
-                        onFailure = {
-                            requestedOwner = null
-                            requestedAccount = null
-                            pending.compareAndSet(continuation, null)
-                        },
-                    )
-                if (failure != null && continuation.isActive) continuation.resumeWithException(failure)
+    val requestDestination: suspend (String, String) -> Uri =
+        remember(origin, appState, launcher, pending) {
+            { fileName, mediaType ->
+                suspendCancellableCoroutine { continuation ->
+                    // Only a live caller or an unprocessed lock-time result blocks a new save. A saved owner whose
+                    // continuation died with the disposed screen, and whose picker never answered, is superseded.
+                    val staleOwnerBlocks = requestedOwner != null && resultReady
+                    if (staleOwnerBlocks || !pending.compareAndSet(null, continuation)) {
+                        continuation.resumeWithException(IllegalStateException("another document save is pending"))
+                    } else {
+                        acceptedDestination = null
+                        requestedOwner = origin
+                        requestedAccount = appState.activeAccountRef
+                        continuation.invokeOnCancellation { pending.compareAndSet(continuation, null) }
+                        val failure =
+                            launchDocumentDestination(
+                                launch = { launcher.launch(createDocumentIntent(fileName, mediaType)) },
+                                onFailure = {
+                                    requestedOwner = null
+                                    requestedAccount = null
+                                    pending.compareAndSet(continuation, null)
+                                },
+                            )
+                        if (failure != null && continuation.isActive) continuation.resumeWithException(failure)
+                    }
+                }
             }
         }
-    }
-    return object : FolderAwareDocumentSaveFallback {
-        override suspend operator fun invoke(
-            source: File,
-            fileName: String,
-            mediaType: String,
-            beforePublish: () -> Unit,
-        ) {
-            saveDocumentToChosenDestination(context, source, beforePublish) { requestDestination(fileName, mediaType) }
-        }
+    return remember(context, appState, origin, groupIdHex, requestDestination) {
+        object : FolderAwareDocumentSaveFallback {
+            override suspend operator fun invoke(
+                source: File,
+                fileName: String,
+                mediaType: String,
+                beforePublish: () -> Unit,
+            ) {
+                saveDocumentToChosenDestination(context, source, beforePublish) {
+                    requestDestination(fileName, mediaType)
+                }
+            }
 
-        override fun reportFolderUnavailable() {
-            val currentOrigin = "${appState.runtimeGeneration}:${appState.activeAccountRef}:$groupIdHex"
-            if (currentOrigin == origin) {
-                appState.present(R.string.document_save_folder_unavailable)
+            override fun reportFolderUnavailable() {
+                val currentOrigin = "${appState.runtimeGeneration}:${appState.activeAccountRef}:$groupIdHex"
+                if (currentOrigin == origin) {
+                    appState.present(R.string.document_save_folder_unavailable)
+                }
             }
         }
     }

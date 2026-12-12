@@ -39,7 +39,9 @@ internal enum class DocumentSaveDestinationMode(
 
     companion object {
         fun fromStorageValue(value: String?): DocumentSaveDestinationMode =
-            entries.firstOrNull { it.storageValue == value } ?: DEFAULT_DOWNLOADS
+            entries
+                .firstOrNull { it.storageValue == value }
+                ?: DEFAULT_DOWNLOADS
     }
 }
 
@@ -340,7 +342,8 @@ internal object DocumentSaveDestinationPreferences {
     }
 
     private fun preferences(context: Context) =
-        context.applicationContext.getSharedPreferences(DOCUMENT_SAVE_DESTINATION_PREFS, Context.MODE_PRIVATE)
+        context.applicationContext
+            .getSharedPreferences(DOCUMENT_SAVE_DESTINATION_PREFS, Context.MODE_PRIVATE)
 }
 
 /** Builds the system folder-picker intent with persistable read/write flags. */
@@ -375,15 +378,19 @@ internal fun resolveUniqueDocumentDisplayName(
     existingDisplayNames: Set<String>,
 ): String {
     val safeName = safeDocumentDisplayName(requestedFileName)
-    if (existingDisplayNames.isEmpty()) return safeName
     val existingLower = existingDisplayNames.mapTo(HashSet(existingDisplayNames.size)) { it.lowercase(Locale.ROOT) }
-    if (safeName.lowercase(Locale.ROOT) !in existingLower) return safeName
-    val (stem, extension) = splitDisplayNameStemAndExtension(safeName)
-    for (suffix in 1..MAX_UNIQUE_NAME_ATTEMPTS) {
-        val candidate = "$stem ($suffix)$extension"
-        if (candidate.lowercase(Locale.ROOT) !in existingLower) return candidate
-    }
-    return "$stem (${System.currentTimeMillis()})$extension"
+    val resolved =
+        if (safeName.lowercase(Locale.ROOT) !in existingLower) {
+            safeName
+        } else {
+            val (stem, extension) = splitDisplayNameStemAndExtension(safeName)
+            (1..MAX_UNIQUE_NAME_ATTEMPTS)
+                .asSequence()
+                .map { suffix -> "$stem ($suffix)$extension" }
+                .firstOrNull { candidate -> candidate.lowercase(Locale.ROOT) !in existingLower }
+                ?: "$stem (${System.currentTimeMillis()})$extension"
+        }
+    return resolved
 }
 
 private fun splitDisplayNameStemAndExtension(name: String): Pair<String, String> {
@@ -419,7 +426,8 @@ internal suspend fun saveDocumentToChosenFolder(
         val existingNames = treeAccess.listChildDisplayNames(context, treeUri)
         val displayName = resolveUniqueDocumentDisplayName(fileName, existingNames)
         beforePublish()
-        val createdUri = createDocumentInTree(context, treeUri, normalizeDocumentMime(mediaType), displayName, treeAccess)
+        val createdUri =
+            createDocumentInTree(context, treeUri, normalizeDocumentMime(mediaType), displayName, treeAccess)
         val writeContext = currentCoroutineContext()
         try {
             copyDocumentToDestination(
@@ -460,7 +468,9 @@ private fun createDocumentInTree(
         throw DocumentFolderUnavailableException(invalid)
     } catch (failure: IOException) {
         throw AttachmentSaveException(AttachmentSaveStage.DOCUMENT_DESTINATION_OPEN, failure)
-    } catch (failure: RuntimeException) {
+    } catch (failure: IllegalStateException) {
+        throw AttachmentSaveException(AttachmentSaveStage.DOCUMENT_DESTINATION_OPEN, failure)
+    } catch (failure: UnsupportedOperationException) {
         throw AttachmentSaveException(AttachmentSaveStage.DOCUMENT_DESTINATION_OPEN, failure)
     }
 
