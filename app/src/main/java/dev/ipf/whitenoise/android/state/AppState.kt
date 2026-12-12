@@ -1407,7 +1407,7 @@ class WhiteNoiseAppState private constructor(
             isOwnerSignedIn = { isForwardOwnerSignedIn(it) },
             buildTransport = { source, destination, diagnostics -> forwardTransport(source, destination, diagnostics) },
         )
-    private val draftWriter =
+    internal val draftWriter =
         CoalescingMessageDraftWriter(
             scope = mutationsScope,
             drafts = messageDraftRepository,
