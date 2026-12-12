@@ -139,7 +139,12 @@ class AuditLogDeleteOutcomeTest {
                 val mixedState = appState(native(mutableListOf(), emptySet(), listOf(regular.path, keyReveal.path)))
                 val archive = requireNotNull(mixedState.prepareAuditLogArchiveForExport())
                 ZipFile(archive).use { zip ->
-                    val names = zip.entries().asSequence().map { it.name }.toSet()
+                    val names =
+                        zip
+                            .entries()
+                            .asSequence()
+                            .map { it.name }
+                            .toSet()
                     assertTrue(regular.name in names)
                     assertFalse(KEY_REVEAL_AUDIT_FILE in names)
                 }
