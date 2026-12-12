@@ -1,10 +1,14 @@
 package dev.ipf.whitenoise.android.audio.tts.speech
 
+import dev.ipf.marmotkit.MarkdownBlockFfi
+import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsSpokenTextSpan
 import dev.ipf.whitenoise.android.audio.tts.TtsTextRange
 import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
 import dev.ipf.whitenoise.android.audio.tts.prepareSpeech
+import dev.ipf.whitenoise.android.ui.markdownDocumentToSpeakableProjection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -310,6 +314,58 @@ class InlineCodeAndTablePreparationTest {
                 .utterance.engineText
         assertFalse("adjacent inline code must not merge into gitstatus", gitUtterance.contains("gitstatus"))
         assertTrue(gitUtterance.contains("Run git status."))
+    }
+
+    /** Verifies synthetic terminal punctuation after trailing inline code creates no extra sentence in LiteralCode. */
+    @Test
+    fun literalCodeTrailingInlineCodeDoesNotEmitSyntheticPeriodSentence() {
+        val singleDoc =
+            MarkdownDocumentFfi(
+                blocks =
+                    listOf(
+                        MarkdownBlockFfi.Paragraph(
+                            listOf(MarkdownInlineFfi.Text("Run "), MarkdownInlineFfi.Code("x")),
+                        ),
+                    ),
+                truncated = false,
+                blankLinesBefore = byteArrayOf(0),
+            )
+        val singlePrepared = prepareProjectionLiterally(singleDoc)
+        assertEquals(listOf("Run", "x"), singlePrepared.sentences.map { it.utterance.engineText })
+
+        val twoParaDoc =
+            MarkdownDocumentFfi(
+                blocks =
+                    listOf(
+                        MarkdownBlockFfi.Paragraph(
+                            listOf(MarkdownInlineFfi.Text("Run "), MarkdownInlineFfi.Code("x")),
+                        ),
+                        MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("Next."))),
+                    ),
+                truncated = false,
+                blankLinesBefore = byteArrayOf(0, 1),
+            )
+        val twoParaPrepared = prepareProjectionLiterally(twoParaDoc)
+        assertEquals(listOf("Run", "x", "Next."), twoParaPrepared.sentences.map { it.utterance.engineText })
+    }
+
+    private fun prepareProjectionLiterally(document: MarkdownDocumentFfi): PreparedSpeechMessage {
+        val projection = markdownDocumentToSpeakableProjection(document)
+        val entry =
+            TtsSpeakableEntry(
+                senderKey = "",
+                senderDisplayName = "",
+                text = projection.text,
+                messageIdHex = "m-lit",
+                projectionId = projection.projectionId,
+                spokenTextSpans =
+                    projection.spans.map { s ->
+                        span(s.spokenStart, s.spokenEnd, s.leafId, s.visibleStart, s.visibleEnd)
+                    },
+                speechRoles = projection.speechRoles,
+                visibleLeaves = projection.visibleLeaves,
+            )
+        return requireNotNull(entry.prepareSpeech(SpeechContext(Locale.US, mode = SpeechMode.LiteralCode)))
     }
 
     private fun span(

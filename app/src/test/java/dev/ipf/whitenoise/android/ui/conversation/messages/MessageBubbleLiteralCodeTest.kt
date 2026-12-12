@@ -104,6 +104,33 @@ class MessageBubbleLiteralCodeTest {
         )
     }
 
+    /** Inline empty delimiters stripped during normalization do not advertise Read code literally. */
+    @Test
+    fun emptyInlineDelimitersRemovedByNormalizationAreNotLiteralEligible() {
+        val strippedDocs =
+            listOf(
+                doc(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Code("[]")))),
+                doc(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Code("{}")))),
+                doc(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Code("()")))),
+                doc(
+                    MarkdownBlockFfi.Paragraph(
+                        listOf(
+                            MarkdownInlineFfi.Text("See "),
+                            MarkdownInlineFfi.Code("[]"),
+                            MarkdownInlineFfi.Text(" and "),
+                            MarkdownInlineFfi.Code("{}"),
+                            MarkdownInlineFfi.Text(" or "),
+                            MarkdownInlineFfi.Code("()"),
+                            MarkdownInlineFfi.Text(" here."),
+                        ),
+                    ),
+                ),
+            )
+        strippedDocs.forEach { document ->
+            assertFalse("stripped inline delimiters must not be literal-eligible", idleEligible(document))
+        }
+    }
+
     /** Edited and translated idle messages resolve against the edited or stored AST without stale fallback. */
     @Test
     fun editedAndTranslatedIdleMessagesRespectCurrentMarkdownSource() {
@@ -178,6 +205,11 @@ class MessageBubbleLiteralCodeTest {
         assertFalse(
             "onSpeakCodeLiterally must not bypass speakFromHere via startSpeakAloud",
             "readAloud.startSpeakAloud(literalCode = true)" in actionMenu,
+        )
+        val rememberBody = speakGating.functionBody("rememberCanSpeakCodeLiterally")
+        assertTrue(
+            "rememberCanSpeakCodeLiterally must key on tts.usesStoredContentTokens",
+            "tts.usesStoredContentTokens" in rememberBody,
         )
         val speakFromHere = readAloud.functionBody("speakFromHere")
         assertTrue("speakFromHere must forward literalCode", "literalCode = literalCode" in speakFromHere)

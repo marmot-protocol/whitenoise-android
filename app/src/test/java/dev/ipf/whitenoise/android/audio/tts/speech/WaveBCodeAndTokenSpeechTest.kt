@@ -29,6 +29,11 @@ class WaveBCodeAndTokenSpeechTest {
         assertEquals("one nine two point one six eight point one zero point one", spoken("192.168.10.1"))
         assertEquals("one two zero point zero point six zero nine nine point one zero nine", spoken("120.0.6099.109"))
         assertEquals("one hundred microseconds", spoken("100µs"))
+        assertEquals("one hundred microseconds", spoken("100 µs"))
+        assertEquals("one hundred microseconds", spoken("100 μs"))
+        assertEquals("fifty microseconds", spoken("50us"))
+        assertEquals("Book two us a room", spoken("Book 2 us a room"))
+        assertEquals("for two us", spoken("for 2 us"))
         assertEquals("two hundred fifty nanoseconds", spoken("250ns"))
         assertEquals("five hundred twelve kibibytes", spoken("512KiB"))
         assertEquals("one hundred megabits per second", spoken("100Mbps"))
@@ -249,6 +254,79 @@ class WaveBCodeAndTokenSpeechTest {
         val subtract = narrateCode("val diff = paymentAmount123-offsetValue1", "kotlin")
         assertFalse(subtract.text.contains("encoded token"))
         assertTrue(subtract.text.contains("minus"))
+
+        val acronymCompare = narrateCode("if (getHTTP2UserURLMapById== 0)", "kotlin")
+        assertFalse(acronymCompare.text.contains("encoded token"))
+        assertTrue(acronymCompare.text.contains("get HTTP 2 User URL Map By Id"))
+        assertTrue(acronymCompare.text.contains("equal to zero"))
+
+        val acronymAssign = narrateCode("val x = getHTTP2UserURLMapById", "kotlin")
+        assertFalse(acronymAssign.text.contains("encoded token"))
+        assertTrue(acronymAssign.text.contains("get HTTP 2 User URL Map By Id"))
+        assertEquals(null, TokenSpeechSummarizer.summarize("getHTTP2UserURLMapById==", ctx))
+    }
+
+    /** Verifies embedded-digit identifiers, genuine Base64 counterexamples, and late-failure backtracking safety. */
+    @Test
+    fun embeddedDigitIdentifiersGenuineBase64AndBacktrackingProbeClassifySafely() {
+        val ctx = SpeechContext(Locale.US)
+        val base64UrlCompare = narrateCode("if (base64urlTokenByUserId== 0)", "kotlin")
+        assertFalse(base64UrlCompare.text.contains("encoded token"))
+        assertTrue(base64UrlCompare.text.contains("equal to zero"))
+
+        val utf8Assign = narrateCode("utf8bytesToHexUpperCase= \"ok\"", "kotlin")
+        assertFalse(utf8Assign.text.contains("encoded token"))
+        assertTrue(utf8Assign.text.contains("equals"))
+
+        val genuinePadded = SpokenForms.verbalize("File c2FtcGxlIHRlc3QgZmlsZQ== ok", CORPUS_LEAF_ID, ctx)
+        assertTrue("genuine padded Base64 must summarize", genuinePadded.text.contains("encoded token"))
+
+        val genuineUnpadded = SpokenForms.verbalize("Key dvpov2IgzxcHgL7PcjyPcTXY ok", CORPUS_LEAF_ID, ctx)
+        assertTrue("genuine unpadded Base64 must summarize", genuineUnpadded.text.contains("encoded token"))
+
+        val probe = "a1" + "ABCsDef".repeat(14) + "X"
+        assertEquals("encoded token", TokenSpeechSummarizer.summarize(probe, ctx))
+        assertTrue(SpokenForms.verbalize(probe, CORPUS_LEAF_ID, ctx).text.contains("encoded token"))
+        assertTrue(narrateCode(probe, "kotlin").text.isNotEmpty())
+
+        val longIdentifier = "alpha1" + "ABCsDef".repeat(14) + "Word"
+        assertEquals(null, TokenSpeechSummarizer.summarize(longIdentifier, ctx))
+        assertTrue(SpokenForms.verbalize(longIdentifier, CORPUS_LEAF_ID, ctx).text.contains(longIdentifier))
+    }
+
+    /** Verifies diff context block-comment opens, shell globs, Nix comments, and hash-language rules. */
+    @Test
+    fun diffContextBlockCommentsShellGlobsAndHashLanguageRulesStayHardened() {
+        val diffSource = "--- a/Foo.kt\n+++ b/Foo.kt\n@@ -1,4 +1,4 @@\n /*\n-val x = 1\n+val x = 2\n */"
+        val diff = narrateCode(diffSource, "diff")
+        assertTrue("diff removed cue must survive context /*: '${diff.text}'", diff.text.contains("removed"))
+        assertTrue("diff added cue must survive context /*: '${diff.text}'", diff.text.contains("added"))
+        assertTrue(diff.text.contains("val x equals one"))
+        assertTrue(diff.text.contains("val x equals two"))
+
+        val shellGlob = narrateCode("ls a/* b/*/c", "shell")
+        assertFalse("shell glob must not open a block comment: '${shellGlob.text}'", shellGlob.text.contains("comment"))
+
+        val nixExpr = narrateCode("a // b /* merge */", "nix")
+        assertTrue("nix // is an update operator, not a line comment", nixExpr.text.contains("slash slash"))
+        assertTrue("nix supports /* ... */ block comments", nixExpr.text.contains("comment, merge"))
+
+        val dualSlashLineLanguages = emptySet<String>()
+        val unguardedSlashLine =
+            CodeSyntaxRules.hashCommentLanguages - CodeSyntaxRules.noSlashLineCommentLanguages - dualSlashLineLanguages
+        assertEquals(
+            "every hash-comment language must disable // comments unless explicitly dual-comment",
+            emptySet<String>(),
+            unguardedSlashLine,
+        )
+        val hashWithBlockComments = setOf("nix")
+        val unguardedBlock =
+            CodeSyntaxRules.hashCommentLanguages - CodeSyntaxRules.noBlockCommentLanguages - hashWithBlockComments
+        assertEquals(
+            "every hash-comment language must disable /* */ comments unless explicitly allowed",
+            emptySet<String>(),
+            unguardedBlock,
+        )
     }
 
     /** Verifies Kotlin raw triple-quoted strings do not trap following lines or open block comments inside them. */

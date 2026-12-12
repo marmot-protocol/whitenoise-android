@@ -104,17 +104,14 @@ internal class SpeechRunGroup(
     fun indentAfterSkipped(
         sentence: SpeechSentence,
         previousIndent: Int,
-    ): Int =
-        if (!announceCodeIndent) {
-            previousIndent
-        } else {
-            val lex = findLexLine(sentence.source.start)
-            if (CodeBlockLexer.isBlockCommentContinuation(lex.segments)) {
-                previousIndent
-            } else {
-                CodeSpeech.indentWidth(source, lex.lineStart, sentence.source.start)
-            }
-        }
+    ): Int {
+        if (!announceCodeIndent) return previousIndent
+        val run = group.first()
+        val lex = findLexLine(sentence.source.start)
+        val fullLine = source.substring(lex.lineStart, lex.lineEnd)
+        val narrated = CodeSpeech.narrateLexedLine(fullLine, lex, run.leafId, run.languageTag, context)
+        return nextCodeIndent(sentence, lex, narrated, previousIndent)
+    }
 
     /** Narrates one segmented line of a code block using pre-lexed block state, framing, and optional indents. */
     private fun narrateCodeBlockSentence(
@@ -130,15 +127,27 @@ internal class SpeechRunGroup(
         }
         val builder = NarrationBuilder()
         if (sentence.ordinal == 0) builder.add(CodeSpeech.framingCue(run.languageTag))
-        var nextIndent = previousIndent
-        if (announceCodeIndent && !CodeBlockLexer.isBlockCommentContinuation(lex.segments)) {
-            val indent = CodeSpeech.indentWidth(source, lex.lineStart, sentence.source.start)
-            if (indent > previousIndent) builder.add("Indent. ")
-            if (indent < previousIndent) builder.add("Dedent. ")
-            nextIndent = indent
-        }
+        val nextIndent = nextCodeIndent(sentence, lex, narrated, previousIndent)
+        if (nextIndent > previousIndent) builder.add("Indent. ")
+        if (nextIndent < previousIndent) builder.add("Dedent. ")
         builder.append(narrated)
         return builder.build(narrated.localeSupport) to nextIndent
+    }
+
+    /** Computes the next indent width for one code-block line, shared by live narration and continuation resume. */
+    private fun nextCodeIndent(
+        sentence: SpeechSentence,
+        lex: CodeLineLex,
+        narrated: VerbalizedText,
+        previousIndent: Int,
+    ): Int {
+        val isAudible = narrated.localeSupport == SpeechLocaleSupport.Verbalized && narrated.text.isNotBlank()
+        val tracksIndent = announceCodeIndent && isAudible && !CodeBlockLexer.isBlockCommentContinuation(lex.segments)
+        return if (tracksIndent) {
+            CodeSpeech.indentWidth(source, lex.lineStart, sentence.source.start)
+        } else {
+            previousIndent
+        }
     }
 
     /** Locates the pre-lexed line covering [offset] in [source] via binary search. */

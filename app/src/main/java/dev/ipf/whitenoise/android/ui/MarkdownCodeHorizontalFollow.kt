@@ -3,8 +3,10 @@
 package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +27,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -45,7 +48,8 @@ internal interface TtsActiveLeafPrefixMatcher {
 /**
  * Keeps the active TTS word or sentence inside a horizontally scrollable code/math block visible within
  * the non-faded viewport `[scrollState.value + fadePx, scrollState.value + viewportWidthPx - fadePx]`.
- * Never fights an active user horizontal drag (`scrollState.isScrollInProgress`).
+ * Never fights an active user horizontal drag, and waits for an in-progress programmatic pan to settle
+ * before revealing the latest target so rapid updates never strand the final word off-screen.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -57,9 +61,11 @@ internal fun MarkdownCodeHorizontalFollowEffect(
     fadePx: Float,
 ) {
     val activeRange = highlight?.word ?: highlight?.sentence
+    val latestManualScroll = rememberManualHorizontalScrollActive(scrollState)
     LaunchedEffect(scrollState, scrollState.maxValue, layoutResult, activeRange, viewportWidthPx, fadePx) {
-        if (layoutResult == null || activeRange == null) return@LaunchedEffect
-        if (scrollState.maxValue <= 0 || scrollState.isScrollInProgress) return@LaunchedEffect
+        if (layoutResult == null || activeRange == null || scrollState.maxValue <= 0) return@LaunchedEffect
+        if (latestManualScroll.value) return@LaunchedEffect
+        if (!awaitHorizontalScrollSettle(scrollState, latestManualScroll::value)) return@LaunchedEffect
         val (leftPx, rightPx) = codeHighlightHorizontalSpan(layoutResult, activeRange) ?: return@LaunchedEffect
         val targetX =
             codeHorizontalFollowTargetX(
@@ -72,6 +78,33 @@ internal fun MarkdownCodeHorizontalFollowEffect(
             ) ?: return@LaunchedEffect
         scrollState.animateScrollTo(targetX)
     }
+}
+
+@Composable
+private fun rememberManualHorizontalScrollActive(scrollState: ScrollState): State<Boolean> {
+    val isDragged by scrollState.interactionSource.collectIsDraggedAsState()
+    val latestIsDragged = rememberUpdatedState(isDragged)
+    var manualScrollInProgress by remember(scrollState) { mutableStateOf(false) }
+    LaunchedEffect(scrollState) {
+        snapshotFlow { latestIsDragged.value to scrollState.isScrollInProgress }.collect { (dragged, scrolling) ->
+            when {
+                dragged -> manualScrollInProgress = true
+                !scrolling -> manualScrollInProgress = false
+            }
+        }
+    }
+    return rememberUpdatedState(isDragged || manualScrollInProgress)
+}
+
+private suspend fun awaitHorizontalScrollSettle(
+    scrollState: ScrollState,
+    isManualScrollActive: () -> Boolean,
+): Boolean {
+    if (!scrollState.isScrollInProgress) return true
+    val settled =
+        snapshotFlow { isManualScrollActive() to scrollState.isScrollInProgress }
+            .first { (manual, scrolling) -> manual || !scrolling }
+    return !settled.first
 }
 
 /**

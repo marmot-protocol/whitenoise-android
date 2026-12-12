@@ -14,7 +14,10 @@ internal object TokenSpeechSummarizer {
     private const val HEX_PREFIX_CHARS = 4
     private const val TAIL_CHARS = 4
 
-    private const val CAMEL_IDENTIFIER_BODY = "(?:[a-z](?=[A-Z]))?(?:[a-z]{2,}[0-9]*|[A-Z][a-z]+[0-9]*|[A-Z][0-9]+)+"
+    private const val IDENTIFIER_LEAD = "(?:[a-z]{2,}+(?:[0-9]++[a-z]*+)*+|[a-z](?=[A-Z]))?"
+    private const val IDENTIFIER_WORD = "(?:[A-Z][a-z]{2,}+|[AEIOUY][a-z]|[A-Z][aeiouy])(?:[0-9]++[a-z]*+)*+"
+    private const val IDENTIFIER_ACRONYM = "[A-Z]++[0-9]++|[A-Z]{2,}s?(?=[A-Z][a-z]|(?![A-Za-z0-9]))"
+    private const val CAMEL_IDENTIFIER_BODY = "$IDENTIFIER_LEAD(?:$IDENTIFIER_WORD|$IDENTIFIER_ACRONYM)++"
 
     /** Regex fragment matching opaque tokens atomically inside prose or code scanners. */
     val candidatePattern: String =
