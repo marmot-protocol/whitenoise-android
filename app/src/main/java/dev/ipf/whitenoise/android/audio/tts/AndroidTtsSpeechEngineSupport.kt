@@ -73,6 +73,7 @@ private fun verifyUnverifiedPlaybackVoice(
  * A worker of one engine's own that hands its sentences to the speech service in order, off the main thread, so a voice
  * lookup stuck on a replaced engine never holds up the next one. Its thread ends once idle.
  */
+@Suppress("MissingUseCall") // Daemon worker thread auto-retires after idle timeout; returned to caller as Executor.
 internal fun newHandOffWorker(): Executor =
     ThreadPoolExecutor(0, 1, HAND_OFF_IDLE_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue()) { task ->
         Thread(task, "tts-hand-off").apply { isDaemon = true }

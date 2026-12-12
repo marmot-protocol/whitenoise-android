@@ -82,6 +82,7 @@ class ConnectedTtsVoiceCatalogue(
      * reconnects.
      */
     private var connection: CatalogueConnection? = null
+    private var pendingOpen: PendingCatalogueOpen? = null
 
     /**
      * Pre-opens the catalogue connection off the caller's thread when playback is about to begin, only while
@@ -128,51 +129,73 @@ class ConnectedTtsVoiceCatalogue(
      * even on the main thread: Android makes the shutdown wait for that read, so the shutdown runs on [closeOn].
      */
     fun release() {
-        val last =
+        val (last, pending) =
             synchronized(lock) {
                 released = true
-                connection.also { connection = null }
+                connection.also { connection = null } to pendingOpen.also { pendingOpen = null }
             }
         last?.let { closeOn.execute(it::close) }
+        pending?.let(::abandonPendingOpen)
     }
 
     /**
      * Opens a new connection off [lock] with a bounded timeout so a wedged framework bind during warm-up or read
-     * cannot strand the caller indefinitely. Cleanup ownership is assigned once: timeout/interruption registers
-     * completion-based cleanup, while successful adoption exclusively owns installation or rejection.
+     * cannot strand the caller indefinitely. One in-flight open is shared across concurrent callers; an abandoned open
+     * blocks duplicate binds until it finishes and closes its late connection exactly once.
      */
     private fun currentOrConnect(): CatalogueConnection? {
-        synchronized(lock) { if (released || connection != null) return connection }
-        val future =
-            CompletableFuture.supplyAsync(
-                { CatalogueConnection(context, factory, enginePackage) },
-                openOn,
-            )
-        return awaitCatalogueOpen(future)?.let { fresh ->
-            val installed = synchronized(lock) { if (released) null else connection ?: fresh.also { connection = it } }
+        val pending = acquireOrStartPendingOpen() ?: return synchronized(lock) { if (released) null else connection }
+        return awaitCatalogueOpen(pending)?.let { fresh ->
+            val installed =
+                synchronized(lock) {
+                    if (pendingOpen === pending) pendingOpen = null
+                    if (released || pending.abandoned.get()) null else connection ?: fresh.also { connection = it }
+                }
             if (installed !== fresh) closeOn.execute(fresh::close)
             installed
         }
     }
 
-    private fun awaitCatalogueOpen(future: CompletableFuture<CatalogueConnection>): CatalogueConnection? =
+    private fun acquireOrStartPendingOpen(): PendingCatalogueOpen? =
+        synchronized(lock) {
+            val active = pendingOpen
+            when {
+                released || connection != null -> null
+                active != null -> active.takeUnless { it.abandoned.get() }
+                else -> {
+                    val created =
+                        PendingCatalogueOpen(
+                            CompletableFuture.supplyAsync(
+                                { CatalogueConnection(context, factory, enginePackage) },
+                                openOn,
+                            ),
+                        )
+                    pendingOpen = created
+                    created
+                }
+            }
+        }
+
+    private fun awaitCatalogueOpen(pending: PendingCatalogueOpen): CatalogueConnection? =
         try {
-            future.get(readyTimeoutMs, TimeUnit.MILLISECONDS)
+            pending.future.get(readyTimeoutMs, TimeUnit.MILLISECONDS)
         } catch (_: TimeoutException) {
-            abandonLateOpen(future)
+            abandonPendingOpen(pending)
             null
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
-            abandonLateOpen(future)
+            abandonPendingOpen(pending)
             null
         } catch (_: ExecutionException) {
+            synchronized(lock) { if (pendingOpen === pending) pendingOpen = null }
             null
         }
 
-    private fun abandonLateOpen(future: CompletableFuture<CatalogueConnection>) {
-        val cleaned = AtomicBoolean(false)
-        future.whenComplete { late, error ->
-            if (error == null && late != null && cleaned.compareAndSet(false, true)) {
+    private fun abandonPendingOpen(pending: PendingCatalogueOpen) {
+        if (!pending.abandoned.compareAndSet(false, true)) return
+        pending.future.whenComplete { late, error ->
+            synchronized(lock) { if (pendingOpen === pending) pendingOpen = null }
+            if (error == null && late != null) {
                 closeOn.execute(late::close)
             }
         }
@@ -210,8 +233,7 @@ private class CatalogueConnection(
     @Volatile
     private var startStatus: Int? = null
 
-    @Volatile
-    private var closed = false
+    private val closed = AtomicBoolean(false)
 
     /** Set when the start was not reported in time or a read answered nothing; the next check reconnects. */
     @Volatile
@@ -240,15 +262,19 @@ private class CatalogueConnection(
     fun read(timeoutMs: Long): Collection<Voice>? {
         val started = tts != null && ready.await(timeoutMs, TimeUnit.MILLISECONDS)
         if (tts != null && !started) unusable = true
-        val usable = tts?.takeIf { started && startStatus == TextToSpeech.SUCCESS && !closed }
+        val usable = tts?.takeIf { started && startStatus == TextToSpeech.SUCCESS && !closed.get() }
         return usable?.let { connection ->
             runCatching { connection.voices }.getOrNull().also { voices -> if (voices == null) unusable = true }
         }
     }
 
-    /** Shuts the framework connection down. */
+    /** Shuts the framework connection down at most once. */
     fun close() {
-        closed = true
-        tts?.shutdown()
+        if (closed.compareAndSet(false, true)) tts?.shutdown()
     }
 }
+
+private class PendingCatalogueOpen(
+    val future: CompletableFuture<CatalogueConnection>,
+    val abandoned: AtomicBoolean = AtomicBoolean(false),
+)
