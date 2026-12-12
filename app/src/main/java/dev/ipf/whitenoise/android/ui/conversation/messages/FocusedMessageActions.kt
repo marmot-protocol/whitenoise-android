@@ -4,8 +4,6 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -65,8 +63,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.design.rememberPopupSurfaceMotion
@@ -253,7 +251,7 @@ internal fun FocusedMessageActions(
             val stackVisible = measured && previewReady && travel.placed && !imeVisible
             PrepareFocusedLift(lift, stackVisible, hasPreview = preview != null)
             val stackDrawable = focusedStackDrawable(stackVisible, lift)
-            val controlsVisible = stackDrawable && popupMotion.acceptsInput
+            val controlsVisible = stackDrawable && popupMotion.acceptsInput && !lift.handedOff
             Column(
                 modifier =
                     Modifier
@@ -328,14 +326,10 @@ internal fun FocusedMessageActions(
                     modifier =
                         budget.column
                             .weight(1f, fill = false)
-                            .focusedColumnSlot(columnWidth, actionPanelMaximumWidth, mine, actionTouchX)
-                            .focusedChromeMotion(
-                                lift = lift,
-                                presence = popupMotion.presence,
-                                mine = mine,
-                                aboveBubble = false,
-                                layoutDirection = LocalLayoutDirection.current,
-                            ).testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
+                            .focusedColumnSlot(columnWidth, actionPanelMaximumWidth, mine, actionTouchX),
+                    lift = lift,
+                    presence = popupMotion.presence,
+                    mine = mine,
                     actions = terminalActions,
                     showingAll = showingAllActions.value,
                     onShowingAllChange = { showingAllActions.value = it },
@@ -348,14 +342,30 @@ internal fun FocusedMessageActions(
 
 /** Hosts the scrolling action panel while keeping its outline and shadow intact in short frames (#4100). */
 @Composable
+@Suppress("LongParameterList")
 private fun FocusedActionMenuSlot(
     modifier: Modifier,
+    lift: FocusedMessageLift,
+    presence: State<Float>,
+    mine: Boolean,
     actions: List<FocusedMessageAction>,
     showingAll: Boolean,
     onShowingAllChange: (Boolean) -> Unit,
     scrollState: androidx.compose.foundation.ScrollState,
 ) {
-    Box(modifier = modifier) {
+    val editMotion = LocalComposerEditMotion.current
+    Box(
+        modifier =
+            modifier
+                .focusedChromeMotion(
+                    lift = lift,
+                    presence = presence,
+                    mine = mine,
+                    aboveBubble = false,
+                    layoutDirection = LocalLayoutDirection.current,
+                    editHandoffProgress = { editMotion?.handoffProgress ?: 1f },
+                ).testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
+    ) {
         FocusedActionMenu(
             actions = actions,
             showingAll = showingAll,
@@ -381,6 +391,7 @@ private fun FocusedMenuReactions(
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)?,
     onMoreReactions: () -> Unit,
 ) {
+    val editMotion = LocalComposerEditMotion.current
     Box(
         modifier.focusedChromeMotion(
             lift = lift,
@@ -388,6 +399,7 @@ private fun FocusedMenuReactions(
             mine = mine,
             aboveBubble = true,
             layoutDirection = LocalLayoutDirection.current,
+            editHandoffProgress = { editMotion?.handoffProgress ?: 1f },
         ),
     ) {
         FocusedReactionRail(
@@ -558,13 +570,4 @@ internal fun rememberFocusedMessagePopupMotion(
         presentationReady = lift.motionStarted,
         onCloseStart = lift::dismiss,
         awaitExitFrame = lift::awaitTranscriptDraw,
-        closeSpec = {
-            if (lift.handedOff) {
-                tween(EDIT_HANDOFF_POPUP_CLOSE_MILLIS, easing = FastOutSlowInEasing)
-            } else {
-                SurfaceMotion.Close.spec()
-            }
-        },
     )
-
-private const val EDIT_HANDOFF_POPUP_CLOSE_MILLIS = 80

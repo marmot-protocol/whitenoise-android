@@ -27,8 +27,10 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.messages.EDIT_CHROME_EXIT_END
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageBackdrop
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalFocusedMessageBackdrop
+import dev.ipf.whitenoise.android.ui.conversation.messages.editChromeAlpha
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -127,9 +129,9 @@ class ComposerEditMotionTest {
         assertFalse("Cancelling edit mode must immediately clear active flight", editMotion.hidesEditorText)
     }
 
-    /** Proves the edit flight launches immediately without freezing for IME and fades blur/scrim smoothly. */
+    /** Proves a no-IME edit falls back after wake timeout, fades blur/scrim smoothly, and releases backdrop. */
     @Test
-    fun editFlightStartsImmediatelyWithoutImeFreezeAndReleasesBackdrop() {
+    fun editFlightFallsBackCleanlyWithoutImeAndReleasesBackdrop() {
         val sendMotion = ComposerSendMotion()
         val editingId = mutableStateOf<String?>(null)
         val observed = mutableListOf<ComposerEditFlightGeometry>()
@@ -140,7 +142,7 @@ class ComposerEditMotionTest {
             }
         configureComposerDestination(sendMotion)
         val backdrop = checkNotNull(sharedBackdrop) { "ComposerMotionHost must provide a shared backdrop" }
-        val source = sampleEditSource("cc".repeat(32), "Start moving immediately without IME freeze", layout)
+        val source = sampleEditSource("cc".repeat(32), "Fall back smoothly when no soft keyboard rises", layout)
 
         composeRule.runOnIdle {
             editingId.value = source.messageIdHex
@@ -153,15 +155,29 @@ class ComposerEditMotionTest {
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
 
-        val earlyFrame = checkNotNull(observed.lastOrNull()) { "Flight should draw immediately on launch" }
-        assertTrue("Flight must advance immediately without freezing at progress 0", earlyFrame.progress > 0.15f)
+        val waitingFrame = checkNotNull(observed.lastOrNull()) { "Flight should hold frame 0 while IME wakes" }
+        assertEquals("Flight holds at progress 0 until keyboard starts rising", 0f, waitingFrame.progress, 0.001f)
+        assertEquals("Backdrop stays continuous while waiting for IME", 1f, backdrop.presence, 0.001f)
+        assertEquals(
+            "Popup chrome stays visible while waiting for IME",
+            1f,
+            editChromeAlpha(1f, handedOff = true, handoffProgress = editMotion.handoffProgress),
+            0.001f,
+        )
+
+        // Advance past wake timeout into fallback flight.
+        composeRule.mainClock.advanceTimeBy(760)
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureToImage()
+        val midFallback = checkNotNull(observed.lastOrNull())
+        assertTrue("Fallback flight should advance smoothly after wake timeout", midFallback.progress > 0.15f)
         assertTrue("Shared backdrop blur should fade continuously with flight progress", backdrop.presence < 0.9f)
         assertTrue(
             "Handoff scrim should fade continuously with flight progress",
-            earlyFrame.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA,
+            midFallback.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA,
         )
 
-        composeRule.mainClock.advanceTimeBy(1250)
+        composeRule.mainClock.advanceTimeBy(400)
         composeRule.waitForIdle()
         assertFalse("Flight must clear once animation finishes", editMotion.hidesEditorText)
         assertEquals("Shared backdrop blur must release to zero once flight ends", 0f, backdrop.presence, 0.001f)
@@ -198,23 +214,22 @@ class ComposerEditMotionTest {
         )
     }
 
-    /** Proves bubble morph and rising IME unify into one motion with zero bottom plunge and zero drop-back. */
+    /** Proves menu, blur, bubble, composer chrome, and rising IME start and finish together on one clock. */
     @Test
-    fun editFlightUnifiesWithRisingImeAndLandsWithoutDropBack() {
+    fun editFlightSynchronizesAllMovementsWithRisingImeAndLandsWithoutDropBack() {
         val sendMotion = ComposerSendMotion()
         val editingId = mutableStateOf<String?>(null)
         val imeBottom = mutableIntStateOf(0)
         val imeTarget = mutableIntStateOf(0)
         val observed = mutableListOf<ComposerEditFlightGeometry>()
+        var sharedBackdrop: FocusedMessageBackdrop? = null
         val (editMotion, layout) =
-            mountEditMotionHost(sendMotion, editingId, mutableStateOf(true), observed, imeBottom)
+            mountEditMotionHost(sendMotion, editingId, mutableStateOf(true), observed, imeBottom) {
+                sharedBackdrop = LocalFocusedMessageBackdrop.current
+            }
+        val backdrop = checkNotNull(sharedBackdrop)
         editMotion.imeMetricsProvider = {
-            EditImeMetrics(
-                imeBottomPx = imeBottom.intValue,
-                imeTargetBottomPx = imeTarget.intValue,
-                navBottomPx = 0,
-                presentedImeBottomPx = 0,
-            )
+            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, navBottomPx = 0, presentedImeBottomPx = 0)
         }
         configureComposerDestination(sendMotion)
         val restingBottomTop = checkNotNull(sendMotion.sourceSurface?.boundsInWindow()).top
@@ -223,51 +238,55 @@ class ComposerEditMotionTest {
         composeRule.runOnIdle {
             editingId.value = source.messageIdHex
             assertTrue(editMotion.start(source))
+            editMotion.attachHandoffScrim(Color.Black)
             Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(128)
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureToImage()
-        val early = checkNotNull(observed.lastOrNull())
-        assertTrue("Motion must begin immediately without waiting for IME", early.progress > 0.15f)
-        assertEquals(
-            "Real composer pill must stay hidden before keyboard aligns",
-            0f,
-            editMotion.composerSurfaceAlpha,
-            0.001f,
-        )
-
-        // Simulate keyboard waking and rising smoothly 0 -> 220px.
-        val raisedTop = restingBottomTop - 220f
-        stepSimulatedImeRise(editMotion, imeTarget, imeBottom, targetPx = 220, steps = listOf(40, 100, 160, 200))
-        val maxTopDuringRise = observed.maxOf { it.bounds.top }
-        assertTrue(
-            "Bubble must never plunge to resting bottom ($restingBottomTop); peak top was $maxTopDuringRise",
-            maxTopDuringRise <= raisedTop + 25f,
-        )
-
-        composeRule.runOnIdle {
-            imeBottom.intValue = 220
-            Snapshot.sendApplyNotifications()
-        }
         composeRule.mainClock.advanceTimeBy(64)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
-        composeRule.mainClock.advanceTimeBy(240)
+        assertEquals("Hold at 0 until IME starts rising", 0f, editMotion.handoffProgress, 0.001f)
+        assertEquals("Composer pill stays hidden before reveal window", 0f, editMotion.composerSurfaceAlpha, 0.001f)
+
+        val raisedTop = restingBottomTop - 220f
+        stepSimulatedImeRise(editMotion, backdrop, imeTarget, imeBottom, targetPx = 220, steps = listOf(44, 110, 154, 198))
+        assertTrue("Bubble must never plunge to resting bottom", observed.maxOf { it.bounds.top } <= raisedTop + 25f)
+        assertTrue("Composer chrome reveals before IME stops", editMotion.composerSurfaceAlpha > 0.5f)
+        assertEquals(0f, editChromeAlpha(1f, handedOff = true, handoffProgress = editMotion.handoffProgress), 0.001f)
+
+        assertSynchronizedImeLanding(editMotion, backdrop, imeBottom, observed, targetPx = 220, raisedTop = raisedTop)
+    }
+
+    private fun assertSynchronizedImeLanding(
+        editMotion: ComposerEditMotion,
+        backdrop: FocusedMessageBackdrop,
+        imeBottom: MutableState<Int>,
+        observed: List<ComposerEditFlightGeometry>,
+        targetPx: Int,
+        raisedTop: Float,
+    ) {
+        composeRule.runOnIdle {
+            imeBottom.value = targetPx
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeBy(48)
         composeRule.waitForIdle()
+        composeRule.onRoot().captureToImage()
 
         val landing = checkNotNull(observed.lastOrNull())
         assertTrue(
             "Final landing frame must match raised composer top ($raisedTop), got ${landing.bounds.top}",
             abs(landing.bounds.top - raisedTop) < 20f,
         )
-        assertFalse("Flight must clear cleanly once aligned with raised composer", editMotion.hidesEditorText)
-        assertEquals("Composer pill returns to full opacity on completion", 1f, editMotion.composerSurfaceAlpha, 0.001f)
+        assertFalse("Flight must clear cleanly on the exact frame IME lands", editMotion.hidesEditorText)
+        assertEquals("Composer pill reaches full opacity on completion", 1f, editMotion.composerSurfaceAlpha, 0.001f)
+        assertEquals("Backdrop blur clears on completion", 0f, backdrop.presence, 0.001f)
+        assertEquals(ComposerEditSurfaceTransform.Identity, editMotion.composerSurfaceTransform())
     }
 
     private fun stepSimulatedImeRise(
         editMotion: ComposerEditMotion,
+        backdrop: FocusedMessageBackdrop,
         imeTarget: MutableState<Int>,
         imeBottom: MutableState<Int>,
         targetPx: Int,
@@ -282,7 +301,16 @@ class ComposerEditMotionTest {
             composeRule.mainClock.advanceTimeBy(32)
             composeRule.waitForIdle()
             composeRule.onRoot().captureToImage()
-            assertEquals("Composer pill must stay hidden mid-rise", 0f, editMotion.composerSurfaceAlpha, 0.001f)
+            val expectedFraction = step.toFloat() / targetPx.toFloat()
+            assertEquals("Flight tracks IME lift 1:1", expectedFraction, editMotion.handoffProgress, 0.02f)
+            assertEquals("Backdrop blur clears 1:1 with IME lift", 1f - expectedFraction, backdrop.presence, 0.03f)
+            val expectedChrome = if (expectedFraction >= EDIT_CHROME_EXIT_END) 0f else 1f - expectedFraction / EDIT_CHROME_EXIT_END
+            assertEquals(
+                "Popup chrome clears in lockstep with IME lift",
+                expectedChrome,
+                editChromeAlpha(1f, handedOff = true, handoffProgress = editMotion.handoffProgress),
+                0.03f,
+            )
         }
     }
 

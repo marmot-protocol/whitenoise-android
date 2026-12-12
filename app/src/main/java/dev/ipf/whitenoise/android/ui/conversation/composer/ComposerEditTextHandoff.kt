@@ -5,11 +5,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
@@ -43,16 +45,40 @@ internal fun editTextChange(
 }
 
 /**
- * Tags the composer pill surface and fades it in purely via its graphics layer while the edited
- * message bubble morphs into its bounds, preventing an empty composer rectangle before landing.
+ * Records the untransformed composer surface anchor before applying the edit-handoff graphics layer
+ * so the real composer pill chrome glides and fades smoothly inside the morphing bubble without
+ * feeding its own translation or scale back into destination coordinates.
  */
-internal fun Modifier.composerEditSurfaceHandoff(tag: String): Modifier = testTag(tag).then(EditSurfaceHandoffElement)
+internal fun Modifier.composerEditSurfaceHandoff(tag: String): Modifier = testTag(tag).then(EditSurfaceAnchorElement).then(EditSurfaceHandoffElement)
 
 /**
  * Tags the editor viewport and suppresses native editor text drawing purely in the draw phase
  * while an edit-flight copy glides from the message bubble into the composer.
  */
 internal fun Modifier.composerEditTextHandoff(tag: String): Modifier = testTag(tag).then(ComposerEditTextHandoffElement)
+
+private data object EditSurfaceAnchorElement : ModifierNodeElement<ComposerEditSurfaceAnchorNode>() {
+    override fun create(): ComposerEditSurfaceAnchorNode = ComposerEditSurfaceAnchorNode()
+
+    override fun update(node: ComposerEditSurfaceAnchorNode) = Unit
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "composerEditSurfaceAnchor"
+    }
+}
+
+private class ComposerEditSurfaceAnchorNode :
+    Modifier.Node(),
+    GlobalPositionAwareModifierNode,
+    CompositionLocalConsumerModifierNode {
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        currentValueOf(LocalComposerEditMotion)?.surfaceAnchor = coordinates
+    }
+
+    override fun onDetach() {
+        currentValueOf(LocalComposerEditMotion)?.surfaceAnchor = null
+    }
+}
 
 private data object EditSurfaceHandoffElement : ModifierNodeElement<ComposerEditSurfaceHandoffNode>() {
     override fun create(): ComposerEditSurfaceHandoffNode = ComposerEditSurfaceHandoffNode()
@@ -75,7 +101,14 @@ private class ComposerEditSurfaceHandoffNode :
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
             placeable.placeWithLayer(0, 0) {
-                alpha = currentValueOf(LocalComposerEditMotion)?.composerSurfaceAlpha ?: 1f
+                val transform = currentValueOf(LocalComposerEditMotion)?.composerSurfaceTransform()
+                if (transform != null) {
+                    alpha = transform.alpha
+                    translationX = transform.translationX
+                    translationY = transform.translationY
+                    scaleX = transform.scaleX
+                    scaleY = transform.scaleY
+                }
             }
         }
     }

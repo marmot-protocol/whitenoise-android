@@ -45,7 +45,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,7 +96,6 @@ import dev.ipf.whitenoise.android.ui.common.WindowLayout
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMorphAnchor
-import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 import dev.ipf.whitenoise.android.ui.conversation.composerMultilineControlsSuppressed
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
@@ -440,7 +438,6 @@ internal fun ComposerBar(
     // baseline.
     var preEditFieldValue by textState.preEditState
     var composerTextEditOwnerId by remember(draftKey) { mutableStateOf<String?>(null) }
-    val editMotion = LocalComposerEditMotion.current
     LaunchedEffect(editingMessageId) {
         if (editingMessageId != null) {
             if (preEditFieldValue == null) preEditFieldValue = textFieldValue
@@ -448,7 +445,6 @@ internal fun ComposerBar(
             textState.updateValue(TextFieldValue(text = prefill, selection = TextRange(prefill.length)))
             composerTextEditOwnerId = editingMessageId
             onBottomInputChanged()
-            if (editMotion?.flight != null) withFrameNanos {}
             runCatching { composerFocus.requestFocus() }
             softwareKeyboardController?.show()
         } else {
