@@ -367,7 +367,6 @@ class TtsHistorySession internal constructor(
                     settlementAwaiterForTests?.invoke()
                     if (conversation != convo) return@runIfCurrent
                     if (result is TtsHistoryEdgeWalk.Result.Found) {
-                        var applied = false
                         try {
                             pager?.let { resolvedPager ->
                                 val tail =
@@ -382,15 +381,12 @@ class TtsHistorySession internal constructor(
                                         ),
                                     )
                                 if (tail != null) {
-                                    applied = true
                                     liveTailAttached = tail.attached
                                     tail.knownTailId?.let { id -> lastKnownTimelineTailId = id }
                                 }
                             }
                         } finally {
-                            controller.settleEdgeRequest(
-                                if (applied) TtsEdgeSettlement.Resolved else TtsEdgeSettlement.Retained,
-                            )
+                            controller.settleEdgeRequest(TtsEdgeSettlement.Resolved)
                             _edgeState.value = null
                         }
                     } else {

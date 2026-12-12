@@ -252,6 +252,7 @@ class TtsAutoReadParkedRevocationTest {
             private set
 
         init {
+            pager.loaded.addAll(initial.messages.map(TimelineProjector::toAppMessageRecord))
             controller.attachEngine(engine)
             val firstText = initial.messages.first().plaintext
             controller.speak(listOf(entry("m1", firstText)), Locale.US)

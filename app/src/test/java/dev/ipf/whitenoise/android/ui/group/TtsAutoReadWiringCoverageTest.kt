@@ -69,13 +69,15 @@ class TtsAutoReadWiringCoverageTest {
         assertTrue("live speech must retain the exact account owner", "appState.activeAccountRef == account" in body)
         assertTrue("live speech must retain the exact conversation owner", "ownsTtsAutoReadSession(group)" in body)
         assertTrue("replacement playback must invalidate the native consumer", "state.sessionId == run.session" in body)
+        val ownsDeclaration = body.substringAfter("private fun owns(").substringBefore("private suspend fun consume(")
+        val retainsBody = body.functionBody("retainsNavigableSpeech")
         assertTrue(
             "only speaking, paused, or parked-speaking/paused preparation may retain continuation",
-            "state.retainsNavigableSpeech()" in body.functionBody("owns") &&
-                "is TtsState.Speaking, is TtsState.Paused -> true" in body.functionBody("retainsNavigableSpeech") &&
+            "state.retainsNavigableSpeech()" in ownsDeclaration &&
+                "is TtsState.Speaking, is TtsState.Paused -> true" in retainsBody &&
                 "is TtsState.Preparing -> retained is TtsState.Speaking || retained is TtsState.Paused" in
-                body.functionBody("retainsNavigableSpeech") &&
-                "is TtsState.Idle, is TtsState.Error -> false" in body.functionBody("retainsNavigableSpeech"),
+                retainsBody &&
+                "is TtsState.Idle, is TtsState.Error -> false" in retainsBody,
         )
         assertTrue("live speech must consume complete native windows", "active.nextWindow()" in body)
         assertTrue(
@@ -157,7 +159,11 @@ class TtsAutoReadWiringCoverageTest {
             start.indexOf("captureOwner()") in 0 until start.indexOf("project(row.record)") &&
                 start.indexOf("speechStartProjectionGuard()") in 0 until start.indexOf("project(row.record)"),
         )
-        val canCommitBody = live.functionBody("canCommitEntries").replace(Regex("\\s+"), " ")
+        val canCommitBody =
+            live
+                .substringAfter("private fun canCommitEntries(")
+                .substringBefore("private suspend fun speak(")
+                .replace(Regex("\\s+"), " ")
         assertTrue(
             "commit must recheck ownership, visibility, and every row's live effective body",
             "ownerIsCurrent() && visible()" in canCommitBody &&

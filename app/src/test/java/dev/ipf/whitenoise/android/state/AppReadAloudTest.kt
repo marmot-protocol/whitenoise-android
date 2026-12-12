@@ -435,7 +435,16 @@ class AppReadAloudTest {
             val addedVoice = Voice("Added", Locale.US, 400, 100, false, emptySet())
             val firstTts = CountingVoiceTextToSpeech(initialVoice).apply { finishAtOnce = false }
             val secondTts = CountingVoiceTextToSpeech(addedVoice)
-            readAloud = AppReadAloud(context, host, ttsEngineResolver = scriptedEngineResolver(firstTts, secondTts))
+            val refreshSecond = AtomicBoolean(false)
+            val resolver =
+                scriptedEngineResolver { pkg ->
+                    when {
+                        pkg != null -> CountingVoiceTextToSpeech(initialVoice)
+                        refreshSecond.get() -> secondTts
+                        else -> firstTts
+                    }
+                }
+            readAloud = AppReadAloud(context, host, ttsEngineResolver = resolver)
             host.readAloud = readAloud
             var keptHandle: TtsEngineHandle? = null
             try {
@@ -456,6 +465,7 @@ class AppReadAloudTest {
                 val queuedBefore = readAloud.ttsController.queuedMessageIds()
                 val stopsBefore = firstTts.events.count { it == "stop" }
 
+                refreshSecond.set(true)
                 readAloud.refreshTtsAvailability()
                 assertSame("healthy handle must be preserved across refresh", keptHandle, readAloud.attachedTtsHandle)
                 assertEquals(listOf("Added"), readAloud.ttsVoiceResolution.options.map { it.label })
@@ -471,13 +481,12 @@ class AppReadAloudTest {
             }
         }
 
-    private fun scriptedEngineResolver(vararg ttsInstances: TextToSpeech): TtsEngineResolver {
-        val instances = ArrayDeque(ttsInstances.toList())
-        return TtsEngineResolver(
+    private fun scriptedEngineResolver(nextTts: (String?) -> TextToSpeech): TtsEngineResolver =
+        TtsEngineResolver(
             context,
             ttsFactory =
-                TtsFactory { _, listener, _ ->
-                    instances.removeFirst().also { listener.onInit(TextToSpeech.SUCCESS) }
+                TtsFactory { _, listener, pkg ->
+                    nextTts(pkg).also { listener.onInit(TextToSpeech.SUCCESS) }
                 },
             engineCatalog =
                 object : TtsEngineCatalog {
@@ -498,7 +507,6 @@ class AppReadAloudTest {
                 },
             bindableEngines = { setOf(ENGINE) },
         )
-    }
 
     /** A discovery result whose only engine is [handle]. */
     private fun resolution(handle: TtsEngineHandle): TtsResolutionResult {

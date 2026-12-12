@@ -436,6 +436,7 @@ class TtsDelayedCommitRevalidationTest {
 
     private fun TimelineMessage.withTimelineRecord(raw: TimelineMessageRecordFfi) =
         copy(
+            id = raw.messageIdHex,
             record =
                 dev.ipf.whitenoise.android.core.TimelineProjector
                     .toAppMessageRecord(raw),
