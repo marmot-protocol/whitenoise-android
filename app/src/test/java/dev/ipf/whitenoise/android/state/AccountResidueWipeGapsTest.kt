@@ -35,6 +35,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.lang.reflect.Proxy
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 import kotlin.coroutines.Continuation
@@ -131,11 +132,16 @@ class AccountResidueWipeGapsTest {
     fun failedDeviceLinkHistoryCommitDoesNotAbortWipeCleanupOrAccountSwitch() =
         runBlocking {
             var failHistoryCommit = false
+            val durableHistory = ConcurrentHashMap.newKeySet<String>().apply { addAll(listOf(LEAVING, STAYING)) }
             val faultyContext =
-                failingCommitPrefsContext("device_link_request_history") { failHistoryCommit }
+                failingCommitPrefsContext("device_link_request_history", durableHistory) { failHistoryCommit }
             val state = appStateWithWipeRuntime(faultyContext)
             val seenAtMs = System.currentTimeMillis()
-            requestHistoryPrefs().edit().putStringSet(LEAVING, setOf("$seenAtMs:prompt-$LEAVING")).commit()
+            requestHistoryPrefs()
+                .edit()
+                .putStringSet(LEAVING, setOf("$seenAtMs:prompt-$LEAVING"))
+                .putStringSet(STAYING, setOf("$seenAtMs:prompt-$STAYING"))
+                .commit()
             // Instantiate the watcher on the faulty context before wiping so forgetAccount hits the injected fault.
             state.deviceLinkRequests.reoffer()
             val sharedDir = File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
@@ -147,15 +153,18 @@ class AccountResidueWipeGapsTest {
             assertNotNull("failed device-link history commit must not abort wipe", completion)
             assertEquals("surviving account must become active", STAYING, state.activeAccountRef)
             assertFalse("media and QR cleanup must still run", qrCard.exists())
-            assertTrue("failed history delete stays pending until retry", LEAVING in requestHistoryPrefs().all)
+            assertFalse("failed commit already evicted key from memory", LEAVING in requestHistoryPrefs().all)
+            assertTrue("failed commit left leaving key on durable disk", LEAVING in durableHistory)
+            assertTrue("surviving key remains on durable disk", STAYING in durableHistory)
 
             failHistoryCommit = false
             val token = state.accountListLifetime.advance()
             state.scheduleAccountResidueReconciliation(listOf(account(STAYING)), token)
             withTimeout(5_000L) {
-                while (LEAVING in requestHistoryPrefs().all) delay(10)
+                while (LEAVING in durableHistory) delay(10)
             }
-            assertFalse(LEAVING in requestHistoryPrefs().all)
+            assertFalse("retry must remove retained pending account from durable disk", LEAVING in durableHistory)
+            assertTrue("retry must preserve surviving account on durable disk", STAYING in durableHistory)
         }
 
     @Test
@@ -405,6 +414,7 @@ class AccountResidueWipeGapsTest {
 
     private fun failingCommitPrefsContext(
         targetName: String,
+        durableKeys: MutableSet<String>,
         shouldFail: () -> Boolean,
     ): Context =
         object : ContextWrapper(context) {
@@ -422,12 +432,31 @@ class AccountResidueWipeGapsTest {
                 ) { _, method, args ->
                     if (method.name == "edit") {
                         val editor = delegate.edit()
+                        val removed = mutableSetOf<String>()
+                        val added = mutableSetOf<String>()
+                        var cleared = false
                         Proxy.newProxyInstance(
                             SharedPreferences.Editor::class.java.classLoader,
                             arrayOf(SharedPreferences.Editor::class.java),
                         ) { proxy, editorMethod, editorArgs ->
-                            if (editorMethod.name == "commit" && shouldFail()) {
-                                false
+                            when (editorMethod.name) {
+                                "remove" -> (editorArgs?.firstOrNull() as? String)?.let(removed::add)
+                                "putStringSet" -> (editorArgs?.firstOrNull() as? String)?.let(added::add)
+                                "clear" -> cleared = true
+                            }
+                            if (editorMethod.name == "commit") {
+                                // Mirror Android SharedPreferencesImpl: memory updates before disk write fails.
+                                val ok = editor.commit()
+                                if (shouldFail()) {
+                                    false
+                                } else {
+                                    if (ok) {
+                                        if (cleared) durableKeys.clear()
+                                        durableKeys.removeAll(removed)
+                                        durableKeys.addAll(added)
+                                    }
+                                    ok
+                                }
                             } else {
                                 val result = editorMethod.invoke(editor, *(editorArgs ?: emptyArray()))
                                 if (result === editor) proxy else result

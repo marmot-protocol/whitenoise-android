@@ -51,8 +51,20 @@ internal class DeviceLinkAttemptHistory(
 
     fun forget(accountRef: String) =
         synchronized(lock) {
-            val saved = updateLocked(attempts - accountRef, commit = true, throwOnFailure = false)
-            if (!saved) pendingRemovedAccounts.add(accountRef)
+            val staleKeys = preferences.all.keys.filter { it == accountRef }
+            val toRemove = staleKeys + pendingRemovedAccounts
+            val next = attempts - accountRef
+            if (toRemove.isEmpty() && next == attempts) return@synchronized
+            val editor = preferences.edit()
+            toRemove.forEach(editor::remove)
+            val saved = editor.commit()
+            if (saved) {
+                pendingRemovedAccounts.clear()
+            } else {
+                pendingRemovedAccounts.addAll(staleKeys)
+                pendingRemovedAccounts.add(accountRef)
+            }
+            attempts = next
         }
 
     /** Durably removes stored and in-memory attempt history for every account [removeAccount] selects. */
@@ -118,12 +130,8 @@ internal class DeviceLinkAttemptHistory(
             .take(RETAINED_ATTEMPTS)
     }
 
-    private fun updateLocked(
-        next: Map<String, List<DeviceLinkAttempt>>,
-        commit: Boolean = false,
-        throwOnFailure: Boolean = false,
-    ): Boolean {
-        if (next == attempts) return true
+    private fun updateLocked(next: Map<String, List<DeviceLinkAttempt>>) {
+        if (next == attempts) return
         pendingRemovedAccounts.removeAll(next.keys)
         val editor = preferences.edit().clear()
         next.forEach { (account, entries) ->
@@ -132,17 +140,8 @@ internal class DeviceLinkAttemptHistory(
                 entries.mapTo(mutableSetOf()) { "${it.requestedAtSeconds}:${it.reviewed}:${it.id}" },
             )
         }
-        val saved =
-            if (commit) {
-                val ok = editor.commit()
-                if (!ok && throwOnFailure) error("missed device link cleanup not saved")
-                ok
-            } else {
-                editor.apply()
-                true
-            }
+        editor.apply()
         attempts = next
-        return saved
     }
 }
 

@@ -243,7 +243,7 @@ internal class DeviceLinkRequestWatcher(
             accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
             watchedAccounts = watchedAccounts?.minus(accountRef)
             successfulReads = successfulReads - accountRef
-            publish(snapshots - accountRef)
+            publish(snapshots - accountRef, persistRecords = false)
         }
         attempts?.forget(accountRef)
         records?.unanswered?.forgetAccount(accountRef)
@@ -260,7 +260,7 @@ internal class DeviceLinkRequestWatcher(
             unanswered = remainingUnanswered
             watchedAccounts = watchedAccounts?.filterNotTo(mutableSetOf(), match::label)
             successfulReads = successfulReads.filterKeys { !match.label(it) }
-            if (inMemoryChanged) publish(remainingSnapshots)
+            if (inMemoryChanged) publish(remainingSnapshots, persistRecords = false)
         }
         records?.attempts?.removeAccounts(match::label)
         records?.unanswered?.removeAccounts(match::label)
@@ -323,24 +323,35 @@ internal class DeviceLinkRequestWatcher(
 
     /** Presents [request] because the user tapped its notice. Nothing opens while the shell is blocked. */
     fun open(request: DeviceLinkRequest) {
-        val presented = queue.presented
-        queue = queue.open(request, blocked)
-        if (presented == null) queue.presented?.let { attempts?.reviewed(it) }
+        val opened =
+            synchronized(stateLock) {
+                val presented = queue.presented
+                queue = queue.open(request, blocked)
+                if (presented == null) queue.presented else null
+            }
+        opened?.let { attempts?.reviewed(it) }
     }
 
     /** Puts the notice for [request] off until MDK drops it, without answering it. */
     fun dismiss(request: DeviceLinkRequest) {
-        val next = queue.dismiss(request)
-        if (queue.requests.any { it.id == request.id && it.open }) attempts?.reviewed(request)
-        queue = next
+        val shouldMarkReviewed =
+            synchronized(stateLock) {
+                val open = queue.requests.any { it.id == request.id && it.open }
+                queue = queue.dismiss(request)
+                open
+            }
+        if (shouldMarkReviewed) attempts?.reviewed(request)
     }
 
     /** Closes the presented request without answering it; the chat list announces it again. */
     fun close() {
-        queue = queue.close()
+        synchronized(stateLock) { queue = queue.close() }
     }
 
-    private fun publish(next: Map<String, DeviceLinkSnapshotFfi>) {
+    private fun publish(
+        next: Map<String, DeviceLinkSnapshotFfi>,
+        persistRecords: Boolean = true,
+    ) {
         val now = nowMs()
         linkedAwaitingCount = awaitingChatCount(snapshots, next, linkedAwaitingCount, now)
         val historyTime = historyNowMs()
@@ -351,8 +362,10 @@ internal class DeviceLinkRequestWatcher(
                 .mapValues { (_, prompts) ->
                     prompts.filterValues { historyTime - it in 0 until REPEATED_LINK_REQUEST_WINDOW_MS }
                 }.filterValues { it.isNotEmpty() }
-        if (unanswered != previous) records?.unanswered?.write(unanswered)
-        watchedAccounts?.let { accounts -> attempts?.observe(next, accounts) }
+        if (persistRecords) {
+            if (unanswered != previous) records?.unanswered?.write(unanswered)
+            watchedAccounts?.let { accounts -> attempts?.observe(next, accounts) }
+        }
         snapshots = next
         val repeated = repeatedLinkRequestAccounts(unanswered)
         val visible = deviceLinkRequests(next, repeated).filter { it.open || canPresentOutcome(it.accountRef) }
