@@ -85,6 +85,7 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { notificationProfiles.removeAccounts(it) },
         AccountResidueStore { memberMutePreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { removeHiddenMessagesForAccounts(it) },
+        AccountResidueStore { knownAgentAccountsStore.removeAccounts(it) },
         AccountResidueStore { removeRemoteSignerAccounts(it) },
         AccountResidueStore { ConversationWidgetConfiguration(appContext).removeAccounts(it::label) },
         AccountResidueStore { forgetAttachmentAccounts(appContext, it) },

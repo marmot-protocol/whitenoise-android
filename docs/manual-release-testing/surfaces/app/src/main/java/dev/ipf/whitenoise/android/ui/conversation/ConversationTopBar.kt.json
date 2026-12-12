@@ -20,28 +20,11 @@
         ]
       },
       {
-        "surface": "ConversationHeaderTitle",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt",
-        "anchor": "fun ConversationHeaderTitle(",
-        "test_ids": [
-          "CON-001",
-          "PRO-014"
-        ]
-      },
-      {
         "surface": "HeaderTimerBadge",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt",
         "anchor": "fun HeaderTimerBadge(",
         "test_ids": [
           "SET-058"
-        ]
-      },
-      {
-        "surface": "Custom emoji authored labels: ConversationTopBar",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt",
-        "anchor": "EmojiLabel(",
-        "test_ids": [
-          "MSG-037"
         ]
       },
       {

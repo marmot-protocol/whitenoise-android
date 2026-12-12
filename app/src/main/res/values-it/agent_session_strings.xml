@@ -98,4 +98,6 @@
     <string name="agent_selector_description_several_waiting">%1$d agenti in questa chat, %2$s in attesa di una risposta. Opzioni dell’agente</string>
     <string name="agent_overview_no_session_status">Nessuna sessione attiva</string>
     <string name="agent_overview_no_session_message">I controlli di sessione non sono ancora disponibili per questo agente. Apri Attività qui sotto per vedere l’attività della chat.</string>
+    <string name="agent_account_badge_label">Agente</string>
+    <string name="agent_account_badge_description">Agente IA</string>
 </resources>
