@@ -7853,6 +7853,9 @@
             "text": "Chat settings"
           },
           "scope": "Layer 2 Chat settings hub opened from Group details and dismissed with Back.",
+          "entry_assertion": {
+            "text": "Chat settings"
+          },
           "opened_by": {
             "text": "Chat settings"
           }

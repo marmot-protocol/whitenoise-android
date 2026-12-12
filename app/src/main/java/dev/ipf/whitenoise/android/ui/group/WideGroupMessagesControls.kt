@@ -9,12 +9,28 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WideGroupMessagesOverride
-import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 
 internal const val WIDE_GROUP_MESSAGES_CHAT_ROW_TAG = "chat_info.wide_group_messages"
+
+/** Three-way per-group selection mapped onto the nullable override store. */
+internal enum class WideGroupMessagesChoice(
+    val override: WideGroupMessagesOverride?,
+) {
+    Default(null),
+    On(WideGroupMessagesOverride.ON),
+    Off(WideGroupMessagesOverride.OFF),
+}
+
+/** Converts a stored per-group override into the corresponding picker choice. */
+internal fun wideGroupMessagesChoiceFor(override: WideGroupMessagesOverride?): WideGroupMessagesChoice =
+    when (override) {
+        null -> WideGroupMessagesChoice.Default
+        WideGroupMessagesOverride.ON -> WideGroupMessagesChoice.On
+        WideGroupMessagesOverride.OFF -> WideGroupMessagesChoice.Off
+    }
 
 /** Returns the localized summary label for a group's wide-messages choice. */
 @StringRes
@@ -33,6 +49,13 @@ internal fun wideGroupMessagesLabelRes(
         WideGroupMessagesOverride.OFF -> R.string.wide_group_messages_off
     }
 
+/** Precomputes localized choice labels for the per-group [ChoiceDialog]. */
+@Composable
+internal fun wideGroupMessagesChoiceLabels(globalDefaultEnabled: Boolean): Map<WideGroupMessagesChoice, String> =
+    WideGroupMessagesChoice.entries.associateWith { choice ->
+        stringResource(wideGroupMessagesLabelRes(choice.override, globalDefaultEnabled))
+    }
+
 /** Adds the per-group Wide group messages row inside Chat settings. */
 internal fun SettingsGroupScope.wideGroupMessagesRow(
     value: String,
@@ -49,44 +72,4 @@ internal fun SettingsGroupScope.wideGroupMessagesRow(
             leading = { SettingsLeadingIcon(R.drawable.ic_forum) },
         )
     }
-}
-
-private enum class WideGroupMessagesChoice(
-    val override: WideGroupMessagesOverride?,
-) {
-    Default(null),
-    On(WideGroupMessagesOverride.ON),
-    Off(WideGroupMessagesOverride.OFF),
-}
-
-/** Three-way per-group picker: follow the global default, force On, or force Off. */
-@Composable
-internal fun WideGroupMessagesPickerDialog(
-    globalDefaultEnabled: Boolean,
-    selectedOverride: WideGroupMessagesOverride?,
-    onDismiss: () -> Unit,
-    onSelect: (WideGroupMessagesOverride?) -> Unit,
-) {
-    val selected =
-        when (selectedOverride) {
-            null -> WideGroupMessagesChoice.Default
-            WideGroupMessagesOverride.ON -> WideGroupMessagesChoice.On
-            WideGroupMessagesOverride.OFF -> WideGroupMessagesChoice.Off
-        }
-    val labels =
-        WideGroupMessagesChoice.entries.associateWith { choice ->
-            stringResource(wideGroupMessagesLabelRes(choice.override, globalDefaultEnabled))
-        }
-    ChoiceDialog(
-        title = stringResource(R.string.wide_group_messages),
-        values = WideGroupMessagesChoice.entries,
-        selected = selected,
-        label = labels::getValue,
-        supportingText = stringResource(R.string.wide_group_messages_subtitle),
-        onDismiss = onDismiss,
-        onSelect = { choice ->
-            onSelect(choice.override)
-            onDismiss()
-        },
-    )
 }

@@ -243,23 +243,13 @@ internal fun AgentOperationRow(
             }
             Column(modifier = Modifier.weight(1f)) {
                 if (sender != null) {
-                    val labelModifier =
-                        if (!sender.showAvatar && onSenderClick != null) {
-                            Modifier
-                                .then(senderModifier)
-                                .clickable(
-                                    onClickLabel = stringResource(R.string.chat_list_search_open_profile),
-                                    role = Role.Button,
-                                    onClick = senderClick,
-                                )
-                        } else {
-                            Modifier
-                        }
+                    val labelClickable = !sender.showAvatar && onSenderClick != null
+                    val labelMod = if (labelClickable) senderModifier.clickable(onClick = senderClick) else Modifier
                     EmojiLabel(
                         text = sender.name,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = labelModifier,
+                        modifier = labelMod,
                     )
                 }
                 AgentOperationChip(operation, expanded, { expanded = !expanded }, onRequestDelete, modifier)

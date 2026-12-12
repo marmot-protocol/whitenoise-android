@@ -81,7 +81,7 @@ class WideGroupMessagesBehaviorTest : ConversationRowSpacingFixtures() {
         val eligibility =
             SettingsSearchEligibility(
                 hasAccount = true,
-                developerMode = false,
+                developer = false,
                 amoled = false,
                 pushAvailable = true,
             )
