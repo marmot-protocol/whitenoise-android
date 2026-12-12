@@ -23,6 +23,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
+import dev.ipf.whitenoise.android.ui.theme.Typography
 
 internal const val VOICE_CARD_TAG = "voice-attachment-card"
 internal const val VOICE_TIME_TEXT_TAG = "voice-time-text"
@@ -49,7 +50,7 @@ internal data class VoiceLayoutMetrics(
     val worstTimeHeight: Int,
     val worstSpeedWidth: Int,
     val worstSpeedHeight: Int,
-    val fontScale: Float,
+    val effectiveTextScale: Float,
 )
 
 /** Chooses a deterministic voice-card layout from available width and worst-case typography metrics only. */
@@ -58,7 +59,7 @@ internal fun selectVoiceLayoutMode(
     metrics: VoiceLayoutMetrics,
 ): VoiceCardLayoutMode {
     val requiredSingleRowSeek =
-        if (metrics.fontScale > 1f) {
+        if (metrics.effectiveTextScale > VOICE_SCALED_TEXT_THRESHOLD) {
             metrics.minSeekWidth
         } else {
             metrics.singleRowBaselineSeekMinWidth
@@ -178,6 +179,13 @@ private fun rememberVoiceLayoutMetrics(
             val fallbackWidth =
                 (ConversationMessageMetrics.RichContentCanvasWidth - ConversationMessageMetrics.RichComponentInset * 2)
                     .roundToPx()
+            val baselineTimeSp = Typography.labelMedium.fontSize.value
+            val effectiveTextScale =
+                if (timeStyle.fontSize.isSp && baselineTimeSp > 0f) {
+                    (timeStyle.fontSize.value / baselineTimeSp) * fontScale
+                } else {
+                    fontScale
+                }
             VoiceLayoutMetrics(
                 actionSize = VoiceActionTargetSize.roundToPx(),
                 minSeekWidth = VoiceSeekMinWidth.roundToPx(),
@@ -189,7 +197,7 @@ private fun rememberVoiceLayoutMetrics(
                 worstTimeHeight = worstTime.size.height,
                 worstSpeedWidth = maxOf(worstSpeed.size.width + speedPadX, minInteractivePx),
                 worstSpeedHeight = maxOf(worstSpeed.size.height + speedPadY, minInteractivePx),
-                fontScale = fontScale,
+                effectiveTextScale = effectiveTextScale,
             )
         }
     }
@@ -303,8 +311,11 @@ private const val TRAVERSAL_INDEX_ACTION = 0f
 private const val TRAVERSAL_INDEX_SEEK = 1f
 private const val TRAVERSAL_INDEX_TIME = 2f
 private const val TRAVERSAL_INDEX_SPEED = 3f
+
+/** Supported constant-height single-line time bound used to reserve stable card height across phases. */
 private const val VOICE_WORST_TIME_SAMPLE = "59:59 / 59:59"
 private const val VOICE_WORST_SPEED_SAMPLE = "1.5×"
+private const val VOICE_SCALED_TEXT_THRESHOLD = 1.01f
 private const val VOICE_SINGLE_ROW_GAPS = 3
 private const val VOICE_TWO_SLOT_GAPS = 2
 private val VoiceActionTargetSize = 48.dp

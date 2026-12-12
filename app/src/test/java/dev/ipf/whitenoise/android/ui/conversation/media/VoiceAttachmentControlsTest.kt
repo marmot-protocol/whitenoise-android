@@ -1,11 +1,15 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -27,6 +31,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
@@ -43,8 +49,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
 class VoiceAttachmentControlsTest {
     @get:Rule
@@ -246,6 +254,67 @@ class VoiceAttachmentControlsTest {
             playingStates = listOf(true, false),
             expectSingleRow = false,
         )
+    }
+
+    /** Production group-bubble widths keep >=48 dp seek targets across shipped in-app and system font scales. */
+    @Test
+    fun constrainedGroupBubbleWidthsKeepSeekTargetAcrossShippedAndSystemScales() {
+        val cases =
+            listOf(
+                ConstrainedScaleCase(outerWidth = 220.dp, appFontScale = 1.15f, systemFontScale = 1f),
+                ConstrainedScaleCase(outerWidth = 220.dp, appFontScale = 1.3f, systemFontScale = 1f),
+                ConstrainedScaleCase(outerWidth = 236.dp, appFontScale = 1.15f, systemFontScale = 1f),
+                ConstrainedScaleCase(outerWidth = 236.dp, appFontScale = 1.3f, systemFontScale = 1f),
+                ConstrainedScaleCase(outerWidth = 180.dp, appFontScale = 1f, systemFontScale = 1f),
+                ConstrainedScaleCase(outerWidth = 220.dp, appFontScale = 1f, systemFontScale = 2f),
+            )
+        var currentCase by mutableStateOf(cases.first())
+        var currentDirection by mutableStateOf(LayoutDirection.Ltr)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val scaledDensity = Density(baseDensity.density, fontScale = currentCase.systemFontScale)
+            CompositionLocalProvider(
+                LocalDensity provides scaledDensity,
+                LocalLayoutDirection provides currentDirection,
+            ) {
+                WhiteNoiseTheme(fontScale = currentCase.appFontScale) {
+                    Box(modifier = Modifier.width(currentCase.outerWidth)) {
+                        VoiceAttachmentContent(
+                            loading = false,
+                            failed = false,
+                            startDownload = true,
+                            localFileAvailable = true,
+                            isPlaying = true,
+                            isPaused = false,
+                            activePositionMs = 0,
+                            activeDurationMs = LONG_CLIP_DURATION_MS,
+                            totalDurationMs = LONG_CLIP_DURATION_MS,
+                            progressFraction = 0.2f,
+                            outgoing = false,
+                            onLongPress = {},
+                            onActionClick = {},
+                            playbackSpeed = 1.5f,
+                            onSeek = {},
+                        )
+                    }
+                }
+            }
+        }
+        for (testCase in cases) {
+            for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                composeRule.runOnIdle {
+                    currentCase = testCase
+                    currentDirection = direction
+                }
+                composeRule.waitForIdle()
+                assertCurrentControlsGeometry(
+                    fontScale = testCase.appFontScale * testCase.systemFontScale,
+                    direction = direction,
+                    isPlaying = true,
+                    expectSingleRow = false,
+                )
+            }
+        }
     }
 
     /** Card height stays constant across download, ready, paused, playing, and digit changes at 200% font RTL. */
@@ -459,7 +528,12 @@ class VoiceAttachmentControlsTest {
         val speedNode = composeRule.onNodeWithTag(VOICE_SPEED_PILL_TAG)
         val speedRect = speedNode.fetchSemanticsNode().boundsInRoot
 
-        assertTrue("seek width >= 48dp (was ${seekDp.right - seekDp.left})", seekDp.right - seekDp.left >= 48.dp)
+        assertTrue(
+            "seek width >= 48dp (was ${seekDp.right - seekDp.left}; " +
+                "scale=$fontScale dir=$direction card=${cardRect.width} " +
+                "action=${actionRect.width} time=${timeRect.width} speed=${speedRect.width})",
+            seekDp.right - seekDp.left >= 48.dp,
+        )
         assertTrue("seek height >= 48dp (was ${seekDp.bottom - seekDp.top})", seekDp.bottom - seekDp.top >= 48.dp)
 
         val controls = listOf("action" to actionRect, "seek" to seekRect, "time" to timeRect, "speed" to speedRect)
@@ -544,6 +618,12 @@ class VoiceAttachmentControlsTest {
         SemanticsMatcher("text == $expected") { node ->
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == expected } == true
         }
+
+    private data class ConstrainedScaleCase(
+        val outerWidth: Dp,
+        val appFontScale: Float,
+        val systemFontScale: Float,
+    )
 
     private companion object {
         const val LONG_CLIP_DURATION_MS = 3_599_000
