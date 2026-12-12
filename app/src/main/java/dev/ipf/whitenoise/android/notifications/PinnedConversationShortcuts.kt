@@ -109,11 +109,8 @@ internal class PinnedConversationShortcuts(
                 when {
                     !platform.supported() -> ConversationPinResult.UNSUPPORTED
                     !stillCurrent() || !tokens.isValid(capability) -> ConversationPinResult.UNAVAILABLE
-                    platform.shortcuts().any { matchesCapability(it, capability) && it.isPinned && it.isEnabled } -> {
-                        val prior =
-                            platform.shortcuts().firstOrNull {
-                                matchesCapability(it, capability) && it.isPinned && it.isEnabled
-                            }
+                    platform.findEnabledPin(context, capability) != null -> {
+                        val prior = platform.findEnabledPin(context, capability)
                         val current = build(capability, title, avatarUrl, avatar, presentation, prior).shortcut
                         if (!stillCurrent() || !tokens.isValid(capability)) {
                             return@synchronized ConversationPinResult.UNAVAILABLE
@@ -152,7 +149,9 @@ internal class PinnedConversationShortcuts(
         synchronized(UserEventNotificationGroup.mutationLock) {
             ConversationShortcutWrites.pinApproved()
             val prior =
-                runCatching { platform.shortcuts().firstOrNull { matchesCapability(it, capability) } }.getOrNull()
+                runCatching {
+                    platform.shortcuts().firstOrNull { it.matchesCapability(context, capability) }
+                }.getOrNull()
             val targetId = prior?.id ?: capability.shortcutId
             if (!tokens.isValid(capability)) {
                 try {
@@ -370,18 +369,12 @@ internal class PinnedConversationShortcuts(
         )
     }
 
-    /** Matches either a post-migration keyed pin ID or a pre-upgrade legacy unkeyed pin ID. */
-    private fun matchesCapability(
-        shortcut: ShortcutInfoCompat,
-        capability: PinnedConversationCapability,
-    ): Boolean = shortcut.id == capability.keyedShortcutIdOrNull(context) || shortcut.id == capability.legacyShortcutId
-
     /** Only our explicit pin action can identify an owned pinned conversation. */
     private fun pinCapability(shortcut: ShortcutInfoCompat): PinnedConversationCapability? =
         shortcut.intent
             .takeIf { it.action == PinnedConversationNavigation.ACTION_OPEN }
             ?.let { PinnedConversationNavigation.capability(it, context) }
-            ?.takeIf { matchesCapability(shortcut, it) }
+            ?.takeIf { shortcut.matchesCapability(context, it) }
 
     private companion object {
         const val PICTURE_IDENTITY = "dev.ipf.whitenoise.PINNED_PICTURE_IDENTITY"
@@ -464,6 +457,19 @@ private fun pinRefreshFingerprint(
         prepared.map { shortcutFingerprint(it.shortcut, it.picture) },
     )
 }
+
+/** Matches either a post-migration keyed pin ID or a pre-upgrade legacy unkeyed pin ID. */
+private fun ShortcutInfoCompat.matchesCapability(
+    context: Context,
+    capability: PinnedConversationCapability,
+): Boolean = id == capability.keyedShortcutIdOrNull(context) || id == capability.legacyShortcutId
+
+/** Finds an existing enabled pin for [capability], matching both keyed and pre-upgrade legacy IDs. */
+private fun PinnedShortcutPlatform.findEnabledPin(
+    context: Context,
+    capability: PinnedConversationCapability,
+): ShortcutInfoCompat? =
+    shortcuts().firstOrNull { it.matchesCapability(context, capability) && it.isPinned && it.isEnabled }
 
 /** The group's channel, reaction, Direct Share, and pinned shortcuts (both legacy and keyed) on the platform. */
 private fun PinnedShortcutPlatform.groupShortcuts(
