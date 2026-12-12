@@ -41,4 +41,29 @@ internal object NotificationActionWorkData {
 
     /** The stored owner is still readable when another field in the action is invalid. */
     fun accountRef(data: Data): String? = data.getString(KEY_ACCOUNT_REF)
+
+    fun encodeEncrypted(
+        action: NotificationAction,
+        ivKey: String,
+        ciphertextKey: String,
+        encrypted: EncryptedNotificationReply,
+        extra: Data.Builder.() -> Unit = {},
+    ): Data =
+        Data
+            .Builder()
+            .putAll(encode(action))
+            .putByteArray(ivKey, encrypted.initializationVector)
+            .putByteArray(ciphertextKey, encrypted.ciphertext)
+            .apply(extra)
+            .build()
+
+    fun decodeEncrypted(
+        data: Data,
+        ivKey: String,
+        ciphertextKey: String,
+    ): EncryptedNotificationReply? {
+        val iv = data.getByteArray(ivKey)
+        val ciphertext = data.getByteArray(ciphertextKey)
+        return if (iv != null && ciphertext != null) EncryptedNotificationReply(iv, ciphertext) else null
+    }
 }

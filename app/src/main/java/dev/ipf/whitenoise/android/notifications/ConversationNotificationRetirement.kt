@@ -30,13 +30,11 @@ internal data class ConversationDismissalResult(
     val outcomes: Map<NotificationDismissalKey, ConversationCardDismissalOutcome>,
     val inspectionFailed: Boolean,
 ) {
-    /** Whether every pre-existing target card is confirmed absent. */
     val complete: Boolean
         get() =
             !inspectionFailed &&
                 outcomes.values.none {
-                    it == ConversationCardDismissalOutcome.FAILED ||
-                        it == ConversationCardDismissalOutcome.RESIDUAL
+                    it == ConversationCardDismissalOutcome.FAILED || it == ConversationCardDismissalOutcome.RESIDUAL
                 }
 }
 
@@ -47,10 +45,7 @@ internal data class ConversationDismissalRequest(
     val cutoffMs: Long,
 )
 
-/**
- * Invalidates and cancels existing cards through their shared tag/id synchronization.
- * Keeping the related cleanup operations together avoids another synchronization owner.
- */
+/** Invalidates and cancels existing cards through their shared tag/id synchronization. */
 @Suppress("TooManyFunctions")
 internal class ConversationNotificationRetirement(
     private val context: Context,
@@ -89,8 +84,7 @@ internal class ConversationNotificationRetirement(
     ): Boolean =
         withContext(dispatcher) {
             if (!shouldContinue()) return@withContext false
-            var result =
-                dismissConversationMessagesOnce(request.accountRef, request.groupIdHex, request.cutoffMs)
+            var result = dismissConversationMessagesOnce(request.accountRef, request.groupIdHex, request.cutoffMs)
             var attempts = 1
             var retryOwned = shouldContinue()
             while (!result.complete && attempts < CONVERSATION_DISMISSAL_MAX_ATTEMPTS && retryOwned) {
@@ -98,8 +92,7 @@ internal class ConversationNotificationRetirement(
                 currentCoroutineContext().ensureActive()
                 retryOwned = shouldContinue()
                 if (retryOwned) {
-                    result =
-                        dismissConversationMessagesOnce(request.accountRef, request.groupIdHex, request.cutoffMs)
+                    result = dismissConversationMessagesOnce(request.accountRef, request.groupIdHex, request.cutoffMs)
                     attempts += 1
                 }
             }
@@ -107,17 +100,13 @@ internal class ConversationNotificationRetirement(
             result.complete
         }
 
-    /**
-     * Runs one synchronous cancellation pass for callers that already own an
-     * off-main lane. UI route cleanup uses [dismissConversationMessages] so it
-     * can retry on its dedicated dispatcher.
-     */
+    /** Runs one synchronous cancellation pass for callers already on an off-main lane. */
     fun dismissConversationMessagesImmediately(
         accountRef: String,
         groupIdHex: String,
     ): Boolean {
         val request = captureConversationDismissal(accountRef, groupIdHex) ?: return false
-        val result = dismissConversationMessagesOnce(accountRef, groupIdHex, request.cutoffMs)
+        val result = dismissConversationMessagesOnce(request.accountRef, request.groupIdHex, request.cutoffMs)
         logConversationDismissal(groupIdHex, attempts = 1, result)
         return result.complete
     }
@@ -129,7 +118,6 @@ internal class ConversationNotificationRetirement(
         cancelConversationCardIfSameGeneration(key.tag, key.id, messageIdHex)
     }
 
-    /** Runs one cancellation and verification pass without invalidating genuinely later registrations. */
     private fun dismissConversationMessagesOnce(
         accountRef: String,
         groupIdHex: String,
@@ -140,10 +128,8 @@ internal class ConversationNotificationRetirement(
         val initial = platform?.let(publisher::readActiveNotifications)
         var inspectionFailed = platform == null
         val outcomes = linkedMapOf<NotificationDismissalKey, ConversationCardDismissalOutcome>()
-
-        conversationDismissalKeys(accountRef, groupIdHex).forEach { key ->
-            outcomes[key] = dismissDeterministicCard(compat, key, initial, cutoffMs)
-        }
+        val deterministicKeys = conversationDismissalKeys(accountRef, groupIdHex)
+        deterministicKeys.forEach { key -> outcomes[key] = dismissDeterministicCard(compat, key, initial, cutoffMs) }
         initial
             ?.asSequence()
             ?.filter { dismissalTime(it) <= cutoffMs && it.matchesInvite(accountRef, groupIdHex) }
@@ -151,15 +137,18 @@ internal class ConversationNotificationRetirement(
                 val key = NotificationDismissalKey(invite.tag.orEmpty(), invite.id)
                 outcomes[key] = dismissInviteCard(platform, compat, invite, accountRef, groupIdHex, cutoffMs)
             }
-
         val remaining = platform?.let(publisher::readActiveNotifications)
         if (remaining == null) {
             inspectionFailed = true
         } else {
             remaining
                 .asSequence()
-                .filter { dismissalTime(it) <= cutoffMs && it.matchesConversationCard(accountRef, groupIdHex) }
-                .forEach {
+                .filter { sbn ->
+                    val matchesCard =
+                        deterministicKeys.any { it.tag == sbn.tag && it.id == sbn.id } ||
+                            sbn.matchesInvite(accountRef, groupIdHex)
+                    dismissalTime(sbn) <= cutoffMs && matchesCard
+                }.forEach {
                     val key = NotificationDismissalKey(it.tag.orEmpty(), it.id)
                     if (outcomes[key] != ConversationCardDismissalOutcome.FAILED) {
                         outcomes[key] = ConversationCardDismissalOutcome.RESIDUAL
@@ -169,7 +158,6 @@ internal class ConversationNotificationRetirement(
         return ConversationDismissalResult(outcomes, inspectionFailed)
     }
 
-    /** Cancels one deterministic card while isolating platform failures from sibling keys. */
     private fun dismissDeterministicCard(
         manager: NotificationManagerCompat,
         key: NotificationDismissalKey,
@@ -177,10 +165,8 @@ internal class ConversationNotificationRetirement(
         cutoffMs: Long,
     ): ConversationCardDismissalOutcome =
         ConversationCardPostSynchronizer.withLock(key.tag, key.id, ConversationCardOp.DISMISS_CANCEL) {
-            val writtenByApp =
-                ConversationCardPostedRegistry.clearPosted(key.tag, key.id, cutoffMs)
-            // The tray snapshot predates this lock. A newer accepted app write under the same key replaced the
-            // listed card after the cutoff, so the stale listing must not cancel it (#3711).
+            val writtenByApp = ConversationCardPostedRegistry.clearPosted(key.tag, key.id, cutoffMs)
+            // A newer accepted app write replaced the listed card after cutoff; do not cancel it (#3711).
             if (!writtenByApp && ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, cutoffMs)) {
                 return@withLock ConversationCardDismissalOutcome.ABSENT
             }
@@ -199,7 +185,6 @@ internal class ConversationNotificationRetirement(
             }
         }
 
-    /** Re-reads an opaque invite under its card lock before cancelling the opening-time generation. */
     @Suppress("LongParameterList")
     private fun dismissInviteCard(
         platform: NotificationManager,
@@ -229,7 +214,6 @@ internal class ConversationNotificationRetirement(
         }
     }
 
-    /** Produces all deterministic cards owned by one account-scoped conversation. */
     fun conversationDismissalKeys(
         accountRef: String,
         groupIdHex: String,
@@ -242,7 +226,6 @@ internal class ConversationNotificationRetirement(
             LocalNotificationFormatter.groupMembershipDismissalKey(accountRef, groupIdHex),
         )
 
-    /** Emits privacy-safe convergence diagnostics without notification text or full identifiers. */
     private fun logConversationDismissal(
         groupIdHex: String,
         attempts: Int,
@@ -256,18 +239,6 @@ internal class ConversationNotificationRetirement(
         }
     }
 
-    /** Whether this card is any deterministic sibling or opaque invite for the conversation. */
-    private fun StatusBarNotification.matchesConversationCard(
-        accountRef: String,
-        groupIdHex: String,
-    ): Boolean {
-        val deterministic = conversationDismissalKeys(accountRef, groupIdHex).any { it.tag == tag && it.id == id }
-        return deterministic || matchesInvite(accountRef, groupIdHex)
-    }
-
-    // Replying / marking read owns the acted-on card, so cancel it before taking
-    // the sibling snapshot. Both action paths share this operation so their
-    // ordering and newer-sibling preservation cannot drift apart.
     @Suppress("LongParameterList")
     fun dismissActionNotificationAndOlderSiblings(
         notificationTag: String,
@@ -281,10 +252,7 @@ internal class ConversationNotificationRetirement(
         return dismissConversationSiblingCardsNotNewerThan(accountRef, groupIdHex, sinceMs)
     }
 
-    // Clear reaction, mention, and invite sibling cards, but keep any that were
-    // (re)posted after [sinceMs] — a reaction, mention, or invite that landed
-    // during the action window is genuinely new and must survive.
-    // Early exits preserve the existing best-effort sibling cleanup semantics.
+    /** Clears reaction, mention, agent, and invite sibling cards not newer than [sinceMs]. */
     @Suppress("ReturnCount")
     fun dismissConversationSiblingCardsNotNewerThan(
         accountRef: String,
@@ -298,58 +266,28 @@ internal class ConversationNotificationRetirement(
             LocalNotificationFormatter.reactionDismissalKey(accountRef, groupIdHex),
             LocalNotificationFormatter.mentionDismissalKey(accountRef, groupIdHex),
             LocalNotificationFormatter.agentActivityDismissalKey(accountRef, groupIdHex),
-        ).forEach { key ->
-            cancelSynchronizedNotNewerThan(manager, compat, key.tag, key.id, sinceMs)
-        }
-        val active = runCatching { activeNotificationsProvider(manager) }.getOrNull()?.toList().orEmpty()
-        active.forEach { sbn ->
-            val extras = sbn.notification.extras ?: return@forEach
-            val isInvite =
-                shouldDismissInvite(
-                    extraAccountRef = extras.getString(LocalNotificationFormatter.EXTRA_DISMISS_ACCOUNT_REF),
-                    extraGroupIdHex = extras.getString(LocalNotificationFormatter.EXTRA_DISMISS_GROUP_ID),
-                    accountRef = accountRef,
-                    groupIdHex = groupIdHex,
-                )
-            if (isInvite && dismissalTime(sbn) <= sinceMs) {
-                ConversationCardPostSynchronizer.withLock(
-                    sbn.tag.orEmpty(),
-                    sbn.id,
-                    ConversationCardOp.DISMISS_CANCEL,
-                ) {
+        ).forEach { key -> cancelSynchronizedNotNewerThan(manager, compat, key.tag, key.id, sinceMs) }
+        val active = runCatching { activeNotificationsProvider(manager) }.getOrNull().orEmpty()
+        active
+            .filter { dismissalTime(it) <= sinceMs && it.matchesInvite(accountRef, groupIdHex) }
+            .forEach { sbn ->
+                val tag = sbn.tag.orEmpty()
+                ConversationCardPostSynchronizer.withLock(tag, sbn.id, ConversationCardOp.DISMISS_CANCEL) {
                     val live = publisher.activeNotification(manager, sbn.tag, sbn.id) ?: return@withLock
-                    val liveExtras = live.notification.extras ?: return@withLock
-                    if (
-                        dismissalTime(live) <= sinceMs &&
-                        shouldDismissInvite(
-                            extraAccountRef =
-                                liveExtras.getString(LocalNotificationFormatter.EXTRA_DISMISS_ACCOUNT_REF),
-                            extraGroupIdHex =
-                                liveExtras.getString(LocalNotificationFormatter.EXTRA_DISMISS_GROUP_ID),
-                            accountRef = accountRef,
-                            groupIdHex = groupIdHex,
-                        )
-                    ) {
+                    if (dismissalTime(live) <= sinceMs && live.matchesInvite(accountRef, groupIdHex)) {
                         publisher.cancelNotification(compat, live.tag.orEmpty(), live.id)
                         live.tag?.takeIf(String::isNotBlank)?.let(tapTokens::remove)
                     }
                 }
             }
-        }
         return true
     }
 
-    /** Revokes action tokens for a notification card cancelled by content reconciliation. */
     internal fun revokeActionToken(notificationTag: String) {
         tapTokens.removeAction(notificationTag)
     }
 
-    /**
-     * Cancels one card under its lock. With [onlyIfLive] the platform cancel is skipped for a card that is
-     * neither on screen nor written by this process since its last cancel, both checked inside the lock so a
-     * post that lands first is still removed even before the platform lists it; the dismissal generation
-     * advances either way so an in-flight post for the key cannot resurrect it afterwards.
-     */
+    /** Cancels one card under its lock; [onlyIfLive] skips cancelling cards absent on screen and in registry. */
     fun cancelSynchronized(
         manager: NotificationManagerCompat,
         tag: String,
@@ -366,7 +304,6 @@ internal class ConversationNotificationRetirement(
         }
     }
 
-    /** Whether the platform currently shows this card; a failed read counts as live so the cancel still goes out. */
     private fun cardIsLive(
         tag: String,
         id: Int,
@@ -399,24 +336,15 @@ internal class ConversationNotificationRetirement(
     }
 
     internal fun isGroupInviteNotificationActive(update: NotificationUpdateFfi): Boolean {
-        val manager = context.getSystemService(NotificationManager::class.java)
+        if (update.trigger != NotificationTriggerFfi.GROUP_INVITE) return false
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         val active =
-            manager?.let {
-                publisher.activeNotification(
-                    it,
-                    update.notificationKey,
-                    LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID,
-                )
-            }
-        val extras = active?.notification?.extras
-        return update.trigger == NotificationTriggerFfi.GROUP_INVITE &&
-            extras != null &&
-            shouldDismissInvite(
-                extraAccountRef = extras.getString(LocalNotificationFormatter.EXTRA_DISMISS_ACCOUNT_REF),
-                extraGroupIdHex = extras.getString(LocalNotificationFormatter.EXTRA_DISMISS_GROUP_ID),
-                accountRef = update.accountRef,
-                groupIdHex = update.groupIdHex,
+            publisher.activeNotification(
+                manager,
+                update.notificationKey,
+                LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID,
             )
+        return active?.matchesInvite(update.accountRef, update.groupIdHex) == true
     }
 
     internal fun isNotificationUpdateCurrentForEnrichment(update: NotificationUpdateFfi): Boolean {
@@ -443,9 +371,7 @@ internal class ConversationNotificationRetirement(
         notificationTag: String,
         notificationId: Int,
         repliedMessageIdHex: String?,
-    ) {
-        cancelConversationCardIfSameGeneration(notificationTag, notificationId, repliedMessageIdHex)
-    }
+    ) = cancelConversationCardIfSameGeneration(notificationTag, notificationId, repliedMessageIdHex)
 
     /** Cancels a conversation card and revokes its action token only when the live card matches [actedMessageIdHex]. */
     internal fun cancelConversationCardIfSameGeneration(

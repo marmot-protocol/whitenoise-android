@@ -8,16 +8,10 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.security.GeneralSecurityException
-import java.security.ProviderException
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Identifies one rendered derivative of the current account and selected source. [stillOnly] marks a person's
- * picture: only its stored bytes can animate it, so its copy is written and read only when its pixels are known to be
- * still. It is not part of the entry's identity on disk.
+ * Identifies one rendered derivative of the current account and selected source. [stillOnly] marks a
+ * person's picture so its copy is written and read only when its pixels are known still.
  */
 internal data class DisplayAvatarKey(
     val accountRef: String,
@@ -27,13 +21,8 @@ internal data class DisplayAvatarKey(
     val revision: ULong,
     val stillOnly: Boolean = false,
 ) {
-    /** Whether this key may store or show [pixels]: a person's copy only when its pixels are known still. */
     fun admits(pixels: DisplayAvatarPixels): Boolean = !stillOnly || pixels.animated == false
 
-    /**
-     * [pixels] read from disk, or null, recycling them, when this key may not show them. Another surface may have
-     * written an animated copy of the same picture under the plain key.
-     */
     fun admit(pixels: DisplayAvatarPixels): DisplayAvatarPixels? =
         pixels.takeIf(::admits) ?: run {
             pixels.bitmap.recycle()
@@ -65,52 +54,38 @@ internal class PersistentDisplayAvatars(
     private val keyProvider: EnvelopeCacheKeyProvider,
 ) {
     private val lock = Any()
-    private val generationLock = Any()
-    private val accountGenerations = mutableMapOf<String, Long>()
+    private val generations = GenerationTokenTracker<String>()
+    private val budget = DirectoryLruBudgetPruner(root, MAX_BYTES)
     private val retiredSelections = mutableMapOf<String, MutableSet<DisplayAvatarKey>>()
-    private var allGeneration = 0L
 
     /** Capture before starting an asynchronous decode or disk read. */
-    fun generation(accountRef: String): DisplayAvatarGeneration =
-        synchronized(generationLock) {
-            DisplayAvatarGeneration(accountRef, allGeneration, accountGenerations.getOrPut(accountRef) { 0 })
-        }
+    fun generation(accountRef: String): DisplayAvatarGeneration {
+        val (all, account) = generations.capture(accountRef)
+        return DisplayAvatarGeneration(accountRef, all, account)
+    }
 
     fun publishIfCurrent(
         generation: DisplayAvatarGeneration,
         publish: () -> Unit,
-    ) {
-        synchronized(generationLock) {
-            if (isCurrent(generation.accountRef, generation)) publish()
-        }
-    }
+    ) = generations.publishIfCurrent(generation.accountRef, generation.all, generation.account, publish)
 
     private fun isCurrent(
         accountRef: String,
         generation: DisplayAvatarGeneration,
     ): Boolean =
-        synchronized(generationLock) {
-            generation.accountRef == accountRef &&
-                generation.all == allGeneration &&
-                generation.account == (accountGenerations[accountRef] ?: 0)
-        }
+        generation.accountRef == accountRef &&
+            generations.isCurrent(accountRef, generation.all, generation.account)
 
     /** Invalidation is visible before the blocking deletion begins. */
-    fun retirePending(accountRef: String) {
-        synchronized(generationLock) {
-            accountGenerations[accountRef] = (accountGenerations[accountRef] ?: 0) + 1
-        }
-    }
+    fun retirePending(accountRef: String) = generations.retireScope(accountRef)
 
     /** Records disk evictions before allowing work under the next account generation. */
     fun retireSelections(
         accountRef: String,
         keys: List<DisplayAvatarKey>,
-    ) {
-        synchronized(generationLock) {
-            retirePending(accountRef)
-            retiredSelections.getOrPut(accountRef) { mutableSetOf() }.addAll(keys)
-        }
+    ) = generations.withLock {
+        generations.retireScope(accountRef)
+        retiredSelections.getOrPut(accountRef) { mutableSetOf() }.addAll(keys)
     }
 
     /** Off-main presence hint for writeback. Rendering always requires an authenticated read. */
@@ -130,7 +105,7 @@ internal class PersistentDisplayAvatars(
                 if (!isCurrent(key.accountRef, generation)) return@synchronized null
                 open(entry(key, canonical), ENTRY_MAGIC, canonical, DisplayAvatarCodec.MAX_ENCODED_BYTES)
             } ?: return null
-        val pixels = DisplayAvatarCodec.decode(encoded)?.let { key.admit(it) }
+        val pixels = DisplayAvatarCodec.decode(encoded)?.let(key::admit)
         return if (isCurrent(key.accountRef, generation)) {
             pixels
         } else {
@@ -242,16 +217,16 @@ internal class PersistentDisplayAvatars(
     fun clearAccount(accountRef: String): Boolean =
         synchronized(lock) {
             retirePending(accountRef)
-            accountDir(accountRef).deleteRecursively().also { estimatedResidentBytes = -1L }
+            budget.deleteDirectory(accountDir(accountRef))
         }
 
     /** Removes obsolete files before a newer producer can replace them. */
     fun evictRetiredSelections(accountRef: String) {
         synchronized(lock) {
-            val keys = synchronized(generationLock) { retiredSelections.remove(accountRef) } ?: return
+            val keys = generations.withLock { retiredSelections.remove(accountRef) } ?: return
             pack(accountRef).delete()
             keys.forEach { entry(it, it.canonical()).delete() }
-            estimatedResidentBytes = -1L
+            budget.invalidateEstimate()
         }
     }
 
@@ -263,22 +238,14 @@ internal class PersistentDisplayAvatars(
             retirePending(accountRef)
             val startupPack = pack(accountRef)
             startupPack.delete()
-            estimatedResidentBytes = -1L
-            groupDir(accountRef, groupIdHex).deleteRecursively() && !startupPack.baseFile.exists()
+            budget.deleteDirectory(groupDir(accountRef, groupIdHex)) && !startupPack.baseFile.exists()
         }
 
     fun clearAll() {
         synchronized(lock) {
-            retireAllPending()
+            generations.retireAll()
             keyProvider.clear()
-            estimatedResidentBytes = -1L
-        }
-    }
-
-    private fun retireAllPending() {
-        synchronized(generationLock) {
-            allGeneration++
-            accountGenerations.clear()
+            budget.invalidateEstimate()
         }
     }
 
@@ -290,66 +257,31 @@ internal class PersistentDisplayAvatars(
         val kept = accountRefs.mapTo(mutableSetOf()) { accountDir(it).name }
         synchronized(lock) {
             if (kept.isEmpty()) {
-                if (runIfCurrent(::retireAllPending)) keyProvider.clear()
+                if (runIfCurrent(generations::retireAll)) keyProvider.clear()
                 return
             }
             val orphaned = root.listFiles()?.filter { it.isDirectory && it.name !in kept }.orEmpty()
-            val accepted =
-                runIfCurrent {
-                    // Capture registers accounts even if a write has not yet created their directory.
-                    synchronized(generationLock) {
-                        accountGenerations.keys.filterNot(accountRefs::contains).forEach(::retirePending)
-                    }
-                }
+            val accepted = runIfCurrent { generations.retireUnretained(accountRefs) }
             if (accepted) {
                 orphaned.forEach { if (runIfCurrent {}) check(it.deleteRecursively()) }
-                estimatedResidentBytes = -1L
+                budget.invalidateEstimate()
             }
         }
     }
 
-    private var estimatedResidentBytes: Long = -1L
-
-    fun residentBytes(): Long =
-        synchronized(lock) {
-            cacheFiles().sumOf(File::length).also { estimatedResidentBytes = it }
-        }
+    fun residentBytes(): Long = synchronized(lock) { budget.residentBytes() }
 
     /** Fast-path write-side pruning: skips recursive filesystem walks while tracked bytes stay within budget. */
-    fun pruneIfOverBudget() {
-        synchronized(lock) {
-            if (estimatedResidentBytes in 0L..MAX_BYTES) return
-            prune()
-        }
-    }
+    fun pruneIfOverBudget() = synchronized(lock) { budget.pruneIfOverBudget() }
 
     /** Authoritative budget sweep. Point reads never scan the cache directory. */
     fun prune() {
-        synchronized(lock) {
-            val sizes = cacheFiles().associateWith(File::length)
-            var total = sizes.values.sum()
-            if (total <= MAX_BYTES) {
-                estimatedResidentBytes = total
-                return
-            }
-            // Read each modification time once. A comparator that reads it per comparison stats
-            // files O(n log n) times and can see a time change in the middle of the sort.
-            sizes.keys.associateWith(File::lastModified).entries.sortedBy { it.value }.forEach { (file, _) ->
-                if (total <= MAX_BYTES) {
-                    estimatedResidentBytes = total
-                    return
-                }
-                if (file.delete()) total -= sizes.getValue(file)
-            }
-            estimatedResidentBytes = total
-        }
+        synchronized(lock) { budget.prune() }
     }
 
-    private fun cacheFiles(): List<File> = root.walkTopDown().filter { it.isFile }.toList()
-
     private fun accountDir(accountRef: String): File {
-        val accountHash = sha256(accountRef.encodeToByteArray()).toHex()
-        return File(root, "acct-$accountHash")
+        val hash = sha256(accountRef.encodeToByteArray()).toHex()
+        return File(root, "acct-$hash")
     }
 
     private fun groupDir(
@@ -370,40 +302,17 @@ internal class PersistentDisplayAvatars(
             write(sha256(accountRef.encodeToByteArray()))
         }
 
-    @Suppress("ReturnCount")
     private fun open(
         file: AtomicFile,
         magic: Int,
         aad: ByteArray,
         maxPayload: Int,
-    ): ByteArray? {
-        val size = file.baseFile.length()
-        if (size !in (ENVELOPE_OVERHEAD + 1).toLong()..(ENVELOPE_OVERHEAD + maxPayload).toLong()) return null
-        return try {
-            val stored = ByteArray(size.toInt())
-            DataInputStream(file.openRead()).use { input ->
-                input.readFully(stored)
-                if (input.read() != -1) return null
-            }
-            val header = ByteBuffer.wrap(stored)
-            if (header.int != magic || header.get() != ENVELOPE_VERSION) return null
-            val iv = ByteArray(IV_BYTES)
-            header.get(iv)
-            val cipher = Cipher.getInstance(ALGORITHM)
-            cipher.init(Cipher.DECRYPT_MODE, keyProvider.getOrCreate(), GCMParameterSpec(TAG_BITS, iv))
-            cipher.updateAAD(aad)
-            cipher.doFinal(stored, header.position(), header.remaining()).also {
-                val now = System.currentTimeMillis()
-                if (now - file.baseFile.lastModified() >= TOUCH_INTERVAL_MS) file.baseFile.setLastModified(now)
-            }
-        } catch (_: GeneralSecurityException) {
-            null
-        } catch (_: ProviderException) {
-            null
-        } catch (_: IOException) {
-            null
-        }
-    }
+    ): ByteArray? =
+        openVersionedAtomicEnvelope(
+            file = file,
+            spec = VersionedEnvelopeSpec(magic, ENVELOPE_VERSION, aad, maxPayload),
+            keyProvider = keyProvider::getOrCreate,
+        )
 
     private fun seal(
         file: AtomicFile,
@@ -411,53 +320,24 @@ internal class PersistentDisplayAvatars(
         aad: ByteArray,
         payload: ByteArray,
     ) {
-        try {
-            val cipher = Cipher.getInstance(ALGORITHM)
-            cipher.init(Cipher.ENCRYPT_MODE, keyProvider.getOrCreate())
-            cipher.updateAAD(aad)
-            val iv = cipher.iv
-            if (iv.size != IV_BYTES) return
-            val encoded =
-                ByteBuffer
-                    .allocate(ENVELOPE_OVERHEAD + payload.size)
-                    .putInt(magic)
-                    .put(ENVELOPE_VERSION)
-                    .put(iv)
-                    .put(cipher.doFinal(payload))
-                    .array()
-            val previousSize = if (estimatedResidentBytes >= 0L) file.baseFile.length() else 0L
-            val out = file.startWrite()
-            try {
-                out.write(encoded)
-                file.finishWrite(out)
-                if (estimatedResidentBytes >= 0L) {
-                    estimatedResidentBytes = (estimatedResidentBytes - previousSize + encoded.size).coerceAtLeast(0L)
-                }
-            } catch (failure: IOException) {
-                file.failWrite(out)
-                throw failure
-            }
-        } catch (_: GeneralSecurityException) {
-            // The ordinary local decode remains available.
-        } catch (_: ProviderException) {
-            // A temporarily unavailable keystore is a cache miss.
-        } catch (_: IOException) {
-            // A failed cache write does not change the source.
-        }
+        val previousSize = budget.previousFileSize(file.baseFile)
+        val written =
+            sealVersionedAtomicEnvelope(
+                file = file,
+                spec = VersionedEnvelopeSpec(magic, ENVELOPE_VERSION, aad),
+                payload = payload,
+                keyProvider = keyProvider::getOrCreate,
+            )
+        if (written != null) budget.recordWrite(previousSize, written)
     }
 
     private companion object {
-        const val ALGORITHM = "AES/GCM/NoPadding"
         const val ENTRY_MAGIC = 0x574E4131
         const val PACK_MAGIC = 0x574E5031
         const val ENVELOPE_VERSION: Byte = 1
-        const val IV_BYTES = 12
-        const val TAG_BITS = 128
-        const val ENVELOPE_OVERHEAD = 5 + IV_BYTES + TAG_BITS / Byte.SIZE_BITS
         const val PACK_COUNT = 24
         const val MAX_PACK_BYTES = 2 + PACK_COUNT * (6 + CANONICAL_BYTES + DisplayAvatarCodec.MAX_ENCODED_BYTES)
         const val MAX_BYTES = 48L * 1024 * 1024
-        const val TOUCH_INTERVAL_MS = 60 * 60 * 1000L
     }
 }
 

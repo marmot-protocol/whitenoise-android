@@ -5,27 +5,13 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.whitenoise.android.R
 import java.util.WeakHashMap
 
 /*
- * Destructive cleanup of app-owned Android notification channels.
- *
- * The channel-retention policy still holds for routine preference resets and vibration-pattern
- * changes: resetting a contact or chat category back to defaults leaves user-owned OS channels
- * dormant so Android-controlled sound, importance, lights, and DND settings survive.
- *
- * Account Sign Out, Sign Out & Wipe, and local conversation deletion are explicit destructive
- * exceptions to that retention policy: per-contact (`profile_messages_v1:`) and per-conversation
- * (`:conv:`) channels carry plaintext nicknames, display names, or chat titles in OS Settings, so
- * deleting those owned channels prevents private labels from surviving after the account or chat is
- * removed. Other signing accounts' channels and global channels are never deleted.
- *
- * Known limit: a `:conv:` channel created before ownership was recorded, with no recoverable ownership
- * evidence left (no chat, shortcut, owner record, vibration preference, pending local deletion or listed
- * group), cannot be traced to its account (its id hashes the account with the group). While another
- * signing account remains, it survives that account's sign-out and is removed only when the last signing
- * account leaves. Any channel one of those identifies is deleted with its account.
+ * Destructive cleanup of app-owned Android notification channels during Sign Out, Sign Out & Wipe,
+ * and local conversation deletion. Routine preference resets still keep dormant OS channels.
  */
 internal const val LEGACY_SWEEP_PENDING_KEY = "legacy_conversation_sweep_pending"
 internal const val CONVERSATION_CHANNEL_OWNERS_PREFS = "whitenoise.conversation_channel_owners"
@@ -36,31 +22,37 @@ private const val VIBRATION_SUFFIX_MARKER = ":vibration:"
 private object UncommittedChannelOwners {
     private val byContext = WeakHashMap<Context, MutableSet<String>>()
 
-    /** Returns the mutable uncommitted-key set for [appContext] under `UserEventNotificationGroup.mutationLock`. */
     fun keys(appContext: Context): MutableSet<String> = byContext.getOrPut(appContext) { mutableSetOf() }
+
+    fun commitOwnerEdit(
+        appContext: Context,
+        prefs: SharedPreferences,
+        ownerKey: String,
+        markPending: Boolean = true,
+        edit: SharedPreferences.Editor.() -> Unit,
+    ): Boolean {
+        val uncommitted = keys(appContext)
+        if (markPending) uncommitted.add(ownerKey)
+        val committed = prefs.edit().apply(edit).commit()
+        if (committed) uncommitted.remove(ownerKey)
+        return committed
+    }
 }
 
-/**
- * Returns the fixed-width `profile_messages_v1:<sha256(account)>.` prefix for [accountRef], or null
- * when [accountRef] is blank or untrimmed so cleanup cannot match an unintended account.
- */
+/** Returns `profile_messages_v1:<sha256(account)>.`, or null when [accountRef] is blank or untrimmed. */
 internal fun profileNotificationChannelAccountPrefix(accountRef: String): String? =
     channelOwnerAccountHash(accountRef)?.let { "${ProfileNotificationChannels.PREFIX}$it." }
 
-/**
- * Resolves the owned conversation shortcut id for [channel], preferring its deterministic id format
- * and falling back to Android's `conversationId` link for legacy parent ids.
- */
+/** Resolves the owned conversation shortcut id for [channel], falling back to Android's `conversationId`. */
 internal fun conversationChannelShortcutId(channel: NotificationChannel): String? {
     val channelId = channel.id
-    val activeParent =
-        NotificationChannelSpec.entries.firstOrNull { spec ->
-            channelId.startsWith("${spec.id}$CONVERSATION_CHANNEL_INFIX$CONVERSATION_SHORTCUT_PREFIX")
-        }
     val parentId =
-        activeParent?.id ?: LEGACY_AGENT_ACTIVITY_CHANNEL_ID.takeIf { legacy ->
-            channelId.startsWith("$legacy$CONVERSATION_CHANNEL_INFIX$CONVERSATION_SHORTCUT_PREFIX")
-        }
+        NotificationChannelSpec.entries
+            .firstOrNull { channelId.startsWith("${it.id}$CONVERSATION_CHANNEL_INFIX$CONVERSATION_SHORTCUT_PREFIX") }
+            ?.id
+            ?: LEGACY_AGENT_ACTIVITY_CHANNEL_ID.takeIf {
+                channelId.startsWith("$it$CONVERSATION_CHANNEL_INFIX$CONVERSATION_SHORTCUT_PREFIX")
+            }
     val fromId =
         parentId?.let {
             channelId
@@ -71,10 +63,7 @@ internal fun conversationChannelShortcutId(channel: NotificationChannel): String
     return fromId ?: channel.conversationId?.takeIf(::isConversationShortcutId)
 }
 
-/**
- * Records a hashed `(account, conversationShortcutId)` link so multi-account sign-out or wipe can
- * still delete owned `:conv:` channels even if Android evicted the corresponding cached shortcut.
- */
+/** Records a hashed `(account, conversationShortcutId)` link for later destructive channel cleanup. */
 internal fun recordConversationChannelOwner(
     context: Context,
     accountRef: String?,
@@ -98,27 +87,19 @@ internal fun recordConversationChannelOwners(
             val prefs = appContext.getSharedPreferences(CONVERSATION_CHANNEL_OWNERS_PREFS, Context.MODE_PRIVATE)
             val uncommitted = UncommittedChannelOwners.keys(appContext)
             val owned = prefs.getStringSet(ownerKey, emptySet()).orEmpty()
-            // Every routed post lands here, so skip the synchronous commit once the links are durably stored.
             if (!includeUnscopedLegacy && ownerKey !in uncommitted && owned.containsAll(shortcutIds)) {
                 true
             } else {
-                uncommitted.add(ownerKey)
-                val editor = prefs.edit().putStringSet(ownerKey, owned + shortcutIds)
-                if (includeUnscopedLegacy) editor.putStringSet(LEGACY_SWEEP_PENDING_KEY, emptySet())
-                val committed = editor.commit()
-                if (committed) uncommitted.remove(ownerKey)
-                committed
+                UncommittedChannelOwners.commitOwnerEdit(appContext, prefs, ownerKey) {
+                    putStringSet(ownerKey, owned + shortcutIds)
+                    if (includeUnscopedLegacy) putStringSet(LEGACY_SWEEP_PENDING_KEY, emptySet())
+                }
             }
         }.getOrDefault(false)
     }
 }
 
-/**
- * Deletes every `:conv:` notification channel owned by ([accountRef], [groupIdHex]) across all
- * parent categories and vibration variants, leaving other conversations, other accounts, per-profile
- * channels, and global channels untouched. Returns true only when enumeration, redaction, and
- * deletion succeeded for every matched channel.
- */
+/** Deletes every `:conv:` notification channel owned by ([accountRef], [groupIdHex]) across all parents. */
 internal fun deleteConversationNotificationChannels(
     context: Context,
     accountRef: String,
@@ -130,9 +111,7 @@ internal fun deleteConversationNotificationChannels(
         NotificationChannelWriteGuard.recordConversationCleanup(targetShortcutIds)
         val appContext = context.applicationContext
         val allMatchedDeleted =
-            deleteMatchingNotificationChannels(appContext) { channel ->
-                conversationChannelShortcutId(channel) in targetShortcutIds
-            }
+            deleteMatchingNotificationChannels(appContext) { conversationChannelShortcutId(it) in targetShortcutIds }
         val ownerKey = channelOwnerAccountHash(accountRef)
         if (allMatchedDeleted && ownerKey != null) {
             runCatching {
@@ -141,32 +120,20 @@ internal fun deleteConversationNotificationChannels(
                     prefs
                         .getStringSet(ownerKey, emptySet())
                         .orEmpty()
-                        .filterNotTo(mutableSetOf()) { storedId ->
-                            channelShortcutIdsFromShortcutId(storedId).any { it in targetShortcutIds }
+                        .filterNotTo(mutableSetOf()) { stored ->
+                            channelShortcutIdsFromShortcutId(stored).any { it in targetShortcutIds }
                         }
-                val editor = prefs.edit()
-                if (remaining.isEmpty()) editor.remove(ownerKey) else editor.putStringSet(ownerKey, remaining)
-                val uncommitted = UncommittedChannelOwners.keys(appContext)
-                uncommitted.add(ownerKey)
-                if (editor.commit()) uncommitted.remove(ownerKey)
+                UncommittedChannelOwners.commitOwnerEdit(appContext, prefs, ownerKey) {
+                    if (remaining.isEmpty()) remove(ownerKey) else putStringSet(ownerKey, remaining)
+                }
             }
         }
         allMatchedDeleted
     }
 }
 
-/**
- * Deletes all `profile_messages_v1:` and `:conv:` notification channels owned by the leaving
- * [accountRef] during Sign Out or Sign Out & Wipe, leaving other accounts' customized channels and
- * global channels untouched.
- *
- * Matches channels owned via stored records, platform shortcuts, captured [knownGroupIds], and
- * local vibration preferences so upgrade-era channels without shortcuts or ownership records are
- * still removed in multi-account setups. When cleanup is incomplete, the departing account's owner
- * record is persisted and retained so account-refresh retention retries until cleanup succeeds.
- */
+/** Deletes all `profile_messages_v1:` and `:conv:` notification channels owned by the leaving [accountRef]. */
 @Suppress("LongParameterList")
-// Destructive account cleanup merges shortcut, owner-store, vibration, and known-group inventories under one lock.
 internal fun deleteAccountNotificationChannels(
     context: Context,
     accountRef: String,
@@ -181,78 +148,63 @@ internal fun deleteAccountNotificationChannels(
             runCatching {
                 appContext.getSharedPreferences(CONVERSATION_CHANNEL_OWNERS_PREFS, Context.MODE_PRIVATE)
             }.getOrNull()
-        val leavingShortcutIds = prefs?.let { storedAccountShortcutIds(it, accountRef) }.orEmpty().toMutableSet()
+        val ownerKey = channelOwnerAccountHash(accountRef)
+        val leavingShortcutIds = ownerKey?.let { prefs?.storedChannelShortcutIds(it) }.orEmpty().toMutableSet()
         accountShortcutIds.flatMapTo(leavingShortcutIds, ::channelShortcutIdsFromShortcutId)
         val vibrationGroupIds =
             runCatching { ConversationVibrationPreferences(appContext).groupIdsForAccount(accountRef) }
                 .getOrDefault(emptySet())
         leavingShortcutIds += groupChannelShortcutIds(accountRef, knownGroupIds + vibrationGroupIds)
         NotificationChannelWriteGuard.recordAccountCleanup(accountRef, includeUnscopedLegacy, leavingShortcutIds)
-        val otherShortcutIds = otherAccountShortcutIds(shortcuts, accountRef)
-        // Only this account's contact channels: a remaining read-only account can still own customized ones.
+        val accountScope = conversationShortcutAccountScope(accountRef)
+        val otherShortcutIds =
+            shortcuts
+                .filter { shortcut ->
+                    val scope = shortcut.extras?.getString(CONVERSATION_SHORTCUT_ACCOUNT_SCOPE_EXTRA)
+                    !scope.isNullOrBlank() && scope != accountScope && isConversationShortcutId(shortcut.id)
+                }.flatMapTo(mutableSetOf()) { channelShortcutIdsFromShortcutId(it.id) }
         val leavingProfilePrefix = profileNotificationChannelAccountPrefix(accountRef)
         val allMatchedDeleted =
             deleteMatchingNotificationChannels(appContext) { channel ->
-                val isLeavingProfile = leavingProfilePrefix != null && channel.id.startsWith(leavingProfilePrefix)
                 val convShortcut = conversationChannelShortcutId(channel)
-                val isLeavingConversation =
-                    when {
-                        convShortcut == null -> false
-                        convShortcut in leavingShortcutIds -> true
-                        else -> includeUnscopedLegacy && convShortcut !in otherShortcutIds
-                    }
-                isLeavingProfile || isLeavingConversation
+                (leavingProfilePrefix != null && channel.id.startsWith(leavingProfilePrefix)) ||
+                    (convShortcut != null && convShortcut in leavingShortcutIds) ||
+                    (includeUnscopedLegacy && convShortcut != null && convShortcut !in otherShortcutIds)
             }
-        if (prefs != null) {
+        if (prefs != null && ownerKey != null) {
             updateOwnerStoreAfterAccountCleanup(
                 appContext = appContext,
                 prefs = prefs,
-                accountRef = accountRef,
+                ownerKey = ownerKey,
                 includeUnscopedLegacy = includeUnscopedLegacy,
-                allMatchedDeleted = allMatchedDeleted,
-                leavingShortcutIds = leavingShortcutIds,
+                leavingShortcutIds = if (allMatchedDeleted) null else leavingShortcutIds,
             )
         }
         allMatchedDeleted
     }
 
 /** Updates or retains the departed account's owner record based on whether channel cleanup succeeded. */
-@Suppress("LongParameterList")
-// Persisting or clearing the owner record under mutationLock requires context, prefs, and cleanup flags together.
 private fun updateOwnerStoreAfterAccountCleanup(
     appContext: Context,
     prefs: SharedPreferences,
-    accountRef: String,
+    ownerKey: String,
     includeUnscopedLegacy: Boolean,
-    allMatchedDeleted: Boolean,
-    leavingShortcutIds: Set<String>,
+    leavingShortcutIds: Set<String>?,
 ) {
     runCatching {
-        val ownerKey = channelOwnerAccountHash(accountRef)
-        val uncommitted = UncommittedChannelOwners.keys(appContext)
-        when {
-            allMatchedDeleted && ownerKey != null -> {
-                val editor = prefs.edit().remove(ownerKey)
-                // Retention clears this only after both the legacy channels and launcher shortcuts are gone.
-                if (includeUnscopedLegacy) editor.putStringSet(LEGACY_SWEEP_PENDING_KEY, emptySet())
-                if (editor.commit()) uncommitted.remove(ownerKey)
+        val pending = leavingShortcutIds != null
+        UncommittedChannelOwners.commitOwnerEdit(appContext, prefs, ownerKey, markPending = pending) {
+            if (leavingShortcutIds == null) {
+                remove(ownerKey)
+            } else {
+                putStringSet(ownerKey, leavingShortcutIds.mapTo(mutableSetOf(), ::canonicalConversationShortcutId))
             }
-            !allMatchedDeleted && ownerKey != null -> {
-                val canonicalLeaving = leavingShortcutIds.mapTo(mutableSetOf(), ::canonicalConversationShortcutId)
-                val editor = prefs.edit().putStringSet(ownerKey, canonicalLeaving)
-                // A failed last-signer sweep cannot record ownerless legacy channels; retention retries it.
-                if (includeUnscopedLegacy) editor.putStringSet(LEGACY_SWEEP_PENDING_KEY, emptySet())
-                uncommitted.add(ownerKey)
-                if (editor.commit()) uncommitted.remove(ownerKey)
-            }
+            if (includeUnscopedLegacy) putStringSet(LEGACY_SWEEP_PENDING_KEY, emptySet())
         }
     }
 }
 
-/**
- * Retries channel deletion for each departed account key in [staleKeys] and removes only keys whose
- * channels were enumerated, redacted, and deleted without error.
- */
+/** Retries channel deletion for each departed account key in [staleKeys] and removes cleared keys. */
 internal fun pruneStaleAccountChannelsAndOwners(
     appContext: Context,
     prefs: SharedPreferences,
@@ -262,16 +214,11 @@ internal fun pruneStaleAccountChannelsAndOwners(
     var allCleared = true
     staleKeys.forEach { staleKey ->
         val staleProfilePrefix = "${ProfileNotificationChannels.PREFIX}$staleKey."
-        val staleShortcutIds =
-            prefs
-                .getStringSet(staleKey, emptySet())
-                .orEmpty()
-                .flatMapTo(mutableSetOf(), ::channelShortcutIdsFromShortcutId)
+        val staleShortcutIds = prefs.storedChannelShortcutIds(staleKey)
         val deleted =
             deleteMatchingNotificationChannels(appContext) { channel ->
-                val isStaleProfile = channel.id.startsWith(staleProfilePrefix)
                 val convShortcut = conversationChannelShortcutId(channel)
-                isStaleProfile || (convShortcut != null && convShortcut in staleShortcutIds)
+                channel.id.startsWith(staleProfilePrefix) || (convShortcut != null && convShortcut in staleShortcutIds)
             }
         if (deleted) clearedKeys += staleKey else allCleared = false
     }
@@ -279,22 +226,14 @@ internal fun pruneStaleAccountChannelsAndOwners(
         if (clearedKeys.isEmpty()) {
             true
         } else {
-            val editor = prefs.edit()
-            clearedKeys.forEach(editor::remove)
-            val saved = editor.commit()
+            val saved = prefs.edit().apply { clearedKeys.forEach(::remove) }.commit()
             if (saved) UncommittedChannelOwners.keys(appContext).removeAll(clearedKeys)
             saved
         }
     return allCleared && committed
 }
 
-/**
- * Deletes every Android notification channel matching [shouldDelete], isolating per-channel platform
- * errors so one failure cannot abort remaining deletions. Each channel is first relabeled with the
- * generic hidden-content name, because Android keeps soft-deleted channels in its notification policy.
- * Returns true only when [NotificationManager] was available, channel enumeration succeeded, and every
- * matched deletion succeeded.
- */
+/** Relabels and deletes every Android notification channel matching [shouldDelete]. */
 internal fun deleteMatchingNotificationChannels(
     appContext: Context,
     shouldDelete: (NotificationChannel) -> Boolean,
@@ -306,45 +245,30 @@ internal fun deleteMatchingNotificationChannels(
     } else {
         val genericName = appContext.getString(R.string.notifications)
         val genericDescription = appContext.getString(R.string.notification_hidden_content)
-        channels
-            .filter(shouldDelete)
-            .fold(true) { allSucceeded, channel ->
-                val deleted =
-                    runCatching {
-                        val redacted =
-                            NotificationChannel(channel.id, genericName, channel.importance).apply {
-                                description = genericDescription
-                            }
-                        manager.createNotificationChannel(redacted)
-                        manager.deleteNotificationChannel(channel.id)
-                    }.isSuccess
-                allSucceeded && deleted
-            }
+        channels.filter(shouldDelete).fold(true) { allSucceeded, channel ->
+            val deleted =
+                runCatching {
+                    val redacted =
+                        NotificationChannel(channel.id, genericName, channel.importance).apply {
+                            description = genericDescription
+                        }
+                    manager.createNotificationChannel(redacted)
+                    manager.deleteNotificationChannel(channel.id)
+                }.isSuccess
+            allSucceeded && deleted
+        }
     }
 }
 
-/** Collects conversation shortcut ids explicitly owned by accounts other than [accountRef]. */
-private fun otherAccountShortcutIds(
-    shortcuts: List<ShortcutInfoCompat>,
-    accountRef: String,
-): Set<String> {
-    val accountScope = conversationShortcutAccountScope(accountRef)
-    return shortcuts
-        .filter { shortcut ->
-            val ownerScope = shortcut.extras?.getString(CONVERSATION_SHORTCUT_ACCOUNT_SCOPE_EXTRA)
-            val ownedByOther = !ownerScope.isNullOrBlank() && ownerScope != accountScope
-            ownedByOther && isConversationShortcutId(shortcut.id)
-        }.flatMapTo(mutableSetOf()) { channelShortcutIdsFromShortcutId(it.id) }
-}
+/** Expands all stored conversation shortcut id variants recorded under [ownerKey]. */
+internal fun SharedPreferences.storedChannelShortcutIds(ownerKey: String): Set<String> =
+    getStringSet(ownerKey, emptySet()).orEmpty().flatMapTo(mutableSetOf(), ::channelShortcutIdsFromShortcutId)
 
-/** Returns every conversation shortcut id variant recorded for [accountRef] in the hashed owner store. */
-private fun storedAccountShortcutIds(
-    preferences: SharedPreferences,
-    accountRef: String,
-): Set<String> {
-    val ownerKey = channelOwnerAccountHash(accountRef) ?: return emptySet()
-    return preferences
-        .getStringSet(ownerKey, emptySet())
-        .orEmpty()
-        .flatMapTo(mutableSetOf(), ::channelShortcutIdsFromShortcutId)
+/** Queries all dynamic, cached, and pinned conversation shortcuts for [appContext]. */
+internal fun allConversationShortcuts(appContext: Context): List<ShortcutInfoCompat> {
+    val flags =
+        ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or
+            ShortcutManagerCompat.FLAG_MATCH_CACHED or
+            ShortcutManagerCompat.FLAG_MATCH_PINNED
+    return ShortcutManagerCompat.getShortcuts(appContext, flags).filter { isConversationShortcutId(it.id) }
 }

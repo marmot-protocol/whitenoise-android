@@ -2,14 +2,16 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import dev.ipf.whitenoise.android.media.AES_GCM_IV_BYTES
+import dev.ipf.whitenoise.android.media.AES_GCM_TAG_BYTES
+import dev.ipf.whitenoise.android.media.newAesGcmDecryptCipher
+import dev.ipf.whitenoise.android.media.newAesGcmEncryptCipher
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.security.KeyStore
 import java.util.UUID
-import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 internal data class EncryptedNotificationReply(
     val initializationVector: ByteArray,
@@ -36,13 +38,8 @@ internal class NotificationReplyCipher(
         requestId: UUID,
         action: NotificationAction,
     ): EncryptedNotificationReply {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey)
-        cipher.updateAAD(associatedData(requestId, action))
-        return EncryptedNotificationReply(
-            initializationVector = cipher.iv,
-            ciphertext = cipher.doFinal(reply.toByteArray(Charsets.UTF_8)),
-        )
+        val cipher = newAesGcmEncryptCipher(secretKey, associatedData(requestId, action))
+        return EncryptedNotificationReply(cipher.iv, cipher.doFinal(reply.toByteArray(Charsets.UTF_8)))
     }
 
     fun decrypt(
@@ -50,26 +47,23 @@ internal class NotificationReplyCipher(
         requestId: UUID,
         action: NotificationAction,
     ): String {
-        require(encryptedReply.initializationVector.size == GCM_IV_BYTES) { "Invalid notification reply IV" }
-        require(encryptedReply.ciphertext.size >= GCM_TAG_BYTES) { "Invalid notification reply ciphertext" }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            secretKey,
-            GCMParameterSpec(GCM_TAG_BITS, encryptedReply.initializationVector),
-        )
-        cipher.updateAAD(associatedData(requestId, action))
+        require(encryptedReply.initializationVector.size == AES_GCM_IV_BYTES) { "Invalid notification reply IV" }
+        require(encryptedReply.ciphertext.size >= AES_GCM_TAG_BYTES) { "Invalid notification reply ciphertext" }
+        val cipher =
+            newAesGcmDecryptCipher(
+                secretKey,
+                encryptedReply.initializationVector,
+                associatedData(requestId, action),
+            )
         return cipher.doFinal(encryptedReply.ciphertext).toString(Charsets.UTF_8)
     }
 
     companion object {
-        private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val GCM_TAG_BITS = 128
-        private const val GCM_TAG_BYTES = GCM_TAG_BITS / Byte.SIZE_BITS
-        private const val GCM_IV_BYTES = 12
         private const val AAD_DOMAIN = "whitenoise.notification-reply"
         private const val AAD_VERSION = 1
         private const val KEY_ALIAS = "whitenoise_notification_reply_aes_gcm_v1"
+        private const val ANDROID_KEY_STORE = "AndroidKeyStore"
+        private const val KEY_SIZE_BITS = 256
         private val KEY_LOCK = Any()
 
         @Volatile
@@ -81,20 +75,14 @@ internal class NotificationReplyCipher(
             }
 
         private fun getOrCreateSecretKey(): SecretKey {
-            val keyStore =
-                KeyStore.getInstance(ANDROID_KEY_STORE).apply {
-                    load(null)
-                }
+            val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
             (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
             check(!keyStore.containsAlias(KEY_ALIAS)) { "Missing notification reply encryption key" }
-
             val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
             keyGenerator.init(
                 KeyGenParameterSpec
-                    .Builder(
-                        KEY_ALIAS,
-                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                    ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                     .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                     .setKeySize(KEY_SIZE_BITS)
                     .build(),
@@ -133,8 +121,5 @@ internal class NotificationReplyCipher(
             writeBoolean(value != null)
             if (value != null) writeCanonicalString(value)
         }
-
-        private const val ANDROID_KEY_STORE = "AndroidKeyStore"
-        private const val KEY_SIZE_BITS = 256
     }
 }
