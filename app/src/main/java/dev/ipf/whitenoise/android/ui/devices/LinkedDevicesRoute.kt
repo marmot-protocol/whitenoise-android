@@ -98,16 +98,14 @@ private fun LinkedDevicesPages(
     val visibleRoster = remember(roster, progress) { roster.copy(roster = roster.roster?.withChatProgress(progress)) }
     val openDevice = deviceSlot?.let { visibleRoster.roster?.device(it) }
     val mine = appState.signInsMarkedMine(controller.accountRef)
-    val missed =
-        appState.deviceLinkRequests.attempts
-            ?.missed(controller.accountRef)
-            .orEmpty()
-    val firstRead = linkedDevicesFirstRead(controller, management)
+    val attempts = appState.deviceLinkRequests.attempts
+    val missed = attempts?.missed(controller.accountRef).orEmpty()
     when {
         linking -> LinkThisDeviceRoute(controller, { linking = false }, stepFailureMessage, deviceAuth)
         openDevice != null -> LinkedDeviceDetailRoute(openDevice, management, scope, deviceAuth) { deviceSlot = null }
         showClosed -> LinkedDevicesClosedChatsRoute(appState, management.devices, { showClosed = false }, onOpenChat)
-        !firstRead -> LinkedDevicesContent(LinkedDeviceRosterState(), onBack, showLoading = false)
+        !linkedDevicesFirstRead(controller, management) ->
+            LinkedDevicesContent(LinkedDeviceRosterState(), onBack, showLoading = false)
         else ->
             LinkedDevicesContent(
                 state = visibleRoster,
@@ -132,11 +130,10 @@ private fun LinkedDevicesPages(
         repairing = repairing,
         deviceAuth = deviceAuth,
         onRepaired = { scope.launch { controller.refreshLink() } },
-        onClose = {
-            reviewingSlot = null
-            repairing = false
-        },
-    )
+    ) {
+        reviewingSlot = null
+        repairing = false
+    }
 }
 
 /**
