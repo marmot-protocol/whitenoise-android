@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.ipf.whitenoise.android.media
 
 import android.content.Context
@@ -188,13 +190,16 @@ private fun resolveReboundIdentity(
     ciphertextSha256: String?,
     attachmentIndex: Int,
 ): Pair<String?, String?> {
-    val normalized = messageIdHex?.trim()?.lowercase(Locale.ROOT) ?: return messageIdHex to ciphertextSha256
-    val rebound = pendingMessageRebinds[normalized] ?: return messageIdHex to ciphertextSha256
-    val resolvedHash =
-        ciphertextSha256
-            ?: rebound.ciphertextSha256ByIndex.getOrNull(attachmentIndex)
-            ?: rebound.ciphertextSha256ByIndex.singleOrNull()
-    return rebound.confirmedMessageIdHex to resolvedHash
+    val rebound = messageIdHex?.trim()?.lowercase(Locale.ROOT)?.let(pendingMessageRebinds::get)
+    return if (rebound == null) {
+        messageIdHex to ciphertextSha256
+    } else {
+        val resolvedHash =
+            ciphertextSha256
+                ?: rebound.ciphertextSha256ByIndex.getOrNull(attachmentIndex)
+                ?: rebound.ciphertextSha256ByIndex.singleOrNull()
+        rebound.confirmedMessageIdHex to resolvedHash
+    }
 }
 
 /**
