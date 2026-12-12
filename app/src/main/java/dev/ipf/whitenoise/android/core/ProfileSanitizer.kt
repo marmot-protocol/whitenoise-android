@@ -10,6 +10,24 @@ object ProfileSanitizer {
 
     /** Max consecutive Unicode mark code points after one base character (Zalgo guard). */
     private const val MAX_COMBINING_MARKS_PER_BASE = 4
+    private const val BLACK_FLAG_CODE_POINT = 0x1F3F4
+    private const val TAG_ASCII_OFFSET = 0xE0000
+    private const val TAG_CANCEL_CODE_POINT = 0xE007F
+    private const val SUBDIVISION_FLAG_CODE_POINTS = 7
+    private const val SUBDIVISION_FLAG_LENGTH = SUBDIVISION_FLAG_CODE_POINTS * 2
+    private const val SUBDIVISION_FLAG_MAX_BACKTRACK = SUBDIVISION_FLAG_CODE_POINTS - 1
+
+    /**
+     * The three Unicode fully-qualified emoji subdivision flags (England, Scotland, Wales).
+     * Display text preserves only these exact 7-codepoint sequences; all other tag characters
+     * remain stripped so arbitrary invisible tag runs cannot smuggle hidden text.
+     */
+    private val SUBDIVISION_FLAGS =
+        listOf(
+            subdivisionFlag("gbeng"),
+            subdivisionFlag("gbsct"),
+            subdivisionFlag("gbwls"),
+        )
 
     /**
      * Characters that render blank but are not whitespace or format characters:
@@ -26,7 +44,7 @@ object ProfileSanitizer {
     fun about(raw: String?): String? = multiline(raw, MAX_ABOUT_LENGTH)
 
     fun messageBody(raw: String): String {
-        val clamped = stripUnsafe(raw).replace(blankLineRun, "\n\n").trim()
+        val clamped = stripUnsafeDisplayText(raw).replace(blankLineRun, "\n\n").trim()
         return safeTake(clamped, MAX_MESSAGE_LENGTH)
     }
 
@@ -72,7 +90,7 @@ object ProfileSanitizer {
         maxLength: Int,
     ): String? {
         val collapsed =
-            stripUnsafe(normalizeCompatibilityForms(raw ?: ""))
+            stripUnsafeDisplayText(normalizeCompatibilityForms(raw ?: ""))
                 .filterNot { it.code in BLANK_NAME_CODE_UNITS }
                 .split(whitespaceRun)
                 .filter { it.isNotBlank() }
@@ -95,27 +113,67 @@ object ProfileSanitizer {
         raw: String?,
         maxLength: Int,
     ): String? {
-        val cleaned = stripUnsafe(raw ?: "").trim()
+        val cleaned = stripUnsafeDisplayText(raw ?: "").trim()
         return cleaned.takeIf { it.isNotEmpty() }?.let { safeTake(it, maxLength) }
     }
 
     // `String.take(n)` counts UTF-16 code units, so a cap of 80 silently
     // becomes 40 for an emoji-heavy name and can also split a surrogate pair
     // at the boundary. Truncate by code points instead so MAX_NAME_LENGTH and
-    // friends mean the same number of grapheme bases regardless of plane.
+    // friends mean the same number of grapheme bases regardless of plane, and
+    // back off if the cut would split a supported subdivision flag sequence.
     fun safeTake(
         value: String,
         maxLength: Int,
     ): String {
+        if (maxLength <= 0) return ""
         if (value.codePointCount(0, value.length) <= maxLength) return value
-        val end = value.offsetByCodePoints(0, maxLength)
+        val end = subdivisionFlagSafeEnd(value, value.offsetByCodePoints(0, maxLength))
         return value.substring(0, end)
     }
 
-    fun stripUnsafe(value: String): String =
+    /**
+     * Adjusts a surrogate-safe UTF-16 prefix [end] so truncation never splits one of the
+     * supported 7-codepoint subdivision flag sequences into a dangling black flag or partial
+     * tag run.
+     */
+    internal fun subdivisionFlagSafeEnd(
+        value: String,
+        end: Int,
+    ): Int {
+        if (end <= 0 || end >= value.length) return end
+        var cursor = end
+        repeat(SUBDIVISION_FLAG_MAX_BACKTRACK) {
+            if (cursor <= 0) return end
+            cursor -= Character.charCount(Character.codePointBefore(value, cursor))
+            val flag = matchSubdivisionFlagAt(value, cursor)
+            if (flag != null && cursor + flag.length > end) return cursor
+        }
+        return end
+    }
+
+    /** Strips unsafe invisible/control characters while preserving the three Unicode subdivision flags. */
+    fun stripUnsafeDisplayText(value: String): String = stripUnsafe(value, preserveSubdivisionFlags = true)
+
+    fun stripUnsafe(
+        value: String,
+        preserveSubdivisionFlags: Boolean = false,
+    ): String =
         buildString(value.length) {
             var consecutiveCombiningMarks = 0
-            value.codePoints().forEach { cp ->
+            var offset = 0
+            while (offset < value.length) {
+                if (preserveSubdivisionFlags) {
+                    val flag = matchSubdivisionFlagAt(value, offset)
+                    if (flag != null) {
+                        consecutiveCombiningMarks = 0
+                        append(flag)
+                        offset += flag.length
+                        continue
+                    }
+                }
+                val cp = value.codePointAt(offset)
+                offset += Character.charCount(cp)
                 val type = Character.getType(cp)
                 when {
                     cp == '\n'.code || cp == '\t'.code || cp == '\r'.code -> {
@@ -141,9 +199,10 @@ object ProfileSanitizer {
                     cp in 0x2061..0x2064 -> Unit // invisible math operators
                     cp == 0x200C || cp == 0x200D -> appendCodePoint(cp)
                     isCombiningMark(type) -> {
-                        if (consecutiveCombiningMarks >= MAX_COMBINING_MARKS_PER_BASE) return@forEach
-                        consecutiveCombiningMarks++
-                        appendCodePoint(cp)
+                        if (consecutiveCombiningMarks < MAX_COMBINING_MARKS_PER_BASE) {
+                            consecutiveCombiningMarks++
+                            appendCodePoint(cp)
+                        }
                     }
                     else -> {
                         consecutiveCombiningMarks = 0
@@ -151,6 +210,22 @@ object ProfileSanitizer {
                     }
                 }
             }
+        }
+
+    private fun matchSubdivisionFlagAt(
+        value: String,
+        offset: Int,
+    ): String? {
+        if (offset + SUBDIVISION_FLAG_LENGTH > value.length) return null
+        if (value.codePointAt(offset) != BLACK_FLAG_CODE_POINT) return null
+        return SUBDIVISION_FLAGS.firstOrNull { flag -> value.regionMatches(offset, flag, 0, flag.length) }
+    }
+
+    private fun subdivisionFlag(subdivision: String): String =
+        buildString(SUBDIVISION_FLAG_LENGTH) {
+            appendCodePoint(BLACK_FLAG_CODE_POINT)
+            for (ch in subdivision) appendCodePoint(TAG_ASCII_OFFSET + ch.code)
+            appendCodePoint(TAG_CANCEL_CODE_POINT)
         }
 
     private fun isCombiningMark(type: Int): Boolean =
