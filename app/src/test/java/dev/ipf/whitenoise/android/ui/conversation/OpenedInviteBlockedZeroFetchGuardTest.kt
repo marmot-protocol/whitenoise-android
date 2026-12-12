@@ -20,6 +20,8 @@ import dev.ipf.whitenoise.android.state.AttachmentAutomaticPolicyDeferredExcepti
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AutomaticAttachmentHold
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
@@ -740,6 +742,7 @@ private fun assertRemoteGiphyBlockedAndSessionGuard(
             mediaUrl = approvedUrl,
         ),
     )
+    assertRemoteGiphySessionRespectsImagePolicy(groupController, approvedUrl)
     dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
         .clear()
     val accountId =
@@ -759,4 +762,30 @@ private fun assertRemoteGiphyBlockedAndSessionGuard(
     assertFalse(
         remoteGiphyNetworkAllowed(blockedDmController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX),
     )
+}
+
+private fun assertRemoteGiphySessionRespectsImagePolicy(
+    groupController: ConversationController,
+    approvedUrl: String,
+) {
+    MediaAutoDownloadNetwork.entries.forEach {
+        groupController.appState.setMediaAutoDownload(MediaAutoDownloadType.Image, it, false)
+    }
+    assertFalse(
+        remoteGiphyNetworkAllowed(
+            groupController,
+            manualRequest = false,
+            senderPubkeyHex = SECOND_MEMBER_HEX,
+            mediaUrl = approvedUrl,
+        ),
+    )
+    assertTrue(
+        remoteGiphyNetworkAllowed(
+            groupController,
+            manualRequest = true,
+            senderPubkeyHex = SECOND_MEMBER_HEX,
+            mediaUrl = approvedUrl,
+        ),
+    )
+    groupController.appState.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, true)
 }

@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.shouldAutoDownloadRemoteGiphy
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
@@ -61,9 +62,21 @@ internal fun rememberRemoteGiphyAutoLoadAllowed(
     val sessionRevision by RemoteGiphyAutoLoadSession.revision.collectAsStateWithLifecycle()
     return choices.let {
         sessionRevision.let {
-            appState.shouldAutoDownloadRemoteGiphy(controller.boundAccountRef) ||
+            val sessionApproved =
                 RemoteGiphyAutoLoadSession.isApproved(controller.boundAccountRef, controller.group.groupIdHex, mediaUrl)
+            appState.shouldAutoDownloadRemoteGiphy(controller.boundAccountRef) ||
+                (sessionApproved && appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
         }
+    }
+}
+
+/** Records session reuse for [url] only while [controller] still owns foreground presentation. */
+internal fun approveSessionGiphyIfOwned(
+    controller: ConversationController,
+    url: String,
+) {
+    if (controller.ownsRetainedForegroundPresentation) {
+        RemoteGiphyAutoLoadSession.approve(controller.boundAccountRef, controller.group.groupIdHex, url)
     }
 }
 
@@ -72,18 +85,18 @@ private fun sendPickedGiphy(
     wireText: String,
     onAccepted: () -> Unit,
 ) {
-    RemoteGiphyMedia.parse(wireText)?.let {
-        RemoteGiphyAutoLoadSession.approve(
-            controller.boundAccountRef,
-            controller.group.groupIdHex,
-            it.url,
-        )
-    }
     controller.appState.launchMutation {
         if (controller.ownsRetainedForegroundPresentation &&
             controller.canSendMessages &&
             controller.editingMessageId == null
         ) {
+            RemoteGiphyMedia.parse(wireText)?.let {
+                RemoteGiphyAutoLoadSession.approve(
+                    controller.boundAccountRef,
+                    controller.group.groupIdHex,
+                    it.url,
+                )
+            }
             controller.send(wireText, onAccepted = onAccepted, consumeReply = false)
         }
     }

@@ -45,28 +45,6 @@ internal sealed interface GiphyFeedSource {
     ) : GiphyFeedSource
 }
 
-/** Cancels requests and removes stale results as soon as the search text changes. */
-@Composable
-internal fun rememberGiphySearchState(
-    query: String,
-    retryAttempt: Int,
-    search: suspend (String) -> List<GiphySearchResult>?,
-): GiphySearchState {
-    val state =
-        remember(query, retryAttempt, search) {
-            mutableStateOf<GiphySearchState>(if (query.isEmpty()) GiphySearchState.Idle else GiphySearchState.Loading)
-        }
-    LaunchedEffect(query, retryAttempt, search) {
-        if (query.isNotEmpty()) {
-            delay(GIPHY_SEARCH_DEBOUNCE_MS)
-            val results = search(query)
-            currentCoroutineContext().ensureActive()
-            state.value = results?.let { GiphySearchState.Results(it) } ?: GiphySearchState.Failed
-        }
-    }
-    return state.value
-}
-
 /**
  * Owns one feed's debounced initial load and single-flight bounded pagination (at most
  * [GIPHY_MAX_PAGES] pages and [GIPHY_MAX_TOTAL_RESULTS] unique items). Duplicate [loadMore]

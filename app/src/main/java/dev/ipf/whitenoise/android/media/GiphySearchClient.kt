@@ -23,6 +23,7 @@ private const val GIPHY_PREFERRED_MEDIA_BYTES = 2 * 1024 * 1024
 internal const val GIPHY_MAX_MEDIA_BYTES = 5 * 1024 * 1024
 internal const val GIPHY_QUERY_MAX_LENGTH = 50
 internal const val GIPHY_USER_AGENT = "WhiteNoise/Android"
+private const val GIPHY_DOWNSAMPLED_FRAMES = 6
 
 /** The title, bounded send rendition, and compact preview rendition used for picker tiles. */
 internal data class GiphySearchResult(
@@ -235,7 +236,7 @@ private fun selectGiphyRendition(images: JSONObject): String? {
     val downsampledCandidates =
         listOf("fixed_height_downsampled", "fixed_width_downsampled")
             .mapNotNull { images.optJSONObject(it) }
-            .mapNotNull { boundedGiphyRendition(it, originalFrames) }
+            .mapNotNull { boundedGiphyRendition(it, GIPHY_DOWNSAMPLED_FRAMES) }
     return fullCandidates.filter { it.bytes <= GIPHY_PREFERRED_MEDIA_BYTES }.maxByOrNull { it.pixels }?.url
         ?: downsampledCandidates.filter { it.bytes <= GIPHY_PREFERRED_MEDIA_BYTES }.maxByOrNull { it.pixels }?.url
         ?: (fullCandidates + downsampledCandidates).minByOrNull { it.bytes }?.url
@@ -258,9 +259,12 @@ private fun selectGiphyPreviewRendition(images: JSONObject): String? {
             "downsized",
         )
     val candidates =
-        previewKeys
-            .mapNotNull { images.optJSONObject(it) }
-            .flatMap { rendition -> boundedPreviewRenditions(rendition, originalFrames) }
+        previewKeys.flatMap { key ->
+            images.optJSONObject(key)?.let { rendition ->
+                val fallbackFrames = if (key.endsWith("_downsampled")) GIPHY_DOWNSAMPLED_FRAMES else originalFrames
+                boundedPreviewRenditions(rendition, fallbackFrames)
+            } ?: emptyList()
+        }
     return candidates.minByOrNull { it.bytes }?.url
 }
 

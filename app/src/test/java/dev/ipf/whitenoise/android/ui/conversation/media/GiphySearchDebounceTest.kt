@@ -37,7 +37,8 @@ class GiphySearchDebounceTest {
         val query = mutableStateOf("")
         val requested = mutableListOf<String>()
         val cancelled = mutableListOf<String>()
-        val search: suspend (String) -> List<GiphySearchResult> = { text ->
+        val fetchPage: suspend (GiphyFeedSource, Int) -> GiphySearchPage? = { source, _ ->
+            val text = (source as GiphyFeedSource.Search).query
             requested += text
             if (text == "cat") {
                 try {
@@ -46,13 +47,14 @@ class GiphySearchDebounceTest {
                     cancelled += text
                 }
             }
-            emptyList()
+            GiphySearchPage(emptyList(), nextOffset = null, hasMore = false)
         }
 
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            val state = rememberGiphySearchState(query.value, 0, search)
-            Text(if (state is GiphySearchState.Results) "Results ready" else "Waiting")
+            val source = if (query.value.isEmpty()) GiphyFeedSource.Idle else GiphyFeedSource.Search(query.value)
+            val feed = rememberGiphyPagedFeed(source, 0, fetchPage)
+            Text(if (feed.state is GiphySearchState.Results) "Results ready" else "Waiting")
         }
         type(query, "c")
         composeRule.mainClock.advanceTimeBy(150)

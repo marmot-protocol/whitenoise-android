@@ -222,6 +222,25 @@ class GiphySearchClientTest {
         assertEquals(bestUrl, requireNotNull(decodeGiphySearchResults(body)).single().media.url)
     }
 
+    /** Downsampled renditions use GIPHY's six-frame budget instead of an over-budget original frame count. */
+    @Test
+    fun downsampledRenditionUsesSixFrameBudgetWhenOriginalExceedsFrameCap() {
+        val downsampledUrl = "https://media.giphy.com/media/longclip/200_d.gif"
+        val original =
+            rendition("https://media.giphy.com/media/longclip/giphy.gif", size = "3000000")
+                .put("frames", "999")
+        val downsampled =
+            JSONObject()
+                .put("url", downsampledUrl)
+                .put("width", "200")
+                .put("height", "200")
+                .put("size", "180000")
+        val images = JSONObject().put("original", original).put("fixed_height_downsampled", downsampled)
+        val result = requireNotNull(decodeGiphySearchResults(response(JSONObject().put("images", images)))).single()
+        assertEquals(downsampledUrl, result.media.url)
+        assertEquals(downsampledUrl, result.previewMedia.url)
+    }
+
     /** Distinguishes a failed response from a valid response with no admissible GIF. */
     @Test
     fun rejectsMalformedResponsesAndOverBudgetAnimations() {

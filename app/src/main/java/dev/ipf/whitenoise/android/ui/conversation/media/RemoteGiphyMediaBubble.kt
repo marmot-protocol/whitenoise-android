@@ -54,10 +54,12 @@ import dev.ipf.whitenoise.android.media.GIPHY_USER_AGENT
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.shouldAutoDownloadRemoteGiphy
 import dev.ipf.whitenoise.android.ui.common.rememberTransientNoticeOf
+import dev.ipf.whitenoise.android.ui.conversation.approveSessionGiphyIfOwned
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageInlineFooter
@@ -161,10 +163,13 @@ internal fun remoteGiphyNetworkAllowed(
     val sessionApproved =
         mediaUrl != null &&
             RemoteGiphyAutoLoadSession.isApproved(controller.boundAccountRef, controller.group.groupIdHex, mediaUrl)
+    val imageAutoDownloadAllowed = controller.appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
+    val automaticAllowed =
+        controller.appState.shouldAutoDownloadRemoteGiphy(controller.boundAccountRef) ||
+            (sessionApproved && imageAutoDownloadAllowed)
     return shouldLoadRemoteGiphyMedia(
         automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(senderPubkeyHex),
-        automaticAllowed =
-            controller.appState.shouldAutoDownloadRemoteGiphy(controller.boundAccountRef) || sessionApproved,
+        automaticAllowed = automaticAllowed,
         manualRequest = manualRequest,
         ownerEligible = controller.ownsRetainedForegroundPresentation,
     )
@@ -246,7 +251,7 @@ internal fun RemoteGiphyMediaBubble(
         loading = shouldLoad && presentation == null && !failed,
         failed = failed,
         onLoad = {
-            RemoteGiphyAutoLoadSession.approve(controller.boundAccountRef, controller.group.groupIdHex, media.url)
+            approveSessionGiphyIfOwned(controller, media.url)
             manualRequest = true
             failed = false
             retryToken++
