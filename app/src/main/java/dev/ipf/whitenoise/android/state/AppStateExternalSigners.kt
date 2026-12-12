@@ -216,6 +216,7 @@ private fun WhiteNoiseAppState.readVerifiedAmberPin(account: String): Pair<Strin
  * Proves private-key possession over a fresh kind-450 challenge before persisting an unpinned Amber signer's
  * package and certificate pin. Runs outside native account lifetime so interactive signer UI never blocks shutdown.
  */
+@Suppress("ThrowsCount")
 private suspend fun WhiteNoiseAppState.verifyAndCommitUnpinnedAmberBinding(
     canonical: String,
     signerPackage: String,
