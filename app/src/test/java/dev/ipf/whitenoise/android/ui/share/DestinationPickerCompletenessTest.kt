@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.marmotkit.BlockedUserFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
@@ -227,7 +228,7 @@ class DestinationPickerCompletenessTest {
             ChatListLiveSubscriptions(
                 openChatListWindow = { _, _ -> error("no live window") },
                 openChats = { _, _ -> error("no live feed") },
-                presentedChatList = { _, _ -> listOf(presentedRow(GROUP_B), presentedRow(groupBlocked)) },
+                presentedChatList = { _, _ -> listOf(presentedDmRow(GROUP_B), presentedDmRow(groupBlocked)) },
             )
         val controller =
             offWindowDmController(state, ACCOUNT_REF, ACCOUNT_HEX, listOf(GROUP_B, groupBlocked)) { groupId ->
@@ -298,7 +299,7 @@ class DestinationPickerCompletenessTest {
                 presentedChatList = { account, _ ->
                     if (account == accountBRef) {
                         listOf(retainedUnblocked, retainedBlocked, offWindowUnblocked, offWindowBlocked)
-                            .map(::presentedRow)
+                            .map(::presentedDmRow)
                     } else {
                         emptyList()
                     }
@@ -309,6 +310,8 @@ class DestinationPickerCompletenessTest {
         val factory: (WhiteNoiseAppState) -> ChatsController = { app ->
             offWindowDmController(app, accountBRef, accountBHex, listOf(offWindowUnblocked, offWindowBlocked)) { id ->
                 when (id) {
+                    retainedUnblocked -> listOf(member(accountBHex, true), member(peerBUnblocked, false))
+                    retainedBlocked -> listOf(member(accountBHex, true), member(peerBBlocked, false))
                     offWindowUnblocked -> listOf(member(accountBHex, true), member(peerBOffWindow, false))
                     offWindowBlocked -> listOf(member(accountBHex, true), member(peerBBlocked, false))
                     else -> emptyList()
@@ -343,6 +346,11 @@ class DestinationPickerCompletenessTest {
                 ),
             memberSnapshotLoader = { _, groupId -> loader(groupId) },
         ).also(controllers::add)
+
+    private fun presentedDmRow(groupIdHex: String) =
+        presentedRow(groupIdHex).let {
+            it.copy(row = it.row.copy(conversationKind = ChatConversationKindFfi.DIRECT, groupName = ""))
+        }
 
     private fun staticBlockListSubscription(snapshot: BlockListSnapshotFfi): BlockListSubscriptionInterface =
         object : BlockListSubscriptionInterface {

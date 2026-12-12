@@ -43,9 +43,9 @@ internal enum class MessageDeleteSupportingCopy {
 }
 
 /**
- * Resolves delete scopes for a timeline bubble: pending invites suppress deletion altogether, while
- * read-only confirmed history (such as a blocked DM) preserves local Delete for me from the controller's
- * capability while keeping Delete for everyone gated (#5131).
+ * Resolves delete scopes for a timeline bubble: pending invites and non-blocked read-only chats suppress
+ * deletion altogether, while a blocked DM preserves local Delete for me from the controller's capability
+ * while keeping Delete for everyone gated (#5131).
  */
 internal fun messageBubbleDeleteCapability(
     controller: ConversationController,
@@ -54,7 +54,7 @@ internal fun messageBubbleDeleteCapability(
     optimisticKeyOverride: String?,
     readOnly: Boolean,
 ): MessageDeleteCapability {
-    if (controller.group.pendingConfirmation) {
+    if (controller.group.pendingConfirmation || (readOnly && !controller.dmPeerBlocked)) {
         return MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = false)
     }
     val capability =

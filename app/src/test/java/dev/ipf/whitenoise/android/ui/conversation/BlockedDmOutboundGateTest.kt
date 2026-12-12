@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -300,20 +301,18 @@ class BlockedDmOutboundGateTest {
                     ).Content()
                 }
                 composeRule.waitForIdle()
-                composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
-                composeRule.waitForIdle()
+                clickMessageMenuDelete(context)
                 composeRule.onNodeWithText(context.getString(R.string.delete_for_me)).assertIsDisplayed()
                 composeRule.onNodeWithText(context.getString(R.string.delete_for_everyone)).assertDoesNotExist()
                 composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
                 composeRule.waitForIdle()
 
                 fixture.state.runtimeMirrors.blocks
-                    .install(BlockListSnapshotFfi(2uL, emptyList()))
+                    .install(BlockListSnapshotFfi(2uL, emptyList()), checkNotNull(fixture.state.activeAccountRef))
                 readOnly.value = false
                 menuOpen.value = true
                 composeRule.waitForIdle()
-                composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
-                composeRule.waitForIdle()
+                clickMessageMenuDelete(context)
                 composeRule.onNodeWithText(context.getString(R.string.delete_for_me)).assertIsDisplayed()
                 composeRule.onNodeWithText(context.getString(R.string.delete_for_everyone)).assertIsDisplayed()
             } finally {
@@ -322,5 +321,15 @@ class BlockedDmOutboundGateTest {
         } finally {
             fixture.close()
         }
+    }
+
+    private fun clickMessageMenuDelete(context: Context) {
+        val more = context.getString(R.string.more_message_actions)
+        if (composeRule.onAllNodesWithText(more).fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithText(more).performClick()
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
+        composeRule.waitForIdle()
     }
 }

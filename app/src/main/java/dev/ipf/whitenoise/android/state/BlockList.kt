@@ -249,6 +249,7 @@ private fun closeBlockListSubscription(subscription: BlockListSubscriptionInterf
 }
 
 /** Opens [accountRef]'s block-list subscription through any test override or live MarmotKit runtime. */
+@Suppress("MissingUseCall") // Caller (BlockListMirror.bind) owns closing the returned subscription.
 internal fun WhiteNoiseAppState.openBlockListSubscription(accountRef: String): BlockListSubscriptionInterface =
     liveSubscriptionOverrides.blockList?.invoke(accountRef) ?: marmot().subscribeBlockedUsers(accountRef)
 
