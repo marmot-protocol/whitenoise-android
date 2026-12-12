@@ -1,12 +1,23 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.net.Uri
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.inboundProfileDataString
+import dev.ipf.whitenoise.android.share.SharePayload
+import dev.ipf.whitenoise.android.share.ShareRequest
+import dev.ipf.whitenoise.android.share.resolveShareDirectGroupId
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
+import dev.ipf.whitenoise.android.state.PinnedShortcutLockDecision
+import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * Invariant: every notification tap route checks that its token was issued for the account it opens. A signed tap
@@ -74,6 +86,132 @@ class NotificationTapBindingCoverageTest {
         val startingWait = "if (state.phase == AppPhase.Bootstrapping) withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) {"
         assertTrue("a tap made while the app starts waits for that start", startingWait in started)
         assertTrue("the wait joins the app's own bootstrap", "state.bootstrap()" in started)
+    }
+
+    /** Internal MainActivity actions require valid NotificationTapTokens; bare/malformed pins are ignored (#5135). */
+    @Test
+    fun internalNavigationActionsRequireAuthenticationAndSuppressLinkFallback() {
+        val tokens = NotificationTapTokens.create(context)
+        val tileRoute = NotificationProfileTileRoute()
+
+        val forgedTile = Intent(NotificationProfileTileRoute.ACTION_OPEN, Uri.parse("whitenoise:profile"))
+        assertFalse(tileRoute.accept(forgedTile, tokens))
+        assertFalse(tileRoute.pending)
+        assertNull(inboundProfileDataString(forgedTile, retainNotification = false))
+        assertTrue(tileRoute.accept(NotificationProfileTileRoute.intent(context), tokens))
+        assertTrue(tileRoute.pending)
+
+        val forgedUpdate =
+            Intent(AppUpdateNavigation.ACTION_OPEN_UPDATE, Uri.parse("darkmatter-update://available/2026.9.1"))
+        assertFalse(AppUpdateNavigation.isUpdateTap(forgedUpdate, tokens))
+        assertNull(inboundProfileDataString(forgedUpdate, retainNotification = false))
+        val mintedUpdate = Intent()
+        AppUpdateNavigation.applyToIntent(
+            mintedUpdate,
+            "2026.9.1",
+            AppUpdateNavigation.issueToken(context, "2026.9.1"),
+        )
+        assertTrue(AppUpdateNavigation.isUpdateTap(mintedUpdate, tokens))
+
+        val barePin = Intent(PinnedConversationNavigation.ACTION_OPEN)
+        val badPin = Intent(PinnedConversationNavigation.ACTION_OPEN, Uri.parse("whitenoise-pinned://conversation/bad"))
+        val gate = PinnedShortcutTapGate({ PinnedShortcutLockDecision.WAIT }, { "account-a" }, { true })
+        assertNull(PinnedConversationNavigation.target(context, barePin, "account-a", locked = false))
+        assertNull(PinnedConversationNavigation.target(context, badPin, "account-a", locked = false))
+        assertFalse(gate.hold(barePin))
+        assertFalse(gate.hold(badPin))
+        assertNull(inboundProfileDataString(badPin, retainNotification = false))
+    }
+
+    /** Direct Share shortcut IDs are keyed by an install-local HMAC secret and cannot be predicted from IDs (#5135). */
+    @Test
+    fun conversationShortcutIdsAreInstallKeyedAndUnpredictableFromIdentifiersAlone() {
+        val dirA = File(context.cacheDir, "shortcut-install-a").apply { mkdirs() }
+        val dirB = File(context.cacheDir, "shortcut-install-b").apply { mkdirs() }
+        val installA =
+            object : ContextWrapper(context) {
+                override fun getNoBackupFilesDir(): File = dirA
+            }
+        val installB =
+            object : ContextWrapper(context) {
+                override fun getNoBackupFilesDir(): File = dirB
+            }
+        val idA = checkNotNull(keyedConversationShortcutId("account-a", "group-1", installA))
+        val idARepeat = checkNotNull(keyedConversationShortcutId("account-a", "group-1", installA))
+        val idB = checkNotNull(keyedConversationShortcutId("account-a", "group-1", installB))
+        val unkeyed = checkNotNull(conversationShortcutId("account-a", "group-1"))
+
+        assertEquals(idA, idARepeat)
+        assertNotEquals(idA, idB)
+        assertNotEquals(idA, unkeyed)
+        assertNotEquals(idB, unkeyed)
+
+        // Unreadable/corrupt key storage fails closed to null rather than throwing into Compose UI.
+        val brokenDir = File(context.cacheDir, "shortcut-install-broken").apply { mkdirs() }
+        File(brokenDir, "conversation_shortcut_id_key").writeBytes(byteArrayOf(1, 2, 3))
+        val brokenInstall =
+            object : ContextWrapper(context) {
+                override fun getNoBackupFilesDir(): File = brokenDir
+            }
+        assertNull(keyedConversationShortcutId("account-a", "group-1", brokenInstall))
+    }
+
+    /**
+     * Upgrading to keyed Direct Share IDs preserves pre-upgrade ConversationAlertPreferences keys and Android
+     * conversation channel overrides while keeping Direct Share matching strictly keyed (#5135).
+     */
+    @Test
+    fun upgradePreservesConversationAlertPreferencesAndChannelIdsWhileKeyingDirectShare() {
+        val accountRef = "account-upgrade"
+        val groupId = "ab".repeat(16)
+        val preUpgradeShortcutId = "$CONVERSATION_SHORTCUT_PREFIX${sha256Hex("$accountRef\u0000$groupId").take(32)}"
+        val alertPrefs = context.getSharedPreferences("upgrade-alert-prefs-test", Context.MODE_PRIVATE)
+        alertPrefs.edit().clear().commit()
+        val preUpgradePrefKey =
+            "${sha256Hex(accountRef)}:$preUpgradeShortcutId:${NotificationChannelSpec.DIRECT_MESSAGES.id}"
+        assertTrue(alertPrefs.edit().putBoolean(preUpgradePrefKey, false).commit())
+
+        NotificationChannels.ensureChannels(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val preUpgradeChannelId =
+            ConversationNotificationChannels.conversationChannelId(
+                NotificationChannelSpec.DIRECT_MESSAGES.id,
+                preUpgradeShortcutId,
+            )
+        val existingChannel =
+            NotificationChannel(preUpgradeChannelId, "Pre-upgrade DM", NotificationManager.IMPORTANCE_LOW).apply {
+                setConversationId(NotificationChannelSpec.DIRECT_MESSAGES.id, preUpgradeShortcutId)
+            }
+        manager.createNotificationChannel(existingChannel)
+
+        ConversationShortcutKey.attach(context)
+        ConversationShortcutKey.warmAndPurgeLegacyShortcuts(context)
+
+        val restoredAlerts = ConversationAlertPreferences(context, alertPrefs)
+        assertEquals(false, restoredAlerts.choice(accountRef, groupId, NotificationChannelSpec.DIRECT_MESSAGES))
+
+        val routingPrefs = context.getSharedPreferences("upgrade-routing-prefs-test", Context.MODE_PRIVATE)
+        routingPrefs.edit().clear().commit()
+        val routing =
+            ConversationNotificationRouting(context, ConversationNotificationRoutingPreferences(context, routingPrefs))
+        val route =
+            routing.resolveForPost(
+                channel = NotificationChannelSpec.DIRECT_MESSAGES,
+                conversationShortcutId = conversationShortcutId(accountRef, groupId),
+                conversationTitle = "Pre-upgrade DM",
+                primaryVibrationPattern = ConversationVibrationPattern.SYSTEM_DEFAULT,
+            )
+        assertEquals(preUpgradeChannelId, route.channelId)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel(route.channelId)?.importance)
+
+        val shareShortcutId = checkNotNull(directShareConversationShortcutId(accountRef, groupId))
+        assertNotEquals(preUpgradeShortcutId, shareShortcutId)
+        val payload = SharePayload(text = "hi", streamUris = emptyList(), intentMimeType = "text/plain")
+        assertNull(resolveShareDirectGroupId(ShareRequest(payload, preUpgradeShortcutId), accountRef, setOf(groupId)))
+        assertEquals(
+            groupId,
+            resolveShareDirectGroupId(ShareRequest(payload, shareShortcutId), accountRef, setOf(groupId)),
+        )
     }
 
     private fun source(path: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$path")

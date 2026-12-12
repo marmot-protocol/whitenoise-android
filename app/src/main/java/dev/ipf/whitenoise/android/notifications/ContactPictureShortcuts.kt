@@ -44,9 +44,13 @@ internal fun refreshContactPictureShortcuts(
     val shortcuts = platform.read()
     val accountScope = conversationShortcutAccountScope(account)
     if (legacyConversationId != null) {
-        val legacyId = conversationShortcutId(account, legacyConversationId)
+        val legacyIds =
+            listOfNotNull(
+                conversationShortcutId(account, legacyConversationId),
+                directShareConversationShortcutId(account, legacyConversationId),
+            ).toSet()
         shortcuts
-            .filter { it.id == legacyId && it.extras?.getString(CONTACT_ICON_SCOPE) == null }
+            .filter { it.id in legacyIds && it.extras?.getString(CONTACT_ICON_SCOPE) == null }
             .filter { it.extras?.getString(CONVERSATION_SHORTCUT_ACCOUNT_SCOPE_EXTRA) == accountScope }
             .filter { legacyShortcutRouteMatches(context, it, account, legacyConversationId) }
             .forEach { stampContactPictureShortcut(it, contact, legacyConversationIcon) }

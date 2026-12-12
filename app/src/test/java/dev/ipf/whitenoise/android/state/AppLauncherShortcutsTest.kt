@@ -11,7 +11,7 @@ import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.notifications.InFlightConversationShortcuts
 import dev.ipf.whitenoise.android.notifications.PinnedConversationShortcuts
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
-import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutId
 import dev.ipf.whitenoise.android.notifications.setPinnedConversationTestKey
 import dev.ipf.whitenoise.android.share.chat
 import kotlinx.coroutines.CoroutineScope
@@ -111,7 +111,7 @@ class AppLauncherShortcutsTest {
             shortcuts.shareShortcutPublishJob?.join()
             assertFalse(OLDER_GROUP in host.pictureRequests)
             assertTrue(GROUP in host.pictureRequests)
-            assertEquals(listOf(conversationShortcutId(ACCOUNT, GROUP)), dynamicShortcutIds())
+            assertEquals(listOf(directShareConversationShortcutId(ACCOUNT, GROUP)), dynamicShortcutIds())
         }
 
     /** A pinned-label refresh queued for one account leaves its pins alone after the user switches away. */

@@ -43,13 +43,45 @@ internal fun openNotificationChannelSettings(
     )
 }
 
+internal const val CONVERSATION_SHARE_SHORTCUT_PREFIX = "${CONVERSATION_SHORTCUT_PREFIX}share-"
+
+/** Stable conversation shortcut identity shared by notification channels and alert preferences. */
 internal fun conversationShortcutId(
     accountRef: String,
     groupIdHex: String,
-): String? {
-    if (accountRef.isBlank() || groupIdHex.isBlank()) return null
-    return CONVERSATION_SHORTCUT_PREFIX + sha256Hex("$accountRef\u0000$groupIdHex").take(32)
-}
+): String? =
+    if (accountRef.isBlank() || groupIdHex.isBlank()) {
+        null
+    } else {
+        CONVERSATION_SHORTCUT_PREFIX + sha256Hex("$accountRef\u0000$groupIdHex").take(32)
+    }
+
+/** Install-keyed shortcut ID for Direct Share publication and matching (#5135). */
+internal fun directShareConversationShortcutId(
+    accountRef: String,
+    groupIdHex: String,
+): String? =
+    if (accountRef.isBlank() || groupIdHex.isBlank()) {
+        null
+    } else {
+        ConversationShortcutKey
+            .hmacHex("$accountRef\u0000$groupIdHex")
+            ?.let { CONVERSATION_SHARE_SHORTCUT_PREFIX + it }
+    }
+
+/** Install-keyed shortcut base ID for newly pinned home-screen shortcuts (#5135). */
+internal fun keyedConversationShortcutId(
+    accountRef: String,
+    groupIdHex: String,
+    context: Context? = null,
+): String? =
+    if (accountRef.isBlank() || groupIdHex.isBlank()) {
+        null
+    } else {
+        ConversationShortcutKey
+            .hmacHex("$accountRef\u0000$groupIdHex", context)
+            ?.let { CONVERSATION_SHORTCUT_PREFIX + it }
+    }
 
 /** Gives a reaction its own Android conversation identity without replacing the chat's shortcut. */
 internal fun reactionConversationShortcutId(

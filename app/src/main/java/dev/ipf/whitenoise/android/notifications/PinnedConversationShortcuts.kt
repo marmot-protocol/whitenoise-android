@@ -368,8 +368,8 @@ internal class PinnedConversationShortcuts(
     private fun pinCapability(shortcut: ShortcutInfoCompat): PinnedConversationCapability? =
         shortcut.intent
             .takeIf { it.action == PinnedConversationNavigation.ACTION_OPEN }
-            ?.let(PinnedConversationNavigation::capability)
-            ?.takeIf { it.shortcutId == shortcut.id }
+            ?.let { PinnedConversationNavigation.capability(it, context) }
+            ?.takeIf { it.keyedShortcutIdOrNull(context) == shortcut.id || it.legacyShortcutId == shortcut.id }
 
     private companion object {
         const val PICTURE_IDENTITY = "dev.ipf.whitenoise.PINNED_PICTURE_IDENTITY"
@@ -386,7 +386,7 @@ class PinnedConversationPinReceiver : BroadcastReceiver() {
         intent: Intent,
     ) {
         if (intent.action != PinnedConversationNavigation.ACTION_PINNED) return
-        val capability = PinnedConversationNavigation.capability(intent) ?: return
+        val capability = PinnedConversationNavigation.capability(intent, context) ?: return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -453,12 +453,21 @@ private fun pinRefreshFingerprint(
     )
 }
 
-/** The group's base, reaction and pinned shortcuts currently known to the platform. */
+/** The group's channel, reaction, Direct Share, and pinned shortcuts (both legacy and keyed) on the platform. */
 private fun PinnedShortcutPlatform.groupShortcuts(
     accountRef: String,
     groupIdHex: String,
 ): List<ShortcutInfoCompat> {
     val baseId = conversationShortcutId(accountRef, groupIdHex) ?: return emptyList()
+    val keyedBaseId = keyedConversationShortcutId(accountRef, groupIdHex)
+    val directShareId = directShareConversationShortcutId(accountRef, groupIdHex)
     val reactionId = reactionConversationShortcutId(accountRef, groupIdHex)
-    return shortcuts().filter { it.id == baseId || it.id == reactionId || it.id.startsWith("$baseId-pin-") }
+    return shortcuts().filter { shortcut ->
+        val id = shortcut.id
+        id == baseId ||
+            id == reactionId ||
+            id == directShareId ||
+            id.startsWith("$baseId-pin-") ||
+            (keyedBaseId != null && (id == keyedBaseId || id.startsWith("$keyedBaseId-pin-")))
+    }
 }

@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.share
 
 import android.content.Intent
 import androidx.core.content.pm.ShortcutManagerCompat
-import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutId
 import java.util.UUID
 
 /**
@@ -36,7 +36,7 @@ fun resolveShareDirectGroupId(
     if (accountRef.isBlank() || activeGroupIds.isEmpty()) return null
     return request.shortcutId?.let { shortcutId ->
         activeGroupIds.firstOrNull { groupId ->
-            conversationShortcutId(accountRef, groupId) == shortcutId
+            directShareConversationShortcutId(accountRef, groupId) == shortcutId
         }
     }
 }
