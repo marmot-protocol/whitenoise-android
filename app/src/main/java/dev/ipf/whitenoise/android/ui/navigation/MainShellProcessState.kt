@@ -52,10 +52,6 @@ internal class MainShellProcessState(
             conversationControllers.values.forEach { it.setConversationHostStarted(started) }
         }
 
-    /** Currently retained chats controller entry, if any (read-only; never rebinds or clears state). */
-    internal val retainedChatsEntry: RetainedChatsController?
-        get() = chatsEntry
-
     /** The account the retained route owner is bound to, which a conversation without a pinned account belongs to. */
     val routeOwnerAccountRef: String?
         get() = chatsEntry?.accountRef
@@ -175,6 +171,19 @@ internal class MainShellProcessState(
             entry.controller.hasLoadedLocalSnapshot
     }
 
+    /** Returns the already-bound chats controller when its local snapshot is loaded; never rebinds. */
+    fun retainedChatsController(
+        accountRef: String?,
+        runtimeGeneration: Int,
+    ): ChatsController? {
+        val entry = chatsEntry ?: return null
+        val ownerMatches =
+            accountRef != null && entry.accountRef == accountRef && entry.runtimeGeneration == runtimeGeneration
+        return entry.controller.takeIf {
+            ownerMatches && it.boundAccountRef == accountRef && it.hasLoadedLocalSnapshot
+        }
+    }
+
     /** Returns only the current account/runtime's unfinished projection owner for startup recovery. */
     fun startupRecoveryController(
         activeAccountRef: String?,
@@ -232,7 +241,7 @@ internal class MainShellProcessState(
         conversationScrollSnapshots.clear()
     }
 
-    internal data class RetainedChatsController(
+    private data class RetainedChatsController(
         val accountRef: String?,
         val runtimeGeneration: Int,
         val controller: ChatsController,

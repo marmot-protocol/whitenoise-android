@@ -80,6 +80,7 @@ class AppSelfUpdateInstallReceiver : BroadcastReceiver() {
         launchOrRetainConfirmation(context, sessionId, launchIntent)
     }
 
+    /** Resolves [intent] to an explicit system installer activity component, or null if untrusted. */
     private fun verifiedSystemInstallerComponent(
         context: Context,
         intent: Intent,

@@ -707,24 +707,11 @@ internal fun MainShell(
 
     val stageShareToChats:
         suspend (ShareRequest, String, List<String>) -> Boolean =
-        stageShare@{ request, accountRef, groupIds ->
-            if (groupIds.isEmpty() || !ownsShare(request.requestId)) return@stageShare false
-            val targetsEligible = chatsController.explicitShareTargetEligibility(accountRef, groupIds)
+        { request, accountRef, groupIds ->
             val staged =
-                runCatchingCancellable {
-                    appState.stageInboundShareForFirstFrame(accountRef, groupIds, request.payload) {
-                        ownsShare(request.requestId) && targetsEligible?.invoke() == true
-                    }
-                }.getOrElse {
-                    if (ownsShare(request.requestId)) appState.present(R.string.share_import_storage)
-                    return@stageShare false
-                }
-            if (!staged) {
-                if (ownsShare(request.requestId)) appState.present(R.string.toast_notification_account_unavailable)
-                return@stageShare false
-            }
-            openAfterStagedShare(request.requestId, accountRef, groupIds)
-            true
+                appState.stageExplicitShareToChats(chatsController, request, accountRef, groupIds, ownsShare)
+            if (staged) openAfterStagedShare(request.requestId, accountRef, groupIds)
+            staged
         }
 
     ConversationShortcutRefreshEffect(
