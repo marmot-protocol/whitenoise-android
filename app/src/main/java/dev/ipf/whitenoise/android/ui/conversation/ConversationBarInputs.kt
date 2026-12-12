@@ -5,6 +5,7 @@ import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -30,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
 import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationMentionPickerState
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection
@@ -169,6 +171,27 @@ internal class ConversationAttachmentRouteStates {
     val stickerSheetOpen = mutableStateOf(false)
     val emojiLibraryPages = mutableStateOf(emptyList<ConversationEmojiLibraryPage>())
     val shareUserSelection = mutableStateListOf<RecipientSearch.Candidate>()
+
+    /** Dismisses all open outbound attachment pickers and clears staged share selections (#5131). */
+    fun dismissOutboundPickers() {
+        pollCreateOpen.value = false
+        stickerSheetOpen.value = false
+        shareUserPickerOpen.value = false
+        locationPickerOpen.value = false
+        shareUserSelection.clear()
+    }
+}
+
+/** Closes open outbound attachment pickers whenever the composer gate stops allowing sends (#5131). */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DismissAttachmentPickersWhenComposerBlocked(
+    composerGate: ComposerGate,
+    states: ConversationAttachmentRouteStates,
+) {
+    LaunchedEffect(composerGate, states) {
+        if (composerGate != ComposerGate.COMPOSER) states.dismissOutboundPickers()
+    }
 }
 
 /** The header's identity, search field and shortcuts. */

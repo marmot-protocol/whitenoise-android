@@ -16,6 +16,10 @@ internal fun ConversationController.isSenderBlockedInMirror(userAccountIdHex: St
 internal val ConversationController.dmPeerBlocked: Boolean
     get() = dmPeerAccount?.let(::isSenderBlockedInMirror) == true
 
+/** Whether outbound mutations must be refused because the DM peer is blocked or the invite is pending (#5131). */
+internal val ConversationController.outboundBlockedByBlockOrInvite: Boolean
+    get() = dmPeerBlocked || group.pendingConfirmation
+
 /**
  * Whether automatic remote fetches (attachments, remote GIPHY, stickers, custom emoji, reaction artwork, JPEG
  * previews, Nostr event cards, or avatars) are blocked for [senderPubkeyHex] in this conversation because the

@@ -33,3 +33,7 @@ internal fun BlockListMirror.chatListAvatarFetchEligibility(
 internal fun ChatsController.currentChatListItemForPreWarm(groupIdHex: String): ChatListItem? =
     items.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
         ?: archivedItems.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
+
+/** True when [item] is a DM whose peer is blocked or whose block-list mirror is unavailable/unresolved (#5131). */
+internal fun ChatsController.isForwardTargetDmPeerBlocked(item: ChatListItem): Boolean =
+    item.isDm() && appState.runtimeMirrors.blocks.isBlockedOrUnresolved(boundAccountRef, item.avatarAccount)

@@ -236,8 +236,9 @@ private fun ConversationController.reactionTarget(
     stillAvailable: () -> Boolean,
 ): ReactionMutationTarget? {
     val accountRef = conversationAccountRef
+    val blocked = showsBlockedLeave || dmPeerBlocked || group.pendingConfirmation
     if (
-        showsBlockedLeave ||
+        blocked ||
         !canAcceptReaction(
             accountRef = accountRef,
             membersVerified = membersVerified,

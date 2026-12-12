@@ -87,6 +87,38 @@ class AppStateSendLockCoverageTest {
         assertTrue("ACTION_SEND -> if (host?.notificationSendAllowed == true) controller.send()" in service)
     }
 
+    /** Blocked DMs and pending invites gate timeline, controller mutations, forward targets, and pickers (#5131). */
+    @Test
+    fun blockedDmAndPendingInviteGateOutboundActionsAndPickers() {
+        val timelineRow = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRow.kt")
+        assertTrue("readOnly = composerGate != ComposerGate.COMPOSER," in timelineRow)
+        val reactionMotion = timelineRow.functionBody("rememberTimelineReactionMotion")
+        assertTrue("val readOnly = gate != ComposerGate.COMPOSER" in reactionMotion)
+
+        val controller = conversationControllerSource()
+        val canSend = controller.substringAfter("val canSendMessages: Boolean").substringBefore("val canLeaveGroup")
+        assertTrue("!outboundBlockedByBlockOrInvite" in canSend)
+        val textSend =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerTextSend.kt")
+                .functionBody("textSendAccount")
+        assertTrue("dmPeerBlocked || group.pendingConfirmation -> null" in textSend)
+        val reactions =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerReactions.kt")
+                .functionBody("reactionTarget")
+        assertTrue("dmPeerBlocked || group.pendingConfirmation" in reactions)
+
+        val chats = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
+        assertTrue("isForwardTargetDmPeerBlocked(item)" in chats.functionBody("forwardTargets"))
+        val accountWide = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AccountWideForwardTargets.kt")
+        assertTrue("controller.isForwardTargetDmPeerBlocked(it)" in accountWide.functionBody("items"))
+
+        val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+        assertTrue("DismissAttachmentPickersWhenComposerBlocked(composerGate, attachmentRouteStates)" in screen)
+        listOf("pollCreateOpen", "stickerSheetOpen", "shareUserPickerOpen", "locationPickerOpen").forEach { flag ->
+            assertTrue("if (composerGate == ComposerGate.COMPOSER && $flag)" in screen)
+        }
+    }
+
     @Test
     fun acceptedPendingNotificationReplyPersistsItsCanonicalIdBeforeReturning() {
         val body = appStateFunctionBody("sendNotificationReply", notificationReplySource())

@@ -185,7 +185,8 @@ internal fun shouldPreserveChatListProjection(
 internal fun isEligibleForwardTarget(
     item: ChatListItem,
     activeAccountIdHex: String?,
-): Boolean = !item.group.pendingConfirmation && !item.removedFromGroup(activeAccountIdHex)
+    dmPeerBlocked: Boolean = false,
+): Boolean = !item.group.pendingConfirmation && !item.removedFromGroup(activeAccountIdHex) && !dmPeerBlocked
 
 internal fun AppGroupRecordFfi.debugSummary(): String =
     "id=${groupIdHex.take(8)} archived=$archived pending=$pendingConfirmation " +
@@ -1045,15 +1046,14 @@ class ChatsController private constructor(
      * is the less surprising default). Ordering reuses [sortChatListItems] so
      * the picker matches the chat list's "recent first" feel.
      */
-    fun forwardTargets(): List<ChatListItem> =
-        sortChatListItems(
+    fun forwardTargets(): List<ChatListItem> {
+        val accountId = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
+        return sortChatListItems(
             currentProjectedItems().filter { item ->
-                isEligibleForwardTarget(
-                    item = item,
-                    activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex,
-                )
+                isEligibleForwardTarget(item, accountId, isForwardTargetDmPeerBlocked(item))
             },
         )
+    }
 
     /** Applies one ordered update emitted by the active chat-list subscription. */
     @VisibleForTesting

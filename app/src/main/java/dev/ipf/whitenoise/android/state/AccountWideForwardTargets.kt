@@ -122,7 +122,7 @@ internal class AccountWideForwardTargets(
         return presented
             .filterNot { controller.containsGroup(it.row.groupIdHex) }
             .map { controller.projectPresentedRow(it, accountId) }
-            .filter { isEligibleForwardTarget(it, accountId) }
+            .filter { isEligibleForwardTarget(it, accountId, controller.isForwardTargetDmPeerBlocked(it)) }
     }
 
     /** Complete transient list projection; retained native rows override this one-shot read. */

@@ -1177,12 +1177,12 @@ class ConversationController(
                 selfMembership.isSelfMember(members, conversationAccountIdHex)
 
     val canSendMessages: Boolean
-        // The engine gates all ordinary outbound work while a disband
-        // converges and forever after it lands; mirror that on the composer.
+        // Mirror the engine's outbound gates (membership, invite, blocked DM, disband).
         get() =
             membersVerified &&
                 isSelfMember &&
                 !showsBlockedLeave &&
+                !outboundBlockedByBlockOrInvite &&
                 !group.unrecoverable &&
                 !group.disbanding &&
                 !group.disbanded &&
