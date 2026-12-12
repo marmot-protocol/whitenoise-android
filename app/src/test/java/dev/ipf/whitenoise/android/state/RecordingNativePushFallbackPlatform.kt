@@ -23,6 +23,12 @@ internal class RecordingNativePushFallbackPlatform(
 
     /** Every Firebase auto-init write, in call order. */
     val autoInitWrites = CopyOnWriteArrayList<Boolean>()
+
+    /** Number of Firebase token deletion attempts. */
+    val fcmTokenDeletes = AtomicInteger()
+
+    /** Ordered auto-init and deleteToken events for sequencing assertions. */
+    val fcmLifecycleEvents = CopyOnWriteArrayList<String>()
     private val persistCallCount = AtomicInteger()
     private val clearCallCount = AtomicInteger()
 
@@ -80,9 +86,21 @@ internal class RecordingNativePushFallbackPlatform(
     @Volatile
     var failAutoInitWrites = false
 
+    /** When set, every FCM token deletion fails (e.g., offline), leaving pending deletion intact. */
+    @Volatile
+    var failFcmTokenDeletes = false
+
     /** Records the write instead of touching the Firebase SDK, or fails while [failAutoInitWrites] is set. */
     override fun setFcmAutoInitEnabled(enabled: Boolean) {
         check(!failAutoInitWrites) { "auto-init write failed" }
         autoInitWrites += enabled
+        fcmLifecycleEvents += "autoInit:$enabled"
+    }
+
+    /** Records token deletion attempts and succeeds unless [failFcmTokenDeletes] is set. */
+    override suspend fun deleteFcmToken(): Boolean {
+        fcmTokenDeletes.incrementAndGet()
+        fcmLifecycleEvents += "deleteToken:${!failFcmTokenDeletes}"
+        return !failFcmTokenDeletes
     }
 }
