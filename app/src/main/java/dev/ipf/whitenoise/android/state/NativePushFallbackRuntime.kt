@@ -11,8 +11,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
+
+private const val FCM_TOKEN_DELETE_TIMEOUT_MS = 5_000L
 
 /** Android boundary used to establish a restartable persistent-delivery fallback. */
 internal interface NativePushFallbackPlatform {
@@ -36,6 +40,12 @@ internal interface NativePushFallbackPlatform {
      * it off so no token is requested before an account selects native push.
      */
     fun setFcmAutoInitEnabled(enabled: Boolean)
+
+    /**
+     * Invalidates the cached Firebase Messaging registration token off Main with a bounded timeout (#5129).
+     * Returns true when Firebase is absent in this build or confirms deletion; false on failure or timeout.
+     */
+    suspend fun deleteFcmToken(): Boolean
 }
 
 /** Production implementation of the capability-fallback persistence and service boundary. */
@@ -69,6 +79,23 @@ internal class AndroidNativePushFallbackPlatform(
         val messaging = FirebaseMessaging.getInstance()
         if (messaging.isAutoInitEnabled != enabled) messaging.isAutoInitEnabled = enabled
     }
+
+    override suspend fun deleteFcmToken(): Boolean =
+        withContext(Dispatchers.IO) {
+            if (FirebaseApp.getApps(appContext).isEmpty()) return@withContext true
+            withTimeoutOrNull(FCM_TOKEN_DELETE_TIMEOUT_MS) {
+                runCatchingCancellable {
+                    suspendCancellableCoroutine<Boolean> { continuation ->
+                        FirebaseMessaging
+                            .getInstance()
+                            .deleteToken()
+                            .addOnCompleteListener { task ->
+                                if (continuation.isActive) continuation.resume(task.isSuccessful)
+                            }
+                    }
+                }.getOrDefault(false)
+            } ?: false
+        }
 }
 
 /** One exact AppState owner waiting for a service-supervisor success boundary. */

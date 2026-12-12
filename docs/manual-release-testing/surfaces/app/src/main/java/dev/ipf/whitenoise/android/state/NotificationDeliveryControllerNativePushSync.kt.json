@@ -20,6 +20,14 @@
         ]
       },
       {
+        "surface": "Pending last-account FCM token deletion completes before any new account reads a token",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationDeliveryControllerNativePushSync.kt",
+        "anchor": "private suspend fun NotificationDeliveryController.drainPendingFcmTokenDelete(",
+        "test_ids": [
+          "NTF-060"
+        ]
+      },
+      {
         "surface": "Native push sync leaves the account list alone until startup has loaded it",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationDeliveryControllerNativePushSync.kt",
         "anchor": "if (marmotRuntime == null || host.startupAccountListPending) return false",

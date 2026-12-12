@@ -7,6 +7,8 @@ import com.google.firebase.messaging.FirebaseMessaging
 import dev.ipf.marmotkit.PushPlatformFfi
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
+import dev.ipf.whitenoise.android.notifications.clearPendingFcmTokenDelete
+import dev.ipf.whitenoise.android.notifications.pendingFcmTokenDelete
 import dev.ipf.whitenoise.android.notifications.syncOutcomeBeforeRegistration
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.isActive
@@ -140,6 +142,10 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationFor
         NativePushDemand.None -> return completeSyncWithoutNativePush(accountRefs, operationIsCurrent)
         NativePushDemand.Required -> Unit
     }
+    if (!drainPendingFcmTokenDelete(fence = null, ownerIsCurrent = operationIsCurrent)) {
+        recordPendingRegistrationSync()
+        return false
+    }
     // An enable that can still roll back, or any active delivery-mode transaction (including a Local cutover
     // superseding a Push selection), settles auto-init itself. While one is open, read after demand so it
     // covers any flag that demand saw, this sync leaves auto-init alone and records the pending marker without
@@ -204,7 +210,9 @@ private suspend fun NotificationDeliveryController.tokenForNativePushSync(
     fetchFcmTokenOrNull(freshCallbackToken, operationIsCurrent)
         ?: freshCallbackToken?.takeIf {
             operationIsCurrent() &&
-                withContext(pushWakeStorageDispatcher) { pushTokenStore.lastToken() == it }
+                withContext(pushWakeStorageDispatcher) {
+                    !pushTokenStore.pendingFcmTokenDelete() && pushTokenStore.lastToken() == it
+                }
         }
 
 /**
@@ -310,6 +318,7 @@ internal suspend fun NotificationDeliveryController.fetchFcmTokenOrNull(
     val fence = ownerFence ?: Mutex()
     val ownerAdmitted = fence.withLock { tokenOwnerIsCurrent() }
     if (!ownerAdmitted) return null
+    if (!drainPendingFcmTokenDelete(fence = ownerFence, ownerIsCurrent = tokenOwnerIsCurrent)) return null
     val token =
         runCatchingCancellable {
             val reader: suspend () -> String? = fcmTokenReaderOverride ?: this::readFcmTokenFromSdk
@@ -372,3 +381,28 @@ internal suspend fun NotificationDeliveryController.fetchFcmTokenForOwner(owner:
         tokenOwnerIsCurrent = { ownsNotificationDeliveryMode(owner) },
         ownerFence = nativePushSyncMutex,
     )
+
+/**
+ * Completes any pending last-account FCM token deletion before a new account can enable auto-init or read
+ * a token (#5129). Returns true only when no deletion is pending or deletion and flag cleanup both confirm.
+ */
+@Suppress("ReturnCount")
+private suspend fun NotificationDeliveryController.drainPendingFcmTokenDelete(
+    fence: Mutex?,
+    ownerIsCurrent: () -> Boolean,
+): Boolean {
+    val pending =
+        fence.withOptionalLock {
+            if (!ownerIsCurrent()) return false
+            withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingFcmTokenDelete() }
+        }
+    if (!pending) return true
+    val deleted = runCatchingCancellable { nativePushFallbackPlatform.deleteFcmToken() }.getOrDefault(false)
+    if (!deleted) return false
+    return fence.withOptionalLock {
+        ownerIsCurrent() && withContext(pushWakeStorageDispatcher) { pushTokenStore.clearPendingFcmTokenDelete() }
+    }
+}
+
+private suspend inline fun <T> Mutex?.withOptionalLock(block: () -> T): T =
+    if (this == null) block() else withLock { block() }
