@@ -27,6 +27,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +73,8 @@ internal fun LearnWhiteNoiseScreen(
     onShareProfile: (() -> Unit)?,
 ) {
     val topics = if (onShareProfile == null) LearnTopic.entries else signedInTopics
+    // A lazy pager drops offscreen pages from the activity snapshot. Keep practice changes for this tour.
+    val practiceState = rememberSaveableStateHolder()
     val pager = rememberPagerState { topics.size }
     val scope = rememberCoroutineScope()
     val goBack: () -> Unit = {
@@ -92,7 +95,12 @@ internal fun LearnWhiteNoiseScreen(
                 verticalAlignment = Alignment.Top,
                 userScrollEnabled = topics[pager.settledPage] != LearnTopic.Actions,
             ) { index ->
-                LearnTopicPage(topics[index], onShareProfile)
+                val topic = topics[index]
+                if (topic == LearnTopic.Actions) {
+                    practiceState.SaveableStateProvider(topic.name) { LearnTopicPage(topic, onShareProfile) }
+                } else {
+                    LearnTopicPage(topic, onShareProfile)
+                }
             }
             LearnWalkthroughFooter(
                 topics = topics,

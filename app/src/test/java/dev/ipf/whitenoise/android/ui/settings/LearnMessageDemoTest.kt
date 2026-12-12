@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_ACTION_MENU_SCROLL_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_REACTION_RAIL_TEST_TAG
@@ -89,6 +90,42 @@ class LearnMessageDemoTest {
         rule.onNodeWithText("I’ll save us a table.").assertIsDisplayed()
         rule.onNodeWithText("Reset").performClick()
         rule.onNodeWithText("Coffee at noon?").assertIsDisplayed()
+    }
+
+    @Test
+    fun editedReplySurvivesRecreationOnTheFirstTourCard() {
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                LearnWhiteNoiseScreen(onBack = {}, onShareProfile = null)
+            }
+        }
+
+        fun advanceToPractice() {
+            repeat(4) {
+                rule.onNodeWithText("Next").performClick()
+                rule.mainClock.advanceTimeBy(900)
+            }
+        }
+
+        advanceToPractice()
+        openMenu("Coffee at ten?")
+        rule.onNodeWithText("Edit").performClick()
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNode(hasSetTextAction()).performTextReplacement("Coffee at noon?")
+        rule.onNodeWithText("Save").performClick()
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNodeWithText("Coffee at noon?").performTouchInput { swipeRight() }
+        rule.mainClock.advanceTimeBy(900)
+        rule.onAllNodesWithText("Coffee at noon?").assertCountEquals(2)
+        repeat(4) {
+            rule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
+            rule.mainClock.advanceTimeBy(900)
+        }
+        rule.onNodeWithText("Private messaging, made simple").assertIsDisplayed()
+        restoration.emulateSavedInstanceStateRestore()
+        advanceToPractice()
+        rule.onAllNodesWithText("Coffee at noon?").assertCountEquals(2)
     }
 
     @Test

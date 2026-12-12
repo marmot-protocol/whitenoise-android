@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -81,10 +83,15 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     @Test fun amoled() = renderChats("first_run_chats_amoled", failed = false, amoled = true)
 
     /** The optional tour explains sharing before an account exists, without a shortcut that would create one. */
-    @Test fun firstRunTour() {
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun firstRunTour() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                LearnWhiteNoiseScreen(onBack = {}, onShareProfile = null)
+                // Android ripples can still be fading behind the next menu after the Compose clock settles.
+                CompositionLocalProvider(LocalRippleConfiguration provides null) {
+                    LearnWhiteNoiseScreen(onBack = {}, onShareProfile = null)
+                }
             }
         }
         composeRule.onNodeWithText("Private messaging, made simple").assertIsDisplayed()
