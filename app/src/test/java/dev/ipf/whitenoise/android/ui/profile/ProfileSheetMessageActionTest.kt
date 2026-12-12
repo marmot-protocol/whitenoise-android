@@ -1,12 +1,24 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import android.app.Application
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -14,9 +26,13 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundCoordinator
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundState
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +60,92 @@ class ProfileSheetMessageActionTest {
         // fails closed on the read. A sheet that skipped the lookup and went
         // straight to create would report a create failure instead.
         composeRule.onNodeWithText(app.getString(R.string.couldnt_load_chats)).assertExists()
+    }
+
+    /** AMOLED profile Message stays tappable for contacts and group members and disables while busy (#5200). */
+    @Test fun amoledMessageActionWorksForContactAndGroupMemberAndDisablesWhenBusy() {
+        var clicks = 0
+        var fromGroup by mutableStateOf(false)
+        var busy by mutableStateOf(false)
+        val person =
+            PersonProfilePresentation(
+                title = "Alice",
+                publishedName = "Alice",
+                seed = TARGET_HEX,
+                pictureUrl = null,
+                bannerUrl = null,
+                avatarClickable = false,
+                about = "Bio",
+                publicKey = "npub1alice",
+                nip05 = null,
+                nip05Verified = false,
+                lightningAddress = null,
+                hasTarget = true,
+                self = false,
+            )
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                PersonProfileContent(
+                    person = person,
+                    scroll = rememberScrollState(),
+                    follow = ProfileFollowRowState(true, false, true),
+                    busy = busy,
+                    fromGroup = fromGroup,
+                    copied = false,
+                    onBack = {},
+                    onMessage = { clicks += 1 },
+                    onFollow = {},
+                    onPrivateDetails = {},
+                    onStartGroup = {},
+                    onGroupEntry = {},
+                    onPromote = {},
+                    onCopy = {},
+                    onAvatar = {},
+                    onBanner = {},
+                    onCopyLightning = {},
+                )
+            }
+        }
+        val button = composeRule.onAllNodes(hasAnyAncestor(hasTestTag(PROFILE_MESSAGE_ACTION_TAG)) and hasClickAction())
+        button.onFirst().assertIsDisplayed().performClick()
+        assertEquals(1, clicks)
+
+        fromGroup = true
+        composeRule.waitForIdle()
+        button.onFirst().performClick()
+        assertEquals(2, clicks)
+
+        busy = true
+        composeRule.waitForIdle()
+        button.onFirst().assertIsNotEnabled()
+    }
+
+    /** In AMOLED, the profile action footer omits its divider at rest and shows it only once scrolled (#5200). */
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun amoledFooterDividerAppearsOnlyWhenScrolled() {
+        var scrollState: androidx.compose.material3.TopAppBarState? = null
+        composeRule.setContent {
+            val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+            scrollState = scrollBehavior.state
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                CompositionLocalProvider(LocalWhiteNoiseHeaderScroll provides scrollBehavior) {
+                    PersonProfileBottomAction(
+                        label = "Message",
+                        onClick = {},
+                        enabled = true,
+                        modifier = Modifier.testTag(PROFILE_MESSAGE_ACTION_TAG),
+                    )
+                }
+            }
+        }
+        val atRestHeight = composeRule.onNodeWithTag(PROFILE_MESSAGE_ACTION_TAG).fetchSemanticsNode().size.height
+        composeRule.runOnIdle { requireNotNull(scrollState).contentOffset = -40f }
+        composeRule.waitForIdle()
+        val scrolledHeight = composeRule.onNodeWithTag(PROFILE_MESSAGE_ACTION_TAG).fetchSemanticsNode().size.height
+        assertTrue(
+            "AMOLED footer should add divider only after scrolling (rest=$atRestHeight, scrolled=$scrolledHeight)",
+            scrolledHeight > atRestHeight,
+        )
     }
 
     private fun renderProfile(): WhiteNoiseAppState {

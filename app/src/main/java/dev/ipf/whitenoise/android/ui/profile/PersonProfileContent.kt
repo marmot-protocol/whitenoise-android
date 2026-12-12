@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +63,7 @@ import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
 import dev.ipf.whitenoise.android.ui.common.OfficialAccountTrustStatus
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButtonDefaults
 import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
@@ -406,18 +408,22 @@ internal fun PersonProfileBottomAction(
     val (originModifier, routeClick) =
         dev.ipf.whitenoise.android.ui.settings
             .rememberSettingsRouteClick(onClick)
-    val showFooterDivider = scrolled || amoledOutlineBorder() != null
     Column(modifier) {
-        if (showFooterDivider) AppDivider()
+        if (scrolled) AppDivider()
         SettingsBottomAction(Modifier.drawBehind { drawRect(color.value) }, Color.Transparent, elevated = false) {
-            WhiteNoiseButton(
-                routeClick,
-                Modifier
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
-                    .align(Alignment.CenterHorizontally)
-                    .then(originModifier),
+            Button(
+                onClick = routeClick,
+                modifier =
+                    Modifier
+                        .widthIn(max = 520.dp)
+                        .fillMaxWidth()
+                        .heightIn(min = WhiteNoiseButtonDefaults.TaskHeight)
+                        .align(Alignment.CenterHorizontally)
+                        .then(originModifier),
                 enabled = enabled,
+                colors = ButtonDefaults.buttonColors(),
+                border = null,
+                contentPadding = WhiteNoiseButtonDefaults.TaskContentPadding,
             ) {
                 if (busy) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
