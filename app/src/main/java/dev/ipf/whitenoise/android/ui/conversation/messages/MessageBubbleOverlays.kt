@@ -180,7 +180,7 @@ private fun MessageBubbleSheets(
             surfaces = surfaces,
             capability = actionInputs.deleteCapability,
             mine = mine,
-            senderDisplayName = appState.displayName(record.sender),
+            senderDisplayName = appState.displayNameForAccount(controller.conversationAccountRef, record.sender),
             actions = messageActions,
         )
     }

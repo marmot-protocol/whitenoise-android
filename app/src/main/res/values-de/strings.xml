@@ -2448,6 +2448,7 @@
         <item quantity="other">%1$d Chat-Relays</item>
     </plurals>
     <string name="profile_actions">Profilaktionen</string>
+    <string name="profile_groups_section">Gruppen</string>
     <string name="group_actions">Gruppenaktionen</string>
     <string name="remove_from_group">Aus Gruppe entfernen</string>
     <string name="make_admin_question">%1$s zum Admin machen?</string>
@@ -2980,5 +2981,31 @@
     <string name="low_data_mode_downloads_paused">Pausiert, solange der Datensparmodus aktiv ist</string>
     <string name="low_data_mode_quality_capped">Auf Niedrig begrenzt, solange der Datensparmodus aktiv ist</string>
     <string name="explanation_privacy_data_low_data_mode">Reduziert den Datenverbrauch, indem automatische Mediendownloads pausiert, gesendete Fotos, Sprachnachrichten und Kameravideos auf Niedrig begrenzt, das Vorladen von Avataren im Hintergrund deaktiviert und automatische App-Update-Prüfungen verschoben werden. Deine gespeicherten Einstellungen werden beim Ausschalten wiederhergestellt.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Chat-Einstellungen</string>
+    <string name="chat_reading_and_language">Lesen &amp; Sprache</string>
+    <string name="chat_reading_default">Standard</string>
+    <string name="chat_reading_collapse_on">Lange Nachrichten eingeklappt</string>
+    <string name="chat_reading_translate_on">Automatisch übersetzen: Ein</string>
+    <string name="chat_reading_translate_off">Automatisch übersetzen: Aus</string>
+    <string name="group_management_title">Gruppenverwaltung</string>
+    <string name="group_policy_section">Gruppenrichtlinie</string>
+    <string name="group_policy_admin_only_hint">Nur Admins können die Gruppenrichtlinie ändern.</string>
+    <string name="group_reset_device_only_subtitle">Löscht Verlauf und Verschlüsselungszustand nur auf diesem Gerät</string>
+    <string name="chat_abandon_device_only_subtitle">Entfernt diesen Chat nur auf diesem Gerät; es wird nichts gesendet</string>
+    <string name="profile_mute_in_group_subtitle">Benachrichtigungen von dieser Person in dieser Gruppe ausblenden</string>
+    <string name="profile_muted_in_group_subtitle">Benachrichtigungen von dieser Person sind in dieser Gruppe ausgeblendet</string>
+    <string name="profile_notes_saved">Notizen gespeichert</string>
+    <string name="chat_transcript_section">Transkript</string>
+    <string name="group_members_pending_summary">%1$s, %2$d ausstehend</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d Mitglied</item>
+        <item quantity="other">%1$d Mitglieder</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d Gruppe</item>
+        <item quantity="other">%1$d Gruppen</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Kontakteinstellungen</string>
 </resources>
 

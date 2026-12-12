@@ -38,7 +38,7 @@ name: profiles-private-cancel
     direction: DOWN
 - tapOn:
     id: person_profile.private_cancel
-- assertVisible: "User profile"
+- assertVisible: "Contact settings"
 - scrollUntilVisible:
     element:
       text: "Nickname & notes"

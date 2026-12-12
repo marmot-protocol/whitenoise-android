@@ -20,12 +20,14 @@ import dev.ipf.whitenoise.android.ui.common.AccountActionColors
  * accent, including ones that vanish as text.
  */
 @Composable
+@Suppress("LongParameterList")
 internal fun rememberComposerVisualTransformation(
     highlightMentionChips: Boolean,
     mentionCandidates: List<MentionComposer.Candidate>,
     actionColors: AccountActionColors,
     composition: TextRange?,
     emoji: List<AnnotatedString.Range<String>>,
+    imeSelection: ComposerImeSelection? = null,
 ): VisualTransformation {
     val chipColor = actionColors.container
     val chipContentColor = actionColors.content
@@ -40,6 +42,7 @@ internal fun rememberComposerVisualTransformation(
         mentionCandidateLookup,
         composition,
         emoji,
+        imeSelection,
     ) {
         if (!highlightMentionChips && emoji.isEmpty()) {
             VisualTransformation.None
@@ -49,6 +52,7 @@ internal fun rememberComposerVisualTransformation(
                 chipStyle = SpanStyle(color = chipContentColor, fontWeight = FontWeight.Medium, background = chipColor),
                 composition = composition,
                 emoji = emoji,
+                readPreservedSelection = { imeSelection?.preservedChipSelection() },
             )
         }
     }
@@ -60,6 +64,7 @@ internal class ComposerVisualTransformation(
     private val chipStyle: SpanStyle,
     private val composition: TextRange?,
     private val emoji: List<AnnotatedString.Range<String>>,
+    private val readPreservedSelection: () -> TextRange? = { null },
 ) : VisualTransformation {
     @Volatile
     private var lastFilter: Pair<AnnotatedString, TransformedText>? = null
@@ -104,9 +109,9 @@ internal class ComposerVisualTransformation(
         val visualLength = visual.text.length
         val offsetMapping =
             object : OffsetMapping {
-                /** Maps the source caret into the bounded visible text. */
+                /** Maps the source caret into the bounded visible text, highlighting any preserved chip whole. */
                 override fun originalToTransformed(offset: Int): Int {
-                    val mapped = visual.originalToTransformed(offset)
+                    val mapped = visual.originalToTransformedForSelection(offset, readPreservedSelection())
                     return mapped.coerceIn(0, visualLength)
                 }
 
@@ -133,4 +138,26 @@ internal class ComposerVisualTransformation(
             composer.emoji.forEach { slot -> addStringAnnotation(COMPOSER_EMOJI_TAG, slot.item, slot.start, slot.end) }
         }
     }
+}
+
+/**
+ * When a preserved backward keyboard selection starts inside a mention chip, map every interior offset of that chip to
+ * its visible start so the whole chip highlights while keeping the IME's requested backing range exact (#5047).
+ */
+private fun MentionComposer.ChipVisualText.originalToTransformedForSelection(
+    offset: Int,
+    preservedSelection: TextRange?,
+): Int {
+    if (preservedSelection != null && !preservedSelection.collapsed) {
+        val chip =
+            ranges.firstOrNull {
+                it.original.first < preservedSelection.min &&
+                    preservedSelection.min <= it.original.last &&
+                    it.original.last < preservedSelection.max
+            }
+        if (chip != null && offset > chip.original.first && offset <= chip.original.last) {
+            return chip.transformed.first
+        }
+    }
+    return originalToTransformed(offset)
 }

@@ -24,4 +24,6 @@
     <string name="explanation_chat_list_manage_folders">Apre la gestione delle cartelle, dove crei, rinomini, riordini ed elimini le cartelle delle chat.</string>
     <string name="explanation_app_update_icon">Un aggiornamento dell\'app è disponibile o in corso. Apre le impostazioni con il suo stato.</string>
     <string name="explanation_search_filters_active">I filtri di ricerca sono attivi, quindi i risultati sono limitati. Apre i filtri per modificarli o rimuoverli.</string>
+    <string name="explanation_chat_info_reading_language">Regola il comportamento dei messaggi lunghi, della lettura ad alta voce e della traduzione automatica in questa chat su questo dispositivo.</string>
+    <string name="explanation_chat_info_group_management">Mostra le impostazioni del gruppo e i controlli di amministrazione, inclusi i messaggi effimeri, i dispositivi collegati, i ruoli di amministratore e lo scioglimento.</string>
 </resources>

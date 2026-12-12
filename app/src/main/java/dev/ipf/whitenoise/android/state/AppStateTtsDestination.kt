@@ -20,14 +20,6 @@ internal fun WhiteNoiseAppState.currentTtsConversationDestination(): TtsConversa
         state = ttsController.state.value,
     )
 
-/** Compose-observed counterpart used while a shell route must react to stop, replacement, or passage advance. */
-@Composable
-internal fun WhiteNoiseAppState.observeTtsConversationDestination(): TtsConversationDestination? {
-    val source by ttsHistorySession.conversationSource.collectAsState()
-    val state by ttsController.state.collectAsState()
-    return ttsConversationDestination(source = source, state = state)
-}
-
 /** The shell and its click handler choose the same current audio owner; paused speech yields to a voice note. */
 internal fun useVoiceTransport(
     voice: VoicePlaybackController.PlaybackState,

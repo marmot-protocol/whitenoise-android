@@ -2396,9 +2396,9 @@
           "selector": {
             "id": "conversation-mute-switch-row"
           },
-          "scope": "per-chat notification destination and Back.",
+          "scope": "per-chat notification destination opened from Chat settings and Back.",
           "opened_by": {
-            "text": "Sounds & notifications"
+            "text": "Notifications"
           }
         }
       ]
@@ -7673,6 +7673,166 @@
         }
       ],
       "remaining": "Preset tap-to-apply, in-place Custom with Back and Set, and Cancel are covered by Robolectric tests only."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+      "symbol": "ChatReadingLanguageScreen",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "Collapse long messages"
+          },
+          "scope": "Layer 2 Reading & language screen opened from Chat settings and dismissed with Back.",
+          "opened_by": {
+            "text": "Reading & language"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+      "symbol": "LocalDeleteConfirmDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-group-control-delete-group",
+          "selector": {
+            "text": "Delete group\\?"
+          },
+          "scope": "Local delete group confirmation dialog; Cancel/Back/reopen/confirm with bounded callback.",
+          "entry_assertion": {
+            "text": "Delete group\\?"
+          },
+          "opened_by": {
+            "text": "Delete group"
+          }
+        },
+        {
+          "case": "presentation-modal-group-control-delete-direct",
+          "selector": {
+            "text": "Delete chat\\?"
+          },
+          "scope": "Local delete direct-chat confirmation dialog; Cancel/Back/reopen/confirm with bounded callback.",
+          "entry_assertion": {
+            "text": "Delete chat\\?"
+          },
+          "opened_by": {
+            "text": "Delete chat"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+      "symbol": "ChatSettingsScreen",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "Chat settings"
+          },
+          "scope": "Layer 2 Chat settings hub opened from Group details and dismissed with Back.",
+          "opened_by": {
+            "text": "Chat settings"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+      "symbol": "DmGroupsScreen",
+      "bindings": [
+        {
+          "case": "presentation-group-ui-dm-groups",
+          "selector": {
+            "text": "Groups in common"
+          },
+          "scope": "Layer 2 DM Groups hub showing Groups in common, Add to a group, and Start group; Back dismisses cleanly."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+      "symbol": "GroupDetailsDisappearingDialog",
+      "bindings": [
+        {
+          "case": "groups-retention-cancel",
+          "selector": {
+            "text": "Disappearing messages"
+          },
+          "scope": "Disappearing timer dialog host opened from quick action and dismissed with Back.",
+          "entry_assertion": {
+            "text": "Disappearing messages"
+          },
+          "opened_by": {
+            "text": "Disappearing"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+      "symbol": "GroupMlsDiagnosticsPanel",
+      "bindings": [
+        {
+          "case": "navigation-group-developer-info",
+          "selector": {
+            "text": "MLS"
+          },
+          "scope": "Developer-mode MLS diagnostics panel inside Developer tools for generated native group; Back returns without mutation.",
+          "opened_by": {
+            "text": "Developer tools"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+      "symbol": "GroupManagementScreen",
+      "bindings": [
+        {
+          "case": "groups-relays",
+          "selector": {
+            "text": "Group management"
+          },
+          "scope": "Layer 2 Group management hub opened from Group details, routing into Group relays and returning on Back.",
+          "opened_by": {
+            "text": "Group management"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+      "symbol": "PersonProfileContactSettingsScreen",
+      "bindings": [
+        {
+          "case": "alerts-person-back",
+          "selector": {
+            "text": "Contact settings"
+          },
+          "scope": "Layer 2 Contact settings hub opened from User profile, routing into Notifications and returning on Back.",
+          "opened_by": {
+            "text": "Contact settings"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+      "symbol": "PersonProfileGroupsHubScreen",
+      "bindings": [
+        {
+          "case": "profiles-add-group-back",
+          "selector": {
+            "text": "Groups"
+          },
+          "scope": "Layer 2 Profile Groups hub opened from User profile, routing into Add to a group and returning on Back.",
+          "opened_by": {
+            "text": "Groups"
+          }
+        }
+      ]
     }
   ]
 }

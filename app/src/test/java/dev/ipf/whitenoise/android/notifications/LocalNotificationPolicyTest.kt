@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.notifications
 
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
-import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import dev.ipf.whitenoise.android.state.NotificationSuppression
 import org.junit.Assert.assertFalse
@@ -17,12 +16,8 @@ class LocalNotificationPolicyTest {
                 mention: Boolean,
                 choice: Boolean?,
                 muted: Boolean = false,
-            ) = LocalNotificationPolicy.shouldPost(
-                update = update("group", isMention = mention, isDm = isDm),
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
+            ) = backgroundShouldPost(
+                update = notificationUpdate(groupIdHex = "group", isMention = mention, isDm = isDm),
                 conversationNotifyMode = { _, _ -> ChatNotifyMode.MENTIONS_ONLY },
                 engineMuted = muted,
                 categoryEnabled = { _, _, _ -> choice },
@@ -44,12 +39,8 @@ class LocalNotificationPolicyTest {
         fun permitted(
             trigger: NotificationTriggerFfi,
             reaction: String?,
-        ) = LocalNotificationPolicy.shouldPost(
-            update = update("group", trigger = trigger, reactionEmoji = reaction),
-            appInForeground = false,
-            activeConversationGroupIdHex = null,
-            activeConversationAccountRef = null,
-            appLockScreenVisible = false,
+        ) = backgroundShouldPost(
+            update = notificationUpdate(groupIdHex = "group", trigger = trigger, reactionEmoji = reaction),
             categoryEnabled = { _, _, channel ->
                 classified = channel
                 false
@@ -65,7 +56,7 @@ class LocalNotificationPolicyTest {
         listOf(true, false).forEach { locked ->
             assertFalse(
                 LocalNotificationPolicy.shouldPost(
-                    update = update("group", accountRef = "account", isMention = true),
+                    update = notificationUpdate(groupIdHex = "group", accountRef = "account", isMention = true),
                     appInForeground = !locked,
                     activeConversationGroupIdHex = "group",
                     activeConversationAccountRef = "account",
@@ -79,12 +70,8 @@ class LocalNotificationPolicyTest {
     @Test
     fun fullLegacySuppressionCannotBeOverriddenByAnEnabledCategory() {
         assertFalse(
-            LocalNotificationPolicy.shouldPost(
-                update = update("group", isMention = true),
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
+            backgroundShouldPost(
+                update = notificationUpdate(groupIdHex = "group", isMention = true),
                 conversationNotifyMode = { _, _ -> ChatNotifyMode.NONE },
                 categoryEnabled = { _, _, _ -> true },
             ),
@@ -93,54 +80,27 @@ class LocalNotificationPolicyTest {
 
     @Test
     fun foregroundActiveConversationNotificationIsSuppressed() {
-        assertFalse(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "active-group", accountRef = "account-a"),
-                appInForeground = true,
-                activeConversationGroupIdHex = "active-group",
-                activeConversationAccountRef = "account-a",
-                appLockScreenVisible = false,
-            ),
-        )
+        assertFalse(foregroundShouldPost(notificationUpdate(groupIdHex = "active-group", accountRef = "account-a")))
     }
 
     @Test
     fun foregroundOtherConversationNotificationStillPosts() {
-        assertTrue(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "other-group", accountRef = "account-a"),
-                appInForeground = true,
-                activeConversationGroupIdHex = "active-group",
-                activeConversationAccountRef = "account-a",
-                appLockScreenVisible = false,
-            ),
-        )
+        assertTrue(foregroundShouldPost(notificationUpdate(groupIdHex = "other-group", accountRef = "account-a")))
     }
 
     @Test
     fun foregroundSameGroupDifferentAccountStillPosts() {
         // Both local accounts belong to "active-group". Account A is viewing it;
         // a notification for account B in the same group must NOT be suppressed.
-        assertTrue(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "active-group", accountRef = "account-b"),
-                appInForeground = true,
-                activeConversationGroupIdHex = "active-group",
-                activeConversationAccountRef = "account-a",
-                appLockScreenVisible = false,
-            ),
-        )
+        assertTrue(foregroundShouldPost(notificationUpdate(groupIdHex = "active-group", accountRef = "account-b")))
     }
 
     @Test
     fun backgroundActiveConversationNotificationStillPosts() {
         assertTrue(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "active-group", accountRef = "account-a"),
+            foregroundShouldPost(
+                update = notificationUpdate(groupIdHex = "active-group", accountRef = "account-a"),
                 appInForeground = false,
-                activeConversationGroupIdHex = "active-group",
-                activeConversationAccountRef = "account-a",
-                appLockScreenVisible = false,
             ),
         )
     }
@@ -148,11 +108,11 @@ class LocalNotificationPolicyTest {
     @Test
     fun appLockScreenVisibleNotificationIsSuppressed() {
         assertFalse(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "other-group", accountRef = "account-a"),
+            foregroundShouldPost(
+                update = notificationUpdate(groupIdHex = "other-group", accountRef = "account-a"),
                 appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
+                activeGroupIdHex = null,
+                activeAccountRef = null,
                 appLockScreenVisible = true,
             ),
         )
@@ -161,19 +121,9 @@ class LocalNotificationPolicyTest {
     @Test
     fun mutedConversationNotificationIsSuppressed() {
         assertFalse(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "muted-group", accountRef = "account-a"),
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
-                conversationNotifyMode = { accountRef, groupIdHex ->
-                    if (accountRef == "account-a" && groupIdHex == "muted-group") {
-                        ChatNotifyMode.NONE
-                    } else {
-                        ChatNotifyMode.ALL
-                    }
-                },
+            backgroundShouldPost(
+                update = notificationUpdate(groupIdHex = "muted-group", accountRef = "account-a"),
+                conversationNotifyMode = mutedGroupOnlyMode,
             ),
         )
     }
@@ -181,19 +131,9 @@ class LocalNotificationPolicyTest {
     @Test
     fun mutedConversationOnOtherAccountStillPosts() {
         assertTrue(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "muted-group", accountRef = "account-b"),
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
-                conversationNotifyMode = { accountRef, groupIdHex ->
-                    if (accountRef == "account-a" && groupIdHex == "muted-group") {
-                        ChatNotifyMode.NONE
-                    } else {
-                        ChatNotifyMode.ALL
-                    }
-                },
+            backgroundShouldPost(
+                update = notificationUpdate(groupIdHex = "muted-group", accountRef = "account-b"),
+                conversationNotifyMode = mutedGroupOnlyMode,
             ),
         )
     }
@@ -201,12 +141,8 @@ class LocalNotificationPolicyTest {
     @Test
     fun mentionsOnlyConversationPostsMention() {
         assertTrue(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "quiet-group", accountRef = "account-a", isMention = true),
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
+            backgroundShouldPost(
+                update = notificationUpdate(groupIdHex = "quiet-group", accountRef = "account-a", isMention = true),
                 conversationNotifyMode = { _, _ -> ChatNotifyMode.MENTIONS_ONLY },
             ),
         )
@@ -215,12 +151,8 @@ class LocalNotificationPolicyTest {
     @Test
     fun mentionsOnlyConversationSuppressesNonMention() {
         assertFalse(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "quiet-group", accountRef = "account-a", isMention = false),
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
+            backgroundShouldPost(
+                update = notificationUpdate(groupIdHex = "quiet-group", accountRef = "account-a", isMention = false),
                 conversationNotifyMode = { _, _ -> ChatNotifyMode.MENTIONS_ONLY },
             ),
         )
@@ -229,12 +161,8 @@ class LocalNotificationPolicyTest {
     @Test
     fun nothingModeSuppressesMentionToo() {
         assertFalse(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "muted-group", accountRef = "account-a", isMention = true),
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
+            backgroundShouldPost(
+                update = notificationUpdate(groupIdHex = "muted-group", accountRef = "account-a", isMention = true),
                 conversationNotifyMode = { _, _ -> ChatNotifyMode.NONE },
             ),
         )
@@ -244,12 +172,8 @@ class LocalNotificationPolicyTest {
     @Test
     fun engineMutedConversationAllowsDirectMentionWithoutChangingSavedMode() {
         assertTrue(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "muted-group", accountRef = "account-a", isMention = true),
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
+            backgroundShouldPost(
+                update = notificationUpdate(groupIdHex = "muted-group", accountRef = "account-a", isMention = true),
                 conversationNotifyMode = { _, _ -> ChatNotifyMode.MENTIONS_ONLY },
                 engineMuted = true,
             ),
@@ -261,35 +185,26 @@ class LocalNotificationPolicyTest {
     fun engineMuteStillSuppressesOrdinarySelfAndNonMessageUpdates() {
         val updates =
             listOf(
-                update(groupIdHex = "muted-group", isMention = false),
-                update(groupIdHex = "muted-group", isMention = true, isFromSelf = true),
-                update(groupIdHex = "muted-group", isMention = true, trigger = NotificationTriggerFfi.MADE_ADMIN),
-            )
-        updates.forEach { candidate ->
-            assertFalse(
-                LocalNotificationPolicy.shouldPost(
-                    update = candidate,
-                    appInForeground = false,
-                    activeConversationGroupIdHex = null,
-                    activeConversationAccountRef = null,
-                    appLockScreenVisible = false,
-                    engineMuted = true,
+                notificationUpdate(groupIdHex = "muted-group", isMention = false),
+                notificationUpdate(groupIdHex = "muted-group", isMention = true, isFromSelf = true),
+                notificationUpdate(
+                    groupIdHex = "muted-group",
+                    isMention = true,
+                    trigger = NotificationTriggerFfi.MADE_ADMIN,
                 ),
             )
+        updates.forEach { candidate ->
+            assertFalse(backgroundShouldPost(update = candidate, engineMuted = true))
         }
     }
 
     /** The mention exception never overrides per-member mute or the app lock. */
     @Test
     fun engineMutedDirectMentionStillRespectsMemberMuteAndAppLock() {
-        val mention = update(groupIdHex = "muted-group", accountRef = "account-a", isMention = true)
+        val mention = notificationUpdate(groupIdHex = "muted-group", accountRef = "account-a", isMention = true)
         assertFalse(
-            LocalNotificationPolicy.shouldPost(
+            backgroundShouldPost(
                 update = mention,
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
                 engineMuted = true,
                 senderMutedInGroup = mutedMember(groupIdHex = "muted-group"),
             ),
@@ -311,23 +226,15 @@ class LocalNotificationPolicyTest {
         // Engine unmuted must not loosen a stricter local mode: NONE still
         // suppresses, and ALL still posts.
         assertFalse(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "muted-group", accountRef = "account-a"),
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
+            backgroundShouldPost(
+                update = notificationUpdate(groupIdHex = "muted-group", accountRef = "account-a"),
                 conversationNotifyMode = { _, _ -> ChatNotifyMode.NONE },
                 engineMuted = false,
             ),
         )
         assertTrue(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "other-group", accountRef = "account-a"),
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
+            backgroundShouldPost(
+                update = notificationUpdate(groupIdHex = "other-group", accountRef = "account-a"),
                 conversationNotifyMode = { _, _ -> ChatNotifyMode.ALL },
                 engineMuted = false,
             ),
@@ -337,16 +244,13 @@ class LocalNotificationPolicyTest {
     @Test
     fun removalNotificationIgnoresConversationMutes() {
         assertTrue(
-            LocalNotificationPolicy.shouldPost(
-                update(
-                    groupIdHex = "removed-group",
-                    accountRef = "account-a",
-                    trigger = NotificationTriggerFfi.REMOVED_FROM_GROUP,
-                ),
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
+            backgroundShouldPost(
+                update =
+                    notificationUpdate(
+                        groupIdHex = "removed-group",
+                        accountRef = "account-a",
+                        trigger = NotificationTriggerFfi.REMOVED_FROM_GROUP,
+                    ),
                 conversationNotifyMode = { _, _ -> ChatNotifyMode.NONE },
                 engineMuted = true,
             ),
@@ -355,21 +259,15 @@ class LocalNotificationPolicyTest {
 
     @Test
     fun adminRoleNotificationsPostWhenTheConversationAllowsNotifications() {
-        listOf(
-            NotificationTriggerFfi.MADE_ADMIN,
-            NotificationTriggerFfi.REMOVED_AS_ADMIN,
-        ).forEach { trigger ->
+        ADMIN_ROLE_TRIGGERS.forEach { trigger ->
             assertTrue(
-                LocalNotificationPolicy.shouldPost(
-                    update(
-                        groupIdHex = "admin-role-group",
-                        accountRef = "account-a",
-                        trigger = trigger,
-                    ),
-                    appInForeground = false,
-                    activeConversationGroupIdHex = null,
-                    activeConversationAccountRef = null,
-                    appLockScreenVisible = false,
+                backgroundShouldPost(
+                    update =
+                        notificationUpdate(
+                            groupIdHex = "admin-role-group",
+                            accountRef = "account-a",
+                            trigger = trigger,
+                        ),
                     conversationNotifyMode = { _, _ -> ChatNotifyMode.ALL },
                 ),
             )
@@ -378,21 +276,15 @@ class LocalNotificationPolicyTest {
 
     @Test
     fun adminRoleNotificationsRespectConversationMutes() {
-        listOf(
-            NotificationTriggerFfi.MADE_ADMIN,
-            NotificationTriggerFfi.REMOVED_AS_ADMIN,
-        ).forEach { trigger ->
+        ADMIN_ROLE_TRIGGERS.forEach { trigger ->
             assertFalse(
-                LocalNotificationPolicy.shouldPost(
-                    update(
-                        groupIdHex = "admin-role-group",
-                        accountRef = "account-a",
-                        trigger = trigger,
-                    ),
-                    appInForeground = false,
-                    activeConversationGroupIdHex = null,
-                    activeConversationAccountRef = null,
-                    appLockScreenVisible = false,
+                backgroundShouldPost(
+                    update =
+                        notificationUpdate(
+                            groupIdHex = "admin-role-group",
+                            accountRef = "account-a",
+                            trigger = trigger,
+                        ),
                     conversationNotifyMode = { _, _ -> ChatNotifyMode.NONE },
                     engineMuted = true,
                 ),
@@ -402,21 +294,10 @@ class LocalNotificationPolicyTest {
 
     @Test
     fun adminRoleNotificationsNeverPostForDirectMessages() {
-        listOf(
-            NotificationTriggerFfi.MADE_ADMIN,
-            NotificationTriggerFfi.REMOVED_AS_ADMIN,
-        ).forEach { trigger ->
+        ADMIN_ROLE_TRIGGERS.forEach { trigger ->
             assertFalse(
-                LocalNotificationPolicy.shouldPost(
-                    update(
-                        groupIdHex = "direct-message",
-                        trigger = trigger,
-                        isDm = true,
-                    ),
-                    appInForeground = false,
-                    activeConversationGroupIdHex = null,
-                    activeConversationAccountRef = null,
-                    appLockScreenVisible = false,
+                backgroundShouldPost(
+                    update = notificationUpdate(groupIdHex = "direct-message", trigger = trigger, isDm = true),
                 ),
             )
         }
@@ -425,15 +306,17 @@ class LocalNotificationPolicyTest {
     /** A muted member's ordinary message, mention and reaction all go quiet in that one group. */
     @Test
     fun mutedMemberMessagesMentionsAndReactionsAreSuppressedInThatGroup() {
-        assertFalse(postsWithMutedMember(update(groupIdHex = "muted-member-group", accountRef = "account-a")))
+        assertFalse(
+            postsWithMutedMember(notificationUpdate(groupIdHex = "muted-member-group", accountRef = "account-a")),
+        )
         assertFalse(
             postsWithMutedMember(
-                update(groupIdHex = "muted-member-group", accountRef = "account-a", isMention = true),
+                notificationUpdate(groupIdHex = "muted-member-group", accountRef = "account-a", isMention = true),
             ),
         )
         assertFalse(
             postsWithMutedMember(
-                update(groupIdHex = "muted-member-group", accountRef = "account-a", reactionEmoji = "👍"),
+                notificationUpdate(groupIdHex = "muted-member-group", accountRef = "account-a", reactionEmoji = "👍"),
             ),
         )
     }
@@ -441,13 +324,15 @@ class LocalNotificationPolicyTest {
     /** Muting a member is scoped to one group, so the same person still notifies elsewhere. */
     @Test
     fun mutedMemberStillNotifiesInAnotherGroup() {
-        assertTrue(postsWithMutedMember(update(groupIdHex = "other-group", accountRef = "account-a")))
+        assertTrue(postsWithMutedMember(notificationUpdate(groupIdHex = "other-group", accountRef = "account-a")))
     }
 
     /** Muting a member belongs to one local account, so a second account in the same group is unaffected. */
     @Test
     fun mutedMemberStillNotifiesAnotherLocalAccountInTheSameGroup() {
-        assertTrue(postsWithMutedMember(update(groupIdHex = "muted-member-group", accountRef = "account-b")))
+        assertTrue(
+            postsWithMutedMember(notificationUpdate(groupIdHex = "muted-member-group", accountRef = "account-b")),
+        )
     }
 
     /** Only the muted member goes quiet; every other member of that group still notifies. */
@@ -455,10 +340,10 @@ class LocalNotificationPolicyTest {
     fun otherMembersOfTheMutedGroupStillNotify() {
         assertTrue(
             postsWithMutedMember(
-                update(
+                notificationUpdate(
                     groupIdHex = "muted-member-group",
                     accountRef = "account-a",
-                    senderIdHex = OTHER_SENDER_ID,
+                    sender = notificationUser(accountIdHex = OTHER_SENDER_ID),
                 ),
             ),
         )
@@ -476,7 +361,7 @@ class LocalNotificationPolicyTest {
             assertTrue(
                 "per-member mute must not suppress $trigger",
                 postsWithMutedMember(
-                    update(groupIdHex = "muted-member-group", accountRef = "account-a", trigger = trigger),
+                    notificationUpdate(groupIdHex = "muted-member-group", accountRef = "account-a", trigger = trigger),
                 ),
             )
         }
@@ -490,7 +375,11 @@ class LocalNotificationPolicyTest {
             assertTrue(
                 "a blank sender identity must fail open",
                 postsWithMutedMember(
-                    update(groupIdHex = "muted-member-group", accountRef = "account-a", senderIdHex = blankSender),
+                    notificationUpdate(
+                        groupIdHex = "muted-member-group",
+                        accountRef = "account-a",
+                        sender = notificationUser(accountIdHex = blankSender),
+                    ),
                     senderMutedInGroup = mutesEverything,
                 ),
             )
@@ -503,7 +392,7 @@ class LocalNotificationPolicyTest {
         val mutesEverything: GroupSenderMutePredicate = { _, _, _ -> true }
         assertTrue(
             postsWithMutedMember(
-                update(groupIdHex = "direct-message", accountRef = "account-a", isDm = true),
+                notificationUpdate(groupIdHex = "direct-message", accountRef = "account-a", isDm = true),
                 senderMutedInGroup = mutesEverything,
             ),
         )
@@ -513,13 +402,7 @@ class LocalNotificationPolicyTest {
     @Test
     fun defaultSenderMuteLookupSuppressesNothing() {
         assertTrue(
-            LocalNotificationPolicy.shouldPost(
-                update(groupIdHex = "muted-member-group", accountRef = "account-a"),
-                appInForeground = false,
-                activeConversationGroupIdHex = null,
-                activeConversationAccountRef = null,
-                appLockScreenVisible = false,
-            ),
+            backgroundShouldPost(notificationUpdate(groupIdHex = "muted-member-group", accountRef = "account-a")),
         )
     }
 
@@ -559,65 +442,57 @@ class LocalNotificationPolicyTest {
         assertFalse(post(state, groupIdHex = "active-group", accountRef = "account-a"))
     }
 
+    private fun backgroundShouldPost(
+        update: NotificationUpdateFfi,
+        conversationNotifyMode: (String, String) -> ChatNotifyMode = { _, _ -> ChatNotifyMode.ALL },
+        engineMuted: Boolean = false,
+        senderMutedInGroup: GroupSenderMutePredicate = { _, _, _ -> false },
+        categoryEnabled: (String, String, NotificationChannelSpec) -> Boolean? = { _, _, _ -> null },
+    ): Boolean =
+        LocalNotificationPolicy.shouldPost(
+            update = update,
+            appInForeground = false,
+            activeConversationGroupIdHex = null,
+            activeConversationAccountRef = null,
+            appLockScreenVisible = false,
+            conversationNotifyMode = conversationNotifyMode,
+            engineMuted = engineMuted,
+            senderMutedInGroup = senderMutedInGroup,
+            categoryEnabled = categoryEnabled,
+        )
+
+    private fun foregroundShouldPost(
+        update: NotificationUpdateFfi,
+        appInForeground: Boolean = true,
+        activeGroupIdHex: String? = "active-group",
+        activeAccountRef: String? = "account-a",
+        appLockScreenVisible: Boolean = false,
+    ): Boolean =
+        LocalNotificationPolicy.shouldPost(
+            update = update,
+            appInForeground = appInForeground,
+            activeConversationGroupIdHex = activeGroupIdHex,
+            activeConversationAccountRef = activeAccountRef,
+            appLockScreenVisible = appLockScreenVisible,
+        )
+
     private fun post(
         state: NotificationSuppression,
         groupIdHex: String,
         accountRef: String,
     ): Boolean =
-        LocalNotificationPolicy.shouldPost(
-            update(groupIdHex = groupIdHex, accountRef = accountRef),
+        foregroundShouldPost(
+            update = notificationUpdate(groupIdHex = groupIdHex, accountRef = accountRef),
             appInForeground = state.inForeground,
-            activeConversationGroupIdHex = state.activeConversationGroupIdHex,
-            activeConversationAccountRef = state.activeConversationAccountRef,
-            appLockScreenVisible = false,
+            activeGroupIdHex = state.activeConversationGroupIdHex,
+            activeAccountRef = state.activeConversationAccountRef,
         )
-
-    /** Builds a typed native update with explicit sender and self-origin fields for policy cases. */
-    private fun update(
-        groupIdHex: String,
-        accountRef: String = "account",
-        isMention: Boolean = false,
-        trigger: NotificationTriggerFfi = NotificationTriggerFfi.NEW_MESSAGE,
-        isDm: Boolean = false,
-        senderIdHex: String = DEFAULT_SENDER_ID,
-        reactionEmoji: String? = null,
-        isFromSelf: Boolean = false,
-    ) = NotificationUpdateFfi(
-        isMention = isMention,
-        notificationKey = "message:$accountRef:message",
-        conversationKey = "conversation:$accountRef:$groupIdHex",
-        trigger = trigger,
-        trafficClass = dev.ipf.marmotkit.NotificationTrafficClassFfi.STANDARD,
-        accountRef = accountRef,
-        accountIdHex = accountRef,
-        groupIdHex = groupIdHex,
-        groupName = "General",
-        isDm = isDm,
-        messageIdHex = "message",
-        sender = user(accountIdHex = senderIdHex),
-        receiver = user(accountIdHex = accountRef, displayName = "Me"),
-        previewText = "Hello",
-        reactionEmoji = reactionEmoji,
-        reactedToPreview = null,
-        timestampMs = 1234,
-        isFromSelf = isFromSelf,
-        sticker = null,
-    )
-
-    private fun user(
-        accountIdHex: String = DEFAULT_SENDER_ID,
-        displayName: String? = null,
-    ) = NotificationUserFfi(
-        accountIdHex = accountIdHex,
-        displayName = displayName,
-        pictureUrl = null,
-    )
 
     /** Silences exactly one account/group/member triple, matching the stored preference's scope. */
     private fun mutedMember(
         accountRef: String = "account-a",
         groupIdHex: String = "muted-member-group",
-        senderIdHex: String = DEFAULT_SENDER_ID,
+        senderIdHex: String = NotificationFixtureDefaults.SENDER_ACCOUNT_ID_HEX,
     ): GroupSenderMutePredicate =
         { candidateAccount, candidateGroup, candidateSender ->
             candidateAccount == accountRef && candidateGroup == groupIdHex && candidateSender == senderIdHex
@@ -627,18 +502,18 @@ class LocalNotificationPolicyTest {
     private fun postsWithMutedMember(
         update: NotificationUpdateFfi,
         senderMutedInGroup: GroupSenderMutePredicate = mutedMember(),
-    ): Boolean =
-        LocalNotificationPolicy.shouldPost(
-            update = update,
-            appInForeground = false,
-            activeConversationGroupIdHex = null,
-            activeConversationAccountRef = null,
-            appLockScreenVisible = false,
-            senderMutedInGroup = senderMutedInGroup,
-        )
+    ): Boolean = backgroundShouldPost(update = update, senderMutedInGroup = senderMutedInGroup)
 
     private companion object {
-        const val DEFAULT_SENDER_ID = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         const val OTHER_SENDER_ID = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+        val ADMIN_ROLE_TRIGGERS =
+            listOf(NotificationTriggerFfi.MADE_ADMIN, NotificationTriggerFfi.REMOVED_AS_ADMIN)
+        val mutedGroupOnlyMode: (String, String) -> ChatNotifyMode = { accountRef, groupIdHex ->
+            if (accountRef == "account-a" && groupIdHex == "muted-group") {
+                ChatNotifyMode.NONE
+            } else {
+                ChatNotifyMode.ALL
+            }
+        }
     }
 }

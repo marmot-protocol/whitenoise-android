@@ -102,6 +102,7 @@ internal data class ReactionDetailsReadState(
     val failed: Boolean = false,
     val hasSnapshot: Boolean = true,
     val viewerAccountId: String? = null,
+    val viewerAccountRef: String? = null,
     val onRetry: () -> Unit = {},
     val tallyArtworkIds: Map<String, String?> = emptyMap(),
 )
@@ -119,7 +120,10 @@ internal fun ReactionDetailsSheet(
     onRemoveOwnReaction: ((String) -> Unit)?,
     onDismissRequest: () -> Unit,
     readState: ReactionDetailsReadState =
-        ReactionDetailsReadState(viewerAccountId = appState.activeAccount?.accountIdHex),
+        ReactionDetailsReadState(
+            viewerAccountId = appState.activeAccount?.accountIdHex,
+            viewerAccountRef = appState.activeAccountRef,
+        ),
     initialEmoji: String? = null,
     summaryClearance: Dp = ReactionDetailsSummaryClearance,
     allowRemoteAvatarFetch: (String) -> Boolean = { sender ->
@@ -172,7 +176,10 @@ internal fun ReactionDetailsContent(
     appState: WhiteNoiseAppState,
     onRemoveOwnReaction: ((String) -> Unit)?,
     readState: ReactionDetailsReadState =
-        ReactionDetailsReadState(viewerAccountId = appState.activeAccount?.accountIdHex),
+        ReactionDetailsReadState(
+            viewerAccountId = appState.activeAccount?.accountIdHex,
+            viewerAccountRef = appState.activeAccountRef,
+        ),
     initialEmoji: String? = null,
     allowRemoteAvatarFetch: (String) -> Boolean = { sender ->
         !appState.runtimeMirrors.blocks.isBlockedOrUnresolved(appState.activeAccountRef, sender)
@@ -220,6 +227,7 @@ internal fun ReactionDetailsContent(
                 visibleParticipants,
                 appState,
                 readState.viewerAccountId,
+                readState.viewerAccountRef,
                 onRemoveOwnReaction,
                 allowRemoteAvatarFetch,
             )
@@ -234,6 +242,7 @@ private fun ReactionParticipantList(
     participants: List<ReactionParticipant>,
     appState: WhiteNoiseAppState,
     viewerAccountId: String?,
+    viewerAccountRef: String?,
     onRemoveOwnReaction: ((String) -> Unit)?,
     allowRemoteAvatarFetch: (String) -> Boolean,
 ) {
@@ -248,6 +257,7 @@ private fun ReactionParticipantList(
             ReactionParticipantRow(
                 participant = participant,
                 appState = appState,
+                accountRef = viewerAccountRef,
                 mine = isMine,
                 allowRemoteAvatarFetch = allowRemoteAvatarFetch(participant.sender),
                 onRemove =
@@ -319,6 +329,7 @@ private fun ReactionFilterChips(
 private fun ReactionParticipantRow(
     participant: ReactionParticipant,
     appState: WhiteNoiseAppState,
+    accountRef: String?,
     mine: Boolean,
     allowRemoteAvatarFetch: Boolean,
     onRemove: (() -> Unit)?,
@@ -326,7 +337,7 @@ private fun ReactionParticipantRow(
     val shortIdentity =
         appState.shortNpub(participant.sender).ifBlank { IdentityFormatter.short(participant.sender, 10, 8) }
     val npub = appState.npubForDisplay(participant.sender)
-    val displayName = appState.displayName(participant.sender).ifBlank { shortIdentity }
+    val displayName = appState.displayNameForAccount(accountRef, participant.sender).ifBlank { shortIdentity }
     val headline: @Composable () -> Unit = {
         if (!mine && abbreviatesPublicKey(displayName, npub)) {
             PublicKeyCopyText(displayName, npub, style = MaterialTheme.typography.bodyLarge, keyboardFocusable = true)
@@ -347,7 +358,7 @@ private fun ReactionParticipantRow(
             title = displayName,
             seed = participant.sender,
             size = 40.dp,
-            pictureUrl = appState.contactAvatarSource(participant.sender),
+            pictureUrl = appState.contactAvatarSource(participant.sender, accountRef = accountRef),
             followedAccount = participant.sender,
             allowRemoteFetch = allowRemoteAvatarFetch,
         )

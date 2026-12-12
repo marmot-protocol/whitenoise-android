@@ -35,7 +35,6 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PeoplePickerRanking
-import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
@@ -56,26 +55,6 @@ import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-
-internal enum class GroupMemberMenuAction {
-    GrantAdmin,
-    RevokeAdmin,
-    RemoveMember,
-    StepDownAsAdmin,
-}
-
-internal fun groupMemberMenuActions(
-    viewerIsMember: Boolean,
-    viewerIsAdmin: Boolean,
-    targetIsSelf: Boolean,
-    targetIsAdmin: Boolean,
-): List<GroupMemberMenuAction> =
-    when {
-        !viewerIsMember || !viewerIsAdmin -> emptyList()
-        targetIsSelf -> if (targetIsAdmin) listOf(GroupMemberMenuAction.StepDownAsAdmin) else emptyList()
-        targetIsAdmin -> listOf(GroupMemberMenuAction.RevokeAdmin, GroupMemberMenuAction.RemoveMember)
-        else -> listOf(GroupMemberMenuAction.GrantAdmin, GroupMemberMenuAction.RemoveMember)
-    }
 
 /**
  * Member rows are rendered in [Column] containers, so Compose would otherwise
@@ -222,12 +201,6 @@ internal fun TransferAdminSheet(
         }
     }
 }
-
-/** The chat-list Delete flow when the active account is the sole admin (#1131). */
-internal data class SoleAdminDeletePrompt(
-    val item: ChatListItem,
-    val candidates: List<AppGroupMemberRecordFfi>,
-)
 
 private fun soleAdminEmptyPickerTag(empty: Boolean): Modifier =
     if (empty) {

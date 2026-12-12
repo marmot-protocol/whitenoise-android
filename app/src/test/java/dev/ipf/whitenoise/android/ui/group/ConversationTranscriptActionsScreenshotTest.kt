@@ -79,7 +79,7 @@ class ConversationTranscriptActionsScreenshotTest : ShotsComposeTest() {
             WhiteNoiseTheme(darkTheme = dark) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(
-                        Modifier.padding(horizontal = Dimens.spaceLg),
+                        Modifier.padding(vertical = Dimens.spaceSm),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         ConversationTranscriptActions(

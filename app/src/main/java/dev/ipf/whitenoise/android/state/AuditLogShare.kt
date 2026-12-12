@@ -209,6 +209,7 @@ internal fun confinedRegularAuditFile(
     // is compared in the same namespace as [allowedRealRoot].
     val real = runCatching { lexical.toRealPath() }.getOrNull() ?: return null
     if (!real.startsWith(allowedRealRoot) || !Files.isRegularFile(real, LinkOption.NOFOLLOW_LINKS)) return null
+    if (real.fileName?.toString() == KEY_REVEAL_AUDIT_FILE) return null
     return real.toFile()
 }
 

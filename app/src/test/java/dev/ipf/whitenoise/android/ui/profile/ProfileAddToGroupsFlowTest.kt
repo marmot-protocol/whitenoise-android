@@ -80,6 +80,8 @@ class ProfileAddToGroupsFlowTest {
     @Test fun addToGroupsAndBackReuseOneModalHost() {
         renderProfile()
         val hostDialog = latestComponentDialog()
+        composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
+        finishContentTransition()
         composeRule.onNodeWithText(app.getString(R.string.person_add_to_group)).performScrollTo().performClick()
         finishContentTransition()
         assertSame(hostDialog, latestComponentDialog())
@@ -87,12 +89,18 @@ class ProfileAddToGroupsFlowTest {
         composeRule.runOnUiThread { hostDialog.onBackPressedDispatcher.onBackPressed() }
         finishContentTransition()
         assertSame(hostDialog, latestComponentDialog())
-        composeRule.onNodeWithTag(PROFILE_SHEET_CONTENT_TAG).assertExists()
+        composeRule.onNodeWithTag("person_profile.groups_hub_screen").assertExists()
         composeRule.onNodeWithTag(PROFILE_ADD_TO_GROUPS_CONTENT_TAG).assertDoesNotExist()
+        composeRule.runOnUiThread { hostDialog.onBackPressedDispatcher.onBackPressed() }
+        finishContentTransition()
+        assertSame(hostDialog, latestComponentDialog())
+        composeRule.onNodeWithTag(PROFILE_SHEET_CONTENT_TAG).assertExists()
     }
 
     @Test fun profileWithoutSharedGroupsOffersAddWithoutAnEmptyGroupsRow() {
         renderProfile()
+        composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
+        finishContentTransition()
         composeRule.onNodeWithText(app.getString(R.string.person_groups_in_common)).assertDoesNotExist()
         composeRule
             .onNodeWithText(app.getString(R.string.person_add_to_group))

@@ -57,6 +57,7 @@ internal fun CompleteReactionDetailsSheet(
                     hasSnapshot = details.participants != null,
                     onRetry = { retry++ },
                     viewerAccountId = controller.boundAccountIdHex,
+                    viewerAccountRef = controller.conversationAccountRef,
                     tallyArtworkIds =
                         remember(tallies) {
                             tallies.orEmpty().associate { it.emoji to it.reactionMessageIdHex }

@@ -27,6 +27,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -38,6 +40,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.withGroupReviewActorNpub
+import dev.ipf.whitenoise.android.ui.common.FollowedPeople
+import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.group.ChatInfoQuickActions
 import dev.ipf.whitenoise.android.ui.group.ConversationMuteControl
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
@@ -183,6 +187,45 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
             darkTheme = false,
         )
 
+    /** Member profile opened from inside a group by an admin puts Group actions first above Contact and Groups. */
+    @Test fun otherProfileFromGroupAdminLight() =
+        captureProfile(
+            snapshot = "profile_sheet_from_group_admin_light.png",
+            targetHex = PEER_HEX,
+            profile =
+                UserProfileMetadataFfi(
+                    name = "wise-bee",
+                    displayName = "Wise Bee",
+                    about = "Trail runner and weekend organizer.",
+                    picture = null,
+                    banner = null,
+                    nip05 = null,
+                    lud16 = "wisebee@example.com",
+                ),
+            darkTheme = false,
+            groupContextAdmin = true,
+        )
+
+    /** Member profile opened from inside a group by a non-admin shows per-group mute first on AMOLED black. */
+    @Test fun otherProfileFromGroupMemberAmoled() =
+        captureProfile(
+            snapshot = "profile_sheet_from_group_member_amoled.png",
+            targetHex = PEER_HEX,
+            profile =
+                UserProfileMetadataFfi(
+                    name = "wise-bee",
+                    displayName = "Wise Bee",
+                    about = "Trail runner and weekend organizer.",
+                    picture = null,
+                    banner = null,
+                    nip05 = null,
+                    lud16 = "wisebee@example.com",
+                ),
+            darkTheme = true,
+            amoled = true,
+            groupContextAdmin = false,
+        )
+
     @Test fun ownProfileAmoled() =
         captureProfile(
             snapshot = "profile_sheet_own_full_amoled.png",
@@ -222,7 +265,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
             fontScale = 2f,
         )
 
-    /** The danger zone's reset row and its review, which names the acting account, lead to the local reset. */
+    /** Group management's reset row and its review, which names the acting account, lead to the local reset. */
     @Test fun groupAdminResetConfirmationLight() {
         val selfProfile = UserProfileMetadataFfi("Alice", "Alice", null, null, null, null, null)
         val state = appState(SELF_HEX, selfProfile).withGroupReviewActorNpub(SELF_HEX, SELF_NPUB)
@@ -233,6 +276,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
             darkTheme = false,
             state = state,
         )
+        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
         val reset = app.getString(R.string.group_reset_action)
         composeRule.onNodeWithText(reset).performScrollTo()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_details_reset_row_light.png")
@@ -251,11 +295,130 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
             darkTheme = true,
             amoled = true,
         )
+        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_info.transfer_admin").performScrollTo().assertIsNotEnabled()
         composeRule
             .onNodeWithTag("chat_info.lifecycle")
             .performScrollTo()
             .captureRoboImage("src/test/snapshots/group_details_all_admin_transfer_amoled.png")
+    }
+
+    /** Full-viewport view of the dedicated Group management sub-page for an admin. */
+    @Test fun groupManagementAdminLight() {
+        renderGroupDetails(group(admin = true), groupMembers(), darkTheme = false)
+        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/group_management_admin_light.png")
+    }
+
+    /** Full-viewport view of Group management for a non-admin member (read-only policy without dead chevron). */
+    @Test fun groupManagementMemberLight() {
+        renderGroupDetails(group(admin = false), groupMembers(), darkTheme = false)
+        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/group_management_member_light.png")
+    }
+
+    /** Full-viewport view of the Layer 2 Chat settings sub-page. */
+    @Test fun chatSettingsLight() {
+        renderGroupDetails(group(admin = true), groupMembers(), darkTheme = false)
+        composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_settings_light.png")
+    }
+
+    /** Full-viewport view of the dedicated Reading & language sub-page opened from Chat settings. */
+    @Test fun chatReadingLanguageLight() {
+        renderGroupDetails(group(admin = true), groupMembers(), darkTheme = false)
+        composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
+        composeRule.onNodeWithTag("chat_info.reading_language").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_reading_language_light.png")
+    }
+
+    /** Full-viewport view of Developer tools with developer mode enabled (Transcript, MLS, Push panels inside). */
+    @Test fun groupInfoDeveloperLight() {
+        val state = appState()
+        state.updateDeveloperMode(true)
+        renderGroupDetails(group(admin = true), groupMembers(), darkTheme = false, state = state)
+        composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/group_info_developer_light.png")
+    }
+
+    /** Scrolled bottom of User Profile showing Layer 1 primary card and isolated Safety card above Message. */
+    @Test fun otherProfileBottomLight() {
+        captureProfile(
+            snapshot = null,
+            targetHex = PEER_HEX,
+            profile =
+                UserProfileMetadataFfi(
+                    name = "wise-bee",
+                    displayName = "Wise Bee",
+                    about = "Trail runner and weekend organizer.",
+                    picture = null,
+                    banner = null,
+                    nip05 = null,
+                    lud16 = "wisebee@example.com",
+                ),
+            darkTheme = false,
+        )
+        composeRule.onNodeWithTag("person_profile.safety").performScrollTo()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_sheet_other_bottom_light.png")
+    }
+
+    /** Layer 2 Contact settings sub-screen opened from User Profile. */
+    @Test fun profileContactSettingsLight() {
+        captureProfile(
+            snapshot = null,
+            targetHex = PEER_HEX,
+            profile =
+                UserProfileMetadataFfi(
+                    name = "wise-bee",
+                    displayName = "Wise Bee",
+                    about = "Trail runner and weekend organizer.",
+                    picture = null,
+                    banner = null,
+                    nip05 = null,
+                    lud16 = "wisebee@example.com",
+                ),
+            darkTheme = false,
+        )
+        composeRule.onNodeWithTag("person_profile.contact_settings").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_contact_settings_light.png")
+    }
+
+    /** Layer 2 Groups sub-screen opened from User Profile. */
+    @Test fun profileGroupsHubLight() {
+        captureProfile(
+            snapshot = null,
+            targetHex = PEER_HEX,
+            profile =
+                UserProfileMetadataFfi(
+                    name = "wise-bee",
+                    displayName = "Wise Bee",
+                    about = "Trail runner and weekend organizer.",
+                    picture = null,
+                    banner = null,
+                    nip05 = null,
+                    lud16 = "wisebee@example.com",
+                ),
+            darkTheme = false,
+        )
+        composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_groups_hub_light.png")
+    }
+
+    /** Full uncut vertical capture of Layer 1 Group Details so the entire screen is visible in one frame. */
+    @Test
+    @Config(qualifiers = "w360dp-h920dp-mdpi")
+    fun groupAdminFullVerticalLight() {
+        renderGroupDetails(group(admin = true), groupMembers(), darkTheme = false)
+        assertUnavailableCallsAreAbsent()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/group_details_admin_vertical_light.png")
     }
 
     @Test fun transferAdminPickerLight() = captureTransferAdmin("transfer_admin_picker_light.png")
@@ -272,6 +435,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
             darkTheme = false,
             state = state,
         )
+        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_info.transfer_admin").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodes(hasText(namedMember)).fetchSemanticsNodes().isNotEmpty()
@@ -342,18 +506,46 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
         amoled: Boolean = false,
         fontScale: Float = 1f,
         npub: String = if (targetHex == SELF_HEX) SELF_NPUB else PEER_NPUB,
+        groupContextAdmin: Boolean? = null,
     ) {
         val appState = appState(profileHex = targetHex, profile = profile)
         appState.presentDiscoveredProfile(npub, profile)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
-                ProfileSheet(
+        val blockSnapshot = BlockListSnapshotFfi(1uL, emptyList())
+        appState.runtimeMirrors.blocks.bind(ACCOUNT_REF) {
+            object : BlockListSubscriptionInterface {
+                override fun snapshot(): BlockListSnapshotFfi = blockSnapshot
+
+                override suspend fun next(): BlockListSnapshotFfi? = null
+            }
+        }
+        appState.runtimeMirrors.blocks.install(blockSnapshot)
+        val followed =
+            FollowedPeople.of(
+                follows = emptyList(),
+                ownAccountIdHex = SELF_HEX,
+                accountRef = ACCOUNT_REF,
+                relationshipRevision = appState.relationshipRevision,
+            )
+        val groupController =
+            groupContextAdmin?.let { isAdmin ->
+                ConversationController(
                     appState = appState,
-                    npub = npub,
-                    onOpenGroup = { _, _ -> },
-                    onStartGroup = {},
-                    onDismiss = {},
+                    initialGroup = group(admin = isAdmin),
+                    initialMemberSnapshot = GroupMemberSnapshot(groupMembers()),
                 )
+            }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalFollowedPeople provides followed) {
+                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
+                    ProfileSheet(
+                        appState = appState,
+                        npub = npub,
+                        onOpenGroup = { _, _ -> },
+                        onStartGroup = {},
+                        onDismiss = {},
+                        adminController = groupController,
+                    )
+                }
             }
         }
         composeRule.waitForIdle()

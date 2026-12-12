@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.marmotkit.BlockedUserFfi
@@ -188,7 +189,7 @@ internal class BlockListMirror {
     internal fun markUnavailable() {
         val unavailable = atomicSnapshot.copy(available = false)
         atomicSnapshot = unavailable
-        composeSnapshot = unavailable
+        Snapshot.withMutableSnapshot { composeSnapshot = unavailable }
     }
 
     /** Atomically publishes the off-main snapshot before updating Compose-observable state. */
@@ -207,7 +208,7 @@ internal class BlockListMirror {
                 blockedIds = users.mapTo(hashSetOf()) { it.publicKey.lowercase(Locale.ROOT) },
             )
         atomicSnapshot = next
-        composeSnapshot = next
+        Snapshot.withMutableSnapshot { composeSnapshot = next }
     }
 
     /** Mirrors the account's block list until it ends, and shows a failing list as unavailable, not a crash. */
