@@ -30,7 +30,15 @@
       {
         "surface": "Stored avatars carry the worker domain into fetch admission",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/core/AvatarImageLoader.kt",
-        "anchor": "fetchGate.withPermit(fetchLane, request.domain)",
+        "anchor": "fetchGate.execute(",
+        "test_ids": [
+          "CHL-048"
+        ]
+      },
+      {
+        "surface": "Stored avatar byte reads overlap single-use isolated decodes during cold chat-list scroll",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/core/AvatarImageLoader.kt",
+        "anchor": "AvatarFetchStep.StoredReadAndDecode(",
         "test_ids": [
           "CHL-048"
         ]
