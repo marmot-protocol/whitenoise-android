@@ -25,10 +25,13 @@ import org.robolectric.annotation.Config
  */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ComposerSecretWarningScreenshotTest : ShotsComposeTest() {
+    /** Captures the nsec inline banner in light theme and checks its Remove key button. */
     @Test fun secretBannerLight() = captureBanner("light", dark = false)
 
+    /** Captures the nsec inline banner in dark AMOLED theme with its outline border. */
     @Test fun secretBannerAmoled() = captureBanner("amoled", dark = true, amoled = true)
 
+    /** Captures the ncryptsec inline banner at 200% font scale in RTL layout. */
     @Test fun secretBannerLargeRtl() =
         captureBanner(
             "large_rtl",
@@ -37,10 +40,13 @@ class ComposerSecretWarningScreenshotTest : ShotsComposeTest() {
             kind = OutgoingSecretKind.EncryptedPrivateKey,
         )
 
+    /** Captures the nsec send confirmation dialog in light theme and checks all three actions. */
     @Test fun secretDialogLight() = captureDialog("light", dark = false)
 
+    /** Captures the nsec send confirmation dialog in dark AMOLED theme. */
     @Test fun secretDialogAmoled() = captureDialog("amoled", dark = true, amoled = true)
 
+    /** Captures the ncryptsec send confirmation dialog at 200% font scale in RTL layout. */
     @Test fun secretDialogLargeRtl() =
         captureDialog(
             "large_rtl",
@@ -49,6 +55,7 @@ class ComposerSecretWarningScreenshotTest : ShotsComposeTest() {
             kind = OutgoingSecretKind.EncryptedPrivateKey,
         )
 
+    /** Renders the inline banner, records its baseline, and verifies Remove key triggers once. */
     private fun captureBanner(
         name: String,
         dark: Boolean,
@@ -83,6 +90,7 @@ class ComposerSecretWarningScreenshotTest : ShotsComposeTest() {
         composeRule.runOnIdle { assertEquals(1, removed) }
     }
 
+    /** Renders the confirmation dialog, records its baseline, and verifies each action hits only its callback. */
     private fun captureDialog(
         name: String,
         dark: Boolean,

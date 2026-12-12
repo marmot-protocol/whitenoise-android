@@ -21,6 +21,14 @@
         ]
       },
       {
+        "surface": "Queued notification reply containing a private key fails terminally with notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationReplyWorker.kt",
+        "anchor": "R.string.notification_reply_secret_blocked",
+        "test_ids": [
+          "SEC-021"
+        ]
+      },
+      {
         "surface": "Background actions respect the App Lock grace deadline",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationReplyWorker.kt",
         "anchor": "lockedReplyResult(action, containsLegacyPlaintext",

@@ -70,6 +70,7 @@ internal class ComposerSecretGuard(
     var pendingSend by mutableStateOf<PendingSecretSend?>(null)
         private set
 
+    /** Intercepts [text] when it contains a detected secret; otherwise invokes [onProceed] immediately. */
     fun requestSend(
         text: String,
         onProceed: () -> Unit,
@@ -84,18 +85,21 @@ internal class ComposerSecretGuard(
         }
     }
 
+    /** Clears the pending confirmation and dispatches the intercepted send anyway. */
     fun confirmPendingSend() {
         val pending = pendingSend ?: return
         pendingSend = null
         pending.onConfirm()
     }
 
+    /** Clears the pending confirmation without sending and notifies the cancelled caller. */
     fun dismissPendingSend() {
         val pending = pendingSend ?: return
         pendingSend = null
         pending.onCancel()
     }
 
+    /** Cancels any pending send and strips detected secret keys from the active draft. */
     fun removeKeyFromDraft() {
         dismissPendingSend()
         val current = textState.valueState.value
@@ -106,11 +110,13 @@ internal class ComposerSecretGuard(
         if (!isEditing()) onDraftChange(updated, textChanged)
     }
 
+    /** Wraps a composer text send callback so outgoing secrets pause for confirmation. */
     fun <T> wrapSend(send: (String, T) -> Unit): (String, T) -> Unit =
         { text, callback ->
             requestSend(text = text, onProceed = { send(text, callback) })
         }
 
+    /** Wraps an attachment-caption send callback, resetting its in-flight callback on dismissal. */
     fun wrapSendAttachments(send: ((String, (Boolean) -> Unit) -> Unit)?): ((String, (Boolean) -> Unit) -> Unit)? =
         send?.let { delegate ->
             { caption, onResult ->

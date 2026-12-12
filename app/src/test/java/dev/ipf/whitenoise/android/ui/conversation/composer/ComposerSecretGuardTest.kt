@@ -12,6 +12,7 @@ class ComposerSecretGuardTest {
     private val sampleNsec = "nsec1" + "q".repeat(58)
     private val sampleNcryptsec = "ncryptsec1" + "q".repeat(152)
 
+    /** Verifies safe text bypasses the dialog and reaches the send callback immediately. */
     @Test
     fun safeTextSendsImmediatelyWithoutPausing() {
         val textState = ComposerTextState(TextFieldValue("hello world"))
@@ -25,6 +26,7 @@ class ComposerSecretGuardTest {
         assertNull(guard.pendingSend)
     }
 
+    /** Verifies sending an nsec pauses for confirmation, stays unsent on dismiss, and sends on confirm. */
     @Test
     fun nsecSendPausesUntilConfirmedOrDismissed() {
         val draft = "Check this: $sampleNsec"
@@ -58,6 +60,7 @@ class ComposerSecretGuardTest {
         assertNull(persistedDraft)
     }
 
+    /** Verifies Remove key strips secrets from the editor and persists the scrubbed draft outside edit mode. */
     @Test
     fun removeKeyStripsSecretAndPersistsDraftOutsideEditMode() {
         val textState = ComposerTextState(TextFieldValue("Help $sampleNsec please"))
@@ -78,6 +81,7 @@ class ComposerSecretGuardTest {
         assertEquals(listOf("Help please" to true), draftUpdates)
     }
 
+    /** Verifies Remove key during an in-place message edit does not overwrite the persisted draft. */
     @Test
     fun removeKeyWhileEditingDoesNotOverwritePersistedDraft() {
         val textState = ComposerTextState(TextFieldValue(sampleNsec))
@@ -96,6 +100,7 @@ class ComposerSecretGuardTest {
         assertFalse(draftChanged)
     }
 
+    /** Verifies attachment captions containing a secret reset the in-flight callback on dismiss and send on confirm. */
     @Test
     fun attachmentCaptionSecretCancelsInFlightCallbackOnDismiss() {
         val textState = ComposerTextState(TextFieldValue(sampleNcryptsec))

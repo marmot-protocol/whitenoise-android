@@ -10,26 +10,25 @@ internal enum class OutgoingSecretKind {
 }
 
 /**
- * Pure detector for Nostr private key material (`nsec1...` and `ncryptsec1...`) in outgoing
- * message drafts. Never logs or returns the matched secret substring.
+ * Stopgap Android-side detector for Nostr private key material (`nsec1...` and `ncryptsec1...`)
+ * in outgoing text until MarmotKit exposes the shared MDK detector (marmot-protocol/mdk#4252).
+ * Never logs or returns the matched secret substring.
  */
 internal object OutgoingSecretDetector {
     private const val NSEC_PREFIX = "nsec1"
     private const val NCRYPTSEC_PREFIX = "ncryptsec1"
-    private const val NSEC_TOTAL_LENGTH = 63
+    private const val NOSTR_URI_PREFIX = "nostr:"
     private const val NSEC_PAYLOAD_BYTES = 32
+    private const val NIP49_STANDARD_LENGTH = 162
     private const val BECH32_FROM_BITS = 5
     private const val BECH32_TO_BITS = 8
+    private const val ASCII_LIMIT = 128
 
-    // Bech32 alphabet: a-z and 0-9 excluding b, i, o, 1. Matches bare and nostr:-prefixed keys.
-    private val NSEC_CANDIDATE =
-        Regex("(?i)(?<![a-z0-9])(?:nostr:)?(nsec1[ac-hj-np-z02-9]{58})([a-z0-9]?)")
+    // Bech32 alphabet: a-z and 0-9 excluding b, i, o, 1.
+    private val NSEC_TOKEN = Regex("(?i)nsec1[ac-hj-np-z02-9]{58}")
 
     // Mirrors IdentityEntryInput's NIP-49 body length bounds (standard v2 is 152 body chars).
-    private val NCRYPTSEC_CANDIDATE =
-        Regex("(?i)(?<![a-z0-9])(?:nostr:)?(ncryptsec1[ac-hj-np-z02-9]{50,300})(?![a-z0-9])")
-
-    private val MULTIPLE_HORIZONTAL_SPACES = Regex("[ \\t]{2,}")
+    private val NCRYPTSEC_TOKEN = Regex("(?i)ncryptsec1[ac-hj-np-z02-9]{50,300}")
 
     /**
      * Returns the highest-risk secret kind present in [text], or null when no secret key is found.
@@ -38,81 +37,162 @@ internal object OutgoingSecretDetector {
     fun detect(text: String): OutgoingSecretKind? {
         if (!mayContainSecret(text)) return null
         return when {
-            hasNsec(text) -> OutgoingSecretKind.PrivateKey
-            NCRYPTSEC_CANDIDATE.containsMatchIn(text) -> OutgoingSecretKind.EncryptedPrivateKey
+            NSEC_TOKEN.findAll(text).any { resolveNsecRange(text, it) != null } ->
+                OutgoingSecretKind.PrivateKey
+            NCRYPTSEC_TOKEN.findAll(text).any { resolveNcryptsecRange(text, it) != null } ->
+                OutgoingSecretKind.EncryptedPrivateKey
             else -> null
         }
     }
 
     /**
      * Removes every detected secret token (including any leading `nostr:` prefix) from [text],
-     * collapsing stray spaces left behind so the remaining draft stays readable.
+     * collapsing whitespace only at the removal seams so unrelated lines and indentation stay intact.
      */
     fun stripSecrets(text: String): String {
         val ranges = if (mayContainSecret(text)) secretRanges(text) else emptyList()
         if (ranges.isEmpty()) return text
-        val stripped =
-            buildString(text.length) {
-                var cursor = 0
-                for (range in ranges) {
-                    if (range.first > cursor) append(text, cursor, range.first)
-                    cursor = maxOf(cursor, range.last + 1)
-                }
-                if (cursor < text.length) append(text, cursor, text.length)
-            }
-        return normalizeStrippedText(stripped)
+        return spliceOutRanges(text, ranges)
     }
 
+    /** Fast-path substring precheck avoiding regex allocations on ordinary drafts. */
     private fun mayContainSecret(text: String): Boolean =
         text.contains(NSEC_PREFIX, ignoreCase = true) ||
             text.contains(NCRYPTSEC_PREFIX, ignoreCase = true)
 
-    private fun hasNsec(text: String): Boolean = NSEC_CANDIDATE.findAll(text).any(::isValidNsecMatch)
-
-    private fun isValidNsecMatch(match: MatchResult): Boolean {
-        val trailing = match.groupValues[2]
-        if (trailing.isEmpty()) return true
-        return isChecksumValidNsec(match.groupValues[1])
+    /** Resolves a bounded shape match or a glued checksum-valid 63-char `nsec1...` match. */
+    private fun resolveNsecRange(
+        text: String,
+        match: MatchResult,
+    ): IntRange? {
+        val start = match.range.first
+        val endExclusive = match.range.last + 1
+        val bounded = isBoundary(text, start, endExclusive)
+        val valid = bounded || isChecksumValidBech32(match.value, "nsec", NSEC_PAYLOAD_BYTES)
+        return if (valid) withOptionalNostrPrefix(text, start) until endExclusive else null
     }
 
-    private fun isChecksumValidNsec(candidate: String): Boolean {
-        val decoded =
-            candidate
-                .takeIf { it.length == NSEC_TOTAL_LENGTH }
-                ?.let { NostrBech32Codec.decode(it.lowercase()) }
-                ?.takeIf { it.hrp == "nsec" }
-        val bytes =
-            decoded?.let {
-                NostrBech32Codec.convertBits(
-                    values = it.data,
-                    fromBits = BECH32_FROM_BITS,
-                    toBits = BECH32_TO_BITS,
-                    pad = false,
-                )
+    /** Resolves a bounded shape match or a glued checksum-valid `ncryptsec1...` match. */
+    private fun resolveNcryptsecRange(
+        text: String,
+        match: MatchResult,
+    ): IntRange? {
+        val start = match.range.first
+        val endExclusive = match.range.last + 1
+        val matchedEnd =
+            when {
+                isBoundary(text, start, endExclusive) -> endExclusive
+                isChecksumValidBech32(match.value, "ncryptsec", expectedBytes = null) -> endExclusive
+                match.value.length >= NIP49_STANDARD_LENGTH &&
+                    isChecksumValidBech32(
+                        match.value.substring(0, NIP49_STANDARD_LENGTH),
+                        "ncryptsec",
+                        expectedBytes = null,
+                    ) -> start + NIP49_STANDARD_LENGTH
+                else -> null
             }
-        return bytes?.size == NSEC_PAYLOAD_BYTES
+        return matchedEnd?.let { withOptionalNostrPrefix(text, start) until it }
     }
 
+    /** Verifies Bech32 checksum, HRP, and optional decoded byte length for [candidate]. */
+    private fun isChecksumValidBech32(
+        candidate: String,
+        expectedHrp: String,
+        expectedBytes: Int?,
+    ): Boolean {
+        val decoded =
+            NostrBech32Codec
+                .decode(candidate.lowercase())
+                ?.takeIf { it.hrp == expectedHrp }
+                ?: return false
+        val bytes =
+            NostrBech32Codec.convertBits(
+                values = decoded.data,
+                fromBits = BECH32_FROM_BITS,
+                toBits = BECH32_TO_BITS,
+                pad = false,
+            )
+        return bytes != null && (expectedBytes == null || bytes.size == expectedBytes)
+    }
+
+    /** Collects all non-overlapping secret token ranges in [text] sorted by start offset. */
     private fun secretRanges(text: String): List<IntRange> {
         val matches = mutableListOf<IntRange>()
-        for (match in NSEC_CANDIDATE.findAll(text)) {
-            if (isValidNsecMatch(match)) {
-                val endExclusive = match.range.last + 1 - match.groupValues[2].length
-                matches += match.range.first until endExclusive
-            }
+        for (match in NSEC_TOKEN.findAll(text)) {
+            resolveNsecRange(text, match)?.let(matches::add)
         }
-        for (match in NCRYPTSEC_CANDIDATE.findAll(text)) {
-            matches += match.range
+        for (match in NCRYPTSEC_TOKEN.findAll(text)) {
+            resolveNcryptsecRange(text, match)?.let(matches::add)
         }
         return matches.sortedBy { it.first }
     }
 
-    private fun normalizeStrippedText(text: String): String {
-        if (text.isBlank()) return ""
-        return text
-            .lines()
-            .joinToString("\n") { line ->
-                MULTIPLE_HORIZONTAL_SPACES.replace(line, " ").trim()
-            }.trim()
+    /** Removes [ranges] from [text] and collapses only adjacent horizontal spaces at removal seams. */
+    private fun spliceOutRanges(
+        text: String,
+        ranges: List<IntRange>,
+    ): String {
+        val result = StringBuilder(text.length)
+        var cursor = 0
+        for (range in ranges) {
+            if (range.first > cursor) result.append(text, cursor, range.first)
+            val afterIndex = maxOf(cursor, range.last + 1)
+            cursor = advancePastSeamWhitespace(result, text, afterIndex)
+        }
+        if (cursor < text.length) result.append(text, cursor, text.length)
+        return if (result.isBlank()) "" else result.toString()
+    }
+
+    /** Collapses stray horizontal spaces at a single removal seam without altering other lines. */
+    private fun advancePastSeamWhitespace(
+        result: StringBuilder,
+        text: String,
+        afterIndex: Int,
+    ): Int {
+        val atLineStart = result.isEmpty() || result[result.length - 1] == '\n' || result[result.length - 1] == '\r'
+        val atLineEnd = afterIndex >= text.length || text[afterIndex] == '\n' || text[afterIndex] == '\r'
+        val prevIsSpace = result.isNotEmpty() && (result[result.length - 1] == ' ' || result[result.length - 1] == '\t')
+        val nextIsSpace = afterIndex < text.length && (text[afterIndex] == ' ' || text[afterIndex] == '\t')
+        return when {
+            (atLineStart || prevIsSpace) && nextIsSpace -> {
+                var next = afterIndex
+                while (next < text.length && (text[next] == ' ' || text[next] == '\t')) next++
+                next
+            }
+            atLineEnd && prevIsSpace -> {
+                while (result.isNotEmpty() && (result[result.length - 1] == ' ' || result[result.length - 1] == '\t')) {
+                    result.deleteCharAt(result.length - 1)
+                }
+                afterIndex
+            }
+            else -> afterIndex
+        }
+    }
+
+    /** Returns whether both edges of `[start, endExclusive)` sit at non-alphanumeric ASCII boundaries. */
+    private fun isBoundary(
+        text: String,
+        start: Int,
+        endExclusive: Int,
+    ): Boolean {
+        val leadingChar = text.getOrNull(start - 1)
+        val trailingChar = text.getOrNull(endExclusive)
+        val leadingAlphaNum = leadingChar != null && leadingChar.code < ASCII_LIMIT && leadingChar.isLetterOrDigit()
+        val trailingAlphaNum = trailingChar != null && trailingChar.code < ASCII_LIMIT && trailingChar.isLetterOrDigit()
+        return !leadingAlphaNum && !trailingAlphaNum
+    }
+
+    /** Extends [tokenStart] left to include a standalone `nostr:` URI prefix when present. */
+    private fun withOptionalNostrPrefix(
+        text: String,
+        tokenStart: Int,
+    ): Int {
+        val prefixLength = NOSTR_URI_PREFIX.length
+        val prefixStart = tokenStart - prefixLength
+        val matchesPrefix =
+            prefixStart >= 0 && text.regionMatches(prefixStart, NOSTR_URI_PREFIX, 0, prefixLength, ignoreCase = true)
+        val beforePrefix = text.getOrNull(prefixStart - 1)
+        val boundaryBefore = beforePrefix == null || beforePrefix.code >= ASCII_LIMIT || !beforePrefix.isLetterOrDigit()
+        return if (matchesPrefix && boundaryBefore) prefixStart else tokenStart
     }
 }
