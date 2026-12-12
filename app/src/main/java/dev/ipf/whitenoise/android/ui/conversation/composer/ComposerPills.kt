@@ -1362,7 +1362,7 @@ internal fun ComposerPill(
                                                 }
                                             }.scrollEdgeFade(
                                                 composerScrollState,
-                                                !composerFocused && textFieldValue.selection.collapsed,
+                                                fadeEnabled = !composerFocused && textFieldValue.selection.collapsed,
                                             ).then(rememberEditEditorViewportModifier())
                                             .verticalScroll(composerScrollState)
                                             .onGloballyPositioned {

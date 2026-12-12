@@ -173,14 +173,12 @@ internal fun MessageActionMenu(
             actionKinds.forEach { kind -> add(kind to messageActionLabel(kind)) }
             if (canDelete) add(null to stringResource(if (localDeleteOnly) R.string.delete_for_me else R.string.delete))
         }
+    val forwardLabel = explainedForwardBlock?.let { forwardBlockedReasonLabel(it) }
     val actions =
         labeledActions.map { (kind, label) ->
             FocusedMessageAction(
                 label = label,
-                supportingLabel =
-                    explainedForwardBlock
-                        ?.takeIf { kind == MessageActionKind.Forward }
-                        ?.let { forwardBlockedReasonLabel(it) },
+                supportingLabel = forwardLabel.takeIf { kind == MessageActionKind.Forward },
                 enabled = kind != MessageActionKind.Forward || canForward,
                 onClickAt = messageActionClickAt(kind, onInfoAt, onForwardAt),
                 // Forward transfers ownership to a picker above the still-open menu.
@@ -215,11 +213,13 @@ internal fun MessageActionMenu(
         }
     // Keep the resting position anchored to the press through IME reflow.
     val pressedBounds = remember { anchorBoundsInWindow }
+    val pressedY = remember { anchorWindowYPx }
+    val pressedX = remember { anchorWindowXPx }
     FocusedMessageActions(
         initiatingHoldActive = initiatingHoldActive,
         sourceBounds = pressedBounds,
-        touchY = remember { anchorWindowYPx },
-        touchX = remember { anchorWindowXPx },
+        touchY = pressedY,
+        touchX = pressedX,
         mine = mine,
         actions = actions,
         quickReactions = quickReactionEmojis,

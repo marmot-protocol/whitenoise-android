@@ -58,6 +58,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.math.ceil
 import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.util.lerp as lerpFloat
 
 internal const val COMPOSER_EDIT_MOTION_MILLIS = 260
 internal const val COMPOSER_EDIT_OVERLAY_TAG = "composer-edit-motion-overlay"
@@ -312,8 +313,8 @@ internal class ComposerEditMotion {
         val source = active.source
         val resolved = targetCache.resolve(sendMotion, editorViewport, source, remainingImeLiftPx)
         val bounds = lerp(source.frameBoundsOnScreen, resolved.surface, progress)
-        val topRadius = mixFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, progress)
-        val bottomRadius = mixFloat(source.cornerRadiusPx, sendMotion.sourceBottomRadius, progress)
+        val topRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, progress)
+        val bottomRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceBottomRadius, progress)
         val fill = lerpColor(source.fill, sendMotion.sourceFill, progress)
         val shellAlpha =
             1f - ((progress - EDIT_SHELL_FADE_START) / EDIT_SHELL_FADE_INTERVAL).coerceIn(0f, 1f)
@@ -500,8 +501,6 @@ private fun LayoutCoordinates.screenBounds(): Rect? =
         origin?.let { Rect(it, coords.size.toSize()) }
     }
 
-private fun mixFloat(from: Float, to: Float, progress: Float): Float = from + (to - from) * progress
-
 @Suppress("LongParameterList")
 private fun DrawScope.drawEditBorder(
     outline: RoundRect,
@@ -511,7 +510,7 @@ private fun DrawScope.drawEditBorder(
     progress: Float,
     alpha: Float,
 ) {
-    val strokeWidth = mixFloat(source.strokeWidthPx, sendMotion.sourceStrokeWidth, progress)
+    val strokeWidth = lerpFloat(source.strokeWidthPx, sendMotion.sourceStrokeWidth, progress)
     if (strokeWidth <= 0f) return
     val inset = strokeWidth / 2f
 
@@ -548,11 +547,11 @@ private fun DrawScope.drawEditText(
     val rightAnchored = source.paragraphDirection == ResolvedTextDirection.Rtl
     val anchorX =
         if (rightAnchored) {
-            mixFloat(source.textBoundsOnScreen.right, destEditor.right, progress)
+            lerpFloat(source.textBoundsOnScreen.right, destEditor.right, progress)
         } else {
-            mixFloat(source.textBoundsOnScreen.left, destEditor.left, progress)
+            lerpFloat(source.textBoundsOnScreen.left, destEditor.left, progress)
         }
-    val textY = mixFloat(source.textBoundsOnScreen.top, destEditor.top, progress)
+    val textY = lerpFloat(source.textBoundsOnScreen.top, destEditor.top, progress)
     val sourceColor =
         source.layout.layoutInput.style.color
             .takeOrElse { source.contentColor }
