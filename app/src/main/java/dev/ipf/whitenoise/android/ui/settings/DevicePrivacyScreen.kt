@@ -53,11 +53,7 @@ internal fun DevicePrivacyScreen(
     refreshDevicePrivacyOnEntry(appState)
     val secure = credentialAvailableOverride ?: appState.appLock.credentialAvailable
     val authenticationEnabled = secure && appState.appLock.required
-    val defaultAppLockChallenge =
-        rememberDeviceCredentialChallenge(R.string.require_device_authentication) {
-            appState.present(R.string.toast_app_lock_screen_lock_required)
-        }
-    val effectiveAppLockChallenge = appLockChallenge ?: defaultAppLockChallenge
+    val effectiveAppLockChallenge = rememberDevicePrivacyAppLockChallenge(appState, appLockChallenge)
     var autoLockPicker by rememberSaveable { mutableStateOf(false) }
     var wipeWhenUnlinked by remember { mutableStateOf(appState.wipeWhenUnlinked) }
     var defaultDisappearingPicker by rememberSaveable(appState.activeAccountRef) { mutableStateOf(false) }
@@ -116,14 +112,8 @@ internal fun DevicePrivacyScreen(
                             modifier = Modifier.testTag(WIPE_WHEN_UNLINKED_TAG),
                             onCheckedChange = { on ->
                                 wipeWhenUnlinked = on
-                                if (on) {
-                                    appState.mutationsScope.launch {
-                                        // The setting turns on after MDK's account list is read; until then it is off.
-                                        val turnedOn = appState.turnOnWipeWhenUnlinked { wipeWhenUnlinked }
-                                        if (!turnedOn) wipeWhenUnlinked = false
-                                    }
-                                } else {
-                                    appState.wipeWhenUnlinked = false
+                                applyWipeWhenUnlinkedChange(appState, on, { wipeWhenUnlinked }) {
+                                    wipeWhenUnlinked = false
                                 }
                             },
                             subtitle = stringResource(R.string.wipe_when_unlinked_detail),
@@ -139,11 +129,11 @@ internal fun DevicePrivacyScreen(
                             modifier = Modifier.testTag("privacy.device_authentication"),
                             onCheckedChange = { enabled ->
                                 requestAppLockRequiredChange(
-                                    required = enabled,
-                                    currentRequired = appState.appLock.required,
-                                    credentialAvailable = secure,
-                                    challenge = effectiveAppLockChallenge,
-                                    apply = appState.appLock::updateRequired,
+                                    enabled,
+                                    appState.appLock.required,
+                                    secure,
+                                    effectiveAppLockChallenge,
+                                    appState.appLock::updateRequired,
                                 )
                             },
                             subtitle =
@@ -235,21 +225,80 @@ internal fun DevicePrivacyScreen(
             }
         }
     }
+    DevicePrivacyDialogs(
+        appState,
+        activeAccountRef,
+        secure,
+        delayLabels,
+        effectiveAppLockChallenge,
+        autoLockPicker,
+        { autoLockPicker = false },
+        defaultDisappearingPicker,
+        defaultDisappearingSeconds,
+        { defaultDisappearingPicker = false },
+    )
+}
+
+/** Updates wipe-when-unlinked; turning it on runs asynchronously until MDK confirms the account list. */
+private fun applyWipeWhenUnlinkedChange(
+    appState: WhiteNoiseAppState,
+    enabled: Boolean,
+    isStillEnabled: () -> Boolean,
+    onRevert: () -> Unit,
+) {
+    if (!enabled) {
+        appState.wipeWhenUnlinked = false
+        return
+    }
+    appState.mutationsScope.launch {
+        // The setting turns on after MDK's account list is read; until then it is off.
+        if (!appState.turnOnWipeWhenUnlinked(isStillEnabled)) onRevert()
+    }
+}
+
+/** Supplies the screen-lock challenge for App Lock weakening changes, or a test override. */
+@Composable
+private fun rememberDevicePrivacyAppLockChallenge(
+    appState: WhiteNoiseAppState,
+    override: RawKeyExportAuthentication?,
+): RawKeyExportAuthentication {
+    val defaultChallenge =
+        rememberDeviceCredentialChallenge(R.string.require_device_authentication) {
+            appState.present(R.string.toast_app_lock_screen_lock_required)
+        }
+    return override ?: defaultChallenge
+}
+
+/** Renders the auto-lock and default disappearing timer pickers for [DevicePrivacyScreen]. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun DevicePrivacyDialogs(
+    appState: WhiteNoiseAppState,
+    activeAccountRef: String?,
+    secure: Boolean,
+    delayLabels: Map<AppLockDelay, String>,
+    challenge: RawKeyExportAuthentication,
+    autoLockPicker: Boolean,
+    onDismissAutoLock: () -> Unit,
+    defaultDisappearingPicker: Boolean,
+    defaultDisappearingSeconds: ULong?,
+    onDismissDefaultDisappearing: () -> Unit,
+) {
     if (autoLockPicker) {
         ChoiceDialog(
             title = stringResource(R.string.auto_lock),
             values = AppLockDelay.entries,
             selected = appState.appLock.lockDelay,
             label = delayLabels::getValue,
-            onDismiss = { autoLockPicker = false },
+            onDismiss = onDismissAutoLock,
             onSelect = { selected ->
-                autoLockPicker = false
+                onDismissAutoLock()
                 requestAppLockDelayChange(
                     selected = selected,
                     currentDelay = appState.appLock.lockDelay,
                     required = appState.appLock.required,
                     credentialAvailable = secure,
-                    challenge = effectiveAppLockChallenge,
+                    challenge = challenge,
                     apply = appState.appLock::updateDelay,
                 )
             },
@@ -260,10 +309,10 @@ internal fun DevicePrivacyScreen(
         DefaultDisappearingTimerDialog(
             currentSecs = defaultDisappearingSeconds,
             explainer = stringResource(R.string.default_disappearing_messages_picker_detail),
-            onDismiss = { defaultDisappearingPicker = false },
+            onDismiss = onDismissDefaultDisappearing,
             onPick = { seconds ->
                 appState.setDefaultDisappearingMessagesSeconds(seconds = seconds, accountRef = activeAccountRef)
-                defaultDisappearingPicker = false
+                onDismissDefaultDisappearing()
             },
         )
     }

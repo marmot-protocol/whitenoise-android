@@ -35,6 +35,15 @@
         "test_ids": [
           "SEC-014"
         ]
+      },
+      {
+        "surface": "DevicePrivacyDialogs",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "fun DevicePrivacyDialogs(",
+        "test_ids": [
+          "SEC-002",
+          "SET-028"
+        ]
       }
     ],
     "settings_controls": [
