@@ -31,6 +31,7 @@ class LocalNotificationEnrichmentRaceTest : LocalNotificationPresenterConversati
 
         assertTrue(outcome.shown)
         assertTrue(outcome.competingResult)
+        assertEquals(2, outcome.totalPostCount)
         assertEquals(2, outcome.targetPostCount)
         assertTrue(manager.activeNotifications.isEmpty())
     }
@@ -58,6 +59,8 @@ class LocalNotificationEnrichmentRaceTest : LocalNotificationPresenterConversati
             )
 
         assertTrue(outcome.shown)
+        assertEquals(3, outcome.totalPostCount)
+        assertEquals(2, outcome.targetPostCount)
         assertTrue(manager.activeNotifications.none { it.tag == conversation.tag && it.id == conversation.id })
         assertTrue(manager.activeNotifications.any { it.tag == other.tag && it.id == other.id })
     }
@@ -74,11 +77,11 @@ class LocalNotificationEnrichmentRaceTest : LocalNotificationPresenterConversati
         val allowEnrichmentWrite = CountDownLatch(1)
         val enrichmentFinished = CountDownLatch(1)
         val waiterAwaitingLock = CountDownLatch(1)
-        val postCount = AtomicInteger()
+        val postCounts = EnrichmentPostCounts()
         val racingPresenter =
             enrichmentRacingPresenter(
                 targetTag = conversation.tag,
-                postCount = postCount,
+                postCounts = postCounts,
                 readyToWrite = enrichmentReadyToWrite,
                 allowWrite = allowEnrichmentWrite,
                 finished = enrichmentFinished,
@@ -111,7 +114,12 @@ class LocalNotificationEnrichmentRaceTest : LocalNotificationPresenterConversati
         try {
             val competingResult = worker?.let { Result.success(it.awaitResult()) }
             failure?.let { throw it }
-            return EnrichmentRaceOutcome(shown, postCount.get(), checkNotNull(competingResult).getOrThrow())
+            return EnrichmentRaceOutcome(
+                shown = shown,
+                totalPostCount = postCounts.total.get(),
+                targetPostCount = postCounts.target.get(),
+                competingResult = checkNotNull(competingResult).getOrThrow(),
+            )
         } finally {
             ConversationCardPostSynchronizer.testHook = null
         }
@@ -119,7 +127,7 @@ class LocalNotificationEnrichmentRaceTest : LocalNotificationPresenterConversati
 
     private fun enrichmentRacingPresenter(
         targetTag: String,
-        postCount: AtomicInteger,
+        postCounts: EnrichmentPostCounts,
         readyToWrite: CountDownLatch,
         allowWrite: CountDownLatch,
         finished: CountDownLatch,
@@ -128,7 +136,8 @@ class LocalNotificationEnrichmentRaceTest : LocalNotificationPresenterConversati
             context = context,
             groupReconciliation = {},
             notificationPoster = { _, tag, id, notification ->
-                if (tag == targetTag && postCount.incrementAndGet() == 2) {
+                postCounts.total.incrementAndGet()
+                if (tag == targetTag && postCounts.target.incrementAndGet() == 2) {
                     readyToWrite.countDown()
                     allowWrite.awaitSignal()
                 }
@@ -157,8 +166,14 @@ class LocalNotificationEnrichmentRaceTest : LocalNotificationPresenterConversati
             timestampMs = 1_000L,
         )
 
+    private data class EnrichmentPostCounts(
+        val total: AtomicInteger = AtomicInteger(),
+        val target: AtomicInteger = AtomicInteger(),
+    )
+
     private data class EnrichmentRaceOutcome<T>(
         val shown: Boolean,
+        val totalPostCount: Int,
         val targetPostCount: Int,
         val competingResult: T,
     )

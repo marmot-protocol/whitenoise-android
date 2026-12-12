@@ -23,7 +23,6 @@ private const val MAX_PIXELS = 4_000_000L
 private const val CACHE_BYTES = 16 * 1024 * 1024
 private const val MAX_FAILURES = 128
 private const val FAILURE_AGE_MS = 5 * 60 * 1000L
-
 private const val MAX_LOCATOR_LENGTH = 2048
 private const val HTTPS_PORT = 443
 private const val MIN_JPEG_BYTES = 4
@@ -38,6 +37,7 @@ private const val BYTE_SHIFT = 8
 private const val PREVIEW_DECODE_EDGE = 1024
 private const val PREVIEW_TIMEOUT_MS = 15_000L
 private val multiPictureMagic = byteArrayOf(0x4d, 0x50, 0x46, 0)
+private val publicJpegPathPattern = Regex("^/([0-9a-fA-F]{64})(?:\\.jpe?g)?$")
 
 /** A content-addressed Blossom locator, never arbitrary web-page image discovery. */
 internal fun publicJpegDigest(raw: String): String? =
@@ -46,11 +46,8 @@ internal fun publicJpegDigest(raw: String): String? =
         val publicDestination = uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.port in listOf(-1, HTTPS_PORT)
         val unadorned = uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null
         if (raw.length > MAX_LOCATOR_LENGTH || !publicDestination || !unadorned) return null
-        Regex("^/([0-9a-fA-F]{64})(?:\\.jpe?g)?$")
-            .matchEntire(uri.rawPath)
-            ?.groupValues
-            ?.get(1)
-            ?.lowercase()
+        val match = publicJpegPathPattern.matchEntire(uri.rawPath) ?: return null
+        match.groupValues[1].lowercase()
     }.getOrNull()
 
 internal fun publicJpegPayloadMatches(
@@ -63,7 +60,6 @@ internal fun publicJpegPayloadMatches(
 
 /** Every segment and entropy escape is bounded; trailing images/data and MPO never enter a codec. */
 @Suppress("ReturnCount", "CyclomaticComplexMethod", "LoopWithTooManyJumpStatements")
-// Keep the bounded marker/entropy state machine together; every rejection precedes its next read.
 private fun isStaticJpegEnvelope(bytes: ByteArray): Boolean {
     fun byte(index: Int) = bytes[index].toInt() and JPEG_PREFIX
     if (byte(0) != JPEG_PREFIX || byte(1) != JPEG_SOI) return false
@@ -95,7 +91,6 @@ private fun isStaticJpegEnvelope(bytes: ByteArray): Boolean {
                     offset++
                     continue
                 }
-                // The outer loop consumes the marker after the entropy-coded scan.
                 offset--
                 break
             }
@@ -104,21 +99,14 @@ private fun isStaticJpegEnvelope(bytes: ByteArray): Boolean {
     return false
 }
 
-/**
- * Device-local rendering consent; defaults to no receive-side network requests.
- * [accountPresent] reads the live local account list, so an account added after a wipe can change its
- * setting while a removed account cannot (#3623).
- */
+/** Device-local rendering consent, fenced per account against removal races (#3623). */
 internal class PublicJpegPreviewPreferences(
     context: Context,
     private val accountPresent: (String) -> Boolean,
 ) {
-    // Opened on first use as well: opening a file starts its load, and app state is built before the first frame.
     private val preferences by lazy {
         context.getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
     }
-
-    // Read on first use: app state is built on the main thread before the first frame, which never shows this.
     private val choices by lazy {
         MutableStateFlow(preferences.all.mapNotNull { (k, v) -> (v as? Boolean)?.let { k to it } }.toMap())
     }
@@ -127,33 +115,28 @@ internal class PublicJpegPreviewPreferences(
 
     fun enabled(accountRef: String): Boolean = choices.value[accountRef] == true
 
-    /** Fences a removed profile's in-flight consent write and deletes its choice without consulting other profiles. */
     fun removeAccount(accountId: String) {
         synchronized(this) {
-            consentRevisions[accountId] = (consentRevisions[accountId] ?: 0L) + 1
+            bumpRevisionLocked(accountId)
             choices.value = choices.value - accountId
             preferences.edit().remove(accountId).apply()
         }
     }
 
-    /** Account removal revokes consent immediately and prunes its device-local preference. */
     fun retainAccounts(accountIds: Collection<String>): Set<String> =
         synchronized(this) {
             val keep = accountIds.toSet()
             val removed = choices.value.keys - keep
-            (choices.value.keys + consentRevisions.keys - keep).forEach { id ->
-                consentRevisions[id] = (consentRevisions[id] ?: 0L) + 1
-            }
+            (choices.value.keys + consentRevisions.keys - keep).forEach(::bumpRevisionLocked)
             choices.value = choices.value.filterKeys { it in keep }
             preferences.edit().also { editor -> removed.forEach(editor::remove) }.apply()
             removed
         }
 
-    /** Revoke immediately and schedule persistence independently of the settings screen lifetime. */
     fun revoke(accountId: String) {
         synchronized(this) {
             if (!accountPresent(accountId)) return
-            consentRevisions[accountId] = (consentRevisions[accountId] ?: 0L) + 1
+            bumpRevisionLocked(accountId)
             choices.value = choices.value + (accountId to false)
             preferences.edit().putBoolean(accountId, false).apply()
         }
@@ -163,36 +146,29 @@ internal class PublicJpegPreviewPreferences(
         accountRef: String,
         enabled: Boolean,
     ): Boolean {
-        val revision =
-            synchronized(this) {
-                ((consentRevisions[accountRef] ?: 0L) + 1).also { consentRevisions[accountRef] = it }
-            }
+        val revision = synchronized(this) { bumpRevisionLocked(accountRef) }
         return withContext(Dispatchers.IO) {
             synchronized(this@PublicJpegPreviewPreferences) {
-                if (!accountPresent(accountRef) || consentRevisions[accountRef] != revision) {
-                    return@synchronized false
-                }
-                val previous = this@PublicJpegPreviewPreferences.enabled(accountRef)
-                // Revoke before disk I/O so queued work observes OFF immediately.
+                if (!accountPresent(accountRef) || consentRevisions[accountRef] != revision) return@synchronized false
+                val previous = enabled(accountRef)
                 if (!enabled) choices.value = choices.value + (accountRef to false)
                 val saved = preferences.edit().putBoolean(accountRef, enabled).commit()
-                if (saved) {
-                    choices.value = choices.value + (accountRef to enabled)
-                } else {
-                    preferences.edit().putBoolean(accountRef, previous).apply()
-                    choices.value = choices.value + (accountRef to previous)
-                }
+                val committedValue = if (saved) enabled else previous
+                if (!saved) preferences.edit().putBoolean(accountRef, previous).apply()
+                choices.value = choices.value + (accountRef to committedValue)
                 saved
             }
         }
     }
+
+    private fun bumpRevisionLocked(accountId: String): Long {
+        val next = (consentRevisions[accountId] ?: 0L) + 1L
+        consentRevisions[accountId] = next
+        return next
+    }
 }
 
-/**
- * A bounded cache of decoded host pixels, not message/protocol data. No disk cache or new HTTP client.
- * The caller supplies MDK's dial-safe downloader and rechecks current consent/network/owner at admission.
- * A single cancellable worker also coalesces simultaneous requests for the same content.
- */
+/** Bounded in-memory cache and serialized sandboxed decoder for public JPEG previews. */
 internal class PublicJpegPreviewLoader {
     private val worker = Mutex()
     private val pixels =
@@ -207,24 +183,15 @@ internal class PublicJpegPreviewLoader {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>): Boolean = size > MAX_FAILURES
         }
 
-    /** Drops only decoded-cache references; active images, consent and request serialization stay intact. */
     fun trimMemory(trim: PresentationMemoryTrim) {
         pixels.trimToSize(trim.targetBytes(CACHE_BYTES.toLong()).toInt())
     }
 
     fun clearPixels(accountId: String) {
-        pixels
-            .snapshot()
-            .keys
-            .filter { it.split(':').getOrNull(1) == accountId }
-            .forEach(pixels::remove)
+        val keys = pixels.snapshot().keys
+        keys.filter { it.split(':').getOrNull(1) == accountId }.forEach(pixels::remove)
     }
 
-    /**
-     * The decoded preview already in memory for [owner], behind the same [allowed] gate as [load]. It never waits for
-     * the worker, so a cached preview is not held up by another preview's download and can be read during
-     * composition. Never fetches, decodes or touches disk.
-     */
     fun cached(
         owner: String,
         url: String,
@@ -234,10 +201,6 @@ internal class PublicJpegPreviewLoader {
         return if (allowed()) pixels.get("$owner:$digest") else null
     }
 
-    /**
-     * One serialized, cancellable acquisition and admission boundary. The linked JPEG is inspected and
-     * decoded in a worker serving only [domain], the conversation whose message links it.
-     */
     @Suppress("CyclomaticComplexMethod", "LongMethod")
     suspend fun load(
         owner: String,
@@ -246,7 +209,6 @@ internal class PublicJpegPreviewLoader {
         domain: MediaTrustDomain = MediaTrustDomain.Unique,
         fetch: suspend (String, ULong) -> ByteArray,
     ): Bitmap? {
-        // A memory hit needs neither the I/O dispatcher nor the worker another preview's download may hold.
         cached(owner, url, allowed)?.let { return it }
         return withContext(Dispatchers.IO) {
             val digest = publicJpegDigest(url) ?: return@withContext null
@@ -260,36 +222,36 @@ internal class PublicJpegPreviewLoader {
                 var policyRejected = false
 
                 fun admitted() = allowed().also { if (!it) policyRejected = true }
-                try {
-                    withTimeoutOrNull(PREVIEW_TIMEOUT_MS) {
-                        if (!admitted()) return@withTimeoutOrNull null
-                        val bytes = fetch(url, PUBLIC_JPEG_MAX_BYTES.toULong())
-                        if (!admitted() || !publicJpegPayloadMatches(bytes, digest)) return@withTimeoutOrNull null
-                        val info =
-                            MediaTrustScope.within(domain) { IsolatedMediaDecoder.inspect(bytes) }
-                                ?: return@withTimeoutOrNull null
-                        val dimensionsAllowed =
-                            info.width in 1..MAX_EDGE &&
-                                info.height in 1..MAX_EDGE &&
-                                info.width.toLong() * info.height <= MAX_PIXELS
-                        if (info.mime != "image/jpeg" || !dimensionsAllowed) return@withTimeoutOrNull null
-                        val image =
-                            MediaTrustScope.within(domain) {
-                                IsolatedMediaDecoder.decode(bytes, edge = PREVIEW_DECODE_EDGE, oriented = true)
-                            }
-                        image?.takeIf { admitted() }?.also {
-                            pixels.put(key, it)
-                            if (!admitted()) pixels.remove(key)
+                val decoded =
+                    try {
+                        withTimeoutOrNull(PREVIEW_TIMEOUT_MS) {
+                            if (!admitted()) return@withTimeoutOrNull null
+                            val bytes = fetch(url, PUBLIC_JPEG_MAX_BYTES.toULong())
+                            if (!admitted() || !publicJpegPayloadMatches(bytes, digest)) return@withTimeoutOrNull null
+                            val info =
+                                MediaTrustScope.within(domain) { IsolatedMediaDecoder.inspect(bytes) }
+                                    ?: return@withTimeoutOrNull null
+                            val dimensionsAllowed =
+                                info.width in 1..MAX_EDGE &&
+                                    info.height in 1..MAX_EDGE &&
+                                    info.width.toLong() * info.height <= MAX_PIXELS
+                            if (info.mime != "image/jpeg" || !dimensionsAllowed) return@withTimeoutOrNull null
+                            MediaTrustScope
+                                .within(domain) {
+                                    IsolatedMediaDecoder.decode(bytes, edge = PREVIEW_DECODE_EDGE, oriented = true)
+                                }?.takeIf { admitted() }
+                                ?.also {
+                                    pixels.put(key, it)
+                                    if (!admitted()) pixels.remove(key)
+                                }
                         }
-                    }.also {
-                        if (it == null && !policyRejected && allowed()) failures[key] = SystemClock.elapsedRealtime()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null
                     }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    if (!policyRejected && allowed()) failures[key] = SystemClock.elapsedRealtime()
-                    null
-                }
+                if (decoded == null && !policyRejected && allowed()) failures[key] = SystemClock.elapsedRealtime()
+                decoded
             }
         }
     }
