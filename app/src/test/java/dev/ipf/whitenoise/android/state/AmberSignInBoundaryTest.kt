@@ -71,6 +71,46 @@ class AmberSignInBoundaryTest : AmberCoordinatorTestBase() {
             assertEquals("existing", fixture.state.activeAccountRef)
         }
 
+    /** Dismissing an older Add profile prompt must leave the pending Welcome action cancellable. */
+    @Test fun previousDismissalPreservesWelcomeStage() = overlapAmberPrompts(approveFirst = false)
+
+    /** Approving an older prompt must not start a proof or hide Cancel on the newer one. */
+    @Test fun previousApprovalPreservesWelcomeStage() = overlapAmberPrompts(approveFirst = true)
+
+    private fun overlapAmberPrompts(approveFirst: Boolean) =
+        runBlocking {
+            val fixture = fixture(legacyFallback = false)
+            val state = fixture.state
+            installAmber("6.4.0")
+            registerSignerHandler(Nip55.buildGetPublicKeyIntent("probe"), SIGNER_A, "$SIGNER_A.SignerActivity")
+            state.amberPublicKeyRequest = state.amberSigner::requestPublicKey
+            val previous = launch(start = CoroutineStart.UNDISPATCHED) { state.loginWithAmber() }
+            val direct = awaitRelayLaunch()
+            val oldId = checkNotNull(direct.getStringExtra(Nip55.EXTRA_ID))
+            val welcome =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    state.identityImport.loginWithAmber(cancellableFirstPrompt = true)
+                }
+            try {
+                val approval =
+                    Intent()
+                        .putExtra(Nip55.EXTRA_ID, oldId)
+                        .putExtra(Nip55.EXTRA_RESULT, ACCOUNT_ID)
+                        .putExtra(Nip55.EXTRA_PACKAGE, SIGNER_A)
+                AmberActivityCoordinator.deliverResult(approveFirst, approval.takeIf { approveFirst })
+                withTimeout(5_000) { previous.join() }
+                checkLoginRelay(awaitLaunchCount(2).last())
+                assertTrue(welcome.isActive)
+                assertEquals(1, state.amberSignInStage)
+                assertNull(state.transientNotice)
+                assertNull(state.toast)
+                assertTrue(fixture.calls.isEmpty())
+            } finally {
+                withTimeout(5_000) { welcome.cancelAndJoin() }
+            }
+            assertNull(state.amberSignInStage)
+        }
+
     /** The same explicit signer and grant bundle must reach Amber through a request-specific relay. */
     private fun checkLoginRelay(launch: Intent): String {
         val id = checkNotNull(launch.getStringExtra(AmberSignerRelay.EXTRA_REQUEST_ID))

@@ -74,6 +74,9 @@ internal class AppIdentityImport(
     private val marmotIoDispatcher: CoroutineDispatcher,
     private val host: AppIdentityImportHost,
 ) {
+    // A dismissed Add profile sheet can still be waiting for Amber when Welcome starts a new request.
+    private var amberStageOwner: Any? = null
+
     // Which of the two sequential signer round-trips the Amber sign-in is
     // waiting on (1 = identity request, 2 = identity proof), or null when
     // idle. The prompts are protocol-sequential — the proof can't be built
@@ -279,6 +282,8 @@ internal class AppIdentityImport(
      */
     @Suppress("TooGenericExceptionCaught") // Failures map to a user-facing outcome; cancellation is rethrown.
     suspend fun loginWithAmber(cancellableFirstPrompt: Boolean = false) {
+        val attempt = Any()
+        amberStageOwner = attempt
         try {
             val runtime = host.marmot()
             val epoch = host.runtimeGeneration
@@ -292,6 +297,7 @@ internal class AppIdentityImport(
                     withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
                 }
             currentCoroutineContext().ensureActive()
+            requireAmberStageOwner(attempt)
 
             // Normalize npub/hex to the canonical hex the account is keyed by, so
             // the login-time signer and the startup re-registration signer share
@@ -311,15 +317,25 @@ internal class AppIdentityImport(
                     withContext(marmotIoDispatcher) { runtime.accountIdHex(reported.pubkey) }
                 }
                     ?: throw MarmotKitException.Runtime("signer returned an invalid public key")
+            requireAmberStageOwner(attempt)
             amberSignInStage = 2
             completeAmberLogin(runtime, epoch, selection, pubkeyHex, reported.signerPackage, ::requireRuntime)
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (error: Throwable) {
-            rethrowIfCancellation(error)
             currentCoroutineContext().ensureActive()
-            host.presentAmberSignInFailure(error)
+            if (amberStageOwner === attempt) host.presentAmberSignInFailure(error)
         } finally {
-            amberSignInStage = null
+            if (amberStageOwner === attempt) {
+                amberStageOwner = null
+                amberSignInStage = null
+            }
         }
+    }
+
+    /** Reject a superseded first prompt before using its key or entering the proof stage. */
+    private fun requireAmberStageOwner(attempt: Any) {
+        if (amberStageOwner !== attempt) throw CancellationException("Amber request was replaced")
     }
 
     @Suppress("LongParameterList")
