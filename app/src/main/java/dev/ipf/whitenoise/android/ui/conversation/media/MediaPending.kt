@@ -437,31 +437,3 @@ private fun PendingVideoFallback(
         }
     }
 }
-
-/** Decode [bytes] to a sampled [ImageBitmap] off the main thread; null while
- *  decoding or when [bytes] is null/undecodable. */
-@Composable
-private fun rememberSampledBitmap(bytes: ByteArray?): ImageBitmap? {
-    val bitmapState = remember(bytes) { mutableStateOf<android.graphics.Bitmap?>(null) }
-    var bitmap by bitmapState
-    DisposableEffect(bitmapState) { onDispose { bitmapState.value?.recycle() } }
-    LaunchedEffect(bytes) {
-        bitmap =
-            if (bytes == null) {
-                null
-            } else {
-                dev.ipf.whitenoise.android.media.decodeOwnedMedia(
-                    decode = { decodeChatAttachmentStill(bytes, MediaPipeline.THUMBNAIL_MAX_EDGE_PX) },
-                    discard = { it.recycle() },
-                )
-            }
-    }
-    // Recycle the multi-MB ARGB buffer on key change and dispose instead of
-    // leaving it to the GC, mirroring ViewerPage. Capture the instance so a
-    // key change recycles the previous bitmap, not the replacement.
-    DisposableEffect(bitmap) {
-        val decoded = bitmap
-        onDispose { decoded?.recycle() }
-    }
-    return remember(bitmap) { bitmap?.asImageBitmap() }
-}

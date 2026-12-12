@@ -171,9 +171,6 @@
     <string name="link_offer_detail">Если вы пользуетесь этим аккаунтом на другом устройстве, привяжите это устройство, чтобы получить свои чаты. Вам нужно будет сравнить эмодзи на обоих устройствах.</string>
     <string name="link_offer_reminder">Свяжите это устройство, чтобы видеть чаты с других ваших устройств.</string>
     <string name="link_request_default_label">Новое устройство</string>
-    <string name="link_request_options">Параметры</string>
-    <string name="link_request_options_detail">Укажите, хотите ли вы поделиться чатами и их историей.</string>
-    <string name="explanation_link_request_options">Открывает то, что получает новое устройство.</string>
     <string name="device_move_advanced">Дополнительно</string>
     <string name="setup_device_link_next">После входа вы сможете привязать это устройство, чтобы получить чаты с других устройств.</string>
     <string name="unlinked_account_remove_for">Удалить %1$s с этого устройства</string>
