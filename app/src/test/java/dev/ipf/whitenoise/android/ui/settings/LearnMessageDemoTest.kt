@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -62,20 +64,27 @@ class LearnMessageDemoTest {
 
     @Test
     fun editingAndRemovingAnExampleOnlyChangeTheLocalRow() {
-        render()
+        val restoration = render()
         openMenu("Coffee at ten?")
         rule.onNodeWithText("Edit").performClick()
         rule.mainClock.advanceTimeBy(600)
         rule.onNode(hasSetTextAction()).performTextReplacement("Coffee at noon?")
         rule.onNodeWithText("Save").performClick()
         rule.mainClock.advanceTimeBy(600)
-        openMenu("Coffee at noon?")
+        rule.onNodeWithText("Coffee at noon?").performTouchInput { swipeRight() }
+        rule.mainClock.advanceTimeBy(900)
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onAllNodesWithText("Coffee at noon?").assertCountEquals(2)
+        rule.onAllNodesWithText("Coffee at noon?").onFirst().performTouchInput { longClick() }
+        rule.mainClock.advanceTimeBy(600)
         rule.onNodeWithText("More actions").performClick()
         rule.onNodeWithText("Delete").performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(600)
         rule.onNodeWithText("Delete for me").performClick()
         rule.mainClock.advanceTimeBy(600)
+        restoration.emulateSavedInstanceStateRestore()
         rule.onNodeWithText("Coffee at noon?").assertDoesNotExist()
+        rule.onNodeWithText("Coffee at ten?").assertDoesNotExist()
         rule.onNodeWithText("See you tomorrow!").assertIsDisplayed()
         rule.onNodeWithText("I’ll save us a table.").assertIsDisplayed()
         rule.onNodeWithText("Reset").performClick()
@@ -94,12 +103,14 @@ class LearnMessageDemoTest {
         }
     }
 
-    private fun render(height: Dp = 600.dp) {
-        rule.setContent {
+    private fun render(height: Dp = 600.dp): StateRestorationTester {
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 Column(Modifier.height(height).verticalScroll(rememberScrollState())) { LearnMessageDemo() }
             }
         }
+        return restoration
     }
 
     private fun openMenu(text: String) {

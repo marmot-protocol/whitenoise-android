@@ -49,6 +49,24 @@
         ]
       },
       {
+        "surface": "R.string.gestures_left",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "R.string.gestures_left",
+        "test_ids": [
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.gestures_right",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "R.string.gestures_right",
+        "test_ids": [
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
         "surface": "R.string.next",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
         "anchor": "R.string.next",

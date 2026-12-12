@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -81,11 +82,31 @@ private class PracticeMessage(
     val original: String,
     val time: String,
     val mine: Boolean,
+    editedText: MutableState<String?>,
+    removed: MutableState<Boolean>,
 ) {
-    var text by mutableStateOf(original)
-    var deleted by mutableStateOf(false)
+    private var edit by editedText
+    var text: String
+        get() = edit ?: original
+        set(value) {
+            edit = value.takeUnless { it == original }
+        }
+    var deleted by removed
     var dialog by mutableStateOf<PracticeDialog?>(null)
 }
+
+/** Restore committed changes alongside the reply. Unedited rows follow the current language. */
+@Composable
+private fun rememberPracticeMessage(
+    original: String,
+    time: String,
+    mine: Boolean,
+): PracticeMessage =
+    key(time) {
+        val edit = rememberSaveable { mutableStateOf<String?>(null) }
+        val removed = rememberSaveable { mutableStateOf(false) }
+        remember(original) { PracticeMessage(original, time, mine, edit, removed) }
+    }
 
 /** All message state belongs to this page. No conversation or account is opened. */
 @Suppress("FunctionNaming")
@@ -95,13 +116,11 @@ internal fun LearnMessageDemo() {
     val answer = stringResource(R.string.learn_example_message)
     val followUp = stringResource(R.string.learn_example_coffee)
     val messages =
-        remember(question, answer, followUp) {
-            listOf(
-                PracticeMessage(question, "10:24", true),
-                PracticeMessage(answer, "10:25", false),
-                PracticeMessage(followUp, "10:26", true),
-            )
-        }
+        listOf(
+            rememberPracticeMessage(question, "10:24", mine = true),
+            rememberPracticeMessage(answer, "10:25", mine = false),
+            rememberPracticeMessage(followUp, "10:26", mine = true),
+        )
     val context = LocalContext.current
     val quickReactions by produceState(RecentEmojiList.DefaultQuickChoices, context) {
         value = withContext(Dispatchers.IO) { RecentEmojiPreferences.loadQuickReactions(context) }
@@ -208,6 +227,7 @@ private fun Modifier.practiceMenuTarget(press: MessageBubblePressState): Modifie
                     }
             } else if (event is PressInteraction.Release || event is PressInteraction.Cancel) {
                 press.initiatingMenuHoldActive = false
+                if (press.actionMenuAnchorBounds == null) press.longPressWindowPosition = null
             }
         }
     }
@@ -236,7 +256,7 @@ private fun ColumnScope.LearnDemoActions(
     var picker by remember { mutableStateOf(false) }
     var reaction by rememberSaveable { mutableStateOf<String?>(null) }
     val react: (String) -> Unit = {
-        press.actionMenuAnchorBounds = null
+        press.dismissPracticeMenu()
         picker = false
         reaction = if (reaction == it) null else it
     }
@@ -252,6 +272,12 @@ private fun ColumnScope.LearnDemoActions(
         LearnDemoMenu(message, quickReactions, press, source, reaction, onReply, react, onMore = { picker = true })
     }
     if (picker) EmojiPickerSheet(onDismissRequest = { picker = false }, onEmojiPicked = react)
+}
+
+private fun MessageBubblePressState.dismissPracticeMenu() {
+    actionMenuAnchorBounds = null
+    longPressWindowPosition = null
+    initiatingMenuHoldActive = false
 }
 
 /** The conversation menu owns labels, ordering, disclosure, preview and reaction controls. */
@@ -270,11 +296,7 @@ private fun LearnDemoMenu(
     val context = LocalContext.current
     val label = stringResource(R.string.learn_demo_label)
     val author = stringResource(if (message.mine) R.string.you else R.string.learn_demo_sender)
-    val dismiss = {
-        press.actionMenuAnchorBounds = null
-        press.longPressWindowPosition = null
-        press.initiatingMenuHoldActive = false
-    }
+    val dismiss = { press.dismissPracticeMenu() }
     val show: (PracticeDialog) -> Unit = {
         dismiss()
         message.dialog = it
