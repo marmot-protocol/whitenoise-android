@@ -41,8 +41,44 @@ class FirstRunSettingsTest {
         rule.onNodeWithTag("first_run.change_name").performClick()
         rule.onNodeWithTag("first_run.name", useUnmergedTree = true).performTextReplacement("Cedar Wren")
         rule.onNodeWithText("Save").performClick()
-        rule.onNodeWithText("Cedar Wren").assertIsDisplayed()
+        rule.onNodeWithText("Hello, Cedar Wren").assertIsDisplayed()
         rule.onNodeWithTag("first_run.settings").assertIsDisplayed()
+        rule.runOnIdle {
+            assertEquals("Cedar Wren", state.firstRunChats.nickname)
+            assertFalse(state.firstRunChats.started)
+            assertTrue(engine.setupBegins.isEmpty())
+            assertTrue(engine.logins.isEmpty())
+        }
+    }
+
+    /** The tour keeps the local name and never submits the Share, Find or Team action. */
+    @Test fun tourReturnsToTheGreetingWithoutStartingSetup() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val engine = RecordingIdentityLoginCalls(loginFails = { error("unexpected sign-in") })
+        val state = signInTestAppState(app, engine)
+        state.firstRunChats.updateNickname("Cedar Wren")
+        rule.setContent { WhiteNoiseTheme { OnboardingRoute(state) } }
+        rule.onNodeWithTag("first_run.learn").performClick()
+        rule.onNodeWithText("Private messaging, made simple").assertIsDisplayed()
+        rule.onNodeWithText("Next").performClick()
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNodeWithText("Share your profile").assertIsDisplayed()
+        rule.onNodeWithText("Open Share & connect").assertDoesNotExist()
+        rule.onNodeWithText("Next").performClick()
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNodeWithText("Tap Find people", substring = true).assertIsDisplayed()
+        rule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNodeWithText("Share your profile").assertIsDisplayed()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("Hello, Cedar Wren").assertIsDisplayed()
+        rule.onNodeWithTag("first_run.learn").performClick()
+        repeat(5) {
+            rule.onNodeWithText("Next").performClick()
+            rule.mainClock.advanceTimeBy(600)
+        }
+        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("Hello, Cedar Wren").assertIsDisplayed()
         rule.runOnIdle {
             assertEquals("Cedar Wren", state.firstRunChats.nickname)
             assertFalse(state.firstRunChats.started)

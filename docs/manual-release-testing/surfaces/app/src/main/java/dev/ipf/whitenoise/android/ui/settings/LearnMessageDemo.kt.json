@@ -4,11 +4,21 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "LearnDemoBubble",
+        "surface": "ColumnScope.LearnDemoBubble",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
-        "anchor": "fun LearnDemoBubble(",
+        "anchor": "fun ColumnScope.LearnDemoBubble(",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "LearnDemoMenu",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "fun LearnDemoMenu(",
+        "test_ids": [
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -16,7 +26,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "fun LearnDemoMessage(",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -24,7 +35,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "fun LearnMessageDemo(",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       }
     ],
@@ -34,7 +46,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "R.string.learn_demo_label",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -42,7 +55,17 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "R.string.learn_demo_sender",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.learn_example_coffee",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.learn_example_coffee",
+        "test_ids": [
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -50,7 +73,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "R.string.learn_example_message",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -58,7 +82,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "R.string.learn_example_question",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -66,23 +91,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "R.string.learn_show_actions",
         "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
-        "surface": "R.string.message_react",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
-        "anchor": "R.string.message_react",
-        "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
-        "surface": "R.string.reply",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
-        "anchor": "R.string.reply",
-        "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       }
     ]

@@ -8,34 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
         "anchor": "fun SignInContent(",
         "test_ids": [
-          "ONB-001",
-          "ONB-004",
-          "ONB-032"
-        ]
-      },
-      {
-        "surface": "SignInOptions",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
-        "anchor": "fun SignInOptions(",
-        "test_ids": [
-          "ONB-004",
-          "ONB-027"
-        ]
-      },
-      {
-        "surface": "AmberSignInStatus",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
-        "anchor": "fun AmberSignInStatus(",
-        "test_ids": [
-          "ONB-012"
-        ]
-      },
-      {
-        "surface": "SignInRecoveryDialog",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
-        "anchor": "fun SignInRecoveryDialog(",
-        "test_ids": [
-          "ONB-006"
+          "ONB-001"
         ]
       }
     ],
@@ -51,7 +24,6 @@
           "ONB-008",
           "ONB-009",
           "ONB-011",
-          "ONB-012",
           "ONB-024"
         ]
       },
@@ -66,7 +38,6 @@
           "ONB-008",
           "ONB-009",
           "ONB-011",
-          "ONB-012",
           "ONB-024"
         ]
       },
@@ -81,7 +52,6 @@
           "ONB-008",
           "ONB-009",
           "ONB-011",
-          "ONB-012",
           "ONB-024"
         ]
       },
@@ -110,8 +80,7 @@
           "ONB-008",
           "ONB-009",
           "ONB-011",
-          "ONB-024",
-          "ONB-032"
+          "ONB-024"
         ]
       },
       {
@@ -203,9 +172,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
         "anchor": "R.string.remote_signer_use",
         "test_ids": [
-          "ONB-004",
-          "ONB-027",
-          "ONB-032"
+          "ONB-027"
         ]
       }
     ],
@@ -216,14 +183,6 @@
         "anchor": "OnboardingPinnedActionPage(",
         "test_ids": [
           "ONB-004"
-        ]
-      },
-      {
-        "surface": "Encrypted backup rejected before import",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
-        "anchor": "R.string.sign_in_error_encrypted",
-        "test_ids": [
-          "ONB-005"
         ]
       }
     ]

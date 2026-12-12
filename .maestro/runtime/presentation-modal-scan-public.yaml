@@ -11,13 +11,11 @@ name: presentation-modal-scan-public
 - assertNotVisible:
     text: Fixture scanner session
 - assertVisible:
-    text: This QR code contains a public key\. Scan your private key instead\.
+    text: That's a public key\. Enter your secret key \(nsec\) to sign in\.
 - tapOn:
     id: onboarding.sign_in.scan
 - assertVisible:
     text: Fixture scanner session
-- assertNotVisible:
-    text: This QR code contains a public key\. Scan your private key instead\.
 - tapOn:
     text: Deliver previous scanner result
 - assertVisible:
@@ -27,7 +25,7 @@ name: presentation-modal-scan-public
 - assertNotVisible:
     text: Fixture scanner session
 - assertVisible:
-    text: This QR code contains a public key\. Scan your private key instead\.
+    text: That's a public key\. Enter your secret key \(nsec\) to sign in\.
 - tapOn:
     text: Finish scanner check
 - assertVisible:

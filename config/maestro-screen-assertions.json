@@ -2886,10 +2886,10 @@
           "selector": {
             "text": "Use an existing account"
           },
-          "scope": "The first-run page for a prepared name shows the editable name, Settings, Find people, Share your contact, Message the team and Use an existing account."
+          "scope": "The first-run page shows an editable greeting and Settings. Find people and Share your contact appear together above Take a quick tour and Chat with the team. Use an existing account stands alone."
         }
       ],
-      "remaining": "Verify that editing the name, pasting and opening Sign in create nothing. Share, Message the team, Search by name and opening a contact each create one account and open their destination. Exercise Retry after a failed creation."
+      "remaining": "Verify that editing the name, viewing the tour, pasting and opening Sign in create nothing. Share, Chat with the team, Search by name and opening a contact each create one account and open their destination. Exercise Retry after a failed creation."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
@@ -6049,7 +6049,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
-      "symbol": "SignInRecoveryDialog",
+      "symbol": "SignInContent",
       "bindings": [
         {
           "case": "presentation-modal-signin-recovery",

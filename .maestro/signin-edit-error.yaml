@@ -22,22 +22,22 @@ name: signin-edit-error
 - hideKeyboard
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "Enter a valid Nostr private key."
+- assertVisible: "That doesn't look like a valid nsec or npub key."
 - tapOn: "Private key"
 - eraseText
 - inputText: "another-invalid-input"
 - hideKeyboard
-- assertNotVisible: "Enter a valid Nostr private key."
-- assertVisible: "Use a Nostr private key or a signer."
+- assertNotVisible: "That doesn't look like a valid nsec or npub key."
+- assertVisible: "Enter your Nostr secret key to use an existing identity on this device."
 - tapOn:
     id: "onboarding.sign_in.action"
-- assertVisible: "Enter a valid Nostr private key."
+- assertVisible: "That doesn't look like a valid nsec or npub key."
 - tapOn: "Clear"
 - assertVisible:
     id: "onboarding.sign_in.action"
     enabled: false
-- assertNotVisible: "Enter a valid Nostr private key."
-- assertVisible: "Use a Nostr private key or a signer."
+- assertNotVisible: "That doesn't look like a valid nsec or npub key."
+- assertVisible: "Enter your Nostr secret key to use an existing identity on this device."
 - tapOn: "Back"
 - assertVisible: "Sign up"
 - assertVisible: "Sign in"

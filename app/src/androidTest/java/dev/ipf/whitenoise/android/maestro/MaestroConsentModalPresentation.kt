@@ -124,14 +124,11 @@ private fun ScanResultPresentation(fixture: MaestroPresentationFixture) {
             errorRes = errorResource,
             onIdentityChange = { error("Rejected QR input cannot overwrite the original identity") },
             onErrorChange = {
-                val expected = if (publicKeyScan) R.string.sign_in_scan_public else R.string.sign_in_scan_invalid
-                if (it == null) {
-                    check(errorResource == expected)
-                } else {
-                    check(it == expected)
-                    fixture.record("scan-rejected")
-                }
+                val expected =
+                    if (publicKeyScan) R.string.sign_in_error_public_key else R.string.identity_entry_error_invalid_key
+                check(it == expected)
                 errorResource = it
+                fixture.record("scan-rejected")
             },
             onSubmit = { error("QR error presentation cannot submit a private key") },
             scannerContent = { dismiss, scan ->

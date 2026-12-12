@@ -110,15 +110,15 @@
         ]
       },
       {
-        "surface": "Your public name heading",
+        "surface": "Editable greeting with the suggested name",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
-        "anchor": "R.string.first_run_suggested_name",
+        "anchor": "R.string.first_run_greeting",
         "test_ids": [
           "ONB-032"
         ]
       },
       {
-        "surface": "First launch explains automatic setup without a phone number or email",
+        "surface": "First-run chat invitation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
         "anchor": "R.string.first_run_instant_setup",
         "test_ids": [
@@ -126,7 +126,7 @@
         ]
       },
       {
-        "surface": "Message the team action",
+        "surface": "Chat with the team action",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
         "anchor": "R.string.first_run_say_hi_team",
         "test_ids": [
@@ -209,6 +209,14 @@
         "surface": "Retry searching by name",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
         "anchor": "R.string.first_run_search_by_name",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Open the first-run tour",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_quick_tour",
         "test_ids": [
           "ONB-032"
         ]

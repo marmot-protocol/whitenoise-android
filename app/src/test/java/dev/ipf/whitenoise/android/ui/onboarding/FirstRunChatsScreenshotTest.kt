@@ -14,18 +14,23 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
+import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_REACTION_TEST_TAG
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -36,26 +41,81 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     @Test fun light() {
         renderChats("first_run_chats_light", failed = false)
         composeRule
-            .onNodeWithText("No phone number or email needed", substring = true)
+            .onNodeWithText("You’re ready to chat. Yes, already.")
             .assertIsDisplayed()
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
         composeRule.onNodeWithText("Your account is ready", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("Your public name").assertIsDisplayed()
         composeRule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "White Noise")).assertExists()
         composeRule
             .onNodeWithTag("first_run.change_name")
             .assertIsEnabled()
-            .assertTextEquals("Your public name", "Apricot Heron")
+            .assertTextEquals("Hello, Apricot Heron")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
             .assert(SemanticsMatcher("rename") { it.config[SemanticsActions.OnClick].label == "Change name" })
         composeRule.onNodeWithTag("first_run.settings").assertIsDisplayed().assertIsEnabled()
+        val gear = composeRule.onNodeWithTag("first_run.settings").fetchSemanticsNode().touchBoundsInRoot
+        with(composeRule.density) {
+            check(gear.center.x == 44.dp.toPx() && gear.width >= 48.dp.toPx() && gear.height >= 48.dp.toPx())
+        }
+        val rows =
+            listOf("find", "share", "learn", "team", "signin").map {
+                composeRule
+                    .onNodeWithTag("first_run.$it")
+                    .assertIsDisplayed()
+                    .assertIsEnabled()
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+            }
+        check(rows.zipWithNext().all { (a, b) -> a.bottom <= b.top && a.left == b.left && a.right == b.right })
+        check(rows[2].top - rows[1].bottom > rows[1].top - rows[0].bottom)
+        check(rows[4].top - rows[3].bottom == rows[2].top - rows[1].bottom)
         composeRule.onNodeWithText("Find people").assertIsEnabled()
         composeRule.onNodeWithText("Share your contact").assertIsEnabled()
-        composeRule.onNodeWithText("Message the team").assertIsEnabled()
+        composeRule.onNodeWithText("Take a quick tour").assertIsEnabled()
+        composeRule.onNodeWithText("Chat with the team").assertIsEnabled()
         composeRule.onNodeWithText("Use an existing account").assertIsEnabled()
     }
 
     @Test fun amoled() = renderChats("first_run_chats_amoled", failed = false, amoled = true)
+
+    /** The optional tour explains sharing before an account exists, without a shortcut that would create one. */
+    @Test fun firstRunTour() {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                LearnWhiteNoiseScreen(onBack = {}, onShareProfile = null)
+            }
+        }
+        composeRule.onNodeWithText("Private messaging, made simple").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_amoled.png")
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("On the welcome screen", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Open Share & connect").assertDoesNotExist()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_share_amoled.png")
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_find_amoled.png")
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_groups_amoled.png")
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_actions_amoled.png")
+        composeRule.onNodeWithText("See you tomorrow!").performTouchInput { longClick() }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("Reply").assertIsDisplayed()
+        composeRule.onNodeWithText("Copy").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG)
+            .captureRoboImage("src/test/snapshots/first_run_learn_menu_amoled.png")
+        composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("Done").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_interop_amoled.png")
+    }
 
     /** A short split-screen window compacts the brand area without shrinking text or tap targets. */
     @Config(qualifiers = "en-rUS-w360dp-h500dp-mdpi")
@@ -75,11 +135,14 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     /** Capture the initial viewport, then check that the final row can always be reached. */
     @Test fun rtlLargeText() {
         renderChats("first_run_chats_rtl_200", failed = false, amoled = true, rtl = true)
-        composeRule
-            .onNodeWithTag("first_run.signin")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertIsEnabled()
+        val signIn =
+            composeRule
+                .onNodeWithTag("first_run.signin")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+        val row = signIn.fetchSemanticsNode()
+        check(row.boundsInRoot.height == row.size.height.toFloat()) { "Clipped sign-in row after scrolling" }
     }
 
     /** Longer translations may scroll, but every action must remain reachable at 200%. */
@@ -88,14 +151,17 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     fun germanLargeText() {
         renderChats("first_run_chats_de_200", failed = false, amoled = true, large = true)
         composeRule
-            .onNodeWithText("Beim Chatten oder Teilen entsteht sofort dein Konto.", substring = true)
+            .onNodeWithText("Du kannst loschatten. Ja, jetzt schon.", substring = true)
             .assertIsDisplayed()
         composeRule.onNodeWithTag("first_run.settings").assertIsDisplayed()
-        composeRule
-            .onNodeWithTag("first_run.signin")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertIsEnabled()
+        val signIn =
+            composeRule
+                .onNodeWithTag("first_run.signin")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+        val row = signIn.fetchSemanticsNode()
+        check(row.boundsInRoot.height == row.size.height.toFloat()) { "Clipped sign-in row after scrolling" }
     }
 
     /** Name search stays first even if the contact field needs more room. */
@@ -119,7 +185,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         renderChats("first_run_chats_retry", failed = true)
         composeRule.onNodeWithText("Couldn’t create your account", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Retry").assertIsEnabled()
-        composeRule.onNodeWithTag("first_run.retry").assertTextEquals("Retry", "Message the team")
+        composeRule.onNodeWithTag("first_run.retry").assertTextEquals("Retry", "Chat with the team")
         composeRule.onNodeWithText("Share your contact").assertDoesNotExist()
         composeRule.onNodeWithText("Use an existing account").assertIsEnabled()
     }
@@ -242,7 +308,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
             }
         }
         composeRule.onNodeWithTag("first_run.brand").assertIsDisplayed()
-        composeRule.onNodeWithText("Apricot Heron").assertIsDisplayed()
+        composeRule.onNodeWithText("Apricot Heron", substring = true).assertIsDisplayed()
         if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 }

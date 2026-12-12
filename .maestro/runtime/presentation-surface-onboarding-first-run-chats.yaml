@@ -3,7 +3,7 @@ name: presentation-surface-onboarding-first-run-chats
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - extendedWaitUntil:
-    visible: Apricot Heron
+    visible: Hello, Apricot Heron
     timeout: 30000
 - assertVisible:
     id: first_run.settings
@@ -11,7 +11,8 @@ name: presentation-surface-onboarding-first-run-chats
     id: first_run.change_name
 - assertVisible: Find people
 - assertVisible: Share your contact
-- assertVisible: Message the team
+- assertVisible: Take a quick tour
+- assertVisible: Chat with the team
 - assertVisible: Use an existing account
 - tapOn:
     id: first_run.change_name
@@ -19,4 +20,12 @@ name: presentation-surface-onboarding-first-run-chats
 - assertVisible: Save
 - tapOn: Cancel
 - assertNotVisible: Save
-- assertVisible: Apricot Heron
+- assertVisible: Hello, Apricot Heron
+- tapOn:
+    id: first_run.learn
+- assertVisible: "Private messaging, made simple"
+- tapOn: Next
+- assertVisible: Share your profile
+- assertNotVisible: Open Share & connect
+- back
+- assertVisible: Hello, Apricot Heron
