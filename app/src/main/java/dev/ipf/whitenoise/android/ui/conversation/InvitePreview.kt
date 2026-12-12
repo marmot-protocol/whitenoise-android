@@ -59,7 +59,17 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 internal fun InvitePreviewPlaceholder(
     inviterName: String?,
     inviterAccountId: String? = null,
+    trustContext: InviteTrustContext? = null,
+    onOpenInviterProfile: (() -> Unit)? = null,
 ) {
+    if (trustContext != null) {
+        InviteContextCard(
+            context = trustContext,
+            onOpenInviterProfile = onOpenInviterProfile,
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
     val inviterIsAgent = isKnownAgentAccount(inviterAccountId)
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
