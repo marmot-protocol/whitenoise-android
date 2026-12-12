@@ -314,6 +314,60 @@ class ProfileReferencePresentationCoverageTest {
         assertTrue(longRendered.text.endsWith("-TAIL"))
     }
 
+    /** Message Details falls back to full plaintext when sibling caps would elide content or project blank. */
+    @Test fun messageDetailsPreservesTailPastSiblingCapsAndThematicBreakOnlyMessages() {
+        val manyParagraphs =
+            MarkdownDocumentFfi(
+                blocks = (1..300).map { MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("Paragraph $it"))) },
+                truncated = false,
+                blankLinesBefore = byteArrayOf(),
+            )
+        val manyParagraphsPlaintext = (1..300).joinToString("\n\n") { "Paragraph $it" }
+        val renderedParagraphs =
+            messageDetailsContentText(
+                record = detailsRecord(plaintext = manyParagraphsPlaintext, tokens = manyParagraphs),
+                pollPreviewText = "Poll",
+                mentionDisplayName = ::detailsMentionName,
+            )
+        assertTrue(renderedParagraphs.text.endsWith("Paragraph 300"))
+
+        val manyLinesInlines =
+            buildList {
+                for (line in 1..300) {
+                    if (line > 1) add(MarkdownInlineFfi.SoftBreak)
+                    add(MarkdownInlineFfi.Text("Line $line"))
+                }
+            }
+        val manyLinesDoc =
+            MarkdownDocumentFfi(
+                blocks = listOf(MarkdownBlockFfi.Paragraph(manyLinesInlines)),
+                truncated = false,
+                blankLinesBefore = byteArrayOf(),
+            )
+        val manyLinesPlaintext = (1..300).joinToString("\n") { "Line $it" }
+        val renderedLines =
+            messageDetailsContentText(
+                record = detailsRecord(plaintext = manyLinesPlaintext, tokens = manyLinesDoc),
+                pollPreviewText = "Poll",
+                mentionDisplayName = ::detailsMentionName,
+            )
+        assertTrue(renderedLines.text.endsWith("Line 300"))
+
+        val thematicOnly =
+            MarkdownDocumentFfi(
+                blocks = listOf(MarkdownBlockFfi.ThematicBreak),
+                truncated = false,
+                blankLinesBefore = byteArrayOf(),
+            )
+        val renderedThematic =
+            messageDetailsContentText(
+                record = detailsRecord(plaintext = "---", tokens = thematicOnly),
+                pollPreviewText = "Poll",
+                mentionDisplayName = ::detailsMentionName,
+            )
+        assertEquals("---", renderedThematic.text)
+    }
+
     /** Every production MessageDetailsScreen host wires live mention display names. */
     @Test fun productionMessageDetailsHostsPassMentionDisplayName() {
         val conversationPath = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"

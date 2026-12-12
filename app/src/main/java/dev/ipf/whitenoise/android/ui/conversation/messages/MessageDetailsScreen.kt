@@ -127,6 +127,7 @@ internal fun MessageDetailsScreen(
     attachmentLabels: List<String>,
     onDismissRequest: () -> Unit,
     onCopy: (String) -> Unit,
+    mentionDisplayName: ((String) -> String?)?,
     origin: Rect? = null,
     allowSenderRemoteAvatarFetch: Boolean = true,
     // MarmotKit 0.10.1 content reports against this message; null hides the section, an empty list shows
@@ -135,7 +136,6 @@ internal fun MessageDetailsScreen(
     reporterName: (String) -> String = { it },
     canDismissReports: Boolean = false,
     onDismissReport: (ContentReportFfi) -> Unit = {},
-    mentionDisplayName: ((String) -> String?)? = null,
 ) {
     val contentText =
         rememberMessageDetailsContentText(
