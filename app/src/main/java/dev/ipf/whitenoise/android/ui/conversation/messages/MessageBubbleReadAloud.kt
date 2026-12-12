@@ -376,16 +376,19 @@ private fun fallbackSentenceIndexFor(
 private fun ConversationController.currentRecordForSeek(
     record: AppMessageRecordFfi,
     allowStandaloneFallback: Boolean,
-): AppMessageRecordFfi? =
-    timeline.firstOrNull { it.record.messageIdHex == record.messageIdHex }?.record
-        ?: record.takeIf { allowStandaloneFallback && timeline.isEmpty() }
+): AppMessageRecordFfi? {
+    val visible = timeline.firstOrNull { it.record.messageIdHex == record.messageIdHex }
+    val live = if (visible != null) currentActionTimelineItem(record.messageIdHex) else null
+    return live?.record ?: record.takeIf { allowStandaloneFallback && timeline.isEmpty() }
+}
 
 private fun ConversationController.isRenderedSeekRowCurrent(
     record: AppMessageRecordFfi,
     expectedText: String?,
     allowStandaloneFallback: Boolean,
 ): Boolean {
-    val live = timeline.firstOrNull { it.record.messageIdHex == record.messageIdHex }
+    val visible = timeline.firstOrNull { it.record.messageIdHex == record.messageIdHex }
+    val live = if (visible != null) currentActionTimelineItem(record.messageIdHex) else null
     val effectiveRecord =
         live?.record ?: record.takeIf { allowStandaloneFallback && timeline.isEmpty() }
     val revoked =

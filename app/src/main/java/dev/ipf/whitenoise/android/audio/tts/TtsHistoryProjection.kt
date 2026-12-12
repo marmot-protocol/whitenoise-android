@@ -1,5 +1,17 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+internal sealed interface TtsHistoryApplyOutcome {
+    data class Applied(
+        val tail: TtsHistoryProjection.Tail,
+    ) : TtsHistoryApplyOutcome
+
+    /** Every candidate changed or was revoked during off-lock preparation: retain parked session for retry. */
+    data object StalePreparation : TtsHistoryApplyOutcome
+
+    /** Candidates stayed current but produced no speakable chunks: edge is genuinely unspeakable. */
+    data object Unspeakable : TtsHistoryApplyOutcome
+}
+
 internal class TtsHistoryProjection(
     private val controller: TtsController,
 ) {
@@ -9,14 +21,14 @@ internal class TtsHistoryProjection(
     )
 
     /** Extends the queue with a revalidated edge-walk projection and updates live-tail ownership. */
-    fun apply(request: TtsHistoryExtensionRequest): Tail? {
+    fun apply(request: TtsHistoryExtensionRequest): TtsHistoryApplyOutcome {
         val currentEntries = request.entries.filter(request.pager::isEntryCurrent)
         val targetId =
             when {
                 currentEntries.isEmpty() -> null
                 request.direction == TtsHistoryDirection.Older -> currentEntries.last().messageIdHex
                 else -> currentEntries.first().messageIdHex
-            } ?: return null
+            } ?: return TtsHistoryApplyOutcome.StalePreparation
         val currentIds = currentEntries.mapTo(hashSetOf()) { it.messageIdHex }
         val currentPrepared =
             request.prepared?.let { pre ->
@@ -35,7 +47,7 @@ internal class TtsHistoryProjection(
                 currentPrepared,
             )
         return if (!extended) {
-            null
+            TtsHistoryApplyOutcome.Unspeakable
         } else {
             val tailAfter = controller.queuedMessageIds().lastOrNull()
             var knownTailId: String? = null
@@ -56,7 +68,7 @@ internal class TtsHistoryProjection(
                         isAtTail
                     }
                 }
-            Tail(attached, knownTailId)
+            TtsHistoryApplyOutcome.Applied(Tail(attached, knownTailId))
         }
     }
 }
@@ -94,6 +106,18 @@ internal fun recomputeSeekLiveTailAttachment(
         else -> TtsHistoryProjection.Tail(attached = false, knownTailId = null)
     }
 }
+
+/** Applies a found history extension and returns the settlement matching whether preparation stayed current. */
+internal fun TtsHistorySession.applyFoundHistoryExtension(request: TtsHistoryExtensionRequest): TtsEdgeSettlement =
+    when (val outcome = TtsHistoryProjection(controller).apply(request)) {
+        is TtsHistoryApplyOutcome.Applied -> {
+            liveTailAttached = outcome.tail.attached
+            outcome.tail.knownTailId?.let { id -> lastKnownTimelineTailId = id }
+            TtsEdgeSettlement.Resolved
+        }
+        TtsHistoryApplyOutcome.StalePreparation -> TtsEdgeSettlement.Retained
+        TtsHistoryApplyOutcome.Unspeakable -> TtsEdgeSettlement.Resolved
+    }
 
 /** Resolves and installs a rendered seek target with a bounded timeout, observing before/after queue tails. */
 @Suppress("TooGenericExceptionCaught") // Projection/pager errors cancel the seek safely without crashing playback.

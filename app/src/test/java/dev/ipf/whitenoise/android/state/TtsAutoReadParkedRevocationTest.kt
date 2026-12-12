@@ -66,8 +66,7 @@ class TtsAutoReadParkedRevocationTest {
             assertEquals("native subscription remains open after settlement", 0, fixture.closes)
 
             val deleted = timelineRecord("m1", 0uL, "Secret text.").copy(deleted = true)
-            fixture.currentSnapshot = timelinePage(deleted)
-            fixture.windows.send(fixture.currentSnapshot)
+            fixture.publishWindow(timelinePage(deleted))
             runCurrent()
 
             assertTrue("deletion revokes parked-then-paused queue", fixture.controller.state.value is TtsState.Idle)
@@ -110,8 +109,7 @@ class TtsAutoReadParkedRevocationTest {
                 timelineRecord("m1", 0uL, "Edited body.").copy(
                     edit = TimelineEditSummaryFfi(1uL, "edit-m1", 2uL),
                 )
-            fixture.currentSnapshot = timelinePage(edited)
-            fixture.windows.send(fixture.currentSnapshot)
+            fixture.publishWindow(timelinePage(edited))
             runCurrent()
 
             assertTrue(fixture.controller.state.value is TtsState.Idle)
@@ -169,8 +167,7 @@ class TtsAutoReadParkedRevocationTest {
             }
 
             val m2Draft = timelineRecord("m2", 1uL, "Superseded draft.")
-            fixture.currentSnapshot = timelinePage(m1, m2Draft)
-            fixture.windows.send(fixture.currentSnapshot)
+            fixture.publishWindow(timelinePage(m1, m2Draft))
             runCurrent()
             projectionStarted.await()
 
@@ -179,14 +176,14 @@ class TtsAutoReadParkedRevocationTest {
                 timelineRecord("m2", 1uL, "Final edited body.").copy(
                     edit = TimelineEditSummaryFfi(1uL, "edit-m2", 2uL),
                 )
-            fixture.currentSnapshot = timelinePage(m1, m2Edited)
-            fixture.windows.send(fixture.currentSnapshot)
+            fixture.publishWindow(timelinePage(m1, m2Edited))
             releaseProjection.complete(Unit)
             runCurrent()
 
             val spokenTexts = fixture.engine.spoken.map { it.text }
             assertFalse("superseded live body must never reach the engine", spokenTexts.any { "Superseded" in it })
             assertTrue("edited live body should be appended cleanly", spokenTexts.any { "Final edited body." in it })
+            assertEquals("take-once snapshot must not be re-invoked", 1, fixture.snapshotCalls)
             fixture.controller.stop()
             runCurrent()
         }
@@ -206,18 +203,88 @@ class TtsAutoReadParkedRevocationTest {
             }
 
             val m2 = timelineRecord("m2", 1uL, "Deleted while projecting.")
-            fixture.currentSnapshot = timelinePage(m1, m2)
-            fixture.windows.send(fixture.currentSnapshot)
+            fixture.publishWindow(timelinePage(m1, m2))
             runCurrent()
             projectionStarted.await()
 
-            fixture.currentSnapshot = timelinePage(m1, m2.copy(deleted = true))
-            fixture.windows.send(fixture.currentSnapshot)
+            fixture.publishWindow(timelinePage(m1, m2.copy(deleted = true)))
             releaseProjection.complete(Unit)
             runCurrent()
 
             assertEquals(listOf("m1"), fixture.controller.queuedMessageIds())
             assertFalse(fixture.engine.spoken.any { "Deleted while projecting." in it.text })
+            assertEquals("take-once snapshot must not be re-invoked", 1, fixture.snapshotCalls)
+            fixture.controller.stop()
+            runCurrent()
+        }
+
+    @Test
+    fun missingRecordFromInstalledWindowIsRejectedBeforeAppend() =
+        runTest {
+            val m1 = timelineRecord("m1", 0uL, "First.")
+            val fixture = Fixture(this, timelinePage(m1))
+            val projectionStarted = CompletableDeferred<Unit>()
+            val releaseProjection = CompletableDeferred<Unit>()
+            fixture.onProject = { record ->
+                if (record.messageIdHex == "m2") {
+                    projectionStarted.complete(Unit)
+                    releaseProjection.await()
+                }
+            }
+
+            val m2 = timelineRecord("m2", 1uL, "Disappeared while projecting.")
+            fixture.publishWindow(timelinePage(m1, m2))
+            runCurrent()
+            projectionStarted.await()
+
+            // A newer installed window omits m2 completely; absence must fail closed rather than trust stale body.
+            fixture.publishWindow(timelinePage(m1))
+            releaseProjection.complete(Unit)
+            runCurrent()
+
+            assertEquals(listOf("m1"), fixture.controller.queuedMessageIds())
+            assertFalse(fixture.engine.spoken.any { "Disappeared while projecting." in it.text })
+            assertEquals(1, fixture.snapshotCalls)
+            fixture.controller.stop()
+            runCurrent()
+        }
+
+    @Test
+    fun deferredContinuationReconcilesAgainstInstalledWindowWithTakeOnceSnapshot() =
+        runTest {
+            val m1 = timelineRecord("m1", 0uL, "First.")
+            val fixture = Fixture(this, timelinePage(m1))
+            val gate = CompletableDeferred<Unit>()
+            val source = requireNotNull(fixture.session.conversationSource.value)
+            assertTrue(
+                fixture.session.requestRenderedSentenceSeek(
+                    messageIdHex = "m-missing",
+                    timelineAt = 2uL,
+                    expectedSource = source,
+                    resolveTarget = {
+                        gate.await()
+                        null
+                    },
+                    onCommitted = {},
+                ),
+            )
+            runCurrent()
+            assertTrue(fixture.session.liveAppendDeferred)
+
+            val m2 = timelineRecord("m2", 1uL, "Arrived while deferred.")
+            fixture.publishWindow(timelinePage(m1, m2))
+            runCurrent()
+            assertEquals(
+                "deferred window must wait until deferral settles",
+                listOf("m1"),
+                fixture.controller.queuedMessageIds(),
+            )
+
+            gate.complete(Unit)
+            runCurrent()
+            assertFalse(fixture.session.liveAppendDeferred)
+            assertEquals(listOf("m1", "m2"), fixture.controller.queuedMessageIds())
+            assertEquals("take-once snapshot must stay consumed only once", 1, fixture.snapshotCalls)
             fixture.controller.stop()
             runCurrent()
         }
@@ -245,11 +312,17 @@ class TtsAutoReadParkedRevocationTest {
                 resolvePager = { _, _ -> pager },
                 preparationDispatcher = dispatcher,
             )
-        val windows = Channel<TimelinePageFfi>(Channel.UNLIMITED)
-        var currentSnapshot: TimelinePageFfi = initial
+        private val handle =
+            ParkedRevocationHandle(
+                initialPage = initial,
+                onClose = { closes += 1 },
+            )
         var onProject: suspend (TimelineMessageRecordFfi) -> Unit = {}
         var closes = 0
             private set
+        val snapshotCalls: Int get() = handle.snapshotCalls
+
+        suspend fun publishWindow(page: TimelinePageFfi) = handle.publish(page)
 
         init {
             pager.loaded.addAll(initial.messages.map(TimelineProjector::toAppMessageRecord))
@@ -292,12 +365,7 @@ class TtsAutoReadParkedRevocationTest {
         override suspend fun open(
             account: String,
             group: String,
-        ): ConversationTimelineSubscriptionHandle =
-            ParkedRevocationHandle(
-                snapshotProvider = { currentSnapshot },
-                windows = windows,
-                onClose = { closes += 1 },
-            )
+        ): ConversationTimelineSubscriptionHandle = handle
     }
 
     private companion object {
@@ -309,13 +377,38 @@ class TtsAutoReadParkedRevocationTest {
 }
 
 private class ParkedRevocationHandle(
-    private val snapshotProvider: () -> TimelinePageFfi,
-    private val windows: Channel<TimelinePageFfi>,
+    private val initialPage: TimelinePageFfi,
     private val onClose: () -> Unit,
 ) : ConversationTimelineSubscriptionHandle {
-    override fun snapshot(): TimelinePageFfi = snapshotProvider()
+    private val windows = Channel<TimelinePageFfi>(Channel.UNLIMITED)
+    private val frame = MarmotWindowTestFakes.conversationFrame("Group")
+    private var snapshotTaken = false
 
-    override suspend fun nextWindow(): TimelinePageFfi? = windows.receiveCatching().getOrNull()
+    @Volatile
+    private var installed: InstalledConversationWindow? = null
+
+    var snapshotCalls = 0
+        private set
+
+    suspend fun publish(page: TimelinePageFfi) {
+        installed = InstalledConversationWindow(page, frame)
+        windows.send(page)
+    }
+
+    override fun snapshot(): TimelinePageFfi? {
+        snapshotCalls += 1
+        if (snapshotTaken) return null
+        snapshotTaken = true
+        installed = InstalledConversationWindow(initialPage, frame)
+        return initialPage
+    }
+
+    override suspend fun nextWindow(): TimelinePageFfi? =
+        windows.receiveCatching().getOrNull()?.also { page ->
+            installed = InstalledConversationWindow(page, frame)
+        }
+
+    override fun latestInstalledWindow(): InstalledConversationWindow? = installed
 
     override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = unchanged()
 
@@ -328,6 +421,6 @@ private class ParkedRevocationHandle(
     private fun unchanged(): TimelinePageOutcome =
         TimelinePageOutcome.Unchanged(
             ConversationWindowUnchangedReason.TERMINAL,
-            snapshotProvider(),
+            installed?.page ?: initialPage,
         )
 }

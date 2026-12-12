@@ -22,7 +22,9 @@ internal fun ConversationController.isCapturedTtsEntryCurrent(
 ): Boolean {
     val id = entry.messageIdHex
     if (id.isEmpty()) return true
-    val live = liveById?.get(id) ?: timeline.firstOrNull { it.record.messageIdHex == id }
+    val visible = liveById?.get(id) ?: timeline.firstOrNull { it.record.messageIdHex == id }
+    // Require both published visibility and current indexed authority so indexed removals fail closed.
+    val live = if (visible != null) currentActionTimelineItem(id) else null
     val record =
         live?.record
             ?: fallbackRecord?.takeIf { allowStandaloneFallback && timeline.isEmpty() && it.messageIdHex == id }

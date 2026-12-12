@@ -1,0 +1,284 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import android.media.AudioManager
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.audio.tts.EngineTrust
+import dev.ipf.whitenoise.android.audio.tts.TtsEngineHandle
+import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
+import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
+import dev.ipf.whitenoise.android.audio.tts.TtsState
+import dev.ipf.whitenoise.android.core.EditState
+import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.core.TimelineProjector
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitConversationCondition
+import dev.ipf.whitenoise.android.state.awaitOpenedTimelineSubscriptionsClosed
+import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
+import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
+import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
+import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.util.Collections
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Covers live auto-read arrival cap transactions, owned-queue prefix retention, and stale-edit retry. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+class TtsLiveAutoReadTransactionTest {
+    @Test
+    fun commitAcceptedAdvancesOnlyToLastAcceptedMessageWhenCapTrimsOverflow() =
+        withController(timelineRecord("m0", 1uL, "Earlier.")) { controller, _ ->
+            val baseRow = controller.timeline.single()
+            val cursor =
+                ConversationLiveAutoReadCursor(controller.timeline, attachedToLiveTail = true, readerStops = 0L)
+            val rows1To49 = (1..49).map { i -> baseRow.withRecord(timelineRecord("m$i", (i + 1).toULong(), "Msg $i.")) }
+            val rows50To51 =
+                (50..51).map { i -> baseRow.withRecord(timelineRecord("m$i", (i + 1).toULong(), "Msg $i.")) }
+            val timelineWith49 = controller.timeline + rows1To49
+            val timelineWith51 = timelineWith49 + rows50To51
+
+            assertEquals(49, cursor.idleArrivals(timelineWith49).size)
+            assertEquals(listOf("m50", "m51"), cursor.idleExtend(timelineWith51).map { it.record.messageIdHex })
+
+            // Only m1..m50 fit within the 50-message cap; commitAccepted must leave m51 pending.
+            cursor.commitAccepted(timelineWith51, lastAcceptedMessageIdHex = "m50", attachedToLiveTail = true)
+            assertEquals(
+                "overflow message beyond cap must remain eligible after commitAccepted",
+                listOf("m51"),
+                cursor.idleArrivals(timelineWith51).map { it.record.messageIdHex },
+            )
+        }
+
+    @Test
+    fun acceptedOwnedTimelinePrefixRetainsUnacceptedArrivalsUntilContinuationQueuesThem() =
+        withController(timelineRecord("m0", 1uL, "Earlier.")) { controller, _ ->
+            val baseRow = controller.timeline.single()
+            val m1 = baseRow.withRecord(timelineRecord("m1", 2uL, "First."))
+            val m2 = baseRow.withRecord(timelineRecord("m2", 3uL, "Second."))
+            val fullTimeline = controller.timeline + listOf(m1, m2)
+
+            val prefix = acceptedOwnedTimelinePrefix(fullTimeline, queuedIds = listOf("m1"))
+            assertEquals(listOf("m0", "m1"), prefix.map { it.record.messageIdHex })
+
+            val cursor =
+                ConversationLiveAutoReadCursor(controller.timeline, attachedToLiveTail = true, readerStops = 0L)
+            cursor.arrivals(
+                timeline = prefix,
+                attachedToLiveTail = true,
+                visible = true,
+                enabled = true,
+                playback = ConversationLivePlayback.OwnedQueue,
+            )
+
+            // Queue finishes before continuation appends m2: cursor must still yield m2 when Idle returns.
+            assertEquals(
+                listOf("m2"),
+                cursor.idleArrivals(fullTimeline).map { it.record.messageIdHex },
+            )
+        }
+
+    @Test
+    fun staleEditDuringPreparationRollsBackCursorAndRetriesWithCurrentRows() =
+        withController(timelineRecord("m0", 1uL, "Initial.")) { controller, appState ->
+            val spokenTexts = Collections.synchronizedList(mutableListOf<String>())
+            val frameworkTts = attachApprovedTts(appState, spokenTexts)
+            appState.setTtsAutoReadGlobalDefault(true)
+            appState.setAppInForeground(true, dismissRetainedVisibleConversation = false)
+            appState.setActiveConversationFromUi(ConversationTimelineTestIds.ACCOUNT_REF, controller.group.groupIdHex)
+            val live = liveAutoReadMutatingM2Once(appState, controller)
+            try {
+                runBlocking {
+                    val listenJob = launch(Dispatchers.Main.immediate) { live.listen() }
+                    try {
+                        controller.applyTimelinePage(
+                            timelinePage(
+                                timelineRecord("m0", 1uL, "Initial."),
+                                timelineRecord("m1", 2uL, "Keep unchanged A."),
+                                timelineRecord("m2", 3uL, "Draft B."),
+                            ),
+                            replaceWindow = true,
+                            updatePagination = true,
+                        )
+                        Snapshot.sendApplyNotifications()
+                        awaitCondition("retry speaks unchanged A and edited B") {
+                            appState.ttsController.state.value is TtsState.Speaking && spokenTexts.size >= 2
+                        }
+                        assertEquals(listOf("m1", "m2"), appState.ttsController.queuedMessageIds())
+                        assertTrue(
+                            "unchanged arrival A must not be dropped",
+                            spokenTexts.any { "Keep unchanged A." in it },
+                        )
+                        assertTrue("edited arrival B must be spoken on retry", spokenTexts.any { "Edited B." in it })
+                        assertFalse("superseded draft must never reach engine", spokenTexts.any { "Draft B." in it })
+                    } finally {
+                        listenJob.cancel()
+                    }
+                }
+            } finally {
+                appState.publishTtsResolution(null)
+                frameworkTts.shutdown()
+            }
+        }
+
+    private fun liveAutoReadMutatingM2Once(
+        appState: WhiteNoiseAppState,
+        controller: ConversationController,
+    ): ConversationLiveAutoRead {
+        val mutatedOnce = AtomicBoolean(false)
+        return ConversationLiveAutoRead(
+            appState = appState,
+            controller = controller,
+            lifecycle = resumedLifecycle(),
+            captureOwner = { { true } },
+            project = { record ->
+                val edited = controller.editsByTarget[record.messageIdHex]?.latestText
+                val body = requireNotNull(MessageProjector.copyableText(record, edited))
+                if (record.messageIdHex == "m2" && mutatedOnce.compareAndSet(false, true)) {
+                    controller.editsByTarget =
+                        mapOf("m2" to EditState(latestText = "Edited B.", count = 1, versions = emptyList()))
+                }
+                TtsSpeakableEntry("alice", "Alice", body, messageIdHex = record.messageIdHex, sourceText = body)
+            },
+        )
+    }
+
+    private fun attachApprovedTts(
+        appState: WhiteNoiseAppState,
+        spokenTexts: MutableList<String>,
+    ): TextToSpeech {
+        val context = RuntimeEnvironment.getApplication()
+        shadowOf(context.getSystemService(AudioManager::class.java))
+            .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        val tts =
+            object : TextToSpeech(context, null) {
+                override fun setLanguage(loc: Locale?): Int = TextToSpeech.LANG_AVAILABLE
+
+                override fun speak(
+                    text: CharSequence?,
+                    queueMode: Int,
+                    params: Bundle?,
+                    utteranceId: String?,
+                ): Int {
+                    spokenTexts += text?.toString().orEmpty()
+                    return TextToSpeech.SUCCESS
+                }
+            }
+        val handle = TtsEngineHandle(tts, "test.live.transaction", EngineTrust.Unknown)
+        appState.publishTtsResolution(
+            TtsResolutionResult(TextToSpeech.SUCCESS, emptyList(), "test.live.transaction", handle),
+        )
+        runBlocking {
+            val approval =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    appState.confirmTtsPlaybackTrust(Locale.US) { true }
+                }
+            appState.ttsPlaybackTrust.pending?.respond(true)
+            assertTrue(approval.await())
+        }
+        return tts
+    }
+
+    private fun resumedLifecycle(): LifecycleRegistry =
+        LifecycleRegistry
+            .createUnsafe(
+                object : LifecycleOwner {
+                    override val lifecycle: Lifecycle get() = error("unused")
+                },
+            ).apply { currentState = Lifecycle.State.RESUMED }
+
+    private fun awaitCondition(
+        description: String,
+        predicate: () -> Boolean,
+    ) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!predicate() && System.nanoTime() < deadline) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(10)
+        }
+        ShadowLooper.idleMainLooper()
+        assertTrue(description, predicate())
+    }
+
+    private fun TimelineMessage.withRecord(raw: TimelineMessageRecordFfi) =
+        copy(
+            id = raw.messageIdHex,
+            record = TimelineProjector.toAppMessageRecord(raw),
+        )
+
+    private fun ConversationLiveAutoReadCursor.idleArrivals(timeline: List<TimelineMessage>) =
+        arrivals(
+            timeline = timeline,
+            attachedToLiveTail = true,
+            visible = true,
+            enabled = true,
+            playback = ConversationLivePlayback.Idle,
+        )
+
+    private fun ConversationLiveAutoReadCursor.idleExtend(timeline: List<TimelineMessage>) =
+        extendPendingArrivals(
+            timeline = timeline,
+            attachedToLiveTail = true,
+            visible = true,
+            enabled = true,
+            playback = ConversationLivePlayback.Idle,
+        )
+
+    private fun withController(
+        vararg records: TimelineMessageRecordFfi,
+        group: AppGroupRecordFfi = conversationTimelineTestGroup(),
+        block: (ConversationController, WhiteNoiseAppState) -> Unit,
+    ) {
+        val scripted =
+            ScriptedConversationLiveSubscriptions(
+                timelineScripts = listOf(ScriptedConversationTimelineSubscription(timelinePage(*records))),
+                group = group,
+            )
+        val appState = conversationTimelineTestAppState(scripted.subscriptions)
+        val controller =
+            ConversationController(
+                appState = appState,
+                initialGroup = group,
+                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+                groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+                startOnConstruction = true,
+            )
+        try {
+            awaitConversationCondition { controller.timeline.size == records.size && controller.canSendMessages }
+            block(controller, appState)
+        } finally {
+            controller.onCleared()
+            awaitOpenedTimelineSubscriptionsClosed(scripted)
+        }
+    }
+}

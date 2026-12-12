@@ -552,11 +552,12 @@ internal class TtsPlaybackQueue(
         return if (future) rangeTracker.submitted(index) else null
     }
 
-    /** Returns the chunk index if [utteranceId] belongs to the active generation's submitted window. */
+    /** Returns the chunk index if [utteranceId] belongs to an unretired submitted chunk in the active generation. */
     fun submittedIndexInCurrentGeneration(utteranceId: String?): Int? {
         val index = parseCurrentGenerationIndex(utteranceId) ?: return null
-        val inWindow = _state.value is TtsState.Speaking && index in currentIndex until nextEnqueueIndex
-        return if (inWindow) index else null
+        val activeWindow = _state.value is TtsState.Speaking && parkedTerminalGeneration != generation
+        val unretired = index in currentIndex until nextEnqueueIndex && rangeTracker.submitted(index) != null
+        return if (activeWindow && unretired) index else null
     }
 
     /** Returns the text length of chunk [index] in the current queue, if present. */
@@ -677,13 +678,21 @@ internal class TtsPlaybackQueue(
         onInterrupted()
     }
 
+    /** Returns whether [stalledGeneration]/[stalledChunkIndex] still targets the active speaking chunk. */
+    fun canStall(
+        stalledGeneration: Long,
+        stalledChunkIndex: Int,
+    ): Boolean =
+        _state.value is TtsState.Speaking &&
+            stalledGeneration == generation &&
+            stalledChunkIndex == currentIndex
+
     /** Transitions a confirmed stalled utterance to recoverable pause without blocking on engine stop. */
     fun onStalled(
         stalledGeneration: Long,
         stalledChunkIndex: Int,
     ): Boolean {
-        val active = _state.value is TtsState.Speaking
-        if (!active || stalledGeneration != generation || stalledChunkIndex != currentIndex) return false
+        if (!canStall(stalledGeneration, stalledChunkIndex)) return false
         pauseAt(currentIndex, TtsError.Synthesis, stopEngineNow = false)
         onInterrupted()
         return true
@@ -705,7 +714,8 @@ internal class TtsPlaybackQueue(
     ): RangeApplication {
         val callbackIndex = parseCurrentGenerationIndex(utteranceId) ?: return RangeApplication.Stale
         val speaking = _state.value as? TtsState.Speaking ?: return RangeApplication.Stale
-        if (callbackIndex != currentIndex) return RangeApplication.Stale
+        val unretired = parkedTerminalGeneration != generation && rangeTracker.submitted(callbackIndex) != null
+        if (callbackIndex != currentIndex || !unretired) return RangeApplication.Stale
         val chunk = chunks[callbackIndex]
         val passage = rangeTracker.passageForRange(chunk, start, end)
         val messageIndex = projection.messageIndexForChunk(callbackIndex)

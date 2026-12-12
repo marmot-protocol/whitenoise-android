@@ -62,7 +62,7 @@ class TtsPlaybackWatchdogEdgeCasesTest {
     }
 
     @Test
-    fun forwardRangeProgressRenewsInactivityDeadlineAndSlowLongChunkExceedsThreeMinutes() {
+    fun sparseRangeCallbacksOnSlowLongChunkPreserveRemainingDurationAllowance() {
         val scheduler = FakeStallScheduler()
         val engine = StallTrackingEngine()
         val controller = controllerWithWatchdog(scheduler, FakeSessionFocus(), engine, speechRate = { 0.1f })
@@ -75,17 +75,41 @@ class TtsPlaybackWatchdogEdgeCasesTest {
         scheduler.advanceBy(240_000L)
         assertTrue("healthy 0.1x long chunk must survive past 180s", controller.state.value is TtsState.Speaking)
 
-        // Forward native range callbacks renew the inactivity deadline indefinitely while progress continues.
+        // Sparse forward range callbacks at 0.1x keep at least the conservative remaining duration (>> 30s).
         engine.range(0, start = 0, end = 4)
+        scheduler.advanceBy(120_000L)
+        assertTrue(
+            "sparse range callback at 0.1x must not shrink allowance to 30s",
+            controller.state.value is TtsState.Speaking,
+        )
+        assertEquals(0, engine.stalledCalls)
+    }
+
+    @Test
+    fun forwardRangeProgressAtNormalRateExtendsPastInitialEstimateAndRecoversOnSilence() {
+        val scheduler = FakeStallScheduler()
+        val engine = StallTrackingEngine()
+        val controller = controllerWithWatchdog(scheduler, FakeSessionFocus(), engine, speechRate = { 1.0f })
+
+        assertTrue(controller.speak("Short spoken sentence for range renewal.", Locale.US))
+        engine.start(0)
+
+        // Advance near the 15s initial estimate, then send forward range progress to extend via the 30s floor.
+        scheduler.advanceBy(10_000L)
+        engine.range(0, start = 0, end = 5)
         scheduler.advanceBy(TtsPlaybackStallWatchdog.DEFAULT_RANGE_INACTIVITY_TIMEOUT_MS - 1_000L)
-        assertTrue(controller.state.value is TtsState.Speaking)
-        engine.range(0, start = 5, end = 9)
+        assertTrue(
+            "active range progress must extend past initial 15s terminal estimate",
+            controller.state.value is TtsState.Speaking,
+        )
+        engine.range(0, start = 6, end = 12)
         scheduler.advanceBy(TtsPlaybackStallWatchdog.DEFAULT_RANGE_INACTIVITY_TIMEOUT_MS - 1_000L)
         assertTrue(controller.state.value is TtsState.Speaking)
 
-        // Once range progress stops completely, the inactivity deadline recovers cleanly.
+        // Once range progress stops completely, the 30s inactivity deadline recovers cleanly.
         scheduler.advanceBy(1_000L)
         assertEquals(TtsError.Synthesis, (controller.state.value as TtsState.Paused).error)
+        assertEquals(1, engine.stalledCalls)
     }
 
     @Test
@@ -142,6 +166,26 @@ class TtsPlaybackWatchdogEdgeCasesTest {
         assertEquals("parked terminal must cancel watchdog", 0, scheduler.pendingCount())
         scheduler.advanceBy(120_000L)
         assertEquals(0, engine.stalledCalls)
+    }
+
+    @Test
+    fun lateAcceptanceAndRangeAfterOrdinaryParkingCannotRearmWatchdog() {
+        val scheduler = FakeStallScheduler()
+        val engine = StallTrackingEngine(asyncAcceptance = true)
+        val controller = controllerWithWatchdog(scheduler, FakeSessionFocus(), engine)
+
+        assertTrue(controller.speak("Only sentence.", Locale.US))
+        assertEquals(TtsNavigationOutcome.AtNewerEdge, controller.skipNextMessage(deferAtEdge = true))
+        engine.complete(0)
+        assertEquals(0, scheduler.pendingCount())
+
+        // Late acceptance and range callbacks for the retired chunk must stay inert and never re-arm timers.
+        engine.accept(0)
+        engine.range(0, start = 0, end = 4)
+        assertEquals("late callbacks after parking must not arm watchdog", 0, scheduler.pendingCount())
+        scheduler.advanceBy(120_000L)
+        assertEquals(0, engine.stalledCalls)
+        assertTrue(controller.state.value is TtsState.Speaking)
     }
 
     @Test

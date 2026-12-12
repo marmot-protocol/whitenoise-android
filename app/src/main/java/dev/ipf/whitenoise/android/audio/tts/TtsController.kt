@@ -892,9 +892,12 @@ class TtsController internal constructor(
         val stalledEngine =
             synchronized(this) {
                 val active = stallWatchdog.consumeIfCurrent(token, stalledGeneration, stalledChunkIndex)
-                if (!active || !queue.onStalled(stalledGeneration, stalledChunkIndex)) {
+                if (!active || !queue.canStall(stalledGeneration, stalledChunkIndex)) {
                     null
                 } else {
+                    // Establish quarantine before publishing Paused so an immediate Stop cannot block on a wedged gate.
+                    (engine as? AndroidTtsSpeechEngine)?.quarantineNow()
+                    queue.onStalled(stalledGeneration, stalledChunkIndex)
                     utterances.clear()
                     activeTiming = null
                     pace.onQueueReplaced()
@@ -928,7 +931,11 @@ class TtsController internal constructor(
         val application = queue.onRangeStart(utteranceId, start, end, frame)
         if (application == TtsPlaybackQueue.RangeApplication.Stale) return
         if (utterances.advanceRangeStart(start)) {
-            stallWatchdog.armRangeActivity(playbackCallbackGeneration(), state.value.chunkIndex)
+            val gen = playbackCallbackGeneration()
+            val chunkIndex = state.value.chunkIndex
+            val remainingChars = ((queue.chunkTextLength(chunkIndex) ?: 0) - start).coerceAtLeast(1)
+            val rate = conservativeRateFor(confirmedRateFor(formatTtsUtteranceId(gen, chunkIndex)))
+            stallWatchdog.armRangeActivity(gen, chunkIndex, remainingChars, rate)
         }
         if (application == TtsPlaybackQueue.RangeApplication.VisibleWord) {
             confirmTtsRangeCapability(rangeProbe, timingStore, rangeVerdictKey)

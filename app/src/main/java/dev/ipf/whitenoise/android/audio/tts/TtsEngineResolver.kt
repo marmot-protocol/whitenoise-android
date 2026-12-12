@@ -51,8 +51,13 @@ data class TtsEngineHandle(
     internal val providerRouteIsCurrent: () -> Boolean = { true },
     internal val reportedVoiceCatalogue: Boolean = false,
 ) {
-    private val catalogue = lazy { openVoiceCatalogue?.invoke() }
     internal val connectionHealth = TtsConnectionHealth()
+    private val catalogue =
+        lazy {
+            openVoiceCatalogue?.invoke()?.also { opened ->
+                connectionHealth.observeCatalogueAbandoned { opened.hasAbandonedOpen }
+            }
+        }
 
     /** True when discovery saw an offline voice, same-language options, or any non-empty catalogue. */
     internal fun requiresOfflineVoice(): Boolean {

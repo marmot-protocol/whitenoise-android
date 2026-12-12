@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Deterministic unit tests for P1.5 silent stall recovery, quarantine/rebind, ordered drain, and bounded warm-up. */
+/** Deterministic unit tests for silent stall recovery, quarantine/rebind, ordered drain, and bounded warm-up. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class TtsPlaybackStallRecoveryTest {
@@ -283,6 +283,164 @@ class TtsPlaybackStallRecoveryTest {
         } finally {
             catalogue.release()
             openThread.shutdownNow()
+        }
+    }
+
+    @Test
+    fun pauseAndStopReturnImmediatelyAgainstPermanentlyWedgedHandoff() {
+        withWedgedPlayback { controller, wedgedEngine ->
+            val pauseDone = CountDownLatch(1)
+            Thread {
+                controller.pause()
+                pauseDone.countDown()
+            }.start()
+            assertTrue("pause must not block on wedged speak() handoff", pauseDone.await(1, TimeUnit.SECONDS))
+            assertTrue(controller.state.value is TtsState.Paused)
+            assertTrue("wedged handoff must quarantine engine on pause", wedgedEngine.isQuarantined)
+        }
+        withWedgedPlayback { controller, wedgedEngine ->
+            val stopDone = CountDownLatch(1)
+            Thread {
+                controller.stop()
+                stopDone.countDown()
+            }.start()
+            assertTrue("stop must not block on wedged speak() handoff", stopDone.await(1, TimeUnit.SECONDS))
+            assertTrue(controller.state.value is TtsState.Idle)
+            assertTrue("wedged handoff must quarantine engine on stop", wedgedEngine.isQuarantined)
+        }
+    }
+
+    @Test
+    fun permanentlyHungCatalogueOpenMarksConnectionHealthStalledUntilReleased() {
+        val bindStarted = CountDownLatch(1)
+        val releaseBind = CountDownLatch(1)
+        val lateClosed = CountDownLatch(1)
+        val factoryCalls = AtomicInteger(0)
+        val shutdownCount = AtomicInteger(0)
+        val factory =
+            TtsFactory { _, _, _ ->
+                factoryCalls.incrementAndGet()
+                bindStarted.countDown()
+                releaseBind.await(5, TimeUnit.SECONDS)
+                object : TextToSpeech(context, {}) {
+                    override fun shutdown() {
+                        shutdownCount.incrementAndGet()
+                        lateClosed.countDown()
+                    }
+                }
+            }
+        val catalogue =
+            ConnectedTtsVoiceCatalogue(
+                context = context,
+                factory = factory,
+                enginePackage = "engine.a",
+                fallbackEngines = { setOf("engine.a") },
+                readyTimeoutMs = 40L,
+                closeOn = Runnable::run,
+            )
+        val health = TtsConnectionHealth(observeCatalogueAbandoned = catalogue::hasAbandonedOpen)
+        val openThread = Executors.newSingleThreadExecutor()
+        try {
+            catalogue.openOn = openThread
+            assertSame(TtsVoiceRead.Unreadable, catalogue.read())
+            assertTrue(bindStarted.await(5, TimeUnit.SECONDS))
+            assertTrue("abandoned bind must surface via hasAbandonedOpen", catalogue.hasAbandonedOpen)
+            assertTrue("abandoned bind must mark connectionHealth stalled", health.stalled)
+            assertSame(TtsVoiceRead.Unreadable, catalogue.read())
+            assertEquals("single-flight must prevent duplicate binds while hung", 1, factoryCalls.get())
+
+            releaseBind.countDown()
+            assertTrue(lateClosed.await(5, TimeUnit.SECONDS))
+            assertFalse(catalogue.hasAbandonedOpen)
+            assertFalse(health.stalled)
+            assertEquals(1, shutdownCount.get())
+        } finally {
+            releaseBind.countDown()
+            catalogue.release()
+            openThread.shutdownNow()
+        }
+    }
+
+    @Test
+    fun concurrentCatalogueWaitersShareAdoptedConnectionWithoutClosingIt() {
+        val offlineVoice = Voice("offline", Locale.US, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, false, emptySet())
+        val bindStarted = CountDownLatch(1)
+        val secondWaiterEntered = CountDownLatch(2)
+        val releaseBind = CountDownLatch(1)
+        val factoryCalls = AtomicInteger(0)
+        val shutdownCount = AtomicInteger(0)
+        val factory =
+            TtsFactory { _, listener, _ ->
+                factoryCalls.incrementAndGet()
+                bindStarted.countDown()
+                releaseBind.await(5, TimeUnit.SECONDS)
+                listener.onInit(TextToSpeech.SUCCESS)
+                object : TextToSpeech(context, {}) {
+                    override fun getVoices(): MutableSet<Voice> = mutableSetOf(offlineVoice)
+
+                    override fun shutdown() {
+                        shutdownCount.incrementAndGet()
+                    }
+                }
+            }
+        val catalogue =
+            ConnectedTtsVoiceCatalogue(
+                context = context,
+                factory = factory,
+                enginePackage = "engine.a",
+                fallbackEngines = {
+                    secondWaiterEntered.countDown()
+                    setOf("engine.a")
+                },
+                readyTimeoutMs = 500L,
+                closeOn = Runnable::run,
+            )
+        val pool = Executors.newFixedThreadPool(3)
+        try {
+            catalogue.openOn = pool
+            val first = pool.submit<TtsVoiceRead> { catalogue.read() }
+            assertTrue(bindStarted.await(5, TimeUnit.SECONDS))
+            val second = pool.submit<TtsVoiceRead> { catalogue.read() }
+            assertTrue(secondWaiterEntered.await(5, TimeUnit.SECONDS))
+
+            releaseBind.countDown()
+            assertTrue(first.get(5, TimeUnit.SECONDS) is TtsVoiceRead.Listed)
+            assertTrue(second.get(5, TimeUnit.SECONDS) is TtsVoiceRead.Listed)
+            assertEquals(1, factoryCalls.get())
+            assertEquals("adopted connection must not be closed by sibling waiter", 0, shutdownCount.get())
+            assertTrue(catalogue.read() is TtsVoiceRead.Listed)
+            assertEquals(0, shutdownCount.get())
+        } finally {
+            releaseBind.countDown()
+            catalogue.release()
+            pool.shutdownNow()
+        }
+    }
+
+    private fun withWedgedPlayback(block: (TtsController, AndroidTtsSpeechEngine) -> Unit) {
+        val offlineVoice = Voice("offline", Locale.US, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, false, emptySet())
+        val speakEntered = CountDownLatch(1)
+        val releaseSpeak = CountDownLatch(1)
+        val worker = Executors.newSingleThreadExecutor()
+        val wedgedTts =
+            WedgedSpeakTts(context, offlineVoice) {
+                speakEntered.countDown()
+                releaseSpeak.await(5, TimeUnit.SECONDS)
+            }
+        val wedgedEngine =
+            AndroidTtsSpeechEngine(
+                textToSpeech = wedgedTts,
+                enginePackage = "engine.wedged",
+                requireOfflineVoice = false,
+            ).apply { handOffOn = worker }
+        val controller = controllerWithWatchdog(FakeStallScheduler(), FakeSessionFocus(), wedgedEngine)
+        try {
+            assertTrue(controller.speak("First sentence.", Locale.US))
+            assertTrue(speakEntered.await(5, TimeUnit.SECONDS))
+            block(controller, wedgedEngine)
+        } finally {
+            releaseSpeak.countDown()
+            worker.shutdownNow()
         }
     }
 

@@ -228,8 +228,9 @@ class TtsAutoReadWiringCoverageTest {
         val outcome = live.functionBody("resolveLiveStartOutcome").replace(Regex("\\s+"), " ")
         assertTrue(
             "only a start refused for its language right now may keep the lane quiet, not an older refusal",
-            "resolveLiveStartOutcome(started, appState.readAloud.ttsLacksVoiceFor(locale))" in speak &&
+            "resolveLiveStartOutcome(started, appState.readAloud.ttsLacksVoiceFor(locale), canCommit())" in speak &&
                 "lacksVoice -> LiveStart.Refused" in outcome &&
+                "!entriesStillCurrent -> LiveStart.StaleEntries" in outcome &&
                 "ttsRefusedLanguageWithoutVoice" !in live &&
                 "ttsEngineNeedsAcknowledgment" !in live,
         )

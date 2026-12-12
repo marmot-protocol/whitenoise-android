@@ -69,12 +69,15 @@ internal class TtsPlaybackStallWatchdog(
         arm(generation, chunkIndex, terminalTimeoutMs(chunkCharCount, speechRate))
     }
 
-    /** Renews a conservative inactivity deadline after accepted forward `onRangeStart` progress. */
+    /** Renews a conservative deadline after forward `onRangeStart`, preserving remaining slow-rate allowance. */
     fun armRangeActivity(
         generation: Long,
         chunkIndex: Int,
+        remainingChars: Int,
+        speechRate: Float,
     ) {
-        arm(generation, chunkIndex, rangeInactivityTimeoutMs)
+        val remainingAllowance = terminalTimeoutMs(remainingChars, speechRate)
+        arm(generation, chunkIndex, maxOf(rangeInactivityTimeoutMs, remainingAllowance))
     }
 
     /**

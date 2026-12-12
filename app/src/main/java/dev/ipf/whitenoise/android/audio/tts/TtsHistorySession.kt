@@ -213,26 +213,12 @@ class TtsHistorySession internal constructor(
                             return@runIfCurrent
                         }
                         val currentPager = resolvePager(source.accountRef, source.groupIdHex)
-                        var installedTails: Pair<String?, String?>? = null
-                        val committed =
-                            entry != null &&
-                                currentPager?.isEntryCurrent(entry) == true &&
-                                controller.installSeekTargetAndObserveTail(
-                                    TtsSeekTargetCommit(
-                                        entry,
-                                        sentenceOrdinal,
-                                        source.sessionId,
-                                        projectionId,
-                                        prepared,
-                                    ),
-                                ) { before, after -> installedTails = before to after }
-                        controller.settleEdgeRequest(
-                            if (committed) TtsEdgeSettlement.Resolved else TtsEdgeSettlement.Retained,
-                        )
+                        val commit =
+                            entry?.let {
+                                TtsSeekTargetCommit(it, sentenceOrdinal, source.sessionId, projectionId, prepared)
+                            }
+                        val committed = commitPreparedSentenceSeek(currentPager, commit)
                         _edgeState.value = if (committed) null else TtsHistoryEdgeState.Failed(direction)
-                        if (committed) {
-                            applySeekTailAttachment(currentPager, installedTails?.first, installedTails?.second)
-                        }
                     }
                 }
             true
@@ -288,12 +274,12 @@ class TtsHistorySession internal constructor(
                         controller.settleEdgeRequest(
                             if (committed) TtsEdgeSettlement.Resolved else TtsEdgeSettlement.Retained,
                         )
-                        _edgeState.value = null
                         if (committed) {
                             val pager = resolvePager(source.accountRef, source.groupIdHex)
                             applySeekTailAttachment(pager, installedTails?.first, installedTails?.second)
-                            onCommitted()
                         }
+                        _edgeState.value = null
+                        if (committed) onCommitted()
                     }
                 }
         } else {
@@ -367,35 +353,49 @@ class TtsHistorySession internal constructor(
                     settlementAwaiterForTests?.invoke()
                     if (conversation != convo) return@runIfCurrent
                     if (result is TtsHistoryEdgeWalk.Result.Found) {
+                        var settlement = TtsEdgeSettlement.Resolved
                         try {
                             pager?.let { resolvedPager ->
-                                val tail =
-                                    TtsHistoryProjection(controller).apply(
-                                        TtsHistoryExtensionRequest(
-                                            pager = resolvedPager,
-                                            direction = direction,
-                                            targetSentence = targetSentence,
-                                            entries = result.entries,
-                                            prepared = preparedExtension,
-                                            liveTailAttached = liveTailAttached,
-                                        ),
+                                val req =
+                                    TtsHistoryExtensionRequest(
+                                        resolvedPager,
+                                        direction,
+                                        targetSentence,
+                                        result.entries,
+                                        preparedExtension,
+                                        liveTailAttached,
                                     )
-                                if (tail != null) {
-                                    liveTailAttached = tail.attached
-                                    tail.knownTailId?.let { id -> lastKnownTimelineTailId = id }
-                                }
+                                settlement = applyFoundHistoryExtension(req)
                             }
                         } finally {
-                            controller.settleEdgeRequest(TtsEdgeSettlement.Resolved)
+                            controller.settleEdgeRequest(settlement)
+                            pending.playbackDeferral = false
                             _edgeState.value = null
                         }
                     } else {
-                        _edgeState.value = settleNonFoundEdgeResult(controller, direction, result)
+                        val nextEdgeState = settleNonFoundEdgeResult(controller, direction, result)
+                        pending.playbackDeferral = false
+                        _edgeState.value = nextEdgeState
                     }
-                    pending.playbackDeferral = false
                 }
             }
     }
+}
+
+private fun TtsHistorySession.commitPreparedSentenceSeek(
+    pager: TtsHistoryPager?,
+    commit: TtsSeekTargetCommit?,
+): Boolean {
+    var installedTails: Pair<String?, String?>? = null
+    val committed =
+        commit != null &&
+            pager?.isEntryCurrent(commit.entry) == true &&
+            controller.installSeekTargetAndObserveTail(commit) { before, after ->
+                installedTails = before to after
+            }
+    controller.settleEdgeRequest(if (committed) TtsEdgeSettlement.Resolved else TtsEdgeSettlement.Retained)
+    if (committed) applySeekTailAttachment(pager, installedTails?.first, installedTails?.second)
+    return committed
 }
 
 private fun TtsHistorySession.applySeekTailAttachment(

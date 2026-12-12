@@ -90,8 +90,17 @@ internal class ConversationLiveAutoReadCursor(
         retryFrom = null
     }
 
-    /** Finalizes a pending arrival transaction after playback starts successfully. */
-    fun commit() {
+    /** Finalizes a pending arrival transaction at the last message ID actually accepted into the queue. */
+    fun commitAccepted(
+        timeline: List<TimelineMessage>,
+        lastAcceptedMessageIdHex: String,
+        attachedToLiveTail: Boolean,
+    ) {
+        val acceptedIndex = timeline.indexOfLast { it.record.messageIdHex == lastAcceptedMessageIdHex }
+        if (acceptedIndex >= 0) {
+            cursor = conversationAutoReadCursor(timeline.subList(0, acceptedIndex + 1))
+            attachedBefore = attachedToLiveTail
+        }
         retryFrom = null
     }
 
@@ -126,8 +135,8 @@ internal class ConversationLiveAutoReadCursor(
     }
 
     /**
-     * Reads additional live-tail rows that arrived while an in-flight batch awaited consent, advancing
-     * [cursor] without overwriting [retryFrom] so a later [retry] still restores the entire transaction.
+     * Reads additional live-tail rows that arrived while an in-flight batch awaited consent without
+     * consuming [cursor] or overwriting [retryFrom], so [commitAccepted] advances only to accepted rows.
      */
     fun extendPendingArrivals(
         timeline: List<TimelineMessage>,
@@ -140,12 +149,7 @@ internal class ConversationLiveAutoReadCursor(
         val eligible = attached && enabled && !stopped
         val ready = eligible && visible && playback == ConversationLivePlayback.Idle
         if (!ready || timeline.isEmpty()) return emptyList()
-        val more = conversationMessagesAfterAutoReadCursor(timeline, cursor)
-        if (more.isNotEmpty()) {
-            cursor = conversationAutoReadCursor(timeline)
-            attachedBefore = attachedToLiveTail
-        }
-        return more
+        return conversationMessagesAfterAutoReadCursor(timeline, cursor)
     }
 }
 
@@ -214,14 +218,22 @@ internal class ConversationLiveAutoRead(
             cursor.observe(appState.readAloud.ttsReaderStops, visible)
             val playback = appState.ttsController.state.value
             val atLiveTail = !controller.hasMoreAfterTimeline
+            val livePlayback = conversationLivePlayback(playback, appState.ownsTtsAutoReadSession(group))
+            // Retain cursor responsibility until the owned queue has actually accepted outstanding arrivals.
+            val effectiveTimeline =
+                if (livePlayback == ConversationLivePlayback.OwnedQueue) {
+                    acceptedOwnedTimelinePrefix(controller.timeline, appState.ttsController.queuedMessageIds())
+                } else {
+                    controller.timeline
+                }
             val allRows =
                 cursor
                     .arrivals(
-                        timeline = controller.timeline,
+                        timeline = effectiveTimeline,
                         attachedToLiveTail = atLiveTail,
                         visible = visible,
                         enabled = enabled(),
-                        playback = conversationLivePlayback(playback, appState.ownsTtsAutoReadSession(group)),
+                        playback = livePlayback,
                     ).filter(::speakable)
             // Later rows reach the queue through the continuation once this start commits.
             val cap = TTS_AUTO_READ_MAX_MESSAGES * 2
@@ -248,7 +260,9 @@ internal class ConversationLiveAutoRead(
         val result = speak(initialEntries, initialUncapped, locale, ownerIsCurrent, playbackIsCurrent)
         val failed = result != LiveStart.Started && ownerIsCurrent() && enabled()
         if (failed) afterFailedStart(result)
-        return failed && result == LiveStart.Superseded && appState.ttsController.state.value is TtsState.Idle
+        val retrySuperseded = result == LiveStart.Superseded && appState.ttsController.state.value is TtsState.Idle
+        val retryStale = result == LiveStart.StaleEntries && appState.ttsController.state.value is TtsState.Idle
+        return failed && (retrySuperseded || retryStale)
     }
 
     private fun canCommitEntries(
@@ -277,7 +291,7 @@ internal class ConversationLiveAutoRead(
                 appState.confirmTtsPlaybackTrust(locale) { playbackIsCurrent() && canCommitInitial() }
         return when {
             !playbackIsCurrent() -> LiveStart.Superseded
-            !confirmed -> LiveStart.Failed
+            !confirmed -> if (!canCommitInitial()) LiveStart.StaleEntries else LiveStart.Failed
             else -> {
                 val (entries, uncapped) = collectArrivalsAfterConsent(initialEntries, initialUncapped)
                 val canCommit = { canCommitEntries(entries, ownerIsCurrent) }
@@ -294,8 +308,14 @@ internal class ConversationLiveAutoRead(
                             capturedLiveTailId = capturedTail,
                             canCommit = canCommit,
                         )
-                    if (started) cursor.commit()
-                    resolveLiveStartOutcome(started, appState.readAloud.ttsLacksVoiceFor(locale))
+                    if (started) {
+                        cursor.commitAccepted(
+                            controller.timeline,
+                            entries.last().messageIdHex,
+                            attachedToLiveTail = !controller.hasMoreAfterTimeline,
+                        )
+                    }
+                    resolveLiveStartOutcome(started, appState.readAloud.ttsLacksVoiceFor(locale), canCommit())
                 }
             }
         }
@@ -340,8 +360,8 @@ internal class ConversationLiveAutoRead(
      * A declined warning counts as the reader's Stop. Other failures drop the rows rather than loop.
      */
     private fun afterFailedStart(result: LiveStart) {
-        val heardLater =
-            result == LiveStart.Superseded || !visible() || appState.ttsController.state.value !is TtsState.Idle
+        val retryable = result == LiveStart.Superseded || result == LiveStart.StaleEntries
+        val heardLater = retryable || !visible() || appState.ttsController.state.value !is TtsState.Idle
         when {
             heardLater -> cursor.retry()
             result == LiveStart.Refused -> cursor.stop()
@@ -352,6 +372,7 @@ internal class ConversationLiveAutoRead(
 private enum class LiveStart {
     Started,
     Superseded,
+    StaleEntries,
 
     /** The language has no voice, so every later arrival would be refused too. */
     Refused,
@@ -361,9 +382,22 @@ private enum class LiveStart {
 private fun resolveLiveStartOutcome(
     started: Boolean,
     lacksVoice: Boolean,
+    entriesStillCurrent: Boolean,
 ): LiveStart =
     when {
         started -> LiveStart.Started
         lacksVoice -> LiveStart.Refused
+        !entriesStillCurrent -> LiveStart.StaleEntries
         else -> LiveStart.Failed
     }
+
+/** Limits an owned-queue cursor advance to the prefix of [timeline] already accepted by the active queue. */
+internal fun acceptedOwnedTimelinePrefix(
+    timeline: List<TimelineMessage>,
+    queuedIds: List<String>,
+): List<TimelineMessage> {
+    if (queuedIds.isEmpty()) return emptyList()
+    val accepted = queuedIds.filterTo(hashSetOf(), String::isNotEmpty)
+    val lastAcceptedIndex = timeline.indexOfLast { it.record.messageIdHex in accepted }
+    return if (lastAcceptedIndex >= 0) timeline.subList(0, lastAcceptedIndex + 1) else emptyList()
+}

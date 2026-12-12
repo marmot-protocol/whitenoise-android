@@ -66,7 +66,7 @@ import org.robolectric.annotation.Config
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-/** Covers P1.3 delayed-commit revalidation, B11/B13/B24/B25/B26 invariants, and live-tail preservation. */
+/** Covers delayed-commit revalidation, indexed revocation, history filtering, and live-tail preservation. */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -414,6 +414,28 @@ class TtsDelayedCommitRevalidationTest {
             val firstOnly = bothEntries.take(1)
             assertNull(capturedSpeakFromHereLiveTail(timelineWithM2, true, "m1", firstOnly, firstOnly))
             assertEquals("m2", capturedSpeakFromHereLiveTail(timelineWithM2, false, "m1", bothEntries, bothEntries))
+        }
+
+    @Test
+    fun indexedRemovalBeforeTimelinePublicationFailsClosed() =
+        withController(timelineRecord("m1", 1uL, "Still in published timeline.")) { controller, _ ->
+            val row = controller.timeline.single()
+            val captured = entry("m1", "Still in published timeline.")
+            assertTrue(controller.isTtsLongPressStartCurrent(row, "Still in published timeline."))
+            assertTrue(controller.areCapturedTtsEntriesCurrent(listOf(captured)))
+
+            // Simulate indexed revocation in timelineItemsById before the composed timeline list publishes.
+            controller.timelineItemsById.remove(row.id)
+            controller.timelineItemsById.remove("msg:${row.record.messageIdHex}")
+
+            assertFalse(
+                "long-press validation must fail closed when indexed item disappears",
+                controller.isTtsLongPressStartCurrent(row, "Still in published timeline."),
+            )
+            assertFalse(
+                "captured entry validation must fail closed when indexed item disappears",
+                controller.areCapturedTtsEntriesCurrent(listOf(captured)),
+            )
         }
 
     private fun recordingConsentTts(

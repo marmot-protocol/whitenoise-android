@@ -111,6 +111,7 @@ internal class AppReadAloud(
             onRecoverQuarantinedEngine = ::requestStalledPlaybackRecovery
         }
     internal var stalledRecoveryInFlight = false
+    internal val stalledRecoveryGuard = StalenessGuard()
     var ttsResolution by mutableStateOf<TtsResolutionResult?>(null)
         private set
     var ttsVoiceResolution by mutableStateOf(TtsVoiceResolution.Empty)
@@ -335,22 +336,18 @@ internal class AppReadAloud(
     /** Stops an owned conversation auto-read queue and revokes its account/history navigation ownership. */
     internal fun stopOwnedTtsAutoReadSession() {
         if (ttsAutoReadSessionKey == null) return
+        stalledRecoveryGuard.advance()
         ttsController.stop()
-        ttsSpeechAccountRef = null
-        ttsAutoReadSessionKey = null
-        ttsHistorySession.onSessionCleared()
-        attachmentSpeechDestination.value = null
+        clearTtsPlaybackOwnership()
     }
 
     /** Account removal ends any owned speech so its decrypted text stops being spoken. */
     internal fun stopTtsForRemovedAccount(accountRef: String) {
         val speechOwner = ttsSpeechAccountRef
         if (speechOwner != null && speechOwner != accountRef) return
+        stalledRecoveryGuard.advance()
         ttsController.stop()
-        ttsSpeechAccountRef = null
-        ttsAutoReadSessionKey = null
-        ttsHistorySession.onSessionCleared()
-        attachmentSpeechDestination.value = null
+        clearTtsPlaybackOwnership()
     }
 
     /** Live continuation for auto-read: extends an active read-aloud queue. */
@@ -369,6 +366,7 @@ internal class AppReadAloud(
 
     /** Stops the active speech queue and immediately revokes every transient source-navigation credential. */
     fun stopSpeaking(byReader: Boolean = false) {
+        stalledRecoveryGuard.advance()
         if (byReader && ttsController.state.value !is TtsState.Error) ttsReaderStops++
         ttsPlaybackTrust.cancel()
         ttsController.stop()

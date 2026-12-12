@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechDestination
+import dev.ipf.whitenoise.android.audio.tts.TtsConversationSource
 import dev.ipf.whitenoise.android.audio.tts.TtsQueuedMessage
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeechEngine
@@ -39,7 +40,8 @@ private data class StalledPlaybackSnapshot(
     val startSentenceIndex: Int,
     val ownerAccount: String?,
     val ownerGeneration: Long,
-    val groupIdHex: String?,
+    val recoveryGeneration: Long,
+    val conversationSource: TtsConversationSource?,
     val capturedLiveTailId: String?,
     val attachmentDestination: AttachmentSpeechDestination?,
 )
@@ -61,30 +63,40 @@ internal fun AppReadAloud.requestStalledPlaybackRecovery(): Boolean {
 private suspend fun AppReadAloud.recoverStalledPlayback() {
     val snapshot = captureStalledPlaybackSnapshot() ?: return
     refreshTtsAvailability()
-    val stillCurrent = { isStalledRecoveryStillValid(snapshot) }
-    val authorized = stillCurrent() && confirmTtsPlaybackTrust(snapshot.locale, stillCurrent) && stillCurrent()
+    val readyIdleSessionId = (ttsController.state.value as? TtsState.Idle)?.sessionId ?: return
+    val preClaimValid = {
+        isStalledRecoveryStillValid(snapshot, readyIdleSessionId, allowClaimedPreparing = false)
+    }
+    val authorized = preClaimValid() && confirmTtsPlaybackTrust(snapshot.locale, preClaimValid) && preClaimValid()
     val validEntries = if (authorized) revalidateRecoveredEntries(snapshot) else emptyList()
-    if (validEntries.isEmpty()) return
-    if (snapshot.groupIdHex != null && snapshot.ownerAccount != null) {
-        speakAloudAutoRead(
-            groupIdHex = snapshot.groupIdHex,
-            entries = validEntries,
-            locale = snapshot.locale,
-            startSentenceIndex = snapshot.startSentenceIndex,
-            backgroundPreparation = true,
-            canCommit = stillCurrent,
-            capturedLiveTailId = snapshot.capturedLiveTailId,
-        )
-    } else {
-        val started =
-            speakAloudPrepared(
+    if (validEntries.isNotEmpty()) {
+        // Separate pre-claim Idle check from claimed Preparing ticket ownership so speakAsync never rejects itself.
+        val canCommit = {
+            isStalledRecoveryStillValid(snapshot, readyIdleSessionId, allowClaimedPreparing = true) &&
+                areRecoveredEntriesCurrent(snapshot, validEntries)
+        }
+        val source = snapshot.conversationSource
+        if (source != null) {
+            speakAloudAutoRead(
+                groupIdHex = source.groupIdHex,
                 entries = validEntries,
                 locale = snapshot.locale,
                 startSentenceIndex = snapshot.startSentenceIndex,
-                isCurrent = stillCurrent,
+                backgroundPreparation = true,
+                canCommit = canCommit,
+                capturedLiveTailId = snapshot.capturedLiveTailId,
             )
-        if (started && snapshot.attachmentDestination != null) {
-            attachmentSpeechDestination.value = snapshot.attachmentDestination
+        } else {
+            val started =
+                speakAloudPrepared(
+                    entries = validEntries,
+                    locale = snapshot.locale,
+                    startSentenceIndex = snapshot.startSentenceIndex,
+                    isCurrent = canCommit,
+                )
+            if (started && snapshot.attachmentDestination != null) {
+                attachmentSpeechDestination.value = snapshot.attachmentDestination
+            }
         }
     }
 }
@@ -96,10 +108,16 @@ private fun AppReadAloud.captureStalledPlaybackSnapshot(): StalledPlaybackSnapsh
     val queued = if (paused != null) ttsController.queuedMessagesSnapshot() else emptyList()
     val entries =
         if (paused != null) queued.drop(paused.messageIndex).map { it.toRecoverySpeakableEntry() } else emptyList()
-    val groupIdHex =
-        ttsAutoReadSessionKey
-            ?.substringAfter(":", missingDelimiterValue = "")
-            ?.takeIf(String::isNotEmpty)
+    val source =
+        ttsHistorySession.conversationSource.value?.takeIf { candidate ->
+            ttsAutoReadSessionKey == ttsAutoReadKey(candidate.accountRef, candidate.groupIdHex)
+        }
+    val liveTailId =
+        if (source != null && ttsHistorySession.liveTailAttached) {
+            queued.lastOrNull()?.messageIdHex?.takeIf(String::isNotEmpty)
+        } else {
+            null
+        }
     val ready = paused != null && stalledEngine != null && locale != null
     return if (ready && entries.isNotEmpty()) {
         StalledPlaybackSnapshot(
@@ -107,10 +125,11 @@ private fun AppReadAloud.captureStalledPlaybackSnapshot(): StalledPlaybackSnapsh
             locale = requireNotNull(locale),
             entries = entries,
             startSentenceIndex = requireNotNull(paused).sentenceIndexWithinMessage,
-            ownerAccount = ttsSpeechAccountRef,
+            ownerAccount = source?.accountRef ?: ttsSpeechAccountRef,
             ownerGeneration = host.accountSwitchHandoff.capture(),
-            groupIdHex = groupIdHex,
-            capturedLiveTailId = queued.lastOrNull()?.messageIdHex?.takeIf(String::isNotEmpty),
+            recoveryGeneration = stalledRecoveryGuard.capture(),
+            conversationSource = source,
+            capturedLiveTailId = liveTailId,
             attachmentDestination = attachmentSpeechDestination.value,
         )
     } else {
@@ -118,25 +137,50 @@ private fun AppReadAloud.captureStalledPlaybackSnapshot(): StalledPlaybackSnapsh
     }
 }
 
-private fun AppReadAloud.isStalledRecoveryStillValid(snapshot: StalledPlaybackSnapshot): Boolean {
+private fun AppReadAloud.isStalledRecoveryStillValid(
+    snapshot: StalledPlaybackSnapshot,
+    readyIdleSessionId: Long,
+    allowClaimedPreparing: Boolean,
+): Boolean {
     val freshEngine = ttsController.currentEngine
     val sameOwner = snapshot.ownerAccount == null || host.activeAccountRef == snapshot.ownerAccount
-    val ownerActive =
+    val activeOwner =
         !host.appLockScreenVisible &&
             host.accountSwitchHandoff.isCurrent(snapshot.ownerGeneration) &&
-            sameOwner
+            stalledRecoveryGuard.isCurrent(snapshot.recoveryGeneration)
     val usableEngine = freshEngine != null && freshEngine !== snapshot.stalledEngine && !freshEngine.isQuarantined
-    return ownerActive && ttsController.state.value is TtsState.Idle && usableEngine
+    val state = ttsController.state.value
+    val allowedState =
+        when (state) {
+            is TtsState.Idle -> state.sessionId == readyIdleSessionId
+            is TtsState.Preparing -> allowClaimedPreparing && state.sessionId == readyIdleSessionId + 1L
+            else -> false
+        }
+    val ownerValid = activeOwner && sameOwner
+    return ownerValid && allowedState && usableEngine
 }
 
-private fun AppReadAloud.revalidateRecoveredEntries(snapshot: StalledPlaybackSnapshot): List<TtsSpeakableEntry> {
-    val pager = snapshot.groupIdHex?.let { host.historyPager(snapshot.ownerAccount, it) }
-    return when {
-        pager == null -> snapshot.entries
-        !pager.isEntryCurrent(snapshot.entries.first()) -> emptyList()
-        else -> snapshot.entries.filter(pager::isEntryCurrent)
-    }
-}
+private fun AppReadAloud.revalidateRecoveredEntries(snapshot: StalledPlaybackSnapshot): List<TtsSpeakableEntry> =
+    snapshot.conversationSource?.let { source ->
+        // Fail closed when conversation authority/pager is unavailable.
+        host.historyPager(source.accountRef, source.groupIdHex)?.let { pager ->
+            if (pager.isEntryCurrent(snapshot.entries.first())) {
+                snapshot.entries.filter(pager::isEntryCurrent)
+            } else {
+                emptyList()
+            }
+        } ?: emptyList()
+    } ?: snapshot.entries
+
+private fun AppReadAloud.areRecoveredEntriesCurrent(
+    snapshot: StalledPlaybackSnapshot,
+    entries: List<TtsSpeakableEntry>,
+): Boolean =
+    snapshot.conversationSource?.let { source ->
+        host.historyPager(source.accountRef, source.groupIdHex)?.let { pager ->
+            entries.all(pager::isEntryCurrent)
+        } ?: false
+    } ?: true
 
 private fun TtsQueuedMessage.toRecoverySpeakableEntry(): TtsSpeakableEntry =
     presentationEntry ?: TtsSpeakableEntry(

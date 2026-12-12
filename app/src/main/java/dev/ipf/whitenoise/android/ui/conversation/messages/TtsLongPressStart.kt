@@ -63,7 +63,8 @@ internal fun isTtsLongPressStartCurrent(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): Boolean {
-    val live = controller.timeline.firstOrNull { it.record.messageIdHex == record.messageIdHex }
+    val visible = controller.timeline.firstOrNull { it.record.messageIdHex == record.messageIdHex }
+    val live = if (visible != null) controller.currentActionTimelineItem(record.messageIdHex) else null
     val effectiveRecord =
         live?.record ?: record.takeIf { owner.allowStandaloneFallback && controller.timeline.isEmpty() }
     val source =

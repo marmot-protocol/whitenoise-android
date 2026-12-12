@@ -69,6 +69,12 @@ internal class AndroidTtsSpeechEngine(
 
     private val handOffs = TtsSerialHandOff(handOff)
 
+    init {
+        (voiceCatalogue as? ConnectedTtsVoiceCatalogue)?.let { connected ->
+            connectionHealth.observeCatalogueAbandoned { connected.hasAbandonedOpen }
+        }
+    }
+
     /** What the playback connection may still be saying, so a stop knows whether it has to reach the engine. */
     private val playback = PlaybackActivity()
 
@@ -450,30 +456,41 @@ internal class AndroidTtsSpeechEngine(
             else -> VoiceCheckResult(true)
         }
 
-    /** Drops pending hand-offs, silences active framework synthesis, and clears tracked playback activity. */
+    /** Drops pending hand-offs, silences active framework synthesis, and avoids wedging on a blocked handoff gate. */
     override fun stop() {
         if (quarantined.get()) {
-            handOffs.quarantine()
-            confirmedUtteranceRates.clear()
-            playback.clear()
+            quarantineNow()
             return
         }
-        handOffs.stop {
-            if (playback.mayBeAudible() && textToSpeech.stop() != TextToSpeech.SUCCESS) retire(TextToSpeech.ERROR)
-            confirmedUtteranceRates.clear()
-            playback.clear()
-        }
+        val stopped =
+            handOffs.tryStop(STOP_GATE_TIMEOUT_MS) {
+                if (playback.mayBeAudible() && textToSpeech.stop() != TextToSpeech.SUCCESS) retire(TextToSpeech.ERROR)
+                confirmedUtteranceRates.clear()
+                playback.clear()
+            }
+        if (!stopped) onPlaybackStalled()
     }
 
-    override fun onPlaybackStalled() {
+    /**
+     * Marks the adapter quarantined and invalidates queued submissions without blocking on [handOffs] or binder IPC.
+     */
+    internal fun quarantineNow() {
         connectionHealth.markPlaybackStalled()
         quarantined.set(true)
         handOffs.quarantine()
         confirmedUtteranceRates.clear()
         playback.clear()
+    }
+
+    override fun onPlaybackStalled() {
+        quarantineNow()
         Thread({ runCatching { textToSpeech.stop() } }, "tts-stall-stop").apply {
             isDaemon = true
             start()
         }
+    }
+
+    private companion object {
+        const val STOP_GATE_TIMEOUT_MS = 50L
     }
 }

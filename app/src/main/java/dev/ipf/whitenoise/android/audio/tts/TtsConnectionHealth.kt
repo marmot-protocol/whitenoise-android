@@ -12,12 +12,23 @@ internal class TtsConnectionHealth(
     @Volatile
     private var playbackStalled = false
 
+    @Volatile
+    private var catalogueOpenAbandoned: () -> Boolean = { false }
+
     val stalled: Boolean
-        get() = playbackStalled || voiceRead.overdue || languageChange.overdue
+        get() {
+            val callOverdue = voiceRead.overdue || languageChange.overdue
+            return playbackStalled || callOverdue || catalogueOpenAbandoned()
+        }
 
     /** Marks this connection unhealthy after a confirmed silent playback stall so refresh replaces it. */
     fun markPlaybackStalled() {
         playbackStalled = true
+    }
+
+    /** Reports a permanently abandoned catalogue open into connection health so refresh/retry replaces the handle. */
+    fun observeCatalogueAbandoned(isAbandoned: () -> Boolean) {
+        catalogueOpenAbandoned = isAbandoned
     }
 }
 

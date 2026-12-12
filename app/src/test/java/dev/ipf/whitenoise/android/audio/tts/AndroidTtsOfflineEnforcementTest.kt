@@ -16,8 +16,8 @@ import java.util.Locale
 import java.util.concurrent.Executor
 
 /**
- * Verifies P1.4 offline voice identity consistency (duplicate keys, unverified-route identity matching,
- * and empty subsequent catalogues) and P2.1 framework-confirmed playback speed reporting.
+ * Verifies offline voice identity consistency (duplicate keys, unverified-route identity matching,
+ * and empty subsequent catalogues) and framework-confirmed playback speed reporting.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

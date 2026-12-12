@@ -84,6 +84,10 @@ class ConnectedTtsVoiceCatalogue(
     private var connection: CatalogueConnection? = null
     private var pendingOpen: PendingCatalogueOpen? = null
 
+    /** True while an abandoned framework constructor is wedged and blocking new catalogue opens on this handle. */
+    internal val hasAbandonedOpen: Boolean
+        get() = synchronized(lock) { pendingOpen?.abandoned == true }
+
     /**
      * Pre-opens the catalogue connection off the caller's thread when playback is about to begin, only while
      * [enginePackage] is the sole bindable engine. Never reads voices and never opens after [release].
@@ -146,12 +150,24 @@ class ConnectedTtsVoiceCatalogue(
     private fun currentOrConnect(): CatalogueConnection? {
         val pending = acquireOrStartPendingOpen() ?: return synchronized(lock) { if (released) null else connection }
         return awaitCatalogueOpen(pending)?.let { fresh ->
+            var shouldCloseFresh = false
             val installed =
                 synchronized(lock) {
                     if (pendingOpen === pending) pendingOpen = null
-                    if (released || pending.abandoned.get()) null else connection ?: fresh.also { connection = it }
+                    if (released || pending.abandoned) {
+                        if (!pending.closed) {
+                            pending.closed = true
+                            shouldCloseFresh = true
+                        }
+                        null
+                    } else {
+                        connection ?: fresh.also {
+                            connection = it
+                            pending.adopted = true
+                        }
+                    }
                 }
-            if (installed !== fresh) closeOn.execute(fresh::close)
+            if (shouldCloseFresh) closeOn.execute(fresh::close)
             installed
         }
     }
@@ -161,7 +177,7 @@ class ConnectedTtsVoiceCatalogue(
             val active = pendingOpen
             when {
                 released || connection != null -> null
-                active != null -> active.takeUnless { it.abandoned.get() }
+                active != null -> active.takeUnless { it.abandoned }
                 else -> {
                     val created =
                         PendingCatalogueOpen(
@@ -192,10 +208,28 @@ class ConnectedTtsVoiceCatalogue(
         }
 
     private fun abandonPendingOpen(pending: PendingCatalogueOpen) {
-        if (!pending.abandoned.compareAndSet(false, true)) return
+        val shouldAbandon =
+            synchronized(lock) {
+                if (pending.adopted || pending.abandoned) {
+                    false
+                } else {
+                    pending.abandoned = true
+                    true
+                }
+            }
+        if (!shouldAbandon) return
         pending.future.whenComplete { late, error ->
-            synchronized(lock) { if (pendingOpen === pending) pendingOpen = null }
-            if (error == null && late != null) {
+            val shouldClose =
+                synchronized(lock) {
+                    if (pendingOpen === pending) pendingOpen = null
+                    if (pending.adopted || pending.closed) {
+                        false
+                    } else {
+                        pending.closed = true
+                        true
+                    }
+                }
+            if (shouldClose && error == null && late != null) {
                 closeOn.execute(late::close)
             }
         }
@@ -276,5 +310,7 @@ private class CatalogueConnection(
 
 private class PendingCatalogueOpen(
     val future: CompletableFuture<CatalogueConnection>,
-    val abandoned: AtomicBoolean = AtomicBoolean(false),
+    var abandoned: Boolean = false,
+    var adopted: Boolean = false,
+    var closed: Boolean = false,
 )
