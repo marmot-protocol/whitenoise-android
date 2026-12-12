@@ -2,10 +2,13 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
+import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.PinnedShortcutLockDecision
 import dev.ipf.whitenoise.android.state.pinnedShortcutLockDecision
 import org.junit.After
@@ -311,6 +314,49 @@ class PinnedConversationNavigationTest {
         assertFalse(gate.hold(forgedLegacyIntent))
         assertEquals(validLegacyIntent.data, gate.release()?.data)
         assertNull(PinnedConversationNavigation.target(context, forgedLegacyIntent, "account-a", locked = false))
+    }
+
+    /** Deleting a group redacts and disables pre-upgrade unkeyed launcher pins after revoking credentials (#5135). */
+    @Test
+    fun removeGroupRedactsAndDisablesPreUpgradeLegacyPinnedShortcut() {
+        val capability = requireNotNull(tokens.issue("account-a", GROUP))
+        val legacyPin =
+            ShortcutInfoCompat
+                .Builder(context, capability.legacyShortcutId)
+                .setShortLabel("Secret Group")
+                .setLongLabel("Secret Group")
+                .setIntent(legacyPinIntent(capability))
+                .build()
+        val updated = mutableListOf<ShortcutInfoCompat>()
+        val disabled = mutableListOf<String>()
+        val platform =
+            object : PinnedShortcutPlatform {
+                override fun supported(): Boolean = true
+
+                override fun shortcuts(): List<ShortcutInfoCompat> = listOf(legacyPin)
+
+                override fun request(
+                    shortcut: ShortcutInfoCompat,
+                    callback: IntentSender,
+                ): Boolean = true
+
+                override fun update(shortcuts: List<ShortcutInfoCompat>): Boolean {
+                    updated += shortcuts
+                    return true
+                }
+
+                override fun disable(ids: List<String>) {
+                    disabled += ids
+                }
+            }
+
+        PinnedConversationShortcuts(context, tokens, platform).removeGroup("account-a", GROUP)
+
+        assertFalse(tokens.isValid(capability))
+        val redacted = updated.single()
+        assertEquals(capability.legacyShortcutId, redacted.id)
+        assertEquals(context.getString(R.string.app_name), redacted.longLabel)
+        assertEquals(listOf(capability.legacyShortcutId), disabled)
     }
 
     private fun legacyPinIntent(capability: PinnedConversationCapability): Intent =

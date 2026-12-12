@@ -128,7 +128,10 @@ internal object ConversationShortcutKey {
                     .filter { shortcut ->
                         val isShareTarget =
                             shortcut.categories?.contains(CONVERSATION_SHARE_TARGET_CATEGORY) == true
-                        isConversationShortcutId(shortcut.id) && isShareTarget && shortcut.id !in cardIds
+                        isConversationShortcutId(shortcut.id) &&
+                            !shortcut.id.startsWith(CONVERSATION_SHARE_SHORTCUT_PREFIX) &&
+                            isShareTarget &&
+                            shortcut.id !in cardIds
                     }.map { it.id }
             if (staleIds.isNotEmpty()) {
                 ShortcutManagerCompat.removeDynamicShortcuts(context, staleIds)

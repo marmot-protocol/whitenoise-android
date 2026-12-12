@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
-import dev.ipf.whitenoise.android.notifications.legacyUnkeyedConversationShortcutId
+import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutId
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.share.resolveShareDirectGroupId
@@ -184,8 +184,8 @@ class MainShellShareRoutingCoverageTest {
     @Test fun directShareRejectsUnkeyedDeterministicShortcutIds() {
         val accountRef = "account-a"
         val groupId = "group-target"
-        val unkeyed = checkNotNull(legacyUnkeyedConversationShortcutId(accountRef, groupId))
-        val keyed = checkNotNull(conversationShortcutId(accountRef, groupId))
+        val unkeyed = checkNotNull(conversationShortcutId(accountRef, groupId))
+        val keyed = checkNotNull(directShareConversationShortcutId(accountRef, groupId))
         assertNotEquals(unkeyed, keyed)
 
         val payload =

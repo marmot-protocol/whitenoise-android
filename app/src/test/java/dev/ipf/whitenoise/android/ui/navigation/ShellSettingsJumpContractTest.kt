@@ -20,7 +20,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.core.SupportContact
-import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutId
 import dev.ipf.whitenoise.android.share.InboundShareImportState
 import dev.ipf.whitenoise.android.share.SerializedPendingShareRequestStore
 import dev.ipf.whitenoise.android.share.SharePayload
@@ -186,7 +186,8 @@ class ShellSettingsJumpContractTest(
 
     /** A text share whose import has finished, aimed at the target chat's shortcut. */
     private fun shareTo(fixture: ReturnFixture): ShareRequest {
-        val shortcut = conversationShortcutId(ConversationTimelineTestIds.ACCOUNT_REF, fixture.target.groupIdHex)
+        val shortcut =
+            directShareConversationShortcutId(ConversationTimelineTestIds.ACCOUNT_REF, fixture.target.groupIdHex)
         return ShareRequest(
             payload = SharePayload(SHARED_TEXT, emptyList(), "text/plain", importReady = true),
             shortcutId = shortcut,

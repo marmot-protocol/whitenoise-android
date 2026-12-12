@@ -10,7 +10,7 @@ import dev.ipf.whitenoise.android.notifications.PictureIdentity
 import dev.ipf.whitenoise.android.notifications.ShortcutFingerprint
 import dev.ipf.whitenoise.android.notifications.ShortcutPublicationReceipt
 import dev.ipf.whitenoise.android.notifications.clearRevokedConversationShortcutsForAccount
-import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutId
 import dev.ipf.whitenoise.android.notifications.setEnabled
 import dev.ipf.whitenoise.android.notifications.shortcutFingerprint
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -86,7 +86,10 @@ class ShareShortcutUnchangedPublicationTest {
         publish(chats("g2", "g1"))
 
         assertEquals(2, platform.writes)
-        assertEquals(listOf("g2", "g1").map { conversationShortcutId(ACCOUNT, it) }, platform.held.map { it.id })
+        assertEquals(
+            listOf("g2", "g1").map { directShareConversationShortcutId(ACCOUNT, it) },
+            platform.held.map { it.id },
+        )
     }
 
     /** A different picture object for a chat publishes again, even though the readback carries no icon. */

@@ -171,28 +171,22 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
 
     @Test
     fun conversationShortcutRepublishPreservesDirectShareCategory() {
-        val shareShortcut =
-            buildShareShortcut(
-                context = context,
-                target =
-                    ShareShortcutTarget(
-                        accountRef = "account-a",
-                        groupIdHex = "group-a",
-                        title = "General",
-                    ),
-            )!!
+        val shareShortcut = buildShareShortcut(context, ShareShortcutTarget("account-a", "group-a", "General"))!!
         ShortcutManagerCompat.pushDynamicShortcut(context, shareShortcut)
         presenter.ensureChannels()
         runBlocking {
             presenter.show(
-                update(isMention = false),
+                update(false),
                 previewTextOverride = "hi",
                 directShareEligible = true,
                 shortNpub = { "npub1test" },
             )
         }
+        assertFalse(checkNotNull(publishedShortcut).categories?.contains(CONVERSATION_SHARE_TARGET_CATEGORY) == true)
         assertTrue(
-            checkNotNull(publishedShortcut).categories?.contains(CONVERSATION_SHARE_TARGET_CATEGORY) == true,
+            ShortcutManagerCompat
+                .getDynamicShortcuts(context)
+                .any { it.id == shareShortcut.id && CONVERSATION_SHARE_TARGET_CATEGORY in it.categories.orEmpty() },
         )
     }
 
@@ -235,7 +229,7 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
         }
 
         assertEquals(2, publishedShortcutCount)
-        assertTrue(
+        assertFalse(
             checkNotNull(publishedShortcut).categories?.contains(CONVERSATION_SHARE_TARGET_CATEGORY) == true,
         )
     }
@@ -304,29 +298,26 @@ class LocalNotificationPresenterConversationTest : LocalNotificationPresenterCon
             )
         }
         val rich = checkNotNull(publishedShortcut)
-        var synced: ShortcutInfoCompat? = null
+        var synced = emptyList<ShortcutInfoCompat>()
         val publisher =
             dev.ipf.whitenoise.android.share.ShareShortcutPublisher(
                 context = context,
                 maxShortcutCount = { 4 },
-                setDynamicShortcuts = { shortcuts -> true.also { synced = shortcuts.single() } },
+                setDynamicShortcuts = { shortcuts -> true.also { synced = shortcuts } },
                 existingShortcuts = { listOf(rich) },
+                dynamicShortcuts = { listOf(rich) },
+                cardShortcutIds = { setOf(rich.id) },
             )
-        publisher.publish(
-            accountRef = "account-a",
-            chats =
-                listOf(
-                    chatListItem("group-a", "General"),
-                ),
-            displayTitle = { it.group.name },
-        )
-        val ranked = checkNotNull(synced)
-        assertNotSame(rich, ranked)
-        assertEquals(0, ranked.rank)
-        assertEquals(rich.locusId, ranked.locusId)
-        assertEquals(rich.intent, ranked.intent)
-        assertTrue(conversationShortcutIsRich(ranked))
-        assertTrue(ranked.categories?.contains(CONVERSATION_SHARE_TARGET_CATEGORY) == true)
+        publisher.publish("account-a", listOf(chatListItem("group-a", "General"))) { it.group.name }
+        val shareTarget = synced.single { it.id == directShareConversationShortcutId("account-a", "group-a") }
+        val retainedRich = synced.single { it.id == rich.id }
+        assertNotSame(rich, retainedRich)
+        assertEquals(0, shareTarget.rank)
+        assertTrue(CONVERSATION_SHARE_TARGET_CATEGORY in shareTarget.categories.orEmpty())
+        assertEquals(rich.locusId, retainedRich.locusId)
+        assertEquals(rich.intent, retainedRich.intent)
+        assertTrue(conversationShortcutIsRich(retainedRich))
+        assertFalse(CONVERSATION_SHARE_TARGET_CATEGORY in retainedRich.categories.orEmpty())
     }
 
     @Test

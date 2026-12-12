@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -7,6 +9,9 @@ import android.net.Uri
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.inboundProfileDataString
+import dev.ipf.whitenoise.android.share.SharePayload
+import dev.ipf.whitenoise.android.share.ShareRequest
+import dev.ipf.whitenoise.android.share.resolveShareDirectGroupId
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import dev.ipf.whitenoise.android.state.PinnedShortcutLockDecision
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
@@ -131,10 +136,10 @@ class NotificationTapBindingCoverageTest {
             object : ContextWrapper(context) {
                 override fun getNoBackupFilesDir(): File = dirB
             }
-        val idA = checkNotNull(conversationShortcutId(installA, "account-a", "group-1"))
-        val idARepeat = checkNotNull(conversationShortcutId(installA, "account-a", "group-1"))
-        val idB = checkNotNull(conversationShortcutId(installB, "account-a", "group-1"))
-        val unkeyed = checkNotNull(legacyUnkeyedConversationShortcutId("account-a", "group-1"))
+        val idA = checkNotNull(keyedConversationShortcutId("account-a", "group-1", installA))
+        val idARepeat = checkNotNull(keyedConversationShortcutId("account-a", "group-1", installA))
+        val idB = checkNotNull(keyedConversationShortcutId("account-a", "group-1", installB))
+        val unkeyed = checkNotNull(conversationShortcutId("account-a", "group-1"))
 
         assertEquals(idA, idARepeat)
         assertNotEquals(idA, idB)
@@ -148,7 +153,65 @@ class NotificationTapBindingCoverageTest {
             object : ContextWrapper(context) {
                 override fun getNoBackupFilesDir(): File = brokenDir
             }
-        assertNull(conversationShortcutId(brokenInstall, "account-a", "group-1"))
+        assertNull(keyedConversationShortcutId("account-a", "group-1", brokenInstall))
+    }
+
+    /**
+     * Upgrading to keyed Direct Share IDs preserves pre-upgrade ConversationAlertPreferences keys and Android
+     * conversation channel overrides while keeping Direct Share matching strictly keyed (#5135).
+     */
+    @Test
+    fun upgradePreservesConversationAlertPreferencesAndChannelIdsWhileKeyingDirectShare() {
+        val accountRef = "account-upgrade"
+        val groupId = "ab".repeat(16)
+        val preUpgradeShortcutId = "$CONVERSATION_SHORTCUT_PREFIX${sha256Hex("$accountRef\u0000$groupId").take(32)}"
+        val alertPrefs = context.getSharedPreferences("upgrade-alert-prefs-test", Context.MODE_PRIVATE)
+        alertPrefs.edit().clear().commit()
+        val preUpgradePrefKey =
+            "${sha256Hex(accountRef)}:$preUpgradeShortcutId:${NotificationChannelSpec.DIRECT_MESSAGES.id}"
+        assertTrue(alertPrefs.edit().putBoolean(preUpgradePrefKey, false).commit())
+
+        NotificationChannels.ensureChannels(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val preUpgradeChannelId =
+            ConversationNotificationChannels.conversationChannelId(
+                NotificationChannelSpec.DIRECT_MESSAGES.id,
+                preUpgradeShortcutId,
+            )
+        val existingChannel =
+            NotificationChannel(preUpgradeChannelId, "Pre-upgrade DM", NotificationManager.IMPORTANCE_LOW).apply {
+                setConversationId(NotificationChannelSpec.DIRECT_MESSAGES.id, preUpgradeShortcutId)
+            }
+        manager.createNotificationChannel(existingChannel)
+
+        ConversationShortcutKey.attach(context)
+        ConversationShortcutKey.warmAndPurgeLegacyShortcuts(context)
+
+        val restoredAlerts = ConversationAlertPreferences(context, alertPrefs)
+        assertEquals(false, restoredAlerts.choice(accountRef, groupId, NotificationChannelSpec.DIRECT_MESSAGES))
+
+        val routingPrefs = context.getSharedPreferences("upgrade-routing-prefs-test", Context.MODE_PRIVATE)
+        routingPrefs.edit().clear().commit()
+        val routing =
+            ConversationNotificationRouting(context, ConversationNotificationRoutingPreferences(context, routingPrefs))
+        val route =
+            routing.resolveForPost(
+                channel = NotificationChannelSpec.DIRECT_MESSAGES,
+                conversationShortcutId = conversationShortcutId(accountRef, groupId),
+                conversationTitle = "Pre-upgrade DM",
+                primaryVibrationPattern = ConversationVibrationPattern.SYSTEM_DEFAULT,
+            )
+        assertEquals(preUpgradeChannelId, route.channelId)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel(route.channelId)?.importance)
+
+        val shareShortcutId = checkNotNull(directShareConversationShortcutId(accountRef, groupId))
+        assertNotEquals(preUpgradeShortcutId, shareShortcutId)
+        val payload = SharePayload(text = "hi", streamUris = emptyList(), intentMimeType = "text/plain")
+        assertNull(resolveShareDirectGroupId(ShareRequest(payload, preUpgradeShortcutId), accountRef, setOf(groupId)))
+        assertEquals(
+            groupId,
+            resolveShareDirectGroupId(ShareRequest(payload, shareShortcutId), accountRef, setOf(groupId)),
+        )
     }
 
     private fun source(path: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$path")

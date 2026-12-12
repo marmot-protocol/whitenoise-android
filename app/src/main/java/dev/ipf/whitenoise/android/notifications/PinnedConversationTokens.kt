@@ -32,17 +32,14 @@ class PinnedConversationCapability internal constructor(
 
     /** Install-keyed launcher shortcut ID, or null when persisted shortcut-key storage is unavailable. */
     internal fun keyedShortcutIdOrNull(context: Context? = null): String? {
-        val base =
-            context?.let { conversationShortcutId(it, accountRef, groupIdHex) }
-                ?: conversationShortcutId(accountRef, groupIdHex)
-                ?: return null
+        val base = keyedConversationShortcutId(accountRef, groupIdHex, context) ?: return null
         return "$base-pin-${sha256Hex("$accountToken\u0000$groupToken").take(PIN_SHORTCUT_HASH_CHARS)}"
     }
 
     /** Pre-upgrade unkeyed launcher ID so existing pinned shortcuts stay recognized after shortcut-key migration. */
     internal val legacyShortcutId: String
         get() =
-            checkNotNull(legacyUnkeyedConversationShortcutId(accountRef, groupIdHex)) +
+            checkNotNull(conversationShortcutId(accountRef, groupIdHex)) +
                 "-pin-" + sha256Hex("$accountToken\u0000$groupToken").take(PIN_SHORTCUT_HASH_CHARS)
 
     /** Do not expose bearer capabilities through incidental logging or assertion diagnostics. */
