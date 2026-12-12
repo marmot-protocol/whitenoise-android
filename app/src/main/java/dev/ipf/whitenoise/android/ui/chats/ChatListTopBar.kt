@@ -185,8 +185,8 @@ internal fun ChatListTopBar(
         state = searchHandoff,
         destination = searchOpen,
         allowed = !appState.appLock.screenVisible && !appState.signOutInProgress && !appState.wipeInProgress,
-        // The collapsing field is the closing cue; a travelling outline would draw a second pill.
-        outlineVisible = { searchOpen },
+        // The expanding/collapsing search field owns the pill chrome in both directions; a second outline lags behind.
+        outlineVisible = { false },
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().searchCollapseHost(searchCollapse)) {
             val topBarWidthDp = maxWidth

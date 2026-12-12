@@ -30,12 +30,28 @@ import dev.ipf.whitenoise.android.ui.common.NativePageBody
 import dev.ipf.whitenoise.android.ui.common.controlMorphSurface
 import dev.ipf.whitenoise.android.ui.common.drawControlMorphPen
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
+import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlHandoff
 import kotlin.math.ceil
 
 /** The shell connects only these two real controls; no composer or draft state is shared. */
 internal enum class ComposerFabEndpoint { Composer, NewMessage }
 
 internal val LocalComposerFabHandoff = staticCompositionLocalOf<MeasuredControlHandoff?> { null }
+
+/** Remembers the shell's FAB-to-composer handoff with phase-separated pen and composer content fades. */
+@Composable
+internal fun rememberComposerFabHandoff(
+    owner: Any?,
+    destination: ComposerFabEndpoint?,
+): MeasuredControlHandoff =
+    rememberMeasuredControlHandoff(
+        owner = owner,
+        destination = destination,
+        morphSurface = true,
+        followMovingTarget = true,
+        closeDestination = ComposerFabEndpoint.NewMessage,
+        separateContentFade = true,
+    )
 
 /** The live editor keeps its owner; the pen's decorative glyph travels with the measured container. */
 @Composable

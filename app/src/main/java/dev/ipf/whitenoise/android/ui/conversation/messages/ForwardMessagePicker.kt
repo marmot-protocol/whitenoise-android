@@ -373,7 +373,7 @@ internal fun ForwardMessagePickerContent(
             MeasuredControlHandoffHost(
                 state = searchHandoff,
                 destination = searchOpen,
-                outlineVisible = { searchOpen },
+                outlineVisible = { false },
             ) {
                 WhiteNoiseTopBar(
                     title = forwardTitle,

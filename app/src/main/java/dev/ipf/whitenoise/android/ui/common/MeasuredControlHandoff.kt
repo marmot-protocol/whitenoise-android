@@ -49,6 +49,7 @@ internal class MeasuredControlHandoff(
     // Composer insets can move during entry; other controls retain the existing settle-on-movement policy.
     private val followMovingTarget: Boolean = false,
     private val closeDestination: Any? = null,
+    private val separateContentFade: Boolean = false,
 ) {
     private val live = mutableStateMapOf<Any, Pair<Any, Rect>>()
     private var previous = initialDestination
@@ -59,6 +60,7 @@ internal class MeasuredControlHandoff(
     private var originSurface: ControlMorphSurface? = null
     private var originRadius = 0f
     private var originDecorationAlpha = 0f
+    private var originContentAlpha = 1f
     private var boundsStartFraction by mutableStateOf(0f)
     private var request: Any? = null
     private var prepared = false
@@ -97,7 +99,12 @@ internal class MeasuredControlHandoff(
 
     /** Live endpoint content uses the existing clock, read only during drawing/layer placement. */
     val renderedContentAlpha: Float
-        get() = if (active) 1f - renderedDecorationAlpha else 1f
+        get() {
+            if (!active) return 1f
+            val targetDecoration = surfaces[previous]?.decorationAlpha ?: originDecorationAlpha
+            val targetContent = 1f - targetDecoration
+            return morphContentAlpha(originContentAlpha, targetContent, fraction, separateContentFade)
+        }
 
     val destination: Any? get() = previous
     val targetBounds: Rect? get() = previous?.let { live[it]?.second }
@@ -123,7 +130,7 @@ internal class MeasuredControlHandoff(
     val renderedDecorationAlpha: Float
         get() {
             val to = surfaces[previous]?.decorationAlpha ?: originDecorationAlpha
-            return originDecorationAlpha + (to - originDecorationAlpha) * fraction
+            return morphDecorationAlpha(originDecorationAlpha, to, fraction, separateContentFade)
         }
 
     /** Retains geometry/artwork only, never an editor, draft or recording session. */
@@ -167,14 +174,21 @@ internal class MeasuredControlHandoff(
         val from = measuredOrigin ?: launcher
         val source = previous
         val canMove = canPrepareMovement(destination, allowed, from, continuesSameOwner, launcher != null)
-        val currentSurface = if (active) renderedSurface else surfaces[source]
-        val launcherRadius = launcher?.let { minOf(it.width, it.height) / 2f }
-        originRadius = if (active) renderedRadius else surfaces[source]?.radius ?: launcherRadius ?: 0f
-        originDecorationAlpha =
-            if (active) renderedDecorationAlpha else surfaces[source]?.decorationAlpha ?: 0f
+        if (active) {
+            originSurface = renderedSurface
+            originRadius = renderedRadius
+            originDecorationAlpha = renderedDecorationAlpha
+            originContentAlpha = renderedContentAlpha
+        } else {
+            val settled = surfaces[source]
+            val sourceDecoration = settled?.decorationAlpha ?: 0f
+            originSurface = settled
+            originRadius = settled?.radius ?: launcher?.let { minOf(it.width, it.height) / 2f } ?: 0f
+            originDecorationAlpha = sourceDecoration
+            originContentAlpha = 1f - sourceDecoration
+        }
         retirement = null
         boundsStartFraction = 0f
-        originSurface = currentSurface
         previous = destination
         enabled = allowed
         request = token
@@ -331,15 +345,17 @@ internal class MeasuredControlHandoff(
 
 /** Clears all retained geometry when the caller's account/runtime owner changes. */
 @Composable
+@Suppress("LongParameterList")
 internal fun rememberMeasuredControlHandoff(
     owner: Any?,
     destination: Any?,
     morphSurface: Boolean = false,
     followMovingTarget: Boolean = false,
     closeDestination: Any? = null,
+    separateContentFade: Boolean = false,
 ): MeasuredControlHandoff =
-    remember(owner, morphSurface, followMovingTarget, closeDestination) {
-        MeasuredControlHandoff(destination, morphSurface, followMovingTarget, closeDestination)
+    remember(owner, morphSurface, followMovingTarget, closeDestination, separateContentFade) {
+        MeasuredControlHandoff(destination, morphSurface, followMovingTarget, closeDestination, separateContentFade)
     }
 
 /** Measures the actual endpoint without changing its size, focus, hit target or semantics. */
@@ -552,31 +568,6 @@ private fun interpolateControlMorphSurface(
             )
         }
     }
-
-/**
- * The morph's hairline edge for outer [bounds] with corner [radius]. Material's border is wholly
- * inside the measured outer edge; matching its centerline and radius means handing chrome back
- * cannot shift half a stroke.
- */
-internal fun DrawScope.drawControlMorphOutline(
-    bounds: Rect,
-    radius: Float,
-    color: Color,
-    width: Float,
-    alpha: Float = 1f,
-) {
-    val stroke = width.coerceAtMost(minOf(bounds.width, bounds.height))
-    val inset = stroke / 2f
-    val strokeBounds = bounds.deflate(inset)
-    drawRoundRect(
-        color,
-        strokeBounds.topLeft,
-        strokeBounds.size,
-        CornerRadius((radius - inset).coerceAtLeast(0f)),
-        alpha = alpha,
-        style = Stroke(stroke),
-    )
-}
 
 /** Pointer, keyboard and accessibility activation all finish the same decorative transition first. */
 @Composable

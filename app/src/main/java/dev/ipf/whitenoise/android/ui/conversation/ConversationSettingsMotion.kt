@@ -98,7 +98,7 @@ internal class ConversationSettingsMotion(
         } else {
             1f
         }
-    val bodyAlpha get() = (1f - progress).coerceIn(0f, 1f)
+    val bodyAlpha get() = nativePageBodyPresence(progress, destination = false)
 
     /** Capture the real source before the activation dismisses the keyboard or popup. */
     fun launchFromComposer(imeBottom: Int? = null) {
