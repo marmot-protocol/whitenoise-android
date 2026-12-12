@@ -333,7 +333,13 @@ private suspend fun stageShareFile(
                 }
             }
             if (file.length() != expectedBytes) throw IOException("share source length changed while staging")
-            recordSharedMediaMessageFile(context, file, source.messageIdHex, source.ciphertextSha256)
+            recordSharedMediaMessageFile(
+                context = context,
+                file = file,
+                messageIdHex = source.messageIdHex,
+                ciphertextSha256 = source.ciphertextSha256,
+                attachmentIndex = source.attachmentIndex,
+            )
             // The cache file keeps its collision-safe generated name, while the
             // receiving app is told the attachment's own sanitized name, so
             // `story.pdf` arrives as `story.pdf` rather than `message_…_story.pdf`.

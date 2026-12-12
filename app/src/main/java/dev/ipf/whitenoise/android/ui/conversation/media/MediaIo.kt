@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.pruneMissingSharedMediaIndexEntries
+import dev.ipf.whitenoise.android.media.retireUnindexedLegacySharedAttachments
 import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
 import dev.ipf.whitenoise.android.media.sweepOrphanedTranscriptSaves
 import dev.ipf.whitenoise.android.share.ForeignContentSource
@@ -188,6 +189,7 @@ internal fun sweepStaleSharedMedia(
     context: android.content.Context,
     maxAgeMillis: Long,
 ) {
+    runCatching { retireUnindexedLegacySharedAttachments(context) }
     sweepAgedSharedMedia(context, maxAgeMillis)
     runCatching {
         val cutoff = System.currentTimeMillis() - maxAgeMillis

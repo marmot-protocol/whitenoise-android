@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.GroupSystemEvents
+import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.core.isSentFromThisDevice
@@ -195,7 +196,11 @@ internal fun ConversationController.upsertProjectedRecord(
         // empty for the confirmed messageIdHex, and triggers an FFI
         // downloadMedia round-trip — re-downloading bytes we literally
         // just uploaded.
-        handoffOwnMediaCacheOnReconcile(optimisticKey, record.messageIdHex)
+        handoffOwnMediaCacheOnReconcile(
+            optimisticKey,
+            record.messageIdHex,
+            MessageAttachments.acceptedReferences(record.media),
+        )
         optimisticMessages.remove(optimisticKey)
         optimisticSendPhases.remove(optimisticKey)
         messageById.remove(optimisticId)
@@ -251,7 +256,9 @@ internal fun ConversationController.rememberRetentionAtSend(
 internal fun ConversationController.transferRetentionAtSend(
     fromMessageId: String,
     toMessageId: String,
+    references: List<dev.ipf.marmotkit.MediaAttachmentReferenceFfi> = emptyList(),
 ): ULong? {
+    rebindPendingSharedMedia(fromMessageId, toMessageId, references)
     if (fromMessageId == toMessageId) return retentionAtSendByMessageId[toMessageId]
     val snapshot = retentionAtSendByMessageId.remove(fromMessageId) ?: retentionAtSendByMessageId[toMessageId]
     if (snapshot != null) retentionAtSendByMessageId[toMessageId] = snapshot

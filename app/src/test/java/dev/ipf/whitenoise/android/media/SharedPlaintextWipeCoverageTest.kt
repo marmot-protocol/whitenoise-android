@@ -4,13 +4,16 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.core.ConversationTranscriptExport
+import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.MessageShareAttachmentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.shareVideo
 import dev.ipf.whitenoise.android.ui.conversation.media.stageMessageShareStreams
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepStaleSharedMedia
@@ -28,6 +31,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
+import java.lang.reflect.Proxy
 import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
@@ -270,6 +275,143 @@ class SharedPlaintextWipeCoverageTest {
         assertEquals(listOf(stale.name), context.revoked)
     }
 
+    /** Pending-send shares rebound on confirmation are purged by canonical message ID and ciphertext hash. */
+    @Test
+    fun pendingSharesRebindToConfirmedIdAndCiphertextHashForPurge() =
+        runBlocking {
+            val context = RecordingRevocations(application)
+            val sharedDir = File(context.cacheDir, MediaCacheDirs.SHARED)
+            val before = sharedDir.listFiles().orEmpty().mapTo(HashSet()) { it.name }
+            val pending =
+                PendingAttachment(
+                    plaintextBytes = "pending bytes".encodeToByteArray(),
+                    mediaType = "image/png",
+                    fileName = "a.png",
+                )
+            stageMessageShareStreams(
+                context,
+                "alice",
+                listOf(MessageShareAttachmentSource.Retained(0, pending, "temp-msg-1")),
+            ) { AttachmentPlaintext.Bytes("pending bytes".encodeToByteArray()) }
+            val staged = sharedDir.listFiles().orEmpty().single { it.name !in before }
+            val hash = "44".repeat(32)
+
+            rebindSharedMediaMessageId(context, "temp-msg-1", "confirmed-msg-1", listOf(hash))
+
+            val purged =
+                purgeMessageSharedPlaintext(context, emptySet(), setOf(hash)) { _, err ->
+                    throw AssertionError(err)
+                }
+            assertEquals(setOf(staged.name), purged)
+            assertFalse(staged.exists())
+            assertTrue(staged.name in context.revoked)
+        }
+
+    /** A video fence captured before materialization refuses to stage or dispatch after message removal. */
+    @Test
+    fun shareVideoRefusesToStageAfterPreMaterializationFenceIsTripped() =
+        runBlocking {
+            val context = RecordingRevocations(application)
+            val source = File(context.cacheDir, "held-video.mp4").apply { writeText("video plaintext") }
+            val fence = AttachmentCachePublication.captureMessageFence()
+            val sharedDir = File(context.cacheDir, MediaCacheDirs.SHARED)
+            val before = sharedDir.listFiles().orEmpty().mapTo(HashSet()) { it.name }
+
+            purgeMessageSharedPlaintext(context, setOf("vid-msg-1"), setOf("55".repeat(32)))
+            val result =
+                runCatching {
+                    shareVideo(
+                        context = context,
+                        source = source,
+                        fileName = "clip.mp4",
+                        mediaType = "video/mp4",
+                        chooserTitle = "Share",
+                        accountRef = "alice",
+                        messageIdHex = "vid-msg-1",
+                        ciphertextSha256 = "55".repeat(32),
+                        messageFence = fence,
+                    )
+                }
+
+            assertTrue(result.exceptionOrNull() is CancellationException)
+            val after = sharedDir.listFiles().orEmpty().mapTo(HashSet()) { it.name }
+            assertEquals(before, after)
+        }
+
+    /** Recording past the index cap revokes and deletes overflow copies instead of silently dropping live entries. */
+    @Test
+    fun indexOverflowRevokesAndDeletesEvictedCopiesSoNoLiveCopyIsUntracked() =
+        runBlocking {
+            val context = RecordingRevocations(application)
+            val prefix = sharedPlaintextPrefix(context, "alice")
+            val created =
+                (0 until 514).map { idx ->
+                    val file = share(MediaCacheDirs.SHARED, "${prefix}message_$idx.txt")
+                    file.setLastModified(1_000L + idx * 10L)
+                    recordSharedMediaMessageFile(context, file, messageIdHex = "msg-$idx", ciphertextSha256 = null)
+                    file
+                }
+
+            assertFalse("oldest overflow file must be deleted when evicted", created[0].exists())
+            assertFalse("second overflow file must be deleted when evicted", created[1].exists())
+            assertTrue(created[0].name in context.revoked)
+            assertTrue(created[1].name in context.revoked)
+            assertTrue("newest file remains live and tracked", created.last().exists())
+            val purged = purgeMessageSharedPlaintext(context, setOf("msg-513"))
+            assertEquals(setOf(created.last().name), purged)
+            assertFalse(created.last().exists())
+        }
+
+    /** One-time upgrade cleanup retires unindexed legacy attachment copies while keeping drafts and cards. */
+    @Test
+    fun upgradeMigrationRetiresUnindexedLegacyAttachmentCopiesAndPreservesDraftsAndCards() {
+        val context = RecordingRevocations(application)
+        val prefix = sharedPlaintextPrefix(context, "alice")
+        val legacyDoc = share(MediaCacheDirs.SHARED, "${prefix}document_legacy.pdf")
+        val legacyShare = share(MediaCacheDirs.SHARED, "${prefix}share_legacy.mp4")
+        val unscopedMessage = share(MediaCacheDirs.SHARED, "message_legacy.png")
+        val indexed = share(MediaCacheDirs.SHARED, "${prefix}message_indexed.png")
+        recordSharedMediaMessageFile(context, indexed, messageIdHex = "msg-indexed")
+        val draft = share(MediaCacheDirs.SHARED, "${prefix}collection-${"b".repeat(32)}-0.jpg")
+        val card = share(MediaCacheDirs.SHARED, "profile_card_keep.png")
+        val unrelated = share(MediaCacheDirs.SHARED, "unrelated_export.txt")
+
+        sweepStaleSharedMedia(context, maxAgeMillis = Long.MAX_VALUE)
+
+        assertTrue(listOf(legacyDoc, legacyShare, unscopedMessage).none(File::exists))
+        assertEquals(setOf(legacyDoc.name, legacyShare.name, unscopedMessage.name), context.revoked.toSet())
+        assertTrue(listOf(indexed, draft, card, unrelated).all(File::exists))
+    }
+
+    /** Failed durable index persistence deletes the staged file before any URI can be handed off. */
+    @Test
+    fun failedDurableIndexCommitDeletesStagedFileBeforeHandoff() =
+        runBlocking {
+            val failingContext = FailingIndexCommitContext(application)
+            val sharedDir = File(failingContext.cacheDir, MediaCacheDirs.SHARED)
+            val before = sharedDir.listFiles().orEmpty().mapTo(HashSet()) { it.name }
+            val ref = sharedMediaFixtureRef("secret.pdf", "application/pdf", "66".repeat(32))
+
+            val docFailure =
+                runCatching {
+                    materializeDocumentAttachment(failingContext, "alice", "msg-fail-doc", 0, ref) {
+                        "secret doc".encodeToByteArray()
+                    }
+                }.exceptionOrNull()
+            val shareFailure =
+                runCatching {
+                    stageMessageShareStreams(
+                        failingContext,
+                        "alice",
+                        listOf(MessageShareAttachmentSource.Confirmed(0, ref, "msg-fail-share")),
+                    ) { AttachmentPlaintext.Bytes("secret share".encodeToByteArray()) }
+                }.exceptionOrNull()
+
+            assertTrue("document materialization must fail on index commit failure", docFailure is IOException)
+            assertTrue("outbound share staging must fail on index commit failure", shareFailure is IOException)
+            assertEquals(before, sharedDir.listFiles().orEmpty().mapTo(HashSet()) { it.name })
+        }
+
     /** FileProvider XML must not export the unused video_attachments cache directory. */
     @Test
     fun filePathsXmlOmitsVideoAttachments() {
@@ -321,6 +463,40 @@ class SharedPlaintextWipeCoverageTest {
             assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION, modeFlags)
             revoked += requireNotNull(uri.lastPathSegment)
             if (fail) throw SecurityException("test revocation failure")
+        }
+    }
+
+    private class FailingIndexCommitContext(
+        base: Context,
+    ) : ContextWrapper(base) {
+        override fun getSharedPreferences(
+            name: String?,
+            mode: Int,
+        ): SharedPreferences {
+            val delegate = super.getSharedPreferences(name, mode)
+            if (name != WIPE_PREFERENCES) return delegate
+            return Proxy.newProxyInstance(
+                SharedPreferences::class.java.classLoader,
+                arrayOf(SharedPreferences::class.java),
+            ) { _, method, args ->
+                if (method.name == "edit") {
+                    val editor = delegate.edit()
+                    Proxy.newProxyInstance(
+                        SharedPreferences.Editor::class.java.classLoader,
+                        arrayOf(SharedPreferences.Editor::class.java),
+                    ) { proxy, editorMethod, editorArgs ->
+                        when (editorMethod.name) {
+                            "commit" -> false
+                            else -> {
+                                val res = editorMethod.invoke(editor, *(editorArgs ?: emptyArray()))
+                                if (res === editor) proxy else res
+                            }
+                        }
+                    }
+                } else {
+                    method.invoke(delegate, *(args ?: emptyArray()))
+                }
+            } as SharedPreferences
         }
     }
 }

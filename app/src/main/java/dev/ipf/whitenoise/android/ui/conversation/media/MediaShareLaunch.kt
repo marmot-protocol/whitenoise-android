@@ -8,9 +8,11 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
+import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
+import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
@@ -40,23 +42,23 @@ internal suspend fun shareVideo(
     accountRef: String,
     messageIdHex: String? = null,
     ciphertextSha256: String? = null,
+    messageFence: Long = AttachmentCachePublication.captureMessageFence(),
+    writePermit: SharedPlaintextWrite = captureSharedPlaintextWrite(accountRef),
     beforeLaunch: () -> Unit = {},
 ): Result<Unit> =
     runCatchingCancellable {
-        val messageFence = AttachmentCachePublication.captureMessageFence()
         var stagedFile: java.io.File? = null
         try {
             val uri =
-                withSharedPlaintextWrite(captureSharedPlaintextWrite(accountRef)) {
-                    val fenceCurrent =
-                        AttachmentCachePublication.isMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
-                    if (!fenceCurrent) throw CancellationException("shared video was removed")
+                withSharedPlaintextWrite(writePermit) {
+                    requireVideoMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
                     val (file, providerUri) =
                         stageSharedVideoFile(context, source, fileName, accountRef, messageIdHex, ciphertextSha256)
                     stagedFile = file
                     providerUri
                 }
             beforeLaunch()
+            requireVideoMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
             launchOutboundShare(
                 context,
                 outboundShareIntent(null, listOf(OutboundShareStream(uri, mediaType.ifBlank { "video/mp4" }))),
@@ -64,12 +66,23 @@ internal suspend fun shareVideo(
             ).getOrThrow()
         } catch (failure: Throwable) {
             stagedFile?.let { file ->
+                revokeSharedPlaintextGrant(context, file, MediaCacheDirs.SHARED) { _, _ -> }
                 runCatching { file.delete() }
                 runCatching { forgetSharedMediaMessageFiles(context, listOf(file)) }
             }
             throw failure
         }
     }
+
+private fun requireVideoMessageFenceCurrent(
+    messageFence: Long,
+    messageIdHex: String?,
+    ciphertextSha256: String?,
+) {
+    if (!AttachmentCachePublication.isMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)) {
+        throw CancellationException("shared video was removed")
+    }
+}
 
 @Suppress("LongParameterList")
 private fun stageSharedVideoFile(
@@ -89,7 +102,12 @@ private fun stageSharedVideoFile(
             dir,
         )
     writeSharedMediaFile(file, source)
-    recordSharedMediaMessageFile(context, file, messageIdHex, ciphertextSha256)
+    try {
+        recordSharedMediaMessageFile(context, file, messageIdHex, ciphertextSha256)
+    } catch (failure: java.io.IOException) {
+        runCatching { file.delete() }
+        throw failure
+    }
     val uri =
         androidx.core.content.FileProvider.getUriForFile(
             context,
@@ -131,6 +149,8 @@ internal suspend fun shareMediaViewerAttachment(
 ) {
     val accountRef = checkNotNull(controller.conversationAccountRef)
     if (MediaReferenceSupport.isVideoMedia(request.reference)) {
+        val messageFence = AttachmentCachePublication.captureMessageFence()
+        val writePermit = captureSharedPlaintextWrite(accountRef)
         withMaterializedVideoFile(
             context,
             controller,
@@ -148,6 +168,8 @@ internal suspend fun shareMediaViewerAttachment(
                 accountRef = accountRef,
                 messageIdHex = request.messageIdHex,
                 ciphertextSha256 = request.reference.ciphertextSha256,
+                messageFence = messageFence,
+                writePermit = writePermit,
                 beforeLaunch = requireOwner,
             ).getOrThrow()
         }

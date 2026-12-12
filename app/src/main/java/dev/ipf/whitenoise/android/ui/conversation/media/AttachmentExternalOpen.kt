@@ -134,7 +134,18 @@ internal suspend fun materializeDocumentAttachmentSource(
                         if (!AttachmentCachePublication.publishSourceWithPermit(attachmentKey, file, source, permit)) {
                             throw java.io.IOException("attachment cache publication aborted")
                         }
-                        recordSharedMediaMessageFile(context, file, messageIdHex, reference.ciphertextSha256)
+                        try {
+                            recordSharedMediaMessageFile(
+                                context = context,
+                                file = file,
+                                messageIdHex = messageIdHex,
+                                ciphertextSha256 = reference.ciphertextSha256,
+                                attachmentIndex = attachmentIndex,
+                            )
+                        } catch (failure: java.io.IOException) {
+                            runCatching { file.delete() }
+                            throw failure
+                        }
                         file
                     }
                 }

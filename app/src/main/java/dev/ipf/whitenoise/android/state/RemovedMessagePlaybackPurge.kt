@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
@@ -7,6 +8,8 @@ import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.PlaybackPlaintextName
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
 import dev.ipf.whitenoise.android.media.purgeMessageSharedPlaintext
+import dev.ipf.whitenoise.android.media.rebindSharedMediaMessageId
+import dev.ipf.whitenoise.android.media.recordPendingSharedMediaRebind
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import kotlinx.coroutines.Dispatchers
@@ -140,6 +143,24 @@ internal fun WhiteNoiseAppState.scheduleBackgroundDraftFlushAndSharedMediaSweep(
     mutationsScope.launch {
         draftWriter.flush()
         withContext(Dispatchers.IO) { sweepAgedSharedMedia(appContext, SHARED_MEDIA_MAX_AGE_MS) }
+    }
+}
+
+/**
+ * Carries `shared_media/` copies staged while an optimistic send was still pending onto the confirmed canonical
+ * message ID and uploaded attachment hashes so later expiry or delete-for-everyone finds and purges them.
+ */
+internal fun ConversationController.rebindPendingSharedMedia(
+    tempMessageIdHex: String,
+    confirmedMessageIdHex: String,
+    references: List<MediaAttachmentReferenceFfi> = emptyList(),
+) {
+    if (tempMessageIdHex.isBlank() || confirmedMessageIdHex.isBlank()) return
+    if (tempMessageIdHex.equals(confirmedMessageIdHex, ignoreCase = true) && references.isEmpty()) return
+    val hashes = references.map { it.ciphertextSha256 }
+    recordPendingSharedMediaRebind(tempMessageIdHex, confirmedMessageIdHex, hashes)
+    appState.mutationsScope.launch {
+        rebindSharedMediaMessageId(appState.appContext, tempMessageIdHex, confirmedMessageIdHex, hashes)
     }
 }
 
