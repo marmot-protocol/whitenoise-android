@@ -114,11 +114,11 @@ internal suspend fun rebindSharedMediaMessageId(
 ) {
     val tempTrimmed = tempMessageIdHex.trim()
     val confirmedTrimmed = confirmedMessageIdHex.trim()
-    if (tempTrimmed.isEmpty() || confirmedTrimmed.isEmpty() ||
-        tempTrimmed.equals(confirmedTrimmed, ignoreCase = true)
-    ) {
-        return
-    }
+    val sameOrBlank =
+        tempTrimmed.isEmpty() ||
+            confirmedTrimmed.isEmpty() ||
+            tempTrimmed.equals(confirmedTrimmed, ignoreCase = true)
+    if (sameOrBlank) return
     recordPendingSharedMediaRebind(tempTrimmed, confirmedTrimmed, ciphertextSha256ByIndex)
     withContext(Dispatchers.IO) {
         sharedPlaintextMutex.withLock {
