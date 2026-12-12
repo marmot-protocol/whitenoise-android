@@ -71,11 +71,15 @@ internal class KnownAgentAccountsStore(
         accountRef: String,
         accountIdsHex: Collection<String>,
     ): Boolean {
-        val account = normalizedTrimmed(accountRef) ?: return false
+        val account = normalizedTrimmed(accountRef)
         val ids = accountIdsHex.mapNotNull(::normalizedLowerHex)
-        if (ids.isEmpty()) return false
-        val persisted = synchronized(lock) { addLocked(account, ids) } ?: return false
-        preferences.edit().putString(preferenceKey(account), persisted).apply()
+        val persisted =
+            if (account != null && ids.isNotEmpty()) {
+                synchronized(lock) { addLocked(account, ids) }
+            } else {
+                null
+            } ?: return false
+        preferences.edit().putString(preferenceKey(requireNotNull(account)), persisted).apply()
         _revision.value += 1L
         return true
     }

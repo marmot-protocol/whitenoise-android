@@ -177,31 +177,59 @@ class ChatFolderPreferences(
         sort: ChatFolderSort? = null,
     ): ChatFolder? {
         val trimmedName = name?.trim()
-        if ((trimmedName != null && trimmedName.isEmpty()) || (folderId == null && trimmedName == null)) return null
+        if (!isValidDraftName(folderId, trimmedName)) return null
         return withAccountLocked(accountRef, null) { account ->
             val current = _state.value[account] ?: return@withAccountLocked null
             val existing = folderId?.let { id -> current.folders.firstOrNull { it.id == id } }
             if (folderId != null && existing == null) return@withAccountLocked null
-            val visibleWhenEmpty = showWhenEmpty ?: existing?.showWhenEmpty ?: false
-            val folderSort = sort ?: existing?.sort ?: ChatFolderSort.RECENT
             val folder =
-                existing?.copy(
-                    name = trimmedName ?: existing.name,
+                buildDraftFolder(
+                    existing = existing,
+                    trimmedName = trimmedName,
                     description = description.trim(),
-                    showWhenEmpty = visibleWhenEmpty,
-                    sort = folderSort,
-                ) ?: ChatFolder(
-                    UUID.randomUUID().toString(),
-                    requireNotNull(trimmedName),
-                    description.trim(),
-                    nextOrder(current),
-                    null,
-                    visibleWhenEmpty,
-                    folderSort,
+                    order = nextOrder(current),
+                    showWhenEmpty = showWhenEmpty,
+                    sort = sort,
                 )
             persistFolderDraft(account, current, folder, existing == null, manualChatIds, rule)
             folder
         }
+    }
+
+    private fun isValidDraftName(
+        folderId: String?,
+        trimmedName: String?,
+    ): Boolean =
+        when {
+            trimmedName != null -> trimmedName.isNotEmpty()
+            else -> folderId != null
+        }
+
+    @Suppress("LongParameterList")
+    private fun buildDraftFolder(
+        existing: ChatFolder?,
+        trimmedName: String?,
+        description: String,
+        order: Int,
+        showWhenEmpty: Boolean?,
+        sort: ChatFolderSort?,
+    ): ChatFolder {
+        val visibleWhenEmpty = showWhenEmpty ?: existing?.showWhenEmpty ?: false
+        val folderSort = sort ?: existing?.sort ?: ChatFolderSort.RECENT
+        return existing?.copy(
+            name = trimmedName ?: existing.name,
+            description = description,
+            showWhenEmpty = visibleWhenEmpty,
+            sort = folderSort,
+        ) ?: ChatFolder(
+            UUID.randomUUID().toString(),
+            requireNotNull(trimmedName),
+            description,
+            order,
+            null,
+            visibleWhenEmpty,
+            folderSort,
+        )
     }
 
     @Suppress("LongParameterList")

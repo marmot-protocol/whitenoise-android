@@ -105,28 +105,56 @@ internal fun removeMatchingSecureAndLegacy(
     migrateLegacy: () -> Unit,
     predicate: (String) -> Boolean,
 ): Pair<Boolean, Boolean> {
+    val legacyResult = removeMatchingLegacyKeys(policy, predicate) ?: return false to false
+    val current = readSecureEntriesForRemoval(secureStore, policy, migrateLegacy) ?: return legacyResult to false
+    val kept = current.filterKeys { !predicate(it) }
+    if (kept.size == current.size) return legacyResult to true
+    return if (commitSecureReplacement(secureStore, policy, kept)) true to true else legacyResult to false
+}
+
+private fun removeMatchingLegacyKeys(
+    policy: SecureStoreRemovalPolicy,
+    predicate: (String) -> Boolean,
+): Boolean? {
     val legacy = policy.legacyPreferences
-    val legacyKeys = legacy?.all?.keys?.filter { policy.legacyKeyFilter(it) && predicate(it) } ?: emptyList()
-    var legacyRemoved = false
-    if (legacy != null && legacyKeys.isNotEmpty()) {
+    val legacyKeys =
+        legacy
+            ?.all
+            ?.keys
+            ?.filter { policy.legacyKeyFilter(it) && predicate(it) }
+            .orEmpty()
+    return if (legacy == null || legacyKeys.isEmpty()) {
+        false
+    } else {
         val edit = legacy.edit()
         legacyKeys.forEach(edit::remove)
-        if (!edit.commit()) {
+        if (edit.commit()) {
+            true
+        } else {
             policy.legacyFailureMessage?.let { throw IllegalStateException(it) }
-            return false to false
+            null
         }
-        legacyRemoved = true
     }
-    val current =
-        try {
-            migrateLegacy()
-            secureStore.readAll()
-        } catch (failure: GeneralSecurityException) {
-            policy.failureMessage?.let { throw IllegalStateException(it, failure) }
-            return legacyRemoved to false
-        }
-    val kept = current.filterKeys { !predicate(it) }
-    if (kept.size == current.size) return legacyRemoved to true
+}
+
+private fun readSecureEntriesForRemoval(
+    secureStore: KeystoreSecureStore,
+    policy: SecureStoreRemovalPolicy,
+    migrateLegacy: () -> Unit,
+): Map<String, String>? =
+    try {
+        migrateLegacy()
+        secureStore.readAll()
+    } catch (failure: GeneralSecurityException) {
+        policy.failureMessage?.let { throw IllegalStateException(it, failure) }
+        null
+    }
+
+private fun commitSecureReplacement(
+    secureStore: KeystoreSecureStore,
+    policy: SecureStoreRemovalPolicy,
+    kept: Map<String, String>,
+): Boolean {
     val committed =
         try {
             if (policy.clearWhenEmpty && kept.isEmpty()) {
@@ -137,9 +165,6 @@ internal fun removeMatchingSecureAndLegacy(
         } catch (_: GeneralSecurityException) {
             false
         }
-    if (!committed) {
-        policy.failureMessage?.let { throw IllegalStateException(it) }
-        return legacyRemoved to false
-    }
-    return true to true
+    if (!committed) policy.failureMessage?.let { throw IllegalStateException(it) }
+    return committed
 }

@@ -115,9 +115,12 @@ internal class NotificationProfileRepeats(
         profileId: String,
         update: NotificationUpdateFfi,
     ): String? {
-        val sender = normalizedLowerHex(update.sender.accountIdHex) ?: return null
-        if (update.accountRef.isEmpty()) return null
-        return "${sha256Hex(update.accountRef)}.${sha256Hex(profileId)}.${sha256Hex(sender)}"
+        val sender = normalizedLowerHex(update.sender.accountIdHex)
+        return if (sender != null && update.accountRef.isNotEmpty()) {
+            "${sha256Hex(update.accountRef)}.${sha256Hex(profileId)}.${sha256Hex(sender)}"
+        } else {
+            null
+        }
     }
 
     companion object {

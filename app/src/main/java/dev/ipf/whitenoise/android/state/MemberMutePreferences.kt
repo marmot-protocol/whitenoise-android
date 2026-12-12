@@ -165,10 +165,11 @@ class MemberMutePreferences(
     }
 
     private fun ensureLoadedLocked(): Boolean {
-        if (loaded) return true
-        val disk = loadAndMigrateLocked() ?: return false
-        mutedMemberKeys.value = applyPendingEditsLocked(disk)
-        loaded = true
+        if (!loaded) {
+            val disk = loadAndMigrateLocked() ?: return false
+            mutedMemberKeys.value = applyPendingEditsLocked(disk)
+            loaded = true
+        }
         return true
     }
 

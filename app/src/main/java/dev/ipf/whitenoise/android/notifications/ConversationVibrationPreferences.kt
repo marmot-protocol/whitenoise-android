@@ -91,9 +91,9 @@ class ConversationVibrationPreferences(
             accountRef: String?,
             groupIdHex: String?,
         ): String? {
-            val account = normalizedTrimmed(accountRef) ?: return null
-            val group = normalizedLowerHex(groupIdHex) ?: return null
-            return "$account|$group"
+            val account = normalizedTrimmed(accountRef)
+            val group = normalizedLowerHex(groupIdHex)
+            return if (account != null && group != null) "$account|$group" else null
         }
 
         private fun encodeSelections(values: Map<String, ConversationVibrationPattern>): Set<String> =

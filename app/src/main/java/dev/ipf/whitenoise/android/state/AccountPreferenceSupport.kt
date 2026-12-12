@@ -37,9 +37,9 @@ internal class AccountContactStringPreference(
         accountRef: String?,
         contactPubkeyHex: String,
     ): String? {
-        val account = normalizedTrimmed(accountRef) ?: return null
-        val contact = normalizedLowerHex(contactPubkeyHex) ?: return null
-        return accountKeyPrefix(account) + contact
+        val account = normalizedTrimmed(accountRef)
+        val contact = normalizedLowerHex(contactPubkeyHex)
+        return if (account != null && contact != null) accountKeyPrefix(account) + contact else null
     }
 
     fun read(
