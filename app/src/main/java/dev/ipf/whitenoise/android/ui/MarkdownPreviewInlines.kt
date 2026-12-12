@@ -119,7 +119,7 @@ private fun MarkdownPreviewBuilder.appendPreviewMention(
 ) {
     val name = mentionDisplayName?.invoke(bech32)
     if (name != null) {
-        withStyle(MarkdownPreviewStyle.Bold) { append("@$name") }
+        withStyle(MarkdownPreviewStyle.ProfileMention) { append("@$name") }
     } else {
         withStyle(codeStyle) {
             append('@')

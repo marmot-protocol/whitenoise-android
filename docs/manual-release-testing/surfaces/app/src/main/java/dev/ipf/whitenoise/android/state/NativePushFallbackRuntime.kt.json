@@ -10,6 +10,14 @@
         "test_ids": [
           "NTF-060"
         ]
+      },
+      {
+        "surface": "Firebase Messaging token deletion off Main with bounded timeout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NativePushFallbackRuntime.kt",
+        "anchor": "override suspend fun deleteFcmToken(): Boolean =",
+        "test_ids": [
+          "NTF-060"
+        ]
       }
     ]
   },

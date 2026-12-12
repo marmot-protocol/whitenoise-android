@@ -39,8 +39,12 @@ internal fun rememberSubagentBar(
     waiting: List<AgentItem>,
 ): AgentSubagentBar {
     val timeline = controller.timeline
-    val tasks = remember(timeline) { timeline.subagentTasks() }
-    val waitingTasks = remember(timeline, waiting) { timeline.subagentWaiting(waiting) }
+    val account = controller.conversationAccountRef
+    val blocks = controller.appState.runtimeMirrors.blocks
+    val rawTasks = remember(timeline) { timeline.subagentTasks() }
+    val tasks = rawTasks.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
+    val allowedWaiting = waiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
+    val waitingTasks = remember(timeline, allowedWaiting) { timeline.subagentWaiting(allowedWaiting) }
     return remember(tasks, waitingTasks) {
         AgentSubagentBar(
             subagentBarState(tasks, waitingTasks.map { it.second }),

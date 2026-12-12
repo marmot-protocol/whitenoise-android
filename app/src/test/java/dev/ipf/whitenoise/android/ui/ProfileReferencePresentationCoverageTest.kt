@@ -17,6 +17,8 @@ import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.resolveNotificationPreviewText
 import dev.ipf.whitenoise.android.ui.conversation.messages.focusedMessagePreviewText
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsContentText
+import dev.ipf.whitenoise.android.ui.conversation.replies.replyFallbackPreviewAnnotatedText
+import dev.ipf.whitenoise.android.ui.conversation.replies.replyFallbackPreviewText
 import dev.ipf.whitenoise.android.ui.group.MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.group.MEMBER_NPROFILE
 import dev.ipf.whitenoise.android.ui.group.MEMBER_NPUB
@@ -385,6 +387,62 @@ class ProfileReferencePresentationCoverageTest {
                 bubbleInfoHost.contains("mentionDisplayName = appState::mentionDisplayName"),
         )
     }
+
+    /** Shortcode mention names use identity-scoped inline IDs across bubbles, previews, details, and replies. */
+    @Test fun shortcodeMentionsUseIdentityInlineIdsAcrossBubblesPreviewsDetailsAndReplies() {
+        val doc =
+            document(
+                MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, MEMBER_NPUB)),
+                MarkdownInlineFfi.Text(" "),
+                MarkdownInlineFfi.NostrUri(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPROFILE, MEMBER_NPROFILE)),
+                MarkdownInlineFfi.Text(" :remote:"),
+            )
+        val lookup: (String) -> String? = {
+            when (it) {
+                MEMBER_NPUB -> ":marmot:"
+                MEMBER_NPROFILE -> ":remote:"
+                else -> null
+            }
+        }
+        val expectedIds = listOf(identityEmojiInlineId(":marmot:"), identityEmojiInlineId(":remote:"), ":remote:")
+
+        val paragraphInlines = (doc.blocks.single() as MarkdownBlockFfi.Paragraph).inlines
+        val bubble =
+            markdownInlinesToAnnotatedString(paragraphInlines, codeStyle, SpanStyle(), mentionDisplayName = lookup)
+        assertEquals(expectedIds, inlineIds(bubble))
+        assertEquals(
+            listOf(NOSTR_PROFILE_LINK_TAG_PREFIX + MEMBER_NPUB, NOSTR_PROFILE_LINK_TAG_PREFIX + MEMBER_NPROFILE),
+            bubble.getLinkAnnotations(0, bubble.length).map { (it.item as LinkAnnotation.Clickable).tag },
+        )
+
+        val preview = markdownDocumentToPreviewAnnotatedString(doc, codeStyle, mentionDisplayName = lookup)
+        assertEquals(expectedIds, inlineIds(preview))
+
+        val focused = focusedMessagePreviewText("", doc, mentionDisplayName = lookup)
+        assertEquals(expectedIds, inlineIds(focused))
+
+        val details = messageDetailsContentText(detailsRecord("raw", doc), "Poll", lookup)
+        assertEquals(expectedIds, inlineIds(details))
+
+        val reply = replyFallbackPreviewAnnotatedText("@$MEMBER_NPUB nostr:$MEMBER_NPROFILE :remote:", null, lookup)
+        assertEquals(expectedIds, inlineIds(reply))
+
+        val mediaReply = replyFallbackPreviewAnnotatedText("raw", ":remote:.png", lookup)
+        assertTrue(inlineIds(mediaReply).isEmpty())
+        assertTrue(mediaReply.hasStringAnnotations(EmojiShortcodes.LITERAL_TAG, 0, mediaReply.length))
+
+        val clipped = bubble.clipPreviewDroppingSplitInlineContent(5)
+        assertTrue(inlineIds(clipped).isEmpty())
+
+        val relayHintBody = "hi @$MEMBER_NPUB?relay=wss://relay.example, and nostr:$MEMBER_NPROFILE!"
+        assertEquals(
+            replyFallbackPreviewText(relayHintBody, lookup),
+            replyFallbackPreviewAnnotatedText(relayHintBody, null, lookup).text,
+        )
+    }
+
+    private fun inlineIds(text: androidx.compose.ui.text.AnnotatedString): List<String> =
+        text.getStringAnnotations(EmojiShortcodes.inlineContentTag, 0, text.length).map { it.item }
 
     private fun detailsMentionName(bech32: String): String? =
         when (bech32) {

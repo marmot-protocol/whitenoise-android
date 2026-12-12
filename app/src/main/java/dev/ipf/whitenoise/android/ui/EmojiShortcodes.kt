@@ -215,38 +215,40 @@ internal object EmojiShortcodes {
 
     /** Prebuilt inline-content entries for all bundled shortcodes, shared across every text leaf. */
     internal val builtinInlineContent: Map<String, InlineTextContent> =
-        definitions.mapValues { (_, def) -> emojiInlineTextContent(EmojiArt.Bundled(def.drawable)) }
+        buildMap(definitions.size * 2) {
+            for ((shortcode, def) in definitions) {
+                val entry = emojiInlineTextContent(EmojiArt.Bundled(def.drawable))
+                put(shortcode, entry)
+                put(identityEmojiInlineId(shortcode), entry)
+            }
+        }
 
     /**
      * Marks every `:shortcode:` outside code as inline content. Codes without artwork have no
      * entry in [content], so Compose draws their alternate text: the shortcode itself.
+     * When [identityOnly] is true, shortcodes use identity-scoped inline IDs that exclude
+     * message-received artwork, and colon/backtick-bearing labels are marked literal against
+     * downstream re-annotation.
      */
-    fun annotate(text: AnnotatedString): AnnotatedString {
-        val matches = if (':' in text.text) shortcodePattern.findAll(text.text).iterator() else null
-        if (matches == null || !matches.hasNext()) {
-            return text
-        }
-        val outsideCode = outsideRanges(rawCodeRanges(text.text))
-        return buildAnnotatedString {
-            append(text)
-            for (match in matches) {
-                val start = match.range.first
-                val end = match.range.last + 1
-                val literal =
-                    when {
-                        !outsideCode(start, end) -> true
-                        text.getStringAnnotations(LITERAL_TAG, start, end).isNotEmpty() -> true
-                        text.getStringAnnotations(start, end).any { it.item == match.value } -> true
-                        else ->
-                            text.spanStyles.any {
-                                it.item.fontFamily == FontFamily.Monospace && start < it.end && end > it.start
-                            }
-                    }
-                if (literal) {
-                    continue
+    fun annotate(
+        text: AnnotatedString,
+        identityOnly: Boolean = false,
+    ): AnnotatedString {
+        val hasColon = ':' in text.text
+        val needsIdentityLiteral = identityOnly && (hasColon || '`' in text.text)
+        val alreadyLiteral =
+            needsIdentityLiteral &&
+                text.getStringAnnotations(LITERAL_TAG, 0, text.length).any {
+                    it.start <= 0 && it.end >= text.length
                 }
-                // The full shortcode is the alternate text, never U+FFFC.
-                addStringAnnotation(inlineContentTag, match.value, start, end)
+        val matches = if (hasColon && !alreadyLiteral) shortcodePattern.findAll(text.text).toList() else emptyList()
+        return if (alreadyLiteral || (matches.isEmpty() && !needsIdentityLiteral)) {
+            text
+        } else {
+            buildAnnotatedString {
+                append(text)
+                addEmojiShortcodeAnnotations(text, matches, identityOnly)
+                if (needsIdentityLiteral) addStringAnnotation(LITERAL_TAG, "", 0, text.length)
             }
         }
     }
@@ -271,7 +273,10 @@ internal object EmojiShortcodes {
             buildMap(custom.inlineContent.size + received.size) {
                 putAll(custom.inlineContent)
                 for ((shortcode, art) in received) {
-                    if (shortcode !in this) {
+                    if (isShortcode(shortcode) &&
+                        !shortcode.startsWith(IDENTITY_EMOJI_INLINE_PREFIX) &&
+                        shortcode !in this
+                    ) {
                         put(shortcode, emojiInlineTextContent(art))
                     }
                 }
@@ -279,6 +284,42 @@ internal object EmojiShortcodes {
         }
     }
 }
+
+internal const val IDENTITY_EMOJI_INLINE_PREFIX = "identity-emoji:"
+
+/** Inline-content ID reserved for bundled and device-local artwork inside resolved profile mentions. */
+internal fun identityEmojiInlineId(shortcode: String): String = "$IDENTITY_EMOJI_INLINE_PREFIX$shortcode"
+
+private fun AnnotatedString.Builder.addEmojiShortcodeAnnotations(
+    text: AnnotatedString,
+    matches: List<MatchResult>,
+    identityOnly: Boolean,
+) {
+    if (matches.isEmpty()) return
+    val outsideCode = outsideRanges(rawCodeRanges(text.text))
+    for (match in matches) {
+        val start = match.range.first
+        val end = match.range.last + 1
+        if (!isLiteralShortcodeRange(text, start, end, outsideCode)) {
+            val id = if (identityOnly) identityEmojiInlineId(match.value) else match.value
+            // The full shortcode is the alternate text, never U+FFFC.
+            addStringAnnotation(EmojiShortcodes.inlineContentTag, id, start, end)
+        }
+    }
+}
+
+private fun isLiteralShortcodeRange(
+    text: AnnotatedString,
+    start: Int,
+    end: Int,
+    outsideCode: (Int, Int) -> Boolean,
+): Boolean =
+    !outsideCode(start, end) ||
+        text.getStringAnnotations(EmojiShortcodes.LITERAL_TAG, start, end).isNotEmpty() ||
+        text.getStringAnnotations(EmojiShortcodes.inlineContentTag, start, end).isNotEmpty() ||
+        text.spanStyles.any {
+            it.item.fontFamily == FontFamily.Monospace && start < it.end && end > it.start
+        }
 
 private val emojiInlinePlaceholder = Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)
 

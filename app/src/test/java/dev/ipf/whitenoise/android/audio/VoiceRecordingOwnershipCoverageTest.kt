@@ -120,6 +120,57 @@ class VoiceRecordingOwnershipCoverageTest {
         )
     }
 
+    /** App Lock and Recents dismissal close active voice capture, and ACTION_DISCARD requires unlock (#5130). */
+    @Test
+    fun appLockAndTaskRemovalInterruptActiveVoiceCaptureAndGuardDiscardAction() {
+        val appLock = source("state/AppLockController.kt")
+        assertTrue(
+            "AppLockController.stopPrivateAudio must interrupt active voice capture",
+            "stopVoiceRecording()" in appLock.functionBody("stopPrivateAudio"),
+        )
+        val appState = source("state/AppState.kt")
+        assertTrue(
+            "AppState must wire AppLockController.stopVoiceRecording",
+            "stopVoiceRecording = ::interruptPrivateVoiceCapture" in appState,
+        )
+        assertTrue(
+            "AppState.onTaskRemoved must delegate to voiceNotes.onTaskRemoved()",
+            "voiceNotes.onTaskRemoved()" in appState.functionBody("onTaskRemoved"),
+        )
+        val owner = source("audio/VoiceNoteSessionOwner.kt")
+        val interruptBody = owner.functionBody("interruptActiveCapture")
+        assertTrue(
+            "interruptActiveCapture must interrupt active and tail-finalizing controllers",
+            "recorder.isRecording || recorder.isFinalizing" in interruptBody &&
+                "recorder.interrupt()" in interruptBody,
+        )
+        assertTrue(
+            "VoiceRecordingController.interrupt must cut any pending post-Stop capture tail",
+            "tailCut?.complete(Unit)" in source("audio/VoiceRecordingController.kt").functionBody("interrupt"),
+        )
+        assertFalse(
+            "interruptActiveCapture must not exempt foreground-protected takes",
+            "foregroundRequest" in interruptBody,
+        )
+        assertTrue(
+            "onTaskRemoved must delegate to interruptActiveCapture",
+            "interruptActiveCapture()" in owner.functionBody("onTaskRemoved"),
+        )
+
+        val fgs = source("audio/VoiceNoteForegroundService.kt")
+        assertTrue("ACTION_DISCARD must require authentication on API 31+", "setAuthenticationRequired(true)" in fgs)
+        val discardGuard =
+            fgs.substringAfter("private fun isDiscardBlockedByLock").substringBefore("private fun action")
+        assertTrue(
+            "ACTION_DISCARD must check device keyguard lock",
+            "isNotificationDeviceLocked(service)" in discardGuard,
+        )
+        assertTrue(
+            "ACTION_DISCARD must check App Lock admission",
+            "appLockAllowsActionsResolver(service)" in discardGuard,
+        )
+    }
+
     /** Reads production source from either the module or repository test working directory. */
     private fun source(path: String): String =
         listOf(

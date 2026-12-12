@@ -721,7 +721,12 @@ open class MessageBubbleFileAttachmentFixtures {
         accounts =
             listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
         activeAccountRef = ACCOUNT_REF,
-    )
+    ).also { state ->
+        state.runtimeMirrors.blocks.install(
+            dev.ipf.marmotkit.BlockListSnapshotFfi(0uL, emptyList()),
+            accountRef = ACCOUNT_REF,
+        )
+    }
 
     /** Builds a deterministic confirmed-message fixture with a canonical protocol id. */
     @Suppress("LongMethod") // One fixture spells out every field of the authoritative record.

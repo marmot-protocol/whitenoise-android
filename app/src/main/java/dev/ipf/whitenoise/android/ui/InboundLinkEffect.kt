@@ -50,11 +50,10 @@ internal fun InboundLinkEffect(
     ) {
         val payload = inboundProfilePayload ?: return@LaunchedEffect
         if (appState.phase != AppPhase.Ready) return@LaunchedEffect
+        // Chat, profile, and unsupported deep links wait behind App Lock so nothing mutates or shows unseen (#5130).
+        if (appState.appLock.screenVisible || appState.appLock.evaluationPending) return@LaunchedEffect
         val chatLink = ChatLink.parse(payload)
         if (chatLink != ChatLinkParse.NotChatLink) {
-            // A chat link reads which accounts hold the chat and may say so; neither happens under app lock (#3658).
-            // A key change cancels this read, so a late result cannot act on a newer link or a locked app.
-            if (appState.appLock.screenVisible || appState.appLock.evaluationPending) return@LaunchedEffect
             // A route or link accepted while this read ran wins, and this link is only consumed (#4186).
             val resolved = resolveChatLinkOutcome(chatLink, appState)
             val outcome = resolved.ifStillCurrent(routeGenerations, acceptedAt)

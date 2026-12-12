@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.audio.tts.speakableProjectionFromDocument
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
+import dev.ipf.whitenoise.android.ui.SpeakableTextProjectionSpan
 
 /** Whether the long-press menu should offer Speak aloud for this bubble. */
 internal fun messageBubbleCanSpeak(
@@ -44,6 +45,7 @@ internal fun rememberCanSpeakCodeLiterally(
         focused.displayedMarkdownDocument,
         tts.editedMarkdownDocument,
         record.contentTokens,
+        tts.usesStoredContentTokens,
     ) {
         menuExpanded && messageBubbleCanSpeakCodeLiterally(deleted, inputs, focused, record)
     }
@@ -98,10 +100,16 @@ internal fun messageBubbleCanSpeakCodeLiterally(
     return projection?.hasLiteralSpeechRun() == true
 }
 
-/** Reports whether [SpeakableTextProjection] contains a surviving non-blank literal-capable speech run. */
-internal fun SpeakableTextProjection.hasLiteralSpeechRun(): Boolean =
-    speechRoles.values.any { run ->
-        run.role != SpeechRole.Prose &&
-            run.role != SpeechRole.Diagram &&
-            run.text.isNotBlank()
+/** Reports whether [SpeakableTextProjection] contains a surviving mapped non-blank literal-capable speech run. */
+internal fun SpeakableTextProjection.hasLiteralSpeechRun(): Boolean {
+    val mappedLeafIds =
+        spans
+            .asSequence()
+            .filter { it.spokenEnd > it.spokenStart }
+            .map(SpeakableTextProjectionSpan::leafId)
+            .toSet()
+    return speechRoles.any { (leafId, run) ->
+        val isLiteralRole = run.role != SpeechRole.Prose && run.role != SpeechRole.Diagram
+        isLiteralRole && leafId in mappedLeafIds && run.text.isNotBlank()
     }
+}

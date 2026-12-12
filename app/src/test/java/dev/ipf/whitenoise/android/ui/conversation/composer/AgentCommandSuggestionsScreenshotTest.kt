@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.content.Context
+import android.window.OnBackInvokedCallback
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -8,10 +9,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,6 +27,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
@@ -34,6 +40,8 @@ import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -118,6 +126,69 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         pick("compact", "/compact keep it short")
     }
 
+    /** From the Plus menu, where Commands sits by default, it types `/` and opens the list with the keyboard closed. */
+    @Test fun plusMenuShortcutOpensListWithKeyboardClosed() {
+        composerImePaneHeightMemory.clear()
+        render(listOf(claude), toolbar = ComposerToolbarSettings())
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conversation.attachment.menu.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("/", observed.text)
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertIsDisplayed()
+    }
+
+    /** Pressing Back while Plus is closing cancels a queued Commands tap so draft, keyboard and list stay closed. */
+    @Test fun plusMenuCommandsBackDuringExitCancelsOpenAndKeepsKeyboardClosed() {
+        composerImePaneHeightMemory.clear()
+        var keyboardShows = 0
+        val keyboardController =
+            object : SoftwareKeyboardController {
+                override fun show() {
+                    keyboardShows++
+                }
+
+                override fun hide() = Unit
+            }
+        var overlayBack: OnBackInvokedCallback? = null
+        val registrar =
+            ComposerOverlayBackRegistrar { _, callback ->
+                overlayBack = callback
+                val unregister: () -> Unit = { if (overlayBack === callback) overlayBack = null }
+                unregister
+            }
+        render(
+            commands = listOf(claude),
+            toolbar = ComposerToolbarSettings(),
+            animationsEnabled = true,
+            overlayBackRegistrar = registrar,
+            softwareKeyboardController = keyboardController,
+        )
+        composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conversation.attachment.menu").assertIsDisplayed()
+        assertNotNull(overlayBack)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("conversation.attachment.menu.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.runOnIdle {
+            assertEquals("", observed.text)
+            assertEquals(0, keyboardShows)
+            assertNotNull(overlayBack)
+            overlayBack!!.onBackInvoked()
+        }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conversation.attachment.menu").assertDoesNotExist()
+        assertNull(overlayBack)
+        assertEquals("", observed.text)
+        assertEquals(0, keyboardShows)
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertDoesNotExist()
+    }
+
     /** The toolbar editor offers the Agent commands row in light theme. */
     @Test fun editorRowLight() = captureEditor("editor_light", dark = false)
 
@@ -181,6 +252,9 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         toolbar: ComposerToolbarSettings? = null,
         draft: String = "",
         animationsEnabled: Boolean = true,
+        overlayBackRegistrar: ComposerOverlayBackRegistrar? = null,
+        softwareKeyboardController: SoftwareKeyboardController? = null,
+        waitForIdle: Boolean = true,
     ) {
         observed = TextFieldValue(draft, TextRange(draft.length))
         val appState =
@@ -211,13 +285,16 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
                                 mentionCandidates = if (mentions) members else emptyList(),
                                 mentionPickerEnabled = mentions,
                                 agentCommands = commands,
+                                overlayBackRegistrar = overlayBackRegistrar,
+                                softwareKeyboardController =
+                                    softwareKeyboardController ?: LocalSoftwareKeyboardController.current,
                             )
                         }
                     }
                 }
             }
         }
-        composeRule.waitForIdle()
+        if (waitForIdle) composeRule.waitForIdle()
     }
 
     private companion object {

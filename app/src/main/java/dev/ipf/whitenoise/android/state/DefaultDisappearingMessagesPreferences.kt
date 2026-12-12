@@ -51,8 +51,22 @@ internal class DefaultDisappearingMessagesPreferences(
     fun removeAccount(accountRef: String?) {
         val key = preferenceKey(accountRef) ?: return
         synchronized(mutationLock) {
-            preferences.edit().remove(key).apply()
+            preferences.edit().remove(key).commit()
             _durations.value = _durations.value - key
+        }
+    }
+
+    /** Durably removes defaults for every account [remove] selects and updates in-memory state. */
+    fun removeAccounts(remove: (String) -> Boolean) {
+        synchronized(mutationLock) {
+            val stale =
+                (preferences.all.keys + _durations.value.keys)
+                    .filterTo(mutableSetOf()) { key -> accountFromKey(key)?.let(remove) == true }
+            if (stale.isEmpty()) return
+            val editor = preferences.edit()
+            stale.forEach(editor::remove)
+            check(editor.commit()) { "default disappearing messages cleanup not saved" }
+            _durations.value = _durations.value - stale
         }
     }
 
@@ -75,12 +89,28 @@ internal class DefaultDisappearingMessagesPreferences(
     internal companion object {
         internal const val PREFERENCES_NAME = "whitenoise"
         internal const val OFF_SECONDS = 0L
-        private const val KEY_PREFIX = "default_disappearing_messages:"
+        internal const val KEY_PREFIX = "default_disappearing_messages:"
 
         /** Keeps account keys distinct even when one identifier is a prefix of another. */
         internal fun preferenceKey(accountRef: String?): String? {
             val account = accountRef?.trim()?.takeIf(String::isNotEmpty) ?: return null
             return "$KEY_PREFIX${account.length}:$account"
+        }
+
+        /** Parses the exact trimmed account from `"default_disappearing_messages:<len>:<account>"`. */
+        internal fun accountFromKey(key: String): String? {
+            val lengthEnd = if (key.startsWith(KEY_PREFIX)) key.indexOf(':', KEY_PREFIX.length) else -1
+            val length =
+                key
+                    .takeIf { lengthEnd > KEY_PREFIX.length }
+                    ?.substring(KEY_PREFIX.length, lengthEnd)
+                    ?.takeIf { it.all(Char::isDigit) }
+                    ?.toIntOrNull()
+                    ?.takeIf { it > 0 }
+            val accountStart = length?.let { lengthEnd + 1 }
+            return accountStart
+                ?.takeIf { key.length == it + length }
+                ?.let(key::substring)
         }
     }
 }

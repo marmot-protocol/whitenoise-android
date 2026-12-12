@@ -99,7 +99,7 @@ private const val FCM_TOKEN_READ_TIMEOUT_MS = 30_000L
  * continuation re-checks account, runtime and switch identity through [host] before committing.
  */
 internal class NotificationDeliveryController(
-    private val appContext: Context,
+    internal val appContext: Context,
     internal val marmotIoDispatcher: CoroutineDispatcher,
     internal val pushWakeStorageDispatcher: CoroutineDispatcher,
     internal val pushServerConfigProvider: () -> PushServerConfig?,

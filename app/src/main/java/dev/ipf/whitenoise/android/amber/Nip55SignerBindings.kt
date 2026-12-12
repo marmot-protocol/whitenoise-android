@@ -216,10 +216,10 @@ internal object Nip55SignerBindings {
         signingIn: Boolean,
         expectedCertificatePin: String? = null,
     ): Boolean {
-        if (signingIn) return true
         if (!expectedCertificatePin.isNullOrEmpty()) {
             return verifyExpectedSignerCertificate(context, packageName, expectedCertificatePin)
         }
+        if (signingIn) return true
         val normalized = normalizeAccountPubkey(accountPubkey) ?: return false
         val installed = readSignerCertificates(context, packageName)
         return synchronized(lock) {

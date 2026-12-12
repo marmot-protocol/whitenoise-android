@@ -44,13 +44,18 @@ internal fun rememberAgentCommandSets(controller: ConversationController): List<
             }
         }
     val account = controller.conversationAccountRef
+    val blocks = controller.appState.runtimeMirrors.blocks
+    val allowedAgents = (agents + windowAgents).filterNot { blocks.isBlockedOrUnresolved(account, it) }.toSet()
     val group = controller.group.groupIdHex
     var read by remember(controller) { mutableStateOf(emptyList<Pair<String, List<AgentSessionCommand>>>()) }
-    LaunchedEffect(account, group, agents, sessionVersions) {
-        if (account == null || agents.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(account, group, allowedAgents, sessionVersions) {
+        if (account == null || allowedAgents.isEmpty()) {
+            read = emptyList()
+            return@LaunchedEffect
+        }
         runCatchingCancellable {
             controller.appState.marmotIo {
-                agents.mapNotNull { agent ->
+                allowedAgents.mapNotNull { agent ->
                     val record = latestAgentSession(account, group, agent) ?: return@mapNotNull null
                     val item = AgentItemReader.read(TimelineProjector.toAppMessageRecord(record), record)
                     val commands = (item?.body as? AgentItemBody.Session)?.commands.orEmpty()
@@ -61,9 +66,11 @@ internal fun rememberAgentCommandSets(controller: ConversationController): List<
     }
     // Names are read here so a nickname or profile change relabels the list.
     val sets =
-        read.map { (agent, commands) ->
-            AgentCommandSet(agent, controller.appState.displayNameForAccount(account, agent), commands)
-        }
+        read
+            .filterNot { (agent, _) -> blocks.isBlockedOrUnresolved(account, agent) }
+            .map { (agent, commands) ->
+                AgentCommandSet(agent, controller.appState.displayNameForAccount(account, agent), commands)
+            }
     // Rebuilt on every recomposition here; an equal list keeps its instance so the composer skips.
     return rememberEqualInstance(sets)
 }

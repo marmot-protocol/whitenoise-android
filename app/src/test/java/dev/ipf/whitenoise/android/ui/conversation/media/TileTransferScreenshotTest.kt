@@ -48,10 +48,14 @@ class TileTransferScreenshotTest : ShotsRobolectricTest() {
     @Test fun tileTransferDark() = capture("dark", dark = true)
 
     /** Large type stays bounded on a narrow right-to-left surface. */
-    @Test fun tileTransferLargeRtl() = capture("large-rtl", rtl = true, fontScale = 1.6f)
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h1800dp-mdpi")
+    fun tileTransferLargeRtl() = capture("large-rtl", rtl = true, fontScale = 1.6f)
 
     /** The same large right-to-left states remain readable in dark mode. */
-    @Test fun tileTransferDarkLargeRtl() = capture("dark-large-rtl", dark = true, rtl = true, fontScale = 1.6f)
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h1800dp-mdpi")
+    fun tileTransferDarkLargeRtl() = capture("dark-large-rtl", dark = true, rtl = true, fontScale = 1.6f)
 
     private fun capture(
         name: String,
