@@ -120,9 +120,8 @@ private fun LinkedDevicesPages(
                 health = linkedDevicesHealthWithMissed(appState, controller, management),
             )
     }
-    val readOnly = account?.externalSigning == true
     val onRepaired: () -> Unit = { scope.launch { controller.refreshLink() } }
-    LinkedDevicesDialogs(management, auth, mine, readOnly, reviewingSlot, repairing, onRepaired) {
+    LinkedDevicesDialogs(management, auth, mine, controller.canLink, reviewingSlot, repairing, onRepaired) {
         reviewingSlot = null
         repairing = false
     }
@@ -174,7 +173,7 @@ internal fun LinkedDevicesDialogs(
     management: DeviceManagement,
     auth: DeviceLinkActionAuth,
     mine: Set<String>,
-    readOnlyReview: Boolean,
+    canLink: Boolean,
     reviewingSlot: String?,
     repairing: Boolean,
     onRepaired: () -> Unit,
@@ -193,7 +192,7 @@ internal fun LinkedDevicesDialogs(
             },
             onClose = onClose,
             mine = reviewing.slotIdHex in mine,
-            readOnly = readOnlyReview,
+            canLink = canLink,
             onMine = {
                 onClose()
                 scope.launch { management.signIns.markMine(reviewing) }

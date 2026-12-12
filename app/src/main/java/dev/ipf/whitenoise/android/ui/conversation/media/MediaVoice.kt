@@ -655,7 +655,7 @@ internal fun VoiceAttachmentContent(
     val sendingLabel = stringResource(R.string.sending)
     val actionDescription = if (sending) "${action.description}, $sendingLabel" else action.description
     val timeText = voiceTimeText(isPlaying, isPaused, activePositionMs, activeDurationMs, totalDurationMs)
-    val timeStyle = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr)
+    val timeStyle = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr)
     val speedStyle = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr)
     val accent = if (tinted) bubbleContent else MaterialTheme.colorScheme.primary
     val trackColor = content.copy(alpha = VOICE_TRACK_ALPHA)
@@ -668,7 +668,7 @@ internal fun VoiceAttachmentContent(
         VoiceAttachmentLayout(
             timeStyle = timeStyle,
             speedStyle = speedStyle,
-            modifier = Modifier.padding(ConversationMessageMetrics.RichComponentInset),
+            modifier = Modifier.padding(VoiceCardPadding),
             action = { slotModifier ->
                 val resolvedAction =
                     if (sending) {
