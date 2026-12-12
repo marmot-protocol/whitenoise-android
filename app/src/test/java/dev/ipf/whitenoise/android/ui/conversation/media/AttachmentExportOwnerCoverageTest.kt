@@ -5,6 +5,9 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.media.AttachmentCachePublication
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
@@ -18,9 +21,11 @@ import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -38,6 +43,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
+import java.io.IOException
 
 /**
  * Every explicit attachment export to MediaStore carries an owner check that runs after the bytes are written and
@@ -215,6 +221,46 @@ class AttachmentExportOwnerCoverageTest {
             assertEquals(0, provider.updatedValues?.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
             assertEquals(0, provider.deleteCount)
         }
+
+    /** An in-flight document materialization aborts when retention fences its ciphertext hash. */
+    @Test
+    fun documentMaterializationAbortsWhenFencedByCiphertextSha256() =
+        runBlocking {
+            val context = RuntimeEnvironment.getApplication()
+            val ciphertextHash = "fe".repeat(32)
+            val docRef = reference("fenced.pdf").copy(ciphertextSha256 = ciphertextHash, mediaType = "application/pdf")
+            val sharedDir = File(context.cacheDir, MediaCacheDirs.SHARED)
+            val before = sharedDir.listFiles().orEmpty().mapTo(HashSet()) { it.name }
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val work =
+                async(Dispatchers.Default) {
+                    runCatching {
+                        materializeDocumentAttachmentSource(context, ACCOUNT_REF, "msg-fenced-doc", 0, docRef) {
+                            started.complete(Unit)
+                            release.await()
+                            AttachmentPlaintext.Bytes("fenced doc bytes".encodeToByteArray())
+                        }
+                    }
+                }
+            started.await()
+            AttachmentCachePublication.fenceMessagePublications(emptyList(), listOf(ciphertextHash))
+            release.complete(Unit)
+
+            val outcome = work.await()
+            assertTrue(outcome.exceptionOrNull() is IOException)
+            assertTrue(sharedDir.listFiles().orEmpty().none { it.name !in before })
+        }
+
+    /** External document open must keep forwarding ciphertextSha256 into capturePermit for retention fencing. */
+    @Test
+    fun documentMaterializationPassesCiphertextSha256ToCapturePermit() {
+        val source = appModuleSource("$MAIN_ROOT/ui/conversation/media/AttachmentExternalOpen.kt")
+        assertTrue(
+            "AttachmentExternalOpen.kt must pass reference.ciphertextSha256 to capturePermit",
+            "AttachmentCachePublication.capturePermit(attachmentKey, reference.ciphertextSha256)" in source,
+        )
+    }
 
     /** Starts message Save, runs [whileWriting] once a held write begins, then lets the copy finish. */
     private suspend fun CoroutineScope.saveWhileWriting(

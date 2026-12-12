@@ -138,7 +138,9 @@
     <string name="sign_in_question_new">Bu siz miydiniz?</string>
     <string name="sign_in_question_before">Bu cihaz hâlâ sizde mi?</string>
     <string name="sign_in_detail_new">Birisi başka bir cihazda oturum açtı. Sizseniz o cihazı bağlayabilirsiniz. Bağlamak istemediğiniz kendi uygulamanızsa “Benim, bağlama” seçeneğine dokunun. Siz değilseniz “Bu ben değildim” seçeneğine dokunun.</string>
+    <string name="sign_in_detail_new_external_signer">Birisi başka bir cihazda oturum açtı. Sizinse “Benim, bağlama” seçeneğine dokunun. Siz değilseniz “Bu ben değildim” seçeneğine dokunun.</string>
     <string name="sign_in_detail_before">Bu cihaz, hesapta bundan önce oturum açmıştı. Hâlâ sizdeyse bu cihazı oradan bağlayın ya da sıfırdan başlayın. Tanımıyorsanız “Bunu tanımıyorum” seçeneğine dokunun.</string>
+    <string name="sign_in_detail_before_external_signer">Bu cihaz, hesapta bundan önce oturum açmıştı. Tanımıyorsanız “Bunu tanımıyorum” seçeneğine dokunun.</string>
     <string name="sign_in_previously_linked">Daha önce burada bağlanan bir cihaz, bu cihazın geçerli listesinde yok. Bağlantıyı denetlemek için iki cihazı da açın.</string>
     <string name="sign_in_reject">Bu ben değildim</string>
     <string name="sign_in_reject_confirm">Bu oturum açma işlemi tüm cihazlarınızda size ait değil olarak işaretlenir ve bir güvenlik uyarısı gösterilir. Cihazın oturumu açık kalır ve anahtarınız değişmez.</string>
@@ -221,7 +223,6 @@
     <string name="link_consent_did_not_start">Bunu ben başlatmadım</string>
     <string name="link_consent_someone_asked">Biri benden bunu yapmamı istedi</string>
     <string name="link_consent_unlock">Emojileri karşılaştırmak için bu telefonun kilidini açın</string>
-    <string name="link_consent_lock_required">Cihaz bağlamak için bu telefonda ekran kilidi ayarlayın.</string>
     <string name="link_device_auth_title">Bu cihazı bağlamak için kimliğinizi doğrulayın</string>
     <string name="device_move_auth_title">Bu cihazı taşımak için kimliğinizi doğrulayın</string>
     <string name="device_detail_remove_auth_title">Bu cihazı kaldırmak için kimliğinizi doğrulayın</string>

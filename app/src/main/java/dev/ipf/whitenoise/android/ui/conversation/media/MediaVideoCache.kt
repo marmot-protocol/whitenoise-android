@@ -11,6 +11,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
+import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
@@ -30,6 +31,78 @@ import java.io.File
 import java.io.IOException
 
 private val videoMaterializations = SingleFlight<String, java.io.File>()
+
+/**
+ * Cryptographic identity shared by viewer state that must survive metadata-only
+ * source-epoch upgrades but reset before different bytes can reuse it.
+ */
+internal data class VideoAttachmentContentKey(
+    val messageIdHex: String,
+    val attachmentIndex: Int,
+    val mediaType: String,
+    val plaintextSha256: String,
+    val ciphertextSha256: String,
+    val nonceHex: String,
+    val version: EncryptedMediaVersionFfi,
+)
+
+/** Builds the source-epoch-independent identity for one encrypted video attachment. */
+internal fun videoAttachmentContentKey(
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+): VideoAttachmentContentKey =
+    VideoAttachmentContentKey(
+        messageIdHex = messageIdHex,
+        attachmentIndex = attachmentIndex,
+        mediaType = reference.mediaType,
+        plaintextSha256 = reference.plaintextSha256,
+        ciphertextSha256 = reference.ciphertextSha256,
+        nonceHex = reference.nonceHex,
+        version = reference.version,
+    )
+
+/** Exact materialized-content identity that owns one Media3 player instance. */
+internal data class VideoViewerPlayerKey(
+    val contentKey: VideoAttachmentContentKey,
+    val filePath: String,
+)
+
+/** Keeps a player through metadata-only source-epoch upgrades and re-keys for a different file. */
+internal fun videoViewerPlayerKey(
+    file: File,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+): VideoViewerPlayerKey =
+    VideoViewerPlayerKey(
+        contentKey = videoAttachmentContentKey(messageIdHex, attachmentIndex, reference),
+        filePath = file.absolutePath,
+    )
+
+/** Injectable owner-chain seam for deterministic device coverage of pending materialization. */
+internal typealias VideoViewerFileResolver =
+    suspend (
+        context: Context,
+        controller: ConversationController,
+        messageIdHex: String,
+        attachmentIndex: Int,
+        reference: MediaAttachmentReferenceFfi,
+        mine: Boolean,
+        priority: AttachmentDownloadPriority,
+    ) -> File
+
+/** Resolves a viewer's video through the production controller-owned materialization path. */
+@Suppress("LongParameterList")
+internal suspend fun resolveVideoViewerFile(
+    context: Context,
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    mine: Boolean,
+    priority: AttachmentDownloadPriority,
+): File = materializeVideoAttachment(context, controller, messageIdHex, attachmentIndex, reference, mine, priority)
 
 /**
  * Publishes supplied video bytes through the legacy test seam into the
@@ -146,10 +219,7 @@ internal suspend fun materializeVideoAttachment(
         resolveSource = {
             val retained =
                 if (mine) {
-                    controller
-                        .pendingAttachmentsList(messageIdHex)
-                        .getOrNull(attachmentIndex)
-                        ?.inMemoryBytes
+                    controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes
                 } else {
                     null
                 }

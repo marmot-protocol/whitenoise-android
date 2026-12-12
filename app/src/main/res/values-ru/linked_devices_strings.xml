@@ -138,7 +138,9 @@
     <string name="sign_in_question_new">Это были вы?</string>
     <string name="sign_in_question_before">Это устройство ещё у вас?</string>
     <string name="sign_in_detail_new">Кто-то вошёл на другом устройстве. Если это были вы, можете привязать его. Если это ваше приложение, которое вы не хотите привязывать, нажмите «Моё, не привязывать». Если это были не вы, нажмите «Это был не я».</string>
+    <string name="sign_in_detail_new_external_signer">Кто-то вошёл на другом устройстве. Если оно ваше, нажмите «Моё, не привязывать». Если это были не вы, нажмите «Это был не я».</string>
     <string name="sign_in_detail_before">Это устройство вошло в учётную запись раньше текущего. Если оно ещё у вас, привяжите текущее устройство с него или начните заново. Если вы его не узнаёте, нажмите «Не узнаю это устройство».</string>
+    <string name="sign_in_detail_before_external_signer">Это устройство вошло в учётную запись раньше текущего. Если вы его не узнаёте, нажмите «Не узнаю это устройство».</string>
     <string name="sign_in_previously_linked">Устройство, ранее связанное здесь, отсутствует в текущем списке этого устройства. Откройте оба устройства, чтобы проверить связь.</string>
     <string name="sign_in_reject">Это был не я</string>
     <string name="sign_in_reject_confirm">На всех ваших устройствах будет отмечено, что вход выполнили не вы, и появится предупреждение безопасности. Устройство останется в аккаунте, а ваш ключ не изменится.</string>
@@ -223,7 +225,6 @@
     <string name="link_consent_did_not_start">Я не отправлял этот запрос</string>
     <string name="link_consent_someone_asked">Меня попросили это сделать</string>
     <string name="link_consent_unlock">Разблокируйте этот телефон, чтобы сравнить эмодзи</string>
-    <string name="link_consent_lock_required">Чтобы связать устройство, настройте блокировку экрана на этом телефоне.</string>
     <string name="link_device_auth_title">Подтвердите личность, чтобы связать это устройство</string>
     <string name="device_move_auth_title">Подтвердите личность, чтобы переместить это устройство</string>
     <string name="device_detail_remove_auth_title">Подтвердите личность, чтобы удалить это устройство</string>

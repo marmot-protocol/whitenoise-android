@@ -159,16 +159,25 @@ class DeviceLinkAuthCoverageTest {
         composeRule.onNodeWithText("Comparison").assertIsDisplayed()
     }
 
-    /** Approving an incoming link stays fail-closed when no screen lock is configured (#4296). */
+    /** Incoming link approval fails closed on auth error when locked, and proceeds when no screen lock is set. */
     @Test
-    fun consentGateFailsClosedWhenNoScreenLockConfigured() {
+    fun consentGateAllowsNoScreenLockAndFailsClosedOnAuthError() {
         val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
-        val harness = ScriptedAuthHarness(composeRule.activity).apply { available = false }
+        val harness = ScriptedAuthHarness(composeRule.activity).apply { failKeystore = true }
         mountConsentGate(lifecycleOwner, harness)
 
         composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).performClick()
-        val lockRequired = composeRule.activity.getString(R.string.link_consent_lock_required)
-        composeRule.onNodeWithText(lockRequired).assertIsDisplayed()
+        val actionFailed = composeRule.activity.getString(R.string.link_device_action_failed)
+        composeRule.onNodeWithText(actionFailed).assertIsDisplayed()
+        composeRule.onNodeWithText("Comparison").assertDoesNotExist()
+
+        harness.failKeystore = false
+        harness.available = false
+        composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).performClick()
+        composeRule.onNodeWithText("Comparison").assertIsDisplayed()
+
+        composeRule.runOnUiThread { lifecycleOwner.handleEvent(Lifecycle.Event.ON_STOP) }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Comparison").assertDoesNotExist()
     }
 
@@ -323,7 +332,7 @@ class DeviceLinkAuthCoverageTest {
                         management = management,
                         auth = authHarness.gate,
                         mine = emptySet(),
-                        readOnlyReview = false,
+                        canLink = true,
                         reviewingSlot = null,
                         repairing = repairing.value,
                         onRepaired = { repairedCallbacks++ },

@@ -7574,6 +7574,14 @@
         ]
       },
       {
+        "surface": "ReactionDetailsPopupPositionProvider",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionDetailsPopupPositionProvider.kt",
+        "anchor": "fun reactionDetailsPopupX(",
+        "test_ids": [
+          "MSG-005"
+        ]
+      },
+      {
         "surface": "ReactionDetailsContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt",
         "anchor": "fun ReactionDetailsContent(",

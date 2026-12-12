@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import android.util.Log
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -24,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -33,19 +30,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -74,13 +67,11 @@ import dev.ipf.whitenoise.android.state.readDisplayThumbnail
 import dev.ipf.whitenoise.android.state.readerDownloadParkedForStorage
 import dev.ipf.whitenoise.android.state.recordReaderParkedDownload
 import dev.ipf.whitenoise.android.state.removesDisplayThumbnail
-import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
 import dev.ipf.whitenoise.android.ui.theme.ScrimAlpha
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -193,17 +184,9 @@ internal fun MediaImageBubble(
 
     /** Hands the logical image to the conversation-owned viewer before row disposal can occur. */
     fun dispatchViewerOpen() {
-        onOpenConversationMedia(
-            ConversationMediaViewerOpenRequest(
-                messageIdHex = key,
-                attachments = listOf(IndexedValue(attachmentIndex, reference)),
-                tappedAttachmentIndex = attachmentIndex,
-                sender = record.sender,
-                recordedAt = record.recordedAt,
-                mine = mine,
-            ),
-        )
+        onOpenConversationMedia(singleAttachmentViewerOpenRequest(record, attachmentIndex, reference, mine))
     }
+    val retryDownload = { retryAttachmentDownload(controller, key, attachmentIndex, load.markFailed) }
 
     // A GIF is framed by the prototype's fixed banner instead of its own aspect ratio.
     val gifFrame =
@@ -233,131 +216,71 @@ internal fun MediaImageBubble(
             val openingLabel = stringResource(R.string.media_opening)
             val openLabel = stringResource(R.string.media_open)
             val current = load.presentation
-            val placeholder = rememberThumbhashImage(reference.thumbhash)
-            // Paint the blurred placeholder behind whatever loading-state is
-            // shown so the bubble has a perceptual preview before the real
-            // bytes arrive. The real image (when `current != null`) covers it.
-            if (current == null && placeholder != null) {
-                Image(
-                    bitmap = placeholder,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+            if (current != null) {
+                DecodedInlineAttachmentImage(
+                    presentation = current,
+                    source = load.animationSource,
+                    contentDescription = MediaPipeline.safeDisplayName(reference.fileName),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .combinedClickable(
+                                interactionSource = null,
+                                indication = rememberMediaViewerPressIndication(),
+                                onLongClick = onLongPress,
+                                onClick = ::dispatchViewerOpen,
+                            ).mediaViewerThumbnail(key, attachmentIndex, reference.sourceEpoch)
+                            .reportMediaApplyAfterDraw(load.mediaApplyHostAttempt),
                 )
-            }
-            when (current) {
-                is DecodedAttachmentPresentation.Static ->
-                    InlineAttachmentImage(
-                        still = current,
-                        source = load.animationSource,
-                        contentDescription = MediaPipeline.safeDisplayName(reference.fileName),
-                        contentScale = ContentScale.Crop,
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .combinedClickable(
-                                    interactionSource = null,
-                                    indication = rememberMediaViewerPressIndication(),
-                                    onLongClick = onLongPress,
-                                    onClick = ::dispatchViewerOpen,
-                                ).mediaViewerThumbnail(key, attachmentIndex, reference.sourceEpoch)
-                                .reportMediaApplyAfterDraw(load.mediaApplyHostAttempt),
-                    )
-                is DecodedAttachmentPresentation.Animated ->
-                    AnimatedDrawableAttachmentImage(
-                        drawable = current.drawable,
-                        contentDescription = MediaPipeline.safeDisplayName(reference.fileName),
-                        contentScale = ContentScale.Crop,
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .combinedClickable(
-                                    interactionSource = null,
-                                    indication = rememberMediaViewerPressIndication(),
-                                    onLongClick = onLongPress,
-                                    onClick = ::dispatchViewerOpen,
-                                ).mediaViewerThumbnail(key, attachmentIndex, reference.sourceEpoch)
-                                .reportMediaApplyAfterDraw(load.mediaApplyHostAttempt),
-                    )
-                null ->
-                    when {
-                        load.tooLargeToPreview ->
-                            MediaTooLargeToPreviewControl(onOpen = ::dispatchViewerOpen, showCaption = true)
-                        // A load parked for lack of free space names storage beside its Retry.
-                        load.failed && load.storageFailed ->
-                            TileTransferControl(
-                                transfer = storageBlockedTileTransfer(),
-                                onRetry = {
-                                    controller.retryAttachmentTransfer(
-                                        key,
-                                        attachmentIndex,
-                                        onAccepted = { controller.requestAttachmentDownload(key, attachmentIndex) },
-                                        onFailure = { load.markFailed(it) },
-                                    )
-                                },
-                                showCaption = true,
+            } else {
+                ThumbhashBackdrop(reference.thumbhash)
+                when {
+                    load.tooLargeToPreview ->
+                        MediaTooLargeToPreviewControl(onOpen = ::dispatchViewerOpen, showCaption = true)
+                    // A load parked for lack of free space names storage beside its Retry.
+                    load.failed && load.storageFailed ->
+                        TileTransferControl(storageBlockedTileTransfer(), onRetry = retryDownload, showCaption = true)
+                    load.failed ->
+                        MediaCircleAction(
+                            icon = ImageVector.vectorResource(R.drawable.ic_refresh),
+                            contentDescription = stringResource(R.string.media_tap_to_retry),
+                            onClick = retryDownload,
+                        )
+                    load.transfer.visible ->
+                        TileTransferControl(load.transfer, onRetry = retryDownload, showCaption = true)
+                    // Until the retained-bytes probes answer, a file MDK holds must not flash a Download action.
+                    !load.startDownload && !load.downloadActionReady -> Unit
+                    !load.startDownload ->
+                        MediaCircleAction(
+                            icon = Icons.Default.ArrowDownward,
+                            contentDescription = downloadLabel,
+                            onClick = { controller.requestAttachmentDownload(key, attachmentIndex) },
+                        )
+                    // Bytes already on the device are only being read, so a tap opens the viewer now. A download
+                    // runs in place instead, and the image opens only from a tap once it has arrived.
+                    else ->
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier =
+                                Modifier
+                                    .size(48.dp)
+                                    .then(
+                                        if (load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry) {
+                                            Modifier
+                                                .semantics { contentDescription = openingLabel }
+                                                .clickable(onClickLabel = openLabel, onClick = ::dispatchViewerOpen)
+                                        } else {
+                                            Modifier.semantics { contentDescription = downloadingLabel }
+                                        },
+                                    ),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(28.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        load.failed ->
-                            MediaCircleAction(
-                                icon = ImageVector.vectorResource(R.drawable.ic_refresh),
-                                contentDescription = stringResource(R.string.media_tap_to_retry),
-                                onClick = {
-                                    controller.retryAttachmentTransfer(
-                                        key,
-                                        attachmentIndex,
-                                        onAccepted = { controller.requestAttachmentDownload(key, attachmentIndex) },
-                                        onFailure = { load.markFailed(it) },
-                                    )
-                                },
-                            )
-                        load.transfer.visible ->
-                            TileTransferControl(
-                                transfer = load.transfer,
-                                onRetry = {
-                                    controller.retryAttachmentTransfer(
-                                        key,
-                                        attachmentIndex,
-                                        onAccepted = { controller.requestAttachmentDownload(key, attachmentIndex) },
-                                        onFailure = { load.markFailed(it) },
-                                    )
-                                },
-                                showCaption = true,
-                            )
-                        // Until the retained-bytes probes answer, a file MDK holds must not flash a Download action.
-                        !load.startDownload && !load.downloadActionReady -> Unit
-                        !load.startDownload ->
-                            MediaCircleAction(
-                                icon = Icons.Default.ArrowDownward,
-                                contentDescription = downloadLabel,
-                                onClick = {
-                                    controller.requestAttachmentDownload(key, attachmentIndex)
-                                },
-                            )
-                        // Bytes already on the device are only being read, so a tap opens the viewer now. A download
-                        // runs in place instead, and the image opens only from a tap once it has arrived.
-                        else ->
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier =
-                                    Modifier
-                                        .size(48.dp)
-                                        .then(
-                                            if (load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry) {
-                                                Modifier
-                                                    .semantics { contentDescription = openingLabel }
-                                                    .clickable(onClickLabel = openLabel, onClick = ::dispatchViewerOpen)
-                                            } else {
-                                                Modifier.semantics { contentDescription = downloadingLabel }
-                                            },
-                                        ),
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(28.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                    }
+                        }
+                }
             }
             if (uploading) {
                 Surface(
@@ -596,6 +519,7 @@ internal fun MediaImageGridTile(
             sender = sender,
         )
 
+    val retryDownload = { retryAttachmentDownload(controller, messageIdHex, attachmentIndex, load.markFailed) }
     val ready = load.presentation != null && !load.transfer.cancelling
     Box(
         modifier =
@@ -614,13 +538,7 @@ internal fun MediaImageGridTile(
                         load.tooLargeToPreview -> onTap()
                         // A visible image opens the viewer even if its sharper decode failed, as in the single bubble.
                         load.presentation != null -> onTap()
-                        load.failed ->
-                            controller.retryAttachmentTransfer(
-                                messageIdHex,
-                                attachmentIndex,
-                                onAccepted = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) },
-                                onFailure = { load.markFailed(it) },
-                            )
+                        load.failed -> retryDownload()
                         // Bytes already on the device, cached or the reader's own still held for upload, are only
                         // being read, so the tap opens the viewer now rather than downloading.
                         load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry -> onTap()
@@ -631,94 +549,41 @@ internal fun MediaImageGridTile(
         contentAlignment = Alignment.Center,
     ) {
         val current = load.presentation
-        val placeholder = rememberThumbhashImage(reference.thumbhash)
-        if (current == null && placeholder != null) {
-            Image(
-                bitmap = placeholder,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+        if (current != null) {
+            DecodedInlineAttachmentImage(
+                presentation = current,
+                source = load.animationSource,
+                contentDescription = MediaPipeline.safeDisplayName(reference.fileName),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .mediaViewerThumbnail(messageIdHex, attachmentIndex, reference.sourceEpoch, gridTile = true)
+                        .reportMediaApplyAfterDraw(load.mediaApplyHostAttempt),
             )
-        }
-        when (current) {
-            is DecodedAttachmentPresentation.Static ->
-                InlineAttachmentImage(
-                    still = current,
-                    source = load.animationSource,
-                    contentDescription = MediaPipeline.safeDisplayName(reference.fileName),
-                    contentScale = ContentScale.Crop,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .mediaViewerThumbnail(messageIdHex, attachmentIndex, reference.sourceEpoch, gridTile = true)
-                            .reportMediaApplyAfterDraw(load.mediaApplyHostAttempt),
-                )
-            is DecodedAttachmentPresentation.Animated ->
-                AnimatedDrawableAttachmentImage(
-                    drawable = current.drawable,
-                    contentDescription = MediaPipeline.safeDisplayName(reference.fileName),
-                    contentScale = ContentScale.Crop,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .mediaViewerThumbnail(messageIdHex, attachmentIndex, reference.sourceEpoch, gridTile = true)
-                            .reportMediaApplyAfterDraw(load.mediaApplyHostAttempt),
-                )
-            null ->
-                when {
-                    load.tooLargeToPreview -> MediaTooLargeToPreviewControl(onOpen = onTap)
-                    load.failed ->
-                        MediaCircleAction(
-                            icon = ImageVector.vectorResource(R.drawable.ic_refresh),
-                            contentDescription =
-                                stringResource(
-                                    if (load.storageFailed) {
-                                        R.string.media_storage_blocked
-                                    } else {
-                                        R.string.media_tap_to_retry
-                                    },
-                                ),
-                            onClick = {
-                                controller.retryAttachmentTransfer(
-                                    messageIdHex,
-                                    attachmentIndex,
-                                    onAccepted = {
-                                        controller.requestAttachmentDownload(messageIdHex, attachmentIndex)
-                                    },
-                                    onFailure = { load.markFailed(it) },
-                                )
-                            },
-                        )
-                    load.transfer.visible ->
-                        TileTransferControl(
-                            transfer = load.transfer,
-                            onRetry = {
-                                controller.retryAttachmentTransfer(
-                                    messageIdHex,
-                                    attachmentIndex,
-                                    onAccepted = {
-                                        controller.requestAttachmentDownload(messageIdHex, attachmentIndex)
-                                    },
-                                    onFailure = { load.markFailed(it) },
-                                )
-                            },
-                        )
-                    // Until the retained-bytes probes answer, a file MDK holds must not flash a Download action.
-                    !load.startDownload && !load.downloadActionReady -> Unit
-                    !load.startDownload ->
-                        MediaCircleAction(
-                            icon = Icons.Default.ArrowDownward,
-                            contentDescription = stringResource(R.string.media_tap_to_download),
-                            onClick = {
-                                controller.requestAttachmentDownload(messageIdHex, attachmentIndex)
-                            },
-                        )
-                    else ->
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.dp,
-                        )
-                }
+        } else {
+            ThumbhashBackdrop(reference.thumbhash)
+            when {
+                load.tooLargeToPreview -> MediaTooLargeToPreviewControl(onOpen = onTap)
+                load.failed ->
+                    MediaCircleAction(
+                        icon = ImageVector.vectorResource(R.drawable.ic_refresh),
+                        contentDescription =
+                            stringResource(
+                                if (load.storageFailed) R.string.media_storage_blocked else R.string.media_tap_to_retry,
+                            ),
+                        onClick = retryDownload,
+                    )
+                load.transfer.visible -> TileTransferControl(transfer = load.transfer, onRetry = retryDownload)
+                // Until the retained-bytes probes answer, a file MDK holds must not flash a Download action.
+                !load.startDownload && !load.downloadActionReady -> Unit
+                !load.startDownload ->
+                    MediaCircleAction(
+                        icon = Icons.Default.ArrowDownward,
+                        contentDescription = stringResource(R.string.media_tap_to_download),
+                        onClick = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) },
+                    )
+                else -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            }
         }
         if (overflowCount > 0 && current != null) {
             Box(
@@ -736,18 +601,7 @@ internal fun MediaImageGridTile(
                 )
             }
         }
-        if (uploading) {
-            Box(
-                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = ScrimAlpha.FAINT)),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(28.dp),
-                    strokeWidth = 2.5.dp,
-                    color = Color.White,
-                )
-            }
-        }
+        if (uploading) MediaTileUploadingScrim(Modifier.fillMaxSize())
     }
 }
 

@@ -12,6 +12,17 @@
           "MED-025"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Compact two-row voice card layout keeping speed on row 1",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VoiceAttachmentLayout.kt",
+        "anchor": "fun selectVoiceLayoutMode(",
+        "test_ids": [
+          "MED-008",
+          "MED-025"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
