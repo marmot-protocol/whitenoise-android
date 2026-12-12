@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.notifications.clearPendingFcmTokenDelete
 import dev.ipf.whitenoise.android.notifications.pendingNativePushOff
+import dev.ipf.whitenoise.android.notifications.recordPendingFcmTokenDelete
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -110,16 +112,31 @@ internal suspend fun NotificationDeliveryController.disableFcmAutoInitWithoutLoa
     return if (accountRefs.isEmpty()) null else disableFcmAutoInitWithoutNativeDemand(accountRefs)
 }
 
-/** Drops the cached FCM token and turns Firebase auto-init off when a wipe leaves no signed-in signer. */
+/** Drops the cached token, disables auto-init, and deletes the FCM token durably after the last account (#5129). */
 internal suspend fun NotificationDeliveryController.forgetFcmTokenAfterLastAccount() {
-    runCatching { pushTokenStore.clear() }
+    val recorded =
+        withContext(pushWakeStorageDispatcher) {
+            runCatching { pushTokenStore.recordPendingFcmTokenDelete() }.getOrDefault(false)
+        }
+    if (recorded) {
+        clearJournalFcmTokenDeleteIntents(appContext)
+    } else {
+        runCatching { pushTokenStore.clear() }
+    }
     applyFcmAutoInit(enabled = false)
+    if (!fcmAutoInitWriteFailed.get()) {
+        val deleted = runCatchingCancellable { nativePushFallbackPlatform.deleteFcmToken() }.getOrDefault(false)
+        if (deleted) {
+            withContext(pushWakeStorageDispatcher) { runCatching { pushTokenStore.clearPendingFcmTokenDelete() } }
+            clearJournalFcmTokenDeleteIntents(appContext)
+        }
+    }
 }
 
 /**
  * After a sign-out, turns Firebase auto-init off under the native sync lock when no signed-in signing account
  * remains, since only those can use native push. A signed-out entry can stay in the list, so the cached token
- * is still dropped only when no account entry remains at all.
+ * is invalidated and deleted only when no account entry remains at all.
  */
 internal suspend fun NotificationDeliveryController.settleFcmAfterSignOut(
     nextActiveRef: String?,
@@ -127,8 +144,11 @@ internal suspend fun NotificationDeliveryController.settleFcmAfterSignOut(
 ) {
     if (nextActiveRef != null || remaining.any { it.isSignedInSigningAccount() }) return
     nativePushSyncMutex.withLock {
-        if (remaining.isEmpty()) runCatching { pushTokenStore.clear() }
-        applyFcmAutoInit(enabled = false)
+        if (remaining.isEmpty()) {
+            forgetFcmTokenAfterLastAccount()
+        } else {
+            applyFcmAutoInit(enabled = false)
+        }
     }
 }
 

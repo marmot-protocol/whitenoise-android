@@ -63,13 +63,15 @@ class FcmAutoInitCoverageTest {
         assertFalse(metaData!!.getBoolean(AUTO_INIT_KEY, true))
     }
 
-    /** Only the platform boundary writes auto-init, and only the sync file reads a token from the SDK. */
+    /** Only the platform boundary writes auto-init or deletes tokens, and only the sync file reads a token. */
     @Test
     fun firebaseMessagingStateHasOneOwner() {
         val writers = productionSourcesMatching(Regex("""setAutoInitEnabled\s*\(|isAutoInitEnabled\s*="""))
+        val deleters = productionSourcesMatching(Regex("""deleteToken\s*\("""))
         val sdkUsers = productionSourcesMatching(Regex("""\bFirebaseMessaging\b"""))
 
         assertEquals(setOf("NativePushFallbackRuntime.kt"), writers)
+        assertEquals(setOf("NativePushFallbackRuntime.kt"), deleters)
         assertEquals(setOf("NativePushFallbackRuntime.kt", "NotificationDeliveryControllerNativePushSync.kt"), sdkUsers)
     }
 
@@ -142,6 +144,82 @@ class FcmAutoInitCoverageTest {
         val appState = appModuleSource("$STATE/AppState.kt")
         assertTrue(appState.contains("notificationDelivery.forgetFcmTokenAfterLastAccount()"))
         assertTrue(appState.contains("notificationDelivery.settleFcmAfterSignOut(next, refreshed)"))
+    }
+
+    /** Last-account wipe durably invalidates the FCM token and gates every subsequent token read (#5129). */
+    @Test
+    fun lastAccountWipeInvalidatesFcmTokenBeforeAnyNewTokenRead() {
+        val autoInit = appModuleSource(AUTO_INIT)
+        val forget = autoInit.functionBody("forgetFcmTokenAfterLastAccount")
+        val recordIndex = forget.indexOf("recordPendingFcmTokenDelete()")
+        val autoInitOffIndex = forget.indexOf("applyFcmAutoInit(enabled = false)")
+        val deleteIndex = forget.indexOf("nativePushFallbackPlatform.deleteFcmToken()")
+        val clearIndex = forget.indexOf("clearPendingFcmTokenDelete()")
+        assertTrue(
+            "forgetFcmTokenAfterLastAccount must record pending delete, disable auto-init, delete, then clear",
+            recordIndex in 0 until autoInitOffIndex &&
+                autoInitOffIndex in 0 until deleteIndex &&
+                deleteIndex in 0 until clearIndex,
+        )
+        assertTrue(
+            "empty-account sign-out must share last-account token invalidation",
+            autoInit.functionBody("settleFcmAfterSignOut").contains("forgetFcmTokenAfterLastAccount()"),
+        )
+        val sync = appModuleSource(SYNC)
+        val syncLocked = sync.functionBody("syncNativePushRegistrationForAccountsLocked")
+        assertTrue(
+            "sync must complete pending FCM token deletion before enabling auto-init",
+            syncLocked.indexOf("drainPendingFcmTokenDelete(") in
+                0 until syncLocked.indexOf("deferOrEnableFcmAutoInitForSync("),
+        )
+        val fetch = sync.functionBody("fetchFcmTokenOrNull")
+        assertTrue(
+            "token fetch must complete pending FCM token deletion before reading from Firebase",
+            fetch.indexOf("drainPendingFcmTokenDelete(") in 0 until fetch.indexOf("readFcmTokenFromSdk"),
+        )
+    }
+
+    /** Wipe journal records FCM deletion intent pre-wipe, reconciles before token reads, and single-flights deletes. */
+    @Test
+    fun fcmDeleteJournalAndSingleFlightGuardsStayWired() {
+        val cleanup = appModuleSource("$STATE/AccountWipePrivateCleanup.kt")
+        assertTrue(
+            "prepareAccountWipeCleanup must persist fcmTokenDelete before native removal",
+            "fcmTokenDelete = fcmTokenDelete" in cleanup.functionBody("prepareAccountWipeCleanup"),
+        )
+        val finishCleanup = cleanup.functionBody("finishAccountWipeCleanup")
+        assertTrue(
+            "finishAccountWipeCleanup must hand off pending fcmTokenDelete before finishing journal",
+            "pending.fcmTokenDelete" in finishCleanup && "recordPendingFcmTokenDelete()" in finishCleanup,
+        )
+        val drain = appModuleSource(SYNC).functionBody("drainPendingFcmTokenDelete")
+        assertTrue(
+            "drainPendingFcmTokenDelete must reconcile wipe journal before checking pending delete",
+            drain.indexOf("reconcileWipeJournalFcmDeletes(") in 0 until drain.indexOf("pendingFcmTokenDelete()"),
+        )
+        assertTrue(
+            "drainPendingFcmTokenDelete must mark unreadable records covered only after Firebase confirms deletion",
+            "coveredUnreadableRecords = coveredOnDelete" in drain,
+        )
+        val fcmJournal = appModuleSource("$STATE/AccountWipeFcmDeleteJournal.kt")
+        val pendingScan = fcmJournal.functionBody("pendingFcmDeleteJournalState")
+        val reconcileScan = fcmJournal.functionBody("reconcilePendingFcmDeleteJournal")
+        assertTrue(
+            "pendingFcmDeleteJournalState must inspect unreadable records via scan()",
+            ".scan()" in pendingScan && "unreadableRecordFingerprints" in pendingScan && ".pending()" !in pendingScan,
+        )
+        assertTrue(
+            "reconcilePendingFcmDeleteJournal must promote unreadable records via scan()",
+            ".scan()" in reconcileScan &&
+                "unreadableRecordFingerprints" in reconcileScan &&
+                ".pending()" !in reconcileScan,
+        )
+        val runtime = appModuleSource("$STATE/NativePushFallbackRuntime.kt")
+        assertTrue(
+            "deleteFcmToken must share one in-flight Firebase deletion task per app instance",
+            "processFcmTokenDeleter.delete()" in runtime.functionBody("deleteFcmToken") &&
+                "SingleFlightFcmTokenDeleter" in runtime,
+        )
     }
 
     /** Reads every `firebase_messaging_auto_init_enabled` value declared under `<application>`. */
