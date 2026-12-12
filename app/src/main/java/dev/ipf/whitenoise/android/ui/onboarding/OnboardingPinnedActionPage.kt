@@ -97,7 +97,11 @@ internal fun OnboardingPinnedActionPage(
                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
             ) {
                 content()
-                if (inlineActions != null) OnboardingActionColumn(inlineActions, measuredActions)
+                if (inlineActions != null) {
+                    // A self-insetting group leaves the parent full width. Keep its submit button on the same margin.
+                    val inset = (WhiteNoiseSpacing.CompactScreenMargin - contentHorizontalPadding).coerceAtLeast(0.dp)
+                    OnboardingActionColumn(inlineActions, measuredActions.padding(horizontal = inset))
+                }
             }
             if (pinnedActions != null) OnboardingPinnedActions(pinnedActions, measuredActions)
         }

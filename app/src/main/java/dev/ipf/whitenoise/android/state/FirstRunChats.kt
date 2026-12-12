@@ -18,7 +18,7 @@ private const val STARTED = "first_run_chats_started"
 
 /**
  * Holds the install-local name until first-run setup creates and publishes it as a new identity. Nothing is created
- * until a committing tap: sharing, opening a contact, searching by name or messaging the team.
+ * until the user shares, opens a contact, searches by name, starts a group or messages the team.
  */
 internal class FirstRunChats(
     private val preferences: SharedPreferences,

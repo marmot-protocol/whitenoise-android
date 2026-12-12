@@ -1,85 +1,59 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.stringResource
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.settings.AppearanceScreen
-import dev.ipf.whitenoise.android.ui.settings.LanguageScreen
-import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
-import dev.ipf.whitenoise.android.ui.settings.SettingsList
-import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
-import dev.ipf.whitenoise.android.ui.settings.labelRes
-import dev.ipf.whitenoise.android.ui.settings.languageOptions
+import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
+import dev.ipf.whitenoise.android.ui.navigation.settingsChain
+import dev.ipf.whitenoise.android.ui.navigation.settingsDetailOf
+import dev.ipf.whitenoise.android.ui.settings.DiagnosticsScreen
+import dev.ipf.whitenoise.android.ui.settings.FirstRunSettingsAccess
+import dev.ipf.whitenoise.android.ui.settings.LocalFirstRunSettings
+import dev.ipf.whitenoise.android.ui.settings.SettingsHomeViewport
+import dev.ipf.whitenoise.android.ui.settings.SettingsScreen
 
-private enum class FirstRunSettingsPage { Home, Appearance, Language }
+/** Keep the actual openers (including search results) and license id across language changes. */
+private val firstRunStackSaver =
+    listSaver<List<ShellRoute.Settings>, String>(
+        save = { stack -> stack.drop(1).flatMap { listOf(it.detail?.name.orEmpty(), it.arg.orEmpty()) } },
+        restore = { saved ->
+            settingsChain(null) +
+                saved.chunked(2).mapNotNull { (name, arg) ->
+                    settingsDetailOf(name)?.let { ShellRoute.Settings(it, arg.ifEmpty { null }) }
+                }
+        },
+    )
 
-/** Keeps device preferences available before account creation, including across a language change. */
+/** Reuse Settings and its Back stack without offering actions that require or create an account. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun FirstRunSettings(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
 ) {
-    var page by rememberSaveable { mutableStateOf(FirstRunSettingsPage.Home) }
-    val back: () -> Unit = {
-        if (page == FirstRunSettingsPage.Home) onBack() else page = FirstRunSettingsPage.Home
-    }
-    BackHandler(onBack = back)
-    when (page) {
-        FirstRunSettingsPage.Home -> FirstRunSettingsHome(appState, back) { page = it }
-        FirstRunSettingsPage.Appearance ->
-            AppearanceScreen(
+    val access = FirstRunSettingsAccess(runtimeReady = appState.marmotOrNull() != null)
+    var stack by rememberSaveable(stateSaver = firstRunStackSaver) { mutableStateOf(settingsChain(null)) }
+    var viewport by rememberSaveable(stateSaver = SettingsHomeViewport.Saver) { mutableStateOf(SettingsHomeViewport.Top) }
+    var diagnostics by rememberSaveable { mutableStateOf(false) }
+    CompositionLocalProvider(LocalFirstRunSettings provides access) {
+        if (diagnostics && access.runtimeReady) {
+            DiagnosticsScreen(appState, onBack = { diagnostics = false })
+        } else {
+            SettingsScreen(
                 appState = appState,
-                onBack = back,
-                onOpenActionColor = null,
-                onOpenChatBubbleColors = null,
+                onBackToChats = onBack,
+                onOpenDiagnostics = { diagnostics = true },
+                onOpenSupportChat = {},
+                stack = stack.takeWhile { access.allows(it.detail) },
+                onStackChange = { next -> stack = next.takeWhile { access.allows(it.detail) } },
+                homeViewport = viewport,
+                onHomeViewportChange = { viewport = it },
             )
-        FirstRunSettingsPage.Language -> LanguageScreen(appState, onBack = back)
-    }
-}
-
-/** Show the current device preferences alongside the same icons and labels used in Settings. */
-@Composable
-@Suppress("FunctionNaming")
-private fun FirstRunSettingsHome(
-    appState: WhiteNoiseAppState,
-    onBack: () -> Unit,
-    onOpen: (FirstRunSettingsPage) -> Unit,
-) {
-    val language = languageOptions.firstOrNull { it.tag == appState.languageTag } ?: languageOptions.first()
-    SettingsScaffold(title = stringResource(R.string.settings), onBack = onBack, prominentTitle = true) {
-        SettingsList {
-            item {
-                SettingsGroup {
-                    row("appearance") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.appearance),
-                            value = stringResource(appState.themeMode.labelRes),
-                            onClick = { onOpen(FirstRunSettingsPage.Appearance) },
-                            leading = { SettingsLeadingIcon(R.drawable.ic_settings_contrast) },
-                        )
-                    }
-                    row("language") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.language),
-                            value = stringResource(language.labelRes),
-                            onClick = { onOpen(FirstRunSettingsPage.Language) },
-                            explanation = stringResource(R.string.explanation_organize_hub_language),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_language) },
-                        )
-                    }
-                }
-            }
         }
     }
 }

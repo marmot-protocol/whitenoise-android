@@ -40,12 +40,21 @@ class MessageActionReactionRailLayoutTest {
     @Test
     fun everyQuickReactionIsDisplayedAtCompactWidth() {
         assertAllQuickReactionsVisible(fontScale = 1f, layoutDirection = LayoutDirection.Ltr)
+        assertEquals("six reactions and the picker fit on one row", 1, targetBounds(SIX_CHOICES).map { it.top }.distinct().size)
+    }
+
+    @Test
+    @Config(qualifiers = "w361dp-h780dp-mdpi")
+    fun anOddWidthKeepsTheWholeRowReachable() {
+        assertAllQuickReactionsVisible(fontScale = 1f, layoutDirection = LayoutDirection.Ltr)
+        assertEquals(1, targetBounds(SIX_CHOICES).map { it.top }.distinct().size)
     }
 
     /** Mirroring the rail must not push a configured reaction out of the popup either. */
     @Test
     fun everyQuickReactionIsDisplayedAtCompactWidthInRtl() {
         assertAllQuickReactionsVisible(fontScale = 1f, layoutDirection = LayoutDirection.Rtl)
+        assertEquals("the whole row fits when mirrored", 1, targetBounds(SIX_CHOICES).map { it.top }.distinct().size)
     }
 
     /** A larger font scale may grow the rows but may not drop a configured reaction. */
@@ -130,6 +139,8 @@ class MessageActionReactionRailLayoutTest {
     @Test
     fun reactionRailBalancesItsRowsOnlyWhenTheWidthCannotHoldThemAll() {
         assertEquals(7, focusedReactionItemsPerRow(itemCount = 7, availableWidth = 392.dp))
+        assertEquals(7, focusedReactionItemsPerRow(itemCount = 7, availableWidth = 336.dp))
+        assertEquals(4, focusedReactionItemsPerRow(itemCount = 7, availableWidth = 335.dp))
         assertEquals(4, focusedReactionItemsPerRow(itemCount = 7, availableWidth = 320.dp))
         assertEquals(5, focusedReactionItemsPerRow(itemCount = 9, availableWidth = 320.dp))
         assertEquals(9, focusedReactionItemsPerRow(itemCount = 9, availableWidth = 528.dp))

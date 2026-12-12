@@ -64,10 +64,11 @@ internal fun DeveloperScreen(
     onOpenQuarantinedGroups: () -> Unit,
     onOpenDemoChat: (ChatListItem) -> Unit = {},
 ) {
-    val demo = appState.appReviewDemo
+    val demo = if (LocalFirstRunSettings.current == null) appState.appReviewDemo else null
     val scope = rememberCoroutineScope()
     val openDemo: (String, String) -> Unit = { account, group ->
         scope.launch {
+            if (demo == null) return@launch
             val previous = appState.activeAccountRef
             val generation = appState.runtimeGeneration
             val activated =
@@ -86,7 +87,7 @@ internal fun DeveloperScreen(
     }
     var seedDialogOpen by remember { mutableStateOf(false) }
     val quarantineSummary =
-        if (appState.developerMode) {
+        if (appState.developerMode && demo != null) {
             rememberQuarantinedGroupsSummary(appState)
         } else {
             null
@@ -102,14 +103,14 @@ internal fun DeveloperScreen(
         onOpenKeyPackages = onOpenKeyPackages,
         onOpenQuarantinedGroups = onOpenQuarantinedGroups,
         quarantineSummary = quarantineSummary,
-        demoStatus = demo.status,
-        demoAvailable = demo.canBegin,
-        demoHasSavedSetup = demo.hasSavedSetup,
-        onStartDemo = { demo.start(openDemo) },
+        demoStatus = demo?.status ?: ReviewDemoStatus.Idle,
+        demoAvailable = demo?.canBegin == true,
+        demoHasSavedSetup = demo?.hasSavedSetup == true,
+        onStartDemo = { demo?.start(openDemo) },
         onOpenDemo = { ready -> openDemo(ready.accountRef, ready.groupId) },
-        onClearDemo = demo::clearSavedSetup,
+        onClearDemo = { demo?.clearSavedSetup() },
         // Seeding sends real messages, so only a debuggable build offers it.
-        onSeedConversationFixture = if (BuildConfig.DEBUG) ({ seedDialogOpen = true }) else null,
+        onSeedConversationFixture = if (BuildConfig.DEBUG && demo != null) ({ seedDialogOpen = true }) else null,
     )
     if (seedDialogOpen) {
         ConversationFixtureSeedDialog(appState = appState, onDismiss = { seedDialogOpen = false })

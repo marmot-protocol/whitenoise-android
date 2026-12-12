@@ -155,10 +155,10 @@ private fun LearnTopicPage(
             style = MaterialTheme.typography.headlineMedium.copy(lineBreak = LineBreak.Heading),
         )
         Text(
-            if (topic == LearnTopic.Actions && onShareProfile == null) {
+            if (topic == LearnTopic.Actions) {
                 val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 val swipe = stringResource(if (rtl) R.string.gestures_left else R.string.gestures_right)
-                stringResource(topic.firstRunBody, swipe)
+                stringResource(if (onShareProfile == null) topic.firstRunBody else topic.body, swipe)
             } else {
                 stringResource(if (onShareProfile == null) topic.firstRunBody else topic.body)
             },

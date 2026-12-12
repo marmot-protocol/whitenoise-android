@@ -13,7 +13,6 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -60,7 +59,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
             check(gear.center.x == 44.dp.toPx() && gear.width >= 48.dp.toPx() && gear.height >= 48.dp.toPx())
         }
         val rows =
-            listOf("find", "share", "learn", "team", "signin").map {
+            listOf("find", "share", "group", "learn", "team", "signin").map {
                 composeRule
                     .onNodeWithTag("first_run.$it")
                     .assertIsDisplayed()
@@ -69,8 +68,9 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
                     .boundsInRoot
             }
         check(rows.zipWithNext().all { (a, b) -> a.bottom <= b.top && a.left == b.left && a.right == b.right })
-        check(rows[2].top - rows[1].bottom > rows[1].top - rows[0].bottom)
-        check(rows[4].top - rows[3].bottom == rows[2].top - rows[1].bottom)
+        check(rows[3].top - rows[2].bottom > rows[1].top - rows[0].bottom)
+        check(rows[5].top - rows[4].bottom == rows[3].top - rows[2].bottom)
+        composeRule.onNodeWithText("New group").assertIsEnabled()
         composeRule.onNodeWithText("Find people").assertIsEnabled()
         composeRule.onNodeWithText("Share your contact").assertIsEnabled()
         composeRule.onNodeWithText("Take a quick tour").assertIsEnabled()
@@ -91,7 +91,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_amoled.png")
         composeRule.onNodeWithText("Next").performClick()
         composeRule.mainClock.advanceTimeBy(600)
-        composeRule.onNodeWithText("On the welcome screen", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Show a friend your QR code", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Open Share & connect").assertDoesNotExist()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_share_amoled.png")
         composeRule.onNodeWithText("Next").performClick()
@@ -99,6 +99,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_find_amoled.png")
         composeRule.onNodeWithText("Next").performClick()
         composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("Tap New group", substring = true).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_groups_amoled.png")
         composeRule.onNodeWithText("Next").performClick()
         composeRule.mainClock.advanceTimeBy(600)
@@ -108,12 +109,22 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("Reply").assertIsDisplayed()
         composeRule.onNodeWithText("Copy").assertIsDisplayed()
+        composeRule.onNodeWithText("Forward").assertIsDisplayed()
+        composeRule.onNodeWithText("More actions").assertIsDisplayed()
         composeRule
             .onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG)
             .captureRoboImage("src/test/snapshots/first_run_learn_menu_amoled.png")
         composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText("Coffee at ten?").performTouchInput { longClick() }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("Edit").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG)
+            .captureRoboImage("src/test/snapshots/first_run_learn_own_menu_amoled.png")
+        composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("See you tomorrow!").performTouchInput { longClick() }
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("Reply").performClick()
@@ -128,20 +139,24 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     }
 
     /** In RTL the instruction and the practice gesture both use a left swipe. */
-    @Test fun tourReplyRtl() {
+    @Test fun tourReplyRtl() = verifyRtlReply(signedIn = false)
+
+    @Test fun settingsTourReplyRtl() = verifyRtlReply(signedIn = true)
+
+    private fun verifyRtlReply(signedIn: Boolean) {
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                    LearnWhiteNoiseScreen(onBack = {}, onShareProfile = null)
+                    LearnWhiteNoiseScreen(onBack = {}, onShareProfile = if (signedIn) ({}) else null)
                 }
             }
         }
-        repeat(4) {
+        repeat(if (signedIn) 3 else 4) {
             composeRule.onNodeWithText("Next").performClick()
             composeRule.mainClock.advanceTimeBy(600)
         }
         composeRule.onNodeWithText("Swipe left to reply", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("See you tomorrow!").performTouchInput { swipeLeft() }
+        composeRule.onNodeWithText("See you tomorrow!").performScrollTo().performTouchInput { swipeLeft() }
         composeRule.mainClock.advanceTimeBy(900)
         composeRule.onNodeWithText("Demo contact").assertIsDisplayed()
     }
@@ -233,12 +248,12 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     /** Check the contact field and option rows against the black background. */
     @Test fun findPageAmoled() = renderFind("first_run_find_amoled", amoled = true)
 
-    /** The name is a local draft, with Save and Cancel in the standard dialog. */
+    /** The name is a local draft, with Save and Close in the standard sheet. */
     @Test fun editSuggestedName() {
         renderChats(null, failed = false, amoled = true)
         composeRule.onNodeWithTag("first_run.change_name").performClick()
         composeRule.onNodeWithText("Save").assertIsDisplayed()
-        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/first_run_edit_name_amoled.png")
+        composeRule.onNodeWithTag("sheet.surface").captureRoboImage("src/test/snapshots/first_run_edit_name_amoled.png")
     }
 
     /** Only a filled contact field offers Open profile, outside the input. */
@@ -302,7 +317,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
                 FirstRunFindPage(resolve = { null }, onBack = {}, onContact = {}, onSearchByName = {})
             }
         }
-        composeRule.onNodeWithText("Opening a contact", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("first_run.contact", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("Scan QR code").assertIsEnabled()
         composeRule.onNodeWithText("Search by name").assertIsEnabled()
         if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")

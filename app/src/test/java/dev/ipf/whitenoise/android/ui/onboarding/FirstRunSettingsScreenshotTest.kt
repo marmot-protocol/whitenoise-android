@@ -1,17 +1,18 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
-import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.state.AppThemeMode
-import dev.ipf.whitenoise.android.state.RecordingIdentityLoginCalls
-import dev.ipf.whitenoise.android.state.signInTestAppState
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
+import dev.ipf.whitenoise.android.ui.settings.FirstRunSettingsAccess
+import dev.ipf.whitenoise.android.ui.settings.LocalFirstRunSettings
+import dev.ipf.whitenoise.android.ui.settings.SettingsHomeContent
+import dev.ipf.whitenoise.android.ui.settings.settingsHomeState
+import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -24,7 +25,7 @@ class FirstRunSettingsScreenshotTest : ShotsComposeTest() {
     /** Returning to Settings reflects the chosen AMOLED theme. */
     @Test fun amoled() = capture("first_run_settings_amoled", amoled = true)
 
-    /** Both preference rows and their current values fit at large type in RTL. */
+    /** The first preference group remains readable at large type in RTL. */
     @Test fun rtlLargeText() = capture("first_run_settings_rtl_200", amoled = true, rtl = true)
 
     /** Render the signed-out Settings route with the selected display preferences. */
@@ -33,9 +34,8 @@ class FirstRunSettingsScreenshotTest : ShotsComposeTest() {
         amoled: Boolean = false,
         rtl: Boolean = false,
     ) {
-        val app = ApplicationProvider.getApplicationContext<Context>()
-        val state = signInTestAppState(app, RecordingIdentityLoginCalls(loginFails = { error("unexpected sign-in") }))
-        if (amoled) state.updateThemeMode(AppThemeMode.Amoled)
+        // Keep the installed version and distribution stable across CI builds.
+        val updates = AppUpdateInfo("2026.11.17", null, null, null, null)
         composeRule.setContent {
             ShotsScaledTheme(
                 darkTheme = amoled,
@@ -43,11 +43,25 @@ class FirstRunSettingsScreenshotTest : ShotsComposeTest() {
                 fontScale = if (rtl) 2f else 1f,
                 layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                FirstRunSettings(state, onBack = {})
+                CompositionLocalProvider(LocalFirstRunSettings provides FirstRunSettingsAccess(runtimeReady = true)) {
+                    SettingsHomeContent(
+                        state = settingsHomeState(hasActiveAccount = false, selfUpdateEnabled = true),
+                        account = null,
+                        profileCount = 0,
+                        appUpdateInfo = updates,
+                        versionName = updates.installedVersion,
+                        onBack = {},
+                        onOpenShareConnect = {},
+                        onAddProfile = {},
+                        onSwitchProfile = {},
+                        onOpenDetail = {},
+                        onAppUpdateAction = {},
+                    )
+                }
             }
         }
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
-        composeRule.onNodeWithText("Language").assertIsDisplayed()
+        composeRule.onNodeWithText("Notifications").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 }

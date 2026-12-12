@@ -133,6 +133,7 @@ internal fun SettingsList(
     itemModifier: @Composable LazyItemScope.(Any?) -> Modifier = { Modifier },
     content: LazyListScope.() -> Unit,
 ) {
+    val firstRun = LocalFirstRunSettings.current
     val searchTarget = LocalSettingsSearchTarget.current
     val itemIndices = remember { MutableStateFlow<Map<Any, Int>?>(null) }
     val revealConsumed = LocalSettingsSearchRevealConsumed.current
@@ -169,13 +170,12 @@ internal fun SettingsList(
                             contentType: Any?,
                             content: @Composable LazyItemScope.() -> Unit,
                         ) {
+                            if (firstRun?.allowsItem(key) == false) return
                             if (key != null) indices[key] = itemIndex
                             itemIndex++
                             list.item(key, contentType) {
                                 CompositionLocalProvider(LocalSettingsSearchItemKey provides key) {
-                                    Column(
-                                        modifier = itemModifier(key),
-                                    ) {
+                                    Column(modifier = itemModifier(key)) {
                                         SettingsSearchRowReveal(null) {
                                             Column(
                                                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),

@@ -126,11 +126,11 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 advanceWalkthrough("Find someone", "learn_white_noise_connect_amoled")
                 advanceWalkthrough("Make a private group", "learn_white_noise_groups_amoled")
                 advanceWalkthrough("Reply or react", "learn_white_noise_actions_amoled")
-                composeRule.onNodeWithText("See you tomorrow?").assertExists()
+                composeRule.onNodeWithText("I’ll save us a table.").assertExists()
                 composeRule.onNodeWithText("10:24", useUnmergedTree = true).assertExists()
                 composeRule.onNodeWithText("10:25", useUnmergedTree = true).assertExists()
                 composeRule.onNodeWithText("Coffee at ten?").assertExists()
-                for (text in listOf("See you tomorrow?", "Coffee at ten?")) {
+                for (text in listOf("I’ll save us a table.", "Coffee at ten?")) {
                     composeRule.onNodeWithText(text).performScrollTo().performTouchInput { longClick() }
                     composeRule.mainClock.advanceTimeBy(600)
                     composeRule.onNodeWithText("Reply").performClick()

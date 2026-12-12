@@ -11,6 +11,8 @@ name: presentation-surface-onboarding-first-run-chats
     id: first_run.change_name
 - assertVisible: Find people
 - assertVisible: Share your contact
+- assertVisible:
+    id: first_run.group
 - assertVisible: Take a quick tour
 - assertVisible: Chat with the team
 - assertVisible: Use an existing account
@@ -18,7 +20,7 @@ name: presentation-surface-onboarding-first-run-chats
     id: first_run.change_name
 - assertVisible: Change name
 - assertVisible: Save
-- tapOn: Cancel
+- tapOn: Close
 - assertNotVisible: Save
 - assertVisible: Hello, Apricot Heron
 - tapOn:
@@ -27,5 +29,32 @@ name: presentation-surface-onboarding-first-run-chats
 - tapOn: Next
 - assertVisible: Share your profile
 - assertNotVisible: Open Share & connect
+- tapOn: Next
+- assertVisible: Find someone
+- tapOn: Next
+- assertVisible: Make a private group
+- tapOn: Next
+- assertVisible: Reply or react
+- scrollUntilVisible:
+    element:
+      text: "See you tomorrow!"
+    direction: DOWN
+- longPressOn: "See you tomorrow!"
+- assertVisible: Reply
+- assertVisible: Copy
+- assertVisible: More actions
+- tapOn: Forward
+- assertVisible: Forward to
+- assertVisible: No other chats to forward to.
+- tapOn: Close
+- longPressOn: "See you tomorrow!"
+- tapOn: More actions
+- tapOn: Select
+- assertVisible: Select messages
+- back
+- longPressOn: "Coffee at ten[?]"
+- tapOn: Edit
+- assertVisible: Edit message
+- tapOn: Cancel
 - back
 - assertVisible: Hello, Apricot Heron

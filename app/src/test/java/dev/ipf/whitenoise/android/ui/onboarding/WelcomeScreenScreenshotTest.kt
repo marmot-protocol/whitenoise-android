@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.onboarding
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -60,14 +61,22 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("onboarding.sign_in.action").assertIsDisplayed()
     }
 
-    @Test fun signInAmberBusyDark() =
+    /** The first-run signer list keeps the key field and both signer actions aligned. */
+    @Test fun signInWithSignersAmoled() = render("sign_in_with_signers_amoled", dark = true, amoled = true, signIn = true, amber = true, remoteSigner = true)
+
+    @Test fun signInAmberBusyDark() {
         render(
             "sign_in_amber_busy_dark",
             signIn = true,
             amber = true,
             busy = true,
             dark = true,
+            remoteSigner = true,
         )
+        composeRule.onNodeWithTag("onboarding.sign_in.amber").assertIsNotEnabled()
+        composeRule.onNodeWithTag("onboarding.sign_in.remote_signer").assertIsNotEnabled()
+        composeRule.onNodeWithTag("onboarding.sign_in.action").assertIsNotEnabled()
+    }
 
     /** Inline invalid key and outlined actions on true black. */
     @Test fun signInInvalidAmoled() =
@@ -80,7 +89,7 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
         )
 
     /** Form wrapping at 200% with the optional signer action. */
-    @Test fun signInRtlLargeText() = render("sign_in_rtl_200", signIn = true, amber = true, rtl = true, scale = 2f)
+    @Test fun signInRtlLargeText() = render("sign_in_rtl_200", signIn = true, amber = true, remoteSigner = true, rtl = true, scale = 2f)
 
     private fun render(
         name: String,
@@ -110,6 +119,7 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
                         amberSignerAvailable = amber,
                         loggingInWithAmber = amber && busy,
                         amberSignInStage = 2,
+                        groupSignerOptions = true,
                         onUseRemoteSigner = if (remoteSigner) ({}) else null,
                     )
                 } else {

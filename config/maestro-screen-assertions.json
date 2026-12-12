@@ -2886,21 +2886,21 @@
           "selector": {
             "text": "Use an existing account"
           },
-          "scope": "The first-run page shows an editable greeting and Settings. Find people and Share your contact appear together above Take a quick tour and Chat with the team. Use an existing account stands alone."
+          "scope": "The first-run page shows an editable greeting and Settings. Find people, Share your contact and New group appear together above Take a quick tour and Chat with the team. Use an existing account stands alone."
         }
       ],
-      "remaining": "Verify that editing the name, viewing the tour, pasting and opening Sign in create nothing. Share, Chat with the team, Search by name and opening a contact each create one account and open their destination. Exercise Retry after a failed creation."
+      "remaining": "Verify that editing the name, viewing the tour, pasting and opening Sign in create nothing. Share, New group, Chat with the team, Search by name and opening a contact each create one account and open their destination. Exercise Retry after a failed creation."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
-      "symbol": "FirstRunRenameDialog",
+      "symbol": "FirstRunRenameSheet",
       "bindings": [
         {
           "case": "presentation-surface-onboarding-first-run-chats",
           "selector": {
             "text": "Save"
           },
-          "scope": "Tapping the suggested name opens Change name with Save visible. Cancel dismisses it and the original name remains visible.",
+          "scope": "Tapping the suggested name opens Change name with Save visible. Close dismisses it and the original name remains visible.",
           "entry_assertion": {
             "text": "Save"
           },
@@ -2909,7 +2909,7 @@
           }
         }
       ],
-      "remaining": "Verify that Save stays off and Done does nothing for the suggested name, and saving a new name leaves the first-run actions visible without starting setup. FirstRunCommitTest covers Save and Done. FirstRunSettingsTest verifies that setup stays idle. ONB-032 covers the dialog manually."
+      "remaining": "Verify that Save stays off and Done does nothing for the suggested name, and saving a new name leaves the first-run actions visible without starting setup. FirstRunCommitTest covers Save and Done. FirstRunSettingsTest verifies that setup stays idle. ONB-032 covers the sheet manually."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
@@ -4135,6 +4135,88 @@
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "symbol": "LearnDemoMenu",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "More actions"
+          },
+          "scope": "Long pressing the incoming example opens the chat menu with Reply, Copy and More actions.",
+          "entry_assertion": {
+            "text": "Reply"
+          },
+          "opened_by": {
+            "longPressOn": {
+              "text": "See you tomorrow!"
+            }
+          }
+        }
+      ],
+      "remaining": "Exercise the remaining practice actions, large text and RTL in ONB-032 and SET-071."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "symbol": "PracticeActionDialog",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "No other chats to forward to."
+          },
+          "scope": "Forward opens a practice-only empty list.",
+          "entry_assertion": {
+            "text": "Forward to"
+          },
+          "opened_by": {
+            "text": "Forward"
+          }
+        }
+      ],
+      "remaining": "Exercise the remaining practice actions, large text and RTL in ONB-032 and SET-071."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "symbol": "PracticeSelectionDialog",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "Select messages"
+          },
+          "scope": "Select opens local message selection.",
+          "entry_assertion": {
+            "text": "Select messages"
+          },
+          "opened_by": {
+            "text": "Select"
+          }
+        }
+      ],
+      "remaining": "Exercise the remaining practice actions, large text and RTL in ONB-032 and SET-071."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "symbol": "PracticeTextDialog",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "Edit message"
+          },
+          "scope": "Edit opens the example text editor on an outgoing message.",
+          "entry_assertion": {
+            "text": "Edit message"
+          },
+          "opened_by": {
+            "text": "Edit"
+          }
+        }
+      ],
+      "remaining": "Exercise the remaining practice actions, large text and RTL in ONB-032 and SET-071."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEditContent.kt",

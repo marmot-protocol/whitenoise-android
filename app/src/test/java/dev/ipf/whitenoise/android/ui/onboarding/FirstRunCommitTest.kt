@@ -98,7 +98,7 @@ class FirstRunCommitTest {
         composeRule.onNodeWithContentDescription("Paste").assertDoesNotExist()
         clipboard.setPrimaryClip(ClipData.newPlainText("contact", FRIEND))
         try {
-            composeRule.onNodeWithContentDescription("Paste").performClick()
+            composeRule.onNodeWithContentDescription("Paste").assertIsEnabled().performClick()
             composeRule.onNodeWithText("That isn’t a White Noise contact", substring = true).assertDoesNotExist()
             assertEquals(emptyList<String>(), opened)
             composeRule.onNodeWithTag("first_run.open_contact").performClick()
@@ -198,8 +198,8 @@ class FirstRunCommitTest {
         composeRule.runOnIdle { checkNotNull(deliver)("unknown") }
         val warning = composeRule.onNodeWithText("That QR code doesn’t contain a White Noise profile.")
         warning.assertExists()
-        field.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
-        composeRule.onNodeWithText("Try Search by name.", substring = true).assertDoesNotExist()
+        field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        composeRule.onNodeWithText("Try Search by name.", substring = true).assertExists()
         scan.performClick()
         composeRule.runOnIdle { checkNotNull(dismiss)() }
         warning.assertDoesNotExist()
@@ -254,7 +254,7 @@ class FirstRunCommitTest {
         val warning = composeRule.onNodeWithText("Keep sign-in details private.", substring = true)
         clipboard.setPrimaryClip(ClipData.newPlainText("sample", "nsec1example"))
         try {
-            composeRule.onNodeWithContentDescription("Paste").performClick()
+            composeRule.onNodeWithContentDescription("Paste").assertIsEnabled().performClick()
             warning.assertExists()
             composeRule.onNodeWithTag("first_run.open_contact").assertDoesNotExist()
             field.performTextInput(FRIEND)
@@ -334,6 +334,7 @@ class FirstRunCommitTest {
         name.performTextReplacement("Maple Owl")
         randomize.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
         composeRule.onNodeWithText("Save").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
         assertEquals(listOf("Maple Owl"), saved)
     }
 

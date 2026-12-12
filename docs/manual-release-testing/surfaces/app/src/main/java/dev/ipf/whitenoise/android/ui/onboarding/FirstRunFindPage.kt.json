@@ -78,14 +78,6 @@
         ]
       },
       {
-        "surface": "Find people page detail",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
-        "anchor": "R.string.first_run_find_detail",
-        "test_ids": [
-          "ONB-032"
-        ]
-      },
-      {
         "surface": "Find people page title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
         "anchor": "R.string.first_run_find_people",
@@ -97,22 +89,6 @@
         "surface": "Find people Search by name",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
         "anchor": "R.string.first_run_search_by_name",
-        "test_ids": [
-          "ONB-032"
-        ]
-      },
-      {
-        "surface": "Clear a draft contact",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
-        "anchor": "R.string.clear",
-        "test_ids": [
-          "ONB-032"
-        ]
-      },
-      {
-        "surface": "Find people paste button",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
-        "anchor": "R.string.paste",
         "test_ids": [
           "ONB-032"
         ]

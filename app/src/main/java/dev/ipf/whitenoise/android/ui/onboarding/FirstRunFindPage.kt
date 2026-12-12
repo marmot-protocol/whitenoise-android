@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.onboarding
 
-import android.content.ClipboardManager
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,8 +13,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,7 +30,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -42,15 +38,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.SensitiveQrUriGuard
-import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.plainText
-import dev.ipf.whitenoise.android.ui.common.rememberClipboardCanOfferPaste
-import dev.ipf.whitenoise.android.ui.common.withPrimaryClipForPaste
 import dev.ipf.whitenoise.android.ui.qr.AccountIdHexResolver
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
@@ -88,12 +80,6 @@ internal fun FirstRunFindPage(
         actions = null,
         contentHorizontalPadding = 0.dp,
     ) {
-        Text(
-            stringResource(R.string.first_run_find_detail),
-            modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyLarge,
-        )
         FindPeopleOptions(
             scanFailed = notice == R.string.error_not_white_noise_profile_qr,
             onScan = {
@@ -135,7 +121,7 @@ private fun FindPeopleOptions(
     onSearchByName: () -> Unit,
 ) {
     Column {
-        SettingsGroup(Modifier.padding(top = WhiteNoiseSpacing.Related)) {
+        SettingsGroup {
             row("search") { context ->
                 SettingsLink(
                     context,
@@ -191,9 +177,9 @@ private fun FirstRunContactField(
         }
     }
 
-    val error = if (rejectedDraft && notice == null) stringResource(R.string.first_run_contact_invalid) else null
+    val error = if (rejectedDraft) stringResource(R.string.first_run_contact_invalid) else null
     val message = if (notice == R.string.first_run_contact_blocked) stringResource(notice) else error
-    Column(Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)) {
+    Column(Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin).padding(top = WhiteNoiseSpacing.Related)) {
         ContactInput(state, focus, error, onBlocked, ::submit)
         ContactNotice(message, Modifier.padding(start = WhiteNoiseSpacing.CompactScreenMargin))
     }
@@ -237,23 +223,11 @@ private fun ContactInput(
     onSubmit: () -> Unit,
 ) {
     val context = LocalContext.current
-    val clipboard = remember(context) { ContextCompat.getSystemService(context, ClipboardManager::class.java) }
-    val canPaste = rememberClipboardCanOfferPaste(clipboard)
     // Only the rejection event crosses the edit boundary. Never store the rejected text.
     val rejected = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val reportBlocked by rememberUpdatedState(onBlocked)
     LaunchedEffect(rejected) { rejected.collect { reportBlocked() } }
     val input = remember { contactInput { rejected.tryEmit(Unit) } }
-
-    fun paste() =
-        clipboard.withPrimaryClipForPaste { clip ->
-            val pasted = clip.plainText(context)?.trim().orEmpty()
-            if (SensitiveQrUriGuard.classify(pasted) != null) {
-                onBlocked()
-            } else if (pasted.isNotEmpty()) {
-                state.setTextAndPlaceCursorAtEnd(pasted)
-            }
-        }
 
     WhiteNoiseTextField(
         state = state,
@@ -271,14 +245,15 @@ private fun ContactInput(
             )
         },
         trailingIcon = {
-            val inset = Modifier.padding(horizontal = 4.dp)
-            if (state.text.isNotEmpty()) {
-                IconButton(onClick = { state.setTextAndPlaceCursorAtEnd("") }, modifier = inset) {
-                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear))
-                }
-            } else if (canPaste) {
-                SystemPasteIconButton(onPaste = ::paste, modifier = inset) {
-                    Icon(painterResource(R.drawable.ic_content_paste), stringResource(R.string.paste))
+            OnboardingFieldAction(
+                empty = state.text.isEmpty(),
+                onClear = { state.setTextAndPlaceCursorAtEnd("") },
+            ) { clip ->
+                val pasted = clip.plainText(context)?.trim().orEmpty()
+                if (SensitiveQrUriGuard.classify(pasted) != null) {
+                    onBlocked()
+                } else if (pasted.isNotEmpty()) {
+                    state.setTextAndPlaceCursorAtEnd(pasted)
                 }
             }
         },

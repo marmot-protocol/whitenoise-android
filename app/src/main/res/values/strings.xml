@@ -2523,7 +2523,6 @@
     <string name="app_unlock">Unlock</string>
     <string name="app_unlock_checking">Checking app protection…</string>
     <string name="support_contact_title">White Noise support</string>
-    <string name="support_contact_subtitle">Questions, problems, and suggestions</string>
     <string name="support_contact_explainer">Ask a question, report a problem or share feedback with the people building White Noise.</string>
     <string name="support_relays_attention">Profile relays need attention</string>
     <string name="support_open_relays">Open relays</string>
@@ -3156,20 +3155,18 @@
     <string name="first_run_quick_tour">Take a quick tour</string>
     <string name="first_run_learn_title">Private messaging, made simple</string>
     <string name="first_run_learn_intro">Chat with friends or start a group. Your messages are end-to-end encrypted. No phone number or email required.</string>
-    <string name="learn_example_coffee">Coffee at ten?</string>
-    <string name="first_run_learn_share">On the welcome screen, tap Share your contact to create your account. Then show a friend your QR code or send them your profile link.</string>
+    <string name="learn_example_coffee">I’ll save us a table.</string>
+    <string name="first_run_learn_share">Show a friend your QR code or send them your profile link. They can message you without knowing your phone number.</string>
     <string name="first_run_learn_find">Tap Find people on the welcome screen to scan a QR code, paste a link or search by name.</string>
-    <string name="first_run_learn_groups">Once you have an account, open New chat to start a group and choose who to invite.</string>
+    <string name="first_run_learn_groups">Planning a surprise party? Tap New group and choose who to invite. Only group members can read the messages.</string>
     <!-- %1$s is the localized Swipe right or Swipe left instruction. -->
     <string name="first_run_learn_actions">%1$s to reply. Touch and hold to react.</string>
     <string name="first_run_change_name">Change name</string>
-    <string name="first_run_change_name_detail">This name will be public when you create your account.</string>
     <string name="first_run_find_people">Find people</string>
     <string name="first_run_share_contact">Share your contact</string>
     <string name="first_run_say_hi_team">Chat with the team</string>
     <string name="first_run_sign_in_existing">Use an existing account</string>
     <string name="first_run_setting_up">Setting up your account…</string>
-    <string name="first_run_find_detail">Opening a contact or searching by name creates your account.</string>
     <string name="first_run_contact_example" translatable="false">npub1…</string>
     <string name="first_run_contact_field">Contact link or public key</string>
     <string name="first_run_contact_invalid">That isn’t a White Noise contact. Try Search by name.</string>

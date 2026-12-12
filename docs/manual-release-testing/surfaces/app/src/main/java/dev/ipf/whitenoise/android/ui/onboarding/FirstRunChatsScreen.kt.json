@@ -52,9 +52,9 @@
         ]
       },
       {
-        "surface": "FirstRunRenameDialog",
+        "surface": "FirstRunRenameSheet",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
-        "anchor": "fun FirstRunRenameDialog(",
+        "anchor": "fun FirstRunRenameSheet(",
         "test_ids": [
           "ONB-032"
         ]
@@ -70,14 +70,6 @@
     ],
     "source_coverage": [
       {
-        "surface": "First-run name dialog Cancel",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
-        "anchor": "R.string.cancel",
-        "test_ids": [
-          "ONB-032"
-        ]
-      },
-      {
         "surface": "First-run setup failure message",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
         "anchor": "R.string.first_run_account_failed",
@@ -89,14 +81,6 @@
         "surface": "First-run Change name action",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
         "anchor": "R.string.first_run_change_name",
-        "test_ids": [
-          "ONB-032"
-        ]
-      },
-      {
-        "surface": "Explain when the saved name becomes public",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
-        "anchor": "R.string.first_run_change_name_detail",
         "test_ids": [
           "ONB-032"
         ]
@@ -158,7 +142,7 @@
         ]
       },
       {
-        "surface": "First-run name dialog field",
+        "surface": "First-run name sheet field",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
         "anchor": "R.string.name",
         "test_ids": [
@@ -217,6 +201,14 @@
         "surface": "Open the first-run tour",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
         "anchor": "R.string.first_run_quick_tour",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.new_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.new_group",
         "test_ids": [
           "ONB-032"
         ]
