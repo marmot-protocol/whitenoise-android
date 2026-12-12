@@ -145,9 +145,12 @@ class ComposerInputConnectionTest {
             )
         assertEquals("$prefix$mention hi after", caretBeforeRemovedPrefix.text)
         assertEquals(TextRange(2), caretBeforeRemovedPrefix.selection)
+    }
 
-        // Following word starting with 'n' ("nice") collides with "@npub1..." under diff inference;
-        // selection-first repair must keep "nice" intact.
+    /** Preserved backward selection keeps colliding suffixes intact and expands to the whole mention on Copy/Cut. */
+    @Test
+    fun preservedMentionSelectionKeepsCollidingSuffixAndExpandsClipboardCopyOrCut() {
+        val mention = "@npub1" + "q".repeat(58)
         val niceText = "before $mention nice"
         val niceAnchor = "before ".length + mention.length + 1
         val nicePreserved = TextFieldValue(niceText, TextRange("before ".length + 1, niceAnchor))
@@ -163,7 +166,6 @@ class ComposerInputConnectionTest {
         assertEquals("before nice", niceDeleted.text)
         assertEquals(TextRange("before ".length), niceDeleted.selection)
 
-        // Preserved backward selection expands to the whole mention on Copy and on async Cut-and-Paste.
         accepted = TextFieldValue(niceText, TextRange(niceAnchor))
         val preserved = proposeKeyboardSelection(niceText, TextRange("before ".length + 1, niceAnchor))
         val rawFragment = niceText.substring(preserved.selection.min, preserved.selection.max)
