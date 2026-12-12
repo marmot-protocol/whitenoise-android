@@ -1927,6 +1927,7 @@
     <string name="tts_bar_preparing">Подготовка озвучивания…</string>
     <string name="tts_bar_pause">Приостановить чтение</string>
     <string name="tts_bar_play">Продолжить чтение</string>
+    <string name="tts_bar_retry">Повторить чтение</string>
     <string name="tts_bar_skip_previous">Предыдущее предложение</string>
     <string name="tts_bar_skip_next">Следующее предложение</string>
     <string name="tts_bar_previous_message">Предыдущее сообщение</string>
@@ -1965,6 +1966,9 @@
     <string name="tts_returning_to_passage">Возврат к озвучиваемому фрагменту…</string>
     <string name="tts_resume_follow">Возобновить следование за озвучиванием</string>
     <string name="tts_bar_error">Не удалось прочитать вслух</string>
+    <string name="tts_bar_error_retry">Не удалось прочитать вслух. Нажмите, чтобы повторить.</string>
+    <string name="tts_bar_network_error_retry">Сетевой синтез речи недоступен. Нажмите, чтобы повторить.</string>
+    <string name="tts_bar_focus_error_retry">Другое приложение использует звук. Нажмите, чтобы повторить.</string>
     <string name="tts_bar_history_loading">Загрузка других сообщений…</string>
     <string name="tts_bar_history_error">Не удалось загрузить другие сообщения. Нажмите ещё раз, чтобы повторить.</string>
     <string name="tts_auto_read_title">Читать сообщения вслух</string>

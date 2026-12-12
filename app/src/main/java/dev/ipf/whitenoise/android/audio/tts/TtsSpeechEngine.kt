@@ -14,7 +14,15 @@ internal interface TtsSpeechEngine {
         isCurrent: () -> Boolean,
     ): Int = if (isCurrent()) setLanguage(locale) else TextToSpeech.ERROR
 
-    /** Applies the language for a prepared start. Android suspends here while its platform call runs on I/O. */
+    /**
+     * Applies the language for a prepared start. Android suspends here while its platform call runs on I/O.
+     *
+     * [isCurrent] is scoped to the preflight lifetime and may turn false as soon as [prepareLanguage] returns and
+     * commits its ticket. Implementations must evaluate [isCurrent] synchronously before returning and must not
+     * re-check it in deferred post-return work. Any deferred catalogue warm-up only pre-opens the read-only voice
+     * catalogue connection (guarded by engine retirement/detachment, catalogue release, and sole-bindable-engine
+     * checks) and never authorizes speech.
+     */
     suspend fun prepareLanguage(
         locale: Locale,
         isCurrent: () -> Boolean,
