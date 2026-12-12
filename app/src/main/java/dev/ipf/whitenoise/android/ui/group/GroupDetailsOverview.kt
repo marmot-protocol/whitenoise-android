@@ -41,7 +41,6 @@ import dev.ipf.whitenoise.android.ui.common.ErrorCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.conversation.agent.agentActivityDetailsRow
 import dev.ipf.whitenoise.android.ui.medialibrary.sharedCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.sharedContentHubRow
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -258,9 +257,7 @@ private fun GroupPeopleAndContentGroup(inputs: GroupDetailsOverviewInputs) {
             history = inputs.sharedAttachmentHistory,
             onOpen = { mediaLibraryCategory = it },
         )
-        inputs.onOpenActivity?.let { onOpenActivity ->
-            agentActivityDetailsRow(inputs.activityTitle, onOpenActivity)
-        }
+        agentChatRows(inputs.sheets.appState, inputs.sheets.controller, inputs.activityTitle, inputs.onOpenActivity)
     }
 }
 
@@ -291,9 +288,7 @@ private fun DmContentAndGroupsHub(inputs: GroupDetailsOverviewInputs) {
                 )
             }
         }
-        inputs.onOpenActivity?.let { onOpenActivity ->
-            agentActivityDetailsRow(inputs.activityTitle, onOpenActivity)
-        }
+        agentChatRows(inputs.sheets.appState, inputs.sheets.controller, inputs.activityTitle, inputs.onOpenActivity)
     }
 }
 

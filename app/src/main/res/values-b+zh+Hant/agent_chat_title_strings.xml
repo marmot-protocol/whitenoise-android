@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_session_title_default">以工作階段標題作為聊天名稱</string>
+    <string name="agent_session_title_default_subtitle">有代理的聊天會在標題列顯示其最新工作階段的標題。可在單一聊天的詳細資料中變更。僅限此裝置。</string>
+    <string name="agent_session_title_chat_name">以工作階段標題作為聊天名稱</string>
+    <string name="agent_session_title_chat_name_subtitle">在標題列顯示代理最新工作階段的標題，而非聊天名稱。僅限此裝置。</string>
+</resources>

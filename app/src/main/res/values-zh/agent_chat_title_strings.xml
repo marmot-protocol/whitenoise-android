@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_session_title_default">用会话标题作为聊天名称</string>
+    <string name="agent_session_title_default_subtitle">有代理的聊天会在标题栏显示其最新会话的标题。可在单个聊天的详细信息中更改。仅限此设备。</string>
+    <string name="agent_session_title_chat_name">用会话标题作为聊天名称</string>
+    <string name="agent_session_title_chat_name_subtitle">在标题栏显示代理最新会话的标题，而不是聊天名称。仅限此设备。</string>
+</resources>

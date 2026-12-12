@@ -5959,6 +5959,26 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAgentRows.kt",
+      "symbol": "SettingsGroupScope.agentChatRows",
+      "bindings": [
+        {
+          "case": "groups-details-return",
+          "selector": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "scope": "Chat details of a generated native group render this row group; its Agent activity row opens the activity sheet and Back returns.",
+          "entry_assertion": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "opened_by": {
+            "text": "Agent activity"
+          }
+        }
+      ],
+      "remaining": "The session title row shows only for a chat an agent has posted in, and generated fixtures have no agent session, so CON-104 covers the row, its choice dialog, the header title and each choice."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
       "symbol": "GroupDetailsLocalDeleteControl",
       "bindings": [

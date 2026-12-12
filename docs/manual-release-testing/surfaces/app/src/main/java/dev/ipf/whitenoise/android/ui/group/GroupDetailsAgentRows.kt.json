@@ -1,0 +1,57 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAgentRows.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "R.string.agent_session_title_chat_name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAgentRows.kt",
+        "anchor": "R.string.agent_session_title_chat_name",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "R.string.agent_session_title_chat_name_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAgentRows.kt",
+        "anchor": "R.string.agent_session_title_chat_name_subtitle",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "R.string.tts_auto_read_use_default_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAgentRows.kt",
+        "anchor": "R.string.tts_auto_read_use_default_on",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "R.string.tts_auto_read_use_default_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAgentRows.kt",
+        "anchor": "R.string.tts_auto_read_use_default_off",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "R.string.tts_auto_read_override_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAgentRows.kt",
+        "anchor": "R.string.tts_auto_read_override_on",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "R.string.tts_auto_read_override_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsAgentRows.kt",
+        "anchor": "R.string.tts_auto_read_override_off",
+        "test_ids": [
+          "CON-104"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

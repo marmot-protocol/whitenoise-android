@@ -148,6 +148,7 @@ class AccountResidueCoverageTest {
             "attachment_download_account_" to Decision.Registry("attachmentAccountTag(accountRef)"),
             "attachment_download_auto_account_" to Decision.Registry("attachmentAutomaticAccountTag(accountRef)"),
             "attachment_download_identity_" to Decision.Registry("ATTACHMENT_IDENTITY_TAG_PREFIX"),
+            "agent_session_title_chat:" to Decision.MainKey,
             "bubble_color_chat:" to Decision.MainKey,
             "bubble_color_global:" to Decision.MainKey,
             "cf:" to Decision.OwnFile("whitenoise.chat_folders"),

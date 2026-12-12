@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_session_title_default">Sitzungstitel als Chatnamen</string>
+    <string name="agent_session_title_default_subtitle">Chats mit einem Agenten zeigen in der Kopfzeile seinen neuesten Sitzungstitel. Für einen einzelnen Chat in dessen Details änderbar. Gilt nur auf diesem Gerät.</string>
+    <string name="agent_session_title_chat_name">Sitzungstitel als Chatname</string>
+    <string name="agent_session_title_chat_name_subtitle">Zeigt in der Kopfzeile den neuesten Sitzungstitel des Agenten statt des Chatnamens. Gilt nur auf diesem Gerät.</string>
+</resources>

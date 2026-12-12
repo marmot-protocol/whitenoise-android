@@ -58,8 +58,6 @@ import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.OfficialAccounts
-import dev.ipf.whitenoise.android.core.conversationHeaderTitle
-import dev.ipf.whitenoise.android.core.selectedChatPresentationTitle
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -143,32 +141,26 @@ internal fun ConversationTopBar(
     // MDK 0.10.0 prepares the conversation title inside the live window; fall back to the app's own
     // projection until the first replacement arrives or when the seam has no window. A DM peer's
     // private nickname is Android-owned and outranks both, per [conversationHeaderTitle] (#2766).
-    val liveTitle =
-        conversationHeaderTitle(
-            dmPeerAccountIdHex = controller.dmNicknamePeerAccount,
-            contactNickname = appState::contactNickname,
-            preparedTitle = selectedChatPresentationTitle(controller.window.header?.selected, groupTitleCopy),
-            projectedTitle = { controller.title(groupTitleCopy) },
-        )
+    val liveTitles = rememberConversationHeaderTitles(appState, controller, groupTitleCopy)
     val liveGroup = controller.group
     val liveAvatarAccount = controller.avatarAccount
     val liveMembersLoaded = controller.membersLoaded
     val liveMemberCount = controller.memberCount
     // Re-snapshot when a reused controller enters a new route transition. The
     // stable `true` key then keeps late hydration frozen for that transition.
-    val routeTitle = remember(controller, freezeRoutePresentation) { liveTitle }
+    val routeTitles = remember(controller, freezeRoutePresentation) { liveTitles }
     val routeGroup = remember(controller, freezeRoutePresentation) { liveGroup }
     val routeAvatarAccount = remember(controller, freezeRoutePresentation) { liveAvatarAccount }
     val routeMembersLoaded = remember(controller, freezeRoutePresentation) { liveMembersLoaded }
     val routeMemberCount = remember(controller, freezeRoutePresentation) { liveMemberCount }
-    val presentedTitle = if (freezeRoutePresentation) routeTitle else liveTitle
+    val presentedTitles = if (freezeRoutePresentation) routeTitles else liveTitles
+    val presentedTitle = presentedTitles.title
+    val presentedAvatarTitle = presentedTitles.avatarTitle
     val presentedGroup = if (freezeRoutePresentation) routeGroup else liveGroup
     val presentedAvatarAccount = if (freezeRoutePresentation) routeAvatarAccount else liveAvatarAccount
     val presentedMembersLoaded = if (freezeRoutePresentation) routeMembersLoaded else liveMembersLoaded
     val presentedMemberCount = if (freezeRoutePresentation) routeMemberCount else liveMemberCount
-    val liveRow =
-        appState
-            .currentGroupAvatarItem(controller.boundAccountRef, presentedGroup.groupIdHex)
+    val liveRow = appState.currentGroupAvatarItem(controller.boundAccountRef, presentedGroup.groupIdHex)
     val currentRow =
         liveRow
             ?.takeIf {
@@ -298,7 +290,7 @@ internal fun ConversationTopBar(
                                     GroupAvatar(
                                         appState = appState,
                                         group = avatarGroup,
-                                        title = presentedTitle,
+                                        title = presentedAvatarTitle,
                                         seed = presentedAvatarAccount ?: presentedGroup.groupIdHex,
                                         size = if (compactHeight) 28.dp else 40.dp,
                                         fallbackPictureUrl =

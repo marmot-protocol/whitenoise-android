@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_session_title_default">Session titles as chat names</string>
+    <string name="agent_session_title_default_subtitle">Chats with an agent show its newest session title in the header. Change it for one chat in its details. Only on this device.</string>
+    <string name="agent_session_title_chat_name">Session title as chat name</string>
+    <string name="agent_session_title_chat_name_subtitle">Shows the newest agent session title in the header instead of the chat name. Only on this device.</string>
+</resources>

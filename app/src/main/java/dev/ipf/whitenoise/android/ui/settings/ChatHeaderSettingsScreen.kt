@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.HeaderShortcut
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.agentSessionTitlePreferences
 import dev.ipf.whitenoise.android.state.headerShortcutPreferences
 
 /** Settings → Chats → Chat header: which optional buttons sit in every chat header on this device. */
@@ -20,17 +21,20 @@ internal fun ChatHeaderSettingsScreen(
     onBack: () -> Unit,
 ) {
     val preferences = appState.headerShortcutPreferences
+    val titles = appState.agentSessionTitlePreferences
     ChatHeaderSettingsContent(
         preferences.shortcuts,
         preferences::toggle,
         onBack,
         readAloudAvailable = appState.ttsCanOfferPlayback,
+        agentSessionTitle = titles.showByDefault,
+        onAgentSessionTitleChange = titles::updateDefault,
     )
 }
 
 /**
  * Check marks like the composer shortcut list. Without a usable speech engine Read aloud is offered only while it
- * is still checked, so the person can turn it off.
+ * is still checked, so the person can turn it off. Below them, whether chats with an agent show its session title.
  */
 @Composable
 internal fun ChatHeaderSettingsContent(
@@ -38,6 +42,8 @@ internal fun ChatHeaderSettingsContent(
     onToggle: (HeaderShortcut) -> Unit,
     onBack: () -> Unit,
     readAloudAvailable: Boolean = true,
+    agentSessionTitle: Boolean = false,
+    onAgentSessionTitleChange: (Boolean) -> Unit = {},
 ) {
     val offered =
         HeaderShortcut.entries.filter {
@@ -65,7 +71,28 @@ internal fun ChatHeaderSettingsContent(
                     }
                 }
             }
+            item(key = "search.ChatHeaderSettings.2") {
+                SettingsGroup { agentSessionTitleRow(agentSessionTitle, onAgentSessionTitleChange) }
+            }
         }
+    }
+}
+
+/** The device-wide default for showing an agent's session title in place of the chat name; each chat can override. */
+private fun SettingsGroupScope.agentSessionTitleRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    row("agent_session_title_default") { context ->
+        SettingsSwitch(
+            context,
+            stringResource(R.string.agent_session_title_default),
+            checked,
+            onCheckedChange,
+            modifier = Modifier.testTag("chatHeader.agent_session_title_default"),
+            subtitle = stringResource(R.string.agent_session_title_default_subtitle),
+            leading = { SettingsLeadingIcon(R.drawable.ic_text_fields) },
+        )
     }
 }
 

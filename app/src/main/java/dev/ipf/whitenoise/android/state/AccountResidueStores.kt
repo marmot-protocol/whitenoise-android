@@ -120,6 +120,7 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
 internal val MAIN_PREFERENCE_ACCOUNT_KEY_PREFIXES: Map<String, Int> =
     mapOf(
         LongMessageCollapsePreferences.KEY_PREFIX to 1,
+        AgentSessionTitlePreferences.CHAT_KEY_PREFIX to 1,
         AgentMessageTargetPreferences.CHAT_KEY_PREFIX to 1,
         ActionColorPreferences.PREFIX to 1,
         BubbleColorPreferences.CHAT_PREFIX to 2,
