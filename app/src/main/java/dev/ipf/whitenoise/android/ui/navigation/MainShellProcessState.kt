@@ -87,7 +87,14 @@ internal class MainShellProcessState(
         val controller =
             ChatsController(
                 appState = appState,
-                initialConnectionAttemptClaim = ::claimInitialConnectionPresentation,
+                initialConnectionAttemptClaim = {
+                    if (!initialConnectionPresentationAvailable) {
+                        false
+                    } else {
+                        initialConnectionPresentationAvailable = false
+                        true
+                    }
+                },
             )
         chatListHosts.anyStarted?.let(controller::setChatListHostStarted)
         chatsEntry =
@@ -109,13 +116,6 @@ internal class MainShellProcessState(
 
     /** Pauses the retained chat list's visible publication while no shell Activity is started. */
     fun observeChatListHost(lifecycle: Lifecycle) = chatListHosts.observe(lifecycle)
-
-    /** Grants the cold-process connection presentation exactly once. */
-    private fun claimInitialConnectionPresentation(): Boolean {
-        if (!initialConnectionPresentationAvailable) return false
-        initialConnectionPresentationAvailable = false
-        return true
-    }
 
     /** Reuses a conversation only within its captured media session, retaining its route and scroll hints. */
     fun conversationController(

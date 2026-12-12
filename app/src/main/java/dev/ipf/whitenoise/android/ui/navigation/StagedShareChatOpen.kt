@@ -109,45 +109,21 @@ internal fun stagedShareChatOpener(
 }
 
 /**
- * Stages an explicit picker share after verifying live target eligibility, presenting
- * conversation unavailability when the account remains valid but a chosen chat is no longer eligible.
+ * Presents conversation unavailability when an explicit picker selection loses eligibility while
+ * [accountRef] remains signed in, or account unavailability when the account itself is gone.
  */
-internal suspend fun WhiteNoiseAppState.stageExplicitShareToChats(
-    chatsController: ChatsController,
-    request: ShareRequest,
+internal fun WhiteNoiseAppState.presentExplicitShareRejection(
     accountRef: String,
-    groupIds: List<String>,
-    ownsShare: (String) -> Boolean,
-): Boolean {
-    if (groupIds.isEmpty() || !ownsShare(request.requestId)) return false
-    val targetsEligible = chatsController.explicitShareTargetEligibility(accountRef, groupIds)
-    val stagingResult =
-        if (targetsEligible == null) {
-            Result.success(false)
+    targetsEligible: (() -> Boolean)?,
+) {
+    val accountAvailable = accounts.any { it.label == accountRef && it.isSignedInSigningAccount() }
+    val toast =
+        if (accountAvailable && targetsEligible?.invoke() != true) {
+            R.string.toast_notification_conversation_unavailable
         } else {
-            runCatchingCancellable {
-                stageInboundShareForFirstFrame(
-                    accountRef = accountRef,
-                    targetGroupIds = groupIds,
-                    payload = request.payload,
-                    isDestinationEligible = { targetsEligible() },
-                    shouldCommit = { ownsShare(request.requestId) },
-                )
-            }
+            R.string.toast_notification_account_unavailable
         }
-    val staged = stagingResult.getOrDefault(false)
-    if (!staged && ownsShare(request.requestId)) {
-        val accountAvailable = accounts.any { it.label == accountRef && it.isSignedInSigningAccount() }
-        val toast =
-            when {
-                stagingResult.isFailure -> R.string.share_import_storage
-                accountAvailable && targetsEligible?.invoke() != true ->
-                    R.string.toast_notification_conversation_unavailable
-                else -> R.string.toast_notification_account_unavailable
-            }
-        present(toast)
-    }
-    return staged
+    present(toast)
 }
 
 /**

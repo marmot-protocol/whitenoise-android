@@ -285,6 +285,8 @@ class ShellShareRouteContractTest {
                 val offWindowRow =
                     fixture.target.copy(
                         groupIdHex = OFF_WINDOW_GROUP_ID,
+                        isDm = false,
+                        dmPeerPubkeyHex = null,
                         title = OFF_WINDOW_TITLE,
                         groupName = OFF_WINDOW_TITLE,
                     )
@@ -303,7 +305,7 @@ class ShellShareRouteContractTest {
             val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcutId = null)) }
             shell.awaitCondition { holder.pendingShareRequest.value?.requestId == REQUEST_ID }
-            composeRule.waitUntil(timeoutMillis = 5_000) {
+            shell.awaitCondition {
                 composeRule.onAllNodesWithText(OFF_WINDOW_TITLE).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithText(OFF_WINDOW_TITLE).performClick()
@@ -334,6 +336,8 @@ class ShellShareRouteContractTest {
                             val offWindowRow =
                                 fixture.target.copy(
                                     groupIdHex = OFF_WINDOW_GROUP_ID,
+                                    isDm = false,
+                                    dmPeerPubkeyHex = null,
                                     title = OFF_WINDOW_TITLE,
                                     groupName = OFF_WINDOW_TITLE,
                                     selfMembership =
@@ -349,7 +353,7 @@ class ShellShareRouteContractTest {
             val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcutId = null)) }
             shell.awaitCondition { holder.pendingShareRequest.value?.requestId == REQUEST_ID }
-            composeRule.waitUntil(timeoutMillis = 5_000) {
+            shell.awaitCondition {
                 composeRule.onAllNodesWithText(OFF_WINDOW_TITLE).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithText(OFF_WINDOW_TITLE).performClick()

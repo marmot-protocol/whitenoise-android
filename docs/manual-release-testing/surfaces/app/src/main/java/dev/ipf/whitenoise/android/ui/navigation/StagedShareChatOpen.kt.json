@@ -55,14 +55,6 @@
         ]
       },
       {
-        "surface": "Share import storage failed while staging explicit picker selection",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/StagedShareChatOpen.kt",
-        "anchor": "R.string.share_import_storage",
-        "test_ids": [
-          "SYS-005"
-        ]
-      },
-      {
         "surface": "Direct Share destination eligibility reuses forwardTargets()",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/StagedShareChatOpen.kt",
         "anchor": "controller.forwardTargets().mapTo(",

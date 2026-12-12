@@ -28,11 +28,7 @@ class ShareShelfCommitOverlapTest {
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val files = PrivateShareFiles(context)
-            val (uri, file) = files.newFile()
-            file.writeBytes(byteArrayOf(1, 2, 3))
-            files.finish(uri, "photo.png", "image/png", 3)
-            files.leases.holdRequest(REQUEST_ID, listOf(uri))
-            val payload = SharePayload("caption", listOf(uri), "image/png", importReady = true)
+            val (uri, file, payload) = createLeasedShareFile(files)
             val firstRetained = CompletableDeferred<Unit>()
             val secondStarted = CompletableDeferred<Unit>()
             val secondRetained = CompletableDeferred<Unit>()
@@ -49,13 +45,10 @@ class ShareShelfCommitOverlapTest {
             try {
                 val first =
                     async(Dispatchers.Default) {
-                        retainShareAtDestination(context, ACCOUNT, listOf(GROUP), payload) {
-                            true
-                        }
+                        retainShareAtDestination(context, ACCOUNT, listOf(GROUP), payload) { true }
                     }
                 firstRetained.await()
                 assertEquals(listOf(uri), files.leases.loadShelf(ACCOUNT, GROUP))
-
                 val second =
                     async(Dispatchers.Default) {
                         secondStarted.complete(Unit)
@@ -66,7 +59,6 @@ class ShareShelfCommitOverlapTest {
                         }
                     }
                 secondStarted.await()
-
                 assertNull(
                     "replacement must block on shareDestinationCommitMutex before retaining",
                     withTimeoutOrNull(LOCK_CONTENTION_WINDOW_MS) { secondRetained.await() },
@@ -88,6 +80,14 @@ class ShareShelfCommitOverlapTest {
                 files.leases.saveShelf(ACCOUNT, GROUP, emptyList())
             }
         }
+
+    private fun createLeasedShareFile(files: PrivateShareFiles): Triple<android.net.Uri, java.io.File, SharePayload> {
+        val (uri, file) = files.newFile()
+        file.writeBytes(byteArrayOf(1, 2, 3))
+        files.finish(uri, "photo.png", "image/png", 3)
+        files.leases.holdRequest(REQUEST_ID, listOf(uri))
+        return Triple(uri, file, SharePayload("caption", listOf(uri), "image/png", importReady = true))
+    }
 
     private companion object {
         const val ACCOUNT = "overlap-account"
