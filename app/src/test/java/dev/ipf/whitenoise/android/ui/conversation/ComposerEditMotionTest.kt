@@ -201,7 +201,7 @@ class ComposerEditMotionTest {
             Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(1100)
+        composeRule.mainClock.advanceTimeBy(950)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
         composeRule.mainClock.advanceTimeBy(200)
@@ -249,7 +249,8 @@ class ComposerEditMotionTest {
         assertEquals("Composer pill stays hidden before reveal window", 0f, editMotion.composerSurfaceAlpha, 0.001f)
 
         val raisedTop = restingBottomTop - 220f
-        stepSimulatedImeRise(editMotion, backdrop, imeTarget, imeBottom, targetPx = 220, steps = listOf(44, 110, 154, 198))
+        val riseSteps = listOf(44, 110, 154, 198)
+        stepSimulatedImeRise(editMotion, backdrop, imeTarget, imeBottom, targetPx = 220, steps = riseSteps)
         assertTrue("Bubble must never plunge to resting bottom", observed.maxOf { it.bounds.top } <= raisedTop + 25f)
         assertTrue("Composer chrome reveals before IME stops", editMotion.composerSurfaceAlpha > 0.5f)
         assertEquals(0f, editChromeAlpha(1f, handedOff = true, handoffProgress = editMotion.handoffProgress), 0.001f)
@@ -304,7 +305,8 @@ class ComposerEditMotionTest {
             val expectedFraction = step.toFloat() / targetPx.toFloat()
             assertEquals("Flight tracks IME lift 1:1", expectedFraction, editMotion.handoffProgress, 0.02f)
             assertEquals("Backdrop blur clears 1:1 with IME lift", 1f - expectedFraction, backdrop.presence, 0.03f)
-            val expectedChrome = if (expectedFraction >= EDIT_CHROME_EXIT_END) 0f else 1f - expectedFraction / EDIT_CHROME_EXIT_END
+            val expectedChrome =
+                if (expectedFraction >= EDIT_CHROME_EXIT_END) 0f else 1f - expectedFraction / EDIT_CHROME_EXIT_END
             assertEquals(
                 "Popup chrome clears in lockstep with IME lift",
                 expectedChrome,

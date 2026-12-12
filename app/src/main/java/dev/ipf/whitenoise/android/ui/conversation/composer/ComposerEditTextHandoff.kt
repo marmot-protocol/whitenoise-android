@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Constraints
+import dev.ipf.whitenoise.android.ui.conversation.ComposerEditMotion
 import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 
 /**
@@ -49,7 +50,10 @@ internal fun editTextChange(
  * so the real composer pill chrome glides and fades smoothly inside the morphing bubble without
  * feeding its own translation or scale back into destination coordinates.
  */
-internal fun Modifier.composerEditSurfaceHandoff(tag: String): Modifier = testTag(tag).then(EditSurfaceAnchorElement).then(EditSurfaceHandoffElement)
+internal fun Modifier.composerEditSurfaceHandoff(tag: String): Modifier =
+    testTag(tag)
+        .then(EditSurfaceAnchorElement)
+        .then(EditSurfaceHandoffElement)
 
 /**
  * Tags the editor viewport and suppresses native editor text drawing purely in the draw phase
@@ -71,12 +75,23 @@ private class ComposerEditSurfaceAnchorNode :
     Modifier.Node(),
     GlobalPositionAwareModifierNode,
     CompositionLocalConsumerModifierNode {
+    private var attachedMotion: ComposerEditMotion? = null
+    private var lastCoordinates: LayoutCoordinates? = null
+
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        currentValueOf(LocalComposerEditMotion)?.surfaceAnchor = coordinates
+        val motion = currentValueOf(LocalComposerEditMotion)
+        attachedMotion = motion
+        lastCoordinates = coordinates
+        motion?.surfaceAnchor = coordinates
     }
 
     override fun onDetach() {
-        currentValueOf(LocalComposerEditMotion)?.surfaceAnchor = null
+        val motion = attachedMotion
+        if (motion != null && motion.surfaceAnchor === lastCoordinates) {
+            motion.surfaceAnchor = null
+        }
+        attachedMotion = null
+        lastCoordinates = null
     }
 }
 

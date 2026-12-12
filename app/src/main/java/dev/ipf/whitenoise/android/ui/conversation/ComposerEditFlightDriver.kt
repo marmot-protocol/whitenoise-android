@@ -90,9 +90,15 @@ internal class EditFlightImeState(
         return metrics.remainingLiftPx.coerceIn(0f, maxSafeLiftPx.coerceAtLeast(0f))
     }
 
-    fun composerSurfaceAlpha(progress: Float): Float = ((progress - EDIT_COMPOSER_REVEAL_START) / EDIT_COMPOSER_REVEAL_SPAN).coerceIn(0f, 1f)
+    fun composerSurfaceAlpha(progress: Float): Float {
+        val elapsed = progress - EDIT_COMPOSER_REVEAL_START
+        return (elapsed / EDIT_COMPOSER_REVEAL_SPAN).coerceIn(0f, 1f)
+    }
 
-    fun shellAlpha(progress: Float): Float = 1f - ((progress - EDIT_SHELL_FADE_START) / EDIT_SHELL_FADE_INTERVAL).coerceIn(0f, 1f)
+    fun shellAlpha(progress: Float): Float {
+        val elapsed = progress - EDIT_SHELL_FADE_START
+        return 1f - (elapsed / EDIT_SHELL_FADE_INTERVAL).coerceIn(0f, 1f)
+    }
 }
 
 /**
@@ -252,13 +258,12 @@ internal class EditDestinationCache {
         source: ComposerEditSource,
         surfaceTransformed: Boolean,
     ): ResolvedEditTargets {
+        val anchorBounds = surfaceAnchor?.screenBounds()
+        val transformed = anchorBounds != null && surfaceTransformed
         val destSurface =
-            surfaceAnchor?.screenBounds()
-                ?: sendMotion.sourceSurface?.screenBounds()?.takeUnless { surfaceTransformed }
-                ?: surface
-                ?: source.frameBoundsOnScreen
-        val destEditor = resolveEditor(destSurface, sendMotion.sourceEditor?.screenBounds(), surfaceTransformed)
-        val destViewport = resolveViewport(destSurface, editorViewport?.screenBounds(), destEditor, surfaceTransformed)
+            anchorBounds ?: sendMotion.sourceSurface?.screenBounds() ?: surface ?: source.frameBoundsOnScreen
+        val destEditor = resolveEditor(destSurface, sendMotion.sourceEditor?.screenBounds(), transformed)
+        val destViewport = resolveViewport(destSurface, editorViewport?.screenBounds(), destEditor, transformed)
         surface = destSurface
         editor = destEditor
         viewport = destViewport

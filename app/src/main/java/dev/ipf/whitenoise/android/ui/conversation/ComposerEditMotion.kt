@@ -317,7 +317,7 @@ internal class ComposerEditMotion {
     ) {
         LaunchedEffect(active) {
             try {
-                runUnifiedEditFlight(progress, imeState, readMetrics)
+                runEditFlight(progress, imeState, readMetrics)
             } finally {
                 if (flight === active) clear()
             }
@@ -442,6 +442,12 @@ internal fun ComposerMotionHost(
 
 internal fun resolveEditParagraphDirection(layout: TextLayoutResult): ResolvedTextDirection =
     if (layout.lineCount == 0) ResolvedTextDirection.Ltr else layout.getParagraphDirection(0)
+
+private suspend fun runEditFlight(
+    progress: Animatable<Float, AnimationVector1D>,
+    imeState: EditFlightImeState,
+    readMetrics: () -> EditImeMetrics,
+) = runUnifiedEditFlight(progress, imeState, readMetrics)
 
 @Suppress("LongParameterList")
 private fun DrawScope.drawEditBorder(
