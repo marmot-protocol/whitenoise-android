@@ -1,9 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import android.net.DnsResolver
+import android.net.DnsResolver.TYPE_A
+import android.net.DnsResolver.TYPE_AAAA
 import android.os.CancellationSignal
-import dev.ipf.marmotkit.RelayEndpointClassificationFfi
-import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -28,99 +28,79 @@ import java.net.InetAddress
 @Config(sdk = [30, 36])
 @OptIn(ExperimentalCoroutinesApi::class)
 class KeyPackageDeletionDnsResolverTest {
-    /** Real adapter aggregation must retain an unsafe answer from either family so deletion cannot dispatch. */
     @Test
     fun unsafeAddressInEitherFamilyBlocksDeletion() =
         runTest {
-            for (unsafeType in listOf(DnsResolver.TYPE_A, DnsResolver.TYPE_AAAA)) {
+            for (unsafeType in BOTH_FAMILIES) {
                 var deleteCalls = 0
                 val result =
-                    deleteWithDnsQuery(
-                        query = { _, type, _, callback ->
-                            val address =
-                                if (type == unsafeType) {
-                                    InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
-                                } else {
-                                    publicAddress()
-                                }
-                            callback.onAnswer(listOf(address), 0)
-                        },
-                        delete = { deleteCalls++ },
-                    )
+                    deleteWithDnsQuery({ _, type, _, callback ->
+                        callback.onAnswer(listOf(if (type == unsafeType) loopback() else miscPublicInetAddress()), 0)
+                    }) { deleteCalls++ }
                 assertEquals(KeyPackageDeletionResult.NoUsableRelay, result)
                 assertEquals(0, deleteCalls)
             }
         }
 
-    /** A completely verified source reaches the destructive boundary once, including single-family DNS. */
     @Test
     fun publicAddressAndSuccessfulEmptyFamilyReachDeletionOnce() =
         runTest {
             var deleteCalls = 0
             val result =
-                deleteWithDnsQuery(
-                    query = { _, type, _, callback ->
-                        callback.onAnswer(if (type == DnsResolver.TYPE_A) listOf(publicAddress()) else emptyList(), 0)
-                    },
-                    delete = {
-                        assertEquals(listOf("wss://relay.example"), it)
-                        deleteCalls++
-                    },
-                )
+                deleteWithDnsQuery({ _, type, _, callback ->
+                    callback.onAnswer(if (type == TYPE_A) listOf(miscPublicInetAddress()) else emptyList(), 0)
+                }) {
+                    assertEquals(listOf("wss://relay.example"), it)
+                    deleteCalls++
+                }
             assertEquals(KeyPackageDeletionResult.Deleted, result)
             assertEquals(1, deleteCalls)
         }
 
-    /** Failed family verification is surfaced as recoverable DNS unavailability, never a native deletion. */
     @Test
     fun failedFamilyDoesNotReachDeletionBoundary() =
         runTest {
             var deleteCalls = 0
             val result =
-                deleteWithDnsQuery(
-                    query = { _, type, _, callback ->
-                        if (type == DnsResolver.TYPE_A) {
-                            callback.onAnswer(listOf(publicAddress()), 0)
-                        } else {
-                            callback.onError(dnsError())
-                        }
-                    },
-                    delete = { deleteCalls++ },
-                )
+                deleteWithDnsQuery({ _, type, _, callback ->
+                    if (type == TYPE_A) {
+                        callback.onAnswer(listOf(miscPublicInetAddress()), 0)
+                    } else {
+                        callback.onError(dnsError())
+                    }
+                }) { deleteCalls++ }
             assertEquals(KeyPackageDeletionResult.HostVerificationUnavailable, result)
             assertEquals(0, deleteCalls)
         }
 
-    /** Explicit family queries preserve a valid single-family host even when its other family is NODATA. */
     @Test
     fun queriesBothRecordTypesAndAcceptsSuccessfulEmptyFamily() =
         runTest {
-            for (emptyType in listOf(DnsResolver.TYPE_A, DnsResolver.TYPE_AAAA)) {
+            for (emptyType in BOTH_FAMILIES) {
                 val types = mutableListOf<Int>()
                 val signals = mutableListOf<CancellationSignal>()
                 val result =
                     resolveKeyPackageDeletionHost("relay.example") { _, type, signal, callback ->
                         types += type
                         signals += signal
-                        callback.onAnswer(if (type == emptyType) emptyList() else listOf(publicAddress()), 0)
+                        callback.onAnswer(if (type == emptyType) emptyList() else listOf(miscPublicInetAddress()), 0)
                     }
-                assertEquals(setOf(DnsResolver.TYPE_A, DnsResolver.TYPE_AAAA), types.toSet())
+                assertEquals(setOf(TYPE_A, TYPE_AAAA), types.toSet())
                 assertEquals(2, types.size)
                 assertNotSame(signals[0], signals[1])
-                assertEquals(listOf(publicAddress()), result?.toList())
+                assertEquals(listOf(miscPublicInetAddress()), result?.toList())
             }
         }
 
-    /** A successful family cannot hide failure or a non-success response from the other family. */
     @Test
     fun oneSuccessfulFamilyCannotMaskOtherFamilyFailure() =
         runTest {
-            for (failedType in listOf(DnsResolver.TYPE_A, DnsResolver.TYPE_AAAA)) {
+            for (failedType in BOTH_FAMILIES) {
                 for (protocolError in listOf(false, true)) {
                     val result =
                         resolveKeyPackageDeletionHost("relay.example") { _, type, _, callback ->
                             when {
-                                type != failedType -> callback.onAnswer(listOf(publicAddress()), 0)
+                                type != failedType -> callback.onAnswer(listOf(miscPublicInetAddress()), 0)
                                 protocolError -> callback.onAnswer(emptyList(), 2)
                                 else -> callback.onError(dnsError())
                             }
@@ -130,11 +110,10 @@ class KeyPackageDeletionDnsResolverTest {
             }
         }
 
-    /** A completed public family cannot release a host while the other family remains unverifiable. */
     @Test
     fun successfulFamilyCannotMaskStalledFamilyAndItsLateUnsafeAnswer() =
         runTest {
-            for (stalledType in listOf(DnsResolver.TYPE_A, DnsResolver.TYPE_AAAA)) {
+            for (stalledType in BOTH_FAMILIES) {
                 lateinit var stalledSignal: CancellationSignal
                 lateinit var stalledCallback: DnsResolver.Callback<List<InetAddress>>
                 val result =
@@ -144,17 +123,16 @@ class KeyPackageDeletionDnsResolverTest {
                                 stalledSignal = signal
                                 stalledCallback = callback
                             } else {
-                                callback.onAnswer(listOf(publicAddress()), 0)
+                                callback.onAnswer(listOf(miscPublicInetAddress()), 0)
                             }
                         }
                     }
                 assertNull(result)
                 assertTrue(stalledSignal.isCanceled)
-                stalledCallback.onAnswer(listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))), 0)
+                stalledCallback.onAnswer(listOf(loopback()), 0)
             }
         }
 
-    /** A synchronous failure tears down a query that was already started for the sibling family. */
     @Test
     fun secondFamilyStartFailureCancelsTheFirstPlatformQuery() =
         runTest {
@@ -162,14 +140,13 @@ class KeyPackageDeletionDnsResolverTest {
             val result =
                 resolveKeyPackageDeletionHost("relay.example") { _, type, signal, _ ->
                     signals += signal
-                    if (type == DnsResolver.TYPE_AAAA) throw IOException("offline")
+                    if (type == TYPE_AAAA) throw IOException("offline")
                 }
             assertNull(result)
             assertEquals(2, signals.size)
             assertTrue(signals.all { it.isCanceled })
         }
 
-    /** Asynchronous family failure must also cancel a sibling already waiting for its platform reply. */
     @Test
     fun familyErrorCancelsOutstandingSiblingQuery() =
         runTest {
@@ -187,14 +164,13 @@ class KeyPackageDeletionDnsResolverTest {
             callbacks[1].onError(dnsError())
             assertNull(caller.await())
             assertTrue(signals[0].isCanceled)
-            callbacks[0].onAnswer(listOf(publicAddress()), 0)
+            callbacks[0].onAnswer(listOf(miscPublicInetAddress()), 0)
         }
 
-    /** A successful callback preserves every answer for the caller's all-address safety check. */
     @Test
     fun successfulAnswerWinsOverDuplicateCallbacksAndLateStartFailure() =
         runTest {
-            val addresses = listOf(publicAddress(), InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
+            val addresses = listOf(miscPublicInetAddress(), loopback())
             val result =
                 resolveKeyPackageDeletionHost("relay.example") { host, _, signal, callback ->
                     assertEquals("relay.example", host)
@@ -207,35 +183,24 @@ class KeyPackageDeletionDnsResolverTest {
             assertEquals(addresses, result?.toList())
         }
 
-    /** DNS protocol errors and empty replies cannot become usable deletion destinations. */
     @Test
     fun unsuccessfulAndEmptyRepliesAreUnavailable() =
         runTest {
             assertNull(
-                resolveKeyPackageDeletionHost("relay.example") { _, _, _, callback ->
-                    callback.onAnswer(listOf(publicAddress()), 3)
+                resolveKeyPackageDeletionHost("relay.example") { _, _, _, cb ->
+                    cb.onAnswer(listOf(miscPublicInetAddress()), 3)
                 },
             )
-            assertNull(
-                resolveKeyPackageDeletionHost("relay.example") { _, _, _, callback ->
-                    callback.onAnswer(emptyList(), 0)
-                },
-            )
-            assertNull(
-                resolveKeyPackageDeletionHost("relay.example") { _, _, _, callback ->
-                    callback.onError(dnsError())
-                },
-            )
+            assertNull(resolveKeyPackageDeletionHost("relay.example") { _, _, _, cb -> cb.onAnswer(emptyList(), 0) })
+            assertNull(resolveKeyPackageDeletionHost("relay.example") { _, _, _, cb -> cb.onError(dnsError()) })
         }
 
-    /** A platform query-start exception is recoverable and does not expose its host or failure detail. */
     @Test
     fun synchronousQueryFailureIsUnavailable() =
         runTest {
             assertNull(resolveKeyPackageDeletionHost("relay.example") { _, _, _, _ -> throw IOException("offline") })
         }
 
-    /** The caller's deadline cancels the Android query and makes subsequent callbacks harmless. */
     @Test
     fun timeoutCancelsThePlatformSignalAndIgnoresLateCallbacks() =
         runTest {
@@ -243,21 +208,15 @@ class KeyPackageDeletionDnsResolverTest {
             val callbacks = mutableListOf<DnsResolver.Callback<List<InetAddress>>>()
             val result =
                 withTimeoutOrNull(10) {
-                    resolveKeyPackageDeletionHost("stalled.example") { _, _, querySignal, queryCallback ->
-                        signals += querySignal
-                        callbacks += queryCallback
+                    resolveKeyPackageDeletionHost("stalled.example") { _, _, signal, callback ->
+                        signals += signal
+                        callbacks += callback
                     }
                 }
             assertNull(result)
-            assertEquals(2, signals.size)
-            assertTrue(signals.all { it.isCanceled })
-            callbacks.forEach { callback ->
-                callback.onAnswer(listOf(publicAddress()), 0)
-                callback.onError(dnsError())
-            }
+            assertCanceledAndDrainLate(signals, callbacks)
         }
 
-    /** Explicit caller cancellation must stay cancellation instead of returning DNS recovery. */
     @Test
     fun parentCancellationCancelsThePlatformSignalWithoutReturningAnAnswer() =
         runTest {
@@ -266,25 +225,19 @@ class KeyPackageDeletionDnsResolverTest {
             var returned = false
             val caller =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    resolveKeyPackageDeletionHost("stalled.example") { _, _, querySignal, queryCallback ->
-                        signals += querySignal
-                        callbacks += queryCallback
+                    resolveKeyPackageDeletionHost("stalled.example") { _, _, signal, callback ->
+                        signals += signal
+                        callbacks += callback
                     }
                     returned = true
                 }
             runCurrent()
             caller.cancelAndJoin()
             assertTrue(caller.isCancelled)
-            assertEquals(2, signals.size)
-            assertTrue(signals.all { it.isCanceled })
             assertFalse(returned)
-            callbacks.forEach { callback ->
-                callback.onAnswer(listOf(publicAddress()), 0)
-                callback.onError(dnsError())
-            }
+            assertCanceledAndDrainLate(signals, callbacks)
         }
 
-    /** Numeric public literals are parsed locally, without starting a DNS query. */
     @Test
     fun numericAddressesDoNotUseDns() =
         runTest {
@@ -295,34 +248,44 @@ class KeyPackageDeletionDnsResolverTest {
             }
         }
 
-    /** Invalid colon-shaped IPv6 input cannot fall through to hostname lookup. */
     @Test
     fun malformedIpv6IsRejectedWithoutDns() =
         runTest {
             assertNull(resolveKeyPackageDeletionHost("bad::address::") { _, _, _, _ -> error("invalid IPv6 queried") })
         }
 
-    /** Uses raw bytes so this fixture never depends on real DNS. */
-    private fun publicAddress(): InetAddress = InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8))
+    private fun assertCanceledAndDrainLate(
+        signals: List<CancellationSignal>,
+        callbacks: List<DnsResolver.Callback<List<InetAddress>>>,
+    ) {
+        assertEquals(2, signals.size)
+        assertTrue(signals.all { it.isCanceled })
+        callbacks.forEach { callback ->
+            callback.onAnswer(listOf(miscPublicInetAddress()), 0)
+            callback.onError(dnsError())
+        }
+    }
 
-    /** Exercises the real DNS/safety boundary without native classification or publication. */
+    private fun loopback(): InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+
     private suspend fun deleteWithDnsQuery(
         query: KeyPackageDeletionDnsQuery,
         delete: suspend (List<String>) -> Unit,
     ): KeyPackageDeletionResult =
         deleteKeyPackageThroughSafeSourceRelays(
             sourceRelays = listOf("wss://relay.example"),
-            classify = { endpoints ->
-                endpoints.map { RelayEndpointClassificationFfi(it, it, RelayEndpointPolicyFfi.ALLOWED) }
-            },
+            classify = ::miscAllowEveryRelay,
             resolve = { host -> resolveKeyPackageDeletionHost(host, query) },
             delete = delete,
         )
 
-    /** Models the platform-owned error; its constructor is not public on API30. */
     private fun dnsError(): DnsResolver.DnsException =
         DnsResolver.DnsException::class.java
             .getDeclaredConstructor(Int::class.javaPrimitiveType, Throwable::class.java)
             .apply { isAccessible = true }
             .newInstance(DnsResolver.ERROR_SYSTEM, IOException("offline"))
+
+    private companion object {
+        val BOTH_FAMILIES = listOf(TYPE_A, TYPE_AAAA)
+    }
 }

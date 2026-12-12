@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -25,10 +26,10 @@ class AttachmentTransferCoordinatorTest {
     fun availabilityPublishedAfterRegistrationBeforeSuspensionIsNotLost() =
         runBlocking {
             val signals = AttachmentAvailabilitySignals()
-            val registeredSignal = signals.register("file")
+            val registered = signals.register("file")
             signals.onRefresh("file", available = false)
             signals.onRefresh("file", available = true)
-            withTimeout(1_000) { registeredSignal.await() }
+            withTimeout(1_000) { registered.await() }
         }
 
     @Test
@@ -36,10 +37,7 @@ class AttachmentTransferCoordinatorTest {
         withCoordinator { coordinator ->
             coordinator.acquireState("file", initiallyAvailable = true)
             coordinator.refresh("file") { true }
-            val availability =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    coordinator.awaitNextAvailability("file")
-                }
+            val availability = async(start = CoroutineStart.UNDISPATCHED) { coordinator.awaitNextAvailability("file") }
             assertFalse(availability.isCompleted)
             coordinator.acquireState("other", initiallyAvailable = false)
             coordinator.refresh("other") { true }
@@ -75,11 +73,7 @@ class AttachmentTransferCoordinatorTest {
     fun cacheRefreshCannotCancelOrDemoteAnActiveDownload() =
         withCoordinator { coordinator ->
             val release = CompletableDeferred<Unit>()
-            val transfer =
-                coordinator.request("file", load = {
-                    release.await()
-                    byteArrayOf(2)
-                }) { true }
+            val transfer = coordinator.startHeldLoad(byte = 2, release = release)
             coordinator.refresh("file") { true }
             assertEquals(AttachmentTransferState.Downloading, coordinator.state("file", false).value)
             release.complete(Unit)
@@ -90,18 +84,8 @@ class AttachmentTransferCoordinatorTest {
     @Test
     fun staleCacheMissCannotDemoteACompletedDownload() =
         withCoordinator { coordinator ->
-            val probeStarted = CompletableDeferred<Unit>()
-            val releaseProbe = CompletableDeferred<Unit>()
-            val refresh =
-                async {
-                    coordinator.refresh("file") {
-                        probeStarted.complete(Unit)
-                        releaseProbe.await()
-                        false
-                    }
-                }
-            probeStarted.await()
-            coordinator.request("file", load = { byteArrayOf(5) }) { true }.await()
+            val (refresh, releaseProbe) = startHeldMissRefresh(coordinator)
+            coordinator.completeLoad(byte = 5)
             assertEquals(AttachmentTransferState.Available, coordinator.state("file", false).value)
             releaseProbe.complete(Unit)
             refresh.await()
@@ -111,28 +95,11 @@ class AttachmentTransferCoordinatorTest {
     @Test
     fun definitiveColdL2HitCannotBeDemotedOrStartCompetingRemoteWork() =
         withCoordinator { coordinator ->
-            val state = coordinator.acquireState("cold-file", initiallyAvailable = false)
-            val staleMissStarted = CompletableDeferred<Unit>()
-            val releaseStaleMiss = CompletableDeferred<Unit>()
-            val staleMiss =
-                async {
-                    coordinator.refresh("cold-file") {
-                        staleMissStarted.complete(Unit)
-                        releaseStaleMiss.await()
-                        false
-                    }
-                }
-            staleMissStarted.await()
+            val state = coordinator.acquireState("cold-file", false)
+            val (staleMiss, releaseStaleMiss) = startHeldMissRefresh(coordinator, "cold-file")
             coordinator.refresh("cold-file") { true }
             val remoteCalls = AtomicInteger(0)
-            if (
-                shouldStartAttachmentDownload(
-                    transferState = state.value,
-                    policyAllowsDownload = true,
-                    sourceEpoch = 1uL,
-                    mine = false,
-                )
-            ) {
+            if (shouldStartAttachmentDownload(state.value, policyAllowsDownload = true, 1uL, mine = false)) {
                 remoteCalls.incrementAndGet()
             }
             releaseStaleMiss.complete(Unit)
@@ -141,24 +108,13 @@ class AttachmentTransferCoordinatorTest {
             assertEquals("the cache hit must suppress automatic remote work", 0, remoteCalls.get())
         }
 
-    /** Rejects an old probe even when a reopened key reaches the same numeric tokens. */
     @Test
     fun retiredColdProbeCannotMutateAReopenedAttachmentState() =
         withCoordinator { coordinator ->
-            coordinator.acquireState("file", initiallyAvailable = false)
-            val oldProbeStarted = CompletableDeferred<Unit>()
-            val releaseOldProbe = CompletableDeferred<Unit>()
-            val oldProbe =
-                async {
-                    coordinator.refresh("file") {
-                        oldProbeStarted.complete(Unit)
-                        releaseOldProbe.await()
-                        false
-                    }
-                }
-            oldProbeStarted.await()
+            coordinator.acquireState("file", false)
+            val (oldProbe, releaseOldProbe) = startHeldMissRefresh(coordinator)
             coordinator.releaseState("file")
-            val reopened = coordinator.acquireState("file", initiallyAvailable = false)
+            val reopened = coordinator.acquireState("file", false)
             coordinator.refresh("file") { true }
             assertEquals(AttachmentTransferState.Available, reopened.value)
             releaseOldProbe.complete(Unit)
@@ -172,39 +128,30 @@ class AttachmentTransferCoordinatorTest {
             coordinator.state("new", false)
             coordinator.refresh("new") { error("cache unavailable") }
             assertEquals(AttachmentTransferState.Remote, coordinator.state("new", false).value)
-            coordinator.request("cached", load = { byteArrayOf(6) }) { true }.await()
+            coordinator.completeLoad("cached", byte = 6)
             coordinator.refresh("cached") { error("cache unavailable") }
             assertEquals(AttachmentTransferState.Available, coordinator.state("cached", false).value)
         }
 
     @Test
-    fun releasedObserverStateIsRetiredWhenNoTransferIsActive() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val coordinator = AttachmentTransferCoordinator(scope)
+    fun releasedObserverStateIsRetiredWhenNoTransferIsActive() =
+        withCoordinator { coordinator ->
             coordinator.acquireState("file", false)
-            runBlocking { coordinator.refresh("file") { false } }
+            coordinator.refresh("file") { false }
             assertEquals(AttachmentTransferState.Remote, coordinator.state("file", false).value)
             coordinator.releaseState("file")
             assertEquals(AttachmentTransferState.Resolving, coordinator.acquireState("file", false).value)
-        } finally {
-            scope.cancel()
         }
-    }
 
     @Test
     fun releasedObserverStateSurvivesUntilItsActiveTransferCompletes() =
         withCoordinator { coordinator ->
             coordinator.acquireState("file", false)
-            val releaseTransfer = CompletableDeferred<Unit>()
-            val transfer =
-                coordinator.request("file", load = {
-                    releaseTransfer.await()
-                    byteArrayOf(7)
-                }) { true }
+            val release = CompletableDeferred<Unit>()
+            val transfer = coordinator.startHeldLoad(byte = 7, release = release)
             coordinator.releaseState("file")
             assertEquals(AttachmentTransferState.Downloading, coordinator.state("file", false).value)
-            releaseTransfer.complete(Unit)
+            release.complete(Unit)
             transfer.await()
             assertEquals(AttachmentTransferState.Resolving, coordinator.state("file", false).value)
         }
@@ -220,11 +167,10 @@ class AttachmentTransferCoordinatorTest {
             assertEquals(AttachmentTransferState.Failed, coordinator.state("file", false).value)
         }
 
-    /** A confirmed cache loss settles without automatic work; uncertain probes preserve it and a tap can retry. */
     @Test
     fun previouslyAvailableBodyMissingFromCacheRequiresExplicitRetry() =
         withCoordinator { coordinator ->
-            val state = coordinator.acquireState("file", initiallyAvailable = true)
+            val state = coordinator.acquireState("file", true)
             coordinator.refresh("file") { error("temporarily unreadable") }
             assertEquals(AttachmentTransferState.Available, state.value)
             coordinator.refresh("file") { false }
@@ -234,29 +180,27 @@ class AttachmentTransferCoordinatorTest {
             coordinator.refresh("file") { false }
             coordinator.refresh("file") { error("temporarily unreadable") }
             assertEquals(AttachmentTransferState.NotRetained, state.value)
-            coordinator.request("file", load = { byteArrayOf(3) }) { true }.await()
+            coordinator.completeLoad(byte = 3)
             assertEquals(AttachmentTransferState.Available, state.value)
         }
 
     @Test
     fun completedButUnretainedDownloadDoesNotPresentAsCached() =
         withCoordinator { coordinator ->
-            coordinator.request("file", load = { byteArrayOf(3) }) { false }.await()
+            coordinator.completeLoad(byte = 3, retained = false)
             assertEquals(AttachmentTransferState.NotRetained, coordinator.state("file", false).value)
             coordinator.refresh("file") { false }
             assertEquals(AttachmentTransferState.NotRetained, coordinator.state("file", false).value)
         }
 
     @Test
-    fun cancelWithoutALiveOwnerPublishesCancelledFromEveryInProgressState() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val coordinator = AttachmentTransferCoordinator(scope)
-            coordinator.acquireState("resolving", initiallyAvailable = false)
+    fun cancelWithoutALiveOwnerPublishesCancelledFromEveryInProgressState() =
+        withCoordinator { coordinator ->
+            coordinator.acquireState("resolving", false)
             coordinator.cancel("resolving")(true)
             assertEquals(AttachmentTransferState.Cancelled, coordinator.state("resolving", false).value)
-            coordinator.acquireState("remote", initiallyAvailable = false)
-            runBlocking { coordinator.refresh("remote") { false } }
+            coordinator.acquireState("remote", false)
+            coordinator.refresh("remote") { false }
             assertEquals(AttachmentTransferState.Remote, coordinator.state("remote", false).value)
             coordinator.cancel("remote")(true)
             assertEquals(
@@ -266,46 +210,29 @@ class AttachmentTransferCoordinatorTest {
             )
             coordinator.cancel("never-seen")(true)
             assertEquals(AttachmentTransferState.Resolving, coordinator.acquireState("never-seen", false).value)
-        } finally {
-            scope.cancel()
         }
-    }
 
     @Test
     fun cancelDuringTransferCancelsJoinersAndPublishesCancelled() =
         withCoordinator { coordinator ->
-            coordinator.acquireState("file", initiallyAvailable = false)
-            val neverCompletes = CompletableDeferred<Unit>()
-            val transfer =
-                coordinator.request("file", load = {
-                    neverCompletes.await()
-                    byteArrayOf(1)
-                }) { true }
-            val joiner = coordinator.request("file", load = { error("never used") }) { true }
-            assertSame(transfer, joiner)
+            coordinator.acquireState("file", false)
+            val transfer = coordinator.startHeldLoad(byte = 1)
+            assertSame(transfer, coordinator.request("file", load = { error("never used") }) { true })
             assertEquals(AttachmentTransferState.Downloading, coordinator.state("file", false).value)
             coordinator.cancel("file")(true)
-            val failure = runCatching { transfer.await() }.exceptionOrNull()
-            assertTrue(failure is CancellationException)
+            assertTrue(runCatching { transfer.await() }.exceptionOrNull() is CancellationException)
             assertEquals(AttachmentTransferState.Cancelled, coordinator.state("file", false).value)
-            // A cancelled owner must not stay registered, so one tap
-            // starts exactly one fresh transfer.
             val restarted = coordinator.request("file", load = { byteArrayOf(2) }) { true }
             assertNotSame(transfer, restarted)
             assertEquals(byteArrayOf(2).toList(), restarted.await().toList())
             assertEquals(AttachmentTransferState.Available, coordinator.state("file", false).value)
         }
 
-    /** Host detachment does not imply cancellation; native failure remains explicit. */
     @Test
     fun cancellationWaitsForNativeAcknowledgement() =
         withCoordinator { coordinator ->
             val state = coordinator.acquireState("file", false)
-            val transfer =
-                coordinator.request("file", {
-                    CompletableDeferred<Unit>().await()
-                    byteArrayOf(1)
-                }) { true }
+            val transfer = coordinator.startHeldLoad(byte = 1)
             val acknowledge = coordinator.cancel("file")
             assertTrue(runCatching { transfer.await() }.exceptionOrNull() is CancellationException)
             assertEquals(AttachmentTransferState.Downloading, state.value)
@@ -315,18 +242,13 @@ class AttachmentTransferCoordinatorTest {
             assertEquals(AttachmentTransferState.Cancelled, state.value)
         }
 
-    /** An old native cancellation callback cannot cancel a later deliberate retry. */
     @Test
     fun lateCancellationAcknowledgementCannotOverwriteRetry() =
         withCoordinator { coordinator ->
             val state = coordinator.acquireState("file", false)
             val acknowledge = coordinator.cancel("file")
             val release = CompletableDeferred<Unit>()
-            val retry =
-                coordinator.request("file", {
-                    release.await()
-                    byteArrayOf(2)
-                }) { true }
+            val retry = coordinator.startHeldLoad(byte = 2, release = release)
             acknowledge(true)
             assertEquals(AttachmentTransferState.Downloading, state.value)
             release.complete(Unit)
@@ -339,8 +261,8 @@ class AttachmentTransferCoordinatorTest {
     @Test
     fun cancelAfterCompletionLeavesTheCompletedTerminalStateAlone() =
         withCoordinator { coordinator ->
-            coordinator.acquireState("file", initiallyAvailable = false)
-            coordinator.request("file", load = { byteArrayOf(9) }) { true }.await()
+            coordinator.acquireState("file", false)
+            coordinator.completeLoad(byte = 9)
             assertEquals(AttachmentTransferState.Available, coordinator.state("file", false).value)
             coordinator.cancel("file")(true)
             assertEquals(
@@ -353,25 +275,13 @@ class AttachmentTransferCoordinatorTest {
     @Test
     fun staleRefreshCannotOverwriteCancelledButAVerifiedCachePublicationStillCan() =
         withCoordinator { coordinator ->
-            coordinator.acquireState("file", initiallyAvailable = false)
-            val probeStarted = CompletableDeferred<Unit>()
-            val releaseProbe = CompletableDeferred<Unit>()
-            val staleRefresh =
-                async {
-                    coordinator.refresh("file") {
-                        probeStarted.complete(Unit)
-                        releaseProbe.await()
-                        false
-                    }
-                }
-            probeStarted.await()
+            coordinator.acquireState("file", false)
+            val (staleRefresh, releaseProbe) = startHeldMissRefresh(coordinator)
             coordinator.cancel("file")(true)
             assertEquals(AttachmentTransferState.Cancelled, coordinator.state("file", false).value)
             releaseProbe.complete(Unit)
             staleRefresh.await()
             assertEquals(AttachmentTransferState.Cancelled, coordinator.state("file", false).value)
-            // A fresh miss keeps Cancelled, while a verified cache
-            // publication that won the race is still the truthful state.
             coordinator.refresh("file") { false }
             assertEquals(AttachmentTransferState.Cancelled, coordinator.state("file", false).value)
             coordinator.refresh("file") { true }
@@ -380,32 +290,15 @@ class AttachmentTransferCoordinatorTest {
 
     @Test
     fun scopeTeardownStillRestoresTheStateBeforeTheDownload() =
-        runBlocking {
-            withTimeout(5_000) {
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-                val coordinator = AttachmentTransferCoordinator(scope)
-                val state = coordinator.acquireState("file", initiallyAvailable = false)
-                val transfer =
-                    coordinator.request("file", load = {
-                        CompletableDeferred<Unit>().await()
-                        byteArrayOf(1)
-                    }) { true }
-                transfer.cancel()
-                assertEquals(AttachmentTransferState.Remote, state.value)
-                scope.cancel()
-            }
+        withCoordinator { coordinator ->
+            val state = coordinator.acquireState("file", false)
+            coordinator.startHeldLoad(byte = 1).cancel()
+            assertEquals(AttachmentTransferState.Remote, state.value)
         }
 
     @Test
     fun cancelledAttachmentsDoNotAutomaticallyRestart() {
-        assertFalse(
-            shouldStartAttachmentDownload(
-                transferState = AttachmentTransferState.Cancelled,
-                policyAllowsDownload = true,
-                sourceEpoch = 1uL,
-                mine = false,
-            ),
-        )
+        assertFalse(shouldStartAttachmentDownload(AttachmentTransferState.Cancelled, true, 1uL, mine = false))
         assertTrue(
             "a tap must still be able to download a cancelled attachment again",
             canRequestAttachmentOpen(AttachmentTransferState.Cancelled, sourceEpoch = 1uL, mine = false),
@@ -415,16 +308,46 @@ class AttachmentTransferCoordinatorTest {
     @Test
     fun failedDownloadCanBeRetriedManually() =
         withCoordinator { coordinator ->
-            runCatching {
-                coordinator.request("file", load = { error("permanent") }) { false }.await()
-            }
+            runCatching { coordinator.request("file", load = { error("permanent") }) { false }.await() }
             assertEquals(AttachmentTransferState.Failed, coordinator.state("file", false).value)
-            val bytes = coordinator.request("file", load = { byteArrayOf(4) }) { true }.await()
-            assertEquals(byteArrayOf(4).toList(), bytes.toList())
+            assertEquals(byteArrayOf(4).toList(), coordinator.completeLoad(byte = 4).toList())
             assertEquals(AttachmentTransferState.Available, coordinator.state("file", false).value)
         }
 
-    /** Runs [block] against a coordinator whose unconfined supervisor scope is cancelled afterwards. */
+    private suspend fun AttachmentTransferCoordinator.completeLoad(
+        key: String = "file",
+        byte: Byte,
+        retained: Boolean = true,
+    ): ByteArray = request(key, load = { byteArrayOf(byte) }) { retained }.await()
+
+    private fun AttachmentTransferCoordinator.startHeldLoad(
+        key: String = "file",
+        byte: Byte = 1,
+        release: CompletableDeferred<Unit> = CompletableDeferred(),
+    ): Deferred<ByteArray> =
+        request(key, load = {
+            release.await()
+            byteArrayOf(byte)
+        }) { true }
+
+    private suspend fun CoroutineScope.startHeldMissRefresh(
+        coordinator: AttachmentTransferCoordinator,
+        key: String = "file",
+    ): Pair<Deferred<Unit>, CompletableDeferred<Unit>> {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val refresh =
+            async {
+                coordinator.refresh(key) {
+                    started.complete(Unit)
+                    release.await()
+                    false
+                }
+            }
+        started.await()
+        return refresh to release
+    }
+
     private fun withCoordinator(block: suspend CoroutineScope.(AttachmentTransferCoordinator) -> Unit) =
         runBlocking {
             withTimeout(5_000) {

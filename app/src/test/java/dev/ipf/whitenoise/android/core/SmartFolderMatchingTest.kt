@@ -1,12 +1,7 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListDraftPreviewFfi
-import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -14,7 +9,6 @@ import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.FolderMode
-import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.state.allLoadedFolderChats
@@ -101,11 +95,7 @@ class SmartFolderMatchingTest {
             FolderTruth.TRUE,
             matches(
                 condition(FolderField.MENTIONS),
-                item(
-                    "g",
-                    mention = true,
-                    unread = false,
-                ),
+                item("g", mention = true, unread = false),
             ),
         )
     }
@@ -160,10 +150,7 @@ class SmartFolderMatchingTest {
                 SmartFolderFilter.Group(
                     all = false,
                     children =
-                        listOf(
-                            yes,
-                            unknown,
-                        ),
+                        listOf(yes, unknown),
                 ),
                 item("g"),
             ),
@@ -173,10 +160,7 @@ class SmartFolderMatchingTest {
             matches(
                 SmartFolderFilter.Group(
                     children =
-                        listOf(
-                            no,
-                            unknown,
-                        ),
+                        listOf(no, unknown),
                 ),
                 item("g"),
             ),
@@ -186,10 +170,7 @@ class SmartFolderMatchingTest {
             matches(
                 SmartFolderFilter.Group(
                     children =
-                        listOf(
-                            yes,
-                            unknown,
-                        ),
+                        listOf(yes, unknown),
                 ),
                 item("g"),
             ),
@@ -241,10 +222,7 @@ class SmartFolderMatchingTest {
                         SmartFolderFilter.Group(
                             all = false,
                             children =
-                                listOf(
-                                    good,
-                                    bad,
-                                ),
+                                listOf(good, bad),
                             not = true,
                         ),
                     ),
@@ -300,10 +278,7 @@ class SmartFolderMatchingTest {
         val source = chatFolderSource(rule, listOf(active), listOf(active, archived))
         assertEquals(listOf("G", "other"), source.map { it.id })
         assertEquals(
-            setOf(
-                "g",
-                "other",
-            ),
+            setOf("g", "other"),
             chatFolderChatIds(
                 source,
                 setOf("g"),
@@ -485,119 +460,16 @@ class SmartFolderMatchingTest {
         mention: Boolean = false,
         pinned: Boolean = false,
     ): ChatListItem =
-        ChatListItem(
-            group = group(groupIdHex, description, archived),
-            latest = null,
-            otherMemberAccount = otherMember,
-            memberCount = members?.size ?: 0,
-            memberSnapshot =
-                members?.let { roster ->
-                    GroupMemberSnapshot(
-                        roster.map {
-                            AppGroupMemberRecordFfi(
-                                memberIdHex = it,
-                                account = null,
-                                local = false,
-                            )
-                        },
-                    )
-                },
-            presentationOtherMemberAccount = presentationOtherMember,
-            projection =
-                row(groupIdHex, unread, dm, archived).copy(
-                    unreadMention = mention,
-                    unreadMentionCount = if (mention) 1uL else 0uL,
-                    pinned = pinned,
-                ),
-        )
-
-    private fun row(
-        groupIdHex: String,
-        unread: Boolean,
-        dm: Boolean = false,
-        rowArchived: Boolean = false,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
-        groupIdHex = groupIdHex,
-        archived = rowArchived,
-        pendingConfirmation = false,
-        title = "Group $groupIdHex",
-        groupName = "",
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
-        unreadCount = if (unread) 1uL else 0uL,
-        hasUnread = unread,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
-        activitySortAt = 0uL,
-        updatedAt = 1uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
-        conversationKind = if (dm) ChatConversationKindFfi.DIRECT else ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
-    )
-
-    private fun group(
-        id: String,
-        description: String,
-        archived: Boolean = false,
-    ) = AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        groupIdHex = id,
-        protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
-        endpoint = "endpoint-$id",
-        name = "",
-        description = description,
-        admins = emptyList(),
-        relays = emptyList(),
-        nostrGroupIdHex = "nostr-$id",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia = encryptedMedia(),
-        archived = archived,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        reinitialized = false,
-        successorGroupIdHex = null,
-        successorStatus = null,
-        disbandRequest = null,
-    )
-
-    private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
-            defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"),
-                ),
+        coreChatFolderItem(
+            groupIdHex = groupIdHex,
+            members = members,
+            otherMember = otherMember,
+            presentationOtherMember = presentationOtherMember,
+            unread = unread,
+            description = description,
+            dm = dm,
+            archived = archived,
+            mention = mention,
+            pinned = pinned,
         )
 }

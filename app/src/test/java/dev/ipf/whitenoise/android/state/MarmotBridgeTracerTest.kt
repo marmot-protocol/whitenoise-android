@@ -23,8 +23,7 @@ class MarmotBridgeTracerTest {
     fun disabledTracingRunsBlockWithoutEmittingSections() =
         runBlocking {
             val backend = RecordingTraceBackend(enabled = false)
-            val result = MarmotBridgeTracer(backend).trace(MarmotTraceSection.INVITE_MEMBERS) { "result" }
-            assertEquals("result", result)
+            assertEquals("result", MarmotBridgeTracer(backend).trace(MarmotTraceSection.INVITE_MEMBERS) { "result" })
             assertEquals(emptyList<String>(), backend.events)
         }
 
@@ -32,50 +31,31 @@ class MarmotBridgeTracerTest {
     fun enabledTracingPairsAsyncSectionAroundSuccessfulCall() =
         runBlocking {
             val backend = RecordingTraceBackend(enabled = true)
-            MarmotBridgeTracer(backend).trace(MarmotTraceSection.REFRESH_GROUP_ROSTER) {
-                backend.events += "call"
-            }
-            assertEquals(
-                listOf(
-                    "begin:${MarmotTraceSection.REFRESH_GROUP_ROSTER}:1",
-                    "call",
-                    "end:${MarmotTraceSection.REFRESH_GROUP_ROSTER}:1",
-                ),
-                backend.events,
-            )
+            val section = MarmotTraceSection.REFRESH_GROUP_ROSTER
+            MarmotBridgeTracer(backend).trace(section) { backend.events += "call" }
+            assertEquals(listOf("begin:$section:1", "call", "end:$section:1"), backend.events)
         }
 
     @Test
     fun failedOrCancelledCallStillClosesSection() {
         val failure = IllegalStateException("failed")
         val failedBackend = RecordingTraceBackend(enabled = true)
+        val promote = MarmotTraceSection.PROMOTE_ADMIN
         assertSame(
             failure,
             assertThrows(IllegalStateException::class.java) {
-                runBlocking {
-                    MarmotBridgeTracer(failedBackend).trace(MarmotTraceSection.PROMOTE_ADMIN) { throw failure }
-                }
+                runBlocking { MarmotBridgeTracer(failedBackend).trace(promote) { throw failure } }
             },
         )
-        assertEquals(
-            listOf("begin:${MarmotTraceSection.PROMOTE_ADMIN}:1", "end:${MarmotTraceSection.PROMOTE_ADMIN}:1"),
-            failedBackend.events,
-        )
+        assertEquals(listOf("begin:$promote:1", "end:$promote:1"), failedBackend.events)
         val cancelledBackend = RecordingTraceBackend(enabled = true)
+        val accept = MarmotTraceSection.ACCEPT_GROUP_INVITE
         assertThrows(CancellationException::class.java) {
             runBlocking {
-                MarmotBridgeTracer(cancelledBackend).trace(MarmotTraceSection.ACCEPT_GROUP_INVITE) {
-                    throw CancellationException("cancelled")
-                }
+                MarmotBridgeTracer(cancelledBackend).trace(accept) { throw CancellationException("cancelled") }
             }
         }
-        assertEquals(
-            listOf(
-                "begin:${MarmotTraceSection.ACCEPT_GROUP_INVITE}:1",
-                "end:${MarmotTraceSection.ACCEPT_GROUP_INVITE}:1",
-            ),
-            cancelledBackend.events,
-        )
+        assertEquals(listOf("begin:$accept:1", "end:$accept:1"), cancelledBackend.events)
     }
 
     @Test
@@ -84,9 +64,7 @@ class MarmotBridgeTracerTest {
             var now = 100L
             val tracer = MarmotBridgeTracer(RecordingTraceBackend(false), nowMs = { now })
             val events = mutableListOf<Triple<String, Long, HostPerformanceOutcomeFfi>>()
-            val record: (String, Long, HostPerformanceOutcomeFfi) -> Unit = { name, duration, outcome ->
-                events += Triple(name, duration, outcome)
-            }
+            val record: (String, Long, HostPerformanceOutcomeFfi) -> Unit = { n, d, o -> events += Triple(n, d, o) }
             assertEquals(
                 "sent",
                 tracer.trace(MarmotTraceSection.TEXT_SEND, record) {
@@ -95,15 +73,14 @@ class MarmotBridgeTracerTest {
                 },
             )
             for (error in listOf(IllegalStateException("private error"), CancellationException("cancelled"))) {
-                try {
-                    tracer.trace(MarmotTraceSection.TEXT_SEND, record) {
-                        now += 50L
-                        throw error
-                    }
-                    throw AssertionError("Operation must fail")
-                } catch (actual: Exception) {
-                    assertSame(error, actual)
-                }
+                val thrown =
+                    runCatching {
+                        tracer.trace(MarmotTraceSection.TEXT_SEND, record) {
+                            now += 50L
+                            throw error
+                        }
+                    }.exceptionOrNull()
+                assertSame(error, thrown)
             }
             assertEquals(
                 listOf(
@@ -119,8 +96,7 @@ class MarmotBridgeTracerTest {
     fun unregisteredNamesStayLocal() =
         runBlocking {
             val tracer = MarmotBridgeTracer(RecordingTraceBackend(false), nowMs = { error("Must not measure") })
-            val result = tracer.trace("private/user/input", { _, _, _ -> error("Must not export") }) { 42 }
-            assertEquals(42, result)
+            assertEquals(42, tracer.trace("private/user/input", { _, _, _ -> error("Must not export") }) { 42 })
         }
 
     @Test
@@ -133,12 +109,9 @@ class MarmotBridgeTracerTest {
                 throw MarmotKitException.InvalidProductObservation()
             }
             val failure = IllegalStateException("original failure")
-            try {
-                tracer.trace(MarmotTraceSection.TEXT_SEND, record) { throw failure }
-                throw AssertionError("Operation must fail")
-            } catch (actual: Exception) {
-                assertSame(failure, actual)
-            }
+            val thrown =
+                runCatching { tracer.trace(MarmotTraceSection.TEXT_SEND, record) { throw failure } }.exceptionOrNull()
+            assertSame(failure, thrown)
             assertEquals(42, tracer.trace(MarmotTraceSection.TEXT_SEND, record) { 42 })
             assertEquals(1, attempts)
         }

@@ -16,14 +16,7 @@ import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Replays every transition of `formal/account-session/AccountSession.tla` against [AppAccountSessionCoordinator].
- * The model checker explored every interleaving of two account selections, or one selection and a sign-out with its
- * automatic successor, with failed preparation, a replaced runtime and every native answer order. This test drives
- * the real coordinator through every transition of the exported graph, which joins the points where all coroutines
- * are suspended, and compares the projected state at each of them. The sign-out caller is a copy of the order
- * `WhiteNoiseAppState.signOutActiveAccount` follows around the coordinator (see [ModelAccounts.signOut]).
- */
+/** Replays every transition of `formal/account-session/AccountSession.tla` against [AppAccountSessionCoordinator]. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountSessionModelCoverageTest {
     @Test
@@ -38,16 +31,17 @@ class AccountSessionModelCoverageTest {
         path: List<Int>,
     ) {
         val root = graph.state(graph.edges[path.first()].from)
+        val scenario = root["scenario"] as String
         val world = ModelAccounts()
         val trace = mutableListOf("init $root")
         try {
-            assertFollowsModel(root, world.project(root["scenario"] as String), trace, "the coordinator")
+            assertFollowsModel(root, world.project(scenario), trace, "the coordinator")
             for (index in path) {
                 val edge = graph.edges[index]
                 world.apply(edge.action, edge.parameter as String?)
                 val expected = graph.state(edge.to)
                 trace += "${edge.action}${edge.parameter?.let { "($it)" } ?: ""} -> $expected"
-                assertFollowsModel(expected, world.project(root["scenario"] as String), trace, "the coordinator")
+                assertFollowsModel(expected, world.project(scenario), trace, "the coordinator")
             }
         } finally {
             world.close()
@@ -59,7 +53,6 @@ private const val GRAPH_RESOURCE = "/formal/AccountSession.graph.json.gz"
 private val ACTORS = listOf("e1", "e2", "so")
 private val SETTLED = setOf("Idle", "Done")
 
-/** One coroutine the model names: an explicit selection ("e1", "e2") or the sign-out and its successor ("so"). */
 private class ModelActor(
     val name: String,
 ) {
@@ -84,10 +77,6 @@ private class ModelActor(
     }
 }
 
-/**
- * The accounts as the model sees them: "a" and "b", one runtime that can be replaced once, and the native and
- * platform calls as deferreds the replay answers. Each call is attributed to the coroutine that made it.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 private class ModelAccounts : AppAccountSessionActivation {
     private val scheduler = TestCoroutineScheduler()
@@ -193,11 +182,6 @@ private class ModelAccounts : AppAccountSessionActivation {
         actor.await("Effect")
     }
 
-    /**
-     * `WhiteNoiseAppState.signOutActiveAccount` reduced to its order around the coordinator: capture the owner, take
-     * the lifetime gate, recheck the owner, retire selections, sign out natively and clear the active account under
-     * the gate, then hand automatic succession to the coordinator and refresh what it activated.
-     */
     private suspend fun signOut(actor: ModelActor) {
         val requested = checkNotNull(active)
         val runtimeAtStart = runtime
@@ -229,10 +213,6 @@ private class ModelAccounts : AppAccountSessionActivation {
         receipt?.let { coordinator.refreshAfterSignOut(it) }
     }
 
-    /**
-     * The callers' `beforePrepare` (`routePendingAccountSetup`) with no account setup pending: it reads native setup
-     * state, then stands down if a newer request replaced this one meanwhile.
-     */
     private suspend fun route(
         actor: ModelActor,
         generation: Long,
@@ -242,7 +222,6 @@ private class ModelAccounts : AppAccountSessionActivation {
         return coordinator.handoff.isCurrent(generation)
     }
 
-    /** Applies one model action. Starts and answers run the coordinator to its next suspension. */
     fun apply(
         action: String,
         parameter: String?,
@@ -267,8 +246,7 @@ private class ModelAccounts : AppAccountSessionActivation {
                 actor.job = scope.launch(CoroutineName("so")) { signOut(actor) }
             }
             "PrepareDone", "SignOutDone", "Answer" -> {
-                val answer = checkNotNull(actors.getValue(checkNotNull(name)).answer)
-                answer.complete(action == "Answer" || value == "true")
+                checkNotNull(actors.getValue(checkNotNull(name)).answer).complete(action == "Answer" || value == "true")
             }
             "ReplaceRuntime" -> return run { runtime = 1 }
             else -> error("unknown model action $action")
@@ -276,7 +254,6 @@ private class ModelAccounts : AppAccountSessionActivation {
         scheduler.runCurrent()
     }
 
-    /** The model's variables as far as the coordinator and its adapters reveal them. */
     fun project(scenario: String): Map<String, Any> =
         buildMap {
             put("scenario", scenario)
@@ -285,23 +262,24 @@ private class ModelAccounts : AppAccountSessionActivation {
             put("signedOut", signedOut.toList())
             put("leaving", leaving ?: "none")
             put("runtime", runtime)
-            ACTORS.forEach { put("pc.$it", pc(actors.getValue(it))) }
-            ACTORS.forEach { put("target.$it", actors.getValue(it).target) }
-            ACTORS.forEach { put("myGen.$it", actors.getValue(it).myGen.toInt()) }
-            ACTORS.forEach { put("effects.$it", actors.getValue(it).effects) }
+            ACTORS.forEach {
+                val actor = actors.getValue(it)
+                put("pc.$it", pc(actor))
+                put("target.$it", actor.target)
+                put("myGen.$it", actor.myGen.toInt())
+                put("effects.$it", actor.effects)
+            }
             put("ghostStalePrepare", stalePrepare)
             put("ghostStalePublish", stalePublish)
             put("ghostStaleEffect", staleEffect)
             put("ghostSuccessorOverride", successorOverride)
         }
 
-    // Where a coroutine is suspended: in the call it awaits, or else queued for the lifetime gate at its stage.
     private fun pc(actor: ModelActor): String {
         val job = actor.job
         return when {
             job == null -> "Idle"
             job.isCompleted -> {
-                // The model has no cancellation or failure: an actor ends only by returning.
                 check(!job.isCancelled) { "${actor.name} ended abnormally" }
                 "Done"
             }

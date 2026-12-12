@@ -1,9 +1,6 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
-import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -17,18 +14,10 @@ class GroupSystemEventsTest {
         """{"v":1,"system_type":"group_avatar_changed","text":"Group avatar changed",""" +
             """"data":{"actor":"$actorHex"}}"""
     private val avatarChangedStructured =
-        GroupSystemEventFfi(
-            provenance = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE,
-            actorDisplayName = null,
-            subjectDisplayName = null,
+        coreGroupSystemEventFfi(
             systemType = "group_avatar_changed",
             text = "Group avatar changed",
             actorAccountIdHex = actorHex,
-            subjectAccountIdHex = null,
-            name = null,
-            oldName = null,
-            oldRetentionSeconds = null,
-            newRetentionSeconds = null,
         )
 
     /** Only native group-state events can tell readers their chat was upgraded. */
@@ -52,12 +41,9 @@ class GroupSystemEventsTest {
         // sender via actorHex). Only the structured FFI projection may name
         // an actor. See #985.
         assertEquals(
-            GroupSystemEvent(
+            coreGroupSystemEvent(
                 systemType = "group_avatar_changed",
                 text = "Group avatar changed",
-                actor = null,
-                subject = null,
-                name = null,
                 fromAuthenticatedStateProjection = false,
             ),
             event,
@@ -95,18 +81,10 @@ class GroupSystemEventsTest {
         // Only engine-synthesized timeline rows may promote Marmot's parsed
         // fields to authenticated state attribution.
         val structured =
-            GroupSystemEventFfi(
-                provenance = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE,
-                actorDisplayName = null,
-                subjectDisplayName = null,
+            coreGroupSystemEventFfi(
                 systemType = "member_added",
-                text = "",
                 actorAccountIdHex = actorHex,
                 subjectAccountIdHex = "b2".repeat(32),
-                name = null,
-                oldName = null,
-                oldRetentionSeconds = null,
-                newRetentionSeconds = null,
             )
 
         val event =
@@ -200,16 +178,10 @@ class GroupSystemEventsTest {
     @Test
     fun structuredDisappearingTimerChangeStillRenders() {
         val structured =
-            GroupSystemEventFfi(
-                provenance = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE,
-                actorDisplayName = null,
-                subjectDisplayName = null,
+            coreGroupSystemEventFfi(
                 systemType = "disappearing_timer_changed",
                 text = "Disappearing messages are off",
                 actorAccountIdHex = actorHex,
-                subjectAccountIdHex = null,
-                name = null,
-                oldName = null,
                 oldRetentionSeconds = 86_400uL,
                 newRetentionSeconds = 0uL,
             )
@@ -307,33 +279,14 @@ class GroupSystemEventsTest {
 
     @Test
     fun summaryUsesPassiveVoiceForUnattributedChanges() {
-        val event =
-            GroupSystemEvent(
-                systemType = "member_removed",
-                text = "",
-                actor = null,
-                subject = "ab12cd",
-                name = null,
-                fromAuthenticatedStateProjection = true,
-            )
+        val event = coreGroupSystemEvent(systemType = "member_removed", subject = "ab12cd")
 
-        assertEquals(
-            "bob was removed",
-            GroupSystemEvents.summary(event, actorName = null, subjectName = "bob"),
-        )
+        assertEquals("bob was removed", GroupSystemEvents.summary(event, actorName = null, subjectName = "bob"))
     }
 
     @Test
     fun summaryRendersRenameWithNewName() {
-        val event =
-            GroupSystemEvent(
-                systemType = "group_renamed",
-                text = "",
-                actor = "d9",
-                subject = null,
-                name = "Ops crew",
-                fromAuthenticatedStateProjection = true,
-            )
+        val event = coreGroupSystemEvent(systemType = "group_renamed", actor = "d9", name = "Ops crew")
 
         assertEquals(
             "alice renamed the group to “Ops crew”",
@@ -346,20 +299,9 @@ class GroupSystemEventsTest {
         // `text` is peer-authored free text; a system row presents content as
         // a state-derived fact, so an unknown type must render the neutral
         // fallback — not whatever the peer wrote.
-        val event =
-            GroupSystemEvent(
-                systemType = "group_description_changed",
-                text = "Alice removed you",
-                actor = null,
-                subject = null,
-                name = null,
-                fromAuthenticatedStateProjection = true,
-            )
+        val event = coreGroupSystemEvent(systemType = "group_description_changed", text = "Alice removed you")
 
-        assertEquals(
-            "Group updated",
-            GroupSystemEvents.summary(event, actorName = null, subjectName = null),
-        )
+        assertEquals("Group updated", GroupSystemEvents.summary(event, actorName = null, subjectName = null))
     }
 
     @Test
@@ -377,14 +319,11 @@ class GroupSystemEventsTest {
     @Test
     fun summaryRendersRenameDiffWhenOldNameIsKnown() {
         val event =
-            GroupSystemEvent(
+            coreGroupSystemEvent(
                 systemType = "group_renamed",
-                text = "",
                 actor = "d9",
-                subject = null,
                 name = "Marmot Protocol",
                 oldName = "Marmot Lab",
-                fromAuthenticatedStateProjection = true,
             )
 
         assertEquals(
@@ -398,15 +337,7 @@ class GroupSystemEventsTest {
         // The name-free passive form is what feeds chat-list previews and
         // notification bodies; it must carry the diff too when old name is known.
         val event =
-            GroupSystemEvent(
-                systemType = "group_renamed",
-                text = "",
-                actor = null,
-                subject = null,
-                name = "Marmot Protocol",
-                oldName = "Marmot Lab",
-                fromAuthenticatedStateProjection = true,
-            )
+            coreGroupSystemEvent(systemType = "group_renamed", name = "Marmot Protocol", oldName = "Marmot Lab")
 
         assertEquals(
             "The group was renamed from “Marmot Lab” to “Marmot Protocol”",
@@ -417,14 +348,11 @@ class GroupSystemEventsTest {
     @Test
     fun summaryRendersSelfRenameDiff() {
         val event =
-            GroupSystemEvent(
+            coreGroupSystemEvent(
                 systemType = "group_renamed",
-                text = "",
                 actor = "d9",
-                subject = null,
                 name = "Marmot Protocol",
                 oldName = "Marmot Lab",
-                fromAuthenticatedStateProjection = true,
             )
 
         assertEquals(
@@ -437,16 +365,7 @@ class GroupSystemEventsTest {
     fun summaryFallsBackToNewNameWhenOldNameAbsent() {
         // No old name: keep the existing new-name-only behavior, never an
         // "Unknown → New" diff.
-        val event =
-            GroupSystemEvent(
-                systemType = "group_renamed",
-                text = "",
-                actor = "d9",
-                subject = null,
-                name = "Marmot Protocol",
-                oldName = null,
-                fromAuthenticatedStateProjection = true,
-            )
+        val event = coreGroupSystemEvent(systemType = "group_renamed", actor = "d9", name = "Marmot Protocol")
 
         assertEquals(
             "alice renamed the group to “Marmot Protocol”",
@@ -459,15 +378,7 @@ class GroupSystemEventsTest {
         // First-ever name set / blank old name must not synthesize a diff; it
         // renders the dedicated named-the-group form instead.
         val event =
-            GroupSystemEvent(
-                systemType = "group_renamed",
-                text = "",
-                actor = "d9",
-                subject = null,
-                name = "Marmot Lab",
-                oldName = "   ",
-                fromAuthenticatedStateProjection = true,
-            )
+            coreGroupSystemEvent(systemType = "group_renamed", actor = "d9", name = "Marmot Lab", oldName = "   ")
 
         assertEquals(
             "alice named the group “Marmot Lab”",
@@ -481,14 +392,11 @@ class GroupSystemEventsTest {
         // after sanitization, so it falls back to the new-name form rather than
         // creating a "old → new" surface where old and new look identical.
         val event =
-            GroupSystemEvent(
+            coreGroupSystemEvent(
                 systemType = "group_renamed",
-                text = "",
                 actor = "d9",
-                subject = null,
                 name = "Marmot Lab",
                 oldName = "Marmot   Lab",
-                fromAuthenticatedStateProjection = true,
             )
 
         assertEquals(
@@ -503,14 +411,11 @@ class GroupSystemEventsTest {
         // be stripped from old AND new before rendering, and the “ ” delimiters
         // around each keep the names visually fenced from the row's own copy.
         val event =
-            GroupSystemEvent(
+            coreGroupSystemEvent(
                 systemType = "group_renamed",
-                text = "",
                 actor = "d9",
-                subject = null,
                 name = "New\u200bName\u2066",
                 oldName = "\u202EOld\u200dName",
-                fromAuthenticatedStateProjection = true,
             )
 
         assertEquals(
@@ -526,18 +431,11 @@ class GroupSystemEventsTest {
                 """"data":{"name":"Marmot Protocol","old_name":"Marmot Lab"}}"""
 
         val structured =
-            GroupSystemEventFfi(
-                provenance = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE,
-                actorDisplayName = null,
-                subjectDisplayName = null,
+            coreGroupSystemEventFfi(
                 systemType = "group_renamed",
                 text = "Group renamed",
                 actorAccountIdHex = "alice",
-                subjectAccountIdHex = null,
                 name = "Marmot Protocol",
-                oldName = null,
-                oldRetentionSeconds = null,
-                newRetentionSeconds = null,
             )
 
         assertEquals(
@@ -552,18 +450,11 @@ class GroupSystemEventsTest {
         // not carry a previous name yet. resolve() must still backfill old_name
         // from the JSON payload so the diff shows on that path.
         val structured =
-            GroupSystemEventFfi(
-                provenance = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE,
-                actorDisplayName = null,
-                subjectDisplayName = null,
+            coreGroupSystemEventFfi(
                 systemType = "group_renamed",
                 text = "Group renamed",
                 actorAccountIdHex = "alice",
-                subjectAccountIdHex = null,
                 name = "Marmot Protocol",
-                oldName = null,
-                oldRetentionSeconds = null,
-                newRetentionSeconds = null,
             )
         val json =
             """{"v":1,"system_type":"group_renamed",""" +
@@ -577,33 +468,14 @@ class GroupSystemEventsTest {
 
     @Test
     fun renamedWithoutNameRendersFallbackNotText() {
-        val event =
-            GroupSystemEvent(
-                systemType = "group_renamed",
-                text = "You are no longer an admin",
-                actor = null,
-                subject = null,
-                name = null,
-                fromAuthenticatedStateProjection = true,
-            )
+        val event = coreGroupSystemEvent(systemType = "group_renamed", text = "You are no longer an admin")
 
-        assertEquals(
-            "Group updated",
-            GroupSystemEvents.summary(event, actorName = null, subjectName = null),
-        )
+        assertEquals("Group updated", GroupSystemEvents.summary(event, actorName = null, subjectName = null))
     }
 
     @Test
     fun actorAttributionFallsBackToTheEventSigner() {
-        val unattributed =
-            GroupSystemEvent(
-                systemType = "member_added",
-                text = "",
-                actor = null,
-                subject = "ab12cd",
-                name = null,
-                fromAuthenticatedStateProjection = true,
-            )
+        val unattributed = coreGroupSystemEvent(systemType = "member_added", subject = "ab12cd")
 
         // Signer fills in for a missing data.actor; an explicit actor wins;
         // passive voice only when neither names the committer.
@@ -627,15 +499,7 @@ class GroupSystemEventsTest {
 
     @Test
     fun selfSubjectRendersTheYouForms() {
-        val added =
-            GroupSystemEvent(
-                systemType = "member_added",
-                text = "",
-                actor = "ef34",
-                subject = "ab12cd",
-                name = null,
-                fromAuthenticatedStateProjection = true,
-            )
+        val added = coreGroupSystemEvent(systemType = "member_added", actor = "ef34", subject = "ab12cd")
 
         assertEquals(
             "alice added you",
@@ -669,23 +533,7 @@ class GroupSystemEventsTest {
     private fun appRecord(
         plaintext: String,
         direction: String,
-    ) = AppMessageRecordFfi(
-        invalidated = false,
-        messageIdHex = "message",
-        direction = direction,
-        groupIdHex = "group",
-        sender = actorHex,
-        plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-        kind = 1210uL,
-        tags = emptyList(),
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
-    )
+    ) = coreMessageRecord(direction = direction, sender = actorHex, plaintext = plaintext, kind = 1210uL)
 
     /** Wraps a group-system event in the complete timeline projection consumed by rendering. */
     private fun timelineRecord(

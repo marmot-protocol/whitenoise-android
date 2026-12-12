@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.audio
 
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,27 +24,18 @@ class ConversationDictationFinalTailCoverageTest : ConversationDictationControll
         runTest {
             val validation = CompletableDeferred<ConversationDictationTargetValidation>()
             var sends = 0
-            val f =
-                fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
-                    targetValidationScope = this,
-                    targetValidator = { _, _ -> validation.await() },
-                    sendTranscriptIfOriginUnchanged = {
-                        sends++
-                        true
-                    },
-                )
-            f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+            val f = sendFixture(this, targetValidator = { _, _ -> validation.await() }, send = countSend { sends++ })
+            f.start()
             runCurrent()
             f.controller.send()
-            f.platform.listener.onResult("tail")
+            f.onResult("tail")
             runCurrent()
             f.controller.interruptForAudioFocusLoss()
-            assertEquals("Draft", f.drafts.getValue(key()).text)
+            assertEquals("Draft", f.text)
             validation.complete(ConversationDictationTargetValidation.Available)
             advanceUntilIdle()
             assertEquals(1, sends)
-            assertEquals("", f.drafts.getValue(key()).text)
+            assertEquals("", f.text)
         }
 
     /** Automatic silence completion is no user choice, so focus loss still keeps the draft unsent. */
@@ -54,35 +44,26 @@ class ConversationDictationFinalTailCoverageTest : ConversationDictationControll
     fun focusInterruptionDuringAutomaticSendNeverSends() =
         runTest {
             val sent = mutableListOf<String>()
-            val platform =
-                FakePlatform().apply {
-                    pendingCallerAudio = true
-                    capturedSilenceMillis = 0L
-                }
+            val platform = callerAudioPlatform(silenceMillis = 0L)
             val f =
                 fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
+                    draft = draftOf("Draft", atEnd = true),
                     platform = platform,
                     finishAfterSilenceMillis = { 3_000L },
                     silenceDeliveryMode = { ConversationDictationDeliveryMode.SendOnFinish },
-                    targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
+                    targetValidator = AVAILABLE_TARGET,
                     targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        sent += request.payload
-                        true
-                    },
+                    sendTranscriptIfOriginUnchanged = recordPayloads(sent),
                 )
-            f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+            f.start()
             platform.capturedSilenceMillis = 3_000L
             f.scheduler.advanceBy(3_000L)
-            // Automatic completion must already be finishing, or this would only cover the before-finish path.
-            assertTrue(f.controller.state is ConversationDictationState.Processing)
+            assertTrue(f.isProcessing)
             f.controller.interruptForAudioFocusLoss()
-            platform.pendingCallerAudio = false
-            platform.listener.onResult("late tail")
+            f.finishPending("late tail")
             advanceUntilIdle()
             assertEquals(emptyList<String>(), sent)
-            assertEquals("Draft", f.drafts.getValue(key()).text)
+            assertEquals("Draft", f.text)
         }
 
     /** A failed final chunk blocks every automatic partial Send; Retry includes the recovered tail. */
@@ -94,18 +75,14 @@ class ConversationDictationFinalTailCoverageTest : ConversationDictationControll
                 val sent = mutableListOf<String>()
                 val f =
                     fixture(
-                        draft = TextFieldValue(""),
                         finishAfterSilenceMillis = { if (mode == "automatic") 3_000L else null },
                         silenceDeliveryMode = { ConversationDictationDeliveryMode.SendOnFinish },
                         targetValidationScope = this,
-                        sendTranscriptIfOriginUnchanged = {
-                            it.beginDispatch().also { claimed -> if (claimed) sent += it.payload }
-                        },
+                        sendTranscriptIfOriginUnchanged = recordPayloads(sent, claimDispatch = true),
                     )
-                f.platform.pendingCallerAudio = true
-                f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+                f.startPending()
                 f.platform.tracksCallerAudioDisposal = true
-                f.platform.listener.onResult("first")
+                f.onResult("first")
                 f.scheduler.runDelay(500L)
                 when (mode) {
                     "automatic" -> {
@@ -120,28 +97,21 @@ class ConversationDictationFinalTailCoverageTest : ConversationDictationControll
                 val stale = f.platform.listener
                 exhaustFinalNoMatch(f)
                 advanceUntilIdle()
-                val failed = f.controller.state as ConversationDictationState.Failed
-                assertEquals("first", failed.retainedTranscript)
+                val failed = f.assertFailed(retained = "first", expectedText = "first")
                 assertTrue(failed.recognitionIncomplete)
                 assertTrue(f.controller.canRetryRetainedAudio)
                 assertTrue(f.platform.pendingCallerAudio)
                 assertTrue(sent.isEmpty())
-                assertEquals("first", f.drafts.getValue(key()).text)
                 assertEquals(0, rejected.acknowledgedCallerAudio)
                 f.controller.onAppForegrounded()
                 stale.onResult("stale tail")
-                assertTrue(f.controller.state is ConversationDictationState.Failed)
+                assertTrue(f.isFailed)
                 f.controller.retry()
                 f.scheduler.runDelay(50L)
-                f.platform.pendingCallerAudio = false
-                f.platform.listener.onResult("recovered tail")
+                f.finishPending("recovered tail")
                 advanceUntilIdle()
                 assertTrue(sent.isEmpty())
-                assertEquals(
-                    "first recovered tail",
-                    f.drafts.getValue(key()).text,
-                )
-                assertTrue(f.controller.state is ConversationDictationState.Idle)
+                f.assertIdle("first recovered tail")
             }
         }
 
@@ -151,18 +121,10 @@ class ConversationDictationFinalTailCoverageTest : ConversationDictationControll
     fun silentFinalTailAfterSendDeliversOnFirstEmptyResult() =
         runTest {
             val sent = mutableListOf<String>()
-            val f =
-                fixture(
-                    draft = TextFieldValue(""),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = {
-                        it.beginDispatch().also { accepted -> if (accepted) sent += it.payload }
-                    },
-                )
-            f.platform.pendingCallerAudio = true
-            f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+            val f = sendFixture(this, draft = TextFieldValue(""), send = recordPayloads(sent, claimDispatch = true))
+            f.startPending()
             if (f.platform.sessions.isEmpty()) f.scheduler.runDelay(500L)
-            f.platform.listener.onResult("first")
+            f.onResult("first")
             f.scheduler.runDelay(500L)
             f.controller.send()
             val tail = f.platform.session
@@ -170,11 +132,11 @@ class ConversationDictationFinalTailCoverageTest : ConversationDictationControll
             tail.callerAudioHasSpeech = false
             tail.callerAudioFeedComplete = false
             f.platform.pendingCallerAudio = false
-            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+            f.onError(ConversationDictationFailure.NoMatch)
             advanceUntilIdle()
             assertEquals(1, tail.acknowledgedCallerAudio)
             assertEquals(0, tail.retriedCallerAudioWithFollowingAudio)
             assertEquals(listOf("first"), sent)
-            assertTrue(f.controller.state is ConversationDictationState.Idle)
+            assertTrue(f.isIdle)
         }
 }

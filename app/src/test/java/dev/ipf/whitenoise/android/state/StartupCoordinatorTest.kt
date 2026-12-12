@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -12,7 +13,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StartupCoordinatorTest {
-    /** Existing-account requests remain blocked until the host grants native automatic permission. */
     @Test
     fun hostPermissionContainmentPreventsStartupRequestAdmission() =
         runTest {
@@ -34,7 +34,6 @@ class StartupCoordinatorTest {
             assertEquals(true, runtime.policy.automatic)
         }
 
-    /** Configuration follows construction in the native context, ahead of caller work queued while constructing. */
     @Test
     fun configureDoesNotWaitBehindCallerWorkQueuedDuringConstruction() =
         runTest {
@@ -45,7 +44,6 @@ class StartupCoordinatorTest {
             launch(caller) {
                 coordinator.open(
                     construct = {
-                        // Stands in for the first composition the main thread produces while the client is built.
                         launch(caller) { events += "caller work" }
                         Any()
                     },
@@ -104,12 +102,7 @@ class StartupCoordinatorTest {
             var constructed: Any? = null
             val firstAttempt =
                 runCatching {
-                    coordinator.open(
-                        construct = { construct().also { constructed = it } },
-                        configure = configure,
-                        start = start,
-                        closeAfterFailure = closeAfterFailure,
-                    )
+                    coordinator.open({ construct().also { constructed = it } }, configure, start, closeAfterFailure)
                     error("later bootstrap stage failed")
                 }
             val retry = coordinator.open(construct, configure, start, closeAfterFailure)
@@ -129,18 +122,16 @@ class StartupCoordinatorTest {
             val closed = mutableListOf<Any>()
             var configurations = 0
             var starts = 0
-            val construct = {
-                Any().also { constructed += it }
+            val open: suspend () -> Any = {
+                coordinator.open(
+                    construct = { Any().also(constructed::add) },
+                    configure = { if (++configurations == 1) error("configure failed") },
+                    start = { starts += 1 },
+                    closeAfterFailure = { closed += it },
+                )
             }
-            val configure: suspend (Any) -> Unit = {
-                configurations += 1
-                if (configurations == 1) error("configure failed")
-            }
-            val start: suspend (Any) -> Unit = { starts += 1 }
-            val closeAfterFailure: suspend (Any) -> Unit = { closed += it }
-            val firstAttempt = runCatching { coordinator.open(construct, configure, start, closeAfterFailure) }
-            val retry = coordinator.open(construct, configure, start, closeAfterFailure)
-            assertTrue(firstAttempt.isFailure)
+            assertTrue(runCatching { open() }.isFailure)
+            val retry = open()
             assertEquals(2, constructed.size)
             assertSame(constructed[0], closed.single())
             assertSame(constructed[1], retry)
@@ -156,16 +147,16 @@ class StartupCoordinatorTest {
             val configured = mutableListOf<Any>()
             val closed = mutableListOf<Any>()
             var starts = 0
-            val construct = { Any().also { constructed += it } }
-            val configure: suspend (Any) -> Unit = { configured += it }
-            val start: suspend (Any) -> Unit = {
-                starts += 1
-                if (starts == 1) error("start failed")
+            val open: suspend () -> Any = {
+                coordinator.open(
+                    construct = { Any().also(constructed::add) },
+                    configure = { configured += it },
+                    start = { if (++starts == 1) error("start failed") },
+                    closeAfterFailure = { closed += it },
+                )
             }
-            val closeAfterFailure: suspend (Any) -> Unit = { closed += it }
-            val firstAttempt = runCatching { coordinator.open(construct, configure, start, closeAfterFailure) }
-            val retry = coordinator.open(construct, configure, start, closeAfterFailure)
-            assertTrue(firstAttempt.isFailure)
+            assertTrue(runCatching { open() }.isFailure)
+            val retry = open()
             assertEquals(2, constructed.size)
             assertSame(constructed[0], closed.single())
             assertSame(constructed[1], retry)
@@ -184,23 +175,27 @@ class StartupCoordinatorTest {
             var configurations = 0
             var starts = 0
             var closes = 0
-            val construct = {
-                constructions += 1
-                Any()
+            val open: suspend () -> Result<Any> = {
+                runCatching {
+                    coordinator.open(
+                        construct = {
+                            constructions += 1
+                            Any()
+                        },
+                        configure = { configurations += 1 },
+                        start = {
+                            starts += 1
+                            throw startupFailure
+                        },
+                        closeAfterFailure = {
+                            closes += 1
+                            throw cleanupFailure
+                        },
+                    )
+                }
             }
-            val configure: suspend (Any) -> Unit = { configurations += 1 }
-            val start: suspend (Any) -> Unit = {
-                starts += 1
-                throw startupFailure
-            }
-            val closeAfterFailure: suspend (Any) -> Unit = {
-                closes += 1
-                throw cleanupFailure
-            }
-            val firstAttempt = runCatching { coordinator.open(construct, configure, start, closeAfterFailure) }
-            val retry = runCatching { coordinator.open(construct, configure, start, closeAfterFailure) }
-            assertSame(startupFailure, firstAttempt.exceptionOrNull())
-            assertSame(startupFailure, retry.exceptionOrNull())
+            assertSame(startupFailure, open().exceptionOrNull())
+            assertSame(startupFailure, open().exceptionOrNull())
             assertEquals(cleanupFailure::class, startupFailure.suppressed.single()::class)
             assertEquals(cleanupFailure.message, startupFailure.suppressed.single().message)
             assertEquals(1, constructions)
@@ -209,10 +204,9 @@ class StartupCoordinatorTest {
             assertEquals(1, closes)
         }
 
-    /** Minimal native-worker model with separate account policy and host permission containment. */
     private class FakeAttachmentRuntime {
         val accounts = listOf("existing")
-        var policy = dev.ipf.marmotkit.AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
+        var policy = AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
         var automaticPermissionGranted = false
         var admittedAutomaticRequests = 0
 

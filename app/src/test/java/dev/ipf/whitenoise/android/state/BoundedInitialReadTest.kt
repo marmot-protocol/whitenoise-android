@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -15,16 +16,7 @@ class BoundedInitialReadTest {
         runTest {
             var closed = false
             val resource = Any()
-            assertSame(
-                resource,
-                awaitBoundedInitialResourceRead(
-                    budgetMillis = 1_000L,
-                    producerDispatcher = StandardTestDispatcher(testScheduler),
-                    read = { resource },
-                    closeLate = { closed = true },
-                    onTimeout = { error("unexpected timeout") },
-                ),
-            )
+            assertSame(resource, boundedRead(1_000L, { resource }, closeLate = { closed = true }))
             assertEquals(false, closed)
         }
 
@@ -35,26 +27,25 @@ class BoundedInitialReadTest {
             val closed = CompletableDeferred<Unit>()
             var closeCount = 0
             var timedOut = false
-            try {
-                awaitBoundedInitialResourceRead(
-                    budgetMillis = 10L,
-                    producerDispatcher = StandardTestDispatcher(testScheduler),
-                    read = {
-                        releaseRead.await()
-                        "subscription"
-                    },
-                    closeLate = {
-                        closeCount += 1
-                        closed.complete(Unit)
-                    },
-                    onTimeout = {
-                        timedOut = true
-                        throw ConversationInitialLoadTimeoutException()
-                    },
-                )
-                fail("expected the timeout branch to throw")
-            } catch (_: ConversationInitialLoadTimeoutException) {
-            }
+            val thrown =
+                runCatching {
+                    boundedRead(
+                        budgetMillis = 10L,
+                        read = {
+                            releaseRead.await()
+                            "subscription"
+                        },
+                        closeLate = {
+                            closeCount += 1
+                            closed.complete(Unit)
+                        },
+                        onTimeout = {
+                            timedOut = true
+                            throw ConversationInitialLoadTimeoutException()
+                        },
+                    )
+                }.exceptionOrNull()
+            assertTrue("expected the timeout branch to throw", thrown is ConversationInitialLoadTimeoutException)
             releaseRead.complete(Unit)
             closed.await()
             assertTrue(timedOut)
@@ -65,54 +56,31 @@ class BoundedInitialReadTest {
     fun failedReadRethrowsTheOriginalError() =
         runTest {
             val boom = IllegalArgumentException("local read failed")
-            try {
-                awaitBoundedInitialResourceRead(
-                    budgetMillis = 1_000L,
-                    producerDispatcher = StandardTestDispatcher(testScheduler),
-                    read = { throw boom },
-                    closeLate = {},
-                    onTimeout = { error("unexpected timeout") },
-                )
-                fail("expected the read failure to rethrow")
-            } catch (thrown: IllegalArgumentException) {
-                assertSame(boom, thrown)
-            }
+            val thrown = runCatching { boundedRead<Unit>(1_000L, { throw boom }) }.exceptionOrNull()
+            assertSame(boom, thrown)
         }
 
     @Test
     fun successfulSubscriptionCannotLeaveAHangingInitialSnapshotUnbounded() =
         runTest {
-            val subscription =
-                awaitBoundedInitialResourceRead(
-                    budgetMillis = 1_000L,
-                    producerDispatcher = StandardTestDispatcher(testScheduler),
-                    read = { "subscription" },
-                    closeLate = {},
-                    onTimeout = { error("unexpected subscription timeout") },
-                )
+            val subscription = boundedRead(1_000L, { "subscription" })
             val releaseSnapshot = CompletableDeferred<Unit>()
             val snapshotFinished = CompletableDeferred<Unit>()
-            var timedOut = false
             val snapshotRead =
-                SingleFlightBoundedInitialSnapshotRead<String>(
-                    budgetMillis = 10L,
-                    producerDispatcher = StandardTestDispatcher(testScheduler),
-                )
+                SingleFlightBoundedInitialSnapshotRead<String>(10L, StandardTestDispatcher(testScheduler))
             assertEquals("subscription", subscription)
-            try {
-                snapshotRead.await {
-                    releaseSnapshot.await()
-                    snapshotFinished.complete(Unit)
-                    "snapshot"
-                }
-                fail("expected the snapshot timeout")
-            } catch (_: ConversationInitialLoadTimeoutException) {
-                timedOut = true
-            }
+            val thrown =
+                runCatching {
+                    snapshotRead.await {
+                        releaseSnapshot.await()
+                        snapshotFinished.complete(Unit)
+                        "snapshot"
+                    }
+                }.exceptionOrNull()
+            assertTrue("expected the snapshot timeout", thrown is ConversationInitialLoadTimeoutException)
             releaseSnapshot.complete(Unit)
             snapshotFinished.await()
             snapshotRead.cancel()
-            assertTrue(timedOut)
         }
 
     @Test
@@ -123,10 +91,7 @@ class BoundedInitialReadTest {
             var maxActiveReads = 0
             var startedReads = 0
             val snapshotRead =
-                SingleFlightBoundedInitialSnapshotRead<String>(
-                    budgetMillis = 10L,
-                    producerDispatcher = StandardTestDispatcher(testScheduler),
-                )
+                SingleFlightBoundedInitialSnapshotRead<String>(10L, StandardTestDispatcher(testScheduler))
             try {
                 repeat(3) { attempt ->
                     try {
@@ -143,11 +108,13 @@ class BoundedInitialReadTest {
                         }
                         fail("expected the bounded snapshot read to remain unavailable")
                     } catch (throwable: ConversationInitialLoadException) {
-                        if (attempt == 0) {
-                            assertTrue(throwable is ConversationInitialLoadTimeoutException)
-                        } else {
-                            assertTrue(throwable is ConversationInitialLoadStillInFlightException)
-                        }
+                        val expected =
+                            if (attempt == 0) {
+                                throwable is ConversationInitialLoadTimeoutException
+                            } else {
+                                throwable is ConversationInitialLoadStillInFlightException
+                            }
+                        assertTrue(expected)
                     }
                 }
                 assertEquals(1, startedReads)
@@ -174,26 +141,30 @@ class BoundedInitialReadTest {
             var startedReads = 0
             var closeCount = 0
             val resourceRead =
-                SingleFlightBoundedInitialResourceRead<String>(
-                    budgetMillis = 10L,
-                    producerDispatcher = StandardTestDispatcher(testScheduler),
-                    closeUnclaimed = { closeCount += 1 },
-                )
+                SingleFlightBoundedInitialResourceRead<String>(10L, StandardTestDispatcher(testScheduler)) {
+                    closeCount += 1
+                }
             try {
-                try {
-                    resourceRead.await {
-                        startedReads += 1
-                        releaseRead.await()
-                        "subscription"
-                    }
-                    fail("expected the first resource read to time out")
-                } catch (_: ConversationInitialLoadTimeoutException) {
-                }
-                try {
-                    resourceRead.await { error("an active producer must remain single-flight") }
-                    fail("expected the active resource read to reject a duplicate retry")
-                } catch (_: ConversationInitialLoadStillInFlightException) {
-                }
+                val first =
+                    runCatching {
+                        resourceRead.await {
+                            startedReads += 1
+                            releaseRead.await()
+                            "subscription"
+                        }
+                    }.exceptionOrNull()
+                assertTrue(
+                    "expected the first resource read to time out",
+                    first is ConversationInitialLoadTimeoutException,
+                )
+                val second =
+                    runCatching {
+                        resourceRead.await { error("an active producer must remain single-flight") }
+                    }.exceptionOrNull()
+                assertTrue(
+                    "expected the active resource read to reject a duplicate retry",
+                    second is ConversationInitialLoadStillInFlightException,
+                )
                 assertEquals(1, startedReads)
                 releaseRead.complete(Unit)
                 testScheduler.runCurrent()
@@ -213,22 +184,18 @@ class BoundedInitialReadTest {
             val closed = CompletableDeferred<Unit>()
             var closeCount = 0
             val resourceRead =
-                SingleFlightBoundedInitialResourceRead<String>(
-                    budgetMillis = 10L,
-                    producerDispatcher = StandardTestDispatcher(testScheduler),
-                    closeUnclaimed = {
-                        closeCount += 1
-                        closed.complete(Unit)
-                    },
-                )
-            try {
-                resourceRead.await {
-                    releaseRead.await()
-                    "subscription"
+                SingleFlightBoundedInitialResourceRead<String>(10L, StandardTestDispatcher(testScheduler)) {
+                    closeCount += 1
+                    closed.complete(Unit)
                 }
-                fail("expected the resource read to time out")
-            } catch (_: ConversationInitialLoadTimeoutException) {
-            }
+            val thrown =
+                runCatching {
+                    resourceRead.await {
+                        releaseRead.await()
+                        "subscription"
+                    }
+                }.exceptionOrNull()
+            assertTrue("expected the resource read to time out", thrown is ConversationInitialLoadTimeoutException)
             resourceRead.cancel()
             releaseRead.complete(Unit)
             closed.await()
@@ -244,4 +211,18 @@ class BoundedInitialReadTest {
         assertEquals(false, shouldOfferConversationLoadRetry(ConversationInitialLoadStillInFlightException()))
         assertEquals(true, shouldOfferConversationLoadRetry(IllegalStateException("stream ended")))
     }
+
+    private suspend fun <T> TestScope.boundedRead(
+        budgetMillis: Long,
+        read: suspend () -> T,
+        closeLate: (T) -> Unit = {},
+        onTimeout: () -> Nothing = { error("unexpected timeout") },
+    ): T =
+        awaitBoundedInitialResourceRead(
+            budgetMillis = budgetMillis,
+            producerDispatcher = StandardTestDispatcher(testScheduler),
+            read = read,
+            closeLate = closeLate,
+            onTimeout = onTimeout,
+        )
 }

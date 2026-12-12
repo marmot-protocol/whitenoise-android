@@ -72,9 +72,7 @@ class GroupProjectorTest {
         // Hex compare is case-insensitive, like the rest of the roster checks.
         assertTrue(implicitDm(listOf(aliceSelf, bobPeer), active = "ALICE", target = "BOB"))
         // Target pasted as an npub the caller maps back to the peer's hex.
-        assertTrue(
-            implicitDm(listOf(aliceSelf, bobPeer), target = "npub1bob", equivalentTarget = { it == "bob" }),
-        )
+        assertTrue(implicitDm(listOf(aliceSelf, bobPeer), target = "npub1bob", equivalentTarget = { it == "bob" }))
     }
 
     @Test

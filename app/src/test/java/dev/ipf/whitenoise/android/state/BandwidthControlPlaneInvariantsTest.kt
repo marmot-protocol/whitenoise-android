@@ -33,16 +33,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Regression invariants for control-plane bandwidth reductions: hydrated profile cooldown and
- * missing-profile exponential backoff (without penalizing offline failures), foreground catch-up
- * cooldown, NIP-05/LUD-16 directory lookup caching with transient-failure bypass and cancellation
- * handoff, and incremental Zapstore update checks with weekly full reconciliation.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class BandwidthControlPlaneInvariantsTest {
-    /** Verifies hydrated profiles use the 30-minute cooldown while missing profiles back off exponentially. */
     @Test
     fun profileRefreshGateAppliesHydratedCooldownAndExponentialMissingBackoff() {
         val gate = ProfileRefreshPolicy.createGate()
@@ -66,7 +59,6 @@ class BandwidthControlPlaneInvariantsTest {
         assertFalse(gate.tryStart(missingPubkey, now + 29L * 60L * 1_000L))
     }
 
-    /** Verifies offline or cancelled refresh failures keep the current backoff step instead of escalating it. */
     @Test
     fun profileRefreshGateDoesNotAdvanceMissingBackoffOnTransientFailure() {
         val gate = ProfileRefreshPolicy.createGate()
@@ -83,7 +75,6 @@ class BandwidthControlPlaneInvariantsTest {
         assertTrue(gate.tryStart(pubkey, now))
     }
 
-    /** Verifies brief foreground switches skip catch-up unless push, account, runtime, or network changed. */
     @Test
     fun foregroundCatchUpCooldownSkipsBriefSwitchAndBypassesOnPushOrStateChange() {
         var nowMs = 10_000L
@@ -105,40 +96,25 @@ class BandwidthControlPlaneInvariantsTest {
         assertFalse(cooldown.shouldSkip(keyA, pendingPushWakeGeneration = 0L))
     }
 
-    /** Verifies concurrent NIP-05/LUD-16 lookups coalesce and transient null fetches are never cached. */
     @Test
     fun directoryLookupLeavesTransientFailuresUncachedWhileCachingDefinitiveResults() =
         runTest {
             var nowMs = 100_000L
-            val nip05Cache =
-                DirectoryLookupCache<String>(positiveTtlMillis = 60_000L, negativeTtlMillis = 10_000L) {
-                    nowMs
-                }
-            val lud16Cache =
-                DirectoryLookupCache<Unit>(positiveTtlMillis = 60_000L, negativeTtlMillis = 10_000L) {
-                    nowMs
-                }
+            val nip05Cache = DirectoryLookupCache<String>(60_000L, 10_000L) { nowMs }
+            val lud16Cache = DirectoryLookupCache<Unit>(60_000L, 10_000L) { nowMs }
             val pubkey = "e".repeat(64)
             val validLud16 =
                 """{"tag":"payRequest","callback":"https://pay.example/cb","minSendable":1000,"maxSendable":5000}"""
 
-            // Transient fetch failure (null body) must never poison subsequent retries inside negative TTL.
             val lud16Fetches = AtomicInteger()
-            assertFalse(
-                Lud16Resolver.resolveWithCache("alice@pay.example", lud16Cache) {
-                    if (lud16Fetches.incrementAndGet() == 1) null else validLud16
-                },
-            )
-            assertTrue(
-                Lud16Resolver.resolveWithCache("alice@pay.example", lud16Cache) {
-                    if (lud16Fetches.incrementAndGet() == 1) null else validLud16
-                },
-            )
+            val fetchLud16: suspend (String) -> String? = {
+                if (lud16Fetches.incrementAndGet() == 1) null else validLud16
+            }
+            assertFalse(Lud16Resolver.resolveWithCache("alice@pay.example", lud16Cache, fetchLud16))
+            assertTrue(Lud16Resolver.resolveWithCache("alice@pay.example", lud16Cache, fetchLud16))
             assertEquals(2, lud16Fetches.get())
-            // Cached positive answer serves with zero additional fetches until TTL expires.
             assertTrue(Lud16Resolver.resolveWithCache("alice@pay.example", lud16Cache) { error("cached") })
 
-            // Definitive negative (valid HTTP 200 body without the user) IS cached for negativeTtlMillis.
             val nip05Fetches = AtomicInteger()
             assertNull(
                 Nip05Resolver.resolveWithCache("bob@nostr.example", nip05Cache) {
@@ -159,7 +135,6 @@ class BandwidthControlPlaneInvariantsTest {
             assertEquals(2, nip05Fetches.get())
         }
 
-    /** Verifies cancelling the owner of an in-flight directory lookup hands off cleanly to joined callers. */
     @Test
     fun directoryLookupHandsOffJoinedWaiterWhenOwnerIsCancelled() =
         runTest {
@@ -192,7 +167,6 @@ class BandwidthControlPlaneInvariantsTest {
             assertEquals(2, calls.get())
         }
 
-    /** Verifies an in-flight directory lookup finishing after clear() does not refill the cache. */
     @Test
     fun directoryLookupClearPreventsInFlightRefill() =
         runTest {
@@ -224,27 +198,14 @@ class BandwidthControlPlaneInvariantsTest {
             assertEquals(2, calls.get())
         }
 
-    /** Verifies automatic Zapstore checks send inclusive `since` and reconcile withdrawn releases weekly. */
     @Test
     fun zapstoreIncrementalQuerySendsSinceWatermarkAndRunsWeeklyFullReconciliation() =
         runTest {
             val receivedFilters = mutableListOf<JSONObject>()
             val eventsSent = AtomicInteger()
             val releases = mutableListOf(1_700_000_100L to "2026.5.1", 1_700_000_200L to "2026.5.2")
-            val factory =
-                IncrementalZapstoreRelayFactory(
-                    scope = this,
-                    releaseTimestamps = releases,
-                    receivedFilters = receivedFilters,
-                    eventsSent = eventsSent,
-                )
-            val client =
-                ZapstoreReleaseClient(
-                    httpClient = factory,
-                    relayUrl = "wss://zapstore-test.example/",
-                    publisherPubkey = "c".repeat(64),
-                    verifyEvent = { true },
-                )
+            val factory = IncrementalZapstoreRelayFactory(this, releases, receivedFilters, eventsSent)
+            val client = ZapstoreReleaseClient(factory, "wss://zapstore-test.example/", "c".repeat(64)) { true }
 
             val context = RuntimeEnvironment.getApplication().applicationContext
             context
@@ -269,7 +230,6 @@ class BandwidthControlPlaneInvariantsTest {
             assertFalse(receivedFilters.last().has("since"))
             assertEquals(2, eventsSent.get())
 
-            // Day 2 automatic check sends inclusive since = 1_700_000_200 and discovers a same-second release.
             releases += 1_700_000_200L to "2026.5.3"
             nowMs += AppUpdateRepository.CHECK_INTERVAL_MS
             val day2 = requireNotNull(repository.refreshAutomatically("2026.5.0"))
@@ -278,13 +238,11 @@ class BandwidthControlPlaneInvariantsTest {
             assertEquals(1_700_000_200L, receivedFilters.last().getLong("since"))
             assertEquals(4, eventsSent.get())
 
-            // Manual Check now bypasses watermark and performs a full authoritative check.
             val manual = repository.refresh("2026.5.0")
             assertEquals("2026.5.3", manual.latestVersion)
             assertFalse(receivedFilters.last().has("since"))
             assertEquals(7, eventsSent.get())
 
-            // After the 7-day full reconciliation interval, automatic check runs full and drops withdrawn releases.
             releases.removeAt(releases.lastIndex)
             nowMs += AppUpdateRepository.FULL_RECONCILE_INTERVAL_MS
             val day9 = requireNotNull(repository.refreshAutomatically("2026.5.0"))
@@ -292,7 +250,6 @@ class BandwidthControlPlaneInvariantsTest {
             assertFalse(receivedFilters.last().has("since"))
         }
 
-    /** Fake Zapstore WebSocket relay factory serving kind-30063 release events honoring `since`. */
     private class IncrementalZapstoreRelayFactory(
         private val scope: CoroutineScope,
         private val releaseTimestamps: List<Pair<Long, String>>,
@@ -319,18 +276,18 @@ class BandwidthControlPlaneInvariantsTest {
                             releaseTimestamps.forEachIndexed { idx, (ts, ver) ->
                                 if (since == 0L || ts >= since) {
                                     eventsSent.incrementAndGet()
+                                    val tags =
+                                        JSONArray()
+                                            .put(JSONArray().put("i").put("dev.ipf.whitenoise.android"))
+                                            .put(JSONArray().put("version").put(ver))
                                     val event =
                                         JSONObject()
                                             .put("id", "%064x".format(idx + 1))
                                             .put("pubkey", "c".repeat(64))
                                             .put("created_at", ts)
                                             .put("kind", 30063)
-                                            .put(
-                                                "tags",
-                                                JSONArray()
-                                                    .put(JSONArray().put("i").put("dev.ipf.whitenoise.android"))
-                                                    .put(JSONArray().put("version").put(ver)),
-                                            ).put("content", "")
+                                            .put("tags", tags)
+                                            .put("content", "")
                                             .put("sig", "d".repeat(128))
                                     listener.onMessage(
                                         this,

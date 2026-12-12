@@ -9,14 +9,8 @@ import org.junit.Test
 class RecipientPastePolicyTest {
     @Test
     fun extractsOneChecksumValidNpubFromProseAndCanonicalizesIt() {
-        assertEquals(
-            RecipientPasteDecision.Accept(ALICE_NPUB),
-            evaluate(listOf("Alice shared ($ALICE_NPUB).")),
-        )
-        assertEquals(
-            RecipientPasteDecision.Accept(ALICE_NPUB),
-            evaluate(listOf("nostr:${ALICE_NPUB.uppercase()}")),
-        )
+        assertEquals(RecipientPasteDecision.Accept(ALICE_NPUB), evaluate(listOf("Alice shared ($ALICE_NPUB).")))
+        assertEquals(RecipientPasteDecision.Accept(ALICE_NPUB), evaluate(listOf("nostr:${ALICE_NPUB.uppercase()}")))
     }
 
     @Test
@@ -27,39 +21,20 @@ class RecipientPastePolicyTest {
             RecipientPasteDecision.Accept(ALICE_NPUB),
             evaluate(listOf("marmot://profile/$ALICE_NPUB?from=qr")),
         )
-        assertEquals(
-            RecipientPasteDecision.Accept(upperHex.lowercase()),
-            evaluate(listOf(upperHex)),
-        )
-        assertEquals(
-            RecipientPasteDecision.Accept("alice@example.com"),
-            evaluate(listOf(" alice@example.com ")),
-        )
+        assertEquals(RecipientPasteDecision.Accept(upperHex.lowercase()), evaluate(listOf(upperHex)))
+        assertEquals(RecipientPasteDecision.Accept("alice@example.com"), evaluate(listOf(" alice@example.com ")))
     }
 
     @Test
     fun acceptsBareAndNostrNpubAcrossAsciiAndUnicodePunctuation() {
-        listOf(
-            ALICE_NPUB,
-            "nostr:$ALICE_NPUB",
-            "($ALICE_NPUB),",
-            "—$ALICE_NPUB—",
-            "“$ALICE_NPUB”",
-        ).forEach { input ->
-            assertEquals(
-                input,
-                RecipientPasteDecision.Accept(ALICE_NPUB),
-                evaluate(listOf(input)),
-            )
+        listOf(ALICE_NPUB, "nostr:$ALICE_NPUB", "($ALICE_NPUB),", "—$ALICE_NPUB—", "“$ALICE_NPUB”").forEach { input ->
+            assertEquals(input, RecipientPasteDecision.Accept(ALICE_NPUB), evaluate(listOf(input)))
         }
     }
 
     @Test
     fun leavesOrdinaryNamesForNativePasteHandling() {
-        assertEquals(
-            RecipientPasteDecision.PassThrough("Alice Example"),
-            evaluate(listOf("Alice Example")),
-        )
+        assertEquals(RecipientPasteDecision.PassThrough("Alice Example"), evaluate(listOf("Alice Example")))
     }
 
     @Test
@@ -141,10 +116,7 @@ class RecipientPastePolicyTest {
     @Test
     fun rejectsCrossTypeIdentityAmbiguityInsideOneClipboardItem() {
         val hex = "ab".repeat(32)
-        listOf(
-            "$ALICE_NPUB or bob@example.com",
-            "$ALICE_NPUB / $hex",
-        ).forEach { item ->
+        listOf("$ALICE_NPUB or bob@example.com", "$ALICE_NPUB / $hex").forEach { item ->
             assertEquals(
                 item,
                 RecipientPasteDecision.Reject(RecipientPasteRejection.InvalidOrAmbiguous),
@@ -155,10 +127,7 @@ class RecipientPastePolicyTest {
 
     @Test
     fun appliesTheSameIdentityPolicyToUnicodeNip05Tokens() {
-        assertEquals(
-            RecipientPasteDecision.Accept(UNICODE_NIP05),
-            evaluate(listOf(UNICODE_NIP05)),
-        )
+        assertEquals(RecipientPasteDecision.Accept(UNICODE_NIP05), evaluate(listOf(UNICODE_NIP05)))
         assertEquals(
             RecipientPasteDecision.Reject(RecipientPasteRejection.InvalidOrAmbiguous),
             evaluate(listOf("Contact $UNICODE_NIP05")),
@@ -171,15 +140,8 @@ class RecipientPastePolicyTest {
 
     @Test
     fun acceptsExactNip05LocalPartsThatOnlyResembleNip19Identifiers() {
-        listOf(
-            "npub1alice@example.com",
-            "note1alice@example.com",
-        ).forEach { input ->
-            assertEquals(
-                input,
-                RecipientPasteDecision.Accept(input),
-                evaluate(listOf(input)),
-            )
+        listOf("npub1alice@example.com", "note1alice@example.com").forEach { input ->
+            assertEquals(input, RecipientPasteDecision.Accept(input), evaluate(listOf(input)))
         }
     }
 
@@ -220,14 +182,8 @@ class RecipientPastePolicyTest {
         val asciiAtLimit = "a".repeat(RecipientPastePolicy.MAX_UTF8_BYTES)
         val multibyteAtLimit = "é".repeat(RecipientPastePolicy.MAX_UTF8_BYTES / 2)
 
-        assertEquals(
-            RecipientPasteDecision.PassThrough(asciiAtLimit),
-            evaluate(listOf(asciiAtLimit)),
-        )
-        assertEquals(
-            RecipientPasteDecision.PassThrough(multibyteAtLimit),
-            evaluate(listOf(multibyteAtLimit)),
-        )
+        assertEquals(RecipientPasteDecision.PassThrough(asciiAtLimit), evaluate(listOf(asciiAtLimit)))
+        assertEquals(RecipientPasteDecision.PassThrough(multibyteAtLimit), evaluate(listOf(multibyteAtLimit)))
         assertEquals(
             RecipientPasteDecision.Reject(RecipientPasteRejection.TooLarge),
             evaluate(listOf("a".repeat(RecipientPastePolicy.MAX_UTF8_BYTES + 1))),
@@ -264,10 +220,7 @@ class RecipientPastePolicyTest {
 
     @Test
     fun rejectsEmptyAndUnboundedItemCounts() {
-        assertEquals(
-            RecipientPasteDecision.Reject(RecipientPasteRejection.InvalidOrAmbiguous),
-            evaluate(emptyList()),
-        )
+        assertEquals(RecipientPasteDecision.Reject(RecipientPasteRejection.InvalidOrAmbiguous), evaluate(emptyList()))
         assertEquals(
             RecipientPasteDecision.Reject(RecipientPasteRejection.InvalidOrAmbiguous),
             evaluate(List(RecipientPastePolicy.MAX_ITEMS + 1) { "" }),

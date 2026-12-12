@@ -12,15 +12,7 @@ class ImpersonationDetectorNip05AndScriptTest {
 
     @Test
     fun nip05DomainTyposquattingAndPunycodeTriggerCaution() {
-        val trusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = carolHex,
-                    labels = listOf("Carol"),
-                    nip05Domain = "bitcoin.org",
-                    priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                ),
-            )
+        val trusted = listOf(trustedContact(carolHex, "Carol", nip05Domain = "bitcoin.org"))
         // Typosquatting: bitco1n.org vs bitcoin.org
         val typoMatch =
             ImpersonationDetector.detect(
@@ -57,11 +49,11 @@ class ImpersonationDetectorNip05AndScriptTest {
     fun exactFullNip05AddressSpoofingFlagsWithMatchedAddress() {
         val dmTrusted =
             listOf(
-                TrustedContactReference(
-                    accountIdHex = carolHex,
-                    labels = listOf("Carol"),
-                    nip05Domain = "bitcoin.org",
+                trustedContact(
+                    carolHex,
+                    "Carol",
                     priority = ImpersonationDetector.PRIORITY_ACTIVE_DM,
+                    nip05Domain = "bitcoin.org",
                     nip05 = "carol@bitcoin.org",
                 ),
             )
@@ -82,15 +74,7 @@ class ImpersonationDetectorNip05AndScriptTest {
         )
 
         val followTrusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = carolHex,
-                    labels = listOf("Carol"),
-                    nip05Domain = "bitcoin.org",
-                    priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                    nip05 = "carol@bitcoin.org",
-                ),
-            )
+            listOf(trustedContact(carolHex, "Carol", nip05Domain = "bitcoin.org", nip05 = "carol@bitcoin.org"))
         val followExactMatch =
             ImpersonationDetector.detect(
                 candidate = LookalikeCandidate(attackerHex, listOf("Unrelated"), nip05 = "carol@bitcoin.org"),
@@ -115,11 +99,11 @@ class ImpersonationDetectorNip05AndScriptTest {
     fun canonicalRootNip05DuplicateAndSeparatorOnlyVariantsRankCorrectly() {
         val rootDmTrusted =
             listOf(
-                TrustedContactReference(
-                    accountIdHex = carolHex,
-                    labels = listOf("Carol"),
-                    nip05Domain = "example.com",
+                trustedContact(
+                    carolHex,
+                    "Carol",
                     priority = ImpersonationDetector.PRIORITY_ACTIVE_DM,
+                    nip05Domain = "example.com",
                     nip05 = "_@example.com",
                 ),
             )
@@ -134,15 +118,7 @@ class ImpersonationDetectorNip05AndScriptTest {
         assertEquals("_@example.com", rootDmMatch?.matchedDisplayLabel)
 
         val followTrusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = carolHex,
-                    labels = listOf("Carol"),
-                    nip05Domain = "example.com",
-                    priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                    nip05 = "maryjane@example.com",
-                ),
-            )
+            listOf(trustedContact(carolHex, "Carol", nip05Domain = "example.com", nip05 = "maryjane@example.com"))
         // Separator-only variant on a 1-hop follow must stay Caution (never outrank exact duplicate).
         val separatorMatch =
             ImpersonationDetector.detect(
@@ -167,14 +143,7 @@ class ImpersonationDetectorNip05AndScriptTest {
     @Test
     fun styledLabelMatchingOneOfTrustedContactsLabelsDoesNotEscalateToHomoglyph() {
         val mathBoldAlice = "\uD835\uDC00\uD835\uDC25\uD835\uDC22\uD835\uDC1C\uD835\uDC1E"
-        val trusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = aliceHex,
-                    labels = listOf(mathBoldAlice, "Alice"),
-                    priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                ),
-            )
+        val trusted = listOf(trustedContact(aliceHex, mathBoldAlice, "Alice"))
         val match =
             ImpersonationDetector.detect(
                 candidate = LookalikeCandidate(attackerHex, listOf(mathBoldAlice)),
@@ -200,13 +169,7 @@ class ImpersonationDetectorNip05AndScriptTest {
                 ImpersonationDetector.detect(
                     candidate = LookalikeCandidate(attackerHex, listOf(name)),
                     trustedContacts =
-                        listOf(
-                            TrustedContactReference(
-                                accountIdHex = aliceHex,
-                                labels = listOf(name),
-                                priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                            ),
-                        ),
+                        listOf(trustedContact(aliceHex, name)),
                     trustedAccountIds = setOf(aliceHex),
                 )
             assertEquals(name, LookalikeSeverity.Caution, match?.severity)
@@ -217,13 +180,7 @@ class ImpersonationDetectorNip05AndScriptTest {
     @Test
     fun distinctThaiAndIndicVowelOrToneMarksDoNotCollide() {
         val thaiTrusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = aliceHex,
-                    labels = listOf("สมชาย"),
-                    priority = ImpersonationDetector.PRIORITY_NICKNAME,
-                ),
-            )
+            listOf(trustedContact(aliceHex, "สมชาย", priority = ImpersonationDetector.PRIORITY_NICKNAME))
         // "ส้มชาย" adds Thai tone mark U+0E49 (mai tho) and is a distinct name.
         assertNull(
             ImpersonationDetector.detect(
@@ -233,14 +190,7 @@ class ImpersonationDetectorNip05AndScriptTest {
             ),
         )
 
-        val indicTrusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = bobHex,
-                    labels = listOf("कमल"),
-                    priority = ImpersonationDetector.PRIORITY_NICKNAME,
-                ),
-            )
+        val indicTrusted = listOf(trustedContact(bobHex, "कमल", priority = ImpersonationDetector.PRIORITY_NICKNAME))
         // "किमल" and "कुमल" differ by Devanagari vowel signs and must stay distinct.
         for (distinctName in listOf("किमल", "कुमल")) {
             assertNull(
@@ -258,13 +208,7 @@ class ImpersonationDetectorNip05AndScriptTest {
             ImpersonationDetector.detect(
                 candidate = LookalikeCandidate(attackerHex, listOf("A\u0301lice")),
                 trustedContacts =
-                    listOf(
-                        TrustedContactReference(
-                            accountIdHex = aliceHex,
-                            labels = listOf("Alice"),
-                            priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                        ),
-                    ),
+                    listOf(trustedContact(aliceHex, "Alice")),
                 trustedAccountIds = setOf(aliceHex),
             )
         assertEquals(LookalikeReason.ExactSkeleton, latinDiacriticMatch?.reason)
@@ -276,13 +220,7 @@ class ImpersonationDetectorNip05AndScriptTest {
             ImpersonationDetector.detect(
                 candidate = LookalikeCandidate(attackerHex, listOf("م\u064Fحمد")),
                 trustedContacts =
-                    listOf(
-                        TrustedContactReference(
-                            accountIdHex = aliceHex,
-                            labels = listOf("محمد"),
-                            priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                        ),
-                    ),
+                    listOf(trustedContact(aliceHex, "محمد")),
                 trustedAccountIds = setOf(aliceHex),
             )
         assertEquals(LookalikeSeverity.Caution, arabicMatch?.severity)
@@ -292,13 +230,7 @@ class ImpersonationDetectorNip05AndScriptTest {
             ImpersonationDetector.detect(
                 candidate = LookalikeCandidate(attackerHex, listOf("ש\u05B8\u05C1לו\u05B9ם")),
                 trustedContacts =
-                    listOf(
-                        TrustedContactReference(
-                            accountIdHex = bobHex,
-                            labels = listOf("שלום"),
-                            priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                        ),
-                    ),
+                    listOf(trustedContact(bobHex, "שלום")),
                 trustedAccountIds = setOf(bobHex),
             )
         assertEquals(LookalikeSeverity.Caution, hebrewMatch?.severity)

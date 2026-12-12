@@ -1,232 +1,124 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadMatrix.Companion.DEFAULT
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadMatrix.Companion.fromPreference
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork.Metered
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork.Mobile
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork.Roaming
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork.WiFi
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType.Audio
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType.Document
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType.Image
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType.Video
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Cell-by-cell defaults, the most-restrictive rule, and the serialization the preference store uses. */
 class MediaAutoDownloadMatrixTest {
-    /** The shipped matrix matches the #407 table with every type off for Metered (#2699). */
     @Test
     fun defaultMatchesSuggestedTableCellByCell() {
-        val m = MediaAutoDownloadMatrix.DEFAULT
-
-        // Wi-Fi: Images ON, Audio ON, Video ON, Documents OFF
-        assertTrue(m.isEnabled(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi))
-        assertTrue(m.isEnabled(MediaAutoDownloadType.Audio, MediaAutoDownloadNetwork.WiFi))
-        assertTrue(m.isEnabled(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.WiFi))
-        assertFalse(m.isEnabled(MediaAutoDownloadType.Document, MediaAutoDownloadNetwork.WiFi))
-
-        // Mobile: Images ON, Audio ON, Video OFF, Documents OFF
-        assertTrue(m.isEnabled(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.Mobile))
-        assertTrue(m.isEnabled(MediaAutoDownloadType.Audio, MediaAutoDownloadNetwork.Mobile))
-        assertFalse(m.isEnabled(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.Mobile))
-        assertFalse(m.isEnabled(MediaAutoDownloadType.Document, MediaAutoDownloadNetwork.Mobile))
-
-        // Roaming: all OFF
-        assertFalse(m.isEnabled(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.Roaming))
-        assertFalse(m.isEnabled(MediaAutoDownloadType.Audio, MediaAutoDownloadNetwork.Roaming))
-        assertFalse(m.isEnabled(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.Roaming))
-        assertFalse(m.isEnabled(MediaAutoDownloadType.Document, MediaAutoDownloadNetwork.Roaming))
-
-        // Metered: everything OFF (#2699)
-        assertFalse(m.isEnabled(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.Metered))
-        assertFalse(m.isEnabled(MediaAutoDownloadType.Audio, MediaAutoDownloadNetwork.Metered))
-        assertFalse(m.isEnabled(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.Metered))
-        assertFalse(m.isEnabled(MediaAutoDownloadType.Document, MediaAutoDownloadNetwork.Metered))
+        val enabled = setOf(Image to WiFi, Audio to WiFi, Video to WiFi, Image to Mobile, Audio to Mobile)
+        for (net in MediaAutoDownloadNetwork.entries) {
+            for (type in MediaAutoDownloadType.entries) {
+                assertEquals("$type@$net", (type to net) in enabled, DEFAULT.isEnabled(type, net))
+            }
+        }
     }
 
     @Test
     fun shouldAutoDownloadSingleNetwork() {
-        val m = MediaAutoDownloadMatrix.DEFAULT
-        // Video@WiFi is ON, so a Wi-Fi-only connection auto-downloads video.
-        assertTrue(m.shouldAutoDownload(MediaAutoDownloadType.Video, setOf(MediaAutoDownloadNetwork.WiFi)))
+        assertTrue(DEFAULT.shouldAutoDownload(Video, setOf(WiFi)))
     }
 
     @Test
     fun emptyActiveNetworksNeverAutoDownloads() {
-        val m = MediaAutoDownloadMatrix.DEFAULT
-        assertFalse(m.shouldAutoDownload(MediaAutoDownloadType.Image, emptySet()))
-        assertFalse(m.shouldAutoDownload(MediaAutoDownloadType.Video, emptySet()))
+        assertFalse(DEFAULT.shouldAutoDownload(Image, emptySet()))
+        assertFalse(DEFAULT.shouldAutoDownload(Video, emptySet()))
     }
 
-    /** One OFF cell among the matching networks denies the fetch, including every metered shape. */
     @Test
     fun mostRestrictiveRuleAppliesAcrossMatchingNetworks() {
-        val m = MediaAutoDownloadMatrix.DEFAULT
-        // {WiFi, Metered}: Video is ON@WiFi but OFF@Metered -> no.
-        assertFalse(
-            m.shouldAutoDownload(
-                MediaAutoDownloadType.Video,
-                setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered),
-            ),
-        )
-        // {WiFi, Metered}: Image is ON@WiFi but OFF@Metered -> no (#2699).
-        assertFalse(
-            m.shouldAutoDownload(
-                MediaAutoDownloadType.Image,
-                setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered),
-            ),
-        )
-        // {Mobile, Metered}, the ordinary cellular shape, denies it for the same reason.
-        assertFalse(
-            m.shouldAutoDownload(
-                MediaAutoDownloadType.Image,
-                setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered),
-            ),
-        )
-        // A metered VPN whose stale tunnel still reports Wi-Fi and cellular stays denied.
-        assertFalse(
-            m.shouldAutoDownload(
-                MediaAutoDownloadType.Image,
-                setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered),
-            ),
-        )
-        // An explicit metered opt-in restores it on exactly that connection.
-        assertTrue(
-            m
-                .withToggle(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.Metered, on = true)
-                .shouldAutoDownload(
-                    MediaAutoDownloadType.Image,
-                    setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Metered),
-                ),
-        )
+        assertFalse(DEFAULT.shouldAutoDownload(Video, setOf(WiFi, Metered)))
+        assertFalse(DEFAULT.shouldAutoDownload(Image, setOf(WiFi, Metered)))
+        assertFalse(DEFAULT.shouldAutoDownload(Image, setOf(Mobile, Metered)))
+        assertFalse(DEFAULT.shouldAutoDownload(Image, setOf(WiFi, Mobile, Metered)))
+        assertTrue(DEFAULT.withToggle(Image, Metered, on = true).shouldAutoDownload(Image, setOf(WiFi, Metered)))
     }
 
     @Test
     fun cellularRoamingEvaluatesEveryMatchingNetwork() {
-        val m = MediaAutoDownloadMatrix.DEFAULT
-        // {Mobile, Roaming}: Image is ON@Mobile but OFF@Roaming -> no.
-        assertFalse(
-            m.shouldAutoDownload(
-                MediaAutoDownloadType.Image,
-                setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Roaming),
-            ),
-        )
+        assertFalse(DEFAULT.shouldAutoDownload(Image, setOf(Mobile, Roaming)))
     }
 
     @Test
     fun roamingOffWinsOverWifiOn() {
-        // A type ON for Wi-Fi but OFF for Roaming, active {WiFi, Roaming} -> no.
-        val m =
-            MediaAutoDownloadMatrix(emptySet())
-                .withToggle(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.WiFi, on = true)
-        assertFalse(
-            m.shouldAutoDownload(
-                MediaAutoDownloadType.Video,
-                setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Roaming),
-            ),
-        )
+        val matrix = MediaAutoDownloadMatrix(emptySet()).withToggle(Video, WiFi, on = true)
+        assertFalse(matrix.shouldAutoDownload(Video, setOf(WiFi, Roaming)))
     }
 
     @Test
     fun withToggleIsImmutableAndDoesNotMutateOriginal() {
         val original = MediaAutoDownloadMatrix(emptySet())
-        val toggled = original.withToggle(MediaAutoDownloadType.Audio, MediaAutoDownloadNetwork.Mobile, on = true)
-        assertFalse(original.isEnabled(MediaAutoDownloadType.Audio, MediaAutoDownloadNetwork.Mobile))
-        assertTrue(toggled.isEnabled(MediaAutoDownloadType.Audio, MediaAutoDownloadNetwork.Mobile))
+        val toggled = original.withToggle(Audio, Mobile, on = true)
+        assertFalse(original.isEnabled(Audio, Mobile))
+        assertTrue(toggled.isEnabled(Audio, Mobile))
         assertNotEquals(original, toggled)
     }
 
     @Test
     fun withToggleOffRemovesCell() {
-        val m =
-            MediaAutoDownloadMatrix.DEFAULT
-                .withToggle(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, on = false)
-        assertFalse(m.isEnabled(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi))
+        assertFalse(DEFAULT.withToggle(Image, WiFi, on = false).isEnabled(Image, WiFi))
     }
 
-    /** The shipped default and a custom matrix both survive a preference round trip. */
     @Test
     fun serializeDeserializeRoundTrips() {
-        val original = MediaAutoDownloadMatrix.DEFAULT
-        val roundTripped = MediaAutoDownloadMatrix.fromPreference(original.toPreference())
-        assertEquals(original, roundTripped)
+        assertEquals(DEFAULT, fromPreference(DEFAULT.toPreference()))
         val custom =
             MediaAutoDownloadMatrix(emptySet())
-                .withToggle(MediaAutoDownloadType.Document, MediaAutoDownloadNetwork.WiFi, on = true)
-                .withToggle(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.Roaming, on = true)
-        assertEquals(custom, MediaAutoDownloadMatrix.fromPreference(custom.toPreference()))
-
-        // An explicit metered opt-in reloads as itself rather than as the shipped default.
-        val meteredOptIn =
-            MediaAutoDownloadMatrix.DEFAULT
-                .withToggle(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.Metered, on = true)
-        assertEquals(meteredOptIn, MediaAutoDownloadMatrix.fromPreference(meteredOptIn.toPreference()))
-        assertNotEquals(MediaAutoDownloadMatrix.DEFAULT, meteredOptIn)
+                .withToggle(Document, WiFi, on = true)
+                .withToggle(Video, Roaming, on = true)
+        assertEquals(custom, fromPreference(custom.toPreference()))
+        val meteredOptIn = DEFAULT.withToggle(Image, Metered, on = true)
+        assertEquals(meteredOptIn, fromPreference(meteredOptIn.toPreference()))
+        assertNotEquals(DEFAULT, meteredOptIn)
     }
 
     @Test
     fun deserializeGarbageIsEmptySafeAndDoesNotThrow() {
-        assertEquals(MediaAutoDownloadMatrix(emptySet()), MediaAutoDownloadMatrix.fromPreference(null))
-        assertEquals(MediaAutoDownloadMatrix(emptySet()), MediaAutoDownloadMatrix.fromPreference(""))
-        assertEquals(MediaAutoDownloadMatrix(emptySet()), MediaAutoDownloadMatrix.fromPreference("not-a-cell,also::bad,foo:bar"))
-        // A mix of valid and garbage tokens keeps only the valid cells.
-        val mixed = MediaAutoDownloadMatrix.fromPreference("image:wifi,garbage,video:roaming")
-        assertTrue(mixed.isEnabled(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi))
-        assertTrue(mixed.isEnabled(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.Roaming))
-        assertFalse(mixed.isEnabled(MediaAutoDownloadType.Audio, MediaAutoDownloadNetwork.WiFi))
+        val empty = MediaAutoDownloadMatrix(emptySet())
+        assertEquals(empty, fromPreference(null))
+        assertEquals(empty, fromPreference(""))
+        assertEquals(empty, fromPreference("not-a-cell,also::bad,foo:bar"))
+        val mixed = fromPreference("image:wifi,garbage,video:roaming")
+        assertTrue(mixed.isEnabled(Image, WiFi))
+        assertTrue(mixed.isEnabled(Video, Roaming))
+        assertFalse(mixed.isEnabled(Audio, WiFi))
     }
 
     @Test
     fun matchingMapsWifiAndCellularTransportsToTheirConditions() {
-        // #984: the same fan-out now feeds the callback-maintained snapshot.
+        assertEquals(setOf(WiFi), MediaAutoDownloadNetwork.matching(true, false, isRoaming = false, isMetered = false))
         assertEquals(
-            setOf(MediaAutoDownloadNetwork.WiFi),
-            MediaAutoDownloadNetwork.matching(
-                hasWifiTransport = true,
-                hasCellularTransport = false,
-                isRoaming = false,
-                isMetered = false,
-            ),
-        )
-        assertEquals(
-            setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered),
-            MediaAutoDownloadNetwork.matching(
-                hasWifiTransport = false,
-                hasCellularTransport = true,
-                isRoaming = false,
-                isMetered = true,
-            ),
+            setOf(Mobile, Metered),
+            MediaAutoDownloadNetwork.matching(false, true, isRoaming = false, isMetered = true),
         )
     }
 
     @Test
     fun matchingCountsRoamingOnlyOnCellular() {
-        // Roaming without the cellular transport (a VPN quirk) must not gate on the Roaming row.
         assertEquals(
-            setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Roaming, MediaAutoDownloadNetwork.Metered),
-            MediaAutoDownloadNetwork.matching(
-                hasWifiTransport = false,
-                hasCellularTransport = true,
-                isRoaming = true,
-                isMetered = true,
-            ),
+            setOf(Mobile, Roaming, Metered),
+            MediaAutoDownloadNetwork.matching(false, true, isRoaming = true, isMetered = true),
         )
-        assertEquals(
-            setOf(MediaAutoDownloadNetwork.WiFi),
-            MediaAutoDownloadNetwork.matching(
-                hasWifiTransport = true,
-                hasCellularTransport = false,
-                isRoaming = true,
-                isMetered = false,
-            ),
-        )
+        assertEquals(setOf(WiFi), MediaAutoDownloadNetwork.matching(true, false, isRoaming = true, isMetered = false))
     }
 
-    /** An unknown or offline connection reports no conditions, and the gate fails closed. */
     @Test
     fun matchingUnknownConnectionYieldsEmptySoTheGateSaysNo() {
-        val none =
-            MediaAutoDownloadNetwork.matching(
-                hasWifiTransport = false,
-                hasCellularTransport = false,
-                isRoaming = false,
-                isMetered = false,
-            )
+        val none = MediaAutoDownloadNetwork.matching(false, false, isRoaming = false, isMetered = false)
         assertTrue(none.isEmpty())
-        assertFalse(MediaAutoDownloadMatrix.DEFAULT.shouldAutoDownload(MediaAutoDownloadType.Image, none))
+        assertFalse(DEFAULT.shouldAutoDownload(Image, none))
     }
 }

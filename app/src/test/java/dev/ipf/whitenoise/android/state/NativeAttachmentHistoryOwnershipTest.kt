@@ -20,21 +20,21 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 
 /** #3718: a history scan cancelled mid-return still closes each native result exactly once. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class NativeAttachmentHistoryOwnershipTest {
-    /** Every native handle the scan opened is closed exactly once, whichever result the cancellation lands on. */
     @Test
     fun cancellationAtDispatcherReturnClosesTheNewlyOpenedHandles() =
         runBlocking {
+            val runtimeField =
+                WhiteNoiseAppState::class.java.getDeclaredField("marmotRuntime").apply { isAccessible = true }
             for (cancelAt in Step.entries) {
                 val native = ScriptedHistory(cancelAt)
                 val state = emptyAppState()
-                runtimeField().set(state, AppMarmotRuntime("test", native.boundary()))
+                runtimeField.set(state, AppMarmotRuntime("test", native.boundary()))
                 val scan =
                     launch(start = CoroutineStart.UNDISPATCHED) {
                         // Set before the first native read can run on IO, which may cancel it at once.
@@ -48,10 +48,8 @@ class NativeAttachmentHistoryOwnershipTest {
             }
         }
 
-    /** The native call whose result is returned just as the scan is cancelled. */
     private enum class Step { BASELINE, PAGE, LATER_PAGE, COMPARISON }
 
-    /** Answers one scan and cancels [caller] at [cancelAt]; only [Step.LATER_PAGE] gets a second page. */
     private class ScriptedHistory(
         private val cancelAt: Step,
     ) {
@@ -61,14 +59,9 @@ class NativeAttachmentHistoryOwnershipTest {
         private var versions = 0
         private var pages = 0
 
-        /** The native boundary: only the two history reads are expected. */
         fun boundary(): MarmotInterface =
-            Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
-                _,
-                method,
-                _,
-                ->
-                when (method.name.substringBefore('-')) {
+            nativeBoundary { method, _ ->
+                when (method) {
                     "attachmentHistoryVersion" -> {
                         versions += 1
                         version().also { cancelIf(if (versions == 1) Step.BASELINE else Step.COMPARISON) }
@@ -80,35 +73,30 @@ class NativeAttachmentHistoryOwnershipTest {
                             .Page(AttachmentPageFfi(emptyList(), version(), cursor(), hasMore = more))
                             .also { cancelIf(if (pages == 1) Step.PAGE else Step.LATER_PAGE) }
                     }
-                    else -> error("Unexpected native method: ${method.name}")
+                    else -> error("Unexpected native method: $method")
                 }
-            } as MarmotInterface
+            }
 
-        /** Cancels the scan while this result is still inside the MDK dispatcher. */
         private fun cancelIf(step: Step) {
             if (step == cancelAt) checkNotNull(caller).cancel()
         }
 
-        /** A version handle that counts its open and close without a native pointer. */
         private fun version(): AttachmentHistoryVersion =
-            allocate(CountedVersion::class.java).also {
+            allocateMediaSendNativeStub<CountedVersion>().also {
                 it.closed = closed
                 opened.incrementAndGet()
             }
 
-        /** A cursor handle that counts its open and close without a native pointer. */
         private fun cursor(): AttachmentHistoryCursor =
-            allocate(CountedCursor::class.java).also {
+            allocateMediaSendNativeStub<CountedCursor>().also {
                 it.closed = closed
                 opened.incrementAndGet()
             }
     }
 
-    /** A history version that never changes and only counts its close. */
     private class CountedVersion : AttachmentHistoryVersion(NoPointer) {
         lateinit var closed: AtomicInteger
 
-        /** The scripted history never changes between reads. */
         override fun changeSince(previous: AttachmentHistoryVersion) = AttachmentHistoryChangeFfi.UNCHANGED
 
         override fun close() {
@@ -116,7 +104,6 @@ class NativeAttachmentHistoryOwnershipTest {
         }
     }
 
-    /** A page cursor that only counts its close. */
     private class CountedCursor : AttachmentHistoryCursor(NoPointer) {
         lateinit var closed: AtomicInteger
 
@@ -129,19 +116,5 @@ class NativeAttachmentHistoryOwnershipTest {
         const val GROUP = "aa11bb22"
         val MESSAGE = "11".repeat(32)
         const val TIMEOUT_MS = 10_000L
-
-        /** The app state's runtime slot, set directly so no bootstrap starts. */
-        fun runtimeField(): java.lang.reflect.Field {
-            val field = WhiteNoiseAppState::class.java.getDeclaredField("marmotRuntime")
-            return field.apply { isAccessible = true }
-        }
-
-        /** Allocates a generated handle subclass without its constructor, which registers Android's cleaner. */
-        @Suppress("UNCHECKED_CAST")
-        fun <T> allocate(type: Class<T>): T {
-            val unsafeClass = Class.forName("sun.misc.Unsafe")
-            val field = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
-            return unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(field.get(null), type) as T
-        }
     }
 }

@@ -31,10 +31,7 @@ class NostrRelayQueryClientTest {
         val publicAddress = InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8))
         val privateAddress = InetAddress.getByAddress(byteArrayOf(10, 0, 0, 1))
 
-        assertEquals(
-            listOf(publicAddress),
-            PublicRelayDns { listOf(publicAddress) }.lookup("relay.example"),
-        )
+        assertEquals(listOf(publicAddress), PublicRelayDns { listOf(publicAddress) }.lookup("relay.example"))
         assertThrows(UnknownHostException::class.java) {
             PublicRelayDns { listOf(publicAddress) }.lookup("127.0.0.1")
         }

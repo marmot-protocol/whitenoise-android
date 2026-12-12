@@ -1,11 +1,6 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -89,7 +84,7 @@ class GroupSystemPreparedIdentityTest {
     }
 
     private fun event(provenance: GroupSystemEventProvenanceFfi) =
-        GroupSystemEventFfi(
+        coreGroupSystemEventFfi(
             provenance = provenance,
             actorDisplayName = "Alice",
             subjectDisplayName = "Bob",
@@ -97,51 +92,17 @@ class GroupSystemPreparedIdentityTest {
             text = "Alice added Bob",
             actorAccountIdHex = ACTOR,
             subjectAccountIdHex = SUBJECT,
-            name = null,
-            oldName = null,
-            oldRetentionSeconds = null,
-            newRetentionSeconds = null,
         )
 
     /** Supplies a deterministic system record whose presentation identity can be asserted. */
     private fun systemRecord() =
-        TimelineMessageRecordFfi(
-            agentItem = null,
-            agentItemFirstEventMissing = false,
-            clientToken = null,
+        coreTimelineRecord(
             messageIdHex = "11".repeat(32),
-            sourceMessageIdHex = null,
-            direction = "system",
             groupIdHex = "22".repeat(32),
+            direction = "system",
             sender = ACTOR,
             plaintext = """{"type":"member_added"}""",
-            contentTokens =
-                MarkdownDocumentFfi(truncated = false, blankLinesBefore = byteArrayOf(), blocks = emptyList()),
             kind = 1210uL,
-            tags = emptyList(),
-            timelineAt = 1uL,
-            receivedAt = 1uL,
-            replyToMessageIdHex = null,
-            replyPreview = null,
-            mediaJson = null,
-            media = emptyList(),
-            thread = null,
-            poll = null,
-            groupSystem = null,
-            hasReports = false,
-            edit = null,
-            reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            deletedByMessageIdHex = null,
-            invalidationStatus = null,
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            sticker = null,
-            importedFrom = null,
-            recipientConfirmed = false,
-            historyImportProvenance = null,
         )
 
     private companion object {

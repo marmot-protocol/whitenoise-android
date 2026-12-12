@@ -7,26 +7,12 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.tts.FakeHistoryPager
-import dev.ipf.whitenoise.android.audio.tts.TtsController
-import dev.ipf.whitenoise.android.audio.tts.TtsEngineCatalog
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineHandle
-import dev.ipf.whitenoise.android.audio.tts.TtsEngineResolver
-import dev.ipf.whitenoise.android.audio.tts.TtsFactory
-import dev.ipf.whitenoise.android.audio.tts.TtsHistoryPager
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.core.TimelineProjector
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,8 +39,8 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(sdk = [36])
 class AppReadAloudStallRecoveryTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val voice = Voice("Offline", Locale.US, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, false, emptySet())
-    private val host = RecoveryTestHost()
+    private val voice = offlineVoice(quality = Voice.QUALITY_NORMAL, latency = Voice.LATENCY_NORMAL)
+    private val host = TestReadAloudHost(ACCOUNT_A)
     private lateinit var readAloud: AppReadAloud
     private var previousLocale: Locale = Locale.US
 
@@ -62,11 +48,7 @@ class AppReadAloudStallRecoveryTest {
     fun setUp() {
         previousLocale = Locale.getDefault()
         Locale.setDefault(Locale.US)
-        context
-            .getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .commit()
+        context.clearPrefs(TtsAutoReadPreferences.PREFERENCES_NAME)
         shadowOf(context.getSystemService(AudioManager::class.java))
             .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
     }
@@ -91,15 +73,9 @@ class AppReadAloudStallRecoveryTest {
                 assertTrue(requireNotNull(readAloud.ttsController.currentEngine).isQuarantined)
 
                 fixture.useReplacement.set(true)
-                readAloud.ttsController.resume()
-                awaitCondition("replacement handle prompts for consent") { readAloud.ttsPlaybackTrust.pending != null }
-                readAloud.ttsPlaybackTrust.pending?.respond(true)
-                awaitCondition("fresh recovery speaks second sentence") {
-                    !readAloud.stalledRecoveryInFlight &&
-                        readAloud.ttsController.state.value is TtsState.Speaking &&
-                        fixture.replacementTts.spokenTexts.isNotEmpty()
+                resumeApproveAndAwaitSpoken(fixture, "fresh recovery speaks second sentence") {
+                    !readAloud.stalledRecoveryInFlight
                 }
-
                 assertNotSame(fixture.initialHandle, readAloud.attachedTtsHandle)
                 assertEquals(1, readAloud.ttsController.state.value.sentenceIndexWithinMessage)
                 assertTrue(fixture.replacementTts.spokenTexts.any { "Second sentence." in it })
@@ -119,21 +95,18 @@ class AppReadAloudStallRecoveryTest {
             val discoveryEntered = CountDownLatch(1)
             val releaseDiscovery = CountDownLatch(1)
             val fixture =
-                startWedgedAutoReadSession(
-                    onReplacementResolve = {
-                        if (discoveryEntered.count > 0L) {
-                            discoveryEntered.countDown()
-                            releaseDiscovery.await(5, TimeUnit.SECONDS)
-                        }
-                    },
-                )
+                startWedgedAutoReadSession {
+                    if (discoveryEntered.count > 0L) {
+                        discoveryEntered.countDown()
+                        releaseDiscovery.await(5, TimeUnit.SECONDS)
+                    }
+                }
             val savedPager = host.pager
             try {
                 readAloud.ttsController.pause()
                 val pausedCursor = readAloud.ttsController.state.value.sentenceIndexWithinMessage
                 fixture.useReplacement.set(true)
 
-                // Start Retry while mounted, then leave the chat while replacement discovery is pending.
                 readAloud.ttsController.resume()
                 assertTrue(discoveryEntered.await(5, TimeUnit.SECONDS))
                 host.pager = null
@@ -147,21 +120,10 @@ class AppReadAloudStallRecoveryTest {
                 )
                 assertTrue("aborted candidate must be shut down", fixture.replacementTts.shutdownCount.get() >= 1)
                 assertTrue(fixture.replacementTts.spokenTexts.isEmpty())
-                val stillPaused = readAloud.ttsController.state.value as? TtsState.Paused
-                assertNotNull("paused queue must stay retryable when pager unmounts mid-discovery", stillPaused)
-                assertEquals(pausedCursor, stillPaused?.sentenceIndexWithinMessage)
-                assertEquals(listOf("m1"), readAloud.ttsController.queuedMessageIds())
-                assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
+                assertPausedAtCursor(pausedCursor, "paused queue must stay retryable when pager unmounts mid-discovery")
 
-                // Reopen chat (remount pager) and tap Retry: now replaces engine and resumes at saved sentence.
                 host.pager = savedPager
-                readAloud.ttsController.resume()
-                awaitCondition("replacement handle prompts for consent") { readAloud.ttsPlaybackTrust.pending != null }
-                readAloud.ttsPlaybackTrust.pending?.respond(true)
-                awaitCondition("resumed playback speaks on replacement engine") {
-                    readAloud.ttsController.state.value is TtsState.Speaking &&
-                        fixture.replacementTts.spokenTexts.isNotEmpty()
-                }
+                resumeApproveAndAwaitSpoken(fixture, "resumed playback speaks on replacement engine")
                 assertEquals(pausedCursor, readAloud.ttsController.state.value.sentenceIndexWithinMessage)
                 assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
             } finally {
@@ -182,25 +144,13 @@ class AppReadAloudStallRecoveryTest {
                 host.pager = null
                 fixture.useReplacement.set(true)
 
-                // Retry while unmounted (e.g. from chat list notification) keeps the paused queue and cursor intact.
                 readAloud.ttsController.resume()
                 assertFalse(readAloud.stalledRecoveryInFlight)
                 assertTrue("unavailable pager must fail closed", fixture.replacementTts.spokenTexts.isEmpty())
-                val stillPaused = readAloud.ttsController.state.value as? TtsState.Paused
-                assertNotNull("paused queue must stay retryable when pager is unmounted", stillPaused)
-                assertEquals(pausedCursor, stillPaused?.sentenceIndexWithinMessage)
-                assertEquals(listOf("m1"), readAloud.ttsController.queuedMessageIds())
-                assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
+                assertPausedAtCursor(pausedCursor, "paused queue must stay retryable when pager is unmounted")
 
-                // Reopening the chat remounts the pager; retrying now replaces the engine and resumes at the cursor.
                 host.pager = savedPager
-                readAloud.ttsController.resume()
-                awaitCondition("replacement handle prompts for consent") { readAloud.ttsPlaybackTrust.pending != null }
-                readAloud.ttsPlaybackTrust.pending?.respond(true)
-                awaitCondition("resumed playback speaks on replacement engine") {
-                    readAloud.ttsController.state.value is TtsState.Speaking &&
-                        fixture.replacementTts.spokenTexts.isNotEmpty()
-                }
+                resumeApproveAndAwaitSpoken(fixture, "resumed playback speaks on replacement engine")
                 assertEquals(pausedCursor, readAloud.ttsController.state.value.sentenceIndexWithinMessage)
                 assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
             } finally {
@@ -211,68 +161,74 @@ class AppReadAloudStallRecoveryTest {
 
     @Test
     fun stalledRecoveryCancelsWhenStoppedDuringRefresh() =
-        runBlocking {
-            val refreshEntered = CountDownLatch(1)
-            val releaseRefresh = CountDownLatch(1)
-            val fixture =
-                startWedgedAutoReadSession(
-                    onReplacementResolve = {
-                        refreshEntered.countDown()
-                        releaseRefresh.await(5, TimeUnit.SECONDS)
-                    },
-                )
-            try {
-                readAloud.ttsController.pause()
-                fixture.useReplacement.set(true)
-
-                readAloud.ttsController.resume()
-                assertTrue(refreshEntered.await(5, TimeUnit.SECONDS))
-                readAloud.stopSpeaking()
-                releaseRefresh.countDown()
-
-                awaitCondition("cancelled recovery settles cleanly") { !readAloud.stalledRecoveryInFlight }
-                assertTrue("intervening stop must abort recovery commit", fixture.replacementTts.spokenTexts.isEmpty())
-                assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
-            } finally {
-                releaseRefresh.countDown()
-                fixture.releaseWedgedSpeak.countDown()
-            }
-        }
+        assertRefreshAbort(
+            enableAutoRead = false,
+            settleMsg = "cancelled recovery settles cleanly",
+            emptyMsg = "intervening stop must abort recovery commit",
+        ) { readAloud.stopSpeaking() }
 
     @Test
     fun stalledRecoveryAbortsWhenAutoReadIsDisabledDuringRefresh() =
-        runBlocking {
-            val refreshEntered = CountDownLatch(1)
-            val releaseRefresh = CountDownLatch(1)
-            val fixture =
-                startWedgedAutoReadSession(
-                    enableAutoRead = true,
-                    onReplacementResolve = {
-                        refreshEntered.countDown()
-                        releaseRefresh.await(5, TimeUnit.SECONDS)
-                    },
-                )
-            try {
-                readAloud.ttsController.pause()
-                fixture.useReplacement.set(true)
+        assertRefreshAbort(
+            enableAutoRead = true,
+            settleMsg = "auto-read disable aborts recovery cleanly",
+            emptyMsg = "disabling auto-read must prevent recovery speech",
+        ) { readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.OFF) }
 
-                readAloud.ttsController.resume()
-                assertTrue(refreshEntered.await(5, TimeUnit.SECONDS))
-                // Disabling auto-read while engine replacement is in flight must advance recovery guard and block it.
-                readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.OFF)
-                releaseRefresh.countDown()
-
-                awaitCondition("auto-read disable aborts recovery cleanly") { !readAloud.stalledRecoveryInFlight }
-                assertTrue(
-                    "disabling auto-read must prevent recovery speech",
-                    fixture.replacementTts.spokenTexts.isEmpty(),
-                )
-                assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
-            } finally {
-                releaseRefresh.countDown()
-                fixture.releaseWedgedSpeak.countDown()
+    private fun assertRefreshAbort(
+        enableAutoRead: Boolean,
+        settleMsg: String,
+        emptyMsg: String,
+        interrupt: () -> Unit,
+    ) = runBlocking {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val fixture =
+            startWedgedAutoReadSession(enableAutoRead) {
+                entered.countDown()
+                release.await(5, TimeUnit.SECONDS)
             }
+        try {
+            readAloud.ttsController.pause()
+            fixture.useReplacement.set(true)
+            readAloud.ttsController.resume()
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            interrupt()
+            release.countDown()
+            awaitCondition(settleMsg) { !readAloud.stalledRecoveryInFlight }
+            assertTrue(emptyMsg, fixture.replacementTts.spokenTexts.isEmpty())
+            assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
+        } finally {
+            release.countDown()
+            fixture.releaseWedgedSpeak.countDown()
         }
+    }
+
+    private fun assertPausedAtCursor(
+        pausedCursor: Int,
+        pausedMsg: String,
+    ) {
+        val stillPaused = readAloud.ttsController.state.value as? TtsState.Paused
+        assertNotNull(pausedMsg, stillPaused)
+        assertEquals(pausedCursor, stillPaused?.sentenceIndexWithinMessage)
+        assertEquals(listOf("m1"), readAloud.ttsController.queuedMessageIds())
+        assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
+    }
+
+    private fun resumeApproveAndAwaitSpoken(
+        fixture: WedgedRecoveryFixture,
+        description: String,
+        extra: () -> Boolean = { true },
+    ) {
+        readAloud.ttsController.resume()
+        awaitCondition("replacement handle prompts for consent") { readAloud.ttsPlaybackTrust.pending != null }
+        readAloud.ttsPlaybackTrust.pending?.respond(true)
+        awaitCondition(description) {
+            extra() &&
+                readAloud.ttsController.state.value is TtsState.Speaking &&
+                fixture.replacementTts.spokenTexts.isNotEmpty()
+        }
+    }
 
     private suspend fun startWedgedAutoReadSession(
         enableAutoRead: Boolean = false,
@@ -288,7 +244,7 @@ class AppReadAloudStallRecoveryTest {
             }
         val replacementTts = RecoveryTts(context, voice)
         val resolver =
-            scriptedResolver { pkg ->
+            context.testTtsEngineResolver(SwitchableTtsEngineCatalog(ENGINE, labelOverride = "Engine")) { pkg ->
                 when {
                     pkg != null -> RecoveryTts(context, voice)
                     useReplacement.get() -> {
@@ -307,43 +263,12 @@ class AppReadAloudStallRecoveryTest {
         if (enableAutoRead) readAloud.setTtsAutoReadGlobalDefault(true)
         readAloud.refreshTtsAvailability()
         val initialHandle = requireNotNull(readAloud.attachedTtsHandle)
-
-        val approval =
-            CoroutineScope(Dispatchers.Main.immediate).async(start = CoroutineStart.UNDISPATCHED) {
-                readAloud.confirmTtsPlaybackTrust(Locale.US) { true }
-            }
-        readAloud.ttsPlaybackTrust.pending?.respond(true)
-        assertTrue(approval.await())
-
+        readAloud.grantTtsPlaybackTrust(Locale.US)
         val entry = TtsSpeakableEntry("alice", "Alice", body, messageIdHex = "m1", timelineAt = 1uL, sourceText = body)
         assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry), Locale.US, startSentenceIndex = 1))
         assertTrue(speakEntered.await(5, TimeUnit.SECONDS))
         return WedgedRecoveryFixture(initialHandle, replacementTts, useReplacement, releaseWedgedSpeak)
     }
-
-    private fun scriptedResolver(nextTts: (String?) -> TextToSpeech): TtsEngineResolver =
-        TtsEngineResolver(
-            context,
-            ttsFactory = TtsFactory { _, listener, pkg -> nextTts(pkg).also { listener.onInit(TextToSpeech.SUCCESS) } },
-            engineCatalog =
-                object : TtsEngineCatalog {
-                    override fun installedEngines(tts: TextToSpeech) =
-                        listOf(
-                            TextToSpeech.EngineInfo().apply {
-                                name = ENGINE
-                                label = "Engine"
-                            },
-                        )
-
-                    override fun defaultEnginePackage(tts: TextToSpeech): String = ENGINE
-
-                    override fun connectedEnginePackage(
-                        tts: TextToSpeech,
-                        requestedPackage: String?,
-                    ): String = ENGINE
-                },
-            bindableEngines = { setOf(ENGINE) },
-        )
 
     private fun awaitCondition(
         description: String,
@@ -401,56 +326,6 @@ class AppReadAloudStallRecoveryTest {
         override fun shutdown() {
             shutdownCount.incrementAndGet()
         }
-    }
-
-    private class RecoveryTestHost : AppReadAloudHost {
-        lateinit var readAloud: AppReadAloud
-        var pager: TtsHistoryPager? = null
-        private val scopes = mutableListOf<CoroutineScope>()
-
-        override var activeAccountRef: String? = ACCOUNT_A
-        override val accountSwitchHandoff = AccountSwitchLocalSnapshotHandoff()
-        override val mutationsScope = mainScope()
-        override val appLockScreenVisible = false
-
-        override fun createHistoryScope(): CoroutineScope = mainScope()
-
-        override fun createAutoReadContinuation(): TtsAutoReadContinuation =
-            TtsAutoReadContinuation(
-                object : TtsAutoReadContinuationHost {
-                    override val controller: TtsController get() = readAloud.ttsController
-                    override val appendDeferred = false
-
-                    override fun owns(
-                        account: String,
-                        group: String,
-                        session: Long,
-                    ) = false
-
-                    override suspend fun awaitAppendReadiness() = Unit
-
-                    override suspend fun awaitTailAttachment() = Unit
-
-                    override fun allowsAppend() = false
-
-                    override suspend fun open(
-                        account: String,
-                        group: String,
-                    ): ConversationTimelineSubscriptionHandle = awaitCancellation()
-
-                    override suspend fun project(record: TimelineMessageRecordFfi): TtsSpeakableEntry? = null
-                },
-                CoroutineScope(StandardTestDispatcher()),
-            )
-
-        override fun historyPager(
-            accountRef: String?,
-            groupIdHex: String,
-        ): TtsHistoryPager? = pager
-
-        fun close() = scopes.forEach { it.cancel() }
-
-        private fun mainScope() = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also(scopes::add)
     }
 
     private companion object {

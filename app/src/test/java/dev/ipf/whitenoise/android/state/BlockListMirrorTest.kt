@@ -30,33 +30,25 @@ class BlockListMirrorTest {
     private val mainDispatcher = StandardTestDispatcher()
 
     @Before
-    fun installMain() {
-        Dispatchers.setMain(mainDispatcher)
-    }
+    fun installMain() = Dispatchers.setMain(mainDispatcher)
 
     @After
-    fun resetMainDispatcher() {
-        Dispatchers.resetMain()
-    }
+    fun resetMainDispatcher() = Dispatchers.resetMain()
 
-    /**
-     * Waits for a stopped receive job to finish while the test main dispatcher is still installed. The
-     * loop's IO steps resume onto Main; a resume that lands after `resetMain()` is an uncaught exception
-     * on a worker thread, which fails the next `runTest` anywhere in the JVM.
-     */
     private fun Job?.drain() {
         val job = this ?: return
-        runBlocking {
-            withTimeout(5_000) {
-                while (!job.isCompleted) {
-                    mainDispatcher.scheduler.advanceUntilIdle()
-                    delay(5)
-                }
+        runBlocking { awaitUntil { job.isCompleted } }
+    }
+
+    private suspend fun awaitUntil(condition: () -> Boolean) {
+        withTimeout(5_000) {
+            while (!condition()) {
+                mainDispatcher.scheduler.advanceUntilIdle()
+                delay(5)
             }
         }
     }
 
-    /** The initial snapshot answers membership checks case-insensitively and newer replacements replace the list. */
     @Test
     fun installsSnapshotThenReplacements() =
         runBlocking {
@@ -74,7 +66,6 @@ class BlockListMirrorTest {
             mirror.stop().drain()
         }
 
-    /** An older revision never replaces a newer one. */
     @Test
     fun ignoresOlderRevisions() {
         val mirror = BlockListMirror()
@@ -83,57 +74,37 @@ class BlockListMirrorTest {
         assertEquals(listOf("aa"), mirror.users.map { it.publicKey })
     }
 
-    /** Stopping forgets the account and its list; rebinding the same account restarts the receive loop. */
     @Test
     fun stopClearsAndRebindRestarts() =
         runBlocking {
-            val first = FakeBlockList(initial = snapshot(1uL, "aa"))
             val mirror = BlockListMirror()
-            mirror.bind("acct") { first }
+            mirror.bind("acct") { FakeBlockList(initial = snapshot(1uL, "aa")) }
             awaitUntil { mirror.revision == 1uL }
             mirror.stop().drain()
             assertEquals(null, mirror.accountRef)
             assertTrue(mirror.users.isEmpty())
-            val second = FakeBlockList(initial = snapshot(7uL, "dd"))
-            mirror.bind("acct") { second }
+            mirror.bind("acct") { FakeBlockList(initial = snapshot(7uL, "dd")) }
             awaitUntil { mirror.revision == 7uL }
             assertTrue(mirror.isBlocked("dd"))
             mirror.stop().drain()
         }
 
-    private suspend fun awaitUntil(condition: () -> Boolean) {
-        withTimeout(5_000) {
-            while (!condition()) {
-                mainDispatcher.scheduler.advanceUntilIdle()
-                delay(5)
-            }
-        }
-    }
-
-    /** A bound mirror with a revision answers from its own rows without an authoritative read. */
     @Test
     fun boundMirrorAnswersWithoutReading() =
         runBlocking {
             val mirror = BlockListMirror()
-            // The stream ends right after its snapshot, so this test leaves no receive coroutine parked on
-            // the test dispatcher for whichever class the runner schedules next.
             mirror.bind("acct") { FakeBlockList(initial = snapshot(1uL, "aa"), endAfterSnapshot = true) }
             awaitUntil { mirror.revision == 1uL }
             var reads = 0
-            val read: suspend () -> Boolean = {
-                reads += 1
-                true
-            }
+            val read: suspend () -> Boolean = { true.also { reads += 1 } }
             assertEquals(true, resolveBlockedState(mirror, "acct", "AA", read))
             assertEquals(false, resolveBlockedState(mirror, "acct", "bb", read))
             assertEquals(0, reads)
-            // Another account's question is never answered from this account's list.
             assertNull(mirror.blockedOrNull("other", "aa"))
             assertNull(mirror.blockedOrNull(null, "aa"))
             mirror.stop().drain()
         }
 
-    /** Without a bound revision the authoritative read decides. */
     @Test
     fun unboundMirrorUsesTheAuthoritativeRead() =
         runBlocking {
@@ -141,10 +112,6 @@ class BlockListMirrorTest {
             assertEquals(false, resolveBlockedState(BlockListMirror(), "acct", "aa") { false })
         }
 
-    /**
-     * A failed authoritative read stays unknown rather than "not blocked": the profile row keeps its
-     * disabled state instead of offering Block for someone who may already be blocked.
-     */
     @Test
     fun failedReadStaysUnknown() =
         runBlocking {
@@ -155,11 +122,6 @@ class BlockListMirrorTest {
             assertNull(unavailable)
         }
 
-    /**
-     * Once a loaded mirror is marked unavailable, its retained snapshot no longer authorizes negative
-     * answers: `blockedOrNull` returns null and `resolveBlockedState` consults MDK (failing closed to null
-     * when the authoritative read is also unavailable).
-     */
     @Test
     fun unavailableMirrorWithLoadedRevisionFallsBackToAuthoritativeRead() =
         runBlocking {
@@ -172,13 +134,7 @@ class BlockListMirrorTest {
             assertNull(mirror.blockedOrNull("acct", "aa"))
 
             var reads = 0
-            assertEquals(
-                true,
-                resolveBlockedState(mirror, "acct", "aa") {
-                    reads += 1
-                    true
-                },
-            )
+            assertEquals(true, resolveBlockedState(mirror, "acct", "aa") { true.also { reads += 1 } })
             assertEquals(1, reads)
             assertNull(
                 resolveBlockedState(mirror, "acct", "aa") {
@@ -190,10 +146,6 @@ class BlockListMirrorTest {
             mirror.stop().drain()
         }
 
-    /**
-     * Recovering after [BlockListMirror.markUnavailable] publishes availability, revision, and blocked ids
-     * atomically so off-main readers never observe `available = true` paired with stale empty `blockedIds`.
-     */
     @Test
     fun recoveryAfterUnavailableNeverExposesAvailableWithStaleBlockedIds() =
         runBlocking {
@@ -215,8 +167,7 @@ class BlockListMirrorTest {
             val mirrors = mutableListOf<BlockListMirror>()
             try {
                 repeat(50) {
-                    val mirror = BlockListMirror()
-                    mirrors += mirror
+                    val mirror = BlockListMirror().also(mirrors::add)
                     mirror.bind("acct") { FakeBlockList(initial = snapshot(1uL), endAfterSnapshot = true) }
                     awaitUntil { mirror.revision == 1uL }
                     mirror.markUnavailable()
@@ -234,11 +185,6 @@ class BlockListMirrorTest {
             assertNull(observedFailOpen.get())
         }
 
-    /**
-     * A fresh unbound mirror, a mirror still awaiting its first snapshot, a mirror bound to a different account,
-     * and a stopped mirror all fail closed for [BlockListMirror.automaticHoldFor] and
-     * [BlockListMirror.isBlockedOrUnresolved] until an account-bound snapshot loads.
-     */
     @Test
     fun unboundMirrorFailsClosedForAutomaticHoldAndIsBlockedOrUnresolved() =
         runBlocking {
@@ -273,7 +219,6 @@ private fun snapshot(
     vararg publicKeys: String,
 ) = BlockListSnapshotFfi(revision, publicKeys.map { BlockedUserFfi(it, isPrivate = false, createdAtMs = 1L) })
 
-/** Scripted block-list stream. */
 private class FakeBlockList(
     private val initial: BlockListSnapshotFfi,
     private val endAfterSnapshot: Boolean = false,
@@ -287,7 +232,5 @@ private class FakeBlockList(
         return updates.receiveCatching().getOrNull()
     }
 
-    fun emit(snapshot: BlockListSnapshotFfi) {
-        check(updates.trySend(snapshot).isSuccess)
-    }
+    fun emit(snapshot: BlockListSnapshotFfi) = check(updates.trySend(snapshot).isSuccess)
 }

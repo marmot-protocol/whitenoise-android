@@ -21,11 +21,18 @@ class LocalGroupDeleteCleanupJournalTest {
 
     private val pending =
         PendingLocalGroupDeleteCleanup(
-            account = "account-a",
-            groupIdHex = "group-a",
-            mediaCacheKeys = listOf("account-a|group-a|message|0"),
-            ciphertextTags = setOf("ciphertext-a"),
+            "account-a",
+            "group-a",
+            listOf("account-a|group-a|message|0"),
+            setOf("ciphertext-a"),
         )
+
+    private suspend fun LocalGroupDeleteCleanupJournal.reconcile(
+        item: PendingLocalGroupDeleteCleanup = pending,
+        accountReady: () -> Boolean = { true },
+        isGroupPresent: suspend () -> Boolean,
+        cleanup: suspend (PendingLocalGroupDeleteCleanup) -> Boolean = { error("must not clean") },
+    ) = reconcilePendingLocalGroupDeleteCleanup(item, accountReady, isGroupPresent, cleanup, ::finish)
 
     @Test
     fun stagedIntentSurvivesNewJournalAndIsScopedToAccountAndGroup() {
@@ -44,7 +51,6 @@ class LocalGroupDeleteCleanupJournalTest {
         assertFalse(restarted.hasPending())
     }
 
-    /** Sign-out capture reads only the departing account's pending group ids. */
     @Test
     fun groupIdsForAccountReturnsOnlyThatAccountsPendingGroups() {
         val journal = LocalGroupDeleteCleanupJournal(folder.newFolder("local-delete-groups"))
@@ -55,7 +61,6 @@ class LocalGroupDeleteCleanupJournalTest {
         assertEquals(emptySet<String>(), journal.groupIdsForAccount("account-z"))
     }
 
-    /** An unreadable entry fails the sign-out group read, whose account it may hide, while replay skips it. */
     @Test
     fun unreadableEntryFailsTheGroupReadButNotReplay() {
         val directory = folder.newFolder("local-delete-corrupt")
@@ -66,7 +71,6 @@ class LocalGroupDeleteCleanupJournalTest {
         assertEquals(listOf(pending), journal.pending())
     }
 
-    /** A journal path that exists but cannot be listed fails the sign-out group read instead of reading as empty. */
     @Test
     fun unlistableJournalFailsTheGroupRead() {
         val journal = LocalGroupDeleteCleanupJournal(folder.newFile("journal-is-a-file"))
@@ -78,8 +82,7 @@ class LocalGroupDeleteCleanupJournalTest {
 
     @Test
     fun failedJournalStageCannotAuthorizeNativeMutation() {
-        val blockedDirectory = folder.newFile("not-a-directory")
-        val journal = LocalGroupDeleteCleanupJournal(blockedDirectory)
+        val journal = LocalGroupDeleteCleanupJournal(folder.newFile("not-a-directory"))
         var nativeDeletes = 0
         val result =
             runCatching {
@@ -99,7 +102,7 @@ class LocalGroupDeleteCleanupJournalTest {
         val base = requireNotNull(directory.listFiles()).single()
         assertTrue(base.delete())
         assertTrue(base.mkdirs())
-        java.io.File(base, "nonempty").writeText("prevent replacement")
+        File(base, "nonempty").writeText("prevent replacement")
         var nativeDeletes = 0
         val result =
             runCatching {
@@ -141,15 +144,12 @@ class LocalGroupDeleteCleanupJournalTest {
     @Test
     fun incompleteFirstStageDoesNotPretendANativeDeleteWasAdmitted() {
         val directory = folder.newFolder("new-only")
-        val journal = LocalGroupDeleteCleanupJournal(directory)
-        journal.stage(pending)
+        LocalGroupDeleteCleanupJournal(directory).stage(pending)
         val committed = requireNotNull(directory.listFiles()).single()
-        val incomplete = java.io.File(committed.path + ".new")
-        incomplete.writeText("incomplete")
+        File(committed.path + ".new").writeText("incomplete")
         committed.delete()
         val restarted = LocalGroupDeleteCleanupJournal(directory)
         assertEquals(null, restarted.find(pending.account, pending.groupIdHex))
-        // Sign-out's strict read and replay both skip the uncommitted stage rather than failing on it.
         assertEquals(emptySet<String>(), restarted.groupIdsForAccount(pending.account))
         assertEquals(emptyList<PendingLocalGroupDeleteCleanup>(), restarted.pending())
     }
@@ -163,40 +163,27 @@ class LocalGroupDeleteCleanupJournalTest {
             var cleanupCalls = 0
             var nativeReads = 0
             val deferred =
-                reconcilePendingLocalGroupDeleteCleanup(
-                    pending = restarted.pending().single(),
-                    accountReady = { true },
+                restarted.reconcile(
+                    item = restarted.pending().single(),
                     isGroupPresent = {
                         nativeReads++
                         throw IllegalStateException("transport closed")
                     },
-                    cleanup = {
-                        cleanupCalls++
-                        true
-                    },
-                    finish = restarted::finish,
+                    cleanup = { true.also { cleanupCalls++ } },
                 )
             assertFalse(deferred)
             assertEquals(1, nativeReads)
             assertEquals(0, cleanupCalls)
             assertEquals(listOf(pending), restarted.pending())
             val recovered =
-                reconcilePendingLocalGroupDeleteCleanup(
-                    pending = restarted.pending().single(),
-                    accountReady = { true },
-                    isGroupPresent = { false },
-                    cleanup = {
-                        cleanupCalls++
-                        true
-                    },
-                    finish = restarted::finish,
-                )
+                restarted.reconcile(restarted.pending().single(), isGroupPresent = { false }) {
+                    true.also { cleanupCalls++ }
+                }
             assertTrue(recovered)
             assertEquals(1, cleanupCalls)
             assertTrue(restarted.pending().isEmpty())
         }
 
-    /** #3310: pending abandonment cleanup survives restart and switch, finishing for its own ready account. */
     @Test
     fun abandonmentIntentSurvivesRestartAndAccountSwitchUntilItsOwnerReconciles() =
         runTest {
@@ -204,27 +191,18 @@ class LocalGroupDeleteCleanupJournalTest {
             LocalGroupDeleteCleanupJournal(directory).stage(pending)
             val restarted = LocalGroupDeleteCleanupJournal(directory)
             var cleanups = 0
-            val whileSwitched =
-                reconcilePendingLocalGroupDeleteCleanup(
-                    pending = restarted.pending().single(),
+            assertFalse(
+                restarted.reconcile(
+                    item = restarted.pending().single(),
                     accountReady = { false },
                     isGroupPresent = { error("another account must not read this group") },
-                    cleanup = { error("another account must not clean this group") },
-                    finish = restarted::finish,
-                )
-            assertFalse(whileSwitched)
+                ),
+            )
             assertEquals(listOf(pending), LocalGroupDeleteCleanupJournal(directory).pending())
             val reconciled =
-                reconcilePendingLocalGroupDeleteCleanup(
-                    pending = restarted.pending().single(),
-                    accountReady = { true },
-                    isGroupPresent = { false },
-                    cleanup = {
-                        cleanups++
-                        true
-                    },
-                    finish = restarted::finish,
-                )
+                restarted.reconcile(restarted.pending().single(), isGroupPresent = { false }) {
+                    true.also { cleanups++ }
+                }
             assertTrue(reconciled)
             assertEquals(1, cleanups)
             assertFalse(LocalGroupDeleteCleanupJournal(directory).hasPending())
@@ -234,54 +212,19 @@ class LocalGroupDeleteCleanupJournalTest {
     fun presentGroupRetainsIntentWithoutClearingData() =
         runTest {
             val directory = folder.newFolder("present")
-            val journal = LocalGroupDeleteCleanupJournal(directory)
-            journal.stage(pending)
-            val result =
-                reconcilePendingLocalGroupDeleteCleanup(
-                    pending = pending,
-                    accountReady = { true },
-                    isGroupPresent = { true },
-                    cleanup = { error("present group must never be cleaned") },
-                    finish = journal::finish,
-                )
-            assertFalse(result)
+            val journal = LocalGroupDeleteCleanupJournal(directory).apply { stage(pending) }
+            assertFalse(journal.reconcile(isGroupPresent = { true }))
             assertEquals(listOf(pending), LocalGroupDeleteCleanupJournal(directory).pending())
         }
 
     @Test
     fun signedOutAccountAndFailedCleanupRetainIntent() =
         runTest {
-            val directory = folder.newFolder("deferred")
-            val journal = LocalGroupDeleteCleanupJournal(directory)
-            journal.stage(pending)
-            val signedOut =
-                reconcilePendingLocalGroupDeleteCleanup(
-                    pending = pending,
-                    accountReady = { false },
-                    isGroupPresent = { error("signed-out account must not be queried") },
-                    cleanup = { error("signed-out account must not be cleaned") },
-                    finish = journal::finish,
-                )
-            assertFalse(signedOut)
-            val failedCleanup =
-                reconcilePendingLocalGroupDeleteCleanup(
-                    pending = pending,
-                    accountReady = { true },
-                    isGroupPresent = { false },
-                    cleanup = { false },
-                    finish = journal::finish,
-                )
-            assertFalse(failedCleanup)
+            val journal = LocalGroupDeleteCleanupJournal(folder.newFolder("deferred")).apply { stage(pending) }
+            assertFalse(journal.reconcile(accountReady = { false }, isGroupPresent = { error("signed-out") }))
+            assertFalse(journal.reconcile(isGroupPresent = { false }, cleanup = { false }))
             assertEquals(listOf(pending), journal.pending())
-            assertTrue(
-                reconcilePendingLocalGroupDeleteCleanup(
-                    pending = pending,
-                    accountReady = { true },
-                    isGroupPresent = { false },
-                    cleanup = { true },
-                    finish = journal::finish,
-                ),
-            )
+            assertTrue(journal.reconcile(isGroupPresent = { false }, cleanup = { true }))
             assertTrue(journal.pending().isEmpty())
         }
 
@@ -290,18 +233,12 @@ class LocalGroupDeleteCleanupJournalTest {
         runTest {
             for (present in listOf(true, false)) {
                 var ready = true
-                val journal = LocalGroupDeleteCleanupJournal(folder.newFolder("owner-$present"))
-                journal.stage(pending)
+                val dir = folder.newFolder("owner-$present")
+                val journal = LocalGroupDeleteCleanupJournal(dir).apply { stage(pending) }
                 assertFalse(
-                    reconcilePendingLocalGroupDeleteCleanup(
-                        pending = pending,
+                    journal.reconcile(
                         accountReady = { ready },
-                        isGroupPresent = {
-                            ready = false
-                            present
-                        },
-                        cleanup = { error("stale read must not clean") },
-                        finish = journal::finish,
+                        isGroupPresent = { present.also { ready = false } },
                     ),
                 )
                 assertEquals(listOf(pending), journal.pending())
@@ -311,17 +248,9 @@ class LocalGroupDeleteCleanupJournalTest {
     @Test(expected = CancellationException::class)
     fun cancelledNativeReadDoesNotConsumeIntent() =
         runTest {
-            val directory = folder.newFolder("cancelled")
-            val journal = LocalGroupDeleteCleanupJournal(directory)
-            journal.stage(pending)
+            val journal = LocalGroupDeleteCleanupJournal(folder.newFolder("cancelled")).apply { stage(pending) }
             try {
-                reconcilePendingLocalGroupDeleteCleanup(
-                    pending = pending,
-                    accountReady = { true },
-                    isGroupPresent = { throw CancellationException("account switched") },
-                    cleanup = { error("cancelled read must not clean") },
-                    finish = journal::finish,
-                )
+                journal.reconcile(isGroupPresent = { throw CancellationException("account switched") })
             } finally {
                 assertEquals(listOf(pending), journal.pending())
             }

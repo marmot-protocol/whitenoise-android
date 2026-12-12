@@ -53,10 +53,7 @@ class ExternalStoreLauncherTest {
                 fallbackUrls = listOf(TEST_FALLBACK_URL),
             )
         assertEquals(listOf(ZAPSTORE_PACKAGE, null, null), candidates.map { it.`package` })
-        assertEquals(
-            listOf(TEST_LISTING_URL, TEST_LISTING_URL, TEST_FALLBACK_URL),
-            candidates.map { it.dataString },
-        )
+        assertEquals(listOf(TEST_LISTING_URL, TEST_LISTING_URL, TEST_FALLBACK_URL), candidates.map { it.dataString })
         candidates.forEach(::assertNewTaskFlag)
 
         val browserOnly =

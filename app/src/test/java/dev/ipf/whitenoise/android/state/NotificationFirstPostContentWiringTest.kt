@@ -10,20 +10,20 @@ private const val STATE_DIR = "src/main/java/dev/ipf/whitenoise/android/state"
 
 /** Static ownership checks guarding the AppState integration boundaries for issue #2453. */
 class NotificationFirstPostContentWiringTest {
-    /** Keeps title, sender, Markdown, system text, and media under one coordinator call. */
     @Test
     fun firstPostUsesOneCoordinatorForTheCompleteLocalContentValue() {
-        val source = notificationContentSource()
+        val source = contentSource()
         val process = source.functionBody("processNotificationUpdate")
         val resolve = source.functionBody("resolveNotificationFirstPost")
         val coordinator =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
-                .substringAfter("internal val notificationFirstPostContentCoordinator", missingDelimiterValue = "")
-                .substringBefore("internal val notificationContentResolution", missingDelimiterValue = "")
+            appModuleSource("$STATE_DIR/AppState.kt")
+                .substringAfter("internal val notificationFirstPostContentCoordinator", "")
+                .substringBefore("internal val notificationContentResolution", "")
         val show =
-            source
-                .substringAfter("private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate")
-                .substringBefore("private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate")
+            source.section(
+                "private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate",
+                "private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate",
+            )
         assertTrue(
             "the first draw must put the complete local projection under one deadline",
             "resolveNotificationFirstPost(" in process &&
@@ -47,25 +47,23 @@ class NotificationFirstPostContentWiringTest {
         )
     }
 
-    /** #3311: content correction takes the shared permit before avatar work; the late refresh runs after release. */
     @Test
     fun lateContentCorrectionRunsBeforeAvatarWorkAndKeepsOneWrite() {
-        val source = notificationContentSource()
+        val source = contentSource()
         val enrichment =
-            source
-                .substringAfter("private suspend fun WhiteNoiseAppState.enrichPostedNotificationUpdate")
-                .substringBefore("private suspend fun WhiteNoiseAppState.enrichResolvedNotificationUpdate")
+            source.section(
+                "private suspend fun WhiteNoiseAppState.enrichPostedNotificationUpdate",
+                "private suspend fun WhiteNoiseAppState.enrichResolvedNotificationUpdate",
+            )
         val routing =
-            source
-                .substringAfter("private suspend fun WhiteNoiseAppState.enrichResolvedNotificationUpdate")
-                .substringBefore("private suspend fun WhiteNoiseAppState.postNotificationContentCorrection")
+            source.section(
+                "private suspend fun WhiteNoiseAppState.enrichResolvedNotificationUpdate",
+                "private suspend fun WhiteNoiseAppState.postNotificationContentCorrection",
+            )
         val contentCorrection =
-            source
-                .substringAfter("private suspend fun WhiteNoiseAppState.postNotificationContentCorrection")
-                .substringBefore("/**")
-        val firstResolve =
-            enrichment.indexOf("notificationContentResolution.firstPost.resolve(candidate, localOnly = false)")
-        assertTrue("late text must resolve before routing correction work", firstResolve >= 0)
+            source.section("private suspend fun WhiteNoiseAppState.postNotificationContentCorrection", "/**")
+        val lateResolve = "notificationContentResolution.firstPost.resolve(candidate, localOnly = false)"
+        assertTrue("late text must resolve before routing correction work", enrichment.indexOf(lateResolve) >= 0)
         assertTrue(
             "a changed-content correction must post before prewarming future avatars",
             routing.indexOf("postNotificationContentCorrection(update, firstPost, content)") in
@@ -77,15 +75,16 @@ class NotificationFirstPostContentWiringTest {
         )
         assertTrue(
             "the correction plan must choose content over an avatar rewrite",
-            "notificationLateCorrectionPlan(" in routing &&
-                "NotificationLateCorrectionPlan.Content" in routing &&
-                "postNotificationContentCorrection" in routing &&
-                "NotificationLateCorrectionOutcome.Unchanged" in routing,
+            listOf(
+                "notificationLateCorrectionPlan(",
+                "NotificationLateCorrectionPlan.Content",
+                "postNotificationContentCorrection",
+                "NotificationLateCorrectionOutcome.Unchanged",
+            ).all(routing::contains),
         )
         assertTrue(
             "the post-deadline content resolver must run even after a fast local first draw",
-            "firstPost.content ?:" !in enrichment &&
-                "notificationContentResolution.firstPost.resolve(candidate, localOnly = false)" in enrichment,
+            "firstPost.content ?:" !in enrichment && lateResolve in enrichment,
         )
         val pictureRefresh = source.functionBody("refreshLateNotificationIdentity")
         assertTrue(
@@ -103,10 +102,9 @@ class NotificationFirstPostContentWiringTest {
         )
     }
 
-    /** Ensures every late write carries lifecycle and account-cache generations. */
     @Test
     fun notificationWritesCarryBothLifecycleAndAccountCacheGenerations() {
-        val source = notificationContentSource()
+        val source = contentSource()
         val process = source.functionBody("processNotificationUpdate")
         val resolve = source.functionBody("resolveNotificationFirstPost")
         val eligibility =
@@ -127,24 +125,22 @@ class NotificationFirstPostContentWiringTest {
         )
     }
 
-    /** Keeps invite identity refresh inside the same correction and staleness fences. */
     @Test
     fun inviteProfileRefreshSharesThePostCorrectionPermitAndGenerationFences() {
-        val source = notificationContentSource()
-        val initialPost = source.functionBody("rememberPostedGroupInvite")
+        val initialPost = contentSource().functionBody("rememberPostedGroupInvite")
         val refreshSource = appModuleSource("$STATE_DIR/InviteNameRefresh.kt")
         val inviteRefresh = refreshSource.functionBody("refresh")
         val invitePost = refreshSource.functionBody("postCorrection")
         val inviteWrite = refreshSource.functionBody("refreshActiveInviteNotificationIdentity")
         val enrichmentFence =
-            refreshSource
-                .substringAfter("override fun isEnrichmentAllowed(")
-                .substringBefore("override fun isInviteCardActive(")
+            refreshSource.section("override fun isEnrichmentAllowed(", "override fun isInviteCardActive(")
         assertTrue(
             "the invite store must retain the same correction permit and post generations",
-            "lateCorrectionPermit = firstPost.lateCorrectionPermit" in initialPost &&
-                "postEpoch = firstPost.epoch" in initialPost &&
-                "accountCacheEpoch = firstPost.accountCacheEpoch" in initialPost,
+            listOf(
+                "lateCorrectionPermit = firstPost.lateCorrectionPermit",
+                "postEpoch = firstPost.epoch",
+                "accountCacheEpoch = firstPost.accountCacheEpoch",
+            ).all(initialPost::contains),
         )
         assertTrue(
             "profile-driven invite correction must await the shared slot and re-check both generations",
@@ -153,35 +149,35 @@ class NotificationFirstPostContentWiringTest {
                 "accountCacheEpoch = candidate.accountCacheEpoch" in invitePost &&
                 "host.isEnrichmentAllowed(" in inviteRefresh,
         )
+        val writeChecks = listOf("isNotificationEnrichmentAllowed(", "postEpoch,", "accountCacheEpoch,")
         assertTrue(
             "the owner's enrichment fence and the final presenter fence must both check the captured generations",
             "isNotificationEnrichmentAllowed(update, postEpoch, accountCacheEpoch, engineMuted)" in enrichmentFence &&
-                "isNotificationEnrichmentAllowed(" in inviteWrite &&
-                "postEpoch," in inviteWrite &&
-                "accountCacheEpoch," in inviteWrite,
+                writeChecks.all(inviteWrite::contains),
         )
     }
 
-    /** Initial and corrected text share the exact first-card imagery without a cosmetic rewrite. */
     @Test
     fun readyAvatarSnapshotReachesBothWritesWithoutRemoteLoading() {
-        val source = notificationContentSource()
+        val source = contentSource()
         val firstPost =
-            source
-                .substringAfter("private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate")
-                .substringBefore("private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate")
+            source.section(
+                "private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate",
+                "private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate",
+            )
         val latePost = source.functionBody("postNotificationLateCorrection")
         for (post in listOf(firstPost, latePost)) {
             assertTrue("conversationAvatarBitmap = firstPost.avatars.conversationBitmap(useDirectLayout)" in post)
             assertTrue("senderAvatarBitmap = firstPost.avatars.senderAvatarBitmap" in post)
         }
         assertTrue("postNotificationAvatarCorrection" !in source)
-        assertTrue(
-            "postNotificationAvatarCorrection" !in
-                appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-        )
+        assertTrue("postNotificationAvatarCorrection" !in appModuleSource("$STATE_DIR/AppState.kt"))
     }
 
-    /** Locates the AppState notification content source from Gradle's module working directory. */
-    private fun notificationContentSource(): String = appModuleSource("$STATE_DIR/AppStateNotificationContent.kt")
+    private fun contentSource(): String = appModuleSource("$STATE_DIR/AppStateNotificationContent.kt")
+
+    private fun String.section(
+        after: String,
+        before: String,
+    ): String = substringAfter(after).substringBefore(before)
 }

@@ -14,10 +14,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Store-level coverage for invite identity ownership, retries, and shared correction budgets. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GroupInviteNotificationIdentityRefreshStoreTest {
-    /** Ensures the store retains only minimal identity metadata, never protocol payloads. */
     @Test
     fun refreshStoreDoesNotRetainProtocolNotificationUpdates() {
         val retainedFieldTypes =
@@ -27,39 +25,17 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
         assertFalse(NotificationUpdateFfi::class.java in retainedFieldTypes)
     }
 
-    /** Selects one matching invite and removes it after a terminal refresh. */
     @Test
     fun resolvedProfileSelectsOnlyMatchingInviteAndDoesNotRepeatAfterRefresh() {
-        val store = GroupInviteNotificationIdentityRefreshStore()
-        val aliceInvite = update("alice-invite", "Alice")
-        val bobInvite = update("bob-invite", "Bob")
-        store.rememberPosted(identity(aliceInvite), displayedName = null)
-        store.rememberPosted(identity(bobInvite), displayedName = null)
-        val candidate =
-            store
-                .refreshCandidates(
-                    senderAccountIdHex = "alice",
-                    resolvedName = "Alice",
-                ).single()
+        val (store, aliceInvite) = storeWithAlice()
+        store.rememberPosted(identity(update("bob-invite", "Bob")), displayedName = null)
+        val candidate = store.refreshCandidates("alice", resolvedName = "Alice").single()
         assertEquals(identity(aliceInvite), candidate.identity)
-        assertTrue(
-            store
-                .refreshCandidates(
-                    senderAccountIdHex = "ALICE",
-                    resolvedName = "Alice",
-                ).isEmpty(),
-        )
+        assertTrue(store.refreshCandidates("ALICE", resolvedName = "Alice").isEmpty())
         store.forget(candidate)
-        assertTrue(
-            store
-                .refreshCandidates(
-                    senderAccountIdHex = "ALICE",
-                    resolvedName = "Alice",
-                ).isEmpty(),
-        )
+        assertTrue(store.refreshCandidates("ALICE", resolvedName = "Alice").isEmpty())
     }
 
-    /** Carries a failed content claim into the stored profile lane without losing the candidate. */
     @Test
     fun coordinatorFailureHandsTheSharedStorePermitToTheProfileLane() =
         runTest {
@@ -74,7 +50,7 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
                 engineMuted = true,
                 lateCorrectionPermit = sharedPermit,
             )
-            val candidate = store.refreshCandidates("Alice", resolvedName = "Alice").single()
+            val candidate = refreshCandidate(store)
             assertTrue(sharedPermit.acquire())
             val profileClaim = async { candidate.lateCorrectionPermit.acquire() }
             runCurrent()
@@ -88,15 +64,13 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
             assertTrue(candidate.engineMuted)
         }
 
-    /** Makes a successful stored profile claim terminal for a waiting content lane. */
     @Test
     fun profileSuccessConsumesTheSharedStorePermitBeforeContent() =
         runTest {
             val store = GroupInviteNotificationIdentityRefreshStore()
-            val invite = update("alice-invite", "Alice")
             val sharedPermit = NotificationLateCorrectionPermit()
-            store.rememberPosted(identity = identity(invite), displayedName = null, lateCorrectionPermit = sharedPermit)
-            val candidate = store.refreshCandidates("Alice", resolvedName = "Alice").single()
+            store.rememberPosted(identity(update("alice-invite", "Alice")), null, lateCorrectionPermit = sharedPermit)
+            val candidate = refreshCandidate(store)
             assertTrue(candidate.lateCorrectionPermit.acquire())
             val contentClaim = async { sharedPermit.acquire() }
             runCurrent()
@@ -106,24 +80,18 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
             assertFalse(contentClaim.await())
         }
 
-    /** Drops pending invite identity and correction ownership on account cache clear. */
     @Test
     fun accountCacheClearDropsPendingInviteIdentityAndClaims() {
-        val store = GroupInviteNotificationIdentityRefreshStore()
-        val invite = update("alice-invite", "Alice")
-        store.rememberPosted(identity(invite), displayedName = null)
+        val (store, invite) = storeWithAlice()
         assertRefreshCandidate(store, invite)
         store.clear()
         assertTrue(store.claimPendingRefreshes().isEmpty())
         assertTrue(store.refreshCandidates("Alice", resolvedName = "Alice").isEmpty())
     }
 
-    /** Supersedes an older same-key candidate so ABA refresh cannot rewrite a repost. */
     @Test
     fun repostingTheSameInviteKeySupersedesAnOlderRefreshCandidate() {
-        val store = GroupInviteNotificationIdentityRefreshStore()
-        val invite = update("alice-invite", "Alice")
-        store.rememberPosted(identity(invite), displayedName = null)
+        val (store, invite) = storeWithAlice()
         val oldCandidate = store.refreshCandidates("Alice", resolvedName = "Alice v1").single()
         store.rememberPosted(identity(invite), displayedName = "Alice v1")
         val newCandidate = store.refreshCandidates("Alice", resolvedName = "Alice v2").single()
@@ -135,68 +103,43 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
         assertTrue(store.claimPendingRefreshes().isEmpty())
     }
 
-    /** Restores a claimed candidate after a non-terminal failed write. */
     @Test
     fun failedRefreshCanBeRetried() {
-        val store = GroupInviteNotificationIdentityRefreshStore()
-        val invite = update("alice-invite", "Alice")
-        store.rememberPosted(identity(invite), displayedName = null)
-        val candidate = refreshCandidate(store)
-        store.release(candidate)
+        val (store, invite) = storeWithAlice()
+        store.release(refreshCandidate(store))
         assertRefreshCandidate(store, invite)
     }
 
-    /** Releases the store claim when refresh work throws. */
     @Test
     fun thrownRefreshReleasesClaimForRetry() =
         runTest {
-            val store = GroupInviteNotificationIdentityRefreshStore()
-            val invite = update("alice-invite", "Alice")
-            store.rememberPosted(identity(invite), displayedName = null)
+            val (store, invite) = storeWithAlice()
             val candidate = refreshCandidate(store)
-            val failure =
-                runCatching {
-                    store.runClaimedRefresh(candidate) {
-                        error("lookup failed")
-                    }
-                }
+            val failure = runCatching { store.runClaimedRefresh(candidate) { error("lookup failed") } }
             assertTrue(failure.exceptionOrNull() is IllegalStateException)
             assertRefreshCandidate(store, invite)
         }
 
-    /** Releases the store claim when refresh work is cancelled. */
     @Test
     fun cancelledRefreshReleasesClaimForRetry() =
         runTest {
-            val store = GroupInviteNotificationIdentityRefreshStore()
-            val invite = update("alice-invite", "Alice")
-            store.rememberPosted(identity(invite), displayedName = null)
+            val (store, invite) = storeWithAlice()
             val candidate = refreshCandidate(store)
             val failure =
-                runCatching {
-                    store.runClaimedRefresh(candidate) {
-                        throw CancellationException("refresh cancelled")
-                    }
-                }
+                runCatching { store.runClaimedRefresh(candidate) { throw CancellationException("refresh cancelled") } }
             assertTrue(failure.exceptionOrNull() is CancellationException)
             assertRefreshCandidate(store, invite)
         }
 
-    /** Leaves normal-completion retry or terminal disposition to the refresh block. */
     @Test
     fun normallyCompletedRefreshKeepsTheBlocksExplicitRetryDisposition() =
         runTest {
-            val store = GroupInviteNotificationIdentityRefreshStore()
-            val invite = update("alice-invite", "Alice")
-            store.rememberPosted(identity(invite), displayedName = null)
+            val (store, invite) = storeWithAlice()
             val candidate = refreshCandidate(store)
-            store.runClaimedRefresh(candidate) {
-                store.release(candidate)
-            }
+            store.runClaimedRefresh(candidate) { store.release(candidate) }
             assertRefreshCandidate(store, invite)
         }
 
-    /** Refuses to retain ordinary messages in the invite-only store. */
     @Test
     fun nonInviteUpdatesAreNeverTracked() {
         val nonInvite = update("message", "Alice").copy(trigger = NotificationTriggerFfi.NEW_MESSAGE)
@@ -205,30 +148,31 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
         )
     }
 
-    /** Requires the expected candidate and finalizes it according to [posted]. */
+    private fun storeWithAlice(): Pair<GroupInviteNotificationIdentityRefreshStore, NotificationUpdateFfi> {
+        val store = GroupInviteNotificationIdentityRefreshStore()
+        val invite = update("alice-invite", "Alice")
+        store.rememberPosted(identity(invite), displayedName = null)
+        return store to invite
+    }
+
     private fun assertRefreshCandidate(
         store: GroupInviteNotificationIdentityRefreshStore,
         invite: NotificationUpdateFfi,
     ) {
         assertEquals(
             listOf(identity(invite)),
-            store
-                .refreshCandidates("Alice", resolvedName = "Alice")
-                .map { it.identity },
+            store.refreshCandidates("Alice", resolvedName = "Alice").map { it.identity },
         )
     }
 
-    /** Requires one candidate for the fixture sender's resolved profile update. */
     private fun refreshCandidate(store: GroupInviteNotificationIdentityRefreshStore): RefreshCandidate =
         store.refreshCandidates("Alice", resolvedName = "Alice").single()
 
-    /** Converts a typed invite into the minimal persisted refresh identity. */
     private fun identity(update: NotificationUpdateFfi): GroupInviteNotificationIdentity =
         requireNotNull(
             postedGroupInviteIdentity(update = update, posted = true, redactContent = false, displayedName = null),
         ).identity
 
-    /** Builds a deterministic invite or non-invite update for store isolation. */
     private fun update(
         notificationKey: String,
         senderAccountIdHex: String,

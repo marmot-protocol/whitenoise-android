@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ValidatedInternetNetworkTrackerTest {
-    /** Snapshot identities survive duplicate announcements and are detached from later physical handovers. */
     @Test
     fun permissionSnapshotRetainsDefaultAndPhysicalIdentities() {
         val default = ActiveDefaultNetworkTracker()
@@ -26,7 +25,6 @@ class ValidatedInternetNetworkTrackerTest {
         assertEquals(setOf(4L), physical.identitySnapshot())
     }
 
-    /** Foreground route changes fence samples independently of OS validation. */
     @Test
     fun foregroundRouteChangesFenceProbesWithoutGrantingOsValidation() {
         val owner = ConnectivitySignalOwner()
@@ -53,14 +51,14 @@ class ValidatedInternetNetworkTrackerTest {
     @Test
     fun usableRecoveryWakesOnlyAfterBothRouteAndValidatedUpstreamRecover() {
         val tracker = UsableValidatedInternetRecoveryTracker()
-        tracker.seed(hasActiveDefaultNetwork = false, hasValidatedPhysicalNetwork = false)
-        val routeOnly = tracker.update(hasActiveDefaultNetwork = true, hasValidatedPhysicalNetwork = false)
+        tracker.seed(false, false)
+        val routeOnly = tracker.update(true, false)
         assertFalse(routeOnly.hasUsableInternet)
         assertFalse(routeOnly.restored)
-        val validated = tracker.update(hasActiveDefaultNetwork = true, hasValidatedPhysicalNetwork = true)
+        val validated = tracker.update(true, true)
         assertTrue(validated.hasUsableInternet)
         assertTrue(validated.restored)
-        val duplicateCallback = tracker.update(hasActiveDefaultNetwork = true, hasValidatedPhysicalNetwork = true)
+        val duplicateCallback = tracker.update(true, true)
         assertTrue(duplicateCallback.hasUsableInternet)
         assertFalse(duplicateCallback.restored)
     }
@@ -79,7 +77,6 @@ class ValidatedInternetNetworkTrackerTest {
         assertFalse(owner.signals.value.relaysConnected)
     }
 
-    /** Invalidates an in-flight probe when Android reports a replacement default network. */
     @Test
     fun defaultNetworkIdentityChangeAdvancesTheStaleCompletionFence() {
         val owner = ConnectivitySignalOwner()
@@ -92,21 +89,21 @@ class ValidatedInternetNetworkTrackerTest {
     @Test
     fun lateLossForOldDefaultCannotClearItsReplacement() {
         val tracker = ActiveDefaultNetworkTracker()
-        tracker.seed(networkHandle = 1L)
-        assertTrue(tracker.available(networkHandle = 2L).identityChanged)
-        assertEquals(null, tracker.lost(networkHandle = 1L, replacementNetworkHandle = 2L))
-        assertTrue(tracker.isCurrent(networkHandle = 2L))
+        tracker.seed(1L)
+        assertTrue(tracker.available(2L).identityChanged)
+        assertEquals(null, tracker.lost(1L, 2L))
+        assertTrue(tracker.isCurrent(2L))
     }
 
     @Test
     fun currentDefaultLossUsesAnAlreadyAvailableReplacement() {
         val tracker = ActiveDefaultNetworkTracker()
-        tracker.seed(networkHandle = 1L)
-        val replacement = requireNotNull(tracker.lost(networkHandle = 1L, replacementNetworkHandle = 2L))
+        tracker.seed(1L)
+        val replacement = requireNotNull(tracker.lost(1L, 2L))
         assertTrue(replacement.hasActiveNetwork)
         assertTrue(replacement.identityChanged)
-        assertTrue(tracker.isCurrent(networkHandle = 2L))
-        assertFalse(requireNotNull(tracker.lost(networkHandle = 2L, replacementNetworkHandle = null)).hasActiveNetwork)
+        assertTrue(tracker.isCurrent(2L))
+        assertFalse(requireNotNull(tracker.lost(2L, null)).hasActiveNetwork)
     }
 
     @Test
@@ -148,11 +145,7 @@ class ValidatedInternetNetworkTrackerTest {
     @Test
     fun initialSnapshotIsAvailableWithoutWaitingForACallback() {
         val tracker = ValidatedInternetNetworkTracker()
-        assertTrue(
-            tracker.seedAtomically {
-                mapOf(1L to true, 2L to false)
-            },
-        )
+        assertTrue(tracker.seedAtomically { mapOf(1L to true, 2L to false) })
         assertTrue(tracker.hasValidatedInternet())
     }
 
@@ -160,18 +153,18 @@ class ValidatedInternetNetworkTrackerTest {
     fun callbackAfterInitialSnapshotWinsTheAtomicHandoff() {
         val tracker = ValidatedInternetNetworkTracker()
         tracker.seedAtomically { mapOf(1L to true) }
-        assertTrue(tracker.update(networkHandle = 1L, available = false))
+        assertTrue(tracker.update(1L, false))
         assertFalse(tracker.hasValidatedInternet())
     }
 
     @Test
     fun losingLastValidatedUpstreamClearsUsableInternet() {
         val tracker = ValidatedInternetNetworkTracker()
-        tracker.update(networkHandle = 1L, available = true)
-        tracker.update(networkHandle = 2L, available = true)
-        assertTrue(tracker.update(networkHandle = 1L, available = false))
+        tracker.update(1L, true)
+        tracker.update(2L, true)
+        assertTrue(tracker.update(1L, false))
         assertTrue(tracker.hasValidatedInternet())
-        assertTrue(tracker.update(networkHandle = 2L, available = false))
+        assertTrue(tracker.update(2L, false))
         assertFalse(tracker.hasValidatedInternet())
     }
 }

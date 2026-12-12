@@ -1,12 +1,14 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.text.input.TextFieldValue
-import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SendSummaryFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -26,53 +28,37 @@ internal class ConversationSendRetryCancellationIntegrationTest : ConversationSe
     @Test
     fun successfulManualRetryClearsTheDraftCapturedByTheInitialSend() =
         runTest {
-            val appState = appState()
-            appState.setDraft(GROUP_ID, TextFieldValue("retry me"))
-            var attempts = 0
-            val controller =
-                textController(appState) { _, _, _, _ ->
-                    attempts += 1
-                    if (attempts == 1) throw MarmotKitException.Publish("relay rejected event")
-                    successfulSendSummary()
-                }
+            val appState = appState().apply { setDraft(GROUP_ID, TextFieldValue("retry me")) }
+            val controller = failFirstController(appState) { successfulSendSummary() }
             appState.sendConversationText(controller, "retry me")
             assertEquals("retry me", appState.draftFor(GROUP_ID))
             controller.retryFailedSend(controller.timeline.single())
             assertEquals(null, appState.draftFor(GROUP_ID))
-            assertEquals(MessageStatus.Sent, controller.timeline.single().status)
+            assertEquals(MessageStatus.Sent, controller.soleTimelineStatus)
         }
 
     @Test
     fun ambiguousManualRetryStaysPendingAndCannotMintAnotherEvent() =
         runTest {
-            val appState = appState()
             var attempts = 0
-            val controller =
-                textController(appState) { _, _, _, _ ->
-                    attempts += 1
-                    when (attempts) {
-                        1 -> throw MarmotKitException.Publish("relay rejected event")
-                        else -> throw MarmotKitException.Publish("send event timed out")
-                    }
-                }
+            val appState = appState()
+            val controller = failFirstController(appState, { attempts += 1 }) { throw sendTimedOutFailure() }
             appState.sendConversationText(controller, "retry once")
             controller.retryFailedSend(controller.timeline.single())
             assertEquals(2, attempts)
-            assertEquals(MessageStatus.Pending, controller.timeline.single().status)
+            assertEquals(MessageStatus.Pending, controller.soleTimelineStatus)
             controller.retryFailedSend(controller.timeline.single())
             assertEquals("a pending ambiguous retry must not publish again", 2, attempts)
-            assertEquals(MessageStatus.Pending, controller.timeline.single().status)
+            assertEquals(MessageStatus.Pending, controller.soleTimelineStatus)
         }
 
     @Test
     fun evictionDuringManualRetryRemovesTheBubbleAndMembership() =
         runTest {
-            val appState = appState()
             var attempts = 0
+            val appState = appState()
             val controller =
-                textController(appState) { _, _, _, _ ->
-                    attempts += 1
-                    if (attempts == 1) throw MarmotKitException.Publish("relay rejected event")
+                failFirstController(appState, { attempts += 1 }) {
                     throw IllegalStateException("GroupStateError::UseAfterEviction")
                 }
             appState.sendConversationText(controller, "cannot retry")
@@ -85,32 +71,24 @@ internal class ConversationSendRetryCancellationIntegrationTest : ConversationSe
     @Test
     fun successfulRetryFromReplacementControllerClearsTheInitiallyCapturedDraft() =
         runTest {
-            val appState = appState()
-            appState.setDraft(GROUP_ID, TextFieldValue("retry after navigation"))
-            val failedController =
-                textController(appState) { _, _, _, _ ->
-                    throw MarmotKitException.Publish("relay rejected event")
-                }
-            appState.sendConversationText(failedController, "retry after navigation")
+            val appState = appState().apply { setDraft(GROUP_ID, TextFieldValue("retry after navigation")) }
+            val failed = rejectingController(appState)
+            appState.sendConversationText(failed, "retry after navigation")
             assertEquals("retry after navigation", appState.draftFor(GROUP_ID))
-            assertEquals(MessageStatus.Failed, failedController.timeline.single().status)
-            val replacementController = textController(appState) { _, _, _, _ -> successfulSendSummary() }
-            replacementController.retryFailedSend(replacementController.timeline.single())
+            assertEquals(MessageStatus.Failed, failed.soleTimelineStatus)
+            val replacement = textController(appState) { _, _, _, _ -> successfulSendSummary() }
+            replacement.retryFailedSend(replacement.timeline.single())
             assertEquals(null, appState.draftFor(GROUP_ID))
-            assertEquals(MessageStatus.Sent, replacementController.timeline.single().status)
+            assertEquals(MessageStatus.Sent, replacement.soleTimelineStatus)
         }
 
     @Test
     fun retryAdmissionWinsAgainstAStaleDiscardAction() =
         runTest {
-            val appState = appState()
-            appState.setDraft(GROUP_ID, TextFieldValue("discard while retrying"))
+            val appState = appState().apply { setDraft(GROUP_ID, TextFieldValue("discard while retrying")) }
             val retryGate = SendGate()
-            var attempts = 0
             val controller =
-                textController(appState) { _, _, _, _ ->
-                    attempts += 1
-                    if (attempts == 1) throw MarmotKitException.Publish("relay rejected event")
+                failFirstController(appState) {
                     retryGate.pause()
                     successfulSendSummary()
                 }
@@ -125,120 +103,59 @@ internal class ConversationSendRetryCancellationIntegrationTest : ConversationSe
             retry.await()
             discard.await()
             assertEquals(null, appState.draftFor(GROUP_ID))
-            assertEquals(MessageStatus.Sent, controller.timeline.single().status)
+            assertEquals(MessageStatus.Sent, controller.soleTimelineStatus)
             assertEquals(CONFIRMED_MESSAGE_ID, controller.soleTimelineMessageId)
         }
 
     @Test
     fun cancellationBeforeAdmissionPreventsTextAndReplyPublication() =
         runTest {
-            val appState = appState()
-            val parseGate = ParseGate()
-            val sendOrderGate = SendGate()
-            var publishCalls = 0
-            val controller =
-                SendScenarioFixtures.parsedTextController(
-                    appState = appState,
-                    markdownParser = { parseGate.awaitDocument() },
-                ) { _, _, _, _ ->
-                    publishCalls += 1
-                    successfulSendSummary()
-                }
-            controller.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
-            // Parsing is presentation-only: hold the actual admission order lock instead.
-            val holder = holdTextSendOrder(appState, sendOrderGate)
-            val send = async(start = CoroutineStart.UNDISPATCHED) { controller.send("cancel this reply") }
-            try {
-                withTimeout(5_000) { parseGate.started.await() }
-                val pending = controller.soleTimelineRecord
-                assertTrue(controller.deleteMessage(pending, presentFailure = false))
-                assertTrue(controller.deleteMessage(pending, presentFailure = false))
-                assertTrue(controller.timeline.isEmpty())
-                // Admission must observe cancellation even if it resumes before the parser.
-                sendOrderGate.open()
-                holder.join()
-                parseGate.complete()
-                send.await()
-                assertEquals(0, publishCalls)
-                assertTrue(controller.timeline.isEmpty())
-            } finally {
-                sendOrderGate.open()
-                parseGate.complete()
-                send.cancelAndJoin()
-                holder.cancelAndJoin()
-                controller.onCleared()
-            }
+            runPreAdmissionCancellation(
+                setup = { _, c -> c.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID) },
+                launchSend = { _, c -> async(start = CoroutineStart.UNDISPATCHED) { c.send("cancel this reply") } },
+                onParsed = { _, c, sendOrderGate, parseGate, holder ->
+                    val pending = c.soleTimelineRecord
+                    assertTrue(c.cancelPendingMessage(pending))
+                    assertTrue(c.cancelPendingMessage(pending))
+                    assertTrue(c.timeline.isEmpty())
+                    sendOrderGate.open()
+                    holder.join()
+                    parseGate.complete()
+                },
+            )
         }
 
     @Test
     fun cancellingBeforeAdmissionRestoresCapturedComposerDraft() =
         runTest {
-            val appState = appState()
-            appState.setDraft(GROUP_ID, TextFieldValue("cancel before admission"))
-            val parseGate = ParseGate()
-            val sendOrderGate = SendGate()
-            var publishCalls = 0
-            val controller =
-                SendScenarioFixtures.parsedTextController(
-                    appState = appState,
-                    markdownParser = { parseGate.awaitDocument() },
-                ) { _, _, _, _ ->
-                    publishCalls += 1
-                    successfulSendSummary()
-                }
-            val holder = holdTextSendOrder(appState, sendOrderGate)
-            val send = async { appState.sendConversationText(controller, "cancel before admission") }
-            try {
-                withTimeout(5_000) { parseGate.started.await() }
-                assertEquals(null, appState.draftFor(GROUP_ID))
-                assertTrue(controller.deleteMessage(controller.soleTimelineRecord, presentFailure = false))
-                parseGate.complete()
-                sendOrderGate.open()
-                holder.join()
-                send.await()
-                assertEquals(0, publishCalls)
-                assertTrue(controller.timeline.isEmpty())
-                assertEquals("cancel before admission", appState.draftFor(GROUP_ID))
-            } finally {
-                sendOrderGate.open()
-                parseGate.complete()
-                send.cancelAndJoin()
-                holder.cancelAndJoin()
-                controller.onCleared()
-            }
+            runPreAdmissionCancellation(
+                setup = { s, _ -> s.setDraft(GROUP_ID, TextFieldValue("cancel before admission")) },
+                launchSend = { s, c -> async { s.sendConversationText(c, "cancel before admission") } },
+                onParsed = { s, c, sendOrderGate, parseGate, holder ->
+                    assertEquals(null, s.draftFor(GROUP_ID))
+                    assertTrue(c.cancelPendingMessage())
+                    parseGate.complete()
+                    sendOrderGate.open()
+                    holder.join()
+                },
+                afterSend = { s -> assertEquals("cancel before admission", s.draftFor(GROUP_ID)) },
+            )
         }
 
     @Test
     fun cancellingOfflineTextRetryRestoresDraftAndUnblocksNextSendWithoutBackoff() =
         runTest {
-            val appState = appState()
-            appState.setDraft(GROUP_ID, TextFieldValue("offline draft"))
-            val firstFailed = CompletableDeferred<Unit>()
+            val appState = appState().apply { setDraft(GROUP_ID, TextFieldValue("offline draft")) }
             val published = mutableListOf<String>()
-            val controller =
-                textController(appState) { _, _, _, text ->
-                    published += text
-                    if (text == "offline draft") {
-                        firstFailed.complete(Unit)
-                        throw MarmotKitException.Publish("connect relay failed")
-                    }
-                    successfulSendSummary()
+            val (controller, first) =
+                startOfflineFailure(appState, failWhen = { it == "offline draft" }, published = published) { c ->
+                    appState.sendConversationText(c, "offline draft")
                 }
-            val first = async { appState.sendConversationText(controller, "offline draft") }
-            firstFailed.await()
-            runCurrent()
             val pending = controller.soleTimelineRecord
             assertTrue(controller.deleteCapabilityFor(pending).canDeleteAtAll)
             assertEquals(null, appState.draftFor(GROUP_ID))
-            assertTrue(controller.deleteMessage(pending, presentFailure = false))
-            val cancellationAtMs = testScheduler.currentTime
-            val second = async { controller.send("next") }
-            first.await()
-            second.await()
-            assertTrue(
-                "cancelled retry held text order through backoff",
-                testScheduler.currentTime - cancellationAtMs < SEND_RETRY_BACKOFF_MS,
-            )
+            assertTrue(controller.cancelPendingMessage(pending))
+            assertNextSendUnblockedWithoutBackoff(first, controller, "cancelled retry held text order through backoff")
             assertEquals("offline draft", appState.draftFor(GROUP_ID))
             assertEquals(listOf("offline draft", "next"), published)
             assertEquals(1, controller.timeline.size)
@@ -251,30 +168,15 @@ internal class ConversationSendRetryCancellationIntegrationTest : ConversationSe
     fun replacementControllerCancellationWakesOriginalRetryBeforeBackoff() =
         runTest {
             val appState = appState()
-            val firstFailed = CompletableDeferred<Unit>()
             val published = mutableListOf<String>()
-            val original =
-                textController(appState) { _, _, _, text ->
-                    published += text
-                    firstFailed.complete(Unit)
-                    throw MarmotKitException.Publish("connect relay failed")
-                }
-            val first = async { original.send("offline") }
-            firstFailed.await()
-            runCurrent()
+            val (_, first) = startOfflineFailure(appState, published = published) { it.send("offline") }
             val replacement =
-                textController(appState) { _, _, _, text ->
-                    published += text
-                    successfulSendSummary()
-                }
-            assertTrue(replacement.deleteMessage(replacement.soleTimelineRecord, presentFailure = false))
-            val cancellationAtMs = testScheduler.currentTime
-            val second = async { replacement.send("next") }
-            first.await()
-            second.await()
-            assertTrue(
+                textController(appState) { _, _, _, text -> successfulSendSummary().also { published += text } }
+            assertTrue(replacement.cancelPendingMessage())
+            assertNextSendUnblockedWithoutBackoff(
+                first,
+                replacement,
                 "replacement cancellation left original retry sleeping",
-                testScheduler.currentTime - cancellationAtMs < SEND_RETRY_BACKOFF_MS,
             )
             assertEquals(listOf("offline", "next"), published)
             assertEquals(1, replacement.timeline.size)
@@ -283,23 +185,18 @@ internal class ConversationSendRetryCancellationIntegrationTest : ConversationSe
     @Test
     fun cancellingOfflineReplyDuringBackoffPreventsLaterAdmission() =
         runTest {
-            val firstFailed = CompletableDeferred<Unit>()
-            var publishCalls = 0
-            val controller =
-                textController { _, _, _, _ ->
-                    publishCalls += 1
-                    firstFailed.complete(Unit)
-                    throw MarmotKitException.Publish("connect relay failed")
-                }
-            controller.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
-            val send = async { controller.send("offline reply") }
-            firstFailed.await()
-            runCurrent()
-            assertTrue(controller.deleteMessage(controller.soleTimelineRecord, presentFailure = false))
+            val published = mutableListOf<String>()
+            val (controller, send) =
+                startOfflineFailure(
+                    appState = appState(),
+                    published = published,
+                    setup = { it.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID) },
+                ) { it.send("offline reply") }
+            assertTrue(controller.cancelPendingMessage())
             send.await()
             testScheduler.advanceTimeBy(60_000)
             runCurrent()
-            assertEquals(1, publishCalls)
+            assertEquals(1, published.size)
             assertTrue(controller.timeline.isEmpty())
         }
 
@@ -307,10 +204,7 @@ internal class ConversationSendRetryCancellationIntegrationTest : ConversationSe
     fun cancelledSendTombstonesStayBounded() =
         runTest {
             val appState = appState()
-            val controller =
-                textController(appState) { _, _, _, _ ->
-                    throw MarmotKitException.Publish("relay rejected event")
-                }
+            val controller = rejectingController(appState)
             repeat(70) { index ->
                 controller.send("cancel failed send $index")
                 controller.discardFailedSend(controller.timeline.single())
@@ -324,10 +218,7 @@ internal class ConversationSendRetryCancellationIntegrationTest : ConversationSe
     fun staleFailedActionUsesTheStableOptimisticKeyAfterRecordRefresh() =
         runTest {
             val appState = appState()
-            val controller =
-                textController(appState) { _, _, _, _ ->
-                    throw MarmotKitException.Publish("relay rejected event")
-                }
+            val controller = rejectingController(appState)
             controller.send("retry refresh")
             val captured = controller.timeline.single()
             val refreshed =
@@ -354,15 +245,101 @@ internal class ConversationSendRetryCancellationIntegrationTest : ConversationSe
             val send = async(start = CoroutineStart.UNDISPATCHED) { controller.send("durably queued") }
             admissionGate.entered.await()
             val pending = controller.soleTimelineRecord
-            val deletion = async { controller.deleteMessage(pending, presentFailure = false) }
+            val deletion = async { controller.cancelPendingMessage(pending) }
             runCurrent()
             assertFalse(deletion.isCompleted)
             admissionGate.open()
             send.await()
             assertFalse(deletion.await())
-            assertEquals(MessageStatus.Pending, controller.timeline.single().status)
+            assertEquals(MessageStatus.Pending, controller.soleTimelineStatus)
             val capability = controller.deleteCapabilityFor(controller.soleTimelineRecord)
             assertFalse(capability.canDeleteForEveryone)
             assertFalse(capability.canDeleteForMe)
         }
+
+    private fun rejectingController(state: WhiteNoiseAppState): ConversationController {
+        val failure = relayRejectedFailure()
+        return textController(state) { _, _, _, _ -> throw failure }
+    }
+
+    private fun failFirstController(
+        appState: WhiteNoiseAppState,
+        onAttempt: () -> Unit = {},
+        onRetry: suspend () -> SendSummaryFfi,
+    ): ConversationController {
+        var attempts = 0
+        return textController(appState) { _, _, _, _ ->
+            onAttempt()
+            if (++attempts == 1) throw relayRejectedFailure()
+            onRetry()
+        }
+    }
+
+    private suspend fun TestScope.startOfflineFailure(
+        appState: WhiteNoiseAppState,
+        failWhen: (String) -> Boolean = { true },
+        published: MutableList<String>,
+        setup: (ConversationController) -> Unit = {},
+        trigger: suspend (ConversationController) -> Any?,
+    ): Pair<ConversationController, Deferred<Any?>> {
+        val firstFailed = CompletableDeferred<Unit>()
+        val controller =
+            textController(appState) { _, _, _, text ->
+                published += text
+                if (failWhen(text)) {
+                    firstFailed.complete(Unit)
+                    throw connectRelayFailure()
+                }
+                successfulSendSummary()
+            }.also(setup)
+        val job = async { trigger(controller) }
+        firstFailed.await()
+        runCurrent()
+        return controller to job
+    }
+
+    private suspend fun TestScope.assertNextSendUnblockedWithoutBackoff(
+        first: Deferred<*>,
+        controller: ConversationController,
+        message: String,
+    ) {
+        val cancellationAtMs = testScheduler.currentTime
+        val second = async { controller.send("next") }
+        first.await()
+        second.await()
+        assertTrue(message, testScheduler.currentTime - cancellationAtMs < SEND_RETRY_BACKOFF_MS)
+    }
+
+    private suspend fun TestScope.runPreAdmissionCancellation(
+        setup: (WhiteNoiseAppState, ConversationController) -> Unit,
+        launchSend: TestScope.(WhiteNoiseAppState, ConversationController) -> Deferred<Unit>,
+        onParsed: suspend (WhiteNoiseAppState, ConversationController, SendGate, ParseGate, Deferred<Unit>) -> Unit,
+        afterSend: (WhiteNoiseAppState) -> Unit = {},
+    ) {
+        val appState = appState()
+        val parseGate = ParseGate()
+        val sendOrderGate = SendGate()
+        var publishCalls = 0
+        val controller =
+            SendScenarioFixtures.parsedTextController(appState, { parseGate.awaitDocument() }) { _, _, _, _ ->
+                successfulSendSummary().also { publishCalls += 1 }
+            }
+        setup(appState, controller)
+        val holder = holdTextSendOrder(appState, sendOrderGate)
+        val send = launchSend(appState, controller)
+        try {
+            withTimeout(5_000) { parseGate.started.await() }
+            onParsed(appState, controller, sendOrderGate, parseGate, holder)
+            send.await()
+            assertEquals(0, publishCalls)
+            assertTrue(controller.timeline.isEmpty())
+            afterSend(appState)
+        } finally {
+            sendOrderGate.open()
+            parseGate.complete()
+            send.cancelAndJoin()
+            holder.cancelAndJoin()
+            controller.onCleared()
+        }
+    }
 }

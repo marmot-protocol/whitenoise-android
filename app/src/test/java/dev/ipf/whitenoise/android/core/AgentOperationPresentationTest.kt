@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -136,21 +134,11 @@ class AgentOperationPresentationTest {
     private fun agentOperation(
         plaintext: String,
         tags: List<MessageTagFfi> = emptyList(),
-    ) = AppMessageRecordFfi(
-        invalidated = false,
+    ) = coreMessageRecord(
         messageIdHex = "operation-1",
-        direction = "received",
-        groupIdHex = "group",
         sender = "agent",
         plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
         kind = 1202uL,
         tags = tags,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
     )
 }

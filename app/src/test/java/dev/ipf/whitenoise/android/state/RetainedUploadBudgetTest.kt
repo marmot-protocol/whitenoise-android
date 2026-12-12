@@ -27,14 +27,12 @@ class RetainedUploadBudgetTest {
     private var spillRequests = 0
     private var maxRetained = 8
 
-    /** Spills at once into the temporary folder, like the app's spiller without the IO hop. */
     private val immediate =
         RetainedUploadSpiller { attachments, done ->
             spillRequests++
             done(spillToStagedFiles(attachments, directory(), ROOMY, usableBytes = ROOMY))
         }
 
-    /** Holds each spill until the test answers it. */
     private val held =
         RetainedUploadSpiller { attachments, done ->
             spillRequests++
@@ -45,25 +43,19 @@ class RetainedUploadBudgetTest {
     fun processBoundHoldsAcrossConversationsBySpillingTheOldestConversationFirst() {
         val states = states(immediate)
         val bytes = (1..5).associateWith { conversation -> payload(40, conversation) }
-
         bytes.forEach { (conversation, payload) ->
-            states.put("c$conversation", "send", upload(payload))
+            states.put("c$conversation", upload(payload))
             assertTrue(
                 "after conversation $conversation the process holds at most $PROCESS_MAX bytes in memory",
                 states.inMemoryBytes((1..conversation).map { "c$it" }) <= PROCESS_MAX,
             )
         }
-
-        assertEquals(
-            listOf(0L, 0L, 0L, 40L, 40L),
-            (1..5).map { states.upload("c$it", "send").inMemoryByteCount },
-        )
+        assertEquals(listOf(0L, 0L, 0L, 40L, 40L), states.memoryBytesOf("c1", "c2", "c3", "c4", "c5"))
         (1..3).forEach { conversation ->
-            val spilled = states.upload("c$conversation", "send").attachments.single()
             assertArrayEquals(
                 "a spilled send keeps every byte for its retry",
                 bytes.getValue(conversation),
-                checkNotNull(spilled.sourceFile).file.readBytes(),
+                states.sourceFile("c$conversation").file.readBytes(),
             )
         }
         assertTrue("spilling closes nothing", closed.isEmpty())
@@ -72,11 +64,10 @@ class RetainedUploadBudgetTest {
     @Test
     fun conversationCapSpillsItsOwnLeastRecentlyUsedSendFirst() {
         val states = states(immediate)
-        states.put("a", "old", upload(payload(25, 1)))
-        states.put("a", "middle", upload(payload(25, 2)))
-        states.retainedMediaUploads(ACCOUNT, "a").get("old")
-        states.put("a", "new", upload(payload(25, 3)))
-
+        states.put("a", upload(payload(25, 1)), key = "old")
+        states.put("a", upload(payload(25, 2)), key = "middle")
+        states.uploadOrNull("a", "old")
+        states.put("a", upload(payload(25, 3)), key = "new")
         assertEquals(25L, states.upload("a", "old").inMemoryByteCount)
         assertEquals("the least recently used send spills", 0L, states.upload("a", "middle").inMemoryByteCount)
         assertEquals(25L, states.upload("a", "new").inMemoryByteCount)
@@ -87,23 +78,21 @@ class RetainedUploadBudgetTest {
     fun aReaderOfTheSendsItemsIsNotifiedWhenTheyMoveIntoFiles() {
         val states = states(held)
         val oldest = upload(payload(40, 1))
-        states.put("a", "send", oldest)
+        states.put("a", oldest)
         val reads = mutableSetOf<Any>()
         val shown = Snapshot.observe(readObserver = { reads += it }) { oldest.attachments }
         val applied = mutableListOf<Set<Any>>()
         val observer = Snapshot.registerApplyObserver { changed, _ -> applied += changed }
         try {
-            states.put("b", "send", upload(payload(40, 2)))
-            states.put("c", "send", upload(payload(40, 3)))
+            states.put("b", upload(payload(40, 2)))
+            states.put("c", upload(payload(40, 3)))
             answer(deferred.single())
             Snapshot.sendApplyNotifications()
         } finally {
             observer.dispose()
         }
-
         assertTrue("the send's items are snapshot state", reads.isNotEmpty())
-        val notified = applied.any { changed -> reads.any(changed::contains) }
-        assertTrue("adopting the spill notifies whoever read them", notified)
+        assertTrue("adopting the spill notifies whoever read them", applied.any { c -> reads.any(c::contains) })
         assertEquals(0L, oldest.inMemoryByteCount)
         assertTrue("the reader's old list is no longer the send's", shown !== oldest.attachments)
     }
@@ -112,29 +101,22 @@ class RetainedUploadBudgetTest {
     fun inFlightAcceptedAndJustQueuedSendsAreNeverReleasedAndASettledIntakeHoldSpills() {
         val states = states(immediate)
         inFlight += key("uploading") to "send"
-        states.put("uploading", "send", upload(payload(40, 1)))
+        states.put("uploading", upload(payload(40, 1)))
         var intakeReleases = 0
         val intakeBytes = payload(40, 2)
-        states.put("intake", "send", upload(intakeBytes).also { it.retainSource { intakeReleases++ } })
-        states.put("accepted", "send", upload(payload(40, 3)).also { it.acceptedPending = true })
-        states.put("queued", "send", upload(payload(40, 4)))
-
+        states.put("intake", upload(intakeBytes).also { it.retainSource { intakeReleases++ } })
+        states.put("accepted", upload(payload(40, 3)).also { it.acceptedPending = true })
+        states.put("queued", upload(payload(40, 4)))
         assertEquals("only the settled send holding intake resources spills", 1, spillRequests)
-        assertEquals(
-            listOf(40L, 0L, 40L, 40L),
-            ALL_FOUR.map { states.upload(it, "send").inMemoryByteCount },
-        )
-        val intake = states.upload("intake", "send")
-        assertTrue("spilling keeps the intake hold", intake.holdsSource)
-        assertArrayEquals(intakeBytes, checkNotNull(intake.attachments.single().sourceFile).file.readBytes())
-
+        assertEquals(listOf(40L, 0L, 40L, 40L), states.memoryBytesOf(*ALL_FOUR))
+        assertTrue("spilling keeps the intake hold", states.upload("intake").holdsSource)
+        assertArrayEquals(intakeBytes, states.sourceFile("intake").file.readBytes())
         inFlight.clear()
         states.prune()
-
         assertEquals(
             "a settled send spills once its job ends and its slot is no longer the one just queued",
             listOf(0L, 0L, 40L, 40L),
-            ALL_FOUR.map { states.upload(it, "send").inMemoryByteCount },
+            states.memoryBytesOf(*ALL_FOUR),
         )
         assertEquals(0, intakeReleases)
         assertTrue("spilling closes nothing", closed.isEmpty())
@@ -144,24 +126,12 @@ class RetainedUploadBudgetTest {
     fun settledSendsHoldingIntakeResourcesStayWithinTheCapsAndAreReleasedOnce() {
         val states = states(immediate)
         var releases = 0
-        listOf("a", "b", "c").forEachIndexed { index, conversation ->
-            states.put(conversation, "send", upload(payload(40, index)).also { it.retainSource { releases++ } })
-        }
-
+        states.putThree { i -> upload(payload(40, i)).also { it.retainSource { releases++ } } }
         assertTrue("the process cap holds", states.inMemoryBytes(listOf("a", "b", "c")) <= PROCESS_MAX)
-        assertEquals(listOf(0L, 40L, 40L), listOf("a", "b", "c").map { states.upload(it, "send").inMemoryByteCount })
-        val spilled =
-            checkNotNull(
-                states
-                    .upload("a", "send")
-                    .attachments
-                    .single()
-                    .sourceFile,
-            )
+        assertEquals(listOf(0L, 40L, 40L), states.memoryBytesOf("a", "b", "c"))
+        val spilled = states.sourceFile("a")
         assertEquals("spilling releases no intake hold", 0, releases)
-
         states.clearAll()
-
         assertEquals("the wipe releases each hold once", 3, releases)
         assertEquals("and the spilled file once", listOf(spilled), closed)
         assertFalse(spilled.file.exists())
@@ -171,18 +141,13 @@ class RetainedUploadBudgetTest {
     fun capturedRepliesHoldingIntakeResourcesAreEvictedWithinTheProcessCapAndReleasedOnce() {
         val states = states(immediate)
         var releases = 0
-        listOf("a", "b", "c").forEachIndexed { index, conversation ->
-            states.put(conversation, "send", reply(payload(40, index)).also { it.retainSource { releases++ } })
-        }
-
+        states.putThree { i -> reply(payload(40, i)).also { it.retainSource { releases++ } } }
         assertEquals("a captured reply cannot move into a file", 0, spillRequests)
         assertTrue("the process cap holds", states.inMemoryBytes(listOf("b", "c")) <= PROCESS_MAX)
-        assertNull("the oldest reply is evicted", states.retainedMediaUploads(ACCOUNT, "a").get("send"))
-        assertEquals(listOf(40L, 40L), listOf("b", "c").map { states.upload(it, "send").inMemoryByteCount })
+        assertNull("the oldest reply is evicted", states.uploadOrNull("a"))
+        assertEquals(listOf(40L, 40L), states.memoryBytesOf("b", "c"))
         assertEquals("eviction releases its intake hold once", 1, releases)
-
         states.clearAll()
-
         assertEquals("the wipe releases each remaining hold once", 3, releases)
     }
 
@@ -190,46 +155,34 @@ class RetainedUploadBudgetTest {
     fun withoutASpillerASendHoldingIntakeResourcesIsEvictedAndReleasedOnce() {
         val states = states(spiller = null)
         var releases = 0
-        listOf("a", "b", "c").forEachIndexed { index, conversation ->
-            states.put(conversation, "send", upload(payload(40, index)).also { it.retainSource { releases++ } })
-        }
-
-        assertNull(states.retainedMediaUploads(ACCOUNT, "a").get("send"))
-        assertEquals(listOf(40L, 40L), listOf("b", "c").map { states.upload(it, "send").inMemoryByteCount })
+        states.putThree { i -> upload(payload(40, i)).also { it.retainSource { releases++ } } }
+        assertNull(states.uploadOrNull("a"))
+        assertEquals(listOf(40L, 40L), states.memoryBytesOf("b", "c"))
         assertEquals(1, releases)
     }
 
     @Test
     fun repeatedFailuresInOneChatKeepTheirSpilledFilesWithinTheDiskCeiling() {
         val states = states(immediate, spilledMaxBytes = 80)
-        val sends = (1..5).map { "send$it" }
-        sends.forEachIndexed { index, send -> states.put("a", send, upload(payload(40, index))) }
-
+        (1..5).forEachIndexed { index, n -> states.put("a", upload(payload(40, index)), key = "send$n") }
         val retained = states.retainedMediaUploads(ACCOUNT, "a").entriesSnapshot().toMap()
         assertEquals("the two oldest sends spill until the files reach the ceiling", 2, spillRequests)
-        assertEquals(2, directory().listFiles().orEmpty().size)
+        assertEquals(2, stagedFiles().size)
         assertEquals(listOf(0L, 0L), listOf("send1", "send2").map { checkNotNull(retained[it]).inMemoryByteCount })
         assertEquals("past the ceiling, overflow is evicted as before", setOf("send1", "send2", "send5"), retained.keys)
         assertEquals(40L, checkNotNull(retained["send5"]).inMemoryByteCount)
-
         states.retainedMediaUploads(ACCOUNT, "a").remove("send1")
-        states.put("a", "send6", upload(payload(40, 6)))
-
+        states.put("a", upload(payload(40, 6)), key = "send6")
         assertEquals("a released snapshot makes room for the next spill", 3, spillRequests)
-        assertEquals(2, directory().listFiles().orEmpty().size)
+        assertEquals(2, stagedFiles().size)
     }
 
     @Test
     fun aRefusedSpillLetsAnotherSendMakeUpTheBytes() {
-        val states = states(held)
-        states.put("a", "send", upload(payload(40, 1)))
-        states.put("b", "send", upload(payload(40, 2)))
-        states.put("c", "send", upload(payload(40, 3)))
+        states(held).apply { putThree() }
         assertEquals(1, deferred.size)
-
         inFlight += key("a") to "send"
         val refused = answer(deferred.single())
-
         assertEquals("the refused snapshots are closed", refused, closed)
         assertEquals("the next settled send spills in its place", 2, spillRequests)
         assertArrayEquals(
@@ -254,14 +207,12 @@ class RetainedUploadBudgetTest {
                 ),
                 caption = null,
             )
-        states.put("a", "send", mixed)
-        states.put("b", "send", upload(payload(40, 2)))
-        states.put("c", "send", upload(payload(40, 3)))
-
-        assertNull("the oldest send is evicted as before", states.retainedMediaUploads(ACCOUNT, "a").get("send"))
+        states.put("a", mixed)
+        states.put("b", upload(payload(40, 2)))
+        states.put("c", upload(payload(40, 3)))
+        assertNull("the oldest send is evicted as before", states.uploadOrNull("a"))
         assertEquals(listOf(staged), closed)
         assertFalse(staged.file.exists())
-
         states.prune()
         states.clearAll()
         assertEquals("an evicted send's files are never closed again", listOf(staged), closed)
@@ -269,54 +220,36 @@ class RetainedUploadBudgetTest {
 
     @Test
     fun aFailedSpillFallsBackToEvictionAndLeavesNoFile() {
-        val states = states(held)
-        states.put("a", "send", upload(payload(40, 1)))
-        states.put("b", "send", upload(payload(40, 2)))
-        states.put("c", "send", upload(payload(40, 3)))
+        val states = states(held).apply { putThree() }
         assertEquals("one spill per overflowing send", 1, spillRequests)
-        // Read from the held request: a lookup through the states would make conversation a the most recent.
+        val firstSpill = deferred.single().first.single()
         assertArrayEquals(
             "the oldest send spills first and keeps its bytes while its spill runs",
             payload(40, 1),
-            deferred
-                .single()
-                .first
-                .single()
-                .inMemoryBytes,
+            firstSpill.inMemoryBytes,
         )
-
         while (deferred.isNotEmpty()) deferred.removeAt(0).second(null)
-
         assertEquals("every other send is tried before anything is evicted", 3, spillRequests)
-        assertNull("the oldest send is evicted", states.retainedMediaUploads(ACCOUNT, "a").get("send"))
-        assertEquals(listOf(40L, 40L), listOf("b", "c").map { states.upload(it, "send").inMemoryByteCount })
-        assertTrue(directory().listFiles().orEmpty().isEmpty())
+        assertNull("the oldest send is evicted", states.uploadOrNull("a"))
+        assertEquals(listOf(40L, 40L), states.memoryBytesOf("b", "c"))
+        assertTrue(stagedFiles().isEmpty())
     }
 
     @Test
     fun spillFinishingAfterTheSendStartedUploadingOrLeftIsClosedNotAdopted() {
         val states = states(held)
         val original = payload(40, 1)
-        states.put("a", "send", upload(original))
-        states.put("b", "send", upload(payload(40, 2)))
-        states.put("b", "other", upload(payload(20, 3)))
-        states.put("c", "send", upload(payload(60, 4)))
+        states.put("a", upload(original))
+        states.put("b", upload(payload(40, 2)))
+        states.put("b", upload(payload(20, 3)), key = "other")
+        states.put("c", upload(payload(60, 4)))
         assertEquals(2, deferred.size)
-
         inFlight += key("a") to "send"
         val raced = answer(deferred[0])
         states.retainedMediaUploads(ACCOUNT, "b").remove("send")
         val removed = answer(deferred[1])
-
-        assertArrayEquals(
-            "an uploading send keeps the bytes it started with",
-            original,
-            states
-                .upload("a", "send")
-                .attachments
-                .single()
-                .inMemoryBytes,
-        )
+        val retained = states.upload("a").attachments.single()
+        assertArrayEquals("an uploading send keeps the bytes it started with", original, retained.inMemoryBytes)
         assertEquals(raced + removed, closed)
         assertTrue((raced + removed).none { it.file.exists() })
     }
@@ -325,54 +258,30 @@ class RetainedUploadBudgetTest {
     fun stagedFilesAreReleasedOnceOnConversationEvictionAndOnAccountWipe() {
         maxRetained = 2
         val states = states(immediate)
-        states.put("a", "send", upload(payload(70, 1)))
-        states.put("b", "send", upload(payload(70, 2)))
-        val first =
-            checkNotNull(
-                states
-                    .upload("a", "send")
-                    .attachments
-                    .single()
-                    .sourceFile,
-            )
+        states.put("a", upload(payload(70, 1)))
+        states.put("b", upload(payload(70, 2)))
+        val first = states.sourceFile("a")
         assertTrue(first.file.exists())
         states.promote(ACCOUNT, "b")
-
         states.projectedMessageIds(ACCOUNT, "c")
-
         assertEquals("conversation eviction releases the spilled file once", listOf(first), closed)
         assertFalse(first.file.exists())
-
-        states.put("c", "send", upload(payload(70, 3)))
-        val second =
-            checkNotNull(
-                states
-                    .upload("b", "send")
-                    .attachments
-                    .single()
-                    .sourceFile,
-            )
+        states.put("c", upload(payload(70, 3)))
+        val second = states.sourceFile("b")
         states.clearAll()
         states.prune()
         states.clearAll()
-
         assertEquals("the account wipe releases each spilled file once", listOf(first, second), closed)
         assertFalse(second.file.exists())
-        assertTrue("nothing is left in the staging directory", directory().listFiles().orEmpty().isEmpty())
+        assertTrue("nothing is left in the staging directory", stagedFiles().isEmpty())
     }
 
     @Test
     fun spillFinishingAfterTheAccountWipeIsClosed() {
-        val states = states(held)
-        states.put("a", "send", upload(payload(40, 1)))
-        states.put("b", "send", upload(payload(40, 2)))
-        states.put("c", "send", upload(payload(40, 3)))
-
+        val states = states(held).apply { putThree() }
         states.clearAll()
-        val late = answer(deferred.single())
-
-        assertEquals(late, closed)
-        assertTrue(directory().listFiles().orEmpty().isEmpty())
+        assertEquals(answer(deferred.single()), closed)
+        assertTrue(stagedFiles().isEmpty())
     }
 
     @Test
@@ -384,9 +293,7 @@ class RetainedUploadBudgetTest {
                 PendingAttachment(original, "image/jpeg", "a.jpg", nativeDraftAttachmentId = "draft-a"),
                 PendingAttachment(ByteArray(0), "video/mp4", "b.mp4", sourceFile = staged),
             )
-
         val spilled = checkNotNull(spillToStagedFiles(attachments, directory(), ROOMY, usableBytes = ROOMY))
-
         assertArrayEquals(original, checkNotNull(spilled[0].sourceFile).file.readBytes())
         assertNull(spilled[0].inMemoryBytes)
         assertEquals(
@@ -400,13 +307,11 @@ class RetainedUploadBudgetTest {
     @Test
     fun spillThatDoesNotFitWritesNothing() {
         val attachments = listOf(PendingAttachment(payload(64, 3), "image/jpeg", "a.jpg"))
-
         assertNull(spillToStagedFiles(attachments, directory(), batchCiphertextBytes = 8L, usableBytes = ROOMY))
         assertNull(spillToStagedFiles(attachments, directory(), ROOMY, usableBytes = 0L))
-        assertTrue(directory().listFiles().orEmpty().isEmpty())
+        assertTrue(stagedFiles().isEmpty())
     }
 
-    /** Answers a held spill with real snapshots and returns the snapshots it wrote. */
     private fun answer(request: SpillRequest): List<StagedUploadSource> {
         val spilled = checkNotNull(spillToStagedFiles(request.first, directory(), ROOMY, usableBytes = ROOMY))
         request.second(spilled)
@@ -434,25 +339,46 @@ class RetainedUploadBudgetTest {
             ),
     )
 
+    private fun RetainedConversationStates.putThree() = putThree { upload(payload(40, it + 1)) }
+
+    private fun RetainedConversationStates.putThree(make: (Int) -> RetainedMediaUpload) {
+        listOf("a", "b", "c").forEachIndexed { index, c -> put(c, make(index)) }
+    }
+
     private fun RetainedConversationStates.put(
         conversation: String,
-        key: String,
         upload: RetainedMediaUpload,
-    ) {
-        retainedMediaUploads(ACCOUNT, conversation).put(key, upload)
-    }
+        key: String = "send",
+    ) = retainedMediaUploads(ACCOUNT, conversation).put(key, upload)
+
+    private fun RetainedConversationStates.uploadOrNull(
+        conversation: String,
+        key: String = "send",
+    ): RetainedMediaUpload? = retainedMediaUploads(ACCOUNT, conversation).get(key)
 
     private fun RetainedConversationStates.upload(
         conversation: String,
-        key: String,
-    ): RetainedMediaUpload = checkNotNull(retainedMediaUploads(ACCOUNT, conversation).get(key))
+        key: String = "send",
+    ): RetainedMediaUpload = checkNotNull(uploadOrNull(conversation, key))
+
+    private fun RetainedConversationStates.sourceFile(
+        conversation: String,
+        key: String = "send",
+    ): StagedUploadSource = checkNotNull(upload(conversation, key).attachments.single().sourceFile)
+
+    private fun RetainedConversationStates.memoryBytesOf(vararg chats: String): List<Long> {
+        val sizes = chats.map { upload(it).inMemoryByteCount }
+        return sizes
+    }
 
     private fun RetainedConversationStates.inMemoryBytes(conversations: List<String>): Long =
-        conversations.sumOf { conversation ->
-            retainedMediaUploads(ACCOUNT, conversation).entriesSnapshot().sumOf { it.second.inMemoryByteCount }
+        conversations.sumOf { c ->
+            retainedMediaUploads(ACCOUNT, c).entriesSnapshot().sumOf { it.second.inMemoryByteCount }
         }
 
     private fun directory() = File(temporary.root, "upload-sources")
+
+    private fun stagedFiles() = directory().listFiles().orEmpty()
 
     private fun stagedSource(bytes: ByteArray): StagedUploadSource {
         val file = temporary.newFile().apply { writeBytes(bytes) }
@@ -464,7 +390,7 @@ class RetainedUploadBudgetTest {
         const val PROCESS_MAX = 100L
         const val CONVERSATION_MAX = 60L
         const val ROOMY = 1L shl 40
-        val ALL_FOUR = listOf("uploading", "intake", "accepted", "queued")
+        val ALL_FOUR = arrayOf("uploading", "intake", "accepted", "queued")
 
         fun key(conversation: String) = RetainedConversationStates.key(ACCOUNT, conversation)
 
@@ -478,18 +404,12 @@ class RetainedUploadBudgetTest {
             return RetainedMediaUpload(listOf(photo), caption = null)
         }
 
-        /** A captured reply: its Retry admits through the native reply draft, so it never moves into a file. */
-        fun reply(bytes: ByteArray): RetainedMediaUpload {
-            val document = PendingAttachment(bytes, "application/pdf", "notes.pdf")
-            return RetainedMediaUpload(listOf(document), caption = null, replyRevision = nativeStub())
-        }
-
-        /** Allocates a native handle without its constructor, so a reply revision can be built in a JVM test. */
-        inline fun <reified T> nativeStub(): T {
-            val unsafeClass = Class.forName("sun.misc.Unsafe")
-            val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
-            return unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, T::class.java) as T
-        }
+        fun reply(bytes: ByteArray) =
+            RetainedMediaUpload(
+                listOf(PendingAttachment(bytes, "application/pdf", "notes.pdf")),
+                caption = null,
+                replyRevision = allocateMediaSendNativeStub(),
+            )
     }
 }
 

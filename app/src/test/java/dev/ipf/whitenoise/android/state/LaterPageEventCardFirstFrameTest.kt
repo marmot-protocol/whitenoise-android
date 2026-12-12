@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import android.os.Looper
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.COLD_CACHE_READ_MILLIS
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.EVENT_ID
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.LOADED
@@ -9,41 +7,21 @@ import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.L
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.NOTE
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.READ_BLOCK_SECONDS
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.describe
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Exercises the envelope against an in-memory AES key; the Keystore provider is covered by instrumented tests. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
-class LaterPageEventCardFirstFrameTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    private val pagingScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-
-    /** Cancels any page still in flight when a test ends. */
-    @After
-    fun cancelPaging() {
-        pagingScope.cancel()
-    }
-
-    /** A cold 400 ms cache read still composes the older card Loaded; the page applies once its cards are read. */
+internal class LaterPageEventCardFirstFrameTest : EventCardLaterPageTestBase() {
     @Test
     fun olderPageCardComposesLoadedAfterASlowCacheRead() {
         pagedConversation(cacheRead = { Thread.sleep(COLD_CACHE_READ_MILLIS) }).use { fixture ->
@@ -57,110 +35,77 @@ class LaterPageEventCardFirstFrameTest {
             assertEquals(
                 "no Loading card may compose before the cached card",
                 listOf("$LOADED $EVENT_ID"),
-                fixture.composed.map(::describe).distinct(),
+                fixture.distinctComposedCardStates(),
             )
-            assertEquals(listOf(CARD_OLDER_ID, PLAIN_OLDER_ID, NEWEST_ID), timelineMessageIds(fixture.controller))
+            assertEquals(OLDER_PAGE_IDS, timelineMessageIds(fixture.controller))
         }
     }
 
-    /** A cache read that never answers cannot keep the older page back past the card budget. */
     @Test
     fun olderPageCardRowPublishesAtTheBudgetWhenTheReadNeverAnswers() {
         val blocked = CountDownLatch(1)
-        val fixture = pagedConversation(cacheRead = { blocked.await(NEVER_ANSWERS_SECONDS, TimeUnit.SECONDS) })
-        try {
-            val page = fixture.openThenPageOlder()
-            fixture.awaitIdleCondition { fixture.cacheReads.get() >= 1 }
-            assertEquals(listOf(NEWEST_ID), timelineMessageIds(fixture.controller))
-            assertTrue("nothing composes a card during the read", fixture.composed.isEmpty())
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS + 1L))
-            fixture.awaitIdleCondition { page.advanced != null && fixture.composed.isNotEmpty() }
+        pagedConversation(latchedCacheRead(blocked, NEVER_ANSWERS_SECONDS)).useWithLatches(blocked) {
+            val page = openThenPageOlder()
+            awaitIdleCondition { cacheReads.get() >= 1 }
+            assertEquals(listOf(NEWEST_ID), timelineMessageIds(controller))
+            assertTrue("nothing composes a card during the read", composed.isEmpty())
+            advanceMainLooperPast(LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS)
+            awaitIdleCondition { page.advanced != null && composed.isNotEmpty() }
             assertEquals(true, page.advanced)
-            assertEquals(listOf(CARD_OLDER_ID, PLAIN_OLDER_ID, NEWEST_ID), timelineMessageIds(fixture.controller))
-            assertEquals("past the budget the card resolves itself", LOADING, describe(fixture.composed.first()))
-        } finally {
-            blocked.countDown()
-            fixture.close()
+            assertEquals(OLDER_PAGE_IDS, timelineMessageIds(controller))
+            assertEquals("past the budget the card resolves itself", LOADING, describe(composed.first()))
         }
     }
 
-    /** An older page with a card row between plain rows is applied in one publish after its read. */
     @Test
     fun olderPageJoinsTheVisibleRowsInOnePublish() {
-        val read = CountDownLatch(1)
         val newest = timelineRecord(NEWEST_ID, 4uL, plaintext = "plain newest")
-        val fixture =
-            EventCardConversationFixture(
-                composeRule = composeRule,
-                snapshotPage = timelinePage(newest).copy(hasMoreBefore = true),
-                backwardsPage =
-                    timelinePage(
-                        timelineRecord(PLAIN_OLDEST_ID, 1uL, plaintext = "plain oldest"),
-                        timelineRecord(CARD_OLDER_ID, 2uL, plaintext = "nostr:$NOTE"),
-                        timelineRecord(PLAIN_OLDER_ID, 3uL, plaintext = "plain older"),
-                        newest,
-                    ),
-                cacheRead = { read.await(READ_BLOCK_SECONDS, TimeUnit.SECONDS) },
-            )
-        try {
-            val page = fixture.openThenPageOlder()
-            fixture.awaitIdleCondition { fixture.cacheReads.get() >= 1 }
-            assertEquals("no row of the page shows before its read", listOf(NEWEST_ID), fixture.composedOrders.last())
+        withLatchedEventCardFixture(
+            snapshotPage = timelinePage(newest).copy(hasMoreBefore = true),
+            backwardsPage =
+                timelinePage(
+                    timelineRecord(PLAIN_OLDEST_ID, 1uL, plaintext = "plain oldest"),
+                    timelineRecord(CARD_OLDER_ID, 2uL, plaintext = "nostr:$NOTE"),
+                    timelineRecord(PLAIN_OLDER_ID, 3uL, plaintext = "plain older"),
+                    newest,
+                ),
+        ) { read ->
+            val page = openThenPageOlder()
+            awaitIdleCondition { cacheReads.get() >= 1 }
+            assertEquals("no row of the page shows before its read", listOf(NEWEST_ID), composedOrders.last())
             read.countDown()
-            fixture.awaitIdleCondition { page.advanced != null }
+            awaitIdleCondition { page.advanced != null }
             val released = listOf(PLAIN_OLDEST_ID, CARD_OLDER_ID, PLAIN_OLDER_ID, NEWEST_ID)
-            assertEquals(released, timelineMessageIds(fixture.controller))
-            assertNoRowInsertedAmongVisibleRows(fixture.composedOrders)
+            assertEquals(released, timelineMessageIds(controller))
+            assertNoRowInsertedAmongVisibleRows(composedOrders)
             assertEquals(
                 "the page's rows appear together, in one frame",
                 listOf(listOf(NEWEST_ID), released),
-                fixture.composedOrders.filter { it.isNotEmpty() },
+                composedOrders.filter { it.isNotEmpty() },
             )
-        } finally {
-            read.countDown()
-            fixture.close()
         }
     }
 
-    /** A plain live window queued behind a warming card window appears after the card row, never among shown rows. */
     @Test
     fun liveWindowBehindAWarmingCardWindowShowsInOrder() {
-        val read = CountDownLatch(1)
         val newest = timelineRecord(NEWEST_ID, 1uL, plaintext = "plain newest")
         val card = timelineRecord(CARD_LIVE_ID, 2uL, plaintext = "nostr:$NOTE")
         val plain = timelineRecord(PLAIN_LIVE_ID, 3uL, plaintext = "plain live")
-        val fixture =
-            EventCardConversationFixture(
-                composeRule = composeRule,
-                snapshotPage = timelinePage(newest),
-                cacheRead = { read.await(READ_BLOCK_SECONDS, TimeUnit.SECONDS) },
-            )
-        try {
-            fixture.compose()
-            fixture.awaitIdleCondition { fixture.controller.hasPreparedInitialPresentation }
-            fixture.timelineScript.emitWindow(timelinePage(newest, card))
-            fixture.awaitIdleCondition { fixture.drainLiveWindows() && fixture.cacheReads.get() >= 1 }
-            fixture.timelineScript.emitWindow(timelinePage(newest, card, plain))
-            assertEquals(
-                "both windows wait for the card read",
-                listOf(NEWEST_ID),
-                timelineMessageIds(fixture.controller),
-            )
+        withLatchedEventCardFixture(snapshotPage = timelinePage(newest)) { read ->
+            openAndAwaitReady()
+            timelineScript.emitWindow(timelinePage(newest, card))
+            awaitIdleCondition { drainLiveWindows() && cacheReads.get() >= 1 }
+            timelineScript.emitWindow(timelinePage(newest, card, plain))
+            assertEquals("both windows wait for the card read", listOf(NEWEST_ID), timelineMessageIds(controller))
             read.countDown()
-            fixture.awaitIdleCondition {
-                fixture.drainLiveWindows() && PLAIN_LIVE_ID in timelineMessageIds(fixture.controller)
-            }
-            val shown = listOf(NEWEST_ID, CARD_LIVE_ID, PLAIN_LIVE_ID)
-            assertEquals(shown, timelineMessageIds(fixture.controller))
-            assertNoRowInsertedAmongVisibleRows(fixture.composedOrders)
+            awaitIdleCondition { drainLiveWindows() && PLAIN_LIVE_ID in timelineMessageIds(controller) }
+            assertEquals(listOf(NEWEST_ID, CARD_LIVE_ID, PLAIN_LIVE_ID), timelineMessageIds(controller))
+            assertNoRowInsertedAmongVisibleRows(composedOrders)
             assertTrue(
                 "the plain row never showed before the card row",
-                fixture.composedOrders.none { PLAIN_LIVE_ID in it && CARD_LIVE_ID !in it },
+                composedOrders.none { PLAIN_LIVE_ID in it && CARD_LIVE_ID !in it },
             )
-            assertEquals(listOf("$LOADED $EVENT_ID"), fixture.composed.map(::describe).distinct())
-        } finally {
-            read.countDown()
-            fixture.close()
+            assertEquals(listOf("$LOADED $EVENT_ID"), distinctComposedCardStates())
         }
     }
 
@@ -168,37 +113,30 @@ class LaterPageEventCardFirstFrameTest {
     @Test
     fun olderPageCardReadFinishesWithoutTheMainThread() {
         val read = CountDownLatch(1)
-        val fixture = pagedConversation(cacheRead = { read.await(READ_BLOCK_SECONDS, TimeUnit.SECONDS) })
-        try {
-            val page = fixture.openThenPageOlder()
-            fixture.awaitIdleCondition { fixture.cacheReads.get() >= 1 }
-
-            // From here on the main looper runs nothing until the read has filled the snapshot.
+        pagedConversation(latchedCacheRead(read)).useWithLatches(read) {
+            val page = openThenPageOlder()
+            awaitIdleCondition { cacheReads.get() >= 1 }
             read.countDown()
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(READ_BLOCK_SECONDS)
-            val snapshots = fixture.controller.eventCardSnapshots
+            val snapshots = controller.eventCardSnapshots
             while (snapshots[CARD_STABLE_ID] == null && System.nanoTime() < deadline) {
                 Thread.sleep(MAIN_HELD_POLL_MILLIS)
             }
             assertTrue(
                 "the read needed the main thread before it finished",
-                fixture.controller.eventCardSnapshots[CARD_STABLE_ID] != null,
+                controller.eventCardSnapshots[CARD_STABLE_ID] != null,
             )
             assertEquals(
                 "nothing is applied while the main thread is held",
                 listOf(NEWEST_ID),
-                timelineMessageIds(fixture.controller),
+                timelineMessageIds(controller),
             )
-            fixture.awaitIdleCondition { page.advanced != null && fixture.composed.isNotEmpty() }
+            awaitIdleCondition { page.advanced != null && composed.isNotEmpty() }
             assertEquals(true, page.advanced)
-            assertEquals(listOf("$LOADED $EVENT_ID"), fixture.composed.map(::describe).distinct())
-        } finally {
-            read.countDown()
-            fixture.close()
+            assertEquals(listOf("$LOADED $EVENT_ID"), distinctComposedCardStates())
         }
     }
 
-    /** An older page that names no card publishes every row at once and never reads the card cache. */
     @Test
     fun olderPageWithoutCardsPublishesAtOnce() {
         pagedConversation(cacheRead = {}, olderCardText = "plain, no card here").use { fixture ->
@@ -211,19 +149,48 @@ class LaterPageEventCardFirstFrameTest {
         }
     }
 
-    /** The result of one older page, filled in on the main thread when it finishes. */
+    /** #2238 device path: a visible-row report reaching older own rows reads their cards first, composing Loaded. */
+    @Test
+    fun ownCardRowFromAVisibleRowReportComposesLoaded() {
+        val newest = timelineRecord(NEWEST_ID, 3uL, plaintext = "plain newest").copy(direction = "sent")
+        withLatchedEventCardFixture(
+            snapshotPage = timelinePage(newest).copy(hasMoreBefore = true),
+            anchorPage =
+                timelinePage(
+                    timelineRecord(PLAIN_OLDER_ID, 1uL, plaintext = "plain older").copy(direction = "sent"),
+                    timelineRecord(CARD_OLDER_ID, 2uL, plaintext = "nostr:$NOTE").copy(direction = "sent"),
+                    newest,
+                ),
+        ) { read ->
+            openAndAwaitReady()
+            testScope.launch { controller.reportVisibleMessage(NEWEST_ID) }
+            awaitIdleCondition { cacheReads.get() >= 1 }
+            assertEquals(
+                "the reported window waits for its card read",
+                listOf(NEWEST_ID),
+                timelineMessageIds(controller),
+            )
+            read.countDown()
+            awaitIdleCondition { CARD_OLDER_ID in timelineMessageIds(controller) }
+            assertEquals(listOf("$LOADED $EVENT_ID"), distinctComposedCardStates())
+            assertEquals(
+                listOf(listOf(NEWEST_ID), listOf(PLAIN_OLDER_ID, CARD_OLDER_ID, NEWEST_ID)),
+                composedOrders.filter { it.isNotEmpty() },
+            )
+        }
+    }
+
     private class OlderPage {
         @Volatile var advanced: Boolean? = null
 
         @Volatile var cardRowShownOnCompletion = false
     }
 
-    /** Composes the conversation, waits for its first page, then pages older on the main thread. */
     private fun EventCardConversationFixture.openThenPageOlder(): OlderPage {
         compose()
         awaitIdleCondition { controller.hasPreparedInitialPresentation && controller.timeline.isNotEmpty() }
         val page = OlderPage()
-        pagingScope.launch {
+        testScope.launch {
             val advanced = controller.loadOlderTimelinePage()
             page.cardRowShownOnCompletion = CARD_OLDER_ID in timelineMessageIds(controller)
             page.advanced = advanced
@@ -231,7 +198,6 @@ class LaterPageEventCardFirstFrameTest {
         return page
     }
 
-    /** A conversation with one plain first-page message and an older page holding [olderCardText]. */
     private fun pagedConversation(
         cacheRead: () -> Unit,
         olderCardText: String = "nostr:$NOTE",
@@ -250,53 +216,6 @@ class LaterPageEventCardFirstFrameTest {
         )
     }
 
-    /** #2238 device path: a visible-row report reaching older own rows reads their cards first, composing Loaded. */
-    @Test
-    fun ownCardRowFromAVisibleRowReportComposesLoaded() {
-        val read = CountDownLatch(1)
-        val newest = timelineRecord(NEWEST_ID, 3uL, plaintext = "plain newest").copy(direction = "sent")
-        val fixture =
-            EventCardConversationFixture(
-                composeRule = composeRule,
-                snapshotPage = timelinePage(newest).copy(hasMoreBefore = true),
-                anchorPage =
-                    timelinePage(
-                        timelineRecord(PLAIN_OLDER_ID, 1uL, plaintext = "plain older").copy(direction = "sent"),
-                        timelineRecord(CARD_OLDER_ID, 2uL, plaintext = "nostr:$NOTE").copy(direction = "sent"),
-                        newest,
-                    ),
-                cacheRead = { read.await(READ_BLOCK_SECONDS, TimeUnit.SECONDS) },
-            )
-        try {
-            fixture.compose()
-            fixture.awaitIdleCondition { fixture.controller.hasPreparedInitialPresentation }
-            pagingScope.launch { fixture.controller.reportVisibleMessage(NEWEST_ID) }
-            fixture.awaitIdleCondition { fixture.cacheReads.get() >= 1 }
-            assertEquals(
-                "the reported window waits for its card read",
-                listOf(NEWEST_ID),
-                timelineMessageIds(fixture.controller),
-            )
-            read.countDown()
-            fixture.awaitIdleCondition { CARD_OLDER_ID in timelineMessageIds(fixture.controller) }
-            assertEquals(listOf("$LOADED $EVENT_ID"), fixture.composed.map(::describe).distinct())
-            assertEquals(
-                listOf(listOf(NEWEST_ID), listOf(PLAIN_OLDER_ID, CARD_OLDER_ID, NEWEST_ID)),
-                fixture.composedOrders.filter { it.isNotEmpty() },
-            )
-        } finally {
-            read.countDown()
-            fixture.close()
-        }
-    }
-
-    /** Moves the clock just past the live batch drain and returns true to lead a wait condition. */
-    private fun EventCardConversationFixture.drainLiveWindows(): Boolean {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LIVE_DRAIN_STEP_MILLIS))
-        return controller.timeline.isNotEmpty()
-    }
-
-    /** Fails when a frame inserts a row among, or reorders, rows the previous frame showed together. */
     private fun assertNoRowInsertedAmongVisibleRows(orders: List<List<String>>) {
         orders.zipWithNext().forEach { (before, after) ->
             val kept = after.filter { it in before }
@@ -311,14 +230,12 @@ class LaterPageEventCardFirstFrameTest {
         val CARD_OLDER_ID = "c1".repeat(32)
         val PLAIN_OLDER_ID = "c2".repeat(32)
         val NEWEST_ID = "d1".repeat(32)
+        val OLDER_PAGE_IDS = listOf(CARD_OLDER_ID, PLAIN_OLDER_ID, NEWEST_ID)
         val PLAIN_OLDEST_ID = "c3".repeat(32)
         val CARD_LIVE_ID = "e1".repeat(32)
         val PLAIN_LIVE_ID = "e2".repeat(32)
-        const val LIVE_DRAIN_STEP_MILLIS = 8L
         const val MAIN_HELD_POLL_MILLIS = 5L
         val CARD_STABLE_ID = "event:$EVENT_ID"
-
-        /** Far longer than any wait in these tests, so a read that "never answers" cannot unblock one by chance. */
         const val NEVER_ANSWERS_SECONDS = 120L
     }
 }

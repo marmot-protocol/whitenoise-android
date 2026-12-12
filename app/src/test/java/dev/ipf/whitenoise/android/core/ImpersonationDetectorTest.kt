@@ -17,11 +17,7 @@ class ImpersonationDetectorTest {
                 candidate = LookalikeCandidate(attackerHex, listOf("Alice_Smith")),
                 trustedContacts =
                     listOf(
-                        TrustedContactReference(
-                            accountIdHex = aliceHex,
-                            labels = listOf("Alice Smith"),
-                            priority = ImpersonationDetector.PRIORITY_NICKNAME,
-                        ),
+                        trustedContact(aliceHex, "Alice Smith", priority = ImpersonationDetector.PRIORITY_NICKNAME),
                     ),
                 trustedAccountIds = setOf(aliceHex),
             )
@@ -44,11 +40,7 @@ class ImpersonationDetectorTest {
                 candidate = LookalikeCandidate(attackerHex, listOf("alice.smith")),
                 trustedContacts =
                     listOf(
-                        TrustedContactReference(
-                            accountIdHex = aliceHex,
-                            labels = listOf("Alice-Smith"),
-                            priority = ImpersonationDetector.PRIORITY_ACTIVE_DM,
-                        ),
+                        trustedContact(aliceHex, "Alice-Smith", priority = ImpersonationDetector.PRIORITY_ACTIVE_DM),
                     ),
                 trustedAccountIds = setOf(aliceHex),
             )
@@ -63,13 +55,7 @@ class ImpersonationDetectorTest {
             ImpersonationDetector.detect(
                 candidate = LookalikeCandidate(attackerHex, listOf("Alice")),
                 trustedContacts =
-                    listOf(
-                        TrustedContactReference(
-                            accountIdHex = aliceHex,
-                            labels = listOf("Alice"),
-                            priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                        ),
-                    ),
+                    listOf(trustedContact(aliceHex, "Alice")),
                 trustedAccountIds = setOf(aliceHex),
             )
 
@@ -92,13 +78,7 @@ class ImpersonationDetectorTest {
             ImpersonationDetector.detect(
                 candidate = LookalikeCandidate(attackerHex, listOf(spoofed)),
                 trustedContacts =
-                    listOf(
-                        TrustedContactReference(
-                            accountIdHex = aliceHex,
-                            labels = listOf("Alice"),
-                            priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                        ),
-                    ),
+                    listOf(trustedContact(aliceHex, "Alice")),
                 trustedAccountIds = setOf(aliceHex),
             )
 
@@ -115,14 +95,7 @@ class ImpersonationDetectorTest {
 
     @Test
     fun greekAndFullwidthAndMathHomoglyphsTriggerHighHomoglyph() {
-        val trusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = aliceHex,
-                    labels = listOf("Alice"),
-                    priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                ),
-            )
+        val trusted = listOf(trustedContact(aliceHex, "Alice"))
         // Greek uppercase Alpha + Latin "lice"
         val greekMatch =
             ImpersonationDetector.detect(
@@ -155,14 +128,7 @@ class ImpersonationDetectorTest {
 
     @Test
     fun bidiOverrideZwjZwnjAndSoftHyphenSpoofingTriggersHighHomoglyph() {
-        val trusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = aliceHex,
-                    labels = listOf("Alice"),
-                    priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                ),
-            )
+        val trusted = listOf(trustedContact(aliceHex, "Alice"))
         val spoofedVariants =
             listOf(
                 "\u202EAlice", // BiDi RLO override
@@ -188,13 +154,7 @@ class ImpersonationDetectorTest {
             ImpersonationDetector.detect(
                 candidate = LookalikeCandidate(attackerHex, listOf("Анна")),
                 trustedContacts =
-                    listOf(
-                        TrustedContactReference(
-                            accountIdHex = aliceHex,
-                            labels = listOf("Анна"),
-                            priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                        ),
-                    ),
+                    listOf(trustedContact(aliceHex, "Анна")),
                 trustedAccountIds = setOf(aliceHex),
             )
 
@@ -204,14 +164,7 @@ class ImpersonationDetectorTest {
 
     @Test
     fun nearMatchDistanceOneForDistinctiveHandlesIsCaution() {
-        val trusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = bobHex,
-                    labels = listOf("satoshi"),
-                    priority = ImpersonationDetector.PRIORITY_NICKNAME,
-                ),
-            )
+        val trusted = listOf(trustedContact(bobHex, "satoshi", priority = ImpersonationDetector.PRIORITY_NICKNAME))
         val nearVariants = listOf("satohsi", "satosh1", "satoshii", "satosh")
         for (variant in nearVariants) {
             val match =
@@ -228,13 +181,7 @@ class ImpersonationDetectorTest {
     @Test
     fun nearMatchDoesNotFireForShortHandlesOrDistanceTwo() {
         val trusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = bobHex,
-                    labels = listOf("alice", "satoshi"),
-                    priority = ImpersonationDetector.PRIORITY_NICKNAME,
-                ),
-            )
+            listOf(trustedContact(bobHex, "alice", "satoshi", priority = ImpersonationDetector.PRIORITY_NICKNAME))
         // "alice" has length 5 (< 6), so distance-1 "alico" must not trigger NearMatch.
         assertNull(
             ImpersonationDetector.detect(
@@ -255,14 +202,7 @@ class ImpersonationDetectorTest {
 
     @Test
     fun cautionDismissalDoesNotSuppressLaterHighSeverityEscalation() {
-        val followAlice =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = aliceHex,
-                    labels = listOf("Alice"),
-                    priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                ),
-            )
+        val followAlice = listOf(trustedContact(aliceHex, "Alice"))
         val dismissed = setOf(attackerHex to aliceHex)
 
         // Ordinary 1-hop follow match (Caution) stays suppressed after dismissal.
@@ -288,13 +228,7 @@ class ImpersonationDetectorTest {
 
         // Escalation via contact priority (now a saved nickname -> High) is also NOT suppressed.
         val nicknameAlice =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = aliceHex,
-                    labels = listOf("Alice"),
-                    priority = ImpersonationDetector.PRIORITY_NICKNAME,
-                ),
-            )
+            listOf(trustedContact(aliceHex, "Alice", priority = ImpersonationDetector.PRIORITY_NICKNAME))
         val nicknameEscalation =
             ImpersonationDetector.detect(
                 candidate = LookalikeCandidate(attackerHex, listOf("Alice")),
@@ -308,14 +242,7 @@ class ImpersonationDetectorTest {
 
     @Test
     fun samePubkeyOrTrustedAccountIsNoOp() {
-        val trusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = aliceHex,
-                    labels = listOf("Alice"),
-                    priority = ImpersonationDetector.PRIORITY_NICKNAME,
-                ),
-            )
+        val trusted = listOf(trustedContact(aliceHex, "Alice", priority = ImpersonationDetector.PRIORITY_NICKNAME))
         // Same key (even uppercase hex)
         assertNull(
             ImpersonationDetector.detect(
@@ -336,19 +263,7 @@ class ImpersonationDetectorTest {
 
     @Test
     fun dismissedPairSuppressesOnlyThatMatchedContact() {
-        val trusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = aliceHex,
-                    labels = listOf("Alice"),
-                    priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                ),
-                TrustedContactReference(
-                    accountIdHex = bobHex,
-                    labels = listOf("Robert"),
-                    priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                ),
-            )
+        val trusted = listOf(trustedContact(aliceHex, "Alice"), trustedContact(bobHex, "Robert"))
         // Dismissed against Alice -> no match for Alice
         assertNull(
             ImpersonationDetector.detect(
@@ -372,13 +287,7 @@ class ImpersonationDetectorTest {
     @Test
     fun shortNameGuardPreventsFalsePositives() {
         val trusted =
-            listOf(
-                TrustedContactReference(
-                    accountIdHex = aliceHex,
-                    labels = listOf("Al", "Bo", "X"),
-                    priority = ImpersonationDetector.PRIORITY_NICKNAME,
-                ),
-            )
+            listOf(trustedContact(aliceHex, "Al", "Bo", "X", priority = ImpersonationDetector.PRIORITY_NICKNAME))
         for (shortName in listOf("Al", "Bo", "X", "A_l")) {
             assertNull(
                 shortName,
@@ -398,16 +307,8 @@ class ImpersonationDetectorTest {
                 candidate = LookalikeCandidate(attackerHex, listOf("Alice")),
                 trustedContacts =
                     listOf(
-                        TrustedContactReference(
-                            accountIdHex = bobHex,
-                            labels = listOf("Alice"),
-                            priority = ImpersonationDetector.PRIORITY_FOLLOW,
-                        ),
-                        TrustedContactReference(
-                            accountIdHex = aliceHex,
-                            labels = listOf("Alice"),
-                            priority = ImpersonationDetector.PRIORITY_NICKNAME,
-                        ),
+                        trustedContact(bobHex, "Alice"),
+                        trustedContact(aliceHex, "Alice", priority = ImpersonationDetector.PRIORITY_NICKNAME),
                     ),
                 trustedAccountIds = setOf(aliceHex, bobHex),
             )

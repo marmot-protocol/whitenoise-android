@@ -2,11 +2,13 @@ package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
@@ -29,18 +31,12 @@ class ChatsControllerMemberPageFallbackTest {
             var maxActive = 0
             val pending =
                 async {
-                    loadFirstFrameMemberFallback(
-                        groupIds = groupIds + groupIds.take(3),
-                        cutoffMillis = 500L,
-                        maxConcurrent = 8,
-                        nowMillis = { currentTime },
-                    ) { groupIdHex ->
-                        attempts[groupIdHex] = attempts.getOrDefault(groupIdHex, 0) + 1
-                        active += 1
-                        maxActive = maxOf(maxActive, active)
+                    loadFirstFrameMemberFallback(groupIds + groupIds.take(3), 500L, 8, { currentTime }) { id ->
+                        attempts[id] = attempts.getOrDefault(id, 0) + 1
+                        maxActive = maxOf(maxActive, ++active)
                         try {
                             release.await()
-                            groupIdHex
+                            id
                         } finally {
                             active -= 1
                         }
@@ -60,24 +56,10 @@ class ChatsControllerMemberPageFallbackTest {
     @Test
     fun firstFrameCutsOffAt500MsAndKeepsUnresolvedFolderPending() =
         runTest {
-            val returned = CompletableDeferred<FirstFrameMemberFallbackBatch<String>>()
-            val lifecycle =
-                launch {
-                    returned.complete(
-                        loadFirstFrameMemberFallback(
-                            groupIds = listOf("fast-a", "slow", "fast-b"),
-                            cutoffMillis = 500L,
-                            maxConcurrent = 8,
-                            nowMillis = { currentTime },
-                        ) { groupIdHex ->
-                            delay(if (groupIdHex == "slow") 800L else 100L)
-                            groupIdHex
-                        },
-                    )
-                    // Keep the owning lifecycle alive after the helper returns;
-                    // otherwise structured concurrency waits for its late
-                    // child and can hide an over-budget first-frame result.
-                    awaitCancellation()
+            val (returned, lifecycle) =
+                launchFallback(listOf("fast-a", "slow", "fast-b")) { id ->
+                    delay(if (id == "slow") 800L else 100L)
+                    id
                 }
             runCurrent()
             advanceTimeBy(499L)
@@ -98,25 +80,14 @@ class ChatsControllerMemberPageFallbackTest {
     @Test
     fun unfinishedFallbackReadsStopWithTheirLifecycle() =
         runTest {
-            val returned = CompletableDeferred<FirstFrameMemberFallbackBatch<String>>()
             var cancelledReads = 0
-            val lifecycle =
-                launch {
-                    returned.complete(
-                        loadFirstFrameMemberFallback(
-                            groupIds = listOf("slow-a", "slow-b"),
-                            cutoffMillis = 500L,
-                            maxConcurrent = 8,
-                            nowMillis = { currentTime },
-                        ) {
-                            try {
-                                awaitCancellation()
-                            } finally {
-                                cancelledReads += 1
-                            }
-                        },
-                    )
-                    awaitCancellation()
+            val (returned, lifecycle) =
+                launchFallback(listOf("slow-a", "slow-b")) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        cancelledReads += 1
+                    }
                 }
             runCurrent()
             advanceTimeBy(500L)
@@ -129,89 +100,53 @@ class ChatsControllerMemberPageFallbackTest {
     @Test
     fun cutoffBoundaryNeverLosesACompletedResult() =
         runTest {
-            val returned = CompletableDeferred<FirstFrameMemberFallbackBatch<String>>()
-            val lifecycle =
-                launch {
-                    returned.complete(
-                        loadFirstFrameMemberFallback(
-                            groupIds = listOf("boundary"),
-                            cutoffMillis = 500L,
-                            maxConcurrent = 8,
-                            nowMillis = { currentTime },
-                        ) {
-                            delay(500L)
-                            "boundary"
-                        },
-                    )
-                    awaitCancellation()
+            val (returned, lifecycle) =
+                launchFallback(listOf("boundary")) {
+                    delay(500L)
+                    "boundary"
                 }
             advanceTimeBy(500L)
             runCurrent()
             val batch = returned.await()
             assertEquals(1, batch.firstFrameResults.size + batch.remainingCount)
-            if (batch.remainingCount == 1) {
-                assertEquals("boundary", batch.remainingResults.receive().groupIdHex)
-            }
+            if (batch.remainingCount == 1) assertEquals("boundary", batch.remainingResults.receive().groupIdHex)
             lifecycle.cancelAndJoin()
         }
 
     @Test
     fun lateFallbackPublishesOnlyForCurrentAccountAndGeneration() {
-        val expectedAccount = "account-a"
-        assertTrue(
-            initialMemberFallbackGenerationIsCurrent(
-                expectedAccount = expectedAccount,
-                expectedBindEpoch = 4L,
-                expectedCacheEpoch = 9L,
-                currentAccount = expectedAccount,
-                currentBindEpoch = 4L,
-                currentCacheEpoch = 9L,
-                lifecycleActive = true,
-            ),
-        )
-        assertFalse(
-            initialMemberFallbackGenerationIsCurrent(
-                expectedAccount = expectedAccount,
-                expectedBindEpoch = 4L,
-                expectedCacheEpoch = 9L,
-                currentAccount = "account-b",
-                currentBindEpoch = 4L,
-                currentCacheEpoch = 9L,
-                lifecycleActive = true,
-            ),
-        )
-        assertFalse(
-            initialMemberFallbackGenerationIsCurrent(
-                expectedAccount = expectedAccount,
-                expectedBindEpoch = 4L,
-                expectedCacheEpoch = 9L,
-                currentAccount = expectedAccount,
-                currentBindEpoch = 5L,
-                currentCacheEpoch = 9L,
-                lifecycleActive = true,
-            ),
-        )
-        assertFalse(
-            initialMemberFallbackGenerationIsCurrent(
-                expectedAccount = expectedAccount,
-                expectedBindEpoch = 4L,
-                expectedCacheEpoch = 9L,
-                currentAccount = expectedAccount,
-                currentBindEpoch = 4L,
-                currentCacheEpoch = 10L,
-                lifecycleActive = true,
-            ),
-        )
-        assertFalse(
-            initialMemberFallbackGenerationIsCurrent(
-                expectedAccount = expectedAccount,
-                expectedBindEpoch = 4L,
-                expectedCacheEpoch = 9L,
-                currentAccount = expectedAccount,
-                currentBindEpoch = 4L,
-                currentCacheEpoch = 9L,
-                lifecycleActive = false,
-            ),
-        )
+        assertTrue(generationCurrent())
+        assertFalse(generationCurrent(currentAccount = "account-b"))
+        assertFalse(generationCurrent(currentBindEpoch = 5L))
+        assertFalse(generationCurrent(currentCacheEpoch = 10L))
+        assertFalse(generationCurrent(lifecycleActive = false))
     }
+
+    private fun TestScope.launchFallback(
+        groupIds: List<String>,
+        load: suspend (String) -> String,
+    ): Pair<CompletableDeferred<FirstFrameMemberFallbackBatch<String>>, Job> {
+        val returned = CompletableDeferred<FirstFrameMemberFallbackBatch<String>>()
+        val lifecycle =
+            launch {
+                returned.complete(loadFirstFrameMemberFallback(groupIds, 500L, 8, { currentTime }, load))
+                awaitCancellation()
+            }
+        return returned to lifecycle
+    }
+
+    private fun generationCurrent(
+        currentAccount: String = "account-a",
+        currentBindEpoch: Long = 4L,
+        currentCacheEpoch: Long = 9L,
+        lifecycleActive: Boolean = true,
+    ) = initialMemberFallbackGenerationIsCurrent(
+        expectedAccount = "account-a",
+        expectedBindEpoch = 4L,
+        expectedCacheEpoch = 9L,
+        currentAccount = currentAccount,
+        currentBindEpoch = currentBindEpoch,
+        currentCacheEpoch = currentCacheEpoch,
+        lifecycleActive = lifecycleActive,
+    )
 }

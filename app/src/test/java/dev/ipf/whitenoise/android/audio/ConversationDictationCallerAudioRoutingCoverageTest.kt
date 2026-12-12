@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
 import android.content.ComponentName
-import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -17,22 +16,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationCallerAudioRoutingCoverageTest : ConversationDictationControllerHarness() {
-    private val integrated =
-        ConversationDictationCallerAudioProvider(
-            offlineSpeechRecognitionService,
-            61L,
-            verifiedOffline = true,
-        )
+    private val integrated = ConversationDictationCallerAudioProvider(offlineSpeechRecognitionService, 61L, true)
     private val other =
         ConversationDictationCallerAudioProvider(ComponentName("org.example.speech", "org.example.speech.Service"), 1L)
 
     @Test
     fun selectedIntegratedProviderKeepsContinuousAudioWithoutAProbe() {
         listOf(false, true).forEach { canRecord ->
-            assertEquals(
-                ConversationDictationCallerAudioRequirement.Supported,
-                requirement(integrated, canRecord),
-            )
+            assertEquals(ConversationDictationCallerAudioRequirement.Supported, requirement(integrated, canRecord))
         }
     }
 
@@ -56,7 +47,6 @@ class ConversationDictationCallerAudioRoutingCoverageTest : ConversationDictatio
         ).forEach {
             assertEquals(ConversationDictationCallerAudioRequirement.NotNeeded, requirement(other, true, it))
         }
-        // The service contract is stronger evidence than an old failed descriptor probe.
         assertEquals(
             ConversationDictationCallerAudioRequirement.Supported,
             requirement(integrated, true, ConversationDictationCallerAudioRequirement.Unsupported),
@@ -95,27 +85,23 @@ class ConversationDictationCallerAudioRoutingCoverageTest : ConversationDictatio
     fun continuousCallerAudioKeepsSpeechCapturedDuringProviderDecoding() =
         runTest {
             val events = mutableListOf<String>()
-            val buffer = ConversationDictationAudioChunkBuffer(1L, chunkBytes = 8, maxBufferedBytes = 24)
-            assertTrue(buffer.append(ByteArray(8) { 1 }, 8, hasSpeech = true))
             val platform =
                 FakePlatform(callerAudio = ConversationDictationCallerAudioRequirement.Supported).apply {
-                    audioBuffer = buffer
-                    pendingCallerAudio = true
                     sessionCallerAudioOwnedOverride = true
                 }
             val f =
                 fixture(
-                    draft = TextFieldValue(""),
                     platform = platform,
                     targetValidationScope = this,
                     onBeforeRecognition = { events += "pause" },
                     onAfterAudioCapture = { events += "resume" },
                 )
-            assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue("")))
+            val buffer = f.attachRealBuffer(ByteArray(8) { 1 }, finish = false, realSettlements = false)
+            assertTrue(f.start())
             platform.listener.onReady()
             f.scheduler.advanceBy(18_000L)
             platform.listener.onEndOfSpeech()
-            assertTrue(buffer.append(ByteArray(8) { 2 }, 8, hasSpeech = true))
+            buffer.appendSpeech(ByteArray(8) { 2 })
             f.scheduler.advanceBy(12_000L)
             assertEquals(listOf("pause"), events)
             assertTrue(f.controller.ownsMicrophone)
@@ -134,9 +120,8 @@ class ConversationDictationCallerAudioRoutingCoverageTest : ConversationDictatio
             f.controller.paste()
             platform.listener.onResult("second phrase")
             advanceUntilIdle()
-            assertEquals("first phrase second phrase", f.drafts.getValue(key()).text)
+            f.assertIdle("first phrase second phrase")
             assertEquals(listOf("pause", "resume"), events)
-            assertTrue(f.controller.state is ConversationDictationState.Idle)
             assertFalse(buffer.hasPending)
         }
 

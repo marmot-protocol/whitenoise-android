@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.audio
 
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CoroutineScope
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 
 /** Deterministic controller harness shared by the dictation controller tests. */
@@ -42,7 +45,7 @@ open class ConversationDictationControllerHarness {
 
     /** Builds a deterministic controller harness with injectable ownership, validation, and delivery seams. */
     internal fun fixture(
-        draft: TextFieldValue,
+        draft: TextFieldValue = TextFieldValue(""),
         onDraftWritten: (TextFieldValue) -> Unit = {},
         targetAvailable: () -> Boolean = { true },
         targetReplyAvailable: (String?) -> Boolean? = { true },
@@ -183,6 +186,273 @@ open class ConversationDictationControllerHarness {
             drafts[key] = value
             revisions[key] = (revisions[key] ?: 0L) + 1L
         }
+
+        val text: String
+            get() = drafts.getValue(key()).text
+
+        val failed: ConversationDictationState.Failed
+            get() = controller.state as ConversationDictationState.Failed
+
+        fun start(
+            account: String = ACCOUNT,
+            group: String = GROUP,
+            draft: TextFieldValue = drafts.getValue(account to group),
+        ) = controller.requestStart(account, group, draft)
+
+        fun startPending(
+            account: String = ACCOUNT,
+            group: String = GROUP,
+        ) {
+            platform.pendingCallerAudio = true
+            start(account, group)
+        }
+
+        fun onResult(value: String?) = platform.listener.onResult(value)
+
+        fun onError(failure: ConversationDictationFailure) = platform.listener.onError(failure)
+
+        fun retryNoSpeech(
+            times: Int = 2,
+            delayMillis: Long = 50L,
+        ) {
+            repeat(times) {
+                onError(ConversationDictationFailure.NoSpeech)
+                scheduler.runDelay(delayMillis)
+            }
+        }
+
+        val isIdle: Boolean get() = controller.state is ConversationDictationState.Idle
+        val isStarting: Boolean get() = controller.state is ConversationDictationState.Starting
+        val isListening: Boolean get() = controller.state is ConversationDictationState.Listening
+        val isProcessing: Boolean get() = controller.state is ConversationDictationState.Processing
+        val isFailed: Boolean get() = controller.state is ConversationDictationState.Failed
+
+        fun startSegment(
+            text: String,
+            delayMillis: Long = 500L,
+        ) {
+            start()
+            onResult(text)
+            scheduler.advanceBy(delayMillis)
+        }
+
+        fun startPendingSegment(
+            text: String,
+            delayMillis: Long = 500L,
+        ) {
+            startPending()
+            onResult(text)
+            scheduler.runDelay(delayMillis)
+        }
+
+        fun finishPending(text: String) {
+            platform.pendingCallerAudio = false
+            onResult(text)
+        }
+
+        fun editDraft(
+            text: String,
+            atEnd: Boolean = false,
+        ) = edit(key(), TextFieldValue(text, if (atEnd) TextRange(text.length) else TextRange.Zero))
+
+        fun startReply(replyId: String = REPLY_MESSAGE_ID): Boolean =
+            controller.requestStart(ACCOUNT, GROUP, drafts.getValue(key()), replyToMessageIdHex = replyId)
+
+        fun startProviderActivity(launch: Boolean = true): Boolean =
+            controller.requestProviderActivityStart(ACCOUNT, GROUP, drafts.getValue(key())).also {
+                if (launch) controller.beginProviderActivityLaunch(controller.providerActivityRequestId)
+            }
+
+        fun sendAndResult(text: String) {
+            start()
+            controller.send()
+            onResult(text)
+        }
+
+        fun pasteAndResult(text: String) {
+            start()
+            controller.paste()
+            onResult(text)
+        }
+
+        fun stopAndResult(text: String) {
+            start()
+            controller.stop()
+            onResult(text)
+        }
+
+        fun destroyService() = controller.onDurableServiceDestroyed(requireNotNull(controller.notificationSessionToken))
+
+        fun assertIdle(
+            expectedText: String? = null,
+            expectedWrites: Int? = null,
+        ) {
+            assertTrue(isIdle)
+            if (expectedText != null) assertEquals(expectedText, text)
+            if (expectedWrites != null) assertEquals(expectedWrites, writes)
+        }
+
+        fun assertFailed(
+            reason: ConversationDictationFailure? = null,
+            cause: ConversationDictationFailure? = null,
+            retained: String? = null,
+            expectedText: String? = null,
+        ): ConversationDictationState.Failed =
+            failed.also { state ->
+                if (reason != null) assertEquals(reason, state.reason)
+                if (cause != null) assertEquals(cause, state.cause)
+                if (retained != null) assertEquals(retained, state.retainedTranscript)
+                if (expectedText != null) assertEquals(expectedText, text)
+            }
+
+        fun attachRealBuffer(
+            vararg chunks: ByteArray,
+            chunkBytes: Int = 8,
+            requestBytes: Int = 16,
+            maxBufferedBytes: Int = 24,
+            finish: Boolean = true,
+            realSettlements: Boolean = true,
+        ): ConversationDictationAudioChunkBuffer =
+            ConversationDictationAudioChunkBuffer(1L, chunkBytes, requestBytes, maxBufferedBytes).also { buffer ->
+                chunks.forEach { assertTrue(buffer.append(it, it.size, hasSpeech = true)) }
+                if (finish) buffer.finish()
+                platform.audioBuffer = buffer
+                platform.pendingCallerAudio = true
+                platform.useRealAudioSettlements = realSettlements
+            }
+    }
+
+    internal fun draftOf(
+        text: String,
+        atEnd: Boolean = false,
+    ): TextFieldValue = TextFieldValue(text, if (atEnd) TextRange(text.length) else TextRange.Zero)
+
+    internal fun recordPayloads(
+        out: MutableList<String>,
+        claimDispatch: Boolean = false,
+    ): suspend (ConversationDictationSendRequest) -> Boolean =
+        { request ->
+            if (claimDispatch) {
+                request.beginDispatch().also { if (it) out += request.payload }
+            } else {
+                out += request.payload
+                true
+            }
+        }
+
+    internal fun countSend(
+        accept: Boolean = true,
+        onSend: () -> Unit,
+    ): suspend (ConversationDictationSendRequest) -> Boolean =
+        {
+            onSend()
+            accept
+        }
+
+    internal fun mutedPlatform(nativeUnblockSupported: Boolean = false): FakePlatform =
+        FakePlatform(
+            nativeUnblockSupported = nativeUnblockSupported,
+            microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted,
+        )
+
+    internal fun callerAudioPlatform(
+        silenceMillis: Long? = null,
+        allowParking: Boolean = false,
+    ): FakePlatform =
+        FakePlatform().apply {
+            pendingCallerAudio = true
+            capturedSilenceMillis = silenceMillis
+            allowAudioParking = allowParking
+        }
+
+    internal fun sendFixture(
+        scope: CoroutineScope,
+        draft: TextFieldValue = draftOf("Draft", atEnd = true),
+        platform: FakePlatform = FakePlatform(),
+        targetValidator: (suspend (String, String) -> ConversationDictationTargetValidation)? = null,
+        send: suspend (ConversationDictationSendRequest) -> Boolean,
+    ): Fixture =
+        fixture(
+            draft = draft,
+            platform = platform,
+            targetValidator = targetValidator,
+            targetValidationScope = scope,
+            sendTranscriptIfOriginUnchanged = send,
+        )
+
+    internal fun dispatchUnknownSend(onSend: () -> Unit = {}): suspend (ConversationDictationSendRequest) -> Boolean =
+        { request ->
+            onSend()
+            assertTrue(request.beginDispatch())
+            false
+        }
+
+    internal fun preTransportRejectSend(onSend: () -> Unit = {}): ConversationDictationSend =
+        { request ->
+            onSend()
+            assertTrue(request.beginDispatch())
+            request.onDispatchRejectedBeforeTransport()
+            false
+        }
+
+    internal fun deferredDiscardPlatform(): FakePlatform =
+        FakePlatform(deferCaptureCompletion = true).apply {
+            tracksCallerAudioDisposal = true
+            discardCaptureActive = true
+            deferDiscardClosure = true
+        }
+
+    internal fun probePlatform(
+        probeAnswer: ConversationDictationCallerAudioRequirement =
+            ConversationDictationCallerAudioRequirement.Unsupported,
+        deferActivityReadiness: Boolean = false,
+        deferCallerAudioProbe: Boolean = false,
+    ): FakePlatform =
+        FakePlatform(
+            deferActivityReadiness = deferActivityReadiness,
+            callerAudio = ConversationDictationCallerAudioRequirement.Unknown,
+            probeAnswer = probeAnswer,
+            deferCallerAudioProbe = deferCallerAudioProbe,
+        )
+
+    internal fun disclosureController(
+        platform: FakePlatform,
+        draft: TextFieldValue = TextFieldValue(""),
+        accepted: MutableSet<DictationDisclosureIdentity>? = null,
+        onMarked: () -> Unit = {},
+        writeError: String? = null,
+        elapsedRealtime: () -> Long = { 100L },
+    ): ConversationDictationController {
+        var flag = false
+        return ConversationDictationController(
+            platform = platform,
+            readDraft = { _, _ -> ConversationDictationDraftSnapshot(draft, 0) },
+            writeDraft = { _, _, _, _ -> if (writeError != null) error(writeError) else 0L },
+            providerDisclosureAccepted = { identity ->
+                if (accepted != null) identity != null && identity in accepted else flag
+            },
+            markProviderDisclosureAccepted = { identity ->
+                if (accepted != null) {
+                    if (identity != null) accepted += identity
+                } else {
+                    flag = true
+                }
+                onMarked()
+            },
+            elapsedRealtime = elapsedRealtime,
+        )
+    }
+
+    internal fun assertBlockedStartState(
+        fixture: Fixture,
+        reason: ConversationDictationFailure,
+    ) {
+        assertEquals(reason, fixture.failed.reason)
+        assertEquals(0L, fixture.controller.providerActivityRequestId)
+        assertEquals(0L, fixture.controller.permissionRequestId)
+        assertFalse(fixture.platform.session.started)
+        assertFalse(fixture.controller.ownsMicrophone)
+        assertFalse(fixture.controller.hasDurableSession)
     }
 
     @Suppress("MaxLineLength")
@@ -669,5 +939,8 @@ open class ConversationDictationControllerHarness {
         const val OTHER_GROUP = "other-group"
 
         fun key(): Pair<String, String> = ACCOUNT to GROUP
+
+        val AVAILABLE_TARGET: suspend (String, String) -> ConversationDictationTargetValidation =
+            { _, _ -> ConversationDictationTargetValidation.Available }
     }
 }

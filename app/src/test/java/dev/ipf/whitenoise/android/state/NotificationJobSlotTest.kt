@@ -30,14 +30,8 @@ class NotificationJobSlotTest {
         runTest {
             val retryWake = MutableStateFlow(0L)
             val capturedBeforeSubscribe = retryWake.value
-
-            // Models reconnect arriving while subscribe/cleanup is still in flight.
             retryWake.value += 1L
-            awaitNotificationRetryWindow(
-                retryWake = retryWake,
-                capturedGeneration = capturedBeforeSubscribe,
-                backoffMillis = 60_000L,
-            )
+            awaitNotificationRetryWindow(retryWake, capturedBeforeSubscribe, backoffMillis = 60_000L)
             assertEquals(0L, currentTime)
         }
 
@@ -45,11 +39,7 @@ class NotificationJobSlotTest {
     fun listenerUsesTheNormalBackoffWithoutAReconnectWake() =
         runTest {
             val retryWake = MutableStateFlow(0L)
-            awaitNotificationRetryWindow(
-                retryWake = retryWake,
-                capturedGeneration = retryWake.value,
-                backoffMillis = 1_000L,
-            )
+            awaitNotificationRetryWindow(retryWake, retryWake.value, backoffMillis = 1_000L)
             assertEquals(1_000L, currentTime)
         }
 
@@ -59,11 +49,7 @@ class NotificationJobSlotTest {
             val retryWake = MutableStateFlow(0L)
             val waiting =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    awaitNotificationRetryWindow(
-                        retryWake = retryWake,
-                        capturedGeneration = retryWake.value,
-                        backoffMillis = 60_000L,
-                    )
+                    awaitNotificationRetryWindow(retryWake, retryWake.value, backoffMillis = 60_000L)
                 }
             runCurrent()
             assertFalse(waiting.isCompleted)
@@ -75,13 +61,7 @@ class NotificationJobSlotTest {
     fun activeReceiverIsReusedWithoutWaiting() =
         runTest {
             var waited = false
-            val ready =
-                awaitActiveNotificationReceiver(
-                    isReceiverActive = { true },
-                    listenerJob = Job(),
-                    awaitReceiverActive = { waited = true },
-                )
-            assertTrue(ready)
+            assertTrue(awaitActiveNotificationReceiver({ true }, Job()) { waited = true })
             assertFalse(waited)
         }
 
@@ -93,11 +73,7 @@ class NotificationJobSlotTest {
             val listenerJob = Job()
             val result =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    awaitActiveNotificationReceiver(
-                        isReceiverActive = { receiverActive },
-                        listenerJob = listenerJob,
-                        awaitReceiverActive = { receiverAttached.await() },
-                    )
+                    awaitActiveNotificationReceiver({ receiverActive }, listenerJob) { receiverAttached.await() }
                 }
             assertFalse("the receiver was not active yet", result.isCompleted)
             receiverActive = true
@@ -110,14 +86,7 @@ class NotificationJobSlotTest {
     fun reconnectStopsWaitingWhenTheOwningListenerEnds() =
         runTest {
             val listenerJob = Job()
-            val result =
-                async {
-                    awaitActiveNotificationReceiver(
-                        isReceiverActive = { false },
-                        listenerJob = listenerJob,
-                        awaitReceiverActive = { awaitCancellation() },
-                    )
-                }
+            val result = async { awaitActiveNotificationReceiver({ false }, listenerJob) { awaitCancellation() } }
             listenerJob.complete()
             assertFalse(result.await())
         }
@@ -142,7 +111,6 @@ class NotificationJobSlotTest {
         assertEquals(1, started.get())
     }
 
-    /** #3727: the slot stays reserved while its cancelled job stops; the gate releases in `finally`. */
     @Test
     fun cancellationReservesTheSlotUntilTheOwnedJobHasStopped() =
         runTest {
@@ -155,36 +123,30 @@ class NotificationJobSlotTest {
                         awaitCancellation()
                     } finally {
                         cancellationEntered = true
-                        withContext(NonCancellable) {
-                            releaseCancellation.await()
-                        }
+                        withContext(NonCancellable) { releaseCancellation.await() }
                     }
                 }
             slot.startIfInactive { listener }
             runCurrent()
             val cancellation = launch { slot.cancelAndJoin() }
             var replacementStarts = 0
+            val startReplacement = {
+                replacementStarts += 1
+                Job()
+            }
             try {
                 runCurrent()
                 assertTrue(cancellationEntered)
-                val duringCancellation =
-                    slot.currentOrStart {
-                        replacementStarts += 1
-                        Job()
-                    }
-                assertNull("a concurrent startup must not escape account teardown", duringCancellation)
+                assertNull(
+                    "a concurrent startup must not escape account teardown",
+                    slot.currentOrStart(startReplacement),
+                )
                 assertEquals(0, replacementStarts)
             } finally {
-                // Release the NonCancellable teardown even when an assertion failed, so the scope can finish.
                 releaseCancellation.complete(Unit)
                 cancellation.join()
             }
-            val afterCancellation =
-                slot.currentOrStart {
-                    replacementStarts += 1
-                    Job()
-                }
-            assertNotNull(afterCancellation)
+            assertNotNull(slot.currentOrStart(startReplacement))
             assertEquals(1, replacementStarts)
             slot.cancelAndJoin()
         }

@@ -3,7 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
-import dev.ipf.marmotkit.AttachmentTransferStatusFfi
+import dev.ipf.marmotkit.MarmotInterface
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -14,189 +14,126 @@ import java.io.IOException
 class NativeAttachmentDemandBoundaryTest {
     private val target = AttachmentLocalTargetFfi("display-message", "source-message", 2u)
 
-    /** Repeated interactive joins preserve identity and never invoke the budget-resetting binding. */
     @Test
     fun repeatedBackingOffDemandOnlyCallsExplicitRequest() =
         runTest {
             val calls = mutableListOf<String>()
             val engine =
-                nativeBoundary { method, args ->
-                    calls += method
+                boundary(calls, { AttachmentTransferStateFfi.RETRY_SCHEDULED }) { method, args ->
                     assertEquals(listOf("account", "group"), args.take(2))
-                    when (method) {
-                        "attachmentTransferSnapshot" -> {
-                            assertEquals(listOf(target), args[2])
-                            snapshot(AttachmentTransferStateFfi.RETRY_SCHEDULED)
-                        }
-                        "requestExplicitAttachment" -> {
-                            assertEquals(target, args[2])
-                            "existing-reference"
-                        }
-                        else -> error("Unexpected native call: $method")
-                    }
+                    assertEquals("requestExplicitAttachment", method)
+                    assertEquals(target, args[2])
+                    "existing-reference"
                 }
             repeat(10) {
                 assertEquals(
                     AttachmentTransferStateFfi.RETRY_SCHEDULED,
-                    engine.requestNativeInteractiveAttachment(
-                        "account",
-                        "group",
-                        target,
-                        demandIntent = AttachmentDemandIntent.Join,
-                    ),
+                    engine.requestTarget(AttachmentDemandIntent.Join),
                 )
             }
             assertEquals(10, calls.count { it == "requestExplicitAttachment" })
             assertEquals(20, calls.count { it == "attachmentTransferSnapshot" })
         }
 
-    /** A returned reference alone is not readiness: the adapter consumes the post-admission snapshot. */
     @Test
     fun readyAdmissionUsesFreshSnapshot() =
         runTest {
             var state = AttachmentTransferStateFfi.NOT_REQUESTED
             val engine =
-                nativeBoundary { method, _ ->
-                    when (method) {
-                        "attachmentTransferSnapshot" -> snapshot(state)
-                        "requestExplicitAttachment" -> {
-                            state = AttachmentTransferStateFfi.READY
-                            "retained-reference"
-                        }
-                        else -> error("Unexpected native call: $method")
-                    }
+                boundary(state = { state }) { method, _ ->
+                    assertEquals("requestExplicitAttachment", method)
+                    state = AttachmentTransferStateFfi.READY
+                    "retained-reference"
                 }
-            assertEquals(
-                AttachmentTransferStateFfi.READY,
-                engine.requestNativeInteractiveAttachment(
-                    "account",
-                    "group",
-                    target,
-                    demandIntent = AttachmentDemandIntent.Join,
-                ),
-            )
+            assertEquals(AttachmentTransferStateFfi.READY, engine.requestTarget(AttachmentDemandIntent.Join))
         }
 
-    /** Replaying durable work cannot turn a cancelled snapshot into a new acquisition. */
     @Test
     fun observedCancellationCannotIssueAnyDemand() =
         runTest {
             val calls = mutableListOf<String>()
-            val engine =
-                nativeBoundary { method, _ ->
-                    calls += method
-                    check(method == "attachmentTransferSnapshot")
-                    snapshot(AttachmentTransferStateFfi.CANCELLED)
-                }
-            assertEquals(
-                AttachmentTransferStateFfi.CANCELLED,
-                engine.requestNativeInteractiveAttachment(
-                    "account",
-                    "group",
-                    target,
-                    demandIntent = AttachmentDemandIntent.Observe,
-                ),
-            )
+            val engine = boundary(calls, { AttachmentTransferStateFfi.CANCELLED })
+            assertEquals(AttachmentTransferStateFfi.CANCELLED, engine.requestTarget(AttachmentDemandIntent.Observe))
             assertEquals(listOf("attachmentTransferSnapshot"), calls)
         }
 
-    /** A rejected deliberate retry is returned as failure instead of waiting forever for progress. */
     @Test
     fun rejectedDeliberateRetryDoesNotWaitForUpdates() =
         runTest {
             val calls = mutableListOf<String>()
             val engine =
-                nativeBoundary { method, _ ->
-                    calls += method
-                    when (method) {
-                        "attachmentTransferSnapshot" -> snapshot(AttachmentTransferStateFfi.RETRY_EXHAUSTED)
-                        "downloadAttachmentAgain" -> null
-                        else -> error("Unexpected native call: $method")
-                    }
+                boundary(calls, { AttachmentTransferStateFfi.RETRY_EXHAUSTED }) { method, _ ->
+                    assertEquals("downloadAttachmentAgain", method)
+                    null
                 }
-            val failure =
-                runCatching {
-                    engine.requestNativeInteractiveAttachment(
-                        "account",
-                        "group",
-                        target,
-                        demandIntent = AttachmentDemandIntent.Retry,
-                    )
-                }.exceptionOrNull()
+            val failure = runCatching { engine.requestTarget(AttachmentDemandIntent.Retry) }.exceptionOrNull()
             assertTrue(failure is IOException)
             assertEquals(listOf("attachmentTransferSnapshot", "downloadAttachmentAgain"), calls)
         }
 
-    /** A non-null reference cannot hide a source becoming unavailable during native admission. */
     @Test
     fun unavailableAdmissionFailsAndClosesObservation() =
         runTest {
             var state = AttachmentTransferStateFfi.NOT_REQUESTED
             var closes = 0
             val engine =
-                nativeBoundary { method, _ ->
-                    when (method) {
-                        "attachmentTransferSnapshot" -> snapshot(state)
-                        "requestExplicitAttachment" -> {
-                            state = AttachmentTransferStateFfi.UNAVAILABLE
-                            "ineligible-reference"
-                        }
-                        else -> error("Unexpected native call: $method")
-                    }
+                boundary(state = { state }) { method, _ ->
+                    assertEquals("requestExplicitAttachment", method)
+                    state = AttachmentTransferStateFfi.UNAVAILABLE
+                    "ineligible-reference"
                 }
             val feed =
                 object : NativeTransferFeed {
-                    /** Delivers the pre-admission state; any extra read indicates a stuck observer. */
                     override suspend fun next(): AttachmentTransferSnapshotFfi {
                         check(state == AttachmentTransferStateFfi.NOT_REQUESTED)
-                        return snapshot(state)
+                        return mediaSendTransferSnapshot(state)
                     }
 
-                    /** Counts disposal even when admission rejects the observed source. */
                     override fun close() {
                         closes += 1
                     }
                 }
             val failure =
                 runCatching {
-                    awaitNativeAttachment(open = { feed }) {
-                        engine.requestNativeInteractiveAttachment(
-                            "account",
-                            "group",
-                            target,
-                            demandIntent = AttachmentDemandIntent.Join,
-                        )
-                    }
+                    awaitNativeAttachment(open = { feed }) { engine.requestTarget(AttachmentDemandIntent.Join) }
                 }.exceptionOrNull()
             assertEquals(AttachmentTransferStateFfi.UNAVAILABLE, (failure as NativeAttachmentTerminalException).state)
             assertEquals(1, closes)
         }
 
-    /** A refused initial demand cannot launch a waiter that would never receive an admission update. */
     @Test
     fun freshNotRequestedAdmissionFailsWithoutRetryReset() =
         runTest {
             val calls = mutableListOf<String>()
             val engine =
-                nativeBoundary { method, _ ->
-                    calls += method
-                    when (method) {
-                        "attachmentTransferSnapshot" -> snapshot(AttachmentTransferStateFfi.NOT_REQUESTED)
-                        "requestExplicitAttachment" -> null
-                        else -> error("Unexpected native call: $method")
-                    }
+                boundary(calls, { AttachmentTransferStateFfi.NOT_REQUESTED }) { method, _ ->
+                    assertEquals("requestExplicitAttachment", method)
+                    null
                 }
-            val failure =
-                runCatching {
-                    engine.requestNativeInteractiveAttachment("account", "group", target, AttachmentDemandIntent.Join)
-                }.exceptionOrNull()
+            val failure = runCatching { engine.requestTarget(AttachmentDemandIntent.Join) }.exceptionOrNull()
             assertTrue(failure is IOException)
-            val expected =
-                listOf("attachmentTransferSnapshot", "requestExplicitAttachment", "attachmentTransferSnapshot")
-            assertEquals(expected, calls)
+            assertEquals(
+                listOf("attachmentTransferSnapshot", "requestExplicitAttachment", "attachmentTransferSnapshot"),
+                calls,
+            )
         }
 
-    /** Produces the minimal generated snapshot needed to exercise adapter admission. */
-    private fun snapshot(state: AttachmentTransferStateFfi) =
-        AttachmentTransferSnapshotFfi(listOf(AttachmentTransferStatusFfi(null, state, null, 0u, 0u, null, null)))
+    private fun boundary(
+        calls: MutableList<String>? = null,
+        state: () -> AttachmentTransferStateFfi,
+        onOther: (String, Array<out Any?>) -> Any? = { method, _ -> error("Unexpected native call: $method") },
+    ): MarmotInterface =
+        nativeBoundary { method, args ->
+            calls?.add(method)
+            if (method == "attachmentTransferSnapshot") {
+                assertEquals(listOf("account", "group"), args.take(2))
+                assertEquals(listOf(target), args[2])
+                mediaSendTransferSnapshot(state())
+            } else {
+                onOther(method, args)
+            }
+        }
+
+    private suspend fun MarmotInterface.requestTarget(intent: AttachmentDemandIntent) =
+        requestNativeInteractiveAttachment("account", "group", target, demandIntent = intent)
 }

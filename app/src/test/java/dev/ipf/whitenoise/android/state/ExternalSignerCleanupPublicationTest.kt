@@ -1,13 +1,14 @@
 package dev.ipf.whitenoise.android.state
 
-import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -26,7 +27,6 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixture() {
-    /** A lost native reply after commit cannot let an older selection undo confirmed local deactivation. */
     @Test
     fun confirmedSignOutWithLostReplyRejectsAnOlderSuspendedActivation() =
         runBlocking {
@@ -35,13 +35,11 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             val entered = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
             val state =
-                appState(
-                    profileReader = {
-                        entered.complete(Unit)
-                        release.await()
-                        null
-                    },
-                )
+                appState(profileReader = {
+                    entered.complete(Unit)
+                    release.await()
+                    null
+                })
             val activation =
                 async {
                     state.setActiveAccount(accountRef, preloadPolicy = AccountSwitchPreloadPolicy.STARTUP_RESTORATION)
@@ -61,7 +59,6 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             }
         }
 
-    /** Selection retirement precedes suspended cleanup once local sign-out is admitted. */
     @Test
     fun confirmedSignOutWithLostReplyRejectsActivationDuringAccountRefresh() =
         runBlocking {
@@ -72,13 +69,11 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             val cleanupEntered = CompletableDeferred<Unit>()
             val cleanupRelease = CompletableDeferred<Unit>()
             val state =
-                appState(
-                    profileReader = {
-                        profileEntered.complete(Unit)
-                        profileRelease.await()
-                        null
-                    },
-                )
+                appState(profileReader = {
+                    profileEntered.complete(Unit)
+                    profileRelease.await()
+                    null
+                })
             val activation =
                 async {
                     state.setActiveAccount(accountRef, preloadPolicy = AccountSwitchPreloadPolicy.STARTUP_RESTORATION)
@@ -107,14 +102,12 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             }
         }
 
-    /** A failed account refresh after native completion must not revive the removed active session. */
     @Test
     fun successfulSignOutRefreshFailureStillClearsTheActiveSession() =
         runBlocking {
             listAccountsFailure = RuntimeException("account refresh unavailable")
             val appState = appState()
-            val completion = appState.signOutActiveAccount(deleteKeyPackages = true)
-            assertEquals(SignOutCompletion.Complete, completion)
+            assertEquals(SignOutCompletion.Complete, appState.signOutActiveAccount(deleteKeyPackages = true))
             assertEquals(1, signOutCalls.get())
             assertEquals(1, listAccountsCalls.get())
             assertTrue(appState.accounts.single().signedOut)
@@ -123,7 +116,6 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             assertTrue(appState.phase is AppPhase.Onboarding)
         }
 
-    /** Completed destructive wipe removes the account-scoped composer geometry with the session. */
     @Test
     fun successfulExternalSignerWipeUsesTheNormalRemovalPath() =
         runBlocking {
@@ -131,23 +123,19 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             val appState = appState()
             retainContactPictures(appState)
             retainComposerExpansion(appState)
-            val outcome = appState.signOutAndWipeActiveAccount()
-            assertEquals(wipeOutcome, outcome?.native)
+            assertEquals(wipeOutcome, appState.signOutAndWipeActiveAccount()?.native)
             assertEquals(1, wipeCalls.get())
             assertTrue(listAccountsCalls.get() > 0)
             assertTrue(appState.accounts.isEmpty())
             assertNull(appState.composerExpansionStateRetention.preferenceFor(accountRef, groupId))
-            assertEquals(
-                composerExpansion,
-                appState.composerExpansionStateRetention.preferenceFor(otherAccountRef, groupId),
-            )
+            val otherExpansion = appState.composerExpansionStateRetention.preferenceFor(otherAccountRef, groupId)
+            assertEquals(composerExpansion, otherExpansion)
             assertNull(appState.activeAccountRef)
             assertContactPicturesRemovedOnlyForThisAccount(appState)
             assertTrue(appState.phase is AppPhase.Onboarding)
             assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).none { it.id == shortcutId })
         }
 
-    /** A failed pre-native credential write returns a visible incomplete result and permits a later retry. */
     @Test
     fun credentialRevocationFailureRetainsSessionAndReturnsAnIncompleteResult() =
         runBlocking {
@@ -169,61 +157,56 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             assertNull(state.activeAccountRef)
         }
 
-    /** Production identity publication queued before logout makes the captured A request stale before effects. */
     @Test
     fun queuedAccountPublicationCannotTurnSignOutAIntoSignOutB() =
         runBlocking {
-            val state = appState()
-            retainComposerExpansion(state)
-            val release = CompletableDeferred<Unit>()
-            val hold = async(start = CoroutineStart.UNDISPATCHED) { state.withAccountLifetime { release.await() } }
-            val replacement =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    state.accountSession.publishCreatedIdentity(otherAccountRef) {
-                        state.switchMediaSessionForTest(otherAccountRef)
-                    }
-                }
-            val logout = async(start = CoroutineStart.UNDISPATCHED) { state.signOutActiveAccount() }
-            release.complete(Unit)
-            hold.await()
-            replacement.await()
-            assertEquals(SignOutCompletion.AccountCleanupIncomplete, logout.await())
-            assertEquals(otherAccountRef, state.activeAccountRef)
-            assertEquals(0, nativeDisableCalls.get())
-            assertEquals(0, signOutCalls.get())
+            val state = appState().also(::retainComposerExpansion)
+            assertQueuedPublicationRejectsLogout(state, otherAccountRef, publishBeforeLogout = true)
             assertTrue(PushTokenStore.create(context).pendingDisables().isEmpty())
         }
 
-    /** Same-ref publication is a new selection lifetime even without replacing the native object. */
     @Test
     fun queuedSameAccountReactivationRejectsOlderLogoutWithoutPushEffects() =
         runBlocking {
-            val state = appState()
-            val release = CompletableDeferred<Unit>()
-            val hold = async(start = CoroutineStart.UNDISPATCHED) { state.withAccountLifetime { release.await() } }
-            val logout = async(start = CoroutineStart.UNDISPATCHED) { state.signOutActiveAccount() }
-            val replacement =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    state.accountSession.publishCreatedIdentity(accountRef) {
-                        state.switchMediaSessionForTest(accountRef)
-                    }
-                }
-            release.complete(Unit)
-            hold.await()
-            replacement.await()
-            assertEquals(SignOutCompletion.AccountCleanupIncomplete, logout.await())
-            assertEquals(accountRef, state.activeAccountRef)
-            assertEquals(0, nativeDisableCalls.get())
-            assertEquals(0, signOutCalls.get())
+            assertQueuedPublicationRejectsLogout(appState(), accountRef, publishBeforeLogout = false)
         }
 
-    /** A real queued publication cannot overtake native completion and old shared-data cleanup. */
+    private suspend fun CoroutineScope.assertQueuedPublicationRejectsLogout(
+        state: WhiteNoiseAppState,
+        targetRef: String,
+        publishBeforeLogout: Boolean,
+    ) {
+        val release = CompletableDeferred<Unit>()
+        val hold = async(start = CoroutineStart.UNDISPATCHED) { state.withAccountLifetime { release.await() } }
+
+        fun launchPublish() =
+            async(start = CoroutineStart.UNDISPATCHED) {
+                state.accountSession.publishCreatedIdentity(targetRef) { state.switchMediaSessionForTest(targetRef) }
+            }
+        val replacement: Deferred<Unit>
+        val logout: Deferred<SignOutCompletion?>
+        if (publishBeforeLogout) {
+            replacement = launchPublish()
+            logout = async(start = CoroutineStart.UNDISPATCHED) { state.signOutActiveAccount() }
+        } else {
+            logout = async(start = CoroutineStart.UNDISPATCHED) { state.signOutActiveAccount() }
+            replacement = launchPublish()
+        }
+        release.complete(Unit)
+        hold.await()
+        replacement.await()
+        assertEquals(SignOutCompletion.AccountCleanupIncomplete, logout.await())
+        assertEquals(targetRef, state.activeAccountRef)
+        assertEquals(0, nativeDisableCalls.get())
+        assertEquals(0, signOutCalls.get())
+    }
+
     @Test
     fun publicationRequestedDuringNativeReplyWaitsForOwnedCleanup() =
         runBlocking {
             val state = appState()
             retainComposerExpansion(state)
-            var replacement: kotlinx.coroutines.Deferred<Unit>? = null
+            var replacement: Deferred<Unit>? = null
             beforeSignOutReply = {
                 replacement =
                     async(start = CoroutineStart.UNDISPATCHED) {
@@ -241,26 +224,13 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             assertEquals(listOf("disable", "signOut"), nativeCallOrder)
         }
 
-    /** Push bookkeeping failing after native push is off keeps the completed native sign-out and local cleanup. */
     @Test
     fun postNativePushCleanupFailurePreservesSignOutCompletion() =
         runBlocking {
             var failedPushReads = 0
-            val original = context.getSharedPreferences("sign-out-push-corruption", Context.MODE_PRIVATE)
-            val corruptAfterSignOut =
-                object : SharedPreferences by original {
-                    override fun getStringSet(
-                        key: String?,
-                        defValues: MutableSet<String>?,
-                    ): MutableSet<String>? {
-                        if (nativeDisableCalls.get() > 0) {
-                            failedPushReads += 1
-                            error("scripted encrypted push value corruption")
-                        }
-                        return original.getStringSet(key, defValues)
-                    }
-                }
-            val state = appState(pushTokenStore = PushTokenStore(corruptAfterSignOut))
+            val pushStore =
+                corruptPushStore("sign-out-push-corruption", { nativeDisableCalls.get() > 0 }) { failedPushReads++ }
+            val state = appState(pushTokenStore = pushStore)
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
             assertTrue(failedPushReads > 0)
             assertEquals(1, signOutCalls.get())
@@ -268,7 +238,6 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             assertTrue(state.accounts.single().signedOut)
         }
 
-    /** A completed native sign-out cannot be interrupted by a second credential write during platform cleanup. */
     @Test
     fun signOutPublishesCompletionWhenPostNativeCredentialWritesWouldFail() =
         runBlocking {
@@ -286,7 +255,6 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             assertEquals(0, owner.failedWrites)
         }
 
-    /** Wipe removes Android ownership and launcher presentation without another fallible credential flush. */
     @Test
     fun wipePublishesCompletionWhenPostNativeCredentialWritesWouldFail() =
         runBlocking {
@@ -304,47 +272,30 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             assertEquals(0, owner.failedWrites)
         }
 
-    /** Corrupt push values after a successful native wipe cannot restore the removed account's pin eligibility. */
     @Test
     fun completedWipePublishesRemovedOwnershipBeforePushCleanupCanThrow() =
         runBlocking {
             var failedPushReads = 0
-            val original = context.getSharedPreferences("wipe-push-corruption", Context.MODE_PRIVATE)
-            val corruptAfterWipe =
-                object : SharedPreferences by original {
-                    override fun getStringSet(
-                        key: String?,
-                        defValues: MutableSet<String>?,
-                    ): MutableSet<String>? {
-                        if (engineWiped) {
-                            failedPushReads += 1
-                            error("scripted encrypted push value corruption")
-                        }
-                        return original.getStringSet(key, defValues)
-                    }
-                }
-            val state = appState(pushTokenStore = PushTokenStore(corruptAfterWipe))
+            val state =
+                appState(
+                    pushTokenStore = corruptPushStore("wipe-push-corruption", { engineWiped }) { failedPushReads++ },
+                )
             assertEquals(wipeOutcome, state.signOutAndWipeActiveAccount()?.native)
             assertTrue(failedPushReads > 0)
             assertTrue(engineWiped)
             assertTrue(state.accounts.isEmpty())
         }
 
-    /** An unfinished destructive wipe restores the active session without dropping its geometry. */
     @Test
     fun unfinishedExternalSignerWipeRestoresTheActiveSession() =
         runBlocking {
             val shortcutId = publishConversationShortcut()
-            wipeOutcome =
-                wipeOutcome.copy(
-                    localCleanup =
-                        LocalCleanupReportFfi(completed = false, reason = "account worker still active"),
-                )
+            val incomplete = LocalCleanupReportFfi(completed = false, reason = "account worker still active")
+            wipeOutcome = wipeOutcome.copy(localCleanup = incomplete)
             val appState = appState()
             retainComposerExpansion(appState)
             val phaseBefore = appState.phase
-            val outcome = appState.signOutAndWipeActiveAccount()
-            assertEquals(wipeOutcome, outcome?.native)
+            assertEquals(wipeOutcome, appState.signOutAndWipeActiveAccount()?.native)
             assertEquals(1, wipeCalls.get())
             assertEquals(0, listAccountsCalls.get())
             assertEquals(listOf(accountRef), appState.accounts.map { it.label })
@@ -353,4 +304,26 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             assertEquals(phaseBefore, appState.phase)
             assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == shortcutId })
         }
+
+    private fun corruptPushStore(
+        prefName: String,
+        failWhen: () -> Boolean,
+        onFail: () -> Unit,
+    ): PushTokenStore {
+        val original = context.privatePrefs(prefName)
+        return PushTokenStore(
+            object : SharedPreferences by original {
+                override fun getStringSet(
+                    key: String?,
+                    defValues: MutableSet<String>?,
+                ): MutableSet<String>? {
+                    if (failWhen()) {
+                        onFail()
+                        error("scripted encrypted push value corruption")
+                    }
+                    return original.getStringSet(key, defValues)
+                }
+            },
+        )
+    }
 }

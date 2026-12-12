@@ -1,6 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.InviteDeliveryStateFfi
+import dev.ipf.whitenoise.android.state.InviteDeliveryStatus.CANCELLED
+import dev.ipf.whitenoise.android.state.InviteDeliveryStatus.DELAYED
+import dev.ipf.whitenoise.android.state.InviteDeliveryStatus.QUEUED
+import dev.ipf.whitenoise.android.state.InviteDeliveryStatus.RELAY_STORED
+import dev.ipf.whitenoise.android.state.InviteDeliveryStatus.SENDING
+import dev.ipf.whitenoise.android.state.InviteDeliveryStatus.UNDELIVERABLE
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
@@ -22,49 +28,42 @@ import java.util.concurrent.atomic.AtomicInteger
 class GroupInviteDeliveriesTest {
     @Test
     fun mdkStatesMapWithoutClaimingDelivery() {
-        assertEquals(InviteDeliveryStatus.QUEUED, InviteDeliveryStateFfi.Waiting.deliveryStatus())
-        assertEquals(InviteDeliveryStatus.SENDING, InviteDeliveryStateFfi.Sending(null).deliveryStatus())
-        assertEquals(InviteDeliveryStatus.RELAY_STORED, InviteDeliveryStateFfi.RelayAccepted.deliveryStatus())
+        assertEquals(QUEUED, InviteDeliveryStateFfi.Waiting.deliveryStatus())
+        assertEquals(SENDING, InviteDeliveryStateFfi.Sending(null).deliveryStatus())
+        assertEquals(RELAY_STORED, InviteDeliveryStateFfi.RelayAccepted.deliveryStatus())
     }
 
     @Test
     fun everyUnfinishedOrFailedStateHasANote() {
-        assertEquals(InviteDeliveryNote.Queued, record(InviteDeliveryStatus.QUEUED).note())
-        assertEquals(InviteDeliveryNote.Sending, record(InviteDeliveryStatus.SENDING).note())
-        assertEquals(InviteDeliveryNote.Delayed, record(InviteDeliveryStatus.DELAYED).note())
-        assertEquals(InviteDeliveryNote.Undeliverable, record(InviteDeliveryStatus.UNDELIVERABLE).note())
-        assertNull(record(InviteDeliveryStatus.CANCELLED).note())
+        assertEquals(InviteDeliveryNote.Queued, record(QUEUED).note())
+        assertEquals(InviteDeliveryNote.Sending, record(SENDING).note())
+        assertEquals(InviteDeliveryNote.Delayed, record(DELAYED).note())
+        assertEquals(InviteDeliveryNote.Undeliverable, record(UNDELIVERABLE).note())
+        assertNull(record(CANCELLED).note())
     }
 
     @Test
     fun relayStorageIsNotedOnlyWhileSomeDevicesLack() {
-        assertEquals(
-            InviteDeliveryNote.PartlyStored(stored = 1, devices = 3),
-            record(InviteDeliveryStatus.RELAY_STORED, devices = 3, stored = 1).note(),
-        )
-        assertNull(record(InviteDeliveryStatus.RELAY_STORED, devices = 3, stored = 3).note())
-        assertNull(record(InviteDeliveryStatus.RELAY_STORED, devices = 1, stored = 1).note())
-        assertNull(record(InviteDeliveryStatus.RELAY_STORED, devices = 2, stored = 0).note())
+        assertEquals(InviteDeliveryNote.PartlyStored(1, 3), record(RELAY_STORED, devices = 3, stored = 1).note())
+        assertNull(record(RELAY_STORED, devices = 3, stored = 3).note())
+        assertNull(record(RELAY_STORED, devices = 1, stored = 1).note())
+        assertNull(record(RELAY_STORED, devices = 2, stored = 0).note())
     }
 
     @Test
     fun currentDeliveriesKeepThisGroupsUncancelledRecords() {
         val current =
             currentInviteDeliveries(
-                listOf(
-                    record(InviteDeliveryStatus.UNDELIVERABLE, recipient = "AA"),
-                    record(InviteDeliveryStatus.QUEUED, recipient = "bb", group = "other"),
-                    record(InviteDeliveryStatus.CANCELLED, recipient = "cc"),
-                ),
+                listOf(record(UNDELIVERABLE, "AA"), record(QUEUED, "bb", group = "other"), record(CANCELLED, "cc")),
                 GROUP.uppercase(),
             )
         assertEquals(setOf("aa"), current.keys)
-        assertEquals(InviteDeliveryStatus.UNDELIVERABLE, current.getValue("aa").status)
+        assertEquals(UNDELIVERABLE, current.getValue("aa").status)
     }
 
     @Test
     fun missingRecordOrPendingRosterChangeAddsNoNote() {
-        val deliveries = currentInviteDeliveries(listOf(record(InviteDeliveryStatus.DELAYED, recipient = "aa")), GROUP)
+        val deliveries = currentInviteDeliveries(listOf(record(DELAYED, "aa")), GROUP)
         assertEquals(InviteDeliveryNote.Delayed, inviteDeliveryNote(deliveries, "AA", mutationPending = false))
         assertNull(inviteDeliveryNote(deliveries, "aa", mutationPending = true))
         assertNull(inviteDeliveryNote(deliveries, "bb", mutationPending = false))
@@ -75,18 +74,15 @@ class GroupInviteDeliveriesTest {
         val deliveries =
             currentInviteDeliveries(
                 listOf(
-                    record(InviteDeliveryStatus.QUEUED, recipient = "aa"),
-                    record(InviteDeliveryStatus.QUEUED, recipient = "bb"),
-                    record(InviteDeliveryStatus.QUEUED, recipient = "cc"),
-                    record(InviteDeliveryStatus.SENDING, recipient = "dd"),
-                    record(InviteDeliveryStatus.UNDELIVERABLE, recipient = "ee"),
+                    record(QUEUED, "aa"),
+                    record(QUEUED, "bb"),
+                    record(QUEUED, "cc"),
+                    record(SENDING, "dd"),
+                    record(UNDELIVERABLE, "ee"),
                 ),
                 GROUP,
             )
-        assertEquals(
-            listOf("cc"),
-            queuedInviteesWithoutRow(deliveries, rosterIds = listOf("AA"), pendingInviteRefs = listOf("bb")),
-        )
+        assertEquals(listOf("cc"), queuedInviteesWithoutRow(deliveries, listOf("AA"), listOf("bb")))
     }
 
     @Test
@@ -94,9 +90,9 @@ class GroupInviteDeliveriesTest {
         runBlocking {
             val owned = AtomicBoolean(true)
             val holder =
-                GroupInviteDeliveries(ACCOUNT, GROUP, {
+                deliveries({
                     owned.set(false)
-                    listOf(record(InviteDeliveryStatus.SENDING, recipient = "aa"))
+                    listOf(record(SENDING))
                 }) { owned.get() }
             holder.refresh()
             assertTrue(holder.deliveries.isEmpty())
@@ -107,14 +103,14 @@ class GroupInviteDeliveriesTest {
         runBlocking {
             var fail = false
             val holder =
-                GroupInviteDeliveries(ACCOUNT, GROUP, {
+                deliveries({
                     check(!fail) { "native read failed" }
-                    listOf(record(InviteDeliveryStatus.DELAYED, recipient = "aa"))
-                }) { true }
+                    listOf(record(DELAYED))
+                })
             holder.refresh()
             fail = true
             holder.refresh()
-            assertEquals(InviteDeliveryStatus.DELAYED, holder.deliveries.getValue("aa").status)
+            assertEquals(DELAYED, holder.deliveries.getValue("aa").status)
         }
 
     @Test
@@ -125,27 +121,23 @@ class GroupInviteDeliveriesTest {
             val active = AtomicInteger()
             var overlapped = false
             val holder =
-                GroupInviteDeliveries(ACCOUNT, GROUP, {
+                deliveries({
                     overlapped = overlapped || active.incrementAndGet() > 1
                     try {
-                        if (reads.incrementAndGet() == 1) {
-                            firstRead.await()
-                        } else {
-                            listOf(record(InviteDeliveryStatus.SENDING, recipient = "aa"))
-                        }
+                        if (reads.incrementAndGet() == 1) firstRead.await() else listOf(record(SENDING))
                     } finally {
                         active.decrementAndGet()
                     }
-                }) { true }
+                })
             val older = launch(start = CoroutineStart.UNDISPATCHED) { holder.refresh() }
             val newer = launch(start = CoroutineStart.UNDISPATCHED) { holder.refresh() }
             yield()
-            firstRead.complete(listOf(record(InviteDeliveryStatus.QUEUED, recipient = "aa")))
+            firstRead.complete(listOf(record(QUEUED)))
             older.join()
             newer.join()
             assertEquals(2, reads.get())
             assertFalse(overlapped)
-            assertEquals(InviteDeliveryStatus.SENDING, holder.deliveries.getValue("aa").status)
+            assertEquals(SENDING, holder.deliveries.getValue("aa").status)
         }
 
     @Test
@@ -153,10 +145,10 @@ class GroupInviteDeliveriesTest {
         runBlocking {
             val reads = AtomicInteger()
             val holder =
-                GroupInviteDeliveries(ACCOUNT, GROUP, {
+                deliveries({
                     reads.incrementAndGet()
                     emptyList()
-                }) { true }
+                })
             val events = ArrayDeque(listOf("other group", "this group", "other account", "this group"))
             holder.observe({ events.removeFirstOrNull() }) { it == "this group" }
             assertEquals(3, reads.get())
@@ -166,7 +158,7 @@ class GroupInviteDeliveriesTest {
     fun observeTakesNoEventAfterOwnershipEnds() =
         runBlocking {
             val owned = AtomicBoolean(true)
-            val holder = GroupInviteDeliveries(ACCOUNT, GROUP, { emptyList() }) { owned.get() }
+            val holder = deliveries({ emptyList() }) { owned.get() }
             val events = ArrayDeque(listOf("this group", "this group"))
             holder.observe({
                 owned.set(false)
@@ -175,18 +167,11 @@ class GroupInviteDeliveriesTest {
             assertEquals(listOf("this group"), events.toList())
         }
 
-    /** A member removed after the records were read keeps no Waiting row from that older read. */
     @Test
     fun aWaitingRecordReadWhileTheRecipientWasRosteredAddsNoRowAfterTheirRemoval() =
         runBlocking {
             var roster = listOf("AA")
-            val holder =
-                GroupInviteDeliveries(
-                    ACCOUNT,
-                    GROUP,
-                    { listOf(record(InviteDeliveryStatus.QUEUED, recipient = "aa")) },
-                    { roster },
-                ) { true }
+            val holder = GroupInviteDeliveries(ACCOUNT, GROUP, { listOf(record(QUEUED)) }, { roster }) { true }
             holder.refresh()
             roster = emptyList()
             assertTrue(queuedInviteesWithoutRow(holder.deliveries, roster + holder.rosterAtRead, emptyList()).isEmpty())
@@ -202,14 +187,13 @@ class GroupInviteDeliveriesTest {
         runTest {
             val reads = AtomicInteger()
             val holder =
-                GroupInviteDeliveries(ACCOUNT, GROUP, {
+                deliveries({
                     when (reads.incrementAndGet()) {
-                        1 -> listOf(record(InviteDeliveryStatus.SENDING))
+                        1 -> listOf(record(SENDING))
                         2 -> error("native read failed")
-                        else -> listOf(record(InviteDeliveryStatus.RELAY_STORED, stored = 1))
+                        else -> listOf(record(RELAY_STORED, stored = 1))
                     }
-                }) { true }
-            // As on screen: the stream stays open but never delivers the terminal event, beside the slow re-read.
+                })
             val screen =
                 launch {
                     coroutineScope {
@@ -218,15 +202,15 @@ class GroupInviteDeliveriesTest {
                     }
                 }
             runCurrent()
-            assertEquals(InviteDeliveryStatus.SENDING, holder.deliveries.getValue("aa").status)
+            assertEquals(SENDING, holder.deliveries.getValue("aa").status)
             advanceTimeBy(INTERVAL_MS)
             runCurrent()
             assertEquals(2, reads.get())
-            assertEquals(InviteDeliveryStatus.SENDING, holder.deliveries.getValue("aa").status)
+            assertEquals(SENDING, holder.deliveries.getValue("aa").status)
             advanceTimeBy(INTERVAL_MS)
             runCurrent()
             assertEquals(3, reads.get())
-            assertEquals(InviteDeliveryStatus.RELAY_STORED, holder.deliveries.getValue("aa").status)
+            assertEquals(RELAY_STORED, holder.deliveries.getValue("aa").status)
             assertNull(holder.deliveries.getValue("aa").note())
             screen.cancel()
             advanceTimeBy(INTERVAL_MS * 10)
@@ -239,9 +223,9 @@ class GroupInviteDeliveriesTest {
             val owned = AtomicBoolean(true)
             val reads = AtomicInteger()
             val holder =
-                GroupInviteDeliveries(ACCOUNT, GROUP, {
+                deliveries({
                     reads.incrementAndGet()
-                    listOf(record(InviteDeliveryStatus.SENDING))
+                    listOf(record(SENDING))
                 }) { owned.get() }
             val loop = launch { holder.reconcile(INTERVAL_MS) }
             advanceTimeBy(INTERVAL_MS)
@@ -253,6 +237,11 @@ class GroupInviteDeliveriesTest {
             assertEquals(1, reads.get())
             assertTrue(loop.isCompleted)
         }
+
+    private fun deliveries(
+        read: suspend () -> List<InviteDeliveryRecord>,
+        owned: () -> Boolean = { true },
+    ) = GroupInviteDeliveries(ACCOUNT, GROUP, read, owns = owned)
 
     private fun record(
         status: InviteDeliveryStatus,

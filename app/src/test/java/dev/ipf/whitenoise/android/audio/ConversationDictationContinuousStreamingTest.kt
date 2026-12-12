@@ -61,49 +61,28 @@ class ConversationDictationContinuousStreamingTest {
     /** Live streaming forwards PCM incrementally before capture seals, then cleanly completes on finish(). */
     @Test
     fun continuousLiveStreamFeedsIncrementallyBeforeSealAndReleasesBufferOnAcknowledge() {
-        val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 1L,
-                chunkBytes = 32,
-                requestBytes = 32,
-                maxBufferedBytes = 64,
-                minimumTailBytes = 0,
-                retainAnchor = false,
-            )
+        val buffer = smallContinuousBuffer(sessionId = 1L)
         val firstSliceWritten = CountDownLatch(1)
         val received = ByteArrayOutputStream()
         val observedSlices = mutableListOf<ByteArray>()
         val capture =
-            ConversationDictationCallerAudio(
-                device = IdleCaptureDevice(),
-                buffer = buffer,
-                pipeWriter = { _, source, offset, length ->
-                    synchronized(received) {
-                        observedSlices += source
-                        received.write(source, offset, length)
-                    }
-                    if (synchronized(received) { received.size() } >= 8) firstSliceWritten.countDown()
-                    length
-                },
-                continuousStreaming = true,
-            )
+            liveCapture(buffer) { _, source, offset, length ->
+                synchronized(received) {
+                    observedSlices += source
+                    received.write(source, offset, length)
+                    if (received.size() >= 8) firstSliceWritten.countDown()
+                }
+                length
+            }
         val part1 = ByteArray(8) { (it + 1).toByte() }
         val part2 = ByteArray(8) { (it + 21).toByte() }
-        assertTrue(buffer.append(part1, part1.size, hasSpeech = true))
+        buffer.appendSpeech(part1)
 
-        val feedClosed = CountDownLatch(1)
-        val stream =
-            checkNotNull(
-                capture.openProviderStream(onFailure = {}, contextEdges = null, continuousStreaming = true),
-            )
-        stream.onFeedClosed { feedClosed.countDown() }
-        assertTrue(stream.start(waitForProvider = false))
-
-        // First slice must stream BEFORE capture seals or reaches chunk ceiling.
+        val (stream, feedClosed) = capture.openStartedStream(continuousStreaming = true, waitForProvider = false)
         assertTrue("live slice must stream before finish()", firstSliceWritten.await(3, TimeUnit.SECONDS))
         assertFalse(stream.fullyFed())
 
-        assertTrue(buffer.append(part2, part2.size, hasSpeech = true))
+        buffer.appendSpeech(part2)
         buffer.finish()
         assertTrue("live feed must close to EOF on finish()", feedClosed.await(3, TimeUnit.SECONDS))
         assertTrue(stream.fullyFed())
@@ -122,15 +101,7 @@ class ConversationDictationContinuousStreamingTest {
     /** A provider EPIPE mid-live-stream keeps 100% of captured PCM intact for the replacement recognizer. */
     @Test
     fun continuousLiveStreamPreservesAllCapturedAudioAcrossPipeDisconnectRetry() {
-        val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 2L,
-                chunkBytes = 32,
-                requestBytes = 32,
-                maxBufferedBytes = 64,
-                minimumTailBytes = 0,
-                retainAnchor = false,
-            )
+        val buffer = smallContinuousBuffer(sessionId = 2L)
         val failNextWrite = AtomicBoolean(false)
         val firstWriteDone = CountDownLatch(1)
         val firstFailure = AtomicReference<ConversationDictationCallerAudioFailure?>(null)
@@ -138,43 +109,41 @@ class ConversationDictationContinuousStreamingTest {
         val replayBytes = ByteArrayOutputStream()
         val replaying = AtomicBoolean(false)
         val capture =
-            ConversationDictationCallerAudio(
-                device = IdleCaptureDevice(),
-                buffer = buffer,
-                pipeWriter = { _, source, offset, length ->
-                    if (failNextWrite.get()) throw ErrnoException("write", OsConstants.EPIPE)
-                    if (replaying.get()) {
-                        synchronized(replayBytes) { replayBytes.write(source, offset, length) }
-                    } else {
-                        firstWriteDone.countDown()
-                    }
-                    length
-                },
-                continuousStreaming = true,
-            )
+            liveCapture(buffer) { _, source, offset, length ->
+                if (failNextWrite.get()) throw ErrnoException("write", OsConstants.EPIPE)
+                if (replaying.get()) {
+                    synchronized(replayBytes) { replayBytes.write(source, offset, length) }
+                } else {
+                    firstWriteDone.countDown()
+                }
+                length
+            }
         val part1 = ByteArray(8) { 11 }
         val part2 = ByteArray(8) { 22 }
-        assertTrue(buffer.append(part1, part1.size, hasSpeech = true))
+        buffer.appendSpeech(part1)
 
         val (stream1, stream1Closed) =
-            openStartedLiveStream(capture) {
-                firstFailure.set(it)
-                firstFailureLatch.countDown()
-            }
+            capture.openStartedStream(
+                onFailure = {
+                    firstFailure.set(it)
+                    firstFailureLatch.countDown()
+                },
+                continuousStreaming = true,
+                waitForProvider = false,
+            )
         assertTrue(firstWriteDone.await(3, TimeUnit.SECONDS))
 
         failNextWrite.set(true)
-        assertTrue(buffer.append(part2, part2.size, hasSpeech = true))
+        buffer.appendSpeech(part2)
         assertTrue(firstFailureLatch.await(3, TimeUnit.SECONDS))
         assertTrue(stream1Closed.await(3, TimeUnit.SECONDS))
         assertEquals(ConversationDictationCallerAudioFailure.PipeFailed, firstFailure.get())
         assertFalse(stream1.fullyFed())
         assertNotNull(stream1.chunkId())
 
-        // Replacement recognizer must receive EVERY byte from offset 0 through EOF.
         failNextWrite.set(false)
         replaying.set(true)
-        val (stream2, stream2Closed) = openStartedLiveStream(capture) {}
+        val (stream2, stream2Closed) = capture.openStartedStream(continuousStreaming = true, waitForProvider = false)
         buffer.finish()
         assertTrue(stream2Closed.await(3, TimeUnit.SECONDS))
         assertTrue(stream2.fullyFed())
@@ -184,79 +153,37 @@ class ConversationDictationContinuousStreamingTest {
         capture.discard()
     }
 
-    private fun openStartedLiveStream(
-        capture: ConversationDictationCallerAudio,
-        onFailure: (ConversationDictationCallerAudioFailure) -> Unit,
-    ): Pair<ConversationDictationCallerAudioStream, CountDownLatch> {
-        val closed = CountDownLatch(1)
-        val stream =
-            checkNotNull(
-                capture.openProviderStream(onFailure = onFailure, contextEdges = null, continuousStreaming = true),
-            )
-        stream.onFeedClosed { closed.countDown() }
-        assertTrue(stream.start(waitForProvider = false))
-        return stream to closed
-    }
-
     /** Hitting the continuous segment ceiling rotates cleanly without losing audio or starving the buffer. */
     @Test
     fun continuousLiveStreamRotatesSegmentsAndReleasesAcknowledgedBudget() {
-        val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 3L,
-                chunkBytes = 16,
-                requestBytes = 16,
-                maxBufferedBytes = 24,
-                minimumTailBytes = 0,
-                retainAnchor = false,
-            )
+        val buffer = smallContinuousBuffer(sessionId = 3L, chunkBytes = 16, maxBufferedBytes = 24)
         val segment1Received = ByteArrayOutputStream()
         val segment2Received = ByteArrayOutputStream()
         val activeSink = AtomicReference(segment1Received)
         val capture =
-            ConversationDictationCallerAudio(
-                device = IdleCaptureDevice(),
-                buffer = buffer,
-                pipeWriter = { _, source, offset, length ->
-                    synchronized(activeSink.get()) { activeSink.get().write(source, offset, length) }
-                    length
-                },
-                continuousStreaming = true,
-            )
+            liveCapture(buffer) { _, source, offset, length ->
+                synchronized(activeSink.get()) { activeSink.get().write(source, offset, length) }
+                length
+            }
         val seg1PartA = ByteArray(8) { 1 }
         val seg1PartB = ByteArray(8) { 2 }
         val seg2PartA = ByteArray(8) { 3 }
         val seg2PartB = ByteArray(8) { 4 }
 
-        assertTrue(buffer.append(seg1PartA, seg1PartA.size, hasSpeech = true))
-        val stream1Closed = CountDownLatch(1)
-        val stream1 =
-            checkNotNull(
-                capture.openProviderStream(onFailure = {}, contextEdges = null, continuousStreaming = true),
-            )
-        stream1.onFeedClosed { stream1Closed.countDown() }
-        assertTrue(stream1.start(waitForProvider = false))
-
-        // Filling chunkBytes seals Segment 1 into inFlight while Segment 2 starts capturing into headroom.
-        assertTrue(buffer.append(seg1PartB, seg1PartB.size, hasSpeech = true))
-        assertTrue(buffer.append(seg2PartA, seg2PartA.size, hasSpeech = true))
+        buffer.appendSpeech(seg1PartA)
+        val (stream1, stream1Closed) = capture.openStartedStream(continuousStreaming = true, waitForProvider = false)
+        buffer.appendSpeech(seg1PartB)
+        buffer.appendSpeech(seg2PartA)
         assertTrue(stream1Closed.await(3, TimeUnit.SECONDS))
         assertTrue(stream1.fullyFed())
         assertArrayEquals(seg1PartA + seg1PartB, synchronized(segment1Received) { segment1Received.toByteArray() })
 
-        // Acknowledging Segment 1 frees all 16 bytes immediately (retainAnchor = false) so Segment 2 can grow.
         assertNotNull(stream1.acknowledge("segment one"))
         assertEquals(8, buffer.bufferedBytes)
-        assertTrue(buffer.append(seg2PartB, seg2PartB.size, hasSpeech = true))
+        buffer.appendSpeech(seg2PartB)
 
         activeSink.set(segment2Received)
-        val stream2Closed = CountDownLatch(1)
-        val stream2 =
-            checkNotNull(
-                capture.openProviderStream(onFailure = {}, contextEdges = null, continuousStreaming = true),
-            )
-        stream2.onFeedClosed { stream2Closed.countDown() }
-        assertTrue(stream2.start(waitForProvider = false))
+        val (stream2, stream2Closed) = capture.openStartedStream(continuousStreaming = true, waitForProvider = false)
         buffer.finish()
         assertTrue(stream2Closed.await(3, TimeUnit.SECONDS))
         assertTrue(stream2.fullyFed())
@@ -274,10 +201,10 @@ class ConversationDictationContinuousStreamingTest {
             val prefix = ByteArray((if (pause) 45 else 59) * second)
             val tail = ByteArray(second / 10) { 1 }
             val buffer = continuousBuffer()
-            assertTrue(buffer.append(prefix, prefix.size, hasSpeech = false))
+            buffer.appendSpeech(prefix, hasSpeech = false)
             val feed = checkNotNull(buffer.claimLiveFeed())
             if (pause) assertTrue(buffer.sealCurrentIfAtLeast(prefix.size))
-            assertTrue(buffer.append(tail, tail.size, hasSpeech = true))
+            buffer.appendSpeech(tail)
             val slice = buffer.readLiveSlice(feed.chunkId, feed.feedToken, 0, 1L) { true }
             assertTrue(slice is ConversationDictationLiveFeedSlice.Available)
             assertArrayEquals(prefix, (slice as ConversationDictationLiveFeedSlice.Available).pcm)
@@ -301,7 +228,7 @@ class ConversationDictationContinuousStreamingTest {
         val second = CALLER_AUDIO_MINIMUM_TAIL_BYTES
         val pcm = ByteArray(60 * second + second / 10) { it.toByte() }
         val buffer = continuousBuffer()
-        assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true))
+        buffer.appendSpeech(pcm)
         val first = checkNotNull(buffer.requests.pollRequest())
         assertEquals(59 * second, first.chunk.pcm.size)
         assertArrayEquals(pcm.copyOf(59 * second), first.chunk.pcm)
@@ -340,11 +267,11 @@ class ConversationDictationContinuousStreamingTest {
         val segment = ByteArray(segmentSeconds * second) { 1 }
         val borrowed = ByteArray((retrySeconds - segmentSeconds) * second) { 2 }
         val reserve = ByteArray(followingSeconds * second - borrowed.size) { if (voicedTail) 3 else 0 }
-        assertTrue(buffer.append(segment, segment.size, hasSpeech = true))
+        buffer.appendSpeech(segment)
         val feed = checkNotNull(buffer.claimLiveFeed())
         if (segmentSeconds == 45) assertTrue(buffer.sealCurrentIfAtLeast(segment.size))
-        assertTrue(buffer.append(borrowed, borrowed.size, hasSpeech = true))
-        assertTrue(buffer.append(reserve, reserve.size, hasSpeech = voicedTail))
+        buffer.appendSpeech(borrowed)
+        buffer.appendSpeech(reserve, hasSpeech = voicedTail)
         val slice = buffer.readLiveSlice(feed.chunkId, feed.feedToken, 0, 1L) { true }
         val original = (slice as ConversationDictationLiveFeedSlice.Sealed).request
         buffer.adoptSealedLiveFeed(feed.chunkId, feed.feedToken)
@@ -362,7 +289,7 @@ class ConversationDictationContinuousStreamingTest {
         assertEquals(reserve.size, buffer.bufferedBytes)
 
         val lastRead = ByteArray(second / 10)
-        assertTrue(buffer.append(lastRead, lastRead.size, hasSpeech = false))
+        buffer.appendSpeech(lastRead, hasSpeech = false)
         buffer.finish()
         val tail = checkNotNull(buffer.requests.pollRequest())
         assertEquals(replay.chunk.lastSampleExclusive, tail.chunk.firstSample)
@@ -373,29 +300,12 @@ class ConversationDictationContinuousStreamingTest {
         assertFalse(buffer.hasPending)
     }
 
-    private fun continuousBuffer() =
-        ConversationDictationAudioChunkBuffer(
-            sessionId = 5L,
-            chunkBytes = 60 * CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-            requestBytes = 60 * CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-            minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-            retainAnchor = false,
-        )
-
     /** A stale cancelled feeder sharing the same chunkId cannot steal its replacement's sealed request. */
     @Test
     fun cancelledLiveFeederCannotStealReplacementSealedRequest() {
-        val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 4L,
-                chunkBytes = 16,
-                requestBytes = 16,
-                maxBufferedBytes = 32,
-                minimumTailBytes = 0,
-                retainAnchor = false,
-            )
+        val buffer = smallContinuousBuffer(sessionId = 4L, chunkBytes = 16, maxBufferedBytes = 32)
         val pcm = ByteArray(8) { 7 }
-        assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true))
+        buffer.appendSpeech(pcm)
         val first = checkNotNull(buffer.claimLiveFeed())
         assertTrue(buffer.releaseLiveFeed(first.chunkId, first.feedToken, requeue = true))
 
@@ -404,7 +314,6 @@ class ConversationDictationContinuousStreamingTest {
         assertTrue(first.feedToken != replacement.feedToken)
         buffer.finish()
 
-        // Stale first feeder resuming after replacement sealed must see Cancelled and leave sealed request intact.
         val staleSlice = buffer.readLiveSlice(first.chunkId, first.feedToken, 0, 10L) { true }
         assertEquals(ConversationDictationLiveFeedSlice.Cancelled, staleSlice)
         assertFalse(buffer.releaseLiveFeed(first.chunkId, first.feedToken, requeue = true))
@@ -421,25 +330,17 @@ class ConversationDictationContinuousStreamingTest {
     @Test
     fun sealedLiveFeedSettlementBeforeStreamAdoptionPreservesBothDispositions() {
         for (requeue in listOf(true, false)) {
-            val buffer =
-                ConversationDictationAudioChunkBuffer(
-                    sessionId = 5L,
-                    chunkBytes = 16,
-                    requestBytes = 16,
-                    maxBufferedBytes = 32,
-                    minimumTailBytes = 0,
-                    retainAnchor = false,
-                )
+            val buffer = smallContinuousBuffer(sessionId = 5L, chunkBytes = 16, maxBufferedBytes = 32)
             val pcm = ByteArray(8) { 9 }
-            assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true))
+            buffer.appendSpeech(pcm)
             val handle = checkNotNull(buffer.claimLiveFeed())
             buffer.finish()
 
-            val slice = buffer.readLiveSlice(handle.chunkId, handle.feedToken, 0, 10L) { true }
-            val sealed = slice as ConversationDictationLiveFeedSlice.Sealed
+            val sealed =
+                buffer.readLiveSlice(handle.chunkId, handle.feedToken, 0, 10L) { true }
+                    as ConversationDictationLiveFeedSlice.Sealed
             assertEquals(handle.chunkId, sealed.request.chunk.chunkId)
 
-            // Stream settles BEFORE adoptSealedLiveFeed runs (simulating cancellation during ownership handoff).
             assertTrue(buffer.releaseLiveFeed(handle.chunkId, handle.feedToken, requeue = requeue))
             if (requeue) {
                 val polled = checkNotNull(buffer.poll())
@@ -450,7 +351,6 @@ class ConversationDictationContinuousStreamingTest {
                 assertFalse(buffer.hasPending)
                 assertEquals(0, buffer.bufferedBytes)
             }
-            // A duplicate release after settlement is rejected cleanly.
             assertFalse(buffer.releaseLiveFeed(handle.chunkId, handle.feedToken, requeue = requeue))
             buffer.discard()
         }
@@ -480,8 +380,34 @@ class ConversationDictationContinuousStreamingTest {
         assertEquals("45-60", started.fields["chunk_seconds"])
     }
 
-    private class IdleCaptureDevice : ConversationDictationAudioCaptureDevice {
-        override val initialized: Boolean = true
+    private fun smallContinuousBuffer(
+        sessionId: Long,
+        chunkBytes: Int = 32,
+        maxBufferedBytes: Int = 64,
+    ) = ConversationDictationAudioChunkBuffer(
+        sessionId = sessionId,
+        chunkBytes = chunkBytes,
+        requestBytes = chunkBytes,
+        maxBufferedBytes = maxBufferedBytes,
+        minimumTailBytes = 0,
+        retainAnchor = false,
+    )
+
+    private fun continuousBuffer() =
+        ConversationDictationAudioChunkBuffer(
+            sessionId = 5L,
+            chunkBytes = 60 * CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+            requestBytes = 60 * CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+            minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+            retainAnchor = false,
+        )
+
+    private fun liveCapture(
+        buffer: ConversationDictationAudioChunkBuffer,
+        writer: ConversationDictationAudioPipeWriter,
+    ) = ConversationDictationCallerAudio(IdleCaptureDevice(), buffer, writer, continuousStreaming = true)
+
+    private class IdleCaptureDevice : StubAudioCaptureDevice(recording = false) {
         override var recording: Boolean = false
             private set
 
@@ -493,9 +419,7 @@ class ConversationDictationContinuousStreamingTest {
             target: ShortArray,
             waitForSamples: Boolean,
         ): Int {
-            while (recording && waitForSamples) {
-                Thread.sleep(20L)
-            }
+            while (recording && waitForSamples) Thread.sleep(20L)
             return 0
         }
 

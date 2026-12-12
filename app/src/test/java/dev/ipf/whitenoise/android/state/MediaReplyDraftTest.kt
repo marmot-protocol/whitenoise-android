@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi
+import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi.Removed
+import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi.Retained
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
@@ -17,7 +20,6 @@ import org.junit.Test
 
 /** Pins the production native seam without interpreting opaque revision internals in Android. */
 class MediaReplyDraftTest {
-    /** A refused voice queue restores the original composer using the exact inserted revision. */
     @Test
     fun rollbackRestoresThePreviousReplyOrClearsOnlyTheInsertedSlot() {
         val previous = content(" caption ", "older-target", listOf(descriptor()))
@@ -35,21 +37,16 @@ class MediaReplyDraftTest {
                         assertEquals("saveMessageDraftInputsIfRevision", method)
                         assertEquals(original.content, args[2])
                         assertEquals(original.replyToMessageIdHex, args[3])
-                        assertEquals(listOf(MessageDraftAttachmentInputFfi.Retained("id")), args[4])
+                        assertEquals(listOf(Retained("id")), args[4])
                     }
                     SelectedMessageDraftFfi(revision(), original)
                 }
-
-            engine.rollbackStagedMediaReply(
-                "account",
-                MediaReplyDraft(staged, original, original?.mediaAttachments?.map { it.id }.orEmpty()),
-            )
-
+            val ids = original?.mediaAttachments?.map { it.id }.orEmpty()
+            engine.rollbackStagedMediaReply("account", MediaReplyDraft(staged, original, ids))
             assertEquals(1, calls)
         }
     }
 
-    /** Rolling back into a blank pre-existing draft explicitly removes every newly staged attachment. */
     @Test
     fun rollbackIntoBlankPreviousDraftExplicitlyRemovesNewlyStagedAttachments() {
         val original = revision()
@@ -62,8 +59,7 @@ class MediaReplyDraftTest {
                 when (method) {
                     "selectedMessageDraft" -> SelectedMessageDraftFfi(original, blankPrevious)
                     "saveMessageDraftIfRevision" -> {
-                        val attachments = (args[4] as List<*>).map { it as MessageDraftAttachmentFfi }
-                        stagedIds += attachments.map { it.id }
+                        stagedIds += (args[4] as List<*>).map { (it as MessageDraftAttachmentFfi).id }
                         SelectedMessageDraftFfi(stagedRevision, null)
                     }
                     "saveMessageDraftInputsIfRevision" -> {
@@ -77,200 +73,95 @@ class MediaReplyDraftTest {
                     else -> error(method)
                 }
             }
-
-        val staged =
-            requireNotNull(
-                engine.stageMediaReply("account", "group", "poll-original", null, listOf(attachment(), attachment())),
-            )
+        val staged = requireNotNull(engine.stagePollReply(attachments = listOf(attachment(), attachment())))
         assertEquals(2, stagedIds.size)
         assertEquals(stagedIds, staged.stagedAttachmentIds)
-
         engine.rollbackStagedMediaReply("account", staged)
-        assertEquals(stagedIds.map { MessageDraftAttachmentInputFfi.Removed(it) }, rollbackInputs)
+        assertEquals(stagedIds.map(::Removed), rollbackInputs)
     }
 
-    /** Rolling back into a populated draft retains previous attachments and removes only newly staged IDs. */
     @Test
     fun rollbackIntoPopulatedDraftRetainsPreviousAndRemovesOnlyNewlyStagedAttachments() {
-        val previousWithExisting = content("caption", "older-target", listOf(descriptor()))
+        val previous = content("caption", "older-target", listOf(descriptor()))
         var mixedInputs: List<MessageDraftAttachmentInputFfi>? = null
         val engine =
             nativeBoundary { method, args ->
                 check(method == "saveMessageDraftInputsIfRevision")
                 @Suppress("UNCHECKED_CAST")
                 mixedInputs = args[4] as List<MessageDraftAttachmentInputFfi>
-                SelectedMessageDraftFfi(revision(), previousWithExisting)
+                SelectedMessageDraftFfi(revision(), previous)
             }
-        engine.rollbackStagedMediaReply(
-            "account",
-            MediaReplyDraft(revision(), previousWithExisting, listOf("id", "extra-staged")),
-        )
-        assertEquals(
-            listOf(
-                MessageDraftAttachmentInputFfi.Retained("id"),
-                MessageDraftAttachmentInputFfi.Removed("extra-staged"),
-            ),
-            mixedInputs,
-        )
+        engine.rollbackStagedMediaReply("account", MediaReplyDraft(revision(), previous, listOf("id", "extra-staged")))
+        assertEquals(listOf(Retained("id"), Removed("extra-staged")), mixedInputs)
     }
 
-    /** Voice, file, video and image replies use the typed draft target, including an initially empty slot. */
     @Test
     fun missingDraftStagesExactTargetAndBytes() {
         for (mime in listOf("audio/mp4", "application/pdf", "video/mp4", "image/jpeg", "image/gif", "text/vcard")) {
             val original = revision()
             val staged = revision()
-            val attachment = PendingAttachment(byteArrayOf(1, 2, 3), mime, "pick")
+            val pick = PendingAttachment(byteArrayOf(1, 2, 3), mime, "pick")
             val engine =
-                nativeBoundary { method, args ->
-                    when (method) {
-                        "selectedMessageDraft" -> SelectedMessageDraftFfi(original, null)
-                        "saveMessageDraftIfRevision" -> {
-                            assertSame(original, args[1])
-                            assertEquals("poll-original", args[3])
-                            val bytes = (args[4] as List<*>).single() as MessageDraftAttachmentFfi
-                            assertEquals(mime, bytes.mediaType)
-                            assertTrue(bytes.plaintext.contentEquals(attachment.plaintextBytes))
-                            SelectedMessageDraftFfi(staged, null)
-                        }
-                        else -> error(method)
-                    }
-                }
-            val result = engine.stageMediaReply("account", "group", "poll-original", null, listOf(attachment))
-            assertSame(staged, result?.revision)
+                selectedDraftBoundary(original, draft = null, onSave = { args ->
+                    assertSame(original, args[1])
+                    assertEquals("poll-original", args[3])
+                    val bytes = (args[4] as List<*>).single() as MessageDraftAttachmentFfi
+                    assertEquals(mime, bytes.mediaType)
+                    assertTrue(bytes.plaintext.contentEquals(pick.plaintextBytes))
+                    SelectedMessageDraftFfi(staged, null)
+                })
+            assertSame(staged, engine.stagePollReply(attachments = listOf(pick))?.revision)
         }
     }
 
-    /** A draft holding a stored file is never a reply's slot, and no attachment body is read to find out. */
     @Test
     fun draftWithStoredFileIsPreserved() {
-        val calls = mutableListOf<String>()
-        val stored = descriptor().copy(fileBacked = true)
-        val engine =
-            nativeBoundary { method, _ ->
-                calls += method
-                check(method == "selectedMessageDraft")
-                SelectedMessageDraftFfi(revision(), content("", attachments = listOf(stored)))
-            }
-
-        assertNull(engine.stageMediaReply("account", "group", "poll-original", null, listOf(attachment())))
-        assertEquals(listOf("selectedMessageDraft"), calls)
+        assertDraftPreservedWithoutRead(content("", attachments = listOf(descriptor().copy(fileBacked = true))))
     }
 
-    /** A newer text draft or a different reply is never overwritten to manufacture an outbound slot. */
     @Test
     fun conflictingComposerDraftIsPreserved() {
-        for (draft in listOf(content("new text"), content("", "new-target"))) {
-            val calls = mutableListOf<String>()
-            val engine =
-                nativeBoundary { method, _ ->
-                    calls += method
-                    check(method == "selectedMessageDraft")
-                    SelectedMessageDraftFfi(revision(), draft)
-                }
-            assertNull(engine.stageMediaReply("account", "group", "poll-original", null, listOf(attachment())))
-            assertEquals(listOf("selectedMessageDraft"), calls)
-        }
+        listOf(content("new text"), content("", "new-target")).forEach(::assertDraftPreservedWithoutRead)
     }
 
-    /** An identically named replacement file cannot masquerade as the original selection. */
     @Test
     fun sameNameAndMimeWithDifferentBytesDoesNotOverwriteDraft() {
         val calls = mutableListOf<String>()
         val engine =
-            nativeBoundary { method, _ ->
-                calls += method
-                when (method) {
-                    "selectedMessageDraft" ->
-                        SelectedMessageDraftFfi(revision(), content("", attachments = listOf(descriptor())))
-                    "messageDraftAttachmentIfRevision" -> byteArrayOf(9)
-                    else -> error(method)
-                }
-            }
-        assertNull(engine.stageMediaReply("account", "group", "poll-original", null, listOf(attachment())))
+            selectedDraftBoundary(
+                revision(),
+                content("", attachments = listOf(descriptor())),
+                calls,
+                onReadAttachment = { byteArrayOf(9) },
+            )
+        assertNull(engine.stagePollReply())
         assertFalse(calls.contains("saveMessageDraftIfRevision"))
     }
 
-    /** Matching bytes are read through the same revision used by the conditional reply write. */
     @Test
     fun matchingDraftKeepsNativeAttachmentIdentity() {
-        val original = revision()
-        val saved = revision()
-        val engine =
-            nativeBoundary { method, args ->
-                when (method) {
-                    "selectedMessageDraft" ->
-                        SelectedMessageDraftFfi(original, content("caption", attachments = listOf(descriptor())))
-                    "messageDraftAttachmentIfRevision" -> {
-                        assertSame(original, args[1])
-                        assertEquals("id", args[2])
-                        byteArrayOf(1)
-                    }
-                    "saveMessageDraftIfRevision" -> {
-                        assertSame(original, args[1])
-                        assertEquals("poll-original", args[3])
-                        assertEquals("id", ((args[4] as List<*>).single() as MessageDraftAttachmentFfi).id)
-                        SelectedMessageDraftFfi(saved, null)
-                    }
-                    else -> error(method)
-                }
-            }
-        val result = engine.stageMediaReply("account", "group", "poll-original", "caption", listOf(attachment()))
-        assertSame(saved, result?.revision)
+        assertMatchingDraftSaves(rawCaption = "caption", expectedCaption = "caption", checkReadId = true)
     }
 
-    /** Composer whitespace follows outbound trimming without weakening the captured native revision. */
     @Test
     fun matchingDraftAllowsOutboundCaptionWhitespace() {
         for (rawCaption in listOf(" \n\t ", " \ncaption\t ")) {
-            val original = revision()
-            val saved = revision()
-            val caption = rawCaption.trim().takeIf { it.isNotEmpty() }
-            val engine =
-                nativeBoundary { method, args ->
-                    when (method) {
-                        "selectedMessageDraft" ->
-                            SelectedMessageDraftFfi(original, content(rawCaption, attachments = listOf(descriptor())))
-                        "messageDraftAttachmentIfRevision" -> {
-                            assertSame(original, args[1])
-                            byteArrayOf(1)
-                        }
-                        "saveMessageDraftIfRevision" -> {
-                            assertSame(original, args[1])
-                            assertEquals(caption.orEmpty(), args[2])
-                            assertEquals("poll-original", args[3])
-                            assertEquals("id", ((args[4] as List<*>).single() as MessageDraftAttachmentFfi).id)
-                            SelectedMessageDraftFfi(saved, null)
-                        }
-                        else -> error(method)
-                    }
-                }
-            assertSame(
-                saved,
-                engine.stageMediaReply("account", "group", "poll-original", caption, listOf(attachment()))?.revision,
-            )
+            assertMatchingDraftSaves(rawCaption, rawCaption.trim().takeIf { it.isNotEmpty() }, checkReadId = false)
         }
     }
 
-    /** Matching media cannot authorize replacing a caption whose meaningful content changed. */
     @Test
     fun matchingAttachmentsPreserveDifferentCaption() {
         val engine =
-            nativeBoundary { method, _ ->
-                when (method) {
-                    "selectedMessageDraft" ->
-                        SelectedMessageDraftFfi(
-                            revision(),
-                            content(" newer caption ", attachments = listOf(descriptor())),
-                        )
-                    "messageDraftAttachmentIfRevision" -> byteArrayOf(1)
-                    else -> error("Changed content must not be saved: $method")
-                }
-            }
-        assertNull(engine.stageMediaReply("account", "group", "poll-original", "caption", listOf(attachment())))
+            selectedDraftBoundary(
+                original = revision(),
+                draft = content(" newer caption ", attachments = listOf(descriptor())),
+                onReadAttachment = { byteArrayOf(1) },
+                onSave = { error("Changed content must not be saved: saveMessageDraftIfRevision") },
+            )
+        assertNull(engine.stagePollReply(caption = "caption"))
     }
 
-    /** A document picked before a photo keeps both native identities when the visual is sent first. */
     @Test
     fun reorderedAttachmentsKeepTheirNativeIds() {
         val document = PendingAttachment(byteArrayOf(2), "text/plain", "proof.txt")
@@ -282,7 +173,6 @@ class MediaReplyDraftTest {
         )
     }
 
-    /** Identical files remain distinct occurrences; one selected identity cannot satisfy two picks. */
     @Test
     fun duplicateBytesConsumeDistinctNativeAttachments() {
         val first = attachment()
@@ -296,7 +186,6 @@ class MediaReplyDraftTest {
         assertAttachmentAdmission(listOf("same-id" to first, "same-id" to first), listOf(first, first), null)
     }
 
-    /** Reordering cannot hide changed bytes, edited metadata, or extra/missing native selections. */
     @Test
     fun reorderedDraftPreservesChangedOrForeignAttachments() {
         val document = PendingAttachment(byteArrayOf(2), "text/plain", "proof.txt")
@@ -315,31 +204,18 @@ class MediaReplyDraftTest {
         assertAttachmentAdmission(selected, listOf(image, document, document), null)
     }
 
-    /** A later reply selection is not consulted after upload; native receives the captured revision and token. */
     @Test
     fun mediaPublishUsesCapturedRevisionWithoutRereadingComposer() =
         runTest {
             val captured = revision()
             val calls = mutableListOf<String>()
             val engine =
-                nativeBoundary { method, args ->
-                    calls += method
-                    when (method) {
-                        "localSendStatus" -> null
-                        "sendMessageDraftWithClientToken" -> {
-                            assertSame(captured, args[1])
-                            assertEquals("same-token", args[3])
-                            LocalSendAcceptanceFfi("same-token", "sent")
-                        }
-                        else -> error("Newer draft must not be read or sent: $method")
-                    }
-                }
+                draftTokenBoundary(captured, "same-token", "sent", calls, "Newer draft must not be read or sent")
             engine.sendComposerMedia("account", "group", emptyList(), null, "same-token", captured)
             assertEquals(1, calls.count { it == "sendMessageDraftWithClientToken" })
             assertFalse(calls.contains("selectedMessageDraft"))
         }
 
-    /** A changed revision is rejected without trying an unkeyed or draftless send. */
     @Test
     fun staleRevisionDoesNotFallBack() =
         runTest {
@@ -353,19 +229,13 @@ class MediaReplyDraftTest {
                         else -> error("Unexpected fallback: $method")
                     }
                 }
-            assertTrue(
-                runCatching {
-                    engine.sendComposerMedia("account", "group", emptyList(), null, "token", revision())
-                }.isFailure,
-            )
+            val failed =
+                runCatching { engine.sendComposerMedia("account", "group", emptyList(), null, "token", revision()) }
+            assertTrue(failed.isFailure)
             assertFalse(calls.contains("sendMediaAttachments"))
             assertFalse(calls.contains("selectedMessageDraft"))
         }
 
-    /**
-     * A draftless voice or contact reply admits directly to its captured target via
-     * sendPreparedMediaReplyWithClientToken with consumingDraft = null and never reads or writes composer drafts.
-     */
     @Test
     fun draftlessMediaReplyAdmitsWithoutReadingOrConsumingComposerDraft() =
         runTest {
@@ -376,9 +246,7 @@ class MediaReplyDraftTest {
                     when (method) {
                         "localSendStatus" -> null
                         "sendPreparedMediaReplyWithClientToken" -> {
-                            assertEquals("account", args[0])
-                            assertEquals("group", args[1])
-                            assertEquals("target", args[2])
+                            assertEquals(listOf("account", "group", "target"), args.take(3))
                             assertEquals("caption", args[4])
                             assertEquals("token", args[5])
                             assertNull("draftless reply must consume no draft", args[6])
@@ -390,10 +258,7 @@ class MediaReplyDraftTest {
             val retained = RetainedMediaUpload(listOf(attachment()), "caption", replyTarget = "target")
             assertTrue(retained.admitsPreparedReply)
             assertTrue(retained.uploadsBeforeAdmission)
-            val admission = DraftFilesAdmission(consuming = null, token = "token")
-            val summary = engine.publishRetainedMedia("account", "group", emptyList(), retained, admission)
-            assertEquals(listOf("reply"), summary.messageIds)
-            assertEquals(1, calls.count { it == "sendPreparedMediaReplyWithClientToken" })
+            assertPublishedRetained(engine, retained, calls, "sendPreparedMediaReplyWithClientToken")
             assertTrue(calls.none { it.contains("Draft", ignoreCase = true) })
         }
 
@@ -434,7 +299,91 @@ class MediaReplyDraftTest {
             assertFalse(calls.contains("sendMessageDraftWithClientToken"))
         }
 
-    /** Exercises the real admission seam with native staging order independent of outbound order. */
+    private suspend fun assertPublishedRetained(
+        engine: MarmotInterface,
+        retained: RetainedMediaUpload,
+        calls: List<String>,
+        expectedMethod: String,
+    ) {
+        val admission = DraftFilesAdmission(consuming = null, token = "token")
+        val summary = engine.publishRetainedMedia("account", "group", emptyList(), retained, admission)
+        assertEquals(listOf("reply"), summary.messageIds)
+        assertEquals(1, calls.count { it == expectedMethod })
+    }
+
+    private fun assertMatchingDraftSaves(
+        rawCaption: String,
+        expectedCaption: String?,
+        checkReadId: Boolean,
+    ) {
+        val original = revision()
+        val saved = revision()
+        val engine =
+            selectedDraftBoundary(
+                original = original,
+                draft = content(rawCaption, attachments = listOf(descriptor())),
+                onReadAttachment = { args ->
+                    assertSame(original, args[1])
+                    if (checkReadId) assertEquals("id", args[2])
+                    byteArrayOf(1)
+                },
+                onSave = { args ->
+                    assertSame(original, args[1])
+                    assertEquals(expectedCaption.orEmpty(), args[2])
+                    assertEquals("poll-original", args[3])
+                    assertEquals("id", ((args[4] as List<*>).single() as MessageDraftAttachmentFfi).id)
+                    SelectedMessageDraftFfi(saved, null)
+                },
+            )
+        assertSame(saved, engine.stagePollReply(caption = expectedCaption)?.revision)
+    }
+
+    private fun selectedDraftBoundary(
+        original: MessageDraftRevisionFfi,
+        draft: SelectedMessageDraftContentFfi?,
+        calls: MutableList<String>? = null,
+        onReadAttachment: (Array<out Any?>) -> ByteArray = { error("unexpected messageDraftAttachmentIfRevision") },
+        onSave: (Array<out Any?>) -> SelectedMessageDraftFfi = { error("unexpected saveMessageDraftIfRevision") },
+    ) = nativeBoundary { method, args ->
+        calls?.add(method)
+        when (method) {
+            "selectedMessageDraft" -> SelectedMessageDraftFfi(original, draft)
+            "messageDraftAttachmentIfRevision" -> onReadAttachment(args)
+            "saveMessageDraftIfRevision" -> onSave(args)
+            else -> error(method)
+        }
+    }
+
+    private fun draftTokenBoundary(
+        captured: MessageDraftRevisionFfi,
+        token: String,
+        messageId: String,
+        calls: MutableList<String>,
+        unexpectedPrefix: String,
+    ) = nativeBoundary { method, args ->
+        calls += method
+        when (method) {
+            "localSendStatus" -> null
+            "sendMessageDraftWithClientToken" -> {
+                assertSame(captured, args[1])
+                assertEquals(token, args[3])
+                LocalSendAcceptanceFfi(token, messageId)
+            }
+            else -> error("$unexpectedPrefix: $method")
+        }
+    }
+
+    private fun assertDraftPreservedWithoutRead(draft: SelectedMessageDraftContentFfi) {
+        val calls = mutableListOf<String>()
+        assertNull(selectedDraftBoundary(revision(), draft, calls = calls).stagePollReply())
+        assertEquals(listOf("selectedMessageDraft"), calls)
+    }
+
+    private fun MarmotInterface.stagePollReply(
+        caption: String? = null,
+        attachments: List<PendingAttachment> = listOf(attachment()),
+    ) = stageMediaReply("account", "group", "poll-original", caption, attachments)
+
     private fun assertAttachmentAdmission(
         nativeAttachments: List<Pair<String, PendingAttachment>>,
         outgoing: List<PendingAttachment>,
@@ -444,31 +393,22 @@ class MediaReplyDraftTest {
         val saved = revision()
         var submitted: List<MessageDraftAttachmentFfi>? = null
         val engine =
-            nativeBoundary { method, args ->
-                when (method) {
-                    "selectedMessageDraft" ->
-                        SelectedMessageDraftFfi(
-                            original,
-                            content(
-                                "caption",
-                                attachments = nativeAttachments.map { (id, pick) -> descriptor(id, pick) },
-                            ),
-                        )
-                    "messageDraftAttachmentIfRevision" -> {
-                        assertSame(original, args[1])
-                        nativeAttachments.single { it.first == args[2] }.second.plaintextBytes
-                    }
-                    "saveMessageDraftIfRevision" -> {
-                        assertSame(original, args[1])
-                        assertEquals("caption", args[2])
-                        assertEquals("poll-original", args[3])
-                        submitted = (args[4] as List<*>).map { it as MessageDraftAttachmentFfi }
-                        SelectedMessageDraftFfi(saved, null)
-                    }
-                    else -> error(method)
-                }
-            }
-        val actual = engine.stageMediaReply("account", "group", "poll-original", "caption", outgoing)?.revision
+            selectedDraftBoundary(
+                original = original,
+                draft = content("caption", attachments = nativeAttachments.map { (id, p) -> descriptor(id, p) }),
+                onReadAttachment = { args ->
+                    assertSame(original, args[1])
+                    nativeAttachments.single { it.first == args[2] }.second.plaintextBytes
+                },
+                onSave = { args ->
+                    assertSame(original, args[1])
+                    assertEquals("caption", args[2])
+                    assertEquals("poll-original", args[3])
+                    submitted = (args[4] as List<*>).map { it as MessageDraftAttachmentFfi }
+                    SelectedMessageDraftFfi(saved, null)
+                },
+            )
+        val actual = engine.stagePollReply(caption = "caption", attachments = outgoing)?.revision
         assertSame(if (expectedIds == null) null else saved, actual)
         assertEquals(expectedIds, submitted?.map { it.id })
         submitted?.zip(outgoing)?.forEach { (native, pick) ->
@@ -480,38 +420,21 @@ class MediaReplyDraftTest {
         }
     }
 
-    /** A selected file fixture uses its opaque native attachment identity and exact stored metadata. */
     private fun descriptor(
         id: String = "id",
-        pick: PendingAttachment = attachment(),
-    ) = SelectedMessageDraftAttachmentFfi(
-        id,
-        pick.fileName,
-        pick.mediaType,
-        pick.plaintextBytes.size.toULong(),
-        pick.dim,
-        pick.thumbhash,
-        null,
-        emptyList(),
-    )
+        p: PendingAttachment = attachment(),
+    ): SelectedMessageDraftAttachmentFfi {
+        val n = p.plaintextBytes.size.toULong()
+        return SelectedMessageDraftAttachmentFfi(id, p.fileName, p.mediaType, n, p.dim, p.thumbhash, null, emptyList())
+    }
 
-    /** Minimal staged plaintext whose identity is compared using the selected revision. */
     private fun attachment() = PendingAttachment(byteArrayOf(1), "image/jpeg", "pick")
 
-    /** Builds descriptor-only composer state without a native runtime. */
     private fun content(
         text: String,
         reply: String? = null,
         attachments: List<SelectedMessageDraftAttachmentFfi> = emptyList(),
     ) = SelectedMessageDraftContentFfi("group", text, reply, attachments, 1L, 1L)
 
-    /** Allocates an opaque token without invoking the native constructor. */
-    private fun revision(): MessageDraftRevisionFfi {
-        val unsafeClass = Class.forName("sun.misc.Unsafe")
-        val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
-        return unsafeClass
-            .getMethod("allocateInstance", Class::class.java)
-            .invoke(unsafe, MessageDraftRevisionFfi::class.java)
-            as MessageDraftRevisionFfi
-    }
+    private fun revision(): MessageDraftRevisionFfi = allocateMediaSendNativeStub()
 }

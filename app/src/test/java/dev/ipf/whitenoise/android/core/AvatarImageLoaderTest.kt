@@ -21,7 +21,6 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -33,7 +32,7 @@ class AvatarImageLoaderTest {
             val url = "https://profiles.example/explicit-banner-retry.png"
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 if (calls.incrementAndGet() == 1) error("temporary image failure")
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
             assertNull(AvatarImageLoader.loadBanner(url, 1440))
             assertNull(AvatarImageLoader.loadBanner(url, 1440))
@@ -64,7 +63,7 @@ class AvatarImageLoaderTest {
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 if (started.incrementAndGet() == 2) bothStarted.complete(Unit)
                 release.await()
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
             val network = (1..2).map { async { AvatarImageLoader.load("https://profiles.example/blocked-$it") } }
             val key = "marmot-avatar:owner:offline@1"
@@ -74,7 +73,7 @@ class AvatarImageLoaderTest {
                 assertNotNull(
                     withTimeout(5_000) {
                         AvatarImageLoader.loadStored(key, lifetime) {
-                            Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                            onePixelPngBytes()
                         }
                     },
                 )
@@ -98,7 +97,7 @@ class AvatarImageLoaderTest {
                 reads.incrementAndGet()
                 started.complete(Unit)
                 release.await()
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
             val first = async { AvatarImageLoader.loadStored(key, lifetime, read) }
             try {
@@ -129,7 +128,7 @@ class AvatarImageLoaderTest {
                     AvatarImageLoader.loadStored(key, lifetime) {
                         started.complete(Unit)
                         release.await()
-                        Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                        onePixelPngBytes()
                     }
                 }
             try {
@@ -163,7 +162,7 @@ class AvatarImageLoaderTest {
             val lifetime = AvatarImageLoader.currentCacheLifetime()
             assertNull(AvatarImageLoader.loadStored(key, lifetime) { null })
             assertNotNull(
-                AvatarImageLoader.loadStored(key, lifetime) { Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64) },
+                AvatarImageLoader.loadStored(key, lifetime) { onePixelPngBytes() },
             )
         }
 
@@ -190,7 +189,7 @@ class AvatarImageLoaderTest {
                     error("other offline failure")
                 }
                 if (url.endsWith("barrier")) barrierStarted.complete(Unit)
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
             try {
                 AvatarImageLoader.preWarm(oldUrl)
@@ -217,7 +216,7 @@ class AvatarImageLoaderTest {
             val calls = AtomicInteger()
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 calls.incrementAndGet()
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
             val url = "https://profiles.example/cached"
             val image = AvatarImageLoader.load(url)
@@ -243,7 +242,7 @@ class AvatarImageLoaderTest {
                     error("old offline socket")
                 }
                 targetCalls.incrementAndGet()
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
             val blockers =
                 List(2) { index ->
@@ -279,7 +278,7 @@ class AvatarImageLoaderTest {
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 attempts.incrementAndGet()
                 check(online) { "synthetic offline fetch" }
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
             val url = "https://profiles.example/recovery.png"
             assertNull(AvatarImageLoader.load(url))
@@ -359,7 +358,7 @@ class AvatarImageLoaderTest {
             var fetchCount = 0
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 fetchCount++
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
             assertNotNull(AvatarImageLoader.load(url))
             assertEquals(1, fetchCount)
@@ -373,7 +372,7 @@ class AvatarImageLoaderTest {
             val url = "https://profiles.example/variant-banner.png"
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 fetches.incrementAndGet()
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
 
             assertNotNull(AvatarImageLoader.load(url))
@@ -395,7 +394,7 @@ class AvatarImageLoaderTest {
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 fetches.incrementAndGet()
                 released.await()
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
 
             val compatible =
@@ -418,7 +417,7 @@ class AvatarImageLoaderTest {
         runBlocking {
             val url = "https://profiles.example/teardown-banner.png"
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
             assertNotNull(AvatarImageLoader.load(url))
             assertNotNull(AvatarImageLoader.loadBanner(url, 1080))
@@ -568,9 +567,6 @@ class AvatarImageLoaderTest {
         // 4MB each against the 8MB banner budget, and 32MB in total — more than
         // the 24MB a single combined cache would ever have held.
         const val BANNER_PRESSURE_ENTRIES = 8
-
-        const val ONE_PIXEL_PNG_BASE64 =
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     }
 
     @Test

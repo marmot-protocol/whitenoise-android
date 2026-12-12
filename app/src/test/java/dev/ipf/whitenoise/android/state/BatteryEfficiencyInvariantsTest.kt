@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.app.Application
 import android.app.Service
-import android.content.Context
 import android.os.PowerManager
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -53,26 +52,20 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
-/**
- * Deterministic invariants backing the Android Kotlin battery-efficiency hill climb.
- * Uses virtual time, counters, and direct state checks rather than wall-clock sleeps.
- */
+/** Deterministic invariants backing the Android Kotlin battery-efficiency hill climb. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 @OptIn(ExperimentalCoroutinesApi::class)
 class BatteryEfficiencyInvariantsTest {
     private val context: Application get() = RuntimeEnvironment.getApplication()
-    private val testKey: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    private val testKey: SecretKey = testAesKey()
 
     @Before
     fun setUp() {
-        WorkManagerTestInitHelper.initializeTestWorkManager(
-            context,
-            Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
-        )
+        val config = Configuration.Builder().setExecutor(SynchronousExecutor()).build()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
     }
 
     @After
@@ -82,7 +75,6 @@ class BatteryEfficiencyInvariantsTest {
         MediaWorkerResidency.showUiForTest()
     }
 
-    /** Round 1: Push drain waits for notifications across the full outer timeout without clipping late arrivals. */
     @Test
     fun pushDrainPreservesFullTimeoutAndAvoidsClippingLateNotifications() =
         runTest {
@@ -105,85 +97,30 @@ class BatteryEfficiencyInvariantsTest {
             assertEquals("drain waiter must release flow subscription", 0, signals.subscriptionCount.value)
         }
 
-    /** Round 1: Native-push sync one-shots use START_NOT_STICKY when Keep Connected is off; PushWake stays sticky. */
     @Test
     fun oneShotForegroundStartsDoNotRequestStickyRestart() {
-        assertEquals(
-            Service.START_STICKY,
-            foregroundStartReturnMode(
-                syncNativePushRegistrationRequested = false,
-                trigger = ForegroundStartTrigger.PushWake,
-                pendingUserOwnedStart = false,
-                backgroundConnectionEnabled = false,
-            ),
-        )
-        assertEquals(
-            Service.START_NOT_STICKY,
-            foregroundStartReturnMode(
-                syncNativePushRegistrationRequested = true,
-                trigger = ForegroundStartTrigger.SystemWake,
-                pendingUserOwnedStart = false,
-                backgroundConnectionEnabled = false,
-            ),
-        )
-        assertEquals(
-            Service.START_STICKY,
-            foregroundStartReturnMode(
-                syncNativePushRegistrationRequested = true,
-                trigger = ForegroundStartTrigger.SystemWake,
-                pendingUserOwnedStart = false,
-                backgroundConnectionEnabled = null,
-            ),
-        )
-        assertEquals(
-            Service.START_STICKY,
-            foregroundStartReturnMode(
-                syncNativePushRegistrationRequested = false,
-                trigger = ForegroundStartTrigger.PushWake,
-                pendingUserOwnedStart = false,
-                backgroundConnectionEnabled = true,
-            ),
-        )
-        assertEquals(
-            Service.START_STICKY,
-            foregroundStartReturnMode(
-                syncNativePushRegistrationRequested = false,
-                trigger = ForegroundStartTrigger.UserToggle,
-                pendingUserOwnedStart = true,
-                backgroundConnectionEnabled = false,
-            ),
-        )
+        val sticky = Service.START_STICKY
+        val notSticky = Service.START_NOT_STICKY
+        assertEquals(sticky, foregroundStartReturnMode(false, ForegroundStartTrigger.PushWake, false, false))
+        assertEquals(notSticky, foregroundStartReturnMode(true, ForegroundStartTrigger.SystemWake, false, false))
+        assertEquals(sticky, foregroundStartReturnMode(true, ForegroundStartTrigger.SystemWake, false, null))
+        assertEquals(sticky, foregroundStartReturnMode(false, ForegroundStartTrigger.PushWake, false, true))
+        assertEquals(sticky, foregroundStartReturnMode(false, ForegroundStartTrigger.UserToggle, true, false))
     }
 
-    /** Round 2: PushTokenStore skips redundant encrypted writes for absent pending sync markers. */
     @Test
     fun pushTokenStoreSkipsNoOpEncryptedWritesAndFsyncs() {
-        val keyUses = AtomicInteger(0)
-        PushTokenStore.installKeyProvider(
-            object : SecureStoreKeyProvider {
-                override fun secretKey(): SecretKey {
-                    keyUses.incrementAndGet()
-                    return testKey
-                }
-            },
-        )
+        val provider = TestCountingKeyProvider(testKey)
+        PushTokenStore.installKeyProvider(provider)
         val store = PushTokenStore.create(context)
         store.setToken("tok-1")
         assertEquals("tok-1", store.lastToken())
-        val usesAfterInitialWrite = keyUses.get()
+        val usesAfterInitialWrite = provider.uses
 
-        repeat(5) {
-            assertTrue(store.completeRegistrationSyncIfCurrent(token = null) { true })
-        }
-
-        assertEquals(
-            "absent pending marker must not re-encrypt",
-            usesAfterInitialWrite,
-            keyUses.get(),
-        )
+        repeat(5) { assertTrue(store.completeRegistrationSyncIfCurrent(token = null) { true }) }
+        assertEquals("absent pending marker must not re-encrypt", usesAfterInitialWrite, provider.uses)
     }
 
-    /** Round 2: AndroidKeystoreSecretKeyProvider value equality enables cache reuse across instances. */
     @Test
     fun keystoreSecretKeyProviderSharesEqualityByAlias() {
         val first = AndroidKeystoreSecretKeyProvider("alias.a")
@@ -194,14 +131,12 @@ class BatteryEfficiencyInvariantsTest {
         assertFalse(first == other)
     }
 
-    /** Round 2: AppUpdateWorker requires battery-not-low and automaticUpdateNetworkAllowed respects Battery Saver. */
     @Test
     fun automaticUpdateChecksRespectBatteryNotLowAndPowerSaveMode() {
         val power = context.getSystemService(PowerManager::class.java)
         shadowOf(power).setIsPowerSaveMode(true)
         assertFalse("Battery Saver must defer automatic update fetches", automaticUpdateNetworkAllowed(context))
         shadowOf(power).setIsPowerSaveMode(false)
-
         if (BuildConfig.SELF_UPDATE_ENABLED) {
             AppUpdateWorker.schedule(context)?.result?.get()
             val work =
@@ -214,12 +149,11 @@ class BatteryEfficiencyInvariantsTest {
         }
     }
 
-    /** Round 2: Indefinite manual notification profile with no schedules stops ticking instead of waking every 60s. */
     @Test
     fun indefiniteManualNotificationProfileStopsDisplayTicker() {
         val scheduler = TestCoroutineScheduler()
         val scope = CoroutineScope(StandardTestDispatcher(scheduler))
-        val prefs = context.getSharedPreferences("battery-profile-indefinite", Context.MODE_PRIVATE)
+        val prefs = context.privatePrefs("battery-profile-indefinite")
         prefs.edit().putString("state.v1", "{\"profiles\":[]}").commit()
         val now = 1_800_000_000_000L
         var reads = 0
@@ -227,10 +161,7 @@ class BatteryEfficiencyInvariantsTest {
             NotificationProfilePreferences(
                 context = context,
                 preferences = prefs,
-                clock = {
-                    reads += 1
-                    now + scheduler.currentTime
-                },
+                clock = { (now + scheduler.currentTime).also { reads += 1 } },
                 displayScope = scope,
             )
         try {
@@ -248,44 +179,20 @@ class BatteryEfficiencyInvariantsTest {
         }
     }
 
-    /** Round 3: Foreground expiry sweep suspends without deadlines and avoids 60s cap for far futures. */
     @Test
     fun foregroundSweepWaitReturnsNullWithoutDeadlinesAndExactFutureDelay() {
-        assertNull(
-            DisappearingMessageSweep.nextForegroundSweepWaitMillis(
-                nowMillis = 1_000_000L,
-                rows = emptyList(),
-            ),
-        )
-        assertNull(
-            DisappearingMessageSweep.nextForegroundSweepWaitMillis(
-                nowMillis = 1_000_000L,
-                rows = listOf(DisappearingMessageSweep.LocalExpiryRow(timelineAtSeconds = 940uL)),
-            ),
-        )
-        val sevenDaysAhead =
-            DisappearingMessageSweep.nextForegroundSweepWaitMillis(
-                nowMillis = 1_000_000L,
-                rows =
-                    listOf(
-                        DisappearingMessageSweep.LocalExpiryRow(
-                            timelineAtSeconds = 1_000uL,
-                            expiresAtLocalSeconds = 1_000uL + 7uL * 86_400uL,
-                        ),
-                    ),
-            )
+        assertNull(DisappearingMessageSweep.nextForegroundSweepWaitMillis(1_000_000L, emptyList()))
+        val noExpiry = listOf(DisappearingMessageSweep.LocalExpiryRow(timelineAtSeconds = 940uL))
+        assertNull(DisappearingMessageSweep.nextForegroundSweepWaitMillis(1_000_000L, noExpiry))
+        val expiry = DisappearingMessageSweep.LocalExpiryRow(1_000uL, expiresAtLocalSeconds = 1_000uL + 7uL * 86_400uL)
+        val sevenDaysAhead = DisappearingMessageSweep.nextForegroundSweepWaitMillis(1_000_000L, listOf(expiry))
         assertEquals(7L * 86_400_000L, sevenDaysAhead)
     }
 
-    /** Round 4: ConversationWidgetConfiguration tracks mutations via seqlock to skip redundant reads. */
     @Test
     fun widgetConfigurationTracksMutationVersionForRefreshValidation() =
         runBlocking {
-            ConversationWidgetConfiguration.installKeyProvider(
-                object : SecureStoreKeyProvider {
-                    override fun secretKey(): SecretKey = testKey
-                },
-            )
+            ConversationWidgetConfiguration.installKeyProvider(fixedKeyProvider(testKey))
             val store = ConversationWidgetConfiguration(context)
             val beforeSave = store.currentMutationVersion()
             assertTrue(store.save(42, ConversationWidgetChoice("acct-1")))
@@ -298,7 +205,6 @@ class BatteryEfficiencyInvariantsTest {
             assertTrue("remove advances seqlock to even", afterRemove > afterSave && (afterRemove and 1L) == 0L)
         }
 
-    /** Round 5: Media residency trims hidden and display thumbnails prepare lazily without full payload decryption. */
     @Test
     fun mediaResidencyAndThumbnailPrepareAreBatterySafe() {
         MediaWorkerResidency.attach(context)
@@ -309,38 +215,16 @@ class BatteryEfficiencyInvariantsTest {
 
         val cacheDir = File(context.cacheDir, "battery-thumb-prepare-${System.nanoTime()}").apply { mkdirs() }
         val keyGets = AtomicInteger(0)
-        val disk =
-            DiskByteCache(
-                cacheDir = cacheDir,
-                maxBytes = PersistentDisplayThumbnails.MAX_BYTES,
-                keyProvider =
-                    DiskByteCacheKeyProvider {
-                        keyGets.incrementAndGet()
-                        testKey
-                    },
-                durableSync = false,
-            )
-        disk.put("k1", byteArrayOf(1, 2, 3, 4))
+        val provider = DiskByteCacheKeyProvider { testKey.also { keyGets.incrementAndGet() } }
+        DiskByteCache(cacheDir, PersistentDisplayThumbnails.MAX_BYTES, provider, durableSync = false)
+            .put("k1", byteArrayOf(1, 2, 3, 4))
         val keyGetsAfterPut = keyGets.get()
-        val reopenedDisk =
-            DiskByteCache(
-                cacheDir = cacheDir,
-                maxBytes = PersistentDisplayThumbnails.MAX_BYTES,
-                keyProvider =
-                    DiskByteCacheKeyProvider {
-                        keyGets.incrementAndGet()
-                        testKey
-                    },
-                durableSync = false,
-            )
-        val thumbs = PersistentDisplayThumbnails(reopenedDisk)
-        thumbs.prepare()
-        // prepare() authenticates metadata headers once in disk.prepare(), without full payload decryption.
+        val reopened = DiskByteCache(cacheDir, PersistentDisplayThumbnails.MAX_BYTES, provider, durableSync = false)
+        PersistentDisplayThumbnails(reopened).prepare()
         assertEquals(keyGetsAfterPut + 1, keyGets.get())
         cacheDir.deleteRecursively()
     }
 
-    /** Round 6: RawPcmOutput checks threshold once per route generation; QR luminance reuses buffer. */
     @Test
     fun rawPcmOutputAndQrLuminanceEliminateHotLoopChurn() {
         val thresholdCalls = AtomicInteger(0)
@@ -348,20 +232,13 @@ class BatteryEfficiencyInvariantsTest {
         val device =
             object : RawPcmDevice {
                 override val normalFrames = 2000
-                override val capacityFrames: Int
-                    get() {
-                        capacityReads.incrementAndGet()
-                        return 2000
-                    }
+                override val capacityFrames: Int get() = 2000.also { capacityReads.incrementAndGet() }
                 override val legacyPriming = true
                 override var fallbackPresentationLatencyMs = 0L
                 override var presentationRouteGeneration = 1
                 private var head = 0
 
-                override fun startThresholdOne(): Boolean {
-                    thresholdCalls.incrementAndGet()
-                    return true
-                }
+                override fun startThresholdOne(): Boolean = true.also { thresholdCalls.incrementAndGet() }
 
                 override fun resize(frames: Int) = frames.coerceAtLeast(16)
 
@@ -398,11 +275,7 @@ class BatteryEfficiencyInvariantsTest {
             output.write(pcm, 0, pcm.size)
             output.prepareForWait(false)
         }
-        assertEquals(
-            "startThresholdOne must be called once per route generation",
-            1,
-            thresholdCalls.get(),
-        )
+        assertEquals("startThresholdOne must be called once per route generation", 1, thresholdCalls.get())
         assertEquals("capacityFrames checked in init only while route is unchanged", 2, capacityReads.get())
         device.presentationRouteGeneration = 2
         output.prepareForWait(false)
@@ -411,8 +284,8 @@ class BatteryEfficiencyInvariantsTest {
 
         val scratch = ByteArray(6)
         val buf = ByteBuffer.wrap(ByteArray(12) { it.toByte() })
-        val copied =
-            copyQrLuminance(buf, rowStride = 4, pixelStride = 1, crop = QrLuminanceCrop(1, 0, 3, 2), reuse = scratch)
+        val crop = QrLuminanceCrop(1, 0, 3, 2)
+        val copied = copyQrLuminance(buf, rowStride = 4, pixelStride = 1, crop = crop, reuse = scratch)
         assertSame("copyQrLuminance must reuse matching scratch buffer", scratch, copied)
     }
 }

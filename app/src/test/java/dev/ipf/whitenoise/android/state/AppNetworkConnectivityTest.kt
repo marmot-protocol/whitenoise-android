@@ -26,7 +26,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** The usable-internet recovery edge and relay sampling that [AppNetworkConnectivity] owns. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class AppNetworkConnectivityTest {
@@ -41,16 +40,9 @@ class AppNetworkConnectivityTest {
             reportHistoryBackupConditions = { backupReports++ },
         )
 
-    /**
-     * Each offline-to-usable transition wakes recovery once: resume work runs before the generation advances,
-     * and the restored callback carries the generation already published to pending sends.
-     */
     @Test
     fun usableInternetRestoreFiresOncePerOutageWithThePublishedGeneration() {
-        connectivity.usableValidatedInternetRecovery.seed(
-            hasActiveDefaultNetwork = false,
-            hasValidatedPhysicalNetwork = false,
-        )
+        connectivity.usableValidatedInternetRecovery.seed(false, false)
         connectivity.validatedInternetNetworks.update(networkHandle = WIFI, available = true)
         connectivity.noteUsableValidatedInternetSnapshot()
         assertEquals("validation without a default route is not usable internet", emptyList<String>(), host.edges)
@@ -66,7 +58,6 @@ class AppNetworkConnectivityTest {
         assertEquals(listOf("restoring@0", "restored:1@1", "restoring@1", "restored:2@2"), host.edges)
     }
 
-    /** A relay sample read across a network identity change describes the old network and must not move the banner. */
     @Test
     fun relaySampleThatStraddledANetworkChangeIsDropped() =
         runBlocking {
@@ -80,7 +71,6 @@ class AppNetworkConnectivityTest {
             assertFalse(connectivity.connectivitySignals.value.relaysConnected)
         }
 
-    /** A backgrounded app or a missing route takes no relay sample, so no stale pool count reaches the banner. */
     @Test
     fun relaySamplingNeedsForegroundAndAnActiveRoute() =
         runBlocking {
@@ -93,7 +83,6 @@ class AppNetworkConnectivityTest {
             assertTrue(connectivity.connectivitySignals.value.relaysConnected)
         }
 
-    /** Registering while already online drains an armed push catch-up without inventing a recovery edge. */
     @Test
     fun onlineRegistrationDrainsArmedCatchUpWithoutARecoveryEdge() {
         connectivity.registerActiveNetworkListener()
@@ -101,19 +90,16 @@ class AppNetworkConnectivityTest {
         assertEquals(emptyList<String>(), host.edges)
     }
 
-    /** Capability ticks with unchanged network inputs do not wake any consumer. */
     @Test
     fun unrelatedCapabilityTicksOnBothCallbacksDoNotWakeConsumers() {
-        val manager =
-            ApplicationProvider.getApplicationContext<Context>().getSystemService(ConnectivityManager::class.java)
-        connectivity.registerActiveNetworkListener()
-        val callbacks = shadowOf(manager).networkCallbacks.toList()
+        val callbacks = registeredCallbacks()
         val wifi = ShadowNetwork.newInstance(WIFI_NET_ID)
-        val capabilities = ShadowNetworkCapabilities.newInstance()
-        shadowOf(capabilities).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-        shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        val capabilities =
+            wifiCapabilities(
+                NetworkCapabilities.NET_CAPABILITY_INTERNET,
+                NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+                NetworkCapabilities.NET_CAPABILITY_NOT_VPN,
+            )
         callbacks.forEach { it.onAvailable(wifi) }
         callbacks.forEach { it.onCapabilitiesChanged(wifi, capabilities) }
         val refreshes = host.permissionRefreshes
@@ -122,7 +108,6 @@ class AppNetworkConnectivityTest {
 
         shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_CONGESTED)
         callbacks.forEach { it.onCapabilitiesChanged(wifi, capabilities) }
-
         assertEquals("attachment permission refreshes", refreshes, host.permissionRefreshes)
         assertEquals("push catch-up checks", drains, host.drainSchedules)
         assertEquals("backup reports that read battery state", reports, backupReports)
@@ -134,7 +119,6 @@ class AppNetworkConnectivityTest {
         assertEquals(drains, host.drainSchedules)
     }
 
-    /** A flap cancels the old wake and emits only once after the final usable route settles. */
     @Test
     fun reconnectWaitsForUsableInternetToSettle() {
         connectivity.usableValidatedInternetRecovery.seed(false, false)
@@ -143,7 +127,6 @@ class AppNetworkConnectivityTest {
         recoveryClock.advanceTimeBy(500)
         connectivity.noteActiveNetworkSnapshot(isOnline = false)
         connectivity.noteActiveNetworkSnapshot(isOnline = true)
-
         recoveryClock.advanceTimeBy(300)
         assertTrue(connectivity.hasValidatedInternet())
         assertEquals(emptyList<String>(), host.edges)
@@ -158,58 +141,64 @@ class AppNetworkConnectivityTest {
         assertEquals("no wake without a usable route", 1L, connectivity.validatedConnectivityRecoveryGeneration.value)
     }
 
-    /** Both callback orders keep the route-based push check if validation falls away before settlement. */
     @Test
     fun routeRestorationSchedulesPushDrainWhenValidationIsBrief() {
         connectivity.usableValidatedInternetRecovery.seed(false, false)
-
         connectivity.noteActiveNetworkSnapshot(isOnline = true)
-        connectivity.validatedInternetNetworks.update(networkHandle = WIFI, available = true)
-        connectivity.noteUsableValidatedInternetSnapshot()
-        connectivity.validatedInternetNetworks.update(networkHandle = WIFI, available = false)
-        connectivity.noteUsableValidatedInternetSnapshot()
+        setWifiValidated(true)
+        setWifiValidated(false)
         recoveryClock.advanceUntilIdle()
         assertEquals("default callback first", 1, host.drainSchedules)
         assertEquals(emptyList<String>(), host.edges)
 
         connectivity.noteActiveNetworkSnapshot(isOnline = false)
-        connectivity.validatedInternetNetworks.update(networkHandle = WIFI, available = true)
-        connectivity.noteUsableValidatedInternetSnapshot()
+        setWifiValidated(true)
         connectivity.noteActiveNetworkSnapshot(isOnline = true)
-        connectivity.validatedInternetNetworks.update(networkHandle = WIFI, available = false)
-        connectivity.noteUsableValidatedInternetSnapshot()
+        setWifiValidated(false)
         recoveryClock.advanceUntilIdle()
         assertEquals("physical callback first", 2, host.drainSchedules)
         assertEquals(emptyList<String>(), host.edges)
         assertTrue(connectivity.hasActiveNetwork())
     }
 
-    /** A new default network starts with no transport types, so auto-download waits for its capabilities. */
     @Test
     fun newDefaultNetworkClearsTheOldNetworksTransportTypes() {
-        val manager =
-            ApplicationProvider.getApplicationContext<Context>().getSystemService(ConnectivityManager::class.java)
-        connectivity.registerActiveNetworkListener()
-        // The default-network and validated-internet callbacks both see every change, as on a device.
-        val callbacks = shadowOf(manager).networkCallbacks.toList()
+        val callbacks = registeredCallbacks()
         val wifi = ShadowNetwork.newInstance(WIFI_NET_ID)
-        val wifiCapabilities =
-            ShadowNetworkCapabilities.newInstance().also { capabilities ->
-                shadowOf(capabilities).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-                shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
-            }
+        val wifiCaps =
+            wifiCapabilities(
+                NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
+                NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING,
+            )
         callbacks.forEach { it.onAvailable(wifi) }
-        callbacks.forEach { it.onCapabilitiesChanged(wifi, wifiCapabilities) }
+        callbacks.forEach { it.onCapabilitiesChanged(wifi, wifiCaps) }
         assertTrue(connectivity.activeNetworkTypes().isNotEmpty())
         val previousDrains = host.drainSchedules
         val other = ShadowNetwork.newInstance(OTHER_NET_ID)
         callbacks.forEach { it.onAvailable(other) }
         assertEquals(emptySet<MediaAutoDownloadNetwork>(), connectivity.activeNetworkTypes())
-        callbacks.forEach { it.onCapabilitiesChanged(other, wifiCapabilities) }
+        callbacks.forEach { it.onCapabilitiesChanged(other, wifiCaps) }
         callbacks.forEach { it.onLost(wifi) }
         assertTrue(connectivity.activeNetworkTypes().isNotEmpty())
         assertEquals("same-policy handover drains once", previousDrains + 1, host.drainSchedules)
+    }
+
+    private fun registeredCallbacks(): List<ConnectivityManager.NetworkCallback> {
+        val manager =
+            ApplicationProvider.getApplicationContext<Context>().getSystemService(ConnectivityManager::class.java)
+        connectivity.registerActiveNetworkListener()
+        return shadowOf(manager).networkCallbacks.toList()
+    }
+
+    private fun wifiCapabilities(vararg capabilities: Int): NetworkCapabilities =
+        ShadowNetworkCapabilities.newInstance().also { caps ->
+            shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            capabilities.forEach { shadowOf(caps).addCapability(it) }
+        }
+
+    private fun setWifiValidated(available: Boolean) {
+        connectivity.validatedInternetNetworks.update(networkHandle = WIFI, available = available)
+        connectivity.noteUsableValidatedInternetSnapshot()
     }
 
     /** Low-battery and battery-okay broadcasts pause and resume live native automatic permissions. */
@@ -314,33 +303,27 @@ class AppNetworkConnectivityTest {
         val edges = mutableListOf<String>()
         var healthReads = 0
         var duringRead: () -> Unit = {}
+        var drainSchedules = 0
+        var permissionRefreshes = 0
 
-        /** Serves a pool with no connected relay after running the test's in-flight action. */
         override suspend fun readRelayHealth(): RelayHealthFfi {
             healthReads++
             duringRead()
             return disconnectedPool()
         }
 
-        var drainSchedules = 0
-        var permissionRefreshes = 0
-
-        /** Counts push-wake drain requests. */
         override fun schedulePendingPushWakeCatchUpDrain() {
             drainSchedules++
         }
 
-        /** Counts permission refreshes requested by the Android listener. */
         override fun requestNetworkPermissionRefresh() {
             permissionRefreshes++
         }
 
-        /** Records the resume step with the generation it observed. */
         override fun onUsableInternetRestoring() {
             edges += "restoring@${connectivity.validatedConnectivityRecoveryGeneration.value}"
         }
 
-        /** Records the delivered generation beside the one already published. */
         override fun onUsableInternetRestored(generation: Long) {
             edges += "restored:$generation@${connectivity.validatedConnectivityRecoveryGeneration.value}"
         }
@@ -351,7 +334,6 @@ class AppNetworkConnectivityTest {
         const val WIFI_NET_ID = 7
         const val OTHER_NET_ID = 8
 
-        /** A relay pool of three relays with none connected. */
         fun disconnectedPool() =
             RelayHealthFfi(
                 sdkBacked = true,

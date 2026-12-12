@@ -14,22 +14,19 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** #3635: late refresh pictures load through loaders, carry the row's peer, start nothing behind app lock. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class NotificationLateLoadersTest {
     private val picture: Bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
 
-    /** A missing group picture and a missing sender picture with URLs each get a loader in their own domain. */
     @Test
     fun missingUrlPicturesLoadOnlyThroughLoaders() =
         runBlocking {
             val requested = mutableListOf<Pair<String, MediaTrustDomain>>()
             val sources =
-                sources(conversationUrl = GROUP_URL, senderUrl = SENDER_URL).withLateLoaders(
-                    isDm = false,
-                    reactorOnly = false,
-                    storedShown = false,
+                lateLoaders(
+                    conversationUrl = GROUP_URL,
+                    senderUrl = SENDER_URL,
                     row = { LateRowIdentity(null, null) },
                     encryptedGroupLoader = { error("a group picture with a URL decrypts nothing") },
                     urlLoader = { url, domain, group ->
@@ -44,92 +41,56 @@ class NotificationLateLoadersTest {
             assertTrue("no slot falls back to its raw URL", sources.hasConversationLoader)
         }
 
-    /** A group picture that has no URL, such as a Marmot encrypted image, gets the encrypted-image loader. */
     @Test
     fun groupPictureWithoutAUrlGetsTheEncryptedLoader() =
         runBlocking {
             val encrypted: suspend () -> Bitmap? = { picture }
-            val sources =
-                sources().withLateLoaders(
-                    isDm = false,
-                    reactorOnly = false,
-                    storedShown = false,
-                    row = { null },
-                    encryptedGroupLoader = { encrypted },
-                    urlLoader = { _, _, _ -> error("no URL to load") },
-                )
+            val sources = lateLoaders(encryptedGroupLoader = { encrypted })
             assertSame(encrypted, sources.conversationLoader)
         }
 
-    /** A direct chat has no group picture, so a missing URL never starts an encrypted-image load. */
     @Test
     fun directChatWithoutAUrlGetsNoEncryptedLoader() =
         runBlocking {
             val sources =
-                sources().withLateLoaders(
-                    isDm = true,
-                    reactorOnly = false,
-                    storedShown = false,
-                    row = { null },
-                    encryptedGroupLoader = { error("a direct chat has no group picture") },
-                    urlLoader = { _, _, _ -> error("no URL to load") },
-                )
+                lateLoaders(isDm = true, encryptedGroupLoader = { error("a direct chat has no group picture") })
             assertNull(sources.conversationLoader)
         }
 
-    /** A conversation picture the card already shows is never fetched again from its URL. */
     @Test
     fun shownConversationPictureGetsNoUrlLoader() =
         runBlocking {
             val sources =
-                sources(conversation = picture, conversationUrl = GROUP_URL).withLateLoaders(
-                    isDm = false,
-                    reactorOnly = false,
-                    storedShown = false,
-                    row = { null },
+                lateLoaders(
+                    conversation = picture,
+                    conversationUrl = GROUP_URL,
                     encryptedGroupLoader = { error("a shown picture decrypts nothing") },
                     urlLoader = { _, _, _ -> error("a shown picture is never fetched") },
                 )
             assertNull(sources.conversationLoader)
         }
 
-    /** The row's stored-picture loader and peer are carried; the peer alone is enough for a refresh. */
     @Test
     fun rowsStoredLoaderAndPeerAreCarried() =
         runBlocking {
             val stored: suspend () -> Bitmap? = { picture }
             val withStored =
-                sources().withLateLoaders(
-                    isDm = true,
-                    reactorOnly = false,
-                    storedShown = false,
-                    row = { LateRowIdentity(stored, PEER) },
-                    encryptedGroupLoader = { null },
-                    urlLoader = { _, _, _ -> error("no URL to load") },
-                )
+                lateLoaders(isDm = true, row = { LateRowIdentity(stored, PEER) }, encryptedGroupLoader = { null })
             val peerOnly =
-                sources().withLateLoaders(
-                    isDm = true,
-                    reactorOnly = false,
-                    storedShown = false,
-                    row = { LateRowIdentity(null, PEER) },
-                    encryptedGroupLoader = { null },
-                    urlLoader = { _, _, _ -> error("no URL to load") },
-                )
+                lateLoaders(isDm = true, row = { LateRowIdentity(null, PEER) }, encryptedGroupLoader = { null })
             assertSame(stored, withStored.storedConversationLoader)
             assertEquals(PEER, withStored.identityContact)
             assertFalse("no picture can change", peerOnly.mayUpdatePictures)
             assertTrue("but the peer may still need recording", peerOnly.mayRefresh)
         }
 
-    /** A reaction card, or a card already showing the stored picture, reads no row, while its sender still loads. */
     @Test
     fun settledConversationPictureReadsNoRow() =
         runBlocking {
             for ((reaction, storedShown) in listOf(true to false, false to true)) {
                 val sources =
-                    sources(senderUrl = SENDER_URL).withLateLoaders(
-                        isDm = false,
+                    lateLoaders(
+                        senderUrl = SENDER_URL,
                         reactorOnly = reaction,
                         storedShown = storedShown,
                         row = { error("a settled conversation picture reads no row") },
@@ -142,7 +103,6 @@ class NotificationLateLoadersTest {
             }
         }
 
-    /** While the app lock shows, the loader starts no download. */
     @Test
     fun lockCheckedLoaderStartsNothingWhileLocked() =
         runBlocking {
@@ -153,7 +113,6 @@ class NotificationLateLoadersTest {
             assertNull(loader())
         }
 
-    /** A picture that finishes after the lock appears is dropped, and one that finishes unlocked is returned. */
     @Test
     fun lockCheckedLoaderDropsAPictureThatFinishesBehindTheLock() =
         runBlocking {
@@ -169,11 +128,17 @@ class NotificationLateLoadersTest {
             assertSame(picture, unlocked())
         }
 
-    /** Late sources whose shown pictures and URLs the scenario chooses, each slot in its own domain. */
-    private fun sources(
+    private suspend fun lateLoaders(
         conversation: Bitmap? = null,
         conversationUrl: String? = null,
         senderUrl: String? = null,
+        isDm: Boolean = false,
+        reactorOnly: Boolean = false,
+        storedShown: Boolean = false,
+        row: suspend () -> LateRowIdentity? = { null },
+        encryptedGroupLoader: suspend () -> (suspend () -> Bitmap?)? = { null },
+        urlLoader: (String, MediaTrustDomain, Boolean) -> suspend () -> Bitmap? =
+            { _, _, _ -> error("no URL to load") },
     ) = NotificationIdentityPictureSources(
         conversationBitmap = conversation,
         conversationUrl = conversationUrl,
@@ -181,7 +146,7 @@ class NotificationLateLoadersTest {
         senderUrl = senderUrl,
         conversationDomain = GROUP_DOMAIN,
         senderDomain = SENDER_DOMAIN,
-    )
+    ).withLateLoaders(isDm, reactorOnly, storedShown, row, encryptedGroupLoader, urlLoader)
 
     private companion object {
         const val GROUP_URL = "https://example.invalid/group.png"

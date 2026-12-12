@@ -3,10 +3,13 @@ package dev.ipf.whitenoise.android.state
 import android.content.ClipDescription
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AuditLogFileFfi
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
+import dev.ipf.whitenoise.android.share.TrustedShareSource
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -31,14 +34,15 @@ class AuditLogShareTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
-    /** A single export keeps its raw bytes, and a multi-file export contains exactly the selection. */
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
     @Test
     fun selectedAuditExportPreservesRawBytesAndIncludesOnlySelectedFiles() {
         val cache = temporaryFolder.newFolder()
         val source = temporaryFolder.newFolder()
-        val first = File(source, "audit-first-v5.jsonl").apply { writeText("{\"seq\":1}\n") }
-        val second = File(source, "audit-second-v5.jsonl").apply { writeText("{\"seq\":2}\n") }
-        File(source, "audit-unselected-v5.jsonl").writeText("{\"seq\":3}\n")
+        val first = writeFile(source, "audit-first-v5.jsonl", "{\"seq\":1}\n")
+        val second = writeFile(source, "audit-second-v5.jsonl", "{\"seq\":2}\n")
+        writeFile(source, "audit-unselected-v5.jsonl", "{\"seq\":3}\n")
         val raw = prepareSelectedAuditLogExport(cache, source, listOf(first.path))
         assertEquals(first.name, raw.name)
         assertEquals(AUDIT_LOG_JSONL_MIME_TYPE, auditLogExportMimeType(raw))
@@ -48,20 +52,18 @@ class AuditLogShareTest {
         assertEquals(mapOf(first.name to first.readText(), second.name to second.readText()), zip.entries())
     }
 
-    /** An incomplete record invalidates the whole selection and leaves no shareable partial ZIP. */
     @Test
     fun selectedAuditExportRejectsAnIncompleteFileWithoutStagingAPartialZip() {
         val cache = temporaryFolder.newFolder()
         val source = temporaryFolder.newFolder()
-        val complete = File(source, "audit-complete-v5.jsonl").apply { writeText("{\"seq\":1}\n") }
-        val partial = File(source, "audit-partial-v5.jsonl").apply { writeText("{\"seq\":") }
+        val complete = writeFile(source, "audit-complete-v5.jsonl", "{\"seq\":1}\n")
+        val partial = writeFile(source, "audit-partial-v5.jsonl", "{\"seq\":")
         assertThrows(IOException::class.java) {
             prepareSelectedAuditLogExport(cache, source, listOf(complete.path, partial.path))
         }
         assertTrue(File(cache, AUDIT_LOG_SHARE_DIRECTORY).listFiles().orEmpty().isEmpty())
     }
 
-    /** The picker hides empty files and key-reveal records while sorting the remaining files by recency. */
     @Test
     fun auditPickerOrdersNonemptyForensicsFilesAndExcludesKeyRevealRecords() {
         val older = AuditLogFileFfi("profile", "/older", "audit-older-v5.jsonl", 1uL, 10uL)
@@ -71,38 +73,25 @@ class AuditLogShareTest {
         assertEquals(listOf(newer, older), auditLogExportCandidates(listOf(older, empty, keyReveal, newer)))
     }
 
-    /** Retained dictation and performance data export without native audit files and clear locally. */
     @Test
-    fun retainedDiagnosticExportAndClearWorkWithoutNativeLogs() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        DictationDiagnostics.attach(context)
-        try {
-            PerformanceDiagnostics.stop()
-            clearAuditAndDictationLogShares(context.cacheDir)
+    fun retainedDiagnosticExportAndClearWorkWithoutNativeLogs() =
+        withDiagnostics {
             assertNull(prepareAuditAndDictationLogArchive(context, emptyList()))
             val performance = "schema=2 op=app_start phase=accepted\n".toByteArray()
-            val performanceOnly = requireNotNull(prepareAuditAndDictationLogArchive(context, emptyList(), performance))
-            assertEquals(performance.decodeToString(), performanceOnly.entries()["performance-session.log"])
+            val perfOnly = requireNotNull(prepareAuditAndDictationLogArchive(context, emptyList(), performance))
+            assertEquals(performance.decodeToString(), perfOnly.entries()["performance-session.log"])
             DictationDiagnostics.setEnabled(true)
             DictationDiagnostics.record("event=session_started session=4")
             val archive = requireNotNull(prepareAuditAndDictationLogArchive(context, emptyList()))
             ZipFile(archive).use { zip -> assertTrue(zip.getEntry("dictation-current.jsonl") != null) }
             assertTrue(clearAuditAndDictationLogShares(context.cacheDir))
             assertNull(prepareAuditAndDictationLogArchive(context, emptyList()))
-        } finally {
-            DictationDiagnostics.setEnabled(false)
-            clearAuditAndDictationLogShares(context.cacheDir)
         }
-    }
 
     @Test
-    fun explicitNativeOnlySnapshotIsIncludedOnceWithoutBecomingRetainedCapture() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        DictationDiagnostics.attach(context)
-        try {
+    fun explicitNativeOnlySnapshotIsIncludedOnceWithoutBecomingRetainedCapture() =
+        withDiagnostics {
             DictationDiagnostics.setEnabled(false)
-            PerformanceDiagnostics.stop()
-            clearAuditAndDictationLogShares(context.cacheDir)
             val native = "native_performance schema=1 scope=process_cumulative\n".toByteArray()
             val archive =
                 requireNotNull(
@@ -119,18 +108,11 @@ class AuditLogShareTest {
             assertFalse(JSONObject(entries.getValue("dictation-manifest.json")).getBoolean("collection_enabled"))
             clearAuditAndDictationLogShares(context.cacheDir)
             assertNull(prepareAuditAndDictationLogArchive(context, emptyList(), performanceLogBytes = null))
-        } finally {
-            clearAuditAndDictationLogShares(context.cacheDir)
         }
-    }
 
     @Test
-    fun invalidRetainedFileStillExportsItsRecoveryManifest() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        DictationDiagnostics.attach(context)
-        try {
-            PerformanceDiagnostics.stop()
-            clearAuditAndDictationLogShares(context.cacheDir)
+    fun invalidRetainedFileStillExportsItsRecoveryManifest() =
+        withDiagnostics {
             val directory = File(context.noBackupFilesDir, "dictation-diagnostics")
             File(directory, "dictation-current.jsonl").writeText("PRIVATE_PARTIAL")
             val archive = requireNotNull(prepareAuditAndDictationLogArchive(context, emptyList()))
@@ -140,11 +122,7 @@ class AuditLogShareTest {
             assertEquals(1L, JSONObject(entries.values.single()).getLong("invalid_files_in_process"))
             assertTrue(clearAuditAndDictationLogShares(context.cacheDir))
             assertNull(prepareAuditAndDictationLogArchive(context, emptyList()))
-        } finally {
-            DictationDiagnostics.setEnabled(false)
-            clearAuditAndDictationLogShares(context.cacheDir)
         }
-    }
 
     @Test
     fun exportContainsRetainedDictationEvenWithoutNativeAuditFiles() {
@@ -169,7 +147,6 @@ class AuditLogShareTest {
         )
     }
 
-    /** One export yields one archive in private cache holding every confined log, byte for byte. */
     @Test
     fun prepareAuditLogArchiveWritesEveryConfinedLogIntoOneArchive() {
         val first = temporaryFolder.newFile("audit.jsonl").apply { writeText("one") }
@@ -182,7 +159,6 @@ class AuditLogShareTest {
         assertEquals(mapOf("audit.jsonl" to "one", "audit-b.jsonl" to "two"), archive.entries())
     }
 
-    /** One archive combines audit, dictation, and WNPerf; performance alone also exports. */
     @Test
     fun prepareAuditLogArchiveIncludesPerformanceSessionWithAndWithoutAuditFiles() {
         val audit = temporaryFolder.newFile("audit.jsonl").apply { writeText("audit") }
@@ -209,42 +185,35 @@ class AuditLogShareTest {
         assertEquals(mapOf("performance-session.log" to performance.decodeToString()), onlyPerformance.entries())
     }
 
-    /** An allowed root reached through a filesystem alias is still the same confined root. */
     @Test
     fun prepareAuditLogArchiveAcceptsTheConfiguredRootThroughItsFilesystemAlias() {
         val realRoot = temporaryFolder.newFolder("real-allowed")
-        val source = File(realRoot, "audit.jsonl").apply { writeText("entry") }
+        val source = writeFile(realRoot, "audit.jsonl", "entry")
         val rootAlias = File(temporaryFolder.root, "allowed-alias")
         Files.createSymbolicLink(rootAlias.toPath(), realRoot.toPath())
-        val cache = temporaryFolder.newFolder("alias-cache")
-        val archive = prepareAuditLogArchive(cache, rootAlias, listOf(File(rootAlias, source.name).absolutePath))
+        val archive =
+            prepareAuditLogArchive(
+                temporaryFolder.newFolder("alias-cache"),
+                rootAlias,
+                listOf(File(rootAlias, source.name).absolutePath),
+            )
         assertEquals(mapOf("audit.jsonl" to "entry"), archive.entries())
     }
 
-    /**
-     * Export is complete or it fails. A symlink, a missing file, a source outside the root and one
-     * reached through an intermediate symlink each abort the whole archive, leaving nothing staged
-     * that a caller could present as a finished export.
-     *
-     * Aborting clears only the failed export. An archive already handed to a recipient survives,
-     * because its content URI may still be unopened and this export failing is unrelated to it.
-     */
     @Test
     fun prepareAuditLogArchiveFailsClosedInsteadOfWritingAPartialArchive() {
         val allowed = temporaryFolder.newFolder("allowed")
-        val good = File(allowed, "audit.jsonl").apply { writeText("kept") }
+        val good = writeFile(allowed, "audit.jsonl", "kept")
         val outside = temporaryFolder.newFolder("outside")
-        val secret = File(outside, "secret.jsonl").apply { writeText("secret") }
-        val fileLink = File(allowed, "link.jsonl")
-        Files.createSymbolicLink(fileLink.toPath(), good.toPath())
-        val linkedDirectory = File(allowed, "linked")
-        Files.createSymbolicLink(linkedDirectory.toPath(), outside.toPath())
+        val secret = writeFile(outside, "secret.jsonl", "secret")
+        val fileLink = File(allowed, "link.jsonl").also { Files.createSymbolicLink(it.toPath(), good.toPath()) }
+        val linkedDir = File(allowed, "linked").also { Files.createSymbolicLink(it.toPath(), outside.toPath()) }
         val rejected =
             listOf(
                 fileLink.absolutePath,
                 File(allowed, "missing.jsonl").absolutePath,
                 secret.absolutePath,
-                File(linkedDirectory, secret.name).absolutePath,
+                File(linkedDir, secret.name).absolutePath,
             )
         rejected.forEachIndexed { index, unsafe ->
             val cache = temporaryFolder.newFolder("cache-$index")
@@ -262,19 +231,14 @@ class AuditLogShareTest {
         }
     }
 
-    /** Entry names are safe, relative and unique, and a new export replaces the previous one. */
     @Test
     fun prepareAuditLogArchiveUsesDistinctSafeEntryNamesAndClearsPriorExports() {
         val firstDir = temporaryFolder.newFolder("first")
         val secondDir = temporaryFolder.newFolder("second")
-        val first = File(firstDir, "../first/audit.jsonl").apply { writeText("one") }
-        val second = File(secondDir, "audit.jsonl").apply { writeText("two") }
+        val first = writeFile(firstDir, "../first/audit.jsonl", "one")
+        val second = writeFile(secondDir, "audit.jsonl", "two")
         val cache = temporaryFolder.newFolder("cache")
-        val stale =
-            File(cache, "audit_logs/stale-secret.jsonl").apply {
-                parentFile!!.mkdirs()
-                writeText("stale")
-            }
+        val stale = writeFile(cache, "audit_logs/stale-secret.jsonl", "stale")
         val archive =
             prepareAuditLogArchive(cache, temporaryFolder.root, listOf(first.absolutePath, second.absolutePath))
         assertEquals(mapOf("audit.jsonl" to "one", "audit-2.jsonl" to "two"), archive.entries())
@@ -289,23 +253,25 @@ class AuditLogShareTest {
         assertNotEquals(firstSession, next.parentFile!!.name)
     }
 
-    /**
-     * A shared archive is handed over as a content URI, so it must outlive the next export long
-     * enough for the recipient to open it — while cache growth stays bounded.
-     */
     @Test
     fun prepareAuditLogArchiveKeepsThePreviousSessionAndPrunesOlderOnes() {
         val source = temporaryFolder.newFile("audit.jsonl").apply { writeText("body") }
         val cache = temporaryFolder.newFolder("cache")
         val paths = listOf(source.absolutePath)
-        val first = prepareAuditLogArchive(cache, temporaryFolder.root, paths)
-        first.parentFile!!.setLastModified(1_000L)
-        val second = prepareAuditLogArchive(cache, temporaryFolder.root, paths)
-        second.parentFile!!.setLastModified(2_000L)
+        val first =
+            prepareAuditLogArchive(cache, temporaryFolder.root, paths).also {
+                it.parentFile!!.setLastModified(1_000L)
+            }
+        val second =
+            prepareAuditLogArchive(cache, temporaryFolder.root, paths).also {
+                it.parentFile!!.setLastModified(2_000L)
+            }
         assertTrue("the just-shared archive must survive the next export", first.exists())
         assertTrue(second.exists())
-        val third = prepareAuditLogArchive(cache, temporaryFolder.root, paths)
-        third.parentFile!!.setLastModified(3_000L)
+        val third =
+            prepareAuditLogArchive(cache, temporaryFolder.root, paths).also {
+                it.parentFile!!.setLastModified(3_000L)
+            }
         assertTrue(third.exists())
         assertTrue(second.exists())
         assertFalse("older sessions must not accumulate", first.exists())
@@ -315,7 +281,6 @@ class AuditLogShareTest {
         )
     }
 
-    /** A source name made entirely of unsafe characters still yields a usable entry name. */
     @Test
     fun prepareAuditLogArchiveNamesAnEntryEvenWhenTheSourceNameIsUnusable() {
         val source = temporaryFolder.newFile("...").apply { writeText("body") }
@@ -324,31 +289,20 @@ class AuditLogShareTest {
         assertEquals(mapOf("audit-log.jsonl" to "body"), archive.entries())
     }
 
-    /** Clearing removes every staged session, and reports that there was nothing left to remove. */
     @Test
     fun clearPreparedAuditLogSharesRemovesEveryStagedSession() {
         val cache = temporaryFolder.newFolder("cache")
-        val first =
-            File(cache, "audit_logs/session-a/one.zip").apply {
-                parentFile!!.mkdirs()
-                writeText("one")
-            }
-        File(cache, "audit_logs/session-b/two.zip").apply {
-            parentFile!!.mkdirs()
-            writeText("two")
-        }
+        val first = writeFile(cache, "audit_logs/session-a/one.zip", "one")
+        writeFile(cache, "audit_logs/session-b/two.zip", "two")
         assertTrue(clearPreparedAuditLogShares(cache))
         assertFalse(first.exists())
         assertFalse(File(cache, "audit_logs").exists())
         assertFalse(clearPreparedAuditLogShares(cache))
     }
 
-    /** Sharing publishes exactly one read-only archive URI carrying sensitive-content metadata. */
     @Test
     fun auditLogShareIntentPublishesOneReadOnlySensitiveArchive() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val shareDir = File(context.cacheDir, "audit_logs/session").apply { mkdirs() }
-        val archive = File(shareDir, AUDIT_LOG_ARCHIVE_NAME).apply { writeText("zip") }
+        val archive = writeFile(context.cacheDir, "audit_logs/session/$AUDIT_LOG_ARCHIVE_NAME", "zip")
         val send = auditLogShareIntent(context, archive)
         assertEquals(Intent.ACTION_SEND, send.action)
         assertEquals(AUDIT_LOG_ARCHIVE_MIME_TYPE, send.type)
@@ -361,8 +315,8 @@ class AuditLogShareTest {
                 .getBoolean(ClipDescription.EXTRA_IS_SENSITIVE),
         )
         assertEquals(1, send.clipData!!.itemCount)
-        assertNull(send.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM))
-        val uri = send.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)!!
+        assertNull(send.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM))
+        val uri = send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
         assertEquals("content", uri.scheme)
         assertEquals("${context.packageName}.fileprovider", uri.authority)
         assertEquals(listOf("audit_logs", "session"), uri.pathSegments.take(2))
@@ -371,37 +325,29 @@ class AuditLogShareTest {
         assertEquals(1, chooser.clipData!!.itemCount)
     }
 
-    /** Only the URI issued for an archive this process wrote resolves, carrying that archive's digest. */
     @Test
     fun selfShareResolvesOnlyTheBoundUriOfARecordedArchive() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         clearPreparedAuditLogShares(context.cacheDir)
         try {
-            val archive = stagePerformanceOnlyArchive(context)
-            assertNull("A recorded but unshared archive has no handle", resolveSent(context, archive, bind = false))
-            val source = requireNotNull(resolveSent(context, archive))
+            val archive = stagePerformanceOnlyArchive()
+            assertNull("A recorded but unshared archive has no handle", resolveSent(archive, bind = false))
+            val source = requireNotNull(resolveSent(archive))
             assertEquals(archive.length(), source.size)
             assertArrayEquals(MessageDigest.getInstance("SHA-256").digest(archive.readBytes()), source.sha256)
             assertEquals(AUDIT_LOG_ARCHIVE_NAME, source.name)
             assertEquals(AUDIT_LOG_ARCHIVE_MIME_TYPE, source.mime)
             assertArrayEquals(archive.readBytes(), source.open().use { it.readBytes() })
-            val handWritten =
-                File(context.cacheDir, "audit_logs/session/$AUDIT_LOG_ARCHIVE_NAME").apply {
-                    parentFile!!.mkdirs()
-                    writeText("zip")
-                }
-            assertNull("An archive the export never wrote is not trusted", resolveSent(context, handWritten))
+            val handWritten = writeFile(context.cacheDir, "audit_logs/session/$AUDIT_LOG_ARCHIVE_NAME", "zip")
+            assertNull("An archive the export never wrote is not trusted", resolveSent(handWritten))
         } finally {
             clearPreparedAuditLogShares(context.cacheDir)
         }
     }
 
-    /** Clearing diagnostic logs also retires every self-share handle, even if the file came back. */
     @Test
     fun clearPreparedAuditLogSharesRetiresSelfShareHandles() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val archive = stagePerformanceOnlyArchive(context)
-        val uri = auditLogShareIntent(context, archive).getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)!!
+        val archive = stagePerformanceOnlyArchive()
+        val uri = auditLogShareIntent(context, archive).getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
         val bytes = archive.readBytes()
         assertTrue(clearPreparedAuditLogShares(context.cacheDir))
         archive.parentFile!!.mkdirs()
@@ -410,27 +356,44 @@ class AuditLogShareTest {
         clearPreparedAuditLogShares(context.cacheDir)
     }
 
-    /** Stages a real export holding only a one-byte performance log. */
-    private fun stagePerformanceOnlyArchive(context: Context): File =
+    private fun withDiagnostics(block: () -> Unit) {
+        DictationDiagnostics.attach(context)
+        try {
+            PerformanceDiagnostics.stop()
+            clearAuditAndDictationLogShares(context.cacheDir)
+            block()
+        } finally {
+            DictationDiagnostics.setEnabled(false)
+            clearAuditAndDictationLogShares(context.cacheDir)
+        }
+    }
+
+    private fun writeFile(
+        dir: File,
+        relativePath: String,
+        content: String,
+    ): File =
+        File(dir, relativePath).apply {
+            parentFile?.mkdirs()
+            writeText(content)
+        }
+
+    private fun stagePerformanceOnlyArchive(): File =
         prepareAuditLogArchive(context.cacheDir, context.filesDir, emptyList(), performanceLogBytes = "p".toByteArray())
 
-    /** Resolves the URI a share of [archive] would carry; [bind] false skips issuing the share. */
     private fun resolveSent(
-        context: Context,
         archive: File,
         bind: Boolean = true,
-    ): dev.ipf.whitenoise.android.share.TrustedShareSource? {
+    ): TrustedShareSource? {
         val uri =
             if (bind) {
-                auditLogShareIntent(context, archive).getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)!!
+                auditLogShareIntent(context, archive).getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
             } else {
-                androidx.core.content.FileProvider
-                    .getUriForFile(context, "${context.packageName}.fileprovider", archive)
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", archive)
             }
         return stagedDiagnosticExportSource(context, uri)
     }
 
-    /** Entry name to content, so a test can assert an archive's whole contents in one comparison. */
     private fun File.entries(): Map<String, String> =
         ZipFile(this).use { zip ->
             zip

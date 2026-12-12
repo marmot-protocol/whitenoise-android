@@ -13,6 +13,9 @@ import org.junit.Test
 class ChatMuteOwnerTest {
     private val key = "account:group"
     private val now = 10_000L
+    private val listMuted = true
+    private val listMutedUntilMs = 50_000L
+    private val screenRead = ChatMuteDisplay(muted = true, mutedUntilMs = 30_000L)
 
     private data class Case(
         val name: String,
@@ -23,52 +26,33 @@ class ChatMuteOwnerTest {
         val expectedListMutedUntilMs: Long?,
     )
 
-    // The loaded chat list says muted until 50_000; a screen's own read says muted until 30_000.
-    private val listMuted = true
-    private val listMutedUntilMs = 50_000L
-    private val screenRead = ChatMuteDisplay(muted = true, mutedUntilMs = 30_000L)
-
     private val cases =
         listOf(
+            Case("no command result", null, false, screenRead, true, listMutedUntilMs),
+            Case("pending command without a result yet", null, true, screenRead, true, listMutedUntilMs),
             Case(
-                name = "no command result",
-                committed = null,
-                pending = false,
-                expected = screenRead,
-                expectedListMuted = true,
-                expectedListMutedUntilMs = listMutedUntilMs,
+                "settled unmute result beats the screen read and list",
+                chatNotificationSettings(muted = false),
+                false,
+                ChatMuteDisplay(false, null),
+                false,
+                null,
             ),
             Case(
-                name = "pending command without a result yet",
-                committed = null,
-                pending = true,
-                expected = screenRead,
-                expectedListMuted = true,
-                expectedListMutedUntilMs = listMutedUntilMs,
+                "pending timed mute result",
+                chatNotificationSettings(muted = true, mutedUntilMs = 20_000L),
+                true,
+                ChatMuteDisplay(true, 20_000L),
+                true,
+                20_000L,
             ),
             Case(
-                name = "settled unmute result beats the screen read and list",
-                committed = settings(muted = false),
-                pending = false,
-                expected = ChatMuteDisplay(muted = false, mutedUntilMs = null),
-                expectedListMuted = false,
-                expectedListMutedUntilMs = null,
-            ),
-            Case(
-                name = "pending timed mute result",
-                committed = settings(muted = true, mutedUntilMs = 20_000L),
-                pending = true,
-                expected = ChatMuteDisplay(muted = true, mutedUntilMs = 20_000L),
-                expectedListMuted = true,
-                expectedListMutedUntilMs = 20_000L,
-            ),
-            Case(
-                name = "expired timed mute result reads as unmuted",
-                committed = settings(muted = true, mutedUntilMs = now),
-                pending = false,
-                expected = ChatMuteDisplay(muted = false, mutedUntilMs = null),
-                expectedListMuted = false,
-                expectedListMutedUntilMs = null,
+                "expired timed mute result reads as unmuted",
+                chatNotificationSettings(muted = true, mutedUntilMs = now),
+                false,
+                ChatMuteDisplay(false, null),
+                false,
+                null,
             ),
         )
 
@@ -76,10 +60,7 @@ class ChatMuteOwnerTest {
     fun readersKeepTheirPrecedenceInEveryState() {
         cases.forEach { case ->
             val owner = ChatMuteOwner()
-            if (case.committed != null) {
-                val command = owner.admit(key)
-                runBlocking { command.execute { commit(case.committed) } }
-            }
+            if (case.committed != null) commitResult(owner, case.committed)
             if (case.pending) owner.admit(key)
             assertEquals(case.name, case.pending, owner.isPending(key))
             assertEquals(case.name, case.expected, owner.display(key, now) { screenRead })
@@ -92,22 +73,20 @@ class ChatMuteOwnerTest {
     @Test
     fun displayUsesTheCallersReadsWithoutAnAccount() {
         val owner = ChatMuteOwner()
-        val command = owner.admit(key)
-        runBlocking { command.execute { commit(settings(muted = false)) } }
+        commitResult(owner, chatNotificationSettings(muted = false))
         assertEquals(screenRead, owner.display(key = null, nowMillis = now) { screenRead })
     }
 
     @Test
     fun projectionDropsTheResultOnlyWhenItSupersedesIt() {
         val owner = ChatMuteOwner()
-        val command = owner.admit(key)
-        runBlocking { command.execute { commit(settings(muted = true, mutedUntilMs = 20_000L)) } }
+        commitResult(owner, chatNotificationSettings(muted = true, mutedUntilMs = 20_000L))
         val pending = owner.admit(key)
         owner.acceptProjection(key, projectedMuted = false, projectedMutedUntilMs = null)
         assertEquals("a stale projection keeps a pending result", setOf(key), owner.committedKeys)
         owner.acceptProjection(key, projectedMuted = true, projectedMutedUntilMs = 20_000L)
         assertTrue("a matching projection drops it", owner.committedKeys.isEmpty())
-        runBlocking { pending.execute { commit(settings(muted = false)) } }
+        runBlocking { pending.execute { commit(chatNotificationSettings(muted = false)) } }
         owner.acceptProjection(key, projectedMuted = true, projectedMutedUntilMs = null)
         assertTrue("any projection drops a settled result", owner.committedKeys.isEmpty())
     }
@@ -118,7 +97,7 @@ class ChatMuteOwnerTest {
         val first = owner.admit(key)
         val second = owner.admit(key)
         assertEquals(setOf(key), owner.pendingKeys)
-        runBlocking { first.execute { commit(settings(muted = true)) } }
+        runBlocking { first.execute { commit(chatNotificationSettings(muted = true)) } }
         assertTrue("another command is still in flight", owner.isPending(key))
         val failure =
             assertThrows(IllegalStateException::class.java) {
@@ -135,7 +114,8 @@ class ChatMuteOwnerTest {
         val owner = ChatMuteOwner()
         val command = owner.admit(key)
         runBlocking { command.execute<Unit> { } }
-        val failure = assertThrows(IllegalStateException::class.java) { command.commit(settings(muted = true)) }
+        val failure =
+            assertThrows(IllegalStateException::class.java) { command.commit(chatNotificationSettings(muted = true)) }
         assertEquals("Mute command already released", failure.message)
         assertTrue(owner.committedKeys.isEmpty())
     }
@@ -143,23 +123,15 @@ class ChatMuteOwnerTest {
     @Test
     fun clearDropsResultsAndPendingCommands() {
         val owner = ChatMuteOwner()
-        val command = owner.admit(key)
-        runBlocking { command.execute { commit(settings(muted = true)) } }
+        commitResult(owner, chatNotificationSettings(muted = true))
         owner.admit(key)
         owner.clear()
         assertFalse(owner.isPending(key))
         assertNull(owner.committedResult(key, now))
     }
 
-    private fun settings(
-        muted: Boolean,
-        mutedUntilMs: Long? = null,
-    ) = ChatNotificationSettingsFfi(
-        accountRef = "account",
-        accountIdHex = "account-id",
-        groupIdHex = "group",
-        muted = muted,
-        mutedUntilMs = mutedUntilMs,
-        updatedAtMs = 1,
-    )
+    private fun commitResult(
+        owner: ChatMuteOwner,
+        settings: ChatNotificationSettingsFfi,
+    ) = runBlocking { owner.admit(key).execute { commit(settings) } }
 }

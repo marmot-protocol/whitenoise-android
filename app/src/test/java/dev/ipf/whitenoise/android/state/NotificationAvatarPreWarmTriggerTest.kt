@@ -14,15 +14,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Which avatars a notification warms before posting, and which warmed bitmap becomes the card's identity. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class NotificationAvatarPreWarmTriggerTest {
-    /** #3311: a direct chat's identity image is the sender's picture, and a group's comes only from the group. */
     @Test
     fun identityBitmapFollowsTheConversationKind() {
-        val sender = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-        val group = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        val sender = pixel()
+        val group = pixel()
         val warmed = PreWarmedNotificationAvatars(null, null, senderAvatarBitmap = sender, groupAvatarBitmap = group)
         assertSame(sender, warmed.conversationBitmap(isDm = true))
         assertSame(group, warmed.conversationBitmap(isDm = false))
@@ -30,58 +28,41 @@ class NotificationAvatarPreWarmTriggerTest {
         assertNull("a group never borrows the sender's face", senderOnly.conversationBitmap(isDm = false))
     }
 
-    /** #3635: the picture the chat list shows for the row comes first, for a direct chat as for a group. */
     @Test
     fun storedChatListPictureComesBeforeTheSenderAndGroupPictures() {
-        val stored = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-        val sender = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-        val group = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-        val warmed = PreWarmedNotificationAvatars(null, null, sender, group, storedConversationBitmap = stored)
+        val stored = pixel()
+        val warmed = PreWarmedNotificationAvatars(null, null, pixel(), pixel(), storedConversationBitmap = stored)
         assertSame(stored, warmed.conversationBitmap(isDm = true))
         assertSame(stored, warmed.conversationBitmap(isDm = false))
     }
 
     @Test
     fun dmPreWarmUsesTheNotificationPayloadBeforeProfileMaterialization() {
-        val target =
-            notificationAvatarPreWarmTarget(
-                update = update(isDm = true, pictureUrl = "https://example.com/alice.png"),
-                appLockScreenVisible = false,
-            )
+        val target = notificationAvatarPreWarmTarget(update(true, "https://example.com/alice.png"), false)
         assertEquals("alice", target.senderAccountIdHex)
         assertEquals("https://example.com/alice.png", target.senderAvatarUrl)
         assertEquals(false, target.resolveGroupAvatar)
         assertEquals(true, target.preWarmRemoteImages)
     }
 
-    /** #3635: a group message warms its member's picture as well as the group's. */
     @Test
     fun groupPreWarmWarmsTheMemberAndTheGroupAvatar() {
-        val target =
-            notificationAvatarPreWarmTarget(
-                update = update(isDm = false, pictureUrl = "https://example.com/alice.png"),
-                appLockScreenVisible = true,
-            )
+        val target = notificationAvatarPreWarmTarget(update(false, "https://example.com/alice.png"), true)
         assertEquals("alice", target.senderAccountIdHex)
         assertEquals("https://example.com/alice.png", target.senderAvatarUrl)
         assertEquals(true, target.resolveGroupAvatar)
         assertEquals(false, target.preWarmRemoteImages)
     }
 
-    /** #3635: a reaction card draws only the person who reacted, so its warmup skips the group picture. */
     @Test
     fun reactionPreWarmWarmsOnlyThePersonWhoReacted() {
         val target =
-            notificationAvatarPreWarmTarget(
-                update = update(isDm = false, pictureUrl = "https://example.com/alice.png", reactionEmoji = "👍"),
-                appLockScreenVisible = false,
-            )
+            notificationAvatarPreWarmTarget(update(false, "https://example.com/alice.png", reactionEmoji = "👍"), false)
         assertEquals("alice", target.senderAccountIdHex)
         assertEquals("https://example.com/alice.png", target.senderAvatarUrl)
         assertEquals(false, target.resolveGroupAvatar)
     }
 
-    /** Group post-write warmup resolves both the member's profile picture and the group's. */
     @Test
     fun groupCoordinatorResolvesTheMemberAndTheGroup() =
         runBlocking {
@@ -101,21 +82,18 @@ class NotificationAvatarPreWarmTriggerTest {
                         null
                     },
                 )
-            val groupMessage = update(isDm = false, pictureUrl = "https://example.com/payload.png")
-            val warmed = coordinator.preWarm(groupMessage, engineMuted = false)
+            val warmed = coordinator.preWarm(update(false, "https://example.com/payload.png"), engineMuted = false)
             assertEquals(1, senderReads)
             assertEquals(1, groupReads)
             assertEquals("https://example.com/member.png", warmed.senderAvatarUrl)
-            val reaction = update(isDm = false, pictureUrl = "https://example.com/payload.png", reactionEmoji = "👍")
-            coordinator.preWarm(reaction, engineMuted = false)
+            coordinator.preWarm(update(false, "https://example.com/payload.png", reactionEmoji = "👍"), false)
             assertEquals("a reaction resolves its reactor", 2, senderReads)
             assertEquals("and never the group", 1, groupReads)
         }
 
-    /** #3635: every card's late work keeps its sender picture, and a reaction card has no conversation slot. */
     @Test
     fun lateSourcesKeepSenderPicturesForEveryConversation() {
-        val picture = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        val picture = pixel()
         val ready = PreWarmedNotificationAvatars(null, null, senderAvatarBitmap = picture)
         val warmed = PreWarmedNotificationAvatars("https://example.com/member.png", "https://example.com/group.png")
         val group = ready.lateIdentitySources(warmed, isDm = false)
@@ -135,38 +113,24 @@ class NotificationAvatarPreWarmTriggerTest {
         assertEquals(warmed.senderAvatarUrl, dm.conversationUrl)
     }
 
-    /** Only another person's postable message or reaction warms pictures; self, invites and blocked posts never do. */
     @Test
     fun preWarmEligibilityRequiresAPostableMessagingNotification() {
         val message = update(isDm = true, pictureUrl = null)
         assertTrue(shouldPreWarmNotificationAvatars(message, shouldPost = true, canPost = true))
         assertFalse(shouldPreWarmNotificationAvatars(message, shouldPost = false, canPost = true))
         assertFalse(shouldPreWarmNotificationAvatars(message, shouldPost = true, canPost = false))
-        assertFalse(
-            shouldPreWarmNotificationAvatars(
-                update(isDm = true, pictureUrl = null, isFromSelf = true),
-                shouldPost = true,
-                canPost = true,
-            ),
-        )
+        assertFalse(shouldPreWarmNotificationAvatars(update(true, null, isFromSelf = true), true, true))
         assertTrue(
             "a reaction card warms the person who reacted (#3635)",
-            shouldPreWarmNotificationAvatars(
-                update(isDm = true, pictureUrl = null, reactionEmoji = "👍"),
-                shouldPost = true,
-                canPost = true,
-            ),
+            shouldPreWarmNotificationAvatars(update(true, null, reactionEmoji = "👍"), true, true),
         )
         assertFalse(
-            shouldPreWarmNotificationAvatars(
-                update(isDm = false, pictureUrl = null, trigger = NotificationTriggerFfi.GROUP_INVITE),
-                shouldPost = true,
-                canPost = true,
-            ),
+            shouldPreWarmNotificationAvatars(update(false, null, NotificationTriggerFfi.GROUP_INVITE), true, true),
         )
     }
 
-    /** Builds a notification update with the given DM flag, picture, trigger, reaction and sender. */
+    private fun pixel() = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+
     private fun update(
         isDm: Boolean,
         pictureUrl: String?,
@@ -176,13 +140,12 @@ class NotificationAvatarPreWarmTriggerTest {
     ) = stateBNotificationUpdate().copy(
         notificationKey = "message:account-a:message-a",
         trigger = trigger,
-        trafficClass = dev.ipf.marmotkit.NotificationTrafficClassFfi.STANDARD,
         accountIdHex = "account-id-a",
         groupIdHex = "group-a",
         isDm = isDm,
         messageIdHex = "message-a",
-        sender = NotificationUserFfi(accountIdHex = "alice", displayName = "Alice", pictureUrl = pictureUrl),
-        receiver = NotificationUserFfi(accountIdHex = "bob", displayName = "Bob", pictureUrl = null),
+        sender = NotificationUserFfi("alice", "Alice", pictureUrl),
+        receiver = NotificationUserFfi("bob", "Bob", null),
         previewText = "hello",
         reactionEmoji = reactionEmoji,
         isFromSelf = isFromSelf,

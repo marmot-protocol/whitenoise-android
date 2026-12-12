@@ -2,7 +2,11 @@ package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.audio.ConversationDictationCompletionOwner.DraftOperation
+import dev.ipf.whitenoise.android.audio.ConversationDictationCompletionOwner.PasteResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -15,13 +19,13 @@ class ConversationDictationCompletionOwnerTest {
     @Test
     fun latestExplicitChoiceWinsUntilCommitted() {
         val intent = ConversationDictationCompletionIntent()
-        org.junit.Assert.assertTrue(intent.choose(ConversationDictationDeliveryMode.SendOnFinish))
-        org.junit.Assert.assertTrue(intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft))
-        org.junit.Assert.assertFalse(intent.choose(ConversationDictationDeliveryMode.SendOnFinish, automatic = true))
+        assertTrue(intent.choose(ConversationDictationDeliveryMode.SendOnFinish))
+        assertTrue(intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft))
+        assertFalse(intent.choose(ConversationDictationDeliveryMode.SendOnFinish, automatic = true))
         assertEquals(ConversationDictationDeliveryMode.PasteIntoDraft, intent.mode)
-        org.junit.Assert.assertTrue(intent.choose(ConversationDictationDeliveryMode.SendOnFinish))
+        assertTrue(intent.choose(ConversationDictationDeliveryMode.SendOnFinish))
         intent.commit()
-        org.junit.Assert.assertFalse(intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft))
+        assertFalse(intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft))
         assertEquals(ConversationDictationDeliveryMode.SendOnFinish, intent.mode)
     }
 
@@ -29,14 +33,7 @@ class ConversationDictationCompletionOwnerTest {
     @Test
     fun pasteRetainsAfterOneThrowingWrite() {
         val draft = TextFieldValue("Draft", TextRange(5))
-        val target =
-            ConversationDictationTarget(
-                accountRef = "account",
-                groupIdHex = "group",
-                capturedDraft = draft,
-                capturedDraftRevision = 5L,
-                mode = ConversationDictationMode.InApp,
-            )
+        val target = ConversationDictationTarget("account", "group", draft, 5L, ConversationDictationMode.InApp)
         var reads = 0
         var writes = 0
         val owner =
@@ -50,20 +47,9 @@ class ConversationDictationCompletionOwnerTest {
                     throw IllegalStateException("draft store unavailable")
                 },
             )
-
-        val result =
-            owner.paste(
-                ConversationDictationCompletionOwner.DraftOperation(
-                    sessionId = 7L,
-                    target = target,
-                    text = "recognized",
-                    attempts = 3,
-                    currentSessionId = { 7L },
-                    validate = { ConversationDictationTargetValidation.Available },
-                ),
-            )
-
-        assertEquals(ConversationDictationCompletionOwner.PasteResult.Retained, result)
+        val valid = { ConversationDictationTargetValidation.Available }
+        val result = owner.paste(DraftOperation(7L, target, "recognized", 3, { 7L }, valid))
+        assertEquals(PasteResult.Retained, result)
         assertEquals(1, reads)
         assertEquals(1, writes)
     }
@@ -71,50 +57,32 @@ class ConversationDictationCompletionOwnerTest {
     /** Unlock retries the captured CAS exactly; a later editor revision is never rebased. */
     @Test
     fun deferredRetryPreservesCapturedRevisionAndRejectsConcurrentEdits() {
-        val fixture = DeferredDraftFixture()
-        assertEquals(ConversationDictationCompletionOwner.PasteResult.DeferredByHost, fixture.capture())
-        fixture.revision = 6L
-        assertEquals(
-            ConversationDictationCompletionOwner.PasteResult.Superseded,
-            fixture.owner.retryDeferred(7L, fixture.target),
-        )
-        assertEquals(listOf(5L), fixture.writtenRevisions)
+        val f = DeferredDraftFixture()
+        assertEquals(PasteResult.DeferredByHost, f.capture())
+        f.revision = 6L
+        assertEquals(PasteResult.Superseded, f.retry())
+        assertEquals(listOf(5L), f.writtenRevisions)
         val exact = DeferredDraftFixture()
         exact.capture()
         exact.defer = false
-        assertEquals(
-            ConversationDictationCompletionOwner.PasteResult.Accepted,
-            exact.owner.retryDeferred(7L, exact.target),
-        )
+        assertEquals(PasteResult.Accepted, exact.retry())
         assertEquals(listOf(5L, 5L), exact.writtenRevisions)
-        assertEquals(
-            ConversationDictationCompletionOwner.PasteResult.Retained,
-            exact.owner.retryDeferred(7L, exact.target),
-        )
+        assertEquals(PasteResult.Retained, exact.retry())
         assertEquals(2, exact.writtenRevisions.size)
     }
 
     /** Unknown, removed and replacement owners cannot turn a deferred draft into a write. */
     @Test
     fun deferredRetryRequiresTheCapturedLiveOwnerAndAvailableTarget() {
-        val fixture = DeferredDraftFixture()
-        fixture.capture()
-        fixture.validation = ConversationDictationTargetValidation.Indeterminate
-        assertEquals(
-            ConversationDictationCompletionOwner.PasteResult.DeferredByHost,
-            fixture.owner.retryDeferred(7L, fixture.target),
-        )
-        fixture.validation = ConversationDictationTargetValidation.DefinitelyRemoved
-        assertEquals(
-            ConversationDictationCompletionOwner.PasteResult.Retained,
-            fixture.owner.retryDeferred(7L, fixture.target),
-        )
-        fixture.currentSession = 8L
-        assertEquals(
-            ConversationDictationCompletionOwner.PasteResult.Abandoned,
-            fixture.owner.retryDeferred(7L, fixture.target),
-        )
-        assertEquals(listOf(5L), fixture.writtenRevisions)
+        val f = DeferredDraftFixture()
+        f.capture()
+        f.validation = ConversationDictationTargetValidation.Indeterminate
+        assertEquals(PasteResult.DeferredByHost, f.retry())
+        f.validation = ConversationDictationTargetValidation.DefinitelyRemoved
+        assertEquals(PasteResult.Retained, f.retry())
+        f.currentSession = 8L
+        assertEquals(PasteResult.Abandoned, f.retry())
+        assertEquals(listOf(5L), f.writtenRevisions)
     }
 
     private class DeferredDraftFixture {
@@ -139,16 +107,8 @@ class ConversationDictationCompletionOwnerTest {
                 },
             )
 
-        fun capture() =
-            owner.paste(
-                ConversationDictationCompletionOwner.DraftOperation(
-                    7L,
-                    target,
-                    "recognized",
-                    3,
-                    { currentSession },
-                    { validation },
-                ),
-            )
+        fun capture() = owner.paste(DraftOperation(7L, target, "recognized", 3, { currentSession }, { validation }))
+
+        fun retry() = owner.retryDeferred(7L, target)
     }
 }

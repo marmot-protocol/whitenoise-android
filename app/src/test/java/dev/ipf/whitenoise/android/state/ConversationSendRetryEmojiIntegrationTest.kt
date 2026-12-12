@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.Nip30Emoji
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
@@ -9,6 +10,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -29,19 +31,12 @@ import java.net.UnknownHostException
 @Config(sdk = [36], qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetryIntegrationFixture() {
-    /** A queued artwork send cannot adopt a later session after switching away and back. */
     @Test
     fun queuedEmojiSendStaysBoundToItsOriginalAccountSession() =
         runMainFixtureTest { fixture ->
             val state = appState(additionalAccounts = listOf(SendScenarioFixtures.secondAccountSummary()))
             var published = 0
-            val controller =
-                fixture.track(
-                    emojiController(state) {
-                        published += 1
-                        successfulSendSummary()
-                    },
-                )
+            val controller = fixture.track(emojiController(state) { successfulSendSummary().also { published += 1 } })
             val orderGate = SendGate()
             val holder = holdTextSendOrder(state, orderGate)
             fixture.onCleanup {
@@ -49,25 +44,17 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
                 holder.await()
             }
             orderGate.entered.await()
-            val send =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    state.sendConversationText(controller, "hi :party:")
-                }
+            val send = async(start = CoroutineStart.UNDISPATCHED) { state.sendConversationText(controller, PARTY_TEXT) }
             runCurrent()
             val preload = AccountSwitchPreloadPolicy.STARTUP_RESTORATION
             assertTrue(state.setActiveAccount("bob", preloadPolicy = preload))
             assertTrue(state.setActiveAccount(ACCOUNT_REF, preloadPolicy = preload))
             orderGate.open()
             holder.await()
-            val failure = runCatching { send.await() }.exceptionOrNull()
-            assertTrue(failure is java.util.concurrent.CancellationException)
+            assertTrue(runCatching { send.await() }.exceptionOrNull() is java.util.concurrent.CancellationException)
             assertEquals(0, published)
         }
 
-    /**
-     * Cancelling while the emoji images upload must not wait for the upload, must publish nothing, and
-     * must not hold the group commit lock, so reactions and edits stay usable meanwhile.
-     */
     @Test
     fun cancellingDuringACustomEmojiUploadPublishesNothingAndDoesNotBlockMutations() =
         runTest {
@@ -79,20 +66,15 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
                     uploadGate.pause()
                     publishLock {
                         ensureCurrent()
-                        published += 1
-                        successfulSendSummary()
+                        successfulSendSummary().also { published += 1 }
                     }
                 }
             val send =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    appState.sendConversationText(controller, "hi :party:")
-                }
+                async(start = CoroutineStart.UNDISPATCHED) { appState.sendConversationText(controller, PARTY_TEXT) }
             uploadGate.entered.await()
             val pending = controller.soleTimelineRecord
-            // Other group mutations take the same lock and must not wait for the upload.
             withTimeout(5_000) { appState.withGroupCommitLock(ACCOUNT_REF, GROUP_ID) { } }
-            // Cancel must also complete without waiting for the upload.
-            withTimeout(5_000) { assertTrue(controller.deleteMessage(pending, presentFailure = false)) }
+            withTimeout(5_000) { assertTrue(controller.cancelPendingMessage(pending)) }
             assertTrue(controller.timeline.isEmpty())
             uploadGate.open()
             send.await()
@@ -100,179 +82,81 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             assertTrue(controller.timeline.isEmpty())
         }
 
-    /**
-     * A cancel that lands right after the emoji publish must not report success for a send MDK now
-     * owns. The publish and its acceptance bookkeeping share the commit lock, so the waiting cancel
-     * sees the finished send, and the yield after the lock models the hop back from the native call.
-     */
     @Test
     fun cancelRightAfterAnEmojiPublishDoesNotHideAPublishedSend() =
         runTest {
-            val publishGate = SendGate()
-            val appState = appState()
             val controller =
-                customEmojiController(appState) { _, _, _, ensureCurrent, publishLock ->
-                    val summary =
-                        publishLock {
-                            ensureCurrent()
-                            publishGate.pause()
-                            successfulSendSummary()
-                        }
-                    yield()
-                    summary
+                assertCancelBlockedAfterPublishLock("a published send must not be cancelled away") {
+                    successfulSendSummary()
                 }
-            val send =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    appState.sendConversationText(controller, "hi :party:")
-                }
-            publishGate.entered.await()
-            val pending = controller.soleTimelineRecord
-            val cancel = async { controller.deleteMessage(pending, presentFailure = false) }
-            runCurrent()
-            publishGate.open()
-            assertFalse("a published send must not be cancelled away", cancel.await())
-            send.await()
             assertEquals(1, controller.timeline.size)
         }
 
-    /** A publish that fails ambiguously may be on a relay, so it cannot be cancelled away either. */
     @Test
     fun cancelRightAfterAnUncertainEmojiPublishCannotRemoveTheRow() =
         runTest {
-            val publishGate = SendGate()
-            val appState = appState()
             val controller =
-                customEmojiController(appState) { _, _, _, ensureCurrent, publishLock ->
-                    try {
-                        publishLock {
-                            ensureCurrent()
-                            publishGate.pause()
-                            throw MarmotKitException.TransportClosed()
-                        }
-                    } finally {
-                        yield()
-                    }
+                assertCancelBlockedAfterPublishLock("an uncertain publish must not be cancelled away") {
+                    throw MarmotKitException.TransportClosed()
                 }
-            val send =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    appState.sendConversationText(controller, "hi :party:")
-                }
-            publishGate.entered.await()
-            val pending = controller.soleTimelineRecord
-            val cancel = async { controller.deleteMessage(pending, presentFailure = false) }
-            runCurrent()
-            publishGate.open()
-            assertFalse("an uncertain publish must not be cancelled away", cancel.await())
-            send.await()
-            assertEquals(MessageStatus.Pending, controller.timeline.single().status)
+            assertEquals(MessageStatus.Pending, controller.soleTimelineStatus)
         }
 
-    /** An upload-stage failure published nothing, so the bubble ends Failed and never stays Pending. */
     @Test
     fun customEmojiUploadFailureEndsFailedNotPending() =
         runTest {
-            var sends = 0
-            val appState = appState()
-            val controller =
-                emojiController(appState) {
-                    sends += 1
-                    throw EmojiUploadFailure(IllegalStateException("blob server rejected the image"))
-                }
-            appState.sendConversationText(controller, "hi :party:")
-            assertEquals(1, sends)
-            assertEquals(MessageStatus.Failed, controller.timeline.single().status)
+            assertEmojiSendFailure(
+                EmojiUploadFailure(IllegalStateException("blob server rejected the image")),
+                MessageStatus.Failed,
+                1,
+            )
         }
 
-    /**
-     * A failed artwork lookup published nothing, so the bubble ends Failed and nothing is sent, even when
-     * its error text reads like an uncertain relay delivery.
-     */
     @Test
     fun customEmojiLookupFailureEndsFailedNotPending() =
         runTest {
             var sends = 0
-            val appState = appState()
             val controller =
-                customEmojiController(
-                    appState = appState,
+                sendWithEmojiController(
+                    text = "meet at 10:30:45",
                     reader = { throw MarmotKitException.Publish("relay did not acknowledge event") },
-                    sender = { _, _, _, _, _ ->
-                        sends += 1
-                        successfulSendSummary()
-                    },
-                )
-            appState.sendConversationText(controller, "meet at 10:30:45")
+                ) { _, _, _, _, _ -> successfulSendSummary().also { sends += 1 } }
             assertEquals(0, sends)
-            assertEquals(MessageStatus.Failed, controller.timeline.single().status)
+            assertEquals(MessageStatus.Failed, controller.soleTimelineStatus)
         }
 
-    /** A transport loss during the artwork lookup is retried before publication and then sends once. */
     @Test
     fun customEmojiLookupConnectivityFailureIsRetried() =
         runTest {
-            var lookups = 0
-            var sends = 0
-            val appState = appState()
-            val controller =
-                customEmojiController(
-                    appState = appState,
-                    reader = {
-                        lookups += 1
-                        if (lookups == 1) throw MarmotKitException.TransportClosed()
-                        listOf(partyArtwork())
-                    },
-                    sender = { _, _, _, _, _ ->
-                        sends += 1
-                        successfulSendSummary()
-                    },
-                )
-            appState.sendConversationText(controller, "hi :party:")
-            assertEquals(2, lookups)
-            assertEquals(1, sends)
+            assertLookupRetriedThenSent { lookups, _ ->
+                if (lookups == 1) throw MarmotKitException.TransportClosed() else listOf(partyArtwork())
+            }
         }
 
-    /** An offline read of a received emoji, whatever its error says, is retried and the message then sends once. */
     @Test
     fun offlineReceivedEmojiLookupIsRetriedThenSends() =
         runTest {
-            var lookups = 0
-            var sends = 0
-            val appState = appState()
-            val controller =
-                customEmojiController(
-                    appState = appState,
-                    reader = { text ->
-                        lookups += 1
-                        val offline = lookups == 1
-                        resolveConversationEmojiArtwork(
-                            Nip30Emoji.shortcodesIn(text),
-                            emptyMap(),
-                            mapOf(":party:" to receivedSource()),
-                            deviceOffline = { offline },
-                        ) { _, _, _ ->
-                            if (offline) throw UnknownHostException("Unable to resolve host")
-                            partyArtwork()
-                        }
-                    },
-                    sender = { _, _, _, _, _ ->
-                        sends += 1
-                        successfulSendSummary()
-                    },
-                )
-            appState.sendConversationText(controller, "hi :party:")
-            assertEquals(2, lookups)
-            assertEquals(1, sends)
+            assertLookupRetriedThenSent { lookups, text ->
+                val offline = lookups == 1
+                resolveConversationEmojiArtwork(
+                    Nip30Emoji.shortcodesIn(text),
+                    emptyMap(),
+                    mapOf(":party:" to receivedSource()),
+                    deviceOffline = { offline },
+                ) { _, _, _ ->
+                    if (offline) throw UnknownHostException("Unable to resolve host")
+                    partyArtwork()
+                }
+            }
         }
 
-    /** An oversized received original offline leaves its code literal, and the rest of the message still sends. */
     @Test
     fun offlineOversizedReceivedEmojiSendsTheRestAsLiteral() =
         runTest {
             val sent = mutableListOf<List<String>>()
-            val appState = appState()
             val controller =
-                customEmojiController(
-                    appState = appState,
+                sendWithEmojiController(
+                    text = "hi :party: :huge:",
                     reader = { text ->
                         resolveConversationEmojiArtwork(
                             Nip30Emoji.shortcodesIn(text),
@@ -281,17 +165,14 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
                             deviceOffline = { true },
                         ) { _, _, limit -> throw AttachmentTooLargeToPresentException(limit, limit + 1) }
                     },
-                    sender = { _, _, artwork, _, _ ->
-                        sent += artwork.map { it.shortcode }
-                        successfulSendSummary()
-                    },
-                )
-            appState.sendConversationText(controller, "hi :party: :huge:")
+                ) { _, _, artwork, _, _ ->
+                    sent += artwork.map { it.shortcode }
+                    successfulSendSummary()
+                }
             assertEquals(listOf(listOf(":party:")), sent)
-            assertNotEquals(MessageStatus.Failed, controller.timeline.single().status)
+            assertNotEquals(MessageStatus.Failed, controller.soleTimelineStatus)
         }
 
-    /** Cancelling a send whose artwork lookup keeps failing ends it and lets the next send publish without backoff. */
     @Test
     fun cancellingARetryingEmojiLookupUnblocksTheNextSend() =
         runTest {
@@ -299,22 +180,15 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             val published = mutableListOf<String>()
             val appState = appState()
             val controller =
-                customEmojiController(
-                    appState = appState,
-                    reader = { text ->
-                        if (':' !in text) return@customEmojiController emptyList()
-                        lookupFailed.complete(Unit)
-                        throw MarmotKitException.TransportClosed()
-                    },
-                    sender = { _, text, _, _, _ ->
-                        published += text
-                        successfulSendSummary()
-                    },
-                )
-            val first = async { appState.sendConversationText(controller, "hi :party:") }
+                customEmojiController(appState, reader = { text ->
+                    if (':' !in text) return@customEmojiController emptyList()
+                    lookupFailed.complete(Unit)
+                    throw MarmotKitException.TransportClosed()
+                }) { _, text, _, _, _ -> successfulSendSummary().also { published += text } }
+            val first = async { appState.sendConversationText(controller, PARTY_TEXT) }
             lookupFailed.await()
             runCurrent()
-            assertTrue(controller.deleteMessage(controller.soleTimelineRecord, presentFailure = false))
+            assertTrue(controller.cancelPendingMessage())
             val cancellationAtMs = testScheduler.currentTime
             val second = async { controller.send("next") }
             first.await()
@@ -324,10 +198,9 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
                 testScheduler.currentTime - cancellationAtMs < SEND_RETRY_BACKOFF_MS,
             )
             assertEquals(emptyList<String>(), published)
-            assertTrue(controller.timeline.none { it.record.plaintext == "hi :party:" })
+            assertTrue(controller.timeline.none { it.record.plaintext == PARTY_TEXT })
         }
 
-    /** Cancelling a send whose artwork lookup is still running stops the lookup and lets the next send publish. */
     @Test
     fun cancellingASlowEmojiLookupUnblocksTheNextSend() =
         runTest {
@@ -337,9 +210,7 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             val appState = appState()
             val controller =
                 customEmojiController(
-                    appState = appState,
-                    // The default parser hops to Dispatchers.IO, which runCurrent never waits for, and the send
-                    // finishes only after its bubble is parsed, so a slow runner failed the completion check below.
+                    appState,
                     markdownParser = { EMPTY_MARKDOWN_DOCUMENT },
                     reader = { text ->
                         if (':' !in text) return@customEmojiController listOf(partyArtwork())
@@ -350,15 +221,11 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
                             lookupStopped.complete(Unit)
                         }
                     },
-                    sender = { _, text, _, _, _ ->
-                        published += text
-                        successfulSendSummary()
-                    },
-                )
-            val first = async { appState.sendConversationText(controller, "hi :party:") }
+                ) { _, text, _, _, _ -> successfulSendSummary().also { published += text } }
+            val first = async { appState.sendConversationText(controller, PARTY_TEXT) }
             lookupStarted.await()
             runCurrent()
-            assertTrue(controller.deleteMessage(controller.soleTimelineRecord, presentFailure = false))
+            assertTrue(controller.cancelPendingMessage())
             runCurrent()
             ShadowLooper.idleMainLooper()
             assertTrue("the cancelled send still holds the text order", first.isCompleted)
@@ -368,54 +235,36 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             second.await()
             assertTrue(lookupStopped.isCompleted)
             assertEquals(listOf("next"), published)
-            assertTrue(controller.timeline.none { it.record.plaintext == "hi :party:" })
+            assertTrue(controller.timeline.none { it.record.plaintext == PARTY_TEXT })
         }
 
-    /** A publish-stage connection loss may have reached a relay, so the bubble stays Pending and is not resent. */
     @Test
     fun customEmojiPublishLossStaysPending() =
         runTest {
-            var sends = 0
-            val appState = appState()
-            val controller =
-                emojiController(appState) {
-                    sends += 1
-                    throw MarmotKitException.TransportClosed()
-                }
-            appState.sendConversationText(controller, "hi :party:")
-            assertEquals(1, sends)
-            assertEquals(MessageStatus.Pending, controller.timeline.single().status)
+            assertEmojiSendFailure(MarmotKitException.TransportClosed(), MessageStatus.Pending, expectedSends = 1)
         }
 
-    /** A changed chat is a definite failure the user can retry, not an uncertain delivery. */
     @Test
     fun customEmojiChatChangedEndsFailed() =
         runTest {
-            val appState = appState()
-            val controller =
-                emojiController(appState) {
-                    throw EmojiChatChangedException(MarmotKitException.InvalidMediaReference("stale"))
-                }
-            appState.sendConversationText(controller, "hi :party:")
-            assertEquals(MessageStatus.Failed, controller.timeline.single().status)
+            assertEmojiSendFailure(
+                EmojiChatChangedException(MarmotKitException.InvalidMediaReference("stale")),
+                MessageStatus.Failed,
+            )
         }
 
-    /** Two stale-epoch rejections published nothing, so the row ends Failed rather than Pending forever. */
     @Test
     fun twiceStaleEmojiPublishEndsFailedNotPending() =
         runTest {
             var publishes = 0
-            val appState = appState()
             val controller =
-                customEmojiController(appState) { _, _, _, ensureCurrent, publishLock ->
+                sendWithEmojiController { _, _, _, ensureCurrent, publishLock ->
                     staleEpochTwice(ensureCurrent, publishLock, onPublish = { publishes += 1 })
                 }
-            appState.sendConversationText(controller, "hi :party:")
             assertEquals(2, publishes)
-            assertEquals(MessageStatus.Failed, controller.timeline.single().status)
+            assertEquals(MessageStatus.Failed, controller.soleTimelineStatus)
         }
 
-    /** A stale-epoch rejection leaves the send pre-acceptance, so a cancel between the two attempts succeeds. */
     @Test
     fun cancelBetweenStaleEmojiAttemptsSucceedsAndPublishesNothingMore() =
         runTest {
@@ -432,12 +281,10 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
                     )
                 }
             val send =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    appState.sendConversationText(controller, "hi :party:")
-                }
+                async(start = CoroutineStart.UNDISPATCHED) { appState.sendConversationText(controller, PARTY_TEXT) }
             attemptGate.entered.await()
             val pending = controller.soleTimelineRecord
-            assertTrue(withTimeout(5_000) { controller.deleteMessage(pending, presentFailure = false) })
+            assertTrue(withTimeout(5_000) { controller.cancelPendingMessage(pending) })
             assertTrue(controller.timeline.isEmpty())
             attemptGate.open()
             send.await()
@@ -445,19 +292,83 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             assertTrue(controller.timeline.isEmpty())
         }
 
-    /** A connectivity failure during upload is retried by the recovery loop and then sends once. */
     @Test
     fun customEmojiUploadConnectivityFailureIsRetried() =
         runTest {
             var sends = 0
-            val appState = appState()
-            val controller =
-                emojiController(appState) {
-                    sends += 1
-                    if (sends == 1) throw EmojiUploadFailure(MarmotKitException.TransportClosed())
-                    successfulSendSummary()
-                }
-            appState.sendConversationText(controller, "hi :party:")
+            sendWithEmojiController { _, _, _, _, _ ->
+                if (++sends == 1) throw EmojiUploadFailure(MarmotKitException.TransportClosed())
+                successfulSendSummary()
+            }
             assertEquals(2, sends)
         }
+
+    private suspend fun sendWithEmojiController(
+        text: String = PARTY_TEXT,
+        reader: suspend (String) -> List<LocalEmojiArtwork> = { listOf(partyArtwork()) },
+        sender: CustomEmojiSender,
+    ): ConversationController {
+        val appState = appState()
+        val controller = customEmojiController(appState, reader = reader, sender = sender)
+        appState.sendConversationText(controller, text)
+        return controller
+    }
+
+    private suspend fun TestScope.assertCancelBlockedAfterPublishLock(
+        cancelMessage: String,
+        onPublish: () -> SendSummaryFfi,
+    ): ConversationController {
+        val publishGate = SendGate()
+        val appState = appState()
+        val controller =
+            customEmojiController(appState) { _, _, _, ensureCurrent, publishLock ->
+                try {
+                    publishLock {
+                        ensureCurrent()
+                        publishGate.pause()
+                        onPublish()
+                    }
+                } finally {
+                    yield()
+                }
+            }
+        val send = async(start = CoroutineStart.UNDISPATCHED) { appState.sendConversationText(controller, PARTY_TEXT) }
+        publishGate.entered.await()
+        val pending = controller.soleTimelineRecord
+        val cancel = async { controller.cancelPendingMessage(pending) }
+        runCurrent()
+        publishGate.open()
+        assertFalse(cancelMessage, cancel.await())
+        send.await()
+        return controller
+    }
+
+    private suspend fun assertEmojiSendFailure(
+        failure: Throwable,
+        expectedStatus: MessageStatus,
+        expectedSends: Int? = null,
+    ) {
+        var sends = 0
+        val controller =
+            sendWithEmojiController { _, _, _, _, _ ->
+                sends += 1
+                throw failure
+            }
+        expectedSends?.let { assertEquals(it, sends) }
+        assertEquals(expectedStatus, controller.soleTimelineStatus)
+    }
+
+    private suspend fun assertLookupRetriedThenSent(read: suspend (Int, String) -> List<LocalEmojiArtwork>) {
+        var lookups = 0
+        var sends = 0
+        sendWithEmojiController(reader = { text -> read(++lookups, text) }) { _, _, _, _, _ ->
+            successfulSendSummary().also { sends += 1 }
+        }
+        assertEquals(2, lookups)
+        assertEquals(1, sends)
+    }
+
+    private companion object {
+        const val PARTY_TEXT = "hi :party:"
+    }
 }

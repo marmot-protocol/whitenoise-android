@@ -7,7 +7,6 @@ package dev.ipf.whitenoise.android.core
  */
 internal object TestNip19 {
     private const val CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
-    private val GENERATORS = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
     private const val CHECKSUM_LENGTH = 6
     private const val PUBKEY_BYTES = 32
 
@@ -19,26 +18,12 @@ internal object TestNip19 {
         val data = lower.removePrefix("npub1").map { CHARSET.indexOf(it) }
         val wellFormed = singleCase && lower.startsWith("npub1") && data.none { it < 0 } && data.size > CHECKSUM_LENGTH
         val bytes =
-            if (wellFormed && polymod(expandHrp("npub") + data) == 1) {
+            if (wellFormed && bech32Polymod(bech32HrpExpand("npub") + data) == 1) {
                 convertBits(data.dropLast(CHECKSUM_LENGTH), fromBits = 5, toBits = 8)
             } else {
                 null
             }
         return bytes?.takeIf { it.size == PUBKEY_BYTES }?.joinToString("") { "%02x".format(it) }
-    }
-
-    private fun expandHrp(hrp: String): List<Int> = hrp.map { it.code shr 5 } + listOf(0) + hrp.map { it.code and 31 }
-
-    private fun polymod(values: List<Int>): Int {
-        var checksum = 1
-        for (value in values) {
-            val top = checksum ushr 25
-            checksum = ((checksum and 0x1ffffff) shl 5) xor value
-            for (i in GENERATORS.indices) {
-                if (((top ushr i) and 1) != 0) checksum = checksum xor GENERATORS[i]
-            }
-        }
-        return checksum
     }
 
     private fun convertBits(

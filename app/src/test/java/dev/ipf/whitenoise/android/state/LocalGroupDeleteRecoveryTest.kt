@@ -16,6 +16,22 @@ import org.junit.Test
 /** A closed response must be reconciled before any second local wipe. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LocalGroupDeleteRecoveryTest {
+    private suspend fun recover(
+        isCurrent: () -> Boolean = { true },
+        observer: LocalDeleteRecoveryObserver = LocalDeleteRecoveryObserver(),
+        delete: suspend () -> Unit,
+        isGroupPresent: suspend () -> Boolean,
+    ) = deleteLocalGroupWithRecovery(isCurrent, delete, isGroupPresent, observer = observer)
+
+    private suspend fun recoverFailure(
+        observer: LocalDeleteRecoveryObserver = LocalDeleteRecoveryObserver(),
+        delete: suspend () -> Unit,
+        isGroupPresent: suspend () -> Boolean,
+    ): Throwable? {
+        val result = runCatching { recover(observer = observer, delete = delete, isGroupPresent = isGroupPresent) }
+        return result.exceptionOrNull()
+    }
+
     @Test
     fun terminalClosedReconciliationDoesNotRecoverOrRepeatDeletion() =
         runTest {
@@ -24,20 +40,17 @@ class LocalGroupDeleteRecoveryTest {
             var recoveries = 0
             val closed = MarmotKitException.TransportClosed()
             val failure =
-                runCatching {
-                    deleteLocalGroupWithRecovery(
-                        isCurrent = { true },
-                        delete = {
-                            deletes++
-                            throw MarmotKitException.StorageBusy("private mutation details")
-                        },
-                        isGroupPresent = {
-                            if (++reads == IDEMPOTENT_RUNTIME_MUTATION_RETRY_ATTEMPTS) throw closed
-                            throw MarmotKitException.StorageBusy("private read details")
-                        },
-                        observer = LocalDeleteRecoveryObserver(recoverTransport = { recoveries++ }),
-                    )
-                }.exceptionOrNull()
+                recoverFailure(
+                    observer = LocalDeleteRecoveryObserver(recoverTransport = { recoveries++ }),
+                    delete = {
+                        deletes++
+                        throw MarmotKitException.StorageBusy("private mutation details")
+                    },
+                    isGroupPresent = {
+                        if (++reads == IDEMPOTENT_RUNTIME_MUTATION_RETRY_ATTEMPTS) throw closed
+                        throw MarmotKitException.StorageBusy("private read details")
+                    },
+                )
             assertSame(closed, failure)
             assertEquals(1, deletes)
             assertEquals(IDEMPOTENT_RUNTIME_MUTATION_RETRY_ATTEMPTS, reads)
@@ -49,28 +62,22 @@ class LocalGroupDeleteRecoveryTest {
         runTest {
             val events = mutableListOf<String>()
             var deletes = 0
-            deleteLocalGroupWithRecovery(
-                isCurrent = { true },
+            recover(
                 delete = {
                     events += "delete"
                     if (++deletes == 1) throw MarmotKitException.TransportClosed()
                 },
-                isGroupPresent = {
-                    events += "present"
-                    true
-                },
+                isGroupPresent = { true.also { events += "present" } },
             )
             assertEquals(listOf("delete", "present", "delete"), events)
         }
 
-    /** #3310: an abandonment's forget that committed before its response was lost is never sent a second time. */
     @Test
     fun committedForgetWithLostResponseIsReconciledAsAbandoned() =
         runTest {
             var forgets = 0
             var present = true
-            deleteLocalGroupWithRecovery(
-                isCurrent = { true },
+            recover(
                 delete = {
                     forgets += 1
                     present = false
@@ -86,8 +93,7 @@ class LocalGroupDeleteRecoveryTest {
     fun committedDeleteWithLostResponseDoesNotRepeatMutation() =
         runTest {
             var deletes = 0
-            deleteLocalGroupWithRecovery(
-                isCurrent = { true },
+            recover(
                 delete = {
                     deletes += 1
                     throw MarmotKitException.TransportClosed()
@@ -102,18 +108,15 @@ class LocalGroupDeleteRecoveryTest {
         runTest {
             val failure = MarmotKitException.TransportClosed()
             var deletes = 0
-            val result =
-                runCatching {
-                    deleteLocalGroupWithRecovery(
-                        isCurrent = { true },
-                        delete = {
-                            deletes += 1
-                            throw failure
-                        },
-                        isGroupPresent = { true },
-                    )
-                }
-            assertSame(failure, result.exceptionOrNull())
+            val actual =
+                recoverFailure(
+                    delete = {
+                        deletes += 1
+                        throw failure
+                    },
+                    isGroupPresent = { true },
+                )
+            assertSame(failure, actual)
             assertEquals(IDEMPOTENT_RUNTIME_MUTATION_RETRY_ATTEMPTS, deletes)
         }
 
@@ -122,21 +125,18 @@ class LocalGroupDeleteRecoveryTest {
         runTest {
             var deletes = 0
             var reads = 0
-            val result =
-                runCatching {
-                    deleteLocalGroupWithRecovery(
-                        isCurrent = { true },
-                        delete = {
-                            deletes += 1
-                            throw MarmotKitException.TransportClosed()
-                        },
-                        isGroupPresent = {
-                            reads += 1
-                            throw MarmotKitException.TransportClosed()
-                        },
-                    )
-                }
-            assertTrue(result.isFailure)
+            val actual =
+                recoverFailure(
+                    delete = {
+                        deletes += 1
+                        throw MarmotKitException.TransportClosed()
+                    },
+                    isGroupPresent = {
+                        reads += 1
+                        throw MarmotKitException.TransportClosed()
+                    },
+                )
+            assertTrue(actual != null)
             assertEquals(1, deletes)
             assertEquals(IDEMPOTENT_RUNTIME_MUTATION_RETRY_ATTEMPTS, reads)
         }
@@ -146,18 +146,15 @@ class LocalGroupDeleteRecoveryTest {
         runTest {
             val readFailure = MarmotKitException.StorageBusy("private storage details")
             var deletes = 0
-            val result =
-                runCatching {
-                    deleteLocalGroupWithRecovery(
-                        isCurrent = { true },
-                        delete = {
-                            deletes++
-                            throw MarmotKitException.TransportClosed()
-                        },
-                        isGroupPresent = { throw readFailure },
-                    )
-                }
-            assertSame(readFailure, result.exceptionOrNull())
+            val actual =
+                recoverFailure(
+                    delete = {
+                        deletes++
+                        throw MarmotKitException.TransportClosed()
+                    },
+                    isGroupPresent = { throw readFailure },
+                )
+            assertSame(readFailure, actual)
             assertEquals(1, deletes)
         }
 
@@ -167,21 +164,18 @@ class LocalGroupDeleteRecoveryTest {
             val mutationFailure = MarmotKitException.TransportClosed()
             var reads = 0
             var deletes = 0
-            val result =
-                runCatching {
-                    deleteLocalGroupWithRecovery(
-                        isCurrent = { true },
-                        delete = {
-                            deletes++
-                            throw mutationFailure
-                        },
-                        isGroupPresent = {
-                            if (++reads == 1) throw MarmotKitException.StorageBusy("private storage details")
-                            true
-                        },
-                    )
-                }
-            assertSame(mutationFailure, result.exceptionOrNull())
+            val actual =
+                recoverFailure(
+                    delete = {
+                        deletes++
+                        throw mutationFailure
+                    },
+                    isGroupPresent = {
+                        if (++reads == 1) throw MarmotKitException.StorageBusy("private storage details")
+                        true
+                    },
+                )
+            assertSame(mutationFailure, actual)
             assertEquals(IDEMPOTENT_RUNTIME_MUTATION_RETRY_ATTEMPTS, deletes)
         }
 
@@ -192,7 +186,7 @@ class LocalGroupDeleteRecoveryTest {
             var deletes = 0
             val job =
                 async {
-                    deleteLocalGroupWithRecovery(
+                    recover(
                         isCurrent = { current },
                         delete = {
                             deletes += 1
@@ -215,8 +209,7 @@ class LocalGroupDeleteRecoveryTest {
             var deletes = 0
             val job =
                 async {
-                    deleteLocalGroupWithRecovery(
-                        isCurrent = { true },
+                    recover(
                         delete = {
                             deletes += 1
                             throw MarmotKitException.TransportClosed()

@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.core
 
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentRejectionKindFfi
@@ -20,12 +19,7 @@ class DiagnosticFormatterTest {
     @Test
     fun duplicateIdentityReportIsClassifiedAndPrivate() {
         val secret = "private-account-id"
-        val report =
-            DiagnosticFormatter.errorReport(
-                "AMBER_SIGN_IN",
-                MarmotKitException.DuplicateIdentity(secret),
-                DiagnosticFormatter.ErrorReportContext("test", "17", "now"),
-            )
+        val report = errorReport("AMBER_SIGN_IN", MarmotKitException.DuplicateIdentity(secret))
         assertTrue(report.contains("error=ALREADY_EXISTS"))
         assertTrue(report.contains("marmot=DuplicateIdentity"))
         assertFalse(report.contains(secret))
@@ -60,12 +54,7 @@ class DiagnosticFormatterTest {
     fun storageFullReportIsClassifiedAndPrivate() {
         val failure = MarmotKitException.StorageFull("private database path")
         listOf(failure, java.io.IOException("private wrapper", failure)).forEach { throwable ->
-            val report =
-                DiagnosticFormatter.errorReport(
-                    "MESSAGE_SEND",
-                    throwable,
-                    DiagnosticFormatter.ErrorReportContext("test", "17", "now"),
-                )
+            val report = errorReport("MESSAGE_SEND", throwable)
             assertTrue(report.contains("error=STORAGE_FULL"))
             assertTrue(report.contains("marmot=StorageFull"))
             assertFalse(report.contains("private"))
@@ -83,15 +72,25 @@ class DiagnosticFormatterTest {
     @Test
     fun explicitTechnicalDetailTakesPrecedenceOverContention() {
         val report =
-            DiagnosticFormatter.errorReport(
+            errorReport(
                 "GROUP_INVITE_ACCEPT",
                 MarmotKitException.AccountWorkerBusy(),
-                DiagnosticFormatter.ErrorReportContext("test", "17", "now"),
                 technicalDetail = "stage=LOCAL_CONFIRMATION",
             )
         assertTrue(report.contains("detail=stage=LOCAL_CONFIRMATION"))
         assertFalse(report.contains("contention="))
     }
+
+    private fun errorReport(
+        action: String,
+        throwable: Throwable,
+        technicalDetail: String? = null,
+    ) = DiagnosticFormatter.errorReport(
+        action,
+        throwable,
+        DiagnosticFormatter.ErrorReportContext("test", "17", "now"),
+        technicalDetail = technicalDetail,
+    )
 
     private val legacyShortHexIdentity =
         DiagnosticIdentityPresentation(
@@ -115,11 +114,7 @@ class DiagnosticFormatterTest {
                             senderDisplayName = null,
                             plaintext = "hello",
                             contentTokens =
-                                MarkdownDocumentFfi(
-                                    truncated = false,
-                                    blocks = emptyList(),
-                                    blankLinesBefore = ByteArray(0),
-                                ),
+                                emptyCoreMarkdown(),
                             kind = 9uL,
                             tags = emptyList(),
                             sourceEpoch = 0uL,

@@ -7,6 +7,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -111,43 +112,24 @@ class ConversationDictationSendLifetimeCoverageTest {
     @Test
     fun handoffTimeoutAfterASlowPrepareIsRetainedAsUnknown() =
         runTest {
-            val draft = TextFieldValue("draft")
-            val target = ConversationDictationTarget("account", "group", draft, 1L, ConversationDictationMode.InApp)
-            val recovery =
-                ConversationDictationDraftRecovery(
-                    { _, _ -> ConversationDictationDraftSnapshot(draft, 1L) },
-                    { _, _, _, _ -> 2L },
-                )
-            val owner = ConversationDictationCompletionDispatchOwner { recovery }
             val retained = mutableListOf<Boolean?>()
-            owner.launchDispatch(
-                this,
-                ConversationDictationCompletionDispatchOwner.DispatchContext(1L, target, request, target),
-                ConversationDictationCompletionDispatchOwner.Transport(20_000L) {
-                    delay(25_000L)
-                    val send: ConversationDictationSend = { admitted ->
-                        assertTrue(admitted.beginDispatch())
-                        awaitCancellation()
-                    }
-                    send
-                },
-                ConversationDictationCompletionDispatchOwner.DispatchCallbacks(
-                    ConversationDictationCompletionDispatchOwner.DispatchGuards(
-                        currentSessionId = { 1L },
-                        processing = { true },
-                        emptyDraft = { 2L },
-                        restoreDraft = { _, _ -> 3L },
-                    ),
-                    ConversationDictationCompletionDispatchOwner.DispatchOutcomes(
-                        onPending = {},
-                        onAccepted = { error("nothing was handed off") },
-                        onRetained = { _, accepted ->
-                            retained += accepted
-                            owner.finishDispatch()
-                        },
-                    ),
-                ),
-            )
+            lateinit var owner: ConversationDictationCompletionDispatchOwner
+            owner =
+                launchDispatch(
+                    prepare = {
+                        delay(25_000L)
+                        val send: ConversationDictationSend = { admitted ->
+                            assertTrue(admitted.beginDispatch())
+                            awaitCancellation()
+                        }
+                        send
+                    },
+                    onAccepted = { error("nothing was handed off") },
+                    onRetained = { _, accepted ->
+                        retained += accepted
+                        owner.finishDispatch()
+                    },
+                )
             advanceTimeBy(44_999L)
             runCurrent()
             assertTrue(retained.isEmpty())
@@ -159,51 +141,34 @@ class ConversationDictationSendLifetimeCoverageTest {
     @Test
     fun ownerTeardownAndResetLeavePendingTransportAliveWithoutAnotherOutcome() =
         runTest {
-            val draft = TextFieldValue("draft")
-            val target = ConversationDictationTarget("account", "group", draft, 1L, ConversationDictationMode.InApp)
-            val recovery =
-                ConversationDictationDraftRecovery(
-                    { _, _ -> ConversationDictationDraftSnapshot(draft, 1L) },
-                    { _, _, _, _ -> 2L },
-                )
-            val owner = ConversationDictationCompletionDispatchOwner { recovery }
             var session: Long? = 1L
             var pending = 0
             var terminal = 0
             var attempts = 0
             var finished = false
-            owner.launchDispatch(
-                this,
-                ConversationDictationCompletionDispatchOwner.DispatchContext(1L, target, request, target),
-                ConversationDictationCompletionDispatchOwner.Transport(20_000L) {
-                    { admitted ->
-                        attempts += 1
-                        assertTrue(admitted.beginDispatch())
-                        admitted.onPendingShown()
-                        delay(60_000L)
-                        finished = true
-                        true
-                    }
-                },
-                ConversationDictationCompletionDispatchOwner.DispatchCallbacks(
-                    ConversationDictationCompletionDispatchOwner.DispatchGuards(
-                        currentSessionId = { session },
-                        processing = { session != null },
-                        emptyDraft = { 2L },
-                        restoreDraft = { _, _ -> 3L },
-                    ),
-                    ConversationDictationCompletionDispatchOwner.DispatchOutcomes(
-                        onPending = {
-                            pending += 1
-                            owner.finishDispatch()
-                            owner.cancelBeforeTransport()
-                            session = null
-                        },
-                        onAccepted = { terminal += 1 },
-                        onRetained = { _, _ -> terminal += 1 },
-                    ),
-                ),
-            )
+            lateinit var owner: ConversationDictationCompletionDispatchOwner
+            owner =
+                launchDispatch(
+                    currentSessionId = { session },
+                    prepare = {
+                        { admitted ->
+                            attempts += 1
+                            assertTrue(admitted.beginDispatch())
+                            admitted.onPendingShown()
+                            delay(60_000L)
+                            finished = true
+                            true
+                        }
+                    },
+                    onPending = {
+                        pending += 1
+                        owner.finishDispatch()
+                        owner.cancelBeforeTransport()
+                        session = null
+                    },
+                    onAccepted = { terminal += 1 },
+                    onRetained = { _, _ -> terminal += 1 },
+                )
             runCurrent()
             owner.reset()
             advanceTimeBy(60_001L)
@@ -213,4 +178,36 @@ class ConversationDictationSendLifetimeCoverageTest {
             assertEquals(1, pending)
             assertEquals(0, terminal)
         }
+
+    private fun TestScope.launchDispatch(
+        currentSessionId: () -> Long? = { 1L },
+        prepare: suspend (ConversationDictationSendRequest) -> ConversationDictationSend?,
+        onPending: (ConversationDictationDispatchClaim) -> Unit = {},
+        onAccepted: (ConversationDictationDispatchClaim) -> Unit = {},
+        onRetained: (ConversationDictationDispatchClaim, Boolean?) -> Unit = { _, _ -> },
+    ): ConversationDictationCompletionDispatchOwner {
+        val draft = TextFieldValue("draft")
+        val target = ConversationDictationTarget("account", "group", draft, 1L, ConversationDictationMode.InApp)
+        val recovery =
+            ConversationDictationDraftRecovery(
+                { _, _ -> ConversationDictationDraftSnapshot(draft, 1L) },
+                { _, _, _, _ -> 2L },
+            )
+        return ConversationDictationCompletionDispatchOwner { recovery }.also { owner ->
+            owner.launchDispatch(
+                this,
+                ConversationDictationCompletionDispatchOwner.DispatchContext(1L, target, request, target),
+                ConversationDictationCompletionDispatchOwner.Transport(20_000L, prepare),
+                ConversationDictationCompletionDispatchOwner.DispatchCallbacks(
+                    ConversationDictationCompletionDispatchOwner.DispatchGuards(
+                        currentSessionId = currentSessionId,
+                        processing = { currentSessionId() != null },
+                        emptyDraft = { 2L },
+                        restoreDraft = { _, _ -> 3L },
+                    ),
+                    ConversationDictationCompletionDispatchOwner.DispatchOutcomes(onPending, onAccepted, onRetained),
+                ),
+            )
+        }
+    }
 }

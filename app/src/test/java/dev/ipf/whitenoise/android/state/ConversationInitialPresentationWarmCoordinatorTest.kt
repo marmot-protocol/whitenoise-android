@@ -23,7 +23,6 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationInitialPresentationWarmCoordinatorTest {
-    /** A superseded page's warm finishing later never publishes readiness a second time. */
     @Test
     fun onlyTheNewestPageWarmCanPublishReadiness() =
         runTest {
@@ -33,12 +32,7 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             val coordinator =
                 coordinator(
                     profileBudgetMillis = 10_000L,
-                    warmProfiles = { senders ->
-                        when (senders.single()) {
-                            "first" -> firstWarm.await()
-                            "second" -> secondWarm.await()
-                        }
-                    },
+                    warmProfiles = { if (it.single() == "first") firstWarm.await() else secondWarm.await() },
                     onReady = { readyCount += 1 },
                 )
             coordinator.prepare(InitialPresentationWarmWork(listOf("first")))
@@ -52,7 +46,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             assertEquals(1, readyCount)
         }
 
-    /** A slow local profile read on a page without cards releases navigation exactly at the profile budget. */
     @Test
     fun warmBudgetReleasesNavigationWhenLocalProfileReadsAreSlow() =
         runTest {
@@ -60,15 +53,12 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             val coordinator = coordinator(warmProfiles = { awaitCancellation() }, onReady = { readyCount += 1 })
             coordinator.prepare(InitialPresentationWarmWork(listOf("slow")))
             runCurrent()
-            advanceTimeBy(99L)
-            runCurrent()
+            advanceAndRun(99L)
             assertEquals(0, readyCount)
-            advanceTimeBy(1L)
-            runCurrent()
+            advanceAndRun(1L)
             assertEquals(1, readyCount)
         }
 
-    /** A newer page does not restart the route's total warm budget. */
     @Test
     fun supersededWarmCannotRestartTheTotalNavigationBudget() =
         runTest {
@@ -79,12 +69,10 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             advanceTimeBy(90L)
             coordinator.prepare(InitialPresentationWarmWork(listOf("second")))
             runCurrent()
-            advanceTimeBy(10L)
-            runCurrent()
+            advanceAndRun(10L)
             assertEquals(1, readyCount)
         }
 
-    /** A page with event cards but no senders still waits for its card warm before publishing readiness. */
     @Test
     fun eventCardRecordsAloneHoldReadinessUntilTheirWarmCompletes() =
         runTest {
@@ -92,14 +80,11 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             var warmed: InitialPresentationWarmWork? = null
             var readyCount = 0
             val coordinator =
-                coordinator(
-                    warmEventCards = { work ->
-                        warmed = work
-                        cardWarm.await()
-                    },
-                    onReady = { readyCount += 1 },
-                )
-            val work = InitialPresentationWarmWork(senders = emptyList(), eventCardRecords = listOf(cardRecord()))
+                coordinator(warmEventCards = {
+                    warmed = it
+                    cardWarm.await()
+                }, onReady = { readyCount += 1 })
+            val work = InitialPresentationWarmWork(emptyList(), eventCardRecords = listOf(cardRecord()))
             coordinator.prepare(work)
             runCurrent()
             assertEquals(0, readyCount)
@@ -109,7 +94,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             assertEquals(1, readyCount)
         }
 
-    /** The profile budget expiring never cancels a card warm, which keeps the route until it settles. */
     @Test
     fun profileBudgetExpiryDoesNotCancelTheCardWarm() =
         runTest {
@@ -125,31 +109,25 @@ class ConversationInitialPresentationWarmCoordinatorTest {
                     onReady = { readyAt = currentTime },
                 )
             coordinator.prepare(InitialPresentationWarmWork(listOf("sender"), eventCardRecords = listOf(cardRecord())))
-            advanceTimeBy(INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS + 1L)
-            runCurrent()
+            advanceAndRun(INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS + 1L)
             assertEquals(null, readyAt)
-            advanceTimeBy(SLOW_CARD_READ_MILLIS)
-            runCurrent()
+            advanceAndRun(SLOW_CARD_READ_MILLIS)
             assertEquals(SLOW_CARD_READ_MILLIS, cardWarmFinishedAt)
             assertEquals(SLOW_CARD_READ_MILLIS, readyAt)
         }
 
-    /** A card warm that never settles still opens the route, exactly at the card budget. */
     @Test
     fun cardBudgetBoundsANeverSettlingCardWarm() =
         runTest {
             var readyAt: Long? = null
             val coordinator = coordinator(warmEventCards = { awaitCancellation() }, onReady = { readyAt = currentTime })
             coordinator.prepare(InitialPresentationWarmWork(emptyList(), eventCardRecords = listOf(cardRecord())))
-            advanceTimeBy(INITIAL_PRESENTATION_EVENT_CARD_WARM_BUDGET_MILLIS - 1L)
-            runCurrent()
+            advanceAndRun(INITIAL_PRESENTATION_EVENT_CARD_WARM_BUDGET_MILLIS - 1L)
             assertEquals(null, readyAt)
-            advanceTimeBy(1L)
-            runCurrent()
+            advanceAndRun(1L)
             assertEquals(INITIAL_PRESENTATION_EVENT_CARD_WARM_BUDGET_MILLIS, readyAt)
         }
 
-    /** A caller waiting for readiness resumes only once onReady ran, so it sees what readiness published. */
     @Test
     fun awaitReadyResumesAfterReadinessIsPublished() =
         runTest {
@@ -169,18 +147,12 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             assertEquals(true, sawPublished)
         }
 
-    /** A caller waiting for readiness is released when the coordinator's scope ends, since nothing can publish it. */
     @Test
     fun awaitReadyReturnsWhenTheScopeEnds() =
         runTest {
             val owner = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
             val coordinator =
-                ConversationInitialPresentationWarmCoordinator(
-                    scope = owner,
-                    warmProfiles = { awaitCancellation() },
-                    warmEventCards = {},
-                    onReady = {},
-                )
+                ConversationInitialPresentationWarmCoordinator(owner, warmProfiles = { awaitCancellation() }, {}, {})
             coordinator.prepare(InitialPresentationWarmWork(listOf("slow")))
             var released = false
             launch {
@@ -194,7 +166,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             assertTrue(released)
         }
 
-    /** Display thumbnails alone hold readiness until they are in memory, so the opened bubbles compose with them. */
     @Test
     fun displayThumbnailsAreCachedBeforeReadinessIsPublished() =
         runTest {
@@ -203,14 +174,14 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             var warmed: List<InitialThumbnailTarget>? = null
             val coordinator =
                 coordinator(
-                    warmDisplayThumbnails = { targets ->
-                        warmed = targets
+                    warmDisplayThumbnails = {
+                        warmed = it
                         read.await()
                         events += "thumbnails cached"
                     },
                     onReady = { events += "ready" },
                 )
-            coordinator.prepare(InitialPresentationWarmWork(senders = emptyList(), displayThumbnails = thumbnails()))
+            coordinator.prepare(InitialPresentationWarmWork(emptyList(), displayThumbnails = thumbnails()))
             runCurrent()
             assertEquals(emptyList<String>(), events)
             read.complete(Unit)
@@ -219,7 +190,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             assertEquals(listOf("thumbnails cached", "ready"), events)
         }
 
-    /** A thumbnail read that never settles still opens the route at the profile budget, and is cancelled there. */
     @Test
     fun aNeverSettlingThumbnailReadStillPublishesAtTheProfileBudget() =
         runTest {
@@ -227,7 +197,6 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             var thumbnailWarmCancelled = false
             val coordinator =
                 coordinator(
-                    warmProfiles = {},
                     warmDisplayThumbnails = {
                         try {
                             awaitCancellation()
@@ -238,16 +207,13 @@ class ConversationInitialPresentationWarmCoordinatorTest {
                     onReady = { readyAt = currentTime },
                 )
             coordinator.prepare(InitialPresentationWarmWork(listOf("sender"), displayThumbnails = thumbnails()))
-            advanceTimeBy(INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS - 1L)
-            runCurrent()
+            advanceAndRun(INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS - 1L)
             assertEquals(null, readyAt)
-            advanceTimeBy(1L)
-            runCurrent()
+            advanceAndRun(1L)
             assertEquals(INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS, readyAt)
             assertTrue(thumbnailWarmCancelled)
         }
 
-    /** A failing thumbnail read never cancels the profile warm beside it, which still settles readiness. */
     @Test
     fun aFailedThumbnailReadDoesNotCancelTheProfileWarm() =
         runTest {
@@ -273,7 +239,11 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             assertEquals(1, readyCount)
         }
 
-    /** A coordinator over [this] test scope with the production budgets unless a test overrides them. */
+    private fun TestScope.advanceAndRun(delayMillis: Long) {
+        advanceTimeBy(delayMillis)
+        runCurrent()
+    }
+
     private fun TestScope.coordinator(
         warmProfiles: suspend (List<String>) -> Unit = {},
         warmEventCards: suspend (InitialPresentationWarmWork) -> Unit = {},
@@ -289,17 +259,14 @@ class ConversationInitialPresentationWarmCoordinatorTest {
         profileBudgetMillis = profileBudgetMillis,
     )
 
-    /** One synthetic image attachment for the thumbnail warm. */
-    private fun thumbnails(): List<InitialThumbnailTarget> {
-        val image = MediaDownloadIntegrationFixture.reference(0)
-        return listOf(InitialThumbnailTarget("m", 0, image))
-    }
+    private fun thumbnails(): List<InitialThumbnailTarget> =
+        listOf(
+            InitialThumbnailTarget("m", 0, MediaDownloadIntegrationFixture.reference(0)),
+        )
 
-    /** A timeline record whose text names an event card. */
     private fun cardRecord(): TimelineMessageRecordFfi = eventCardTimelineRecord("m", "nostr:note1example")
 
     private companion object {
-        /** Slower than the profile budget, within the card budget. */
         const val SLOW_CARD_READ_MILLIS = 400L
     }
 }

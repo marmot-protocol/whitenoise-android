@@ -12,7 +12,6 @@ import org.junit.Test
 
 /** Which sign-ins are announced, how loudly, and when a notification is posted, updated or withdrawn. */
 class SignInAlertTierTest {
-    /** Only new, signed-in, waiting sign-ins not marked as the user's ask for review; the rest stay passive. */
     @Test
     fun onlyNewWaitingSignInsAskForReview() {
         val signIns =
@@ -28,7 +27,6 @@ class SignInAlertTierTest {
         assertEquals(listOf("new"), signInsToReview(signIns, mine = setOf("mine")).map { it.slotIdHex })
     }
 
-    /** MDK's warning alone raises the compromise tier; an unknown sign-in alone is review; nothing else is passive. */
     @Test
     fun onlyTheWarningRaisesTheCompromiseTier() {
         assertEquals(SignInAlertTier.Compromise, signInAlertTier(emptyList(), listOf(alertWarning("a"))))
@@ -37,14 +35,12 @@ class SignInAlertTierTest {
         assertEquals(SignInAlertTier.Passive, signInAlertTier(emptyList(), emptyList()))
     }
 
-    /** A sign-in that has waited a long time is still only review: time never escalates. */
     @Test
     fun timeNeverEscalates() {
         val old = alertSignIn("old").copy(appearedAt = 1u, lastSeenAt = 1u)
         assertEquals(SignInAlertTier.Review, signInAlertTier(signInsToReview(listOf(old), emptySet()), emptyList()))
     }
 
-    /** Local-key and external-signer accounts get alerts while signed in and linked. */
     @Test
     fun alertsApplyToSignedInSigningAccounts() {
         assertTrue(signInAlertsApply(account()))
@@ -56,7 +52,6 @@ class SignInAlertTierTest {
         assertFalse(signInAlertsApply(account(unlinked = true)))
     }
 
-    /** A new sign-in is announced with an alert; the same one read again posts nothing. */
     @Test
     fun aSignInIsAnnouncedOnce() {
         val first = plan(listOf(alertSignIn("a")))
@@ -68,7 +63,6 @@ class SignInAlertTierTest {
         assertFalse(again.withdrawReview)
     }
 
-    /** Several new sign-ins at once share one alert with their count. */
     @Test
     fun severalNewSignInsShareOneAlert() {
         val plan = plan(listOf(alertSignIn("a"), alertSignIn("b"), alertSignIn("c")))
@@ -76,7 +70,6 @@ class SignInAlertTierTest {
         assertTrue(plan.reviewAlerts)
     }
 
-    /** A new sign-in beside one already announced alerts again, with the full count. */
     @Test
     fun aNewSignInBesideAnAnnouncedOneAlerts() {
         val plan = plan(listOf(alertSignIn("a"), alertSignIn("b")), announcedSignIns = setOf("a"), shown = 1)
@@ -84,7 +77,6 @@ class SignInAlertTierTest {
         assertTrue(plan.reviewAlerts)
     }
 
-    /** One of two answered updates the shown count quietly. */
     @Test
     fun aSmallerCountIsUpdatedQuietly() {
         val plan = plan(listOf(alertSignIn("b")), announcedSignIns = setOf("a", "b"), shown = 2)
@@ -92,7 +84,6 @@ class SignInAlertTierTest {
         assertFalse(plan.reviewAlerts)
     }
 
-    /** Nothing left to review withdraws the notification, and what was announced stays announced. */
     @Test
     fun nothingToReviewWithdraws() {
         val plan = plan(emptyList(), announcedSignIns = setOf("a"), shown = 1)
@@ -101,7 +92,6 @@ class SignInAlertTierTest {
         assertEquals(setOf("a"), plan.announcedSignIns)
     }
 
-    /** A sign-in marked Mine, don't link is never announced. */
     @Test
     fun aSignInMarkedMineIsNeverAnnounced() {
         val plan = plan(signInsToReview(listOf(alertSignIn("a")), mine = setOf("a")))
@@ -109,7 +99,6 @@ class SignInAlertTierTest {
         assertTrue(plan.withdrawReview)
     }
 
-    /** Each warning item is announced once; a new item announces again; no warning withdraws. */
     @Test
     fun eachWarningItemIsAnnouncedOnce() {
         val first = plan(emptyList(), warning = listOf(alertWarning("a")))
@@ -127,7 +116,6 @@ class SignInAlertTierTest {
         assertTrue(plan(emptyList(), announcedWarning = more.announcedWarning).withdrawCompromise)
     }
 
-    /** The same slot and reason at another time is a new item. */
     @Test
     fun aWarningItemIsKeyedByReasonSlotAndTime() {
         val first = alertWarning("a")
@@ -149,12 +137,7 @@ class SignInAlertTierTest {
         externalSigning: Boolean = false,
         signedOut: Boolean = false,
         unlinked: Boolean = false,
-    ) = stateBAccount("account", "id").copy(
-        localSigning = localSigning,
-        externalSigning = externalSigning,
-        signedOut = signedOut,
-        unlinked = unlinked,
-    )
+    ) = StateRecords.accountSummary("account", "id", localSigning, externalSigning, signedOut, unlinked = unlinked)
 }
 
 internal fun alertSignIn(

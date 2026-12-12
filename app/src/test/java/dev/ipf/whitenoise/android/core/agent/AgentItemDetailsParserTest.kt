@@ -3,11 +3,9 @@ package dev.ipf.whitenoise.android.core.agent
 import dev.ipf.marmotkit.AgentItemFfi
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.marmotkit.TimelineReactionSummaryFfi
+import dev.ipf.whitenoise.android.core.coreMessageRecord
+import dev.ipf.whitenoise.android.core.coreTimelineRecord
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -505,7 +503,16 @@ class AgentItemDetailsParserTest {
         title: String,
         harness: String,
         fieldsJson: String,
-    ) = TimelineMessageRecordFfi(
+    ) = coreTimelineRecord(
+        messageIdHex = rawRecord.messageIdHex,
+        groupIdHex = rawRecord.groupIdHex,
+        direction = rawRecord.direction,
+        sender = rawRecord.sender,
+        plaintext = rawRecord.plaintext,
+        kind = rawRecord.kind,
+        tags = rawRecord.tags,
+    ).copy(
+        contentTokens = rawRecord.contentTokens,
         agentItem =
             AgentItemFfi(
                 version = 1uL,
@@ -522,40 +529,6 @@ class AgentItemDetailsParserTest {
                 settles = emptyList(),
                 alerts = false,
             ),
-        agentItemFirstEventMissing = false,
-        clientToken = null,
-        hasReports = false,
-        poll = null,
-        messageIdHex = rawRecord.messageIdHex,
-        sourceMessageIdHex = null,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        direction = rawRecord.direction,
-        groupIdHex = rawRecord.groupIdHex,
-        sender = rawRecord.sender,
-        plaintext = rawRecord.plaintext,
-        contentTokens = rawRecord.contentTokens,
-        kind = rawRecord.kind,
-        tags = rawRecord.tags,
-        sticker = null,
-        timelineAt = 1uL,
-        receivedAt = 1uL,
-        replyToMessageIdHex = null,
-        replyPreview = null,
-        mediaJson = null,
-        media = emptyList(),
-        thread = null,
-        groupSystem = null,
-        reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-        edit = null,
-        deleted = false,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        deletedByMessageIdHex = null,
-        invalidationStatus = null,
-        recipientConfirmed = false,
-        importedFrom = null,
-        historyImportProvenance = null,
     )
 
     private fun commandJson(
@@ -565,22 +538,11 @@ class AgentItemDetailsParserTest {
     ) = JSONObject().put("name", name).put("hint", hint).put("description", description)
 
     private fun record(vararg tags: List<String>) =
-        AppMessageRecordFfi(
-            invalidated = false,
+        coreMessageRecord(
             messageIdHex = "id",
-            direction = "received",
-            groupIdHex = "group",
             sender = "agent",
             plaintext = "",
-            contentTokens =
-                MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
             kind = 1201uL,
             tags = tags.map { MessageTagFfi(it) },
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 }

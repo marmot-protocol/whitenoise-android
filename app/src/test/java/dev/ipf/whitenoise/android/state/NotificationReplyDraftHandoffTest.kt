@@ -36,7 +36,7 @@ class NotificationReplyDraftHandoffTest {
             val target = target(" unfinished\nreply ")
             assertTrue(fixture.handoff.stage(target))
             assertTrue(fixture.handoff.stage(target))
-            assertEquals(" unfinished\nreply ", fixture.store.get("account-b", "group-b"))
+            assertEquals(" unfinished\nreply ", fixture.stored())
             assertEquals(1, fixture.gateway.saves)
             assertEquals(1, fixture.hydrations)
         }
@@ -59,17 +59,12 @@ class NotificationReplyDraftHandoffTest {
             fixture.gateway.drafts["account-b" to "group-b"] =
                 draft("existing").copy(replyToMessageIdHex = "quoted-message", mediaAttachments = listOf(attachment))
             fixture.gateway.drafts["account-a" to "group-b"] = draft("other account")
-            assertTrue(fixture.handoff.stage(target("notification reply")))
+            assertTrue(fixture.stage("notification reply"))
             val saved = fixture.gateway.drafts.getValue("account-b" to "group-b")
             assertEquals("existing\nnotification reply", saved.content)
             assertEquals("quoted-message", saved.replyToMessageIdHex)
             assertEquals(listOf(attachment), saved.mediaAttachments)
-            assertEquals(
-                "other account",
-                fixture.gateway.drafts
-                    .getValue("account-a" to "group-b")
-                    .content,
-            )
+            assertEquals("other account", fixture.savedContent("account-a"))
         }
 
     @Test
@@ -77,7 +72,7 @@ class NotificationReplyDraftHandoffTest {
         runTest {
             val fixture = fixture()
             val target = target("partial")
-            fixture.writer.submit("account-b", "group-b", "pending edit")
+            fixture.submit("pending edit")
             val first = async { fixture.handoff.stage(target) }
             runCurrent()
             assertTrue(first.isActive)
@@ -86,7 +81,7 @@ class NotificationReplyDraftHandoffTest {
             advanceUntilIdle()
             assertTrue(second.await())
             assertEquals(2, fixture.gateway.saves)
-            assertEquals("pending edit\npartial", fixture.store.get("account-b", "group-b"))
+            assertEquals("pending edit\npartial", fixture.stored())
         }
 
     @Test
@@ -95,16 +90,10 @@ class NotificationReplyDraftHandoffTest {
             val fixture = fixture()
             fixture.gateway.failAfterSave = true
             fixture.gateway.failReadAfterCommit = true
-            val target = target("partial")
-            assertTrue(fixture.handoff.stage(target))
-            assertEquals(
-                "partial",
-                fixture.gateway.drafts
-                    .getValue("account-b" to "group-b")
-                    .content,
-            )
+            assertTrue(fixture.stage("partial"))
+            assertEquals("partial", fixture.savedContent())
             assertEquals(1, fixture.gateway.saves)
-            assertEquals("partial", fixture.store.get("account-b", "group-b"))
+            assertEquals("partial", fixture.stored())
         }
 
     @Test
@@ -116,7 +105,7 @@ class NotificationReplyDraftHandoffTest {
             assertFalse(fixture.handoff.stage(target))
             assertEquals(3, fixture.gateway.attempts)
             assertTrue(fixture.handoff.stage(target))
-            assertEquals("partial", fixture.store.get("account-b", "group-b"))
+            assertEquals("partial", fixture.stored())
         }
 
     @Test
@@ -130,24 +119,24 @@ class NotificationReplyDraftHandoffTest {
             assertEquals(1, fixture.failures)
             assertTrue(fixture.handoff.stage(target))
             assertEquals(1, fixture.failures)
-            assertEquals("partial", fixture.store.get("account-b", "group-b"))
+            assertEquals("partial", fixture.stored())
         }
 
     @Test
     fun routingRestartsShareOneNavigationWaitDeadline() =
         runTest {
             val fixture = fixture(debounceMillis = 10_000L)
-            fixture.writer.submit("account-b", "group-b", "queued")
-            val first = async { fixture.handoff.stage(target("partial")) }
+            fixture.submit("queued")
+            val first = async { fixture.stage("partial") }
             runCurrent()
             advanceTimeBy(1_000L)
             first.cancel()
-            val second = async { fixture.handoff.stage(target("partial")) }
+            val second = async { fixture.stage("partial") }
             assertFalse(second.await())
             assertEquals(3_000L, testScheduler.currentTime)
             assertEquals(0, fixture.failures)
             advanceUntilIdle()
-            assertEquals("queued\npartial", fixture.store.get("account-b", "group-b"))
+            assertEquals("queued\npartial", fixture.stored())
         }
 
     @Test
@@ -155,13 +144,13 @@ class NotificationReplyDraftHandoffTest {
         runTest {
             val fixture = fixture()
             fixture.gateway.failBeforeSaveCount = 1
-            val oldGeneration = fixture.writer.submit("account-b", "group-b", "private failed edit")
+            val oldGeneration = fixture.submit("private failed edit")
             advanceUntilIdle()
             fixture.handoff.removeAccount("account-b")
             fixture.writer.removeAccount("account-b")
             assertFalse(fixture.writer.isCurrent("account-b", "group-b", oldGeneration))
-            assertTrue(fixture.handoff.stage(target("fresh reply")))
-            assertEquals("fresh reply", fixture.store.get("account-b", "group-b"))
+            assertTrue(fixture.stage("fresh reply"))
+            assertEquals("fresh reply", fixture.stored())
             assertEquals(1, fixture.gateway.saves)
         }
 
@@ -169,15 +158,10 @@ class NotificationReplyDraftHandoffTest {
     fun plainSignOutSavesAcceptedKeystrokesBeforeRetiringEditorMemory() =
         runTest {
             val fixture = fixture()
-            fixture.writer.submit("account-b", "group-b", "last queued edit")
+            fixture.submit("last queued edit")
             fixture.writer.flushAccount("account-b")
             fixture.writer.removeAccount("account-b")
-            assertEquals(
-                "last queued edit",
-                fixture.gateway.drafts
-                    .getValue("account-b" to "group-b")
-                    .content,
-            )
+            assertEquals("last queued edit", fixture.savedContent())
             assertEquals(1, fixture.gateway.saves)
         }
 
@@ -186,18 +170,13 @@ class NotificationReplyDraftHandoffTest {
         runTest {
             val fixture = fixture()
             fixture.gateway.failBeforeSaveCount = 1
-            fixture.writer.submit("account-b", "group-b", "retained edit")
+            fixture.submit("retained edit")
             advanceUntilIdle()
             assertTrue(fixture.writer.flushAccount("account-b"))
             assertEquals(2, fixture.gateway.attempts)
-            assertEquals(
-                "retained edit",
-                fixture.gateway.drafts
-                    .getValue("account-b" to "group-b")
-                    .content,
-            )
+            assertEquals("retained edit", fixture.savedContent())
             fixture.gateway.failBeforeSaveCount = 2
-            fixture.writer.submit("account-b", "group-b", "cannot persist")
+            fixture.submit("cannot persist")
             advanceUntilIdle()
             assertFalse(fixture.writer.flushAccount("account-b"))
             assertEquals(4, fixture.gateway.attempts)
@@ -208,8 +187,8 @@ class NotificationReplyDraftHandoffTest {
         runTest {
             var accountAvailable = true
             val fixture = fixture(debounceMillis = 10_000L, available = { accountAvailable })
-            fixture.writer.submit("account-b", "group-b", "queued")
-            val navigation = async { fixture.handoff.stage(target("retired reply")) }
+            fixture.submit("queued")
+            val navigation = async { fixture.stage("retired reply") }
             runCurrent()
             accountAvailable = false
             assertFalse(navigation.await())
@@ -217,29 +196,19 @@ class NotificationReplyDraftHandoffTest {
             accountAvailable = true
             advanceUntilIdle()
             assertEquals(1, fixture.gateway.saves)
-            assertEquals(
-                "queued",
-                fixture.gateway.drafts
-                    .getValue("account-b" to "group-b")
-                    .content,
-            )
+            assertEquals("queued", fixture.savedContent())
         }
 
     @Test
     fun accountWipeCancelsQueuedPrivateTextWithoutDiscardingAnotherAccountsEdit() =
         runTest {
             val fixture = fixture()
-            fixture.writer.submit("account-b", "group-b", "wiped private text")
-            fixture.writer.submit("account-a", "group-b", "other account edit")
+            fixture.submit("wiped private text")
+            fixture.submit("other account edit", account = "account-a")
             fixture.writer.removeAccount("account-b")
             advanceUntilIdle()
             assertNull(fixture.gateway.drafts["account-b" to "group-b"])
-            assertEquals(
-                "other account edit",
-                fixture.gateway.drafts
-                    .getValue("account-a" to "group-b")
-                    .content,
-            )
+            assertEquals("other account edit", fixture.savedContent("account-a"))
             assertEquals(1, fixture.gateway.saves)
         }
 
@@ -251,45 +220,40 @@ class NotificationReplyDraftHandoffTest {
             val merge = async { fixture.writer.mergeText("account-b", "group-b", "retired text") }
             advanceUntilIdle()
             assertTrue(merge.isCancelled)
-            assertNull(fixture.store.get("account-b", "group-b"))
+            assertNull(fixture.stored())
         }
 
     @Test
     fun lateSuccessfulImportCannotRetryAfterReceiptPruningAndANewerEdit() =
         runTest {
             val fixture = fixture(debounceMillis = 3_500L)
-            fixture.writer.submit("account-b", "group-b", "queued")
-            assertFalse(fixture.handoff.stage(target("partial")))
+            fixture.submit("queued")
+            assertFalse(fixture.stage("partial"))
             assertEquals(0, fixture.failures)
             advanceUntilIdle()
-            assertEquals("queued\npartial", fixture.store.get("account-b", "group-b"))
+            assertEquals("queued\npartial", fixture.stored())
             assertEquals(0, fixture.failures)
             repeat(33) { index ->
-                val target =
+                val extra =
                     target("another reply").copy(
                         groupIdHex = "other-group-$index",
                         replyDraft = NotificationReplyDraft("other-delivery-$index", "another reply"),
                     )
-                assertTrue(fixture.handoff.stage(target))
+                assertTrue(fixture.handoff.stage(extra))
             }
-            fixture.writer.submit("account-b", "group-b", "newer edit")
+            fixture.submit("newer edit")
             advanceUntilIdle()
             val savesBeforeRetry = fixture.gateway.saves
             fixture.handoff.retryPending("account-b", "group-b")
             assertEquals(savesBeforeRetry, fixture.gateway.saves)
-            assertEquals(
-                "newer edit",
-                fixture.gateway.drafts
-                    .getValue("account-b" to "group-b")
-                    .content,
-            )
+            assertEquals("newer edit", fixture.savedContent())
         }
 
     @Test
     fun failureAfterCancelledWaiterDoesNotPoisonTheNextRouteAttempt() =
         runTest {
             val fixture = fixture()
-            fixture.writer.submit("account-b", "group-b", "pending edit")
+            fixture.submit("pending edit")
             fixture.gateway.failBeforeSaveCount = 4
             val target = target("partial")
             val cancelled = async { fixture.handoff.stage(target) }
@@ -297,17 +261,17 @@ class NotificationReplyDraftHandoffTest {
             cancelled.cancel()
             advanceUntilIdle()
             assertTrue(fixture.handoff.stage(target))
-            assertEquals("pending edit\npartial", fixture.store.get("account-b", "group-b"))
+            assertEquals("pending edit\npartial", fixture.stored())
         }
 
     @Test
     fun pendingComposerKeystrokesAreFlushedBeforeMerge() =
         runTest {
             val fixture = fixture()
-            fixture.writer.submit("account-b", "group-b", "new local edit")
+            fixture.submit("new local edit")
             runCurrent()
-            assertTrue(fixture.handoff.stage(target("partial")))
-            assertEquals("new local edit\npartial", fixture.store.get("account-b", "group-b"))
+            assertTrue(fixture.stage("partial"))
+            assertEquals("new local edit\npartial", fixture.stored())
         }
 
     @Test
@@ -315,12 +279,12 @@ class NotificationReplyDraftHandoffTest {
         runTest {
             val fixture = fixture()
             val completion = fixture.writer.mergeText("account-b", "group-b", "old incoming")
-            fixture.writer.submit("account-b", "group-b", "new local edit")
+            fixture.submit("new local edit")
             fixture.store.set("account-b", "group-b", TextFieldValue("new local edit"))
             fixture.writer.hydrateMergedDraft(fixture.store, "account-b", "group-b", completion) {
                 fixture.hydrations += 1
             }
-            assertEquals("new local edit", fixture.store.get("account-b", "group-b"))
+            assertEquals("new local edit", fixture.stored())
             assertEquals(0, fixture.hydrations)
         }
 
@@ -335,7 +299,7 @@ class NotificationReplyDraftHandoffTest {
             fixture.writer.hydrateMergedDraft(fixture.store, "account-b", "group-b", completion) {
                 fixture.hydrations += 1
             }
-            assertNull(fixture.store.get("account-b", "group-b"))
+            assertNull(fixture.stored())
             assertEquals(0, fixture.hydrations)
         }
 
@@ -344,8 +308,8 @@ class NotificationReplyDraftHandoffTest {
         runTest {
             val fixture = fixture()
             fixture.gateway.drafts["account-b" to "group-b"] = draft("existing\npartial")
-            assertTrue(fixture.handoff.stage(target("partial")))
-            assertEquals("existing\npartial\npartial", fixture.store.get("account-b", "group-b"))
+            assertTrue(fixture.stage("partial"))
+            assertEquals("existing\npartial\npartial", fixture.stored())
         }
 
     @Test
@@ -354,8 +318,8 @@ class NotificationReplyDraftHandoffTest {
             val fixture = fixture()
             fixture.gateway.drafts["account-b" to "group-b"] = draft("existing\npartial")
             fixture.gateway.failBeforeSaveCount = 1
-            assertTrue(fixture.handoff.stage(target("partial")))
-            assertEquals("existing\npartial\npartial", fixture.store.get("account-b", "group-b"))
+            assertTrue(fixture.stage("partial"))
+            assertEquals("existing\npartial\npartial", fixture.stored())
         }
 
     @Test
@@ -363,11 +327,11 @@ class NotificationReplyDraftHandoffTest {
         runTest {
             val fixture = fixture()
             fixture.gateway.failBeforeSaveCount = 3
-            assertFalse(fixture.handoff.stage(target("partial")))
+            assertFalse(fixture.stage("partial"))
             fixture.handoff.retryPending("other-account", "group-b")
             assertEquals(3, fixture.gateway.attempts)
             fixture.handoff.retryPending("account-b", "group-b")
-            assertEquals("partial", fixture.store.get("account-b", "group-b"))
+            assertEquals("partial", fixture.stored())
         }
 
     @Test
@@ -375,11 +339,11 @@ class NotificationReplyDraftHandoffTest {
         runTest {
             val fixture = fixture()
             fixture.gateway.failBeforeSaveCount = 1
-            val generation = fixture.writer.submit("account-b", "group-b", "unsaved local edit")
+            val generation = fixture.submit("unsaved local edit")
             advanceUntilIdle()
             assertNull(fixture.writer.loadIfCurrent("account-b", "group-b", generation))
-            assertTrue(fixture.handoff.stage(target("partial")))
-            assertEquals("unsaved local edit\npartial", fixture.store.get("account-b", "group-b"))
+            assertTrue(fixture.stage("partial"))
+            assertEquals("unsaved local edit\npartial", fixture.stored())
         }
 
     @Test
@@ -387,8 +351,8 @@ class NotificationReplyDraftHandoffTest {
         runTest {
             val fixture = fixture()
             fixture.gateway.cancelNextRead = true
-            assertFalse(fixture.handoff.stage(target("partial")))
-            assertTrue(fixture.handoff.stage(target("partial")))
+            assertFalse(fixture.stage("partial"))
+            assertTrue(fixture.stage("partial"))
         }
 
     private fun TestScope.fixture(
@@ -413,23 +377,21 @@ class NotificationReplyDraftHandoffTest {
                     available = available,
                     onFailed = { it.failures += 1 },
                     nowMillis = { testScheduler.currentTime },
-                ) {
-                    it.hydrations += 1
-                }
+                ) { it.hydrations += 1 }
         }
     }
 
-    private fun target(text: String) =
-        NotificationTarget(
-            "account-b",
-            "group-b",
-            "message-b",
-            NotificationTargetKind.MESSAGE,
-            NotificationReplyDraft("delivery-id", text),
-        )
-
     private fun draft(text: String) = MessageDraftFfi("group-b", text, null, emptyList(), 1L, 2L)
 }
+
+private fun target(text: String) =
+    NotificationTarget(
+        "account-b",
+        "group-b",
+        "message-b",
+        NotificationTargetKind.MESSAGE,
+        NotificationReplyDraft("delivery-id", text),
+    )
 
 private class DraftHandoffFixture(
     val gateway: HandoffDraftGateway,
@@ -439,6 +401,17 @@ private class DraftHandoffFixture(
     lateinit var handoff: NotificationReplyDraftHandoff
     var hydrations = 0
     var failures = 0
+
+    suspend fun stage(text: String): Boolean = handoff.stage(target(text))
+
+    fun submit(
+        text: String,
+        account: String = "account-b",
+    ) = writer.submit(account, "group-b", text)
+
+    fun stored(account: String = "account-b"): String? = store.get(account, "group-b")
+
+    fun savedContent(account: String = "account-b"): String = gateway.drafts.getValue(account to "group-b").content
 }
 
 private class HandoffDraftGateway : MessageDraftGateway {
@@ -456,9 +429,7 @@ private class HandoffDraftGateway : MessageDraftGateway {
         accountRef: String,
         groupIdHex: String,
     ): MessageDraftFfi? {
-        val callback = onNextRead
-        onNextRead = null
-        callback?.invoke()
+        onNextRead?.also { onNextRead = null }?.invoke()
         if (cancelNextRead) {
             cancelNextRead = false
             throw CancellationException("cancelled native delivery")

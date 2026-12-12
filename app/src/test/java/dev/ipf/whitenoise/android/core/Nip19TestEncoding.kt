@@ -41,16 +41,16 @@ private fun createChecksum(
     hrp: String,
     data: List<Int>,
 ): List<Int> {
-    val values = hrpExpand(hrp) + data + List(6) { 0 }
+    val values = bech32HrpExpand(hrp) + data + List(6) { 0 }
     val polymod = bech32Polymod(values) xor 1
     return (0 until 6).map { i -> (polymod ushr (5 * (5 - i))) and 31 }
 }
 
 /** The human-readable part expanded for checksumming. */
-private fun hrpExpand(hrp: String): List<Int> = hrp.map { it.code shr 5 } + listOf(0) + hrp.map { it.code and 31 }
+internal fun bech32HrpExpand(hrp: String): List<Int> = hrp.map { it.code shr 5 } + 0 + hrp.map { it.code and 31 }
 
 /** The bech32 BCH checksum polynomial over [values]. */
-private fun bech32Polymod(values: List<Int>): Int {
+internal fun bech32Polymod(values: List<Int>): Int {
     var checksum = 1
     for (value in values) {
         val top = checksum ushr 25

@@ -36,21 +36,14 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Visible reads against MDK's conversation window: a window that follows the latest must stay following while the
- * reader sits on its newest message, and a parked one returns to the latest only from the window the reader saw
- * (#4805).
- */
+/** Visible reads against MDK's conversation window: following-latest stays following (#4805). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class ConversationVisibleReadWindowTest {
     @get:Rule val composeRule = createComposeRule()
+    private var observing = true
+    private var observed = false
 
-    /**
-     * A window MDK reports following the latest already keeps its newest message in view, so reporting that message
-     * leaves the window alone: anchoring it there would park the window and hold back every later row, including the
-     * reader's own sends. A message below the newest is still reported.
-     */
     @Test
     fun theNewestMessageOfAWindowFollowingTheLatestIsNotAnchored() =
         withWindow(ConversationAnchorKindFfi.LATEST) { _, controller, subscription ->
@@ -60,10 +53,6 @@ class ConversationVisibleReadWindowTest {
             assertEquals(listOf(MESSAGE_A), subscription.anchorReports)
         }
 
-    /**
-     * Through the production read observer: the reader sees B as the newest row, C arrives while B's read is still
-     * being recorded, and the window still follows the latest, so the late report of B must not anchor and park it.
-     */
     @Test
     fun aReadHeldWhileANewerRowArrivesLeavesAFollowingWindowAlone() {
         val readStarted = CountDownLatch(1)
@@ -81,27 +70,18 @@ class ConversationVisibleReadWindowTest {
                 observe(state, controller)
                 awaitCondition { readStarted.count == 0L }
                 val newer = page(MESSAGE_A, MESSAGE_B, MESSAGE_C)
-                subscription.installedWindow =
-                    InstalledConversationWindow(newer, frame(ConversationAnchorKindFfi.LATEST))
+                val latestFrame = frame(ConversationAnchorKindFfi.LATEST)
+                subscription.installedWindow = InstalledConversationWindow(newer, latestFrame)
                 subscription.emitWindow(newer)
                 awaitCondition { controller.retainsTimelineRecord(MESSAGE_C) }
             } finally {
                 releaseRead.countDown()
             }
-            // The report follows the read on the main thread, so give it a settled stretch after the read returns.
-            var settledPolls = 0
-            awaitCondition {
-                if (readReturned.get() > 0 && !controller.timelineSubscriptionActiveCallMutex.isLocked) settledPolls++
-                settledPolls >= SETTLED_POLLS
-            }
+            awaitSettled(controller) { readReturned.get() > 0 }
             assertEquals(emptyList<String>(), subscription.anchorReports)
         }
     }
 
-    /**
-     * The transcript never shows an edit, so a following window whose last raw row is an edit of the newest shown
-     * message still keeps that message in view: reading it through the production observer must not anchor the window.
-     */
     @Test
     fun readingTheNewestShownRowIgnoresATrailingEdit() {
         val reads = AtomicInteger()
@@ -112,19 +92,11 @@ class ConversationVisibleReadWindowTest {
         ) { state, controller, subscription ->
             check(controller.timeline.any { it.record.messageIdHex == EDIT_ID }) { "the edit must be a retained row" }
             observe(state, controller)
-            var settledPolls = 0
-            awaitCondition {
-                if (reads.get() > 0 && !controller.timelineSubscriptionActiveCallMutex.isLocked) settledPolls++
-                settledPolls >= SETTLED_POLLS
-            }
+            awaitSettled(controller) { reads.get() > 0 }
             assertEquals(emptyList<String>(), subscription.anchorReports)
         }
     }
 
-    /**
-     * A read that failed is tried again once the conversation is visible again, even though the reader still sees
-     * the same row: hiding and showing the conversation is what retries it.
-     */
     @Test
     fun aFailedReadRetriesWhenTheConversationIsVisibleAgain() {
         val reads = AtomicInteger()
@@ -141,10 +113,6 @@ class ConversationVisibleReadWindowTest {
         }
     }
 
-    /**
-     * A return asked for the parked window the reader saw must not replace a newer window, such as a jump the screen
-     * has not shown yet; only the window it was asked for returns to the latest.
-     */
     @Test
     fun aParkedWindowReturnsOnlyFromTheRevisionTheReaderSaw() =
         withWindow(ConversationAnchorKindFfi.FIRST_UNREAD) { _, controller, subscription ->
@@ -160,10 +128,6 @@ class ConversationVisibleReadWindowTest {
             assertTrue(controller.window.followsLatest)
         }
 
-    /**
-     * A park that waited for the window's lock must not act on a newer window, such as one a Jump to newest installed
-     * meanwhile, nor once the reader has left history; only the following window it was asked for parks.
-     */
     @Test
     fun aParkActsOnlyOnTheFollowingWindowItWasAskedFor() =
         withWindow(ConversationAnchorKindFfi.LATEST) { _, controller, subscription ->
@@ -176,33 +140,19 @@ class ConversationVisibleReadWindowTest {
             assertEquals(listOf(MESSAGE_A), subscription.anchorReports)
         }
 
-    /**
-     * A row kept on screen from earlier paging can lie older than MDK's window, which cannot anchor on it; the window
-     * then parks at its own oldest row, so arrivals stop sliding it toward the reader's row.
-     */
     @Test
     fun aParkFromARowOlderThanTheWindowAnchorsItsOldestRow() =
         withWindow(ConversationAnchorKindFfi.LATEST) { _, controller, subscription ->
             val seen = checkNotNull(subscription.installedWindow).frame.revision
-            val olderThanWindow = "d0".repeat(32)
-            assertTrue(offMain { controller.parkFollowingWindowAt(olderThanWindow, seen) { true } })
+            assertTrue(offMain { controller.parkFollowingWindowAt("d0".repeat(32), seen) { true } })
             assertEquals(listOf(MESSAGE_A), subscription.anchorReports)
         }
 
-    /**
-     * A return to the latest, as Jump to newest asks, waits for a park already inside its anchor command rather than
-     * moving the window underneath it, so the reader's return is the last word and the window ends up following.
-     */
     @Test
     fun aReturnToTheLatestWaitsForAParkInFlight() =
         withWindow(ConversationAnchorKindFfi.LATEST) { _, controller, subscription ->
             val installed = checkNotNull(subscription.installedWindow)
-            val anchorStarted = CompletableDeferred<Unit>()
-            val releaseAnchor = CompletableDeferred<Unit>()
-            subscription.beforeAnchorReply = {
-                anchorStarted.complete(Unit)
-                releaseAnchor.await()
-            }
+            val (anchorStarted, releaseAnchor) = holdAnchor(subscription)
             subscription.latestReplies += installed.copy(frame = frame(ConversationAnchorKindFfi.LATEST))
             val scope = CoroutineScope(Dispatchers.Default)
             val park = scope.async { controller.parkFollowingWindowAt(MESSAGE_A, installed.frame.revision) { true } }
@@ -219,26 +169,16 @@ class ConversationVisibleReadWindowTest {
             assertTrue(controller.window.followsLatest)
         }
 
-    /**
-     * A return that captured the timeline handle, then waited behind its teardown, must not call into the closed
-     * handle: teardown closes it under the same guard, so the shared return step checks ownership once it holds the
-     * guard. The handle is retired first, so the check is exercised without depending on which waiter queues first.
-     */
     @Test
     fun aReturnQueuedBehindTeardownNeverCallsTheClosedHandle() =
         withWindow(ConversationAnchorKindFfi.LATEST, spare = true) { _, controller, subscription ->
             subscription.endWindows()
             awaitCondition { subscription.closeCallCount == 1 && controller.timelineSubscription !== subscription }
             val guard = controller.timelineSubscriptionActiveCallMutex
-            val returned = offMain { guard.withLock { controller.returnToLatestOn(subscription) } }
-            assertFalse(returned)
+            assertFalse(offMain { guard.withLock { controller.returnToLatestOn(subscription) } })
             assertEquals("the closed handle must not be asked to return", 0, subscription.returnToLatestCallCount)
         }
 
-    /**
-     * A send prepared while a park is still in flight waits for it, then returns the window the park left behind, so
-     * the send is never held back by a window that parked underneath its reveal.
-     */
     @Test
     fun aSendWaitsForAParkInFlightThenReturnsTheWindow() =
         withWindow(ConversationAnchorKindFfi.LATEST) { _, controller, subscription ->
@@ -261,7 +201,6 @@ class ConversationVisibleReadWindowTest {
             assertTrue(controller.window.followsLatest)
         }
 
-    /** A parked window whose return MDK does not answer is not ready for a send's reveal. */
     @Test
     fun aSendWhoseReturnFailsIsNotPrepared() =
         withWindow(ConversationAnchorKindFfi.FIRST_UNREAD) { _, controller, subscription ->
@@ -270,11 +209,6 @@ class ConversationVisibleReadWindowTest {
             assertFalse(controller.window.followsLatest)
         }
 
-    /**
-     * Through the send reveal's own preparation: a parked window whose first return MDK does not answer still
-     * reaches the latest through the bounded recovery that follows, instead of the reveal giving up, and is ready only
-     * once the window follows the latest.
-     */
     @Test
     fun aSendRecoversAfterAReturnMdkDidNotAnswer() =
         withWindow(ConversationAnchorKindFfi.FIRST_UNREAD) { _, controller, subscription ->
@@ -286,10 +220,17 @@ class ConversationVisibleReadWindowTest {
             assertTrue(controller.window.followsLatest)
         }
 
-    /**
-     * Holds [subscription]'s next anchor command until the returned release completes, running [onAnchor] first, as
-     * MDK installs the anchored window before it answers. Returns the started signal and the release.
-     */
+    private fun awaitSettled(
+        controller: ConversationController,
+        ready: () -> Boolean,
+    ) {
+        var settledPolls = 0
+        awaitCondition {
+            if (ready() && !controller.timelineSubscriptionActiveCallMutex.isLocked) settledPolls++
+            settledPolls >= SETTLED_POLLS
+        }
+    }
+
     private fun holdAnchor(
         subscription: ScriptedConversationTimelineSubscription,
         onAnchor: () -> Unit = {},
@@ -304,25 +245,18 @@ class ConversationVisibleReadWindowTest {
         return started to release
     }
 
-    /** Reports [messageId] off the main thread, which its page apply needs, and returns the report's result. */
     private fun report(
         controller: ConversationController,
         messageId: String,
         subscription: ScriptedConversationTimelineSubscription,
     ): Boolean = offMain { controller.reportVisibleMessage(messageId, subscription) }
 
-    /** Runs [block] off the main thread while idling the looper its main-thread commit needs. */
     private fun offMain(block: suspend () -> Boolean): Boolean {
         val reply = CoroutineScope(Dispatchers.Default).async { block() }
         awaitCondition { reply.isCompleted }
         return runBlocking { reply.await() }
     }
 
-    /**
-     * Runs [check] on a live controller over rows A and B whose installed window reports [kind]. [onRead] runs inside
-     * each native mark-read before it answers; [spare] scripts a second subscription for a reopen, and [trailing]
-     * rows follow B in the opening window.
-     */
     private fun withWindow(
         kind: ConversationAnchorKindFfi,
         spare: Boolean = false,
@@ -348,7 +282,6 @@ class ConversationVisibleReadWindowTest {
         val opening = page(MESSAGE_A, MESSAGE_B).let { it.copy(messages = it.messages + trailing) }
         val subscription = ScriptedConversationTimelineSubscription(opening, anchorPage = opening)
         subscription.installedWindow = InstalledConversationWindow(opening, frame(kind))
-        // A spare subscription answers the reopen that follows a torn-down stream.
         val scripts = listOfNotNull(subscription, ScriptedConversationTimelineSubscription(opening).takeIf { spare })
         state.liveSubscriptionOverrides.conversation =
             ScriptedConversationLiveSubscriptions(scripts, conversationTimelineTestGroup()).subscriptions
@@ -363,7 +296,6 @@ class ConversationVisibleReadWindowTest {
                 composeRule.runOnIdle { observing = false }
                 composeRule.waitForIdle()
             } else {
-                // Without content the rule's idle waits first wait seconds for a Compose root; idle Android directly.
                 shadowOf(Looper.getMainLooper()).idle()
             }
             controller.onCleared()
@@ -371,12 +303,6 @@ class ConversationVisibleReadWindowTest {
         }
     }
 
-    private var observing = true
-
-    /** Whether [observe] set content, so teardown has a Compose root to wait on. */
-    private var observed = false
-
-    /** Mounts the production read observer, settled on B, and gives the conversation visible foreground ownership. */
     private fun observe(
         state: WhiteNoiseAppState,
         controller: ConversationController,
@@ -393,7 +319,6 @@ class ConversationVisibleReadWindowTest {
         }
     }
 
-    /** Waits for [condition] while advancing the paused Android handler that batches window delivery. */
     private fun awaitCondition(condition: () -> Boolean) {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
@@ -402,7 +327,6 @@ class ConversationVisibleReadWindowTest {
         }
     }
 
-    /** A controller bound to the fixture account, so reads use its real opened timeline. */
     private fun controller(
         state: WhiteNoiseAppState,
         row: ChatListRowFfi,
@@ -416,7 +340,6 @@ class ConversationVisibleReadWindowTest {
         startOnConstruction = true,
     )
 
-    /** A lifecycle owner held in the resumed state. */
     private class ResumedOwner : LifecycleOwner {
         override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
     }
@@ -429,13 +352,11 @@ class ConversationVisibleReadWindowTest {
         const val LATCH_SECONDS = 15L
         const val SETTLED_POLLS = 30
 
-        /** Rows [ids] in timeline order. */
         fun page(vararg ids: String): TimelinePageFfi {
             val rows = ids.mapIndexed { index, id -> timelineRecord(id, timelineAt = (index + 1).toULong()) }
             return timelinePage(*rows.toTypedArray())
         }
 
-        /** A window sidecar at revision [sequence] whose MDK anchor outcome is [kind]. */
         fun frame(
             kind: ConversationAnchorKindFfi,
             sequence: ULong = 1uL,
@@ -444,7 +365,6 @@ class ConversationVisibleReadWindowTest {
             anchor = ConversationAnchorOutcomeFfi(kind, 1u),
         )
 
-        /** The unread reminder row the fixture serves; its read clears the manual flag. */
         fun reminderRow(): ChatListRowFfi =
             notificationChatListRow().copy(
                 lastReadMessageIdHex = MESSAGE_B,
@@ -453,7 +373,6 @@ class ConversationVisibleReadWindowTest {
                 unreadCount = 0uL,
             )
 
-        /** The fixture's running local account. */
         fun account() =
             StateRecords.accountSummary(
                 label = ConversationTimelineTestIds.ACCOUNT_REF,

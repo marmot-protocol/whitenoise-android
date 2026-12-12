@@ -10,44 +10,57 @@ import org.junit.Test
 import java.net.InetAddress
 
 class RelayUrlsTest {
+    private fun assertAcceptable(
+        expected: Boolean,
+        vararg urls: String,
+    ) = urls.forEach { assertEquals(it, expected, isAcceptableRelayUrl(it)) }
+
+    private fun assertAttention(
+        expected: RelayAddressAttention,
+        vararg urls: String,
+    ) = urls.forEach { assertEquals(it, expected, relayAddressAttention(it)) }
+
     @Test
     fun normalizeRelayUrlsTrimsDropsInvalidAndDeduplicates() {
-        assertEquals(
-            listOf("wss://relay.example", "wss://xn--e1afmkfd.xn--p1ai"),
-            normalizeRelayUrls(
-                listOf(
-                    "  wss://relay.example  ",
-                    "",
-                    "wss://relay.example",
-                    "WSS://relay.example",
-                    "wss://пример.рф",
-                    "wss://xn--e1afmkfd.xn--p1ai",
-                    " ws://localhost:7777 ",
-                    "https://relay.example",
-                    "wss://",
-                    "wss://?bad",
-                    "wss://user:pass@relay.example",
-                ),
-            ),
-        )
+        val raw =
+            listOf(
+                "  wss://relay.example  ",
+                "",
+                "wss://relay.example",
+                "WSS://relay.example",
+                "wss://пример.рф",
+                "wss://xn--e1afmkfd.xn--p1ai",
+                " ws://localhost:7777 ",
+                "https://relay.example",
+                "wss://",
+                "wss://?bad",
+                "wss://user:pass@relay.example",
+            )
+        assertEquals(listOf("wss://relay.example", "wss://xn--e1afmkfd.xn--p1ai"), normalizeRelayUrls(raw))
     }
 
     @Test
     fun relayUrlValidationRequiresSecureWebsocketWithHost() {
-        assertEquals(true, isAcceptableRelayUrl("wss://relay.example"))
-        assertEquals(true, isAcceptableRelayUrl("WSS://relay.example"))
-        assertEquals(true, isAcceptableRelayUrl(" wss://relay.example/path "))
-        assertEquals(true, isAcceptableRelayUrl("wss://relay.example:443"))
-        assertEquals(true, isAcceptableRelayUrl("wss://пример.рф"))
-        assertEquals(false, isAcceptableRelayUrl("ws://relay.example"))
-        assertEquals(false, isAcceptableRelayUrl("https://relay.example"))
-        assertEquals(false, isAcceptableRelayUrl("wss://"))
-        assertEquals(false, isAcceptableRelayUrl("wss://?bad"))
-        assertEquals(false, isAcceptableRelayUrl("wss://user:pass@relay.example"))
-        assertEquals(false, isAcceptableRelayUrl("wss://bad host.example"))
-        assertEquals(false, isAcceptableRelayUrl("not a url"))
-        assertEquals(false, isAcceptableRelayUrl("wss://relay.example:7777"))
-        assertEquals(false, isAcceptableRelayUrl("wss://relay.example:8443"))
+        assertAcceptable(
+            true,
+            "wss://relay.example",
+            "WSS://relay.example",
+            " wss://relay.example/path ",
+            "wss://relay.example:443",
+            "wss://пример.рф",
+        )
+        assertAcceptable(
+            false,
+            "ws://relay.example",
+            "https://relay.example",
+            "wss://",
+            "wss://?bad",
+            "wss://user:pass@relay.example",
+            "wss://bad host.example",
+            "not a url",
+            "wss://relay.example:7777",
+            "wss://relay.example:8443",
+        )
     }
 
     @Test
@@ -57,263 +70,247 @@ class RelayUrlsTest {
 
     @Test
     fun relayUrlValidationAllowsWhiteNoiseAndExternalPublicHosts() {
-        assertTrue(isAcceptableRelayUrl("wss://relay.us.whitenoise.chat"))
-        assertTrue(isAcceptableRelayUrl("wss://relay.eu.whitenoise.chat"))
-        assertTrue(isAcceptableRelayUrl("wss://relay.example"))
-        assertEquals(
-            listOf("wss://relay.example"),
-            normalizeRelayUrls(listOf("wss://relay.example")),
-        )
+        assertAcceptable(true, US_RELAY, EU_RELAY, "wss://relay.example")
+        assertEquals(listOf("wss://relay.example"), normalizeRelayUrls(listOf("wss://relay.example")))
     }
 
     @Test
     fun relayUrlValidationDistinguishesValidExternalHostFromInvalidUrl() {
-        assertEquals(
-            RelayUrlValidationResult.Invalid,
-            relayUrlValidationResult("https://relay.example"),
-        )
-        assertEquals(
-            RelayUrlValidationResult.Acceptable,
-            relayUrlValidationResult("wss://relay.example"),
-        )
+        assertEquals(RelayUrlValidationResult.Invalid, relayUrlValidationResult("https://relay.example"))
+        assertEquals(RelayUrlValidationResult.Acceptable, relayUrlValidationResult("wss://relay.example"))
     }
 
     @Test
     fun additionPreservesImportedExternalRelaysWhenAppendingWhiteNoiseRelay() {
-        assertEquals(
-            RelayListEditPlan(
-                relays = listOf("wss://external.example", "wss://relay.us.whitenoise.chat"),
-                requiredRelay = "wss://relay.us.whitenoise.chat",
-            ),
-            relayListAfterAddition(
-                currentRelays = listOf("wss://external.example"),
-                relayToAdd = "wss://relay.us.whitenoise.chat",
-            ),
-        )
+        val expected = RelayListEditPlan(listOf(EXT, US_RELAY), requiredRelay = US_RELAY)
+        assertEquals(expected, relayListAfterAddition(listOf(EXT), US_RELAY))
     }
 
     @Test
     fun additionAcceptsExternalRelayAndPreservesWhiteNoiseRelay() {
-        assertEquals(
-            RelayListEditPlan(
-                relays = listOf("wss://relay.us.whitenoise.chat", "wss://external.example"),
-                requiredRelay = "wss://external.example",
-            ),
-            relayListAfterAddition(
-                currentRelays = listOf("wss://relay.us.whitenoise.chat"),
-                relayToAdd = "wss://external.example",
-            ),
-        )
+        val expected = RelayListEditPlan(listOf(US_RELAY, EXT), requiredRelay = EXT)
+        assertEquals(expected, relayListAfterAddition(listOf(US_RELAY), EXT))
     }
 
     @Test
     fun removalPreservesUnselectedImportedExternalRelays() {
-        assertEquals(
-            RelayListEditPlan(
-                relays = listOf("wss://relay.us.whitenoise.chat", "wss://two.external.example"),
-            ),
-            relayListAfterRemoval(
-                currentRelays =
-                    listOf(
-                        "wss://relay.us.whitenoise.chat",
-                        "wss://one.external.example",
-                        "wss://two.external.example",
-                    ),
-                relayToRemove = "wss://one.external.example",
-            ),
-        )
+        val expected = RelayListEditPlan(listOf(US_RELAY, EXT_TWO))
+        assertEquals(expected, relayListAfterRemoval(listOf(US_RELAY, EXT_ONE, EXT_TWO), EXT_ONE))
     }
 
     @Test
     fun removalKeepsRemainingExternalRelayWithoutReplacingItWithDefaults() {
-        assertEquals(
-            RelayListEditPlan(
-                relays = listOf("wss://two.external.example"),
-            ),
-            relayListAfterRemoval(
-                currentRelays = listOf("wss://one.external.example", "wss://two.external.example"),
-                relayToRemove = "wss://one.external.example",
-            ),
-        )
+        assertEquals(RelayListEditPlan(listOf(EXT_TWO)), relayListAfterRemoval(listOf(EXT_ONE, EXT_TWO), EXT_ONE))
     }
 
     @Test
     fun removalFallsBackToWhiteNoiseRelaysWhenNoRelayRemains() {
-        assertEquals(
-            RelayListEditPlan(relays = MarmotClient.bootstrapRelays),
-            relayListAfterRemoval(
-                currentRelays = listOf("wss://one.external.example"),
-                relayToRemove = "wss://one.external.example",
-            ),
-        )
+        assertEquals(RelayListEditPlan(MarmotClient.bootstrapRelays), relayListAfterRemoval(listOf(EXT_ONE), EXT_ONE))
     }
 
     @Test
     fun externalRelayKeepsWhiteNoiseRelayRemovable() {
-        val relays = listOf("wss://relay.us.whitenoise.chat", "wss://external.example")
-        assertTrue(canRemoveRelay(currentRelays = relays, relay = "wss://relay.us.whitenoise.chat"))
-        assertTrue(canRemoveRelay(currentRelays = relays, relay = "wss://external.example"))
-        assertFalse(canRemoveRelay(currentRelays = listOf(relays.first()), relay = relays.first()))
+        val relays = listOf(US_RELAY, EXT)
+        assertTrue(canRemoveRelay(relays, US_RELAY))
+        assertTrue(canRemoveRelay(relays, EXT))
+        assertFalse(canRemoveRelay(listOf(US_RELAY), US_RELAY))
     }
 
     @Test
     fun publishClassificationPreservesAllowedExternalRelaysAndDropsUnsafeImports() {
-        val plan =
-            RelayListEditPlan(
-                relays = listOf("wss://external.example", "wss://retired.example", "wss://relay.us.whitenoise.chat"),
-                requiredRelay = "wss://relay.us.whitenoise.chat",
+        val plan = RelayListEditPlan(listOf(EXT, "wss://retired.example", US_RELAY), requiredRelay = US_RELAY)
+        val classifications =
+            listOf(
+                classified(EXT, RelayEndpointPolicyFfi.ALLOWED),
+                classified("wss://retired.example", RelayEndpointPolicyFfi.RETIRED),
+                classified(US_RELAY, RelayEndpointPolicyFfi.ALLOWED),
             )
-        assertEquals(
-            listOf("wss://external.example", "wss://relay.us.whitenoise.chat"),
-            allowedRelayUrlsForPublish(
-                plan,
-                listOf(
-                    classified("wss://external.example", RelayEndpointPolicyFfi.ALLOWED),
-                    classified("wss://retired.example", RelayEndpointPolicyFfi.RETIRED),
-                    classified("wss://relay.us.whitenoise.chat", RelayEndpointPolicyFfi.ALLOWED),
-                ),
-            ),
-        )
+        assertEquals(listOf(EXT, US_RELAY), allowedRelayUrlsForPublish(plan, classifications))
     }
 
     @Test
     fun publishClassificationRejectsNewRelayThatMarmotKitBlocks() {
         val newRelay = "wss://unsafe.example"
-        assertEquals(
-            null,
-            allowedRelayUrlsForPublish(
-                RelayListEditPlan(
-                    relays = listOf("wss://external.example", newRelay),
-                    requiredRelay = newRelay,
-                ),
-                listOf(
-                    classified("wss://external.example", RelayEndpointPolicyFfi.ALLOWED),
-                    classified(newRelay, RelayEndpointPolicyFfi.UNSAFE),
-                ),
-            ),
-        )
+        val plan = RelayListEditPlan(listOf(EXT, newRelay), requiredRelay = newRelay)
+        val classifications =
+            listOf(classified(EXT, RelayEndpointPolicyFfi.ALLOWED), classified(newRelay, RelayEndpointPolicyFfi.UNSAFE))
+        assertEquals(null, allowedRelayUrlsForPublish(plan, classifications))
     }
 
     @Test
     fun publishClassificationAcceptsMarmotKitTrailingSlashNormalization() {
-        val newRelay = "wss://external.example"
-        assertEquals(
-            listOf("wss://external.example/"),
-            allowedRelayUrlsForPublish(
-                RelayListEditPlan(relays = listOf(newRelay), requiredRelay = newRelay),
-                listOf(
-                    classified(
-                        endpoint = newRelay,
-                        policy = RelayEndpointPolicyFfi.ALLOWED,
-                        normalizedEndpoint = "$newRelay/",
-                    ),
-                ),
-            ),
-        )
+        val plan = RelayListEditPlan(listOf(EXT), requiredRelay = EXT)
+        val classifications = listOf(classified(EXT, RelayEndpointPolicyFfi.ALLOWED, normalizedEndpoint = "$EXT/"))
+        assertEquals(listOf("$EXT/"), allowedRelayUrlsForPublish(plan, classifications))
     }
 
     @Test
     fun relayUrlValidationRejectsPrivateAndLoopbackHosts() {
-        // SSRF guard (#82): protocol relay URLs must not target loopback or the local network.
-        assertEquals(false, isAcceptableRelayUrl("wss://[::1]:7777"))
-        assertEquals(false, isAcceptableRelayUrl("wss://127.0.0.1"))
-        assertEquals(false, isAcceptableRelayUrl("wss://10.0.0.1:7777"))
-        assertEquals(false, isAcceptableRelayUrl("wss://192.168.1.1"))
-        assertEquals(false, isAcceptableRelayUrl("wss://172.16.5.5"))
-        assertEquals(false, isAcceptableRelayUrl("wss://169.254.0.1"))
-        assertEquals(false, isAcceptableRelayUrl("wss://localhost:7777"))
-        // normalizeRelayUrls drops them too.
+        assertAcceptable(
+            false,
+            "wss://[::1]:7777",
+            "wss://127.0.0.1",
+            "wss://10.0.0.1:7777",
+            "wss://192.168.1.1",
+            "wss://172.16.5.5",
+            "wss://169.254.0.1",
+            "wss://localhost:7777",
+        )
         assertEquals(emptyList<String>(), normalizeRelayUrls(listOf("wss://127.0.0.1", "wss://[::1]:7777")))
     }
 
     @Test
-    fun relayUrlResolveTimeCheckRejectsPrivateResolvedAddresses() {
-        val resolveToLoopback: RelayHostResolver = { arrayOf(ipv4(127, 0, 0, 1)) }
-        assertEquals(
-            RelayResolveTimeCheckResult.Blocked,
-            relayUrlResolveTimeCheckResult("wss://rebind.example", resolveToLoopback),
-        )
-        assertFalse(relayUrlPassesResolveTimeCheck("wss://rebind.example", resolveToLoopback))
-    }
+    fun relayUrlResolveTimeCheckRejectsPrivateResolvedAddresses() =
+        assertResolveCheck("wss://rebind.example", RelayResolveTimeCheckResult.Blocked, false) {
+            arrayOf(ipv4(127, 0, 0, 1))
+        }
 
     @Test
     fun relayUrlResolveTimeCheckReportsDnsFailures() {
-        val failResolve: RelayHostResolver = { null }
-        assertEquals(
-            RelayResolveTimeCheckResult.Unavailable,
-            relayUrlResolveTimeCheckResult("wss://relay.example", failResolve),
-        )
-        assertFalse(relayUrlPassesResolveTimeCheck("wss://relay.example", failResolve))
+        assertResolveCheck("wss://relay.example", RelayResolveTimeCheckResult.Unavailable, false) { null }
     }
 
     @Test
-    fun relayUrlResolveTimeCheckAcceptsPublicResolvedAddresses() {
-        val resolveToPublic: RelayHostResolver = { arrayOf(ipv4(8, 8, 8, 8)) }
-        assertEquals(
-            RelayResolveTimeCheckResult.Passed,
-            relayUrlResolveTimeCheckResult("wss://relay.example", resolveToPublic),
-        )
-        assertTrue(relayUrlPassesResolveTimeCheck("wss://relay.example", resolveToPublic))
-    }
+    fun relayUrlResolveTimeCheckAcceptsPublicResolvedAddresses() =
+        assertResolveCheck("wss://relay.example", RelayResolveTimeCheckResult.Passed, true) {
+            arrayOf(ipv4(8, 8, 8, 8))
+        }
 
     @Test
     fun relayUrlResolveTimeCheckLeavesCheapValidationSynchronous() {
-        // UI validation needs no DNS, so an unresolvable hostname still passes.
         assertTrue(isAcceptableRelayUrl("wss://rebind.example"))
-        val resolveToLoopback: RelayHostResolver = { arrayOf(ipv4(127, 0, 0, 1)) }
-        assertFalse(relayUrlPassesResolveTimeCheck("wss://rebind.example", resolveToLoopback))
+        assertFalse(relayUrlPassesResolveTimeCheck("wss://rebind.example") { arrayOf(ipv4(127, 0, 0, 1)) })
     }
 
     @Test
     fun requiredRelayResolveTimeCheckChecksOnlyNewAddition() {
         val resolvedHosts = mutableListOf<String>()
-        val resolveToPublic: RelayHostResolver = { host ->
-            resolvedHosts += host
-            arrayOf(ipv4(8, 8, 8, 8))
-        }
-        assertEquals(
-            RelayResolveTimeCheckResult.Passed,
-            requiredRelayResolveTimeCheckResult(
-                RelayListEditPlan(
-                    relays = listOf("wss://unreachable-import.example", "wss://new-relay.example"),
-                    requiredRelay = "wss://new-relay.example",
-                ),
-                resolveToPublic,
-            ),
-        )
+        val resolver: RelayHostResolver = { host -> arrayOf(ipv4(8, 8, 8, 8)).also { resolvedHosts += host } }
+        val added = "wss://new-relay.example"
+        val plan = RelayListEditPlan(listOf("wss://unreachable-import.example", added), added)
+        assertEquals(RelayResolveTimeCheckResult.Passed, requiredRelayResolveTimeCheckResult(plan, resolver))
         assertEquals(listOf("new-relay.example"), resolvedHosts)
     }
 
     @Test
     fun requiredRelayResolveTimeCheckRejectsPrivateNewAddition() {
-        val resolveToLoopback: RelayHostResolver = { arrayOf(ipv4(127, 0, 0, 1)) }
-        assertEquals(
-            RelayResolveTimeCheckResult.Blocked,
-            requiredRelayResolveTimeCheckResult(
-                RelayListEditPlan(
-                    relays = listOf("wss://existing.example", "wss://rebind.example"),
-                    requiredRelay = "wss://rebind.example",
-                ),
-                resolveToLoopback,
-            ),
-        )
+        val plan = RelayListEditPlan(listOf("wss://existing.example", "wss://rebind.example"), "wss://rebind.example")
+        val actual = requiredRelayResolveTimeCheckResult(plan) { arrayOf(ipv4(127, 0, 0, 1)) }
+        assertEquals(RelayResolveTimeCheckResult.Blocked, actual)
     }
 
     @Test
     fun requiredRelayResolveTimeCheckSkipsRemovalPlan() {
         var resolveCalls = 0
-        val failIfCalled: RelayHostResolver = {
-            resolveCalls += 1
-            null
-        }
-        assertEquals(
-            RelayResolveTimeCheckResult.Passed,
-            requiredRelayResolveTimeCheckResult(
-                RelayListEditPlan(relays = listOf("wss://unreachable-import.example")),
-                failIfCalled,
-            ),
-        )
+        val plan = RelayListEditPlan(listOf("wss://unreachable-import.example"))
+        val actual = requiredRelayResolveTimeCheckResult(plan) { null.also { resolveCalls++ } }
+        assertEquals(RelayResolveTimeCheckResult.Passed, actual)
         assertEquals(0, resolveCalls)
+    }
+
+    @Test
+    fun bootstrapRelaysSatisfyRelayUrlValidation() {
+        assertEquals(emptyList<String>(), MarmotClient.bootstrapRelays.filterNot { isAcceptableRelayUrl(it) })
+    }
+
+    @Test
+    fun accountRelaysAddGeneralPurposeRelaysToTheBootstrapSet() {
+        val extras = listOf("wss://nos.lol", "wss://relay.primal.net", "wss://whitenoise.nostrdev.com")
+        assertEquals(listOf(US_RELAY, EU_RELAY) + extras, MarmotClient.accountRelays)
+        assertEquals(emptyList<String>(), MarmotClient.accountRelays.filterNot { isAcceptableRelayUrl(it) })
+    }
+
+    @Test
+    fun bootstrapRelaysUseOnlyWhiteNoiseRegionalRelays() {
+        assertEquals(listOf(US_RELAY, EU_RELAY), MarmotClient.bootstrapRelays)
+    }
+
+    @Test
+    fun accountRelayListsExposeOnlyNip65AndInboxKinds() {
+        assertEquals(listOf(RelayListKind.Nip65, RelayListKind.Inbox), RelayListKind.entries.toList())
+    }
+
+    @Test
+    fun validOnionHostIsClassifiedAsNeedingTorNotInsecure() =
+        assertAttention(
+            RelayAddressAttention.OnionRequiresTor,
+            "ws://$ONION_V3.onion",
+            "WS://${ONION_V3.uppercase()}.ONION/",
+            "ws://$ONION_V3.onion:8080/nostr?x=1",
+            "wss://$ONION_V3.onion",
+            "ws://relay.$ONION_V3.onion.",
+        )
+
+    @Test
+    fun clearnetWebsocketKeepsInsecureTransportWarning() {
+        val insecure = RelayAddressAttention.InsecureTransport
+        assertAttention(insecure, "ws://relay.example.com", " ws://relay.example.com:7777/x ")
+        assertAttention(RelayAddressAttention.None, "wss://relay.example.com", US_RELAY)
+    }
+
+    @Test
+    fun deceptiveOnionSubstringsAreClassifiedByTheParsedHost() {
+        assertAttention(
+            RelayAddressAttention.InsecureTransport,
+            "ws://$ONION_V3.onion.example",
+            "ws://evil.example/$ONION_V3.onion",
+            "ws://evil.example/?h=$ONION_V3.onion",
+            "ws://evil.example#$ONION_V3.onion",
+            "ws://onion",
+        )
+        assertEquals(RelayAddressAttention.Unusable, relayAddressAttention("ws://$ONION_V3.onion@evil.example"))
+        assertEquals(RelayAddressAttention.None, relayAddressAttention("wss://onion.example.com/$ONION_V3.onion"))
+        listOf("$ONION_V3.onion.example", "onion", "myonion").forEach { assertFalse(isOnionHost(it)) }
+    }
+
+    @Test
+    fun anyOnionDomainNeedsTorLikeMdk() {
+        assertAttention(
+            RelayAddressAttention.OnionRequiresTor,
+            "ws://hidden.onion",
+            "wss://hidden.onion",
+            "wss://Hidden.ONION.",
+            "ws://a.b.onion:9000",
+        )
+        assertTrue(isOnionHost("$ONION_V3.onion"))
+        assertTrue(isOnionHost("sub.$ONION_V3.onion."))
+    }
+
+    @Test
+    fun unsupportedAndMalformedAddressesAreUnusable() =
+        assertAttention(
+            RelayAddressAttention.Unusable,
+            "http://$ONION_V3.onion",
+            "ws://localhost:7777",
+            "ws://10.0.0.1",
+            "wss://relay.example.com:7777",
+            "wss://user@relay.example.com",
+            "not a url",
+            "",
+        )
+
+    @Test
+    fun onionClassificationDoesNotWidenEditorOrPublishPolicy() {
+        val onion = "ws://$ONION_V3.onion"
+        assertFalse(isAcceptableRelayUrl(onion))
+        assertEquals(emptyList<String>(), normalizeRelayUrls(listOf(onion)))
+        val plan = RelayListEditPlan(listOf("wss://relay.example.com", "wss://$ONION_V3.onion"))
+        val classifications =
+            listOf(
+                classified("wss://relay.example.com", RelayEndpointPolicyFfi.ALLOWED),
+                classified("wss://$ONION_V3.onion", RelayEndpointPolicyFfi.UNSAFE),
+            )
+        assertEquals(listOf("wss://relay.example.com"), allowedRelayUrlsForPublish(plan, classifications))
+    }
+
+    private fun assertResolveCheck(
+        url: String,
+        expected: RelayResolveTimeCheckResult,
+        passes: Boolean,
+        resolver: RelayHostResolver,
+    ) {
+        assertEquals(expected, relayUrlResolveTimeCheckResult(url, resolver))
+        assertEquals(passes, relayUrlPassesResolveTimeCheck(url, resolver))
     }
 
     private fun ipv4(
@@ -327,144 +324,14 @@ class RelayUrlsTest {
         endpoint: String,
         policy: RelayEndpointPolicyFfi,
         normalizedEndpoint: String? = endpoint,
-    ): RelayEndpointClassificationFfi =
-        RelayEndpointClassificationFfi(
-            endpoint = endpoint,
-            normalizedEndpoint = normalizedEndpoint,
-            policy = policy,
-        )
+    ) = RelayEndpointClassificationFfi(endpoint, normalizedEndpoint, policy)
 
-    @Test
-    fun bootstrapRelaysSatisfyRelayUrlValidation() {
-        assertEquals(emptyList<String>(), MarmotClient.bootstrapRelays.filterNot { isAcceptableRelayUrl(it) })
-    }
-
-    /** New NIP-65 defaults retain both messaging relays and add only acceptable public relay URLs. */
-    @Test
-    fun accountRelaysAddGeneralPurposeRelaysToTheBootstrapSet() {
-        assertEquals(
-            listOf(
-                "wss://relay.us.whitenoise.chat",
-                "wss://relay.eu.whitenoise.chat",
-                "wss://nos.lol",
-                "wss://relay.primal.net",
-                "wss://whitenoise.nostrdev.com",
-            ),
-            MarmotClient.accountRelays,
-        )
-        assertEquals(emptyList<String>(), MarmotClient.accountRelays.filterNot { isAcceptableRelayUrl(it) })
-    }
-
-    @Test
-    fun bootstrapRelaysUseOnlyWhiteNoiseRegionalRelays() {
-        assertEquals(
-            listOf(
-                "wss://relay.us.whitenoise.chat",
-                "wss://relay.eu.whitenoise.chat",
-            ),
-            MarmotClient.bootstrapRelays,
-        )
-    }
-
-    @Test
-    fun accountRelayListsExposeOnlyNip65AndInboxKinds() {
-        assertEquals(listOf(RelayListKind.Nip65, RelayListKind.Inbox), RelayListKind.entries.toList())
-    }
-
-    /** An onion host is an onion relay over ws or wss, never an insecure-transport warning. */
-    @Test
-    fun validOnionHostIsClassifiedAsNeedingTorNotInsecure() {
-        listOf(
-            "ws://$ONION_V3.onion",
-            "WS://${ONION_V3.uppercase()}.ONION/",
-            "ws://$ONION_V3.onion:8080/nostr?x=1",
-            "wss://$ONION_V3.onion",
-            "ws://relay.$ONION_V3.onion.",
-        ).forEach { url ->
-            assertEquals(url, RelayAddressAttention.OnionRequiresTor, relayAddressAttention(url))
-        }
-    }
-
-    /** Ordinary clearnet ws:// keeps the insecure-transport classification; secure wss:// needs nothing. */
-    @Test
-    fun clearnetWebsocketKeepsInsecureTransportWarning() {
-        assertEquals(RelayAddressAttention.InsecureTransport, relayAddressAttention("ws://relay.example.com"))
-        assertEquals(RelayAddressAttention.InsecureTransport, relayAddressAttention(" ws://relay.example.com:7777/x "))
-        assertEquals(RelayAddressAttention.None, relayAddressAttention("wss://relay.example.com"))
-        assertEquals(RelayAddressAttention.None, relayAddressAttention("wss://relay.us.whitenoise.chat"))
-    }
-
-    /** ".onion" in a path, query, fragment, username or a longer suffix does not make a host an onion relay. */
-    @Test
-    fun deceptiveOnionSubstringsAreClassifiedByTheParsedHost() {
-        assertEquals(
-            RelayAddressAttention.InsecureTransport,
-            relayAddressAttention("ws://$ONION_V3.onion.example"),
-        )
-        assertEquals(
-            RelayAddressAttention.InsecureTransport,
-            relayAddressAttention("ws://evil.example/$ONION_V3.onion"),
-        )
-        assertEquals(
-            RelayAddressAttention.InsecureTransport,
-            relayAddressAttention("ws://evil.example/?h=$ONION_V3.onion"),
-        )
-        assertEquals(
-            RelayAddressAttention.InsecureTransport,
-            relayAddressAttention("ws://evil.example#$ONION_V3.onion"),
-        )
-        assertEquals(RelayAddressAttention.Unusable, relayAddressAttention("ws://$ONION_V3.onion@evil.example"))
-        assertEquals(RelayAddressAttention.None, relayAddressAttention("wss://onion.example.com/$ONION_V3.onion"))
-        assertEquals(RelayAddressAttention.InsecureTransport, relayAddressAttention("ws://onion"))
-        assertFalse(isOnionHost("$ONION_V3.onion.example"))
-        assertFalse(isOnionHost("onion"))
-        assertFalse(isOnionHost("myonion"))
-    }
-
-    /** Any `.onion` domain is an onion relay, as in MDK's TorRequired rule, without a v3 address check. */
-    @Test
-    fun anyOnionDomainNeedsTorLikeMdk() {
-        listOf("ws://hidden.onion", "wss://hidden.onion", "wss://Hidden.ONION.", "ws://a.b.onion:9000").forEach { url ->
-            assertEquals(url, RelayAddressAttention.OnionRequiresTor, relayAddressAttention(url))
-        }
-        assertTrue(isOnionHost("$ONION_V3.onion"))
-        assertTrue(isOnionHost("sub.$ONION_V3.onion."))
-    }
-
-    /** Non-relay schemes, private hosts, unsupported ports and malformed text are unusable, not onion or insecure. */
-    @Test
-    fun unsupportedAndMalformedAddressesAreUnusable() {
-        listOf(
-            "http://$ONION_V3.onion",
-            "ws://localhost:7777",
-            "ws://10.0.0.1",
-            "wss://relay.example.com:7777",
-            "wss://user@relay.example.com",
-            "not a url",
-            "",
-        ).forEach { url ->
-            assertEquals(url, RelayAddressAttention.Unusable, relayAddressAttention(url))
-        }
-    }
-
-    /** The onion classification is presentation only: the editor still rejects ws:// onion and publish drops it. */
-    @Test
-    fun onionClassificationDoesNotWidenEditorOrPublishPolicy() {
-        val onion = "ws://$ONION_V3.onion"
-        assertFalse(isAcceptableRelayUrl(onion))
-        assertEquals(emptyList<String>(), normalizeRelayUrls(listOf(onion)))
-        assertEquals(
-            listOf("wss://relay.example.com"),
-            allowedRelayUrlsForPublish(
-                RelayListEditPlan(relays = listOf("wss://relay.example.com", "wss://$ONION_V3.onion")),
-                listOf(
-                    classified("wss://relay.example.com", RelayEndpointPolicyFfi.ALLOWED),
-                    classified("wss://$ONION_V3.onion", RelayEndpointPolicyFfi.UNSAFE),
-                ),
-            ),
-        )
+    private companion object {
+        const val US_RELAY = "wss://relay.us.whitenoise.chat"
+        const val EU_RELAY = "wss://relay.eu.whitenoise.chat"
+        const val EXT = "wss://external.example"
+        const val EXT_ONE = "wss://one.external.example"
+        const val EXT_TWO = "wss://two.external.example"
+        const val ONION_V3 = "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad"
     }
 }
-
-/** A v3 onion service label, used as a realistic onion host. */
-private const val ONION_V3 = "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad"

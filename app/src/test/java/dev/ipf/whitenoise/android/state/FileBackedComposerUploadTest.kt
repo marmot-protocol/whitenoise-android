@@ -25,7 +25,6 @@ class FileBackedComposerUploadTest {
     @get:Rule
     val temporary = TemporaryFolder()
 
-    /** An account switch cancelling staging still deletes the in-memory snapshot and drops the file pin. */
     @Test
     fun cancellationDuringStagingStillReleasesTheStagedBatch() =
         runTest {
@@ -52,7 +51,6 @@ class FileBackedComposerUploadTest {
             assertFalse("its pin was released, so closing it deletes the file", pinned.file.exists())
         }
 
-    /** The control is exposed to Cancel only while the native call runs, and withdrawn before it is released. */
     @Test
     fun controlIsRegisteredForTheCallAndWithdrawnBeforeRelease() =
         runTest {
@@ -70,7 +68,6 @@ class FileBackedComposerUploadTest {
             assertEquals(listOf("register", "upload", "withdraw", "close"), control.events)
         }
 
-    /** Cancelling the caller, as an account switch does, cancels the native control before releasing it. */
     @Test
     fun cancellingTheCallerCancelsTheNativeControl() =
         runTest {
@@ -88,31 +85,32 @@ class FileBackedComposerUploadTest {
             assertEquals(listOf("cancel", "close"), control.events)
         }
 
-    /** A Cancel the user pressed while the send waited for the commit lock stops the control as it registers. */
     @Test
     fun aCancelRecordedBeforeTheTransferStopsItAsItRegisters() =
         runTest {
-            val retained = RetainedMediaUpload(attachments = emptyList(), caption = null)
+            val retained =
+                RetainedMediaUpload(attachments = emptyList(), caption = null).apply { requestTransferCancel() }
             val control = RecordingControl()
-            retained.requestTransferCancel()
             withNativeTransferControl(retained::attachTransferCancel, newControl = { control }) {
                 assertEquals("cancelled before any work", listOf("cancel"), control.events)
             }
             assertEquals(listOf("cancel", "close"), control.events)
         }
 
-    /** While the call runs the counter is read every 200 ms, and once more as it ends, before release. */
     @Test
     fun progressIsReadWhileTheCallRunsAndOnceMoreAtTheEnd() =
         runBlocking {
             val control = RecordingControl()
             val heard = mutableListOf<Long>()
             val runningCounterReported = CompletableDeferred<Unit>()
-            val report: (Long) -> Unit = { bytes ->
-                heard += bytes
-                if (bytes == 10L) runningCounterReported.complete(Unit)
-            }
-            withNativeTransferControl(register = {}, onProgress = report, newControl = { control }) {
+            withNativeTransferControl(
+                register = {},
+                onProgress = { bytes ->
+                    heard += bytes
+                    if (bytes == 10L) runningCounterReported.complete(Unit)
+                },
+                newControl = { control },
+            ) {
                 control.counter = 10L
                 withTimeout(10_000L) { runningCounterReported.await() }
                 control.counter = 30L
@@ -122,7 +120,6 @@ class FileBackedComposerUploadTest {
             assertEquals(listOf("close"), control.events)
         }
 
-    /** A failing call still reports its final counter before the control is released, and never after. */
     @Test
     fun aFailedCallReportsItsLastCounterBeforeRelease() =
         runBlocking {
@@ -140,7 +137,6 @@ class FileBackedComposerUploadTest {
             assertEquals(listOf("close"), control.events)
         }
 
-    /** Progress is display only: a counter that cannot be read stops the reports and the upload still returns. */
     @Test
     fun anUnreadableCounterNeverFailsTheUpload() =
         runBlocking {
@@ -156,7 +152,6 @@ class FileBackedComposerUploadTest {
             assertEquals(listOf("close"), control.events)
         }
 
-    /** Without a listener the counter is never read, so sends that show no progress pay nothing for it. */
     @Test
     fun withoutAListenerTheCounterIsNeverRead() =
         runTest {
@@ -166,7 +161,6 @@ class FileBackedComposerUploadTest {
         }
 }
 
-/** A native control stand-in that records cancel, release and counter reads instead of reaching Rust. */
 private class RecordingControl : MediaFileTransferControlFfi(NoPointer) {
     val events = mutableListOf<String>()
     val reads = mutableListOf<Long>()
@@ -179,7 +173,6 @@ private class RecordingControl : MediaFileTransferControlFfi(NoPointer) {
 
     @Volatile var failedReads = 0
 
-    /** Returns the scripted counter and fails reads after release or while the counter is unreadable. */
     override fun processedBytes(): ULong {
         check(!closed) { "counter read after the control was released" }
         if (!readable) {
@@ -190,12 +183,10 @@ private class RecordingControl : MediaFileTransferControlFfi(NoPointer) {
         return counter.toULong()
     }
 
-    /** Records the cancel the native control would receive. */
     override fun cancel() {
         events += "cancel"
     }
 
-    /** Records the release without freeing a native handle. */
     override fun close() {
         closed = true
         events += "close"

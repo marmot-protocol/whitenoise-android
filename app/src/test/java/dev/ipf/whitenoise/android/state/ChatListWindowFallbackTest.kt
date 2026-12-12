@@ -8,7 +8,6 @@ import dev.ipf.marmotkit.PresentationVersionFfi
 import dev.ipf.marmotkit.PresentedChatListSnapshotFfi
 import dev.ipf.marmotkit.PresentedChatListUpdateFfi
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -19,14 +18,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/**
- * When MarmotKit refuses the bounded chat-list windows on an account, the pre-0.10.0 presented list keeps
- * the chat list alive. Runs under Robolectric because the refusal is logged through `android.util.Log`.
- */
 @RunWith(RobolectricTestRunner::class)
 class ChatListWindowFallbackTest {
-    /** Explicit non-recent folders use the complete stream without probing a bounded 200-row source. */
-    @Test fun sortedFolderOpensEveryRowAndClosesItsOnlyNativeHandle() =
+    @Test
+    fun sortedFolderOpensEveryRowAndClosesItsOnlyNativeHandle() =
         runBlocking {
             val whole = ScriptedPresentedList(rows = (0..250).map { "row-$it" })
             val sources =
@@ -40,7 +35,7 @@ class ChatListWindowFallbackTest {
             var replaced = false
             val receiver = launch { windows.receive { _, _ -> replaced = true } }
             whole.emit(2uL, (0..251).map { "row-$it" })
-            awaitUntil { replaced }
+            awaitConditionPolling(5_000, 5L) { replaced }
             assertEquals(252, windows.rows.size)
             receiver.cancel()
             receiver.join()
@@ -52,7 +47,6 @@ class ChatListWindowFallbackTest {
             assertEquals(1, whole.releaseCount)
         }
 
-    /** A refused window set is rebuilt from the whole-list handle as one live CHATS view. */
     @Test
     fun fallsBackToTheWholeListWhenWindowsAreRefused() =
         runBlocking {
@@ -74,26 +68,24 @@ class ChatListWindowFallbackTest {
             var replacements = 0
             val receiver = launch { windows.receive { _, _ -> replacements += 1 } }
             whole.emit(sequence = 2uL, rows = listOf("a", "b", "c"))
-            awaitUntil { replacements == 1 }
+            awaitConditionPolling(5_000, 5L) { replacements == 1 }
             assertEquals(3, windows.rows.size)
             whole.close()
             receiver.join()
         }
 
-    /** Without a fallback the refusal propagates so the controller's retry loop owns it. */
     @Test
     fun refusedWindowsWithoutFallbackPropagate() =
         runBlocking {
-            var failure: Throwable? = null
-            try {
-                ChatListWindowSet.open("acct", openWindow = { _, _ -> throw MarmotKitException.ChatWindowQuery("x") })
-            } catch (refused: MarmotKitException) {
-                failure = refused
-            }
+            val failure =
+                runCatching {
+                    ChatListWindowSet.open("acct", openWindow = { _, _ ->
+                        throw MarmotKitException.ChatWindowQuery("x")
+                    })
+                }.exceptionOrNull()
             assertTrue(failure is MarmotKitException.ChatWindowQuery)
         }
 
-    /** The adapter presents each presented frame as a complete CHATS window with nothing more to page. */
     @Test
     fun presentedFramesBecomeWholeListWindows() =
         runBlocking {
@@ -102,19 +94,10 @@ class ChatListWindowFallbackTest {
             assertEquals(ChatListViewFfi.CHATS, snapshot?.view)
             assertEquals(false, snapshot?.hasMoreAfter)
             assertEquals(ChatListAnchorOutcomeFfi.Top, snapshot?.anchor)
-            val unchanged = whole.handle.page(1uL, ChatListPageDirectionFfi.FORWARD, 50u)
-            assertEquals(snapshot, unchanged)
+            assertEquals(snapshot, whole.handle.page(1uL, ChatListPageDirectionFfi.FORWARD, 50u))
         }
 }
 
-/** Polls a condition driven by the IO-dispatched receive loop, failing after five seconds. */
-private suspend fun awaitUntil(condition: () -> Boolean) {
-    withTimeout(5_000) {
-        while (!condition()) delay(5)
-    }
-}
-
-/** A scripted presented-list stream wrapped by the production adapter. */
 private class ScriptedPresentedList(
     rows: List<String>,
 ) {
@@ -135,9 +118,7 @@ private class ScriptedPresentedList(
     fun emit(
         sequence: ULong,
         rows: List<String>,
-    ) {
-        check(updates.trySend(update(sequence, rows)).isSuccess)
-    }
+    ) = check(updates.trySend(update(sequence, rows)).isSuccess)
 
     fun close() = updates.close()
 
@@ -147,10 +128,6 @@ private class ScriptedPresentedList(
     ) = PresentedChatListUpdateFfi(
         subscriptionGeneration = "gen",
         sequence = sequence,
-        snapshot =
-            PresentedChatListSnapshotFfi(
-                rows = rows.map(::presentedRow),
-                presentationVersion = PresentationVersionFfi(byteArrayOf(), 0uL),
-            ),
+        snapshot = PresentedChatListSnapshotFfi(rows.map(::presentedRow), PresentationVersionFfi(byteArrayOf(), 0uL)),
     )
 }

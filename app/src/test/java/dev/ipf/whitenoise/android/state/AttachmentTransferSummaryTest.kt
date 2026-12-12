@@ -23,21 +23,12 @@ class AttachmentTransferSummaryTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val notifier = AttachmentTransferSummaryNotifier(context)
+    private val failing =
+        AttachmentTransferSummaryNotifier(
+            post = { throw SecurityException("fixture://private-notification-context") },
+            cancel = { throw IllegalStateException("fixture://private-cancel-context") },
+        )
 
-    /** Whether this posted notification is a group summary. */
-    private fun StatusBarNotification.isSummary() = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
-
-    /** The group summary currently posted, if any. */
-    private fun summary() = manager.activeNotifications.singleOrNull { it.isSummary() }
-
-    /** The summary's body text, which is the count and nothing more. */
-    private fun summaryText(): String =
-        summary()!!
-            .notification.extras
-            .getCharSequence(Notification.EXTRA_TEXT)
-            .toString()
-
-    /** Two or more live cards post a quiet group summary that states the count. */
     @Test
     fun twoLiveTransfersPostAQuietCountSummary() {
         notifier(2)
@@ -51,7 +42,6 @@ class AttachmentTransferSummaryTest {
         assertEquals(Notification.CATEGORY_PROGRESS, posted.category)
     }
 
-    /** The count follows the live transfers up and down. */
     @Test
     fun theCountFollowsTheLiveTransfers() {
         notifier(2)
@@ -61,7 +51,6 @@ class AttachmentTransferSummaryTest {
         assertEquals("2 attachments downloading", summaryText())
     }
 
-    /** A single remaining card needs no explanation, so the summary is removed. */
     @Test
     fun theSummaryGoesWhenFewerThanTwoRemain() {
         notifier(2)
@@ -72,7 +61,6 @@ class AttachmentTransferSummaryTest {
         assertNull(summary())
     }
 
-    /** The summary states only a number, never which attachments, accounts or conversations. */
     @Test
     fun theSummaryCarriesNoIdentity() {
         notifier(2)
@@ -83,14 +71,12 @@ class AttachmentTransferSummaryTest {
         assertEquals(listOf("Downloading", "2 attachments downloading"), visible)
     }
 
-    /** An orphaned summary removes itself, so a process that dies with transfers live cannot leave it for long. */
     @Test
     fun theSummaryExpiresOnItsOwn() {
         notifier(2)
         assertTrue(summary()!!.notification.timeoutAfter > 0L)
     }
 
-    /** A summary left by a dead process is removed at start, because no transfer is live in the new process. */
     @Test
     fun startupClearsAStaleSummary() {
         notifier(5)
@@ -99,7 +85,6 @@ class AttachmentTransferSummaryTest {
         assertNull(summary())
     }
 
-    /** Every transfer card joins the group, quietly, so the summary can collapse them. */
     @Test
     fun transferCardsJoinTheGroupWithoutAlerting() {
         val card = attachmentDownloadNotification(context)
@@ -108,7 +93,6 @@ class AttachmentTransferSummaryTest {
         assertFalse(card.flags and Notification.FLAG_GROUP_SUMMARY != 0)
     }
 
-    /** The ledger drives the summary end to end: the second card raises it, and the last finish removes it. */
     @Test
     fun theLedgerDrivesTheSummary() {
         val ledger = AttachmentTransferLedger(onLiveCountChanged = notifier)
@@ -122,19 +106,6 @@ class AttachmentTransferSummaryTest {
         assertNull(summary())
     }
 
-    private val failing =
-        AttachmentTransferSummaryNotifier(
-            post = { throw SecurityException("fixture://private-notification-context") },
-            cancel = { throw IllegalStateException("fixture://private-cancel-context") },
-        )
-
-    /** Every line the transfer diagnostics have logged so far. */
-    private fun logged() = ShadowLog.getLogsForTag("DMAttachmentTransfers").map { it.msg }
-
-    /** The failure lines among them. */
-    private fun failures() = logged().filter { "summary_failed" in it }
-
-    /** Posting, removing and clearing the summary all swallow a runtime failure from the notification service. */
     @Test
     fun aFailingNotificationServiceNeverEscapesTheNotifier() {
         failing(2)
@@ -143,7 +114,6 @@ class AttachmentTransferSummaryTest {
         assertEquals(3, failures().size)
     }
 
-    /** The log names only the exception type, never its message, so no context from the failing call leaks. */
     @Test
     fun theFailureLogCarriesOnlyTheExceptionType() {
         failing(2)
@@ -158,7 +128,6 @@ class AttachmentTransferSummaryTest {
         failures().forEach { assertFalse(it.contains("fixture://")) }
     }
 
-    /** A ledger wired to a failing notifier still begins, counts and ends every transfer. */
     @Test
     fun aFailingSummaryNeverBreaksTheLedger() {
         val ledger = AttachmentTransferLedger(onLiveCountChanged = failing)
@@ -168,5 +137,20 @@ class AttachmentTransferSummaryTest {
         assertTrue(ledger.end(first, AttachmentTransferOutcome.Completed))
         assertTrue(ledger.end(second, AttachmentTransferOutcome.Failed))
         assertEquals(0, ledger.liveCount())
+    }
+
+    private fun StatusBarNotification.isSummary() = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+
+    private fun summary() = manager.activeNotifications.singleOrNull { it.isSummary() }
+
+    private fun summaryText(): String =
+        summary()!!
+            .notification.extras
+            .getCharSequence(Notification.EXTRA_TEXT)
+            .toString()
+
+    private fun failures(): List<String> {
+        val logs = ShadowLog.getLogsForTag("DMAttachmentTransfers")
+        return logs.map { it.msg }.filter { "summary_failed" in it }
     }
 }

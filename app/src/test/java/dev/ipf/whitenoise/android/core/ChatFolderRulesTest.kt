@@ -1,17 +1,11 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.FolderMode
-import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import org.junit.Assert.assertEquals
@@ -180,10 +174,7 @@ class ChatFolderRulesTest {
 
         // g2 fails every rule criterion and is muted, but a manual add keeps
         // it in the folder — rule constraints never filter manual members.
-        assertEquals(
-            setOf("g1", "g2"),
-            folderIds(items, manual = setOf("g2"), rule = rule, isMuted = { it == "g2" }),
-        )
+        assertEquals(setOf("g1", "g2"), folderIds(items, manual = setOf("g2"), rule = rule, isMuted = { it == "g2" }))
     }
 
     @Test
@@ -219,12 +210,7 @@ class ChatFolderRulesTest {
     @Test
     fun keywordIsAdditiveWithTheMemberCriterion() {
         val rule = ChatFolderRule(includeMemberPubkeys = setOf("aa"), keyword = "work")
-        val items =
-            listOf(
-                item("g1", members = listOf("aa")),
-                item("g2", description = "work stuff"),
-                item("g3"),
-            )
+        val items = listOf(item("g1", members = listOf("aa")), item("g2", description = "work stuff"), item("g3"))
 
         assertEquals(setOf("g1", "g2"), folderIds(items, rule = rule))
     }
@@ -233,10 +219,7 @@ class ChatFolderRulesTest {
     fun keywordRespectsTheUnreadAndMuteConstraints() {
         val rule = ChatFolderRule(keyword = "work", unreadOnly = true)
         val items =
-            listOf(
-                item("g1", description = "work", unread = true),
-                item("g2", description = "work", unread = false),
-            )
+            listOf(item("g1", description = "work", unread = true), item("g2", description = "work", unread = false))
 
         assertEquals(setOf("g1"), folderIds(items, rule = rule))
         assertEquals(emptySet<String>(), folderIds(items, rule = rule, isMuted = { true }))
@@ -253,11 +236,7 @@ class ChatFolderRulesTest {
     @Test
     fun groupsOnlyConstrainsKeywordAndMemberMatches() {
         val rule = ChatFolderRule(keyword = "work", groupsOnly = true)
-        val items =
-            listOf(
-                item("g1", description = "work"),
-                item("g2", description = "work", dm = true),
-            )
+        val items = listOf(item("g1", description = "work"), item("g2", description = "work", dm = true))
 
         assertEquals(setOf("g1"), folderIds(items, rule = rule))
     }
@@ -266,11 +245,7 @@ class ChatFolderRulesTest {
     fun archivedOnlyRuleFollowsTheRowsOwnArchivedFlag() {
         val archivedRule = ChatFolderRule(archivedOnly = true)
         val activeRule = ChatFolderRule(keyword = "work")
-        val items =
-            listOf(
-                item("g1", description = "work", archived = true),
-                item("g2", description = "work"),
-            )
+        val items = listOf(item("g1", description = "work", archived = true), item("g2", description = "work"))
 
         // The pure archived rule (the Archived default) matches archived rows
         // only; a rule without archivedOnly never picks up an archived row —
@@ -409,113 +384,16 @@ class ChatFolderRulesTest {
         mention: Boolean = false,
         pinned: Boolean = false,
     ): ChatListItem =
-        ChatListItem(
-            group = group(groupIdHex, description, archived),
-            latest = null,
-            otherMemberAccount = otherMember,
-            memberCount = members?.size ?: 0,
-            memberSnapshot =
-                members?.let { roster ->
-                    GroupMemberSnapshot(
-                        roster.map { AppGroupMemberRecordFfi(memberIdHex = it, account = null, local = false) },
-                    )
-                },
-            presentationOtherMemberAccount = presentationOtherMember,
-            projection =
-                row(groupIdHex, unread, dm, archived).copy(
-                    unreadMention = mention,
-                    unreadMentionCount = if (mention) 1uL else 0uL,
-                    pinned = pinned,
-                ),
-        )
-
-    private fun row(
-        groupIdHex: String,
-        unread: Boolean,
-        dm: Boolean = false,
-        rowArchived: Boolean = false,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
-        groupIdHex = groupIdHex,
-        archived = rowArchived,
-        pendingConfirmation = false,
-        title = "Group $groupIdHex",
-        groupName = "",
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
-        unreadCount = if (unread) 1uL else 0uL,
-        hasUnread = unread,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
-        activitySortAt = 0uL,
-        updatedAt = 1uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
-        conversationKind = if (dm) ChatConversationKindFfi.DIRECT else ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
-    )
-
-    private fun group(
-        id: String,
-        description: String,
-        archived: Boolean = false,
-    ) = AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        groupIdHex = id,
-        protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
-        endpoint = "endpoint-$id",
-        name = "",
-        description = description,
-        admins = emptyList(),
-        relays = emptyList(),
-        nostrGroupIdHex = "nostr-$id",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia = encryptedMedia(),
-        archived = archived,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        reinitialized = false,
-        successorGroupIdHex = null,
-        successorStatus = null,
-        disbandRequest = null,
-    )
-
-    private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
-            defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"),
-                ),
+        coreChatFolderItem(
+            groupIdHex = groupIdHex,
+            members = members,
+            otherMember = otherMember,
+            presentationOtherMember = presentationOtherMember,
+            unread = unread,
+            description = description,
+            dm = dm,
+            archived = archived,
+            mention = mention,
+            pinned = pinned,
         )
 }

@@ -24,31 +24,25 @@ import org.robolectric.annotation.Config
 internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSendRetryIntegrationFixture() {
     @Test
     fun acceptInviteRetriesAClosedRuntimeWorkerWithoutRollingBackOrReportingAnError() =
-        runTest {
-            assertInviteRetriesTransientFailure(MarmotKitException.TransportClosed())
-        }
+        runTest { assertInviteRetriesTransientFailure(MarmotKitException.TransportClosed()) }
 
     @Test
     fun acceptInviteRetriesAConnectGapWithoutRollingBackOrReportingAnError() =
         runTest {
-            assertInviteRetriesTransientFailure(MarmotKitException.Publish("connect relay failed"))
+            assertInviteRetriesTransientFailure(connectRelayFailure())
         }
 
-    /** Keeps one logical acceptance pending across typed transient runtime contention. */
     @Test
     fun acceptInviteRetriesTypedContentionWithoutRollingBackOrReportingAnError() =
         runTest {
-            val transientFailures =
-                listOf(
-                    MarmotKitException.AccountWorkerBusy(),
-                    MarmotKitException.RuntimeBusy(),
-                    MarmotKitException.AccountSessionBusy(),
-                    MarmotKitException.StorageBusy("database is locked"),
-                )
-            transientFailures.forEach { assertInviteRetriesTransientFailure(it) }
+            listOf(
+                MarmotKitException.AccountWorkerBusy(),
+                MarmotKitException.RuntimeBusy(),
+                MarmotKitException.AccountSessionBusy(),
+                MarmotKitException.StorageBusy("database is locked"),
+            ).forEach { assertInviteRetriesTransientFailure(it) }
         }
 
-    /** Exhaustion restores the authoritative invite once and reports one actionable failure. */
     @Test
     fun acceptInviteRollsBackOnceAfterPersistentContentionExhaustsTheRetryBudget() =
         runTest {
@@ -66,7 +60,6 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
             assertTrue(appState.toast?.diagnosticReport?.contains("error=RESOURCE_BUSY") == true)
         }
 
-    /** Cancellation restores truthful invite state without presenting an error. */
     @Test
     fun cancellingInviteAcceptanceDuringContentionBackoffRollsBackSilently() =
         runTest {
@@ -87,7 +80,6 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
             assertEquals(null, appState.toast)
         }
 
-    /** A catch-up longer than the original retry budget retains one optimistic acceptance. */
     @Test
     fun acceptsInviteAfterTenSecondsOfWorkerContention() =
         runTest {
@@ -113,7 +105,6 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
             assertEquals(null, appState.toast)
         }
 
-    /** A repeated tap cannot start another logical accept while the first one is pending. */
     @Test
     fun repeatedInviteTapIsDroppedWhileContentionRetryIsInFlight() =
         runTest {
@@ -122,8 +113,7 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
             var attempts = 0
             val controller =
                 pendingInviteController(appState) { _, _ ->
-                    attempts += 1
-                    if (attempts == 1) {
+                    if (++attempts == 1) {
                         firstAttemptGate.pause()
                         throw MarmotKitException.AccountWorkerBusy()
                     }
@@ -142,8 +132,7 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
 
     @Test
     fun durableAcceptanceClearsTheCapturedComposerDraft() {
-        val appState = appState()
-        appState.setDraft(GROUP_ID, TextFieldValue("hello"))
+        val appState = appState().apply { setDraft(GROUP_ID, TextFieldValue("hello")) }
         val pendingClear = requireNotNull(appState.captureDraftForSend(ACCOUNT_REF, GROUP_ID))
         appState.clearDraftAfterSuccessfulSend(pendingClear)
         assertEquals(null, appState.draftFor(GROUP_ID))
@@ -151,38 +140,30 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
 
     @Test
     fun durableAcceptanceDoesNotClearANewerComposerDraft() {
-        val appState = appState()
-        appState.setDraft(GROUP_ID, TextFieldValue("first message"))
+        val appState = appState().apply { setDraft(GROUP_ID, TextFieldValue("first message")) }
         val pendingClear = requireNotNull(appState.captureDraftForSend(ACCOUNT_REF, GROUP_ID))
         appState.setDraft(GROUP_ID, TextFieldValue("next message"))
         appState.clearDraftAfterSuccessfulSend(pendingClear)
         assertEquals("next message", appState.draftFor(GROUP_ID))
     }
 
-    /** A definite post-acceptance failure restores the geometry captured with its draft. */
     @Test
     fun terminalFailureRestoresTheCapturedComposerExpansion() =
         runTest {
-            val appState = appState()
-            appState.setDraftWithManualExpansion("restore height", 240f)
+            val appState = appState().apply { setDraftWithManualExpansion("restore height", 240f) }
             val controller =
                 textController(appState) { _, _, _, _ ->
-                    assertNull(appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
-                    throw MarmotKitException.Publish("relay rejected event")
+                    assertNull(appState.expansionPref())
+                    throw relayRejectedFailure()
                 }
             appState.sendConversationText(controller, "restore height")
-            assertEquals(
-                manualExpansion(240f),
-                appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-            )
+            assertEquals(manualExpansion(240f), appState.expansionPref())
         }
 
-    /** A stale durable callback cannot remove geometry selected for a newer draft generation. */
     @Test
     fun lateDurableAcceptanceCannotDeleteANewerDraftsComposerExpansion() =
         runTest {
-            val appState = appState()
-            appState.setDraftWithManualExpansion("first", 240f)
+            val appState = appState().apply { setDraftWithManualExpansion("first", 240f) }
             val publishGate = SendGate()
             val controller =
                 textController(appState) { _, _, _, _ ->
@@ -191,39 +172,27 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
                 }
             val send = async { appState.sendConversationText(controller, "first") }
             publishGate.entered.await()
-            assertNull(appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
+            assertNull(appState.expansionPref())
             appState.setDraftWithManualExpansion("next", 300f)
             publishGate.open()
             send.await()
-            assertEquals(
-                manualExpansion(300f),
-                appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-            )
+            assertEquals(manualExpansion(300f), appState.expansionPref())
         }
 
     @Test
     fun preAcceptanceFailureKeepsTheComposerDraftForRehydration() =
         runTest {
-            val appState = appState()
-            appState.setDraft(GROUP_ID, TextFieldValue("survives restart"))
-            val controller =
-                textController(appState) { _, _, _, _ ->
-                    throw MarmotKitException.Publish("relay rejected event")
-                }
+            val appState = appState().apply { setDraft(GROUP_ID, TextFieldValue("survives restart")) }
+            val controller = textController(appState) { _, _, _, _ -> throw relayRejectedFailure() }
             appState.sendConversationText(controller, "survives restart")
             assertEquals("survives restart", appState.draftFor(GROUP_ID))
-            assertEquals(MessageStatus.Failed, controller.timeline.single().status)
+            assertEquals(MessageStatus.Failed, controller.soleTimelineStatus)
         }
 
     private fun pendingInviteController(
         appState: WhiteNoiseAppState,
         acceptor: InviteAcceptor,
-    ) = ConversationController(
-        appState = appState,
-        initialGroup = group(pendingConfirmation = true),
-        initialMemberSnapshot = memberSnapshot(),
-        inviteAcceptor = acceptor,
-    )
+    ) = ConversationController(appState, group(pendingConfirmation = true), memberSnapshot(), inviteAcceptor = acceptor)
 
     private suspend fun assertInviteRetriesTransientFailure(failure: Throwable) {
         val appState = appState()
@@ -242,6 +211,11 @@ internal class ConversationSendRetryInviteDraftIntegrationTest : ConversationSen
         assertEquals(2, attempts)
         assertFalse(controller.group.pendingConfirmation)
         assertEquals(null, appState.toast)
+    }
+
+    private fun WhiteNoiseAppState.expansionPref(): RetainedComposerExpansion? {
+        val retention = composerExpansionStateRetention
+        return retention.preferenceFor(ACCOUNT_REF, GROUP_ID)
     }
 
     private fun WhiteNoiseAppState.setDraftWithManualExpansion(

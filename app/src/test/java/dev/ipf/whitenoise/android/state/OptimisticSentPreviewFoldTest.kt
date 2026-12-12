@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.NOT_APPLICABLE
-import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
+import dev.ipf.marmotkit.ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.applyPinState
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.applySubscriptionChatListRow
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.backingRows
@@ -44,16 +44,10 @@ class OptimisticSentPreviewReturnFrameTest {
         var conversationVisible by mutableStateOf(true)
         composeRule.setContent {
             val listVisible = !conversationVisible
-            LaunchedEffect(controller, listVisible) {
-                controller.setChatListVisible(listVisible)
-            }
+            LaunchedEffect(controller, listVisible) { controller.setChatListVisible(listVisible) }
             if (listVisible) {
                 val visibleIds = controller.items.map { it.id }
-                Column(
-                    Modifier.onGloballyPositioned {
-                        if (firstFrameOrder.isEmpty()) firstFrameOrder += visibleIds
-                    },
-                ) {
+                Column(Modifier.onGloballyPositioned { if (firstFrameOrder.isEmpty()) firstFrameOrder += visibleIds }) {
                     visibleIds.forEach { BasicText(it) }
                 }
             }
@@ -61,7 +55,6 @@ class OptimisticSentPreviewReturnFrameTest {
         composeRule.runOnIdle {
             controller.setChatListVisible(false)
             controller.applyOptimisticSentPreview("chat-b", preview("temp-b", "pending B", 20uL))
-            // MainShell flushes the hidden controller before disposing the route.
             controller.setChatListVisible(true)
             conversationVisible = false
         }
@@ -78,17 +71,14 @@ class OptimisticSentPreviewAuthoritativeFoldTest {
         val controller = controllerWithRows(row("chat-b", "Zulu", 20uL))
         controller.setChatListVisible(false)
         controller.applyOptimisticSentPreview("chat-b", preview("temp-b", "pending B", 20uL))
-        applySubscriptionChatListRow(
-            controller,
+        val incoming =
             row("chat-b", "Zulu", 20uL).copy(
-                lastMessage =
-                    preview("0a-incoming-b", "same-second incoming", 20uL, NOT_APPLICABLE),
+                lastMessage = preview("0a-incoming-b", "same-second incoming", 20uL, NOT_APPLICABLE),
                 unreadCount = 1uL,
                 hasUnread = true,
                 firstUnreadMessageIdHex = "0a-incoming-b",
-            ),
-            ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE,
-        )
+            )
+        applySubscriptionChatListRow(controller, incoming, NEW_LAST_MESSAGE)
         controller.commitOptimisticSentPreview("chat-b", "temp-b", "ff-sent-b")
         controller.setChatListVisible(true)
         val projection = controller.items.single().projection
@@ -105,20 +95,14 @@ class OptimisticSentPreviewAuthoritativeFoldTest {
         controller.setChatListVisible(false)
         controller.applyOptimisticSentPreview("chat-b", preview("temp-b", "sent B", 20uL))
         controller.commitOptimisticSentPreview("chat-b", "temp-b", "ff-sent-b")
-        applySubscriptionChatListRow(
-            controller,
-            row("chat-b", "Zulu", 20uL).withLast("ff-sent-b", "sent B", NOT_APPLICABLE),
-            ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE,
-        )
-        applySubscriptionChatListRow(
-            controller,
+        val sent = row("chat-b", "Zulu", 20uL).withLast("ff-sent-b", "sent B", NOT_APPLICABLE)
+        applySubscriptionChatListRow(controller, sent, NEW_LAST_MESSAGE)
+        val reply =
             row("chat-b", "Renamed", 20uL).copy(
-                lastMessage =
-                    preview("0a-reply-b", "same-second reply", 20uL, NOT_APPLICABLE),
+                lastMessage = preview("0a-reply-b", "same-second reply", 20uL, NOT_APPLICABLE),
                 muted = true,
-            ),
-            ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE,
-        )
+            )
+        applySubscriptionChatListRow(controller, reply, NEW_LAST_MESSAGE)
         controller.setChatListVisible(true)
         assertEquals(listOf("chat-b", "chat-a"), controller.items.map { it.id })
         val projection = controller.items.first().projection
@@ -135,13 +119,10 @@ class OptimisticSentPreviewAuthoritativeFoldTest {
         controller.applyOptimisticSentPreview("chat-b", preview("temp-b", "sent B", 20uL))
         controller.commitOptimisticSentPreview("chat-b", "temp-b", "ff-sent-b")
         val sentRow = row("chat-b", "Zulu", 20uL).withLast("ff-sent-b", "sent B", NOT_APPLICABLE)
-        applySubscriptionChatListRow(controller, sentRow, ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE)
-        applySubscriptionChatListRow(
-            controller,
-            row("chat-b", "Zulu", 20uL).withLast("0a-reply-b", "same-second reply", NOT_APPLICABLE),
-            ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE,
-        )
-        applySubscriptionChatListRow(controller, sentRow, ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE)
+        applySubscriptionChatListRow(controller, sentRow, NEW_LAST_MESSAGE)
+        val reply = row("chat-b", "Zulu", 20uL).withLast("0a-reply-b", "same-second reply", NOT_APPLICABLE)
+        applySubscriptionChatListRow(controller, reply, NEW_LAST_MESSAGE)
+        applySubscriptionChatListRow(controller, sentRow, NEW_LAST_MESSAGE)
         controller.setChatListVisible(true)
         val projection = controller.items.single().projection
         assertEquals("0a-reply-b", projection?.lastMessage?.messageIdHex)
@@ -172,10 +153,8 @@ class OptimisticSentPreviewPendingRetirementTest {
         controller.applyOptimisticSentPreview("chat-b", preview("temp-1", "pending 1", 20uL))
         controller.applyOptimisticSentPreview("chat-b", preview("temp-2", "pending 2", 20uL))
         controller.commitOptimisticSentPreview("chat-b", "temp-2", "confirmed-a")
-        replaceRows(
-            controller,
-            listOf(row("chat-b", "Zulu", 20uL).withLast("confirmed-a", "pending 2", NOT_APPLICABLE)),
-        )
+        val confirmed = row("chat-b", "Zulu", 20uL).withLast("confirmed-a", "pending 2", NOT_APPLICABLE)
+        replaceRows(controller, listOf(confirmed))
         controller.commitOptimisticSentPreview("chat-b", "temp-1", "confirmed-z")
         controller.applyChatListRow(row("chat-b", "Zulu", 20uL).withLast("confirmed-z", "pending 1", NOT_APPLICABLE))
         controller.setChatListVisible(true)
@@ -195,9 +174,7 @@ class OptimisticSentPreviewMetadataTest {
         applyPinState(controller, listOf("chat-b"))
         val redeliveredRows = backingRows(controller)
         assertEquals(normalizedRows.keys, redeliveredRows.keys)
-        normalizedRows.forEach { (groupId, normalizedRow) ->
-            assertSame(normalizedRow, redeliveredRows.getValue(groupId))
-        }
+        normalizedRows.forEach { (groupId, row) -> assertSame(row, redeliveredRows.getValue(groupId)) }
         controller.setChatListVisible(true)
         assertEquals(listOf("chat-b", "chat-a"), controller.items.map { it.id })
     }
@@ -217,22 +194,18 @@ class OptimisticSentPreviewMetadataTest {
     }
 }
 
-/** Android-side projection contract for the MDK local-delete frontier in #1646. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class LocalDeletedGroupProjectionTest {
-    /** A restart keeps a locally deleted group absent until MDK publishes a newer authoritative row. */
     @Test
     fun restartSnapshotKeepsDeletedGroupAbsentUntilMdkRepublishesThatRow() {
         val deleted = row("deleted-group", "Deleted", 10uL)
         val untouched = row("untouched-group", "Untouched", 20uL)
         controllerWithRows(deleted, untouched).onCleared()
 
-        // A fresh controller has no deletion cache; MDK's post-restart snapshot omits the row.
         val restarted = controllerWithRows(untouched)
         assertEquals(listOf("untouched-group"), restarted.items.map { it.id })
 
-        // A newer delivery republishes only its group's row without reviving other absent groups.
         restarted.setChatListVisible(false)
         restarted.applyChatListRow(deleted.copy(activitySortAt = 30uL, updatedAt = 30uL))
         restarted.setChatListVisible(true)

@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import javax.crypto.KeyGenerator
+import java.security.GeneralSecurityException
 import javax.crypto.SecretKey
 
 @RunWith(RobolectricTestRunner::class)
@@ -25,7 +25,7 @@ class AppLockPreferencesTest {
         context.deleteSharedPreferences(SECURE_FILE)
         context.deleteSharedPreferences(LEGACY_SECURE_FILE)
         legacyPrefsFile().delete()
-        key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        key = testAesKey()
     }
 
     @Test
@@ -45,7 +45,7 @@ class AppLockPreferencesTest {
         val store = testStore()
         write(store, 42L)
         context
-            .getSharedPreferences(SECURE_FILE, Context.MODE_PRIVATE)
+            .privatePrefs(SECURE_FILE)
             .edit()
             .putString("payload", "not-base64")
             .commit()
@@ -55,16 +55,15 @@ class AppLockPreferencesTest {
     @Test
     fun legacySecureTimestampImportsIntoKeystoreStore() {
         context
-            .getSharedPreferences(LEGACY_SECURE_FILE, Context.MODE_PRIVATE)
+            .privatePrefs(LEGACY_SECURE_FILE)
             .edit()
             .putString("marker", "1")
             .commit()
         val legacyReader: (Context, String) -> Map<String, String>? = { ctx, _ ->
             ctx
-                .getSharedPreferences("legacy-import", Context.MODE_PRIVATE)
-                .apply {
-                    edit().putLong(LAST_UNLOCKED_AT_KEY, 9_876L).commit()
-                }.all
+                .privatePrefs("legacy-import")
+                .apply { edit().putLong(LAST_UNLOCKED_AT_KEY, 9_876L).commit() }
+                .all
                 .mapValues { (_, value) -> value.toString() }
         }
         assertEquals(9_876L, read(testStore(), legacyReader))
@@ -74,12 +73,12 @@ class AppLockPreferencesTest {
     @Test
     fun unreadableLegacyFileIsDroppedWithoutBlockingUnlockReads() {
         context
-            .getSharedPreferences(LEGACY_SECURE_FILE, Context.MODE_PRIVATE)
+            .privatePrefs(LEGACY_SECURE_FILE)
             .edit()
             .putString("marker", "1")
             .commit()
         val legacyReader: (Context, String) -> Map<String, String>? = { _, _ ->
-            throw java.security.GeneralSecurityException("corrupt legacy payload")
+            throw GeneralSecurityException("corrupt legacy payload")
         }
         val store = testStore()
         write(store, 55L, legacyReader)
@@ -87,7 +86,6 @@ class AppLockPreferencesTest {
         assertFalse(legacyPrefsFile().exists())
     }
 
-    /** A failed encryption attempt must remain recoverable by later writes and a fresh reader. */
     @Test
     fun failedKeyAccessDoesNotPreventALaterTimestampWriteOrFreshStoreRead() {
         var unavailable = true
@@ -96,11 +94,9 @@ class AppLockPreferencesTest {
                 context = context,
                 fileName = SECURE_FILE,
                 keyProvider =
-                    object : SecureStoreKeyProvider {
-                        override fun secretKey(): SecretKey {
-                            if (unavailable) throw java.security.GeneralSecurityException("unavailable")
-                            return key
-                        }
+                    dynamicKeyProvider {
+                        if (unavailable) throw GeneralSecurityException("unavailable")
+                        key
                     },
             )
         write(store, 100L)
@@ -120,7 +116,6 @@ class AppLockPreferencesTest {
         )
     }
 
-    /** After a reboot the stored elapsedRealtime is meaningless; only the wall clock remains. */
     @Test
     fun monotonicBaselineIsDroppedAfterAReboot() {
         val store = testStore()
@@ -129,7 +124,6 @@ class AppLockPreferencesTest {
         assertEquals(AppLockBaseline(1_000L, null), AppLockPreferences.readUnlockBaseline(context, store, null))
     }
 
-    /** Without a boot count the monotonic value cannot be tied to a boot, so none is kept. */
     @Test
     fun unknownBootCountDropsAnEarlierMonotonicBaseline() {
         val store = testStore()
@@ -139,7 +133,6 @@ class AppLockPreferencesTest {
         assertEquals(AppLockBaseline(2_000L, null), AppLockPreferences.readUnlockBaseline(context, store, BOOT))
     }
 
-    /** Data written before the monotonic keys existed keeps the wall-clock-only behavior. */
     @Test
     fun wallOnlyDataFromOlderVersionsReadsWithoutAMonotonicBaseline() {
         val store = testStore()
@@ -158,21 +151,12 @@ class AppLockPreferencesTest {
         legacyReader: (Context, String) -> Map<String, String>? = LegacySecurePreferences::read,
     ) = AppLockPreferences.writeUnlockBaseline(context, AppLockBaseline(wallMillis, 1L), store, BOOT, legacyReader)
 
-    private fun testStore(): KeystoreSecureStore =
-        KeystoreSecureStore(
-            context = context,
-            fileName = SECURE_FILE,
-            keyProvider =
-                object : SecureStoreKeyProvider {
-                    override fun secretKey(): SecretKey = key
-                },
-        )
+    private fun testStore() = KeystoreSecureStore(context, SECURE_FILE, fixedKeyProvider(key))
 
-    private fun legacyPrefsFile(): File =
-        File(
-            File(context.applicationInfo.dataDir, "shared_prefs"),
-            "$LEGACY_SECURE_FILE.xml",
-        )
+    private fun legacyPrefsFile(): File {
+        val dir = File(context.applicationInfo.dataDir, "shared_prefs")
+        return File(dir, "$LEGACY_SECURE_FILE.xml")
+    }
 
     private companion object {
         const val SECURE_FILE = "whitenoise.app_lock.keystore"

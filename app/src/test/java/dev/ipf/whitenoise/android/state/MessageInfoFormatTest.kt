@@ -6,6 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 class MessageInfoFormatTest {
@@ -16,39 +18,31 @@ class MessageInfoFormatTest {
             for (seconds in listOf(0uL, maximum, maximum + 1uL, 18_446_744_073_709_552uL, ULong.MAX_VALUE)) {
                 val expected =
                     if (seconds != 0uL && seconds <= maximum) {
-                        java.time.format.DateTimeFormatter
-                            .ofLocalizedDateTime(java.time.format.FormatStyle.LONG, java.time.format.FormatStyle.LONG)
-                            .withLocale(Locale.US)
+                        DateTimeFormatter
+                            .ofLocalizedDateTime(FormatStyle.LONG, FormatStyle.LONG)
+                            .withLocale(US)
                             .withZone(zone)
                             .format(Instant.ofEpochSecond(seconds.toLong()))
                     } else {
                         ""
                     }
-                assertEquals(expected, formatExactTimestamp(seconds, zone, Locale.US))
+                assertEquals(expected, formatExactTimestamp(seconds, zone, US))
             }
         }
     }
 
-    // ---- formatExactTimestamp ----------------------------------------------
-
     @Test
-    fun formatTimestamp_emptyForUnsetSentinel() {
-        // FFI "no timestamp" is 0; the sheet hides the row instead of showing 1970.
-        assertEquals("", formatExactTimestamp(0uL, UTC, US))
-    }
+    fun formatTimestamp_emptyForUnsetSentinel() = assertEquals("", formatExactTimestamp(0uL, UTC, US))
 
     @Test
     fun formatTimestamp_emptyForULongAboveInstantMax() {
-        // Past 9999-12-31 (and above Instant.MAX) the guard returns the same empty sentinel.
-        val justPastMax = Instant.MAX.epochSecond.toULong() + 1uL
-        assertEquals("", formatExactTimestamp(justPastMax, UTC, US))
+        assertEquals("", formatExactTimestamp(Instant.MAX.epochSecond.toULong() + 1uL, UTC, US))
         assertEquals("", formatExactTimestamp(ULong.MAX_VALUE, UTC, US))
     }
 
     @Test
     fun formatTimestamp_rendersAbsoluteValueInGivenZone() {
-        // 1780787662 is 2026-06-06 23:14:22 UTC; JDK locale strings drift, so assert stable substrings.
-        val text = formatExactTimestamp(1780787662uL, UTC, US)
+        val text = formatExactTimestamp(SAMPLE_TS, UTC, US)
         assertTrue("got: $text", text.contains("June"))
         assertTrue("got: $text", text.contains("2026"))
         assertTrue("got: $text", text.contains("14:22"))
@@ -56,10 +50,8 @@ class MessageInfoFormatTest {
 
     @Test
     fun formatTimestamp_zoneShiftsRendering() {
-        val recordedAt = 1780787662uL
-        val utc = formatExactTimestamp(recordedAt, UTC, US)
-        val tokyo = formatExactTimestamp(recordedAt, ZoneId.of("Asia/Tokyo"), US)
-        // 23:14 UTC is 08:14 next day in Tokyo: same minutes, different calendar day.
+        val utc = formatExactTimestamp(SAMPLE_TS, UTC, US)
+        val tokyo = formatExactTimestamp(SAMPLE_TS, ZoneId.of("Asia/Tokyo"), US)
         assertTrue("utc=$utc tokyo=$tokyo", utc != tokyo)
         assertTrue("got tokyo=$tokyo", tokyo.contains("June 7"))
         assertTrue("got utc=$utc", utc.contains("June 6"))
@@ -67,54 +59,37 @@ class MessageInfoFormatTest {
 
     @Test
     fun formatTimestamp_includesTimezone() {
-        // A zone-qualified time stays unambiguous across travel or a skewed device clock.
-        val text = formatExactTimestamp(1780787662uL, UTC, US)
+        val text = formatExactTimestamp(SAMPLE_TS, UTC, US)
         assertTrue("got: $text", text.contains("UTC") || text.contains("Coordinated Universal Time"))
     }
 
     @Test
     fun formatTimestamp_localeChangesMonthName() {
-        val recordedAt = 1780787662uL
-        val englishMonth = formatExactTimestamp(recordedAt, UTC, US)
-        val germanMonth = formatExactTimestamp(recordedAt, UTC, Locale.GERMAN)
+        val englishMonth = formatExactTimestamp(SAMPLE_TS, UTC, US)
+        val germanMonth = formatExactTimestamp(SAMPLE_TS, UTC, Locale.GERMAN)
         assertTrue("english=$englishMonth", englishMonth.contains("June"))
         assertTrue("german=$germanMonth", germanMonth.contains("Juni"))
     }
 
-    // ---- shortHex -----------------------------------------------------------
+    @Test
+    fun shortHex_blankReturnsBlank() = assertEquals("", shortHex(""))
 
     @Test
-    fun shortHex_blankReturnsBlank() {
-        assertEquals("", shortHex(""))
-    }
-
-    @Test
-    fun shortHex_shortInputReturnsUnchanged() {
-        assertEquals("abc", shortHex("abc", head = 8, tail = 4))
-    }
+    fun shortHex_shortInputReturnsUnchanged() = assertEquals("abc", shortHex("abc", head = 8, tail = 4))
 
     @Test
     fun shortHex_boundaryLengthReturnsUnchanged() {
-        // head + tail = 12; input length 12 → no truncation.
-        val twelve = "abcdef012345"
-        assertEquals(twelve, shortHex(twelve, head = 8, tail = 4))
+        assertEquals("abcdef012345", shortHex("abcdef012345", head = 8, tail = 4))
     }
 
     @Test
     fun shortHex_longInputTruncatesWithEllipsis() {
-        val pubkey = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
-        // head=8, tail=4 → "abcdef01…6789"
+        val pubkey = "abcdef0123456789".repeat(4)
         assertEquals("abcdef01…6789", shortHex(pubkey, head = 8, tail = 4))
     }
 
     @Test
-    fun shortHex_customHeadAndTail() {
-        assertEquals("ab…ef", shortHex("abcdef", head = 2, tail = 2))
-    }
-
-    // ---- labelFor -----------------------------------------------------------
-
-    // ---- absDelta -----------------------------------------------------------
+    fun shortHex_customHeadAndTail() = assertEquals("ab…ef", shortHex("abcdef", head = 2, tail = 2))
 
     @Test
     fun absDelta_zeroWhenEqual() {
@@ -123,53 +98,37 @@ class MessageInfoFormatTest {
     }
 
     @Test
-    fun absDelta_symmetric() {
-        // a-b and b-a must agree — order-independence is the contract.
-        assertEquals(absDelta(100uL, 90uL), absDelta(90uL, 100uL))
-    }
+    fun absDelta_symmetric() = assertEquals(absDelta(100uL, 90uL), absDelta(90uL, 100uL))
 
     @Test
-    fun absDelta_doesNotUnderflow() {
-        // ULong subtraction would otherwise wrap to a huge positive number.
-        assertEquals(7uL, absDelta(3uL, 10uL))
-    }
-
-    // ---- shouldShowOriginalTimestamp ---------------------------------------
+    fun absDelta_doesNotUnderflow() = assertEquals(7uL, absDelta(3uL, 10uL))
 
     @Test
     fun shouldShowOriginal_falseWhenEitherUnset() {
-        // The caller falls back to the other field when one side is unset, so one row shows.
-        assertFalse(shouldShowOriginalTimestamp(recordedAtSeconds = 0uL, receivedAtSeconds = 1_000uL))
-        assertFalse(shouldShowOriginalTimestamp(recordedAtSeconds = 1_000uL, receivedAtSeconds = 0uL))
-        assertFalse(shouldShowOriginalTimestamp(recordedAtSeconds = 0uL, receivedAtSeconds = 0uL))
+        assertFalse(shouldShowOriginalTimestamp(0uL, 1_000uL))
+        assertFalse(shouldShowOriginalTimestamp(1_000uL, 0uL))
+        assertFalse(shouldShowOriginalTimestamp(0uL, 0uL))
     }
 
     @Test
     fun shouldShowOriginal_falseWhenWithinDefaultSkewTolerance() {
-        // Inside 5s — clock-skew noise, not a real disagreement.
-        assertFalse(shouldShowOriginalTimestamp(recordedAtSeconds = 1_000uL, receivedAtSeconds = 1_000uL))
-        assertFalse(shouldShowOriginalTimestamp(recordedAtSeconds = 1_000uL, receivedAtSeconds = 1_005uL))
-        assertFalse(shouldShowOriginalTimestamp(recordedAtSeconds = 1_005uL, receivedAtSeconds = 1_000uL))
+        assertFalse(shouldShowOriginalTimestamp(1_000uL, 1_000uL))
+        assertFalse(shouldShowOriginalTimestamp(1_000uL, 1_005uL))
+        assertFalse(shouldShowOriginalTimestamp(1_005uL, 1_000uL))
     }
 
     @Test
     fun shouldShowOriginal_trueJustAboveThreshold() {
-        // 6s apart — strictly greater than the default 5s threshold.
-        assertTrue(shouldShowOriginalTimestamp(recordedAtSeconds = 1_000uL, receivedAtSeconds = 1_006uL))
-        assertTrue(shouldShowOriginalTimestamp(recordedAtSeconds = 1_006uL, receivedAtSeconds = 1_000uL))
+        assertTrue(shouldShowOriginalTimestamp(1_000uL, 1_006uL))
+        assertTrue(shouldShowOriginalTimestamp(1_006uL, 1_000uL))
     }
 
     @Test
     fun shouldShowOriginal_honorsCustomThreshold() {
-        // With a 0s threshold, *any* divergence triggers the row.
         assertTrue(shouldShowOriginalTimestamp(1_000uL, 1_001uL, thresholdSeconds = 0uL))
-        // Exactly-equal still suppresses the row (>, not >=).
         assertFalse(shouldShowOriginalTimestamp(1_000uL, 1_000uL, thresholdSeconds = 0uL))
     }
 
-    // ---- labelFor -----------------------------------------------------------
-
-    /** Every status maps to its own label. */
     @Test
     fun labelFor_mapsEveryEnumVariant() {
         val labels = MessageStatusLabels(pending = "p", sent = "s", received = "r", failed = "f")
@@ -181,7 +140,6 @@ class MessageInfoFormatTest {
 
     @Test
     fun formatTimestamp_emptyWhereTheZonedDateWouldOverflow() {
-        // Instant.MAX itself constructs, but its zoned date does not.
         assertEquals("", formatExactTimestamp(Instant.MAX.epochSecond.toULong(), UTC, US))
         assertEquals("", formatExactTimestamp(40_000_000_000_000_000uL, ZoneId.of("Pacific/Kiritimati"), US))
         assertEquals("", formatExactTimestamp(Long.MAX_VALUE.toULong(), UTC, US))
@@ -189,6 +147,7 @@ class MessageInfoFormatTest {
     }
 
     private companion object {
+        const val SAMPLE_TS = 1_780_787_662uL
         val UTC: ZoneId = ZoneId.of("UTC")
         val US: Locale = Locale.US
     }

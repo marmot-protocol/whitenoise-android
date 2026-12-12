@@ -76,20 +76,11 @@ class ConversationDictationCallerAudioReplayTest {
     ): ConversationDictationCallerAudio =
         ConversationDictationCallerAudio(
             device =
-                object : ConversationDictationAudioCaptureDevice {
-                    override val initialized = true
-                    override val recording = true
-
-                    override fun start() = Unit
-
+                object : StubAudioCaptureDevice() {
                     override fun read(
                         target: ShortArray,
                         waitForSamples: Boolean,
                     ): Int = 0
-
-                    override fun stop() = Unit
-
-                    override fun release() = Unit
                 },
             buffer = buffer,
             pipeWriter =

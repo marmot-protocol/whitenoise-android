@@ -1,13 +1,17 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.ChatListAttachmentKindFfi
+import dev.ipf.marmotkit.GroupSystemEventFfi
+import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
+import dev.ipf.whitenoise.android.core.GroupSystemEvents
+import dev.ipf.whitenoise.android.core.GroupSystemPreviewNames
+import dev.ipf.whitenoise.android.core.MediaPreviewFallback
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatListPreviewTextTest {
-    /** Deleted, poll, GIPHY and group-system arms win without evaluating the latest-message fallback. */
     @Test
     fun projectedArmsPreservePrecedenceWithoutEvaluatingFallback() {
         val copy = MessageTextCopy.Default
@@ -24,11 +28,7 @@ class ChatListPreviewTextTest {
         assertEquals(copy.deleted, render(9uL, "hidden", true))
         assertEquals(copy.poll, render(1068uL, "wire"))
         assertEquals(copy.giphyMedia, render(9uL, "https://media.giphy.com/media/abc/giphy.gif\nvia GIPHY"))
-        assertEquals(
-            dev.ipf.whitenoise.android.core.GroupSystemEvents
-                .previewText("{}", copy.groupSystem),
-            render(1210uL, "{}"),
-        )
+        assertEquals(GroupSystemEvents.previewText("{}", copy.groupSystem), render(1210uL, "{}"))
         assertEquals("visible body", render(9uL, "visible body"))
         assertEquals(copy.attachmentLabel(ChatListAttachmentKindFfi.PHOTO, 1u), render(9uL))
     }
@@ -63,9 +63,7 @@ class ChatListPreviewTextTest {
 
     @Test
     fun explicitMediaFallbackWinsOnlyAfterBlankBodyAndMissingTypedAttachment() {
-        val fallback =
-            dev.ipf.whitenoise.android.core
-                .MediaPreviewFallback(filename = "report.pdf")
+        val fallback = MediaPreviewFallback(filename = "report.pdf")
         val input = ChatListPreviewInput("", 9uL, false, null, 0u, null)
         assertEquals(
             fallback.text(MessageTextCopy.Default),
@@ -86,8 +84,8 @@ class ChatListPreviewTextTest {
     fun authenticatedStructuredGroupPreviewForwardsLocalizedSubjectNames() {
         val subject = "b2".repeat(32)
         val event =
-            dev.ipf.marmotkit.GroupSystemEventFfi(
-                provenance = dev.ipf.marmotkit.GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE,
+            GroupSystemEventFfi(
+                provenance = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE,
                 actorDisplayName = null,
                 subjectDisplayName = null,
                 systemType = "member_added",
@@ -100,15 +98,14 @@ class ChatListPreviewTextTest {
                 newRetentionSeconds = null,
             )
         val names =
-            dev.ipf.whitenoise.android.core.GroupSystemPreviewNames(null) {
+            GroupSystemPreviewNames(null) {
                 assertEquals(subject, it)
                 "Local member"
             }
-        val copy = MessageTextCopy.Default
         val expected =
-            dev.ipf.whitenoise.android.core.GroupSystemEvents.previewText(
+            GroupSystemEvents.previewText(
                 "untrusted raw payload",
-                copy.groupSystem,
+                MessageTextCopy.Default.groupSystem,
                 structured = event,
                 names = names,
             )

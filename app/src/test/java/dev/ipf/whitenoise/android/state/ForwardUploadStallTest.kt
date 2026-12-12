@@ -27,32 +27,27 @@ class ForwardUploadStallTest {
     private var cancels = 0
     private val nativeCancelled = CompletableDeferred<Unit>()
 
-    /** A transfer that never starts is cancelled at the bound, even when the queued native call ignores the cancel. */
     @Test
     fun aTransferThatNeverStartsIsAbandonedAndReportedAsStalled() =
         runTest {
-            val failure = runCatching { watch(progress = { 0L }) { awaitCancellation() } }.exceptionOrNull()
+            val failure = runCatching { watch({ 0L }) { awaitCancellation() } }.exceptionOrNull()
             assertTrue("$failure", failure is ForwardUploadStalledException)
             assertEquals(1, cancels)
             assertEquals(FORWARD_UPLOAD_START_MILLIS, testScheduler.currentTime)
             assertTrue("the caller was never cancelled", coroutineContext.isActive)
         }
 
-    /** A queued binding call suspended on the I/O dispatcher is abandoned at the bound without waiting for MDK. */
     @Test
     fun aQueuedBindingCallOnTheIoDispatcherIsAbandonedAtTheBound() =
         runTest {
             val ioCallStarted = CountDownLatch(1)
-            val readOnceTheCallStarted = {
-                ioCallStarted.await(IO_CALL_START_WAIT_SECONDS, TimeUnit.SECONDS)
-                0L
-            }
             val failure =
                 runCatching {
-                    watch(progress = readOnceTheCallStarted) {
-                        withContext(Dispatchers.IO) {
-                            suspendCancellableCoroutine<Unit> { ioCallStarted.countDown() }
-                        }
+                    watch({
+                        ioCallStarted.await(IO_CALL_START_WAIT_SECONDS, TimeUnit.SECONDS)
+                        0L
+                    }) {
+                        withContext(Dispatchers.IO) { suspendCancellableCoroutine<Unit> { ioCallStarted.countDown() } }
                     }
                 }.exceptionOrNull()
             assertEquals("the I/O call never started", 0L, ioCallStarted.count)
@@ -61,13 +56,12 @@ class ForwardUploadStallTest {
             assertEquals(FORWARD_UPLOAD_START_MILLIS, testScheduler.currentTime)
         }
 
-    /** A native call that answers the cancel with its own error still reports the stall. */
     @Test
     fun aNativeErrorAfterTheCancelIsReportedAsStalled() =
         runTest {
             val failure =
                 runCatching {
-                    watch(progress = { 0L }) {
+                    watch({ 0L }) {
                         nativeCancelled.await()
                         throw IllegalStateException("native transfer cancelled")
                     }
@@ -76,13 +70,12 @@ class ForwardUploadStallTest {
             assertEquals(1, cancels)
         }
 
-    /** Once the counter moves, a high-water mark standing still past the start bound is never cancelled. */
     @Test
     fun aStartedTransferIsNeverCancelledWhileItsHighWaterMarkStandsStill() =
         runTest {
             var counter = 0L
             val result =
-                watch(progress = { counter }) {
+                watch({ counter }) {
                     delay(FORWARD_UPLOAD_START_MILLIS / 2)
                     counter = LARGE_ITEM_BYTES
                     delay(FORWARD_UPLOAD_START_MILLIS * 5)
@@ -92,12 +85,11 @@ class ForwardUploadStallTest {
             assertEquals(0, cancels)
         }
 
-    /** A transfer MDK began before the watchdog's first reading has started, however long its counter then stays. */
     @Test
     fun aTransferAlreadyUnderWayAtTheFirstReadingIsNeverCancelled() =
         runTest {
             val result =
-                watch(progress = { LARGE_ITEM_BYTES }) {
+                watch({ LARGE_ITEM_BYTES }) {
                     delay(FORWARD_UPLOAD_START_MILLIS * 5)
                     "uploaded"
                 }
@@ -105,23 +97,21 @@ class ForwardUploadStallTest {
             assertEquals(0, cancels)
         }
 
-    /** An upload that finishes inside the bound returns its value and stops the watchdog. */
     @Test
     fun aFinishedUploadStopsTheWatchdog() =
         runTest {
-            assertEquals("uploaded", watch(progress = { 0L }) { "uploaded" })
+            assertEquals("uploaded", watch({ 0L }) { "uploaded" })
             advanceTimeBy(FORWARD_UPLOAD_START_MILLIS * 2)
             runCurrent()
             assertEquals(0, cancels)
         }
 
-    /** A counter that becomes unreadable stops the watchdog, never the upload. */
     @Test
     fun anUnreadableCounterNeverFailsTheUpload() =
         runTest {
             var reads = 0
             val result =
-                watch(progress = { if (reads++ == 0) 0L else throw IllegalStateException("counter closed") }) {
+                watch({ if (reads++ == 0) 0L else throw IllegalStateException("counter closed") }) {
                     delay(FORWARD_UPLOAD_START_MILLIS * 3)
                     "uploaded"
                 }
@@ -129,27 +119,20 @@ class ForwardUploadStallTest {
             assertEquals(0, cancels)
         }
 
-    /** A transfer that fails on its own, before the bound, keeps its own error. */
     @Test
     fun anOrdinaryFailureKeepsItsOwnError() =
         runTest {
             val own = IOException("server refused")
-            val failure = runCatching { watch(progress = { 0L }) { throw own } }.exceptionOrNull()
-
-            // Coroutine stack-trace recovery may hand back a copy, so the type and message identify it.
+            val failure = runCatching { watch({ 0L }) { throw own } }.exceptionOrNull()
             assertEquals(own.javaClass, failure?.javaClass)
             assertEquals(own.message, failure?.message)
             assertEquals(0, cancels)
         }
 
-    /** Cancelling the caller, such as the user's Cancel, stays a cancellation and is never reported as a stall. */
     @Test
     fun theCallersCancellationStaysACancellation() =
         runTest {
-            val upload =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    watch(progress = { 0L }) { awaitCancellation() }
-                }
+            val upload = async(start = CoroutineStart.UNDISPATCHED) { watch({ 0L }) { awaitCancellation() } }
             advanceTimeBy(FORWARD_UPLOAD_START_MILLIS / 2)
             upload.cancel()
             runCurrent()
@@ -157,7 +140,6 @@ class ForwardUploadStallTest {
             assertEquals(0, cancels)
         }
 
-    /** A cancel that fails in the binding still abandons the upload and reports the stall. */
     @Test
     fun aFailingNativeCancelStillAbandonsTheUpload() =
         runTest {
@@ -173,7 +155,6 @@ class ForwardUploadStallTest {
             assertTrue("$failure", failure is ForwardUploadStalledException)
         }
 
-    /** Runs [upload] under the watchdog with test-clock polling and a cancel that releases the fake transfer. */
     private suspend fun <T> watch(
         progress: () -> Long,
         upload: suspend () -> T,

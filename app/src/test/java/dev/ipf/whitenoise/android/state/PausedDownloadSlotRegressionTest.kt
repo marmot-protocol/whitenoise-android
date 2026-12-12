@@ -4,12 +4,14 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.qualifiedRequest
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -34,14 +36,12 @@ class PausedDownloadSlotRegressionTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var fixture: MediaDownloadIntegrationFixture
 
-    /** Installs a deterministic main dispatcher and a private encrypted test cache. */
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         fixture = MediaDownloadIntegrationFixture()
     }
 
-    /** Releases only this test's work, files, and dispatcher. */
     @After
     fun tearDown() {
         try {
@@ -51,18 +51,13 @@ class PausedDownloadSlotRegressionTest {
         }
     }
 
-    /** #3819: a paused visible download yields its slot, waits for its pause to end, and finishes later. */
     @Test
     fun aPausedVisibleDownloadFreesItsSlotUntilThePauseEnds() =
         runTest(dispatcher) {
-            val visible = (0 until 4).map { index -> async { download(index) } }
-            val held = List(4) { fixture.entered.receive() }
-            val waiting = async { download(4) }
-            runCurrent()
+            val (visible, held, waiting) = fillSlotsWithWaiting()
             assertTrue("all four slots are held", fixture.entered.tryReceive().isFailure)
-            val paused = held.first()
-            paused.pause()
-            val next = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
+            val paused = held.first().apply { pause() }
+            val next = awaitEntered()
             assertEquals("the paused download's slot went to the next one", reference(4), next.reference)
             (held.drop(1) + next).forEach { it.succeed(bytes(it.reference.fileName)) }
             paused.succeed(bytes(paused.reference.fileName))
@@ -72,93 +67,31 @@ class PausedDownloadSlotRegressionTest {
             assertEquals(5, fixture.calls.size)
         }
 
-    /** A tap on a paused download that gave its slot away still asks MDK for it explicitly. */
     @Test
     fun tappingAPausedDownloadStillAsksMdkForIt() =
         runTest(dispatcher) {
-            val visible = (0 until 4).map { index -> async { download(index) } }
-            val held = List(4) { fixture.entered.receive() }
-            val waiting = async { download(4) }
-            runCurrent()
-            val paused = held.single { it.reference == reference(0) }
-            paused.pause()
-            val next = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
-            val tapped = async { download(0, AttachmentDownloadPriority.Interactive) }
-            runCurrent()
-            fixture.awaitExplicitDemands(1)
-            (held - paused + next).forEach { it.succeed(bytes(it.reference.fileName)) }
-            paused.succeed(bytes(paused.reference.fileName))
-            assertArrayEquals(bytes(reference(0).fileName), tapped.await())
-            (visible + waiting).awaitAll()
-            assertEquals(5, fixture.calls.size)
+            verifyTapOnPausedDownload(expectTotalCalls = 5)
         }
 
-    /** A tap on a resumed download still queuing for a slot asks MDK explicitly for priority. */
     @Test
     fun tappingAResumedDownloadQueuingForASlotStillAsksMdkForIt() =
         runTest(dispatcher) {
-            val visible = (0 until 4).map { index -> async { download(index) } }
-            val held = List(4) { fixture.entered.receive() }
-            val waiting = async { download(4) }
-            runCurrent()
-            val paused = held.single { it.reference == reference(0) }
-            paused.pause()
-            val next = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
-            paused.resume()
-            val key = qualifiedRequest(0).cacheKey()
-            withContext(Dispatchers.Default) { withTimeout(5_000L) { while (!gate().isQueuedForTest(key)) delay(1) } }
-            val tapped = async { download(0, AttachmentDownloadPriority.Interactive) }
-            runCurrent()
-            fixture.awaitExplicitDemands(1)
-            (held - paused + next).forEach { it.succeed(bytes(it.reference.fileName)) }
-            paused.succeed(bytes(paused.reference.fileName))
-            assertArrayEquals(bytes(reference(0).fileName), tapped.await())
-            (visible + waiting).awaitAll()
-            assertEquals(5, fixture.calls.size)
+            verifyTapOnPausedDownload(resumeBeforeTap = true, expectTotalCalls = 5)
         }
 
-    /** After Stop automatic downloads withdraws a resumed request, a tap still asks MDK explicitly. */
     @Test
     fun tappingAResumedDownloadAfterAutomaticDownloadsStopStillAsksMdkForIt() =
         runTest(dispatcher) {
-            val visible = (0 until 4).map { index -> async { download(index) } }
-            val held = List(4) { fixture.entered.receive() }
-            val waiting = async { download(4) }
-            runCurrent()
-            val paused = held.single { it.reference == reference(0) }
-            paused.pause()
-            val next = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
-            paused.resume()
-            val key = qualifiedRequest(0).cacheKey()
-            withContext(Dispatchers.Default) { withTimeout(5_000L) { while (!gate().isQueuedForTest(key)) delay(1) } }
-            fixture.state.stopAutomaticAttachmentDownloads()
-            withContext(Dispatchers.Default) { withTimeout(5_000L) { while (gate().isQueuedForTest(key)) delay(1) } }
-            val tapped = async { download(0, AttachmentDownloadPriority.Interactive) }
-            runCurrent()
-            fixture.awaitExplicitDemands(1)
-            (held - paused + next).forEach { it.succeed(bytes(it.reference.fileName)) }
-            paused.succeed(bytes(paused.reference.fileName))
-            assertArrayEquals(bytes(reference(0).fileName), tapped.await())
-            (visible + waiting).awaitAll()
+            verifyTapOnPausedDownload(resumeBeforeTap = true, stopAutomaticBeforeTap = true)
         }
 
-    /**
-     * A download waiting out MDK's retry backoff does no network work, so it gives its slot to the next download and
-     * finishes once it gets a slot again (#4901). With all four slots held by downloads waiting out a retry, a fifth
-     * ready download, here another account's, still starts at once.
-     */
     @Test
     fun aDownloadWaitingOutARetryFreesItsSlot() =
         runTest(dispatcher) {
-            val visible = (0 until 4).map { index -> async { download(index) } }
-            val held = List(4) { fixture.entered.receive() }
-            val waiting = async { download(4, account = OTHER_ACCOUNT) }
-            runCurrent()
-
+            val (visible, held, waiting) = fillSlotsWithWaiting(waitingAccount = OTHER_ACCOUNT)
             held.forEach { it.pause(AttachmentTransferStateFfi.RETRY_SCHEDULED) }
-            val next = withContext(Dispatchers.Default) { withTimeout(5_000L) { fixture.entered.receive() } }
+            val next = awaitEntered()
             assertEquals("a retrying download's slot went to the ready one", reference(4), next.reference)
-
             next.succeed(bytes(next.reference.fileName))
             held.forEach { it.succeed(bytes(it.reference.fileName)) }
             (visible + waiting).awaitAll().forEachIndexed { index, result ->
@@ -166,10 +99,58 @@ class PausedDownloadSlotRegressionTest {
             }
         }
 
-    /** The app's download gate, owned by the attachment downloads owner. */
-    private fun gate(): AttachmentDownloadGate = fixture.state.downloads.attachmentDownloadGate
+    private suspend fun TestScope.verifyTapOnPausedDownload(
+        resumeBeforeTap: Boolean = false,
+        stopAutomaticBeforeTap: Boolean = false,
+        expectTotalCalls: Int? = null,
+    ) {
+        val (visible, held, waiting) = fillSlotsWithWaiting()
+        val paused = held.single { it.reference == reference(0) }.apply { pause() }
+        val next = awaitEntered()
+        if (resumeBeforeTap) {
+            paused.resume()
+            val key = qualifiedRequest(0).cacheKey()
+            awaitGateQueued(key, queued = true)
+            if (stopAutomaticBeforeTap) {
+                fixture.state.stopAutomaticAttachmentDownloads()
+                awaitGateQueued(key, queued = false)
+            }
+        }
+        val tapped = async { download(0, AttachmentDownloadPriority.Interactive) }
+        runCurrent()
+        fixture.awaitExplicitDemands(1)
+        (held - paused + next).forEach { it.succeed(bytes(it.reference.fileName)) }
+        paused.succeed(bytes(paused.reference.fileName))
+        assertArrayEquals(bytes(reference(0).fileName), tapped.await())
+        (visible + waiting).awaitAll()
+        if (expectTotalCalls != null) assertEquals(expectTotalCalls, fixture.calls.size)
+    }
 
-    /** Downloads [index] for [account] as a visible bubble does, or as a tap with [priority] Interactive. */
+    private suspend fun TestScope.fillSlotsWithWaiting(
+        waitingAccount: String = MediaDownloadIntegrationFixture.ACCOUNT,
+    ): Triple<List<Deferred<ByteArray>>, List<MediaDownloadIntegrationFixture.Call>, Deferred<ByteArray>> {
+        val visible = (0 until 4).map { index -> async { download(index) } }
+        val held = List(4) { fixture.entered.receive() }
+        val waiting = async { download(4, account = waitingAccount) }
+        runCurrent()
+        return Triple(visible, held, waiting)
+    }
+
+    private suspend fun awaitEntered() =
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000L) { fixture.entered.receive() }
+        }
+
+    private suspend fun awaitGateQueued(
+        key: String,
+        queued: Boolean,
+    ) {
+        val gate = fixture.state.downloads.attachmentDownloadGate
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000L) { while (gate.isQueuedForTest(key) != queued) delay(1) }
+        }
+    }
+
     private suspend fun download(
         index: Int,
         priority: AttachmentDownloadPriority = AttachmentDownloadPriority.Automatic,
@@ -181,11 +162,9 @@ class PausedDownloadSlotRegressionTest {
         persistInteractiveIntent = false,
     )
 
-    /** Distinct bounded payloads catch accidental cross-attachment result reuse. */
     private fun bytes(name: String): ByteArray = ByteArray(64 * 1024) { (name.hashCode() + it).toByte() }
 
     private companion object {
-        /** A second signed-in account, whose downloads share the same four slots. */
         const val OTHER_ACCOUNT = "synthetic-account-2"
     }
 }

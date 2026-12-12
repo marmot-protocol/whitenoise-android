@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.DeviceLinkPromptFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
 import dev.ipf.marmotkit.LinkedDeviceFfi
 import dev.ipf.marmotkit.LinkedDeviceStatusFfi
@@ -8,9 +7,11 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -22,18 +23,16 @@ import org.junit.Test
 /** The controller mirrors MDK's linked-device state for one account and never publishes a retired result. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DeviceLinkControllerTest {
-    /** A scripted runtime: each read runs the current behavior and counts itself. */
     private class Native(
         var devices: suspend () -> List<LinkedDeviceFfi> = { emptyList() },
-        var snapshot: suspend () -> DeviceLinkSnapshotFfi = { linkSnapshot() },
+        var snapshot: suspend () -> DeviceLinkSnapshotFfi = { testDeviceLinkSnapshot() },
     ) : DeviceLinkNative {
         var rosterReads = 0
         var linkReads = 0
         val accounts = mutableListOf<String>()
         val commands = mutableListOf<String>()
-        var commandResult: suspend () -> DeviceLinkSnapshotFfi = { linkSnapshot() }
+        var commandResult: suspend () -> DeviceLinkSnapshotFfi = { testDeviceLinkSnapshot() }
 
-        /** Records [command] and answers with the scripted result. */
         private suspend fun record(command: String): DeviceLinkSnapshotFfi {
             commands += command
             return commandResult()
@@ -62,14 +61,12 @@ class DeviceLinkControllerTest {
             slotIdHex: String,
         ) = record("dismiss:$accountRef:$moveId:$slotIdHex")
 
-        /** Counts the read and answers with the scripted snapshot. */
         override suspend fun deviceLinkSnapshot(accountRef: String): DeviceLinkSnapshotFfi {
             linkReads++
             accounts += accountRef
             return snapshot()
         }
 
-        /** Counts the read and answers with the scripted roster. */
         override suspend fun linkedDevices(accountRef: String): List<LinkedDeviceFfi> {
             rosterReads++
             accounts += accountRef
@@ -77,7 +74,30 @@ class DeviceLinkControllerTest {
         }
     }
 
-    /** The first successful read publishes the grouped roster for the controller's own account. */
+    private suspend fun TestScope.observeEvents(
+        controller: DeviceLinkController,
+        body: suspend (Channel<MarmotEventFfi?>) -> Unit,
+    ) {
+        val events = Channel<MarmotEventFfi?>(Channel.UNLIMITED)
+        val observing = launch { controller.observe { events.receive() } }
+        runCurrent()
+        body(events)
+        events.send(null)
+        observing.join()
+    }
+
+    private suspend fun TestScope.runGated(
+        gate: CompletableDeferred<Unit>,
+        action: suspend () -> Unit,
+        whileRunning: suspend () -> Unit,
+    ) {
+        val job = launch { action() }
+        runCurrent()
+        whileRunning()
+        gate.complete(Unit)
+        job.join()
+    }
+
     @Test
     fun aSuccessfulReadPublishesTheRoster() =
         runTest {
@@ -91,7 +111,6 @@ class DeviceLinkControllerTest {
             assertEquals(listOf(ACCOUNT), native.accounts)
         }
 
-    /** A failed read keeps the rows on screen and marks the failure, so it never reads as an empty list. */
     @Test
     fun aFailedReadKeepsTheRowsAndMarksTheFailure() =
         runTest {
@@ -104,7 +123,6 @@ class DeviceLinkControllerTest {
             assertEquals(listOf("b"), controller.otherSlots)
         }
 
-    /** A failure before any successful read leaves no roster rather than an empty one. */
     @Test
     fun aFirstFailedReadLeavesNoRoster() =
         runTest {
@@ -115,7 +133,6 @@ class DeviceLinkControllerTest {
             assertTrue(controller.roster.readFailed)
         }
 
-    /** A retry that succeeds clears the failure mark. */
     @Test
     fun aSuccessfulRetryClearsTheFailure() =
         runTest {
@@ -128,47 +145,25 @@ class DeviceLinkControllerTest {
             assertEquals("a", controller.thisSlot)
         }
 
-    /** A read that returns after the controller retired is dropped. */
     @Test
     fun aReadFinishingAfterRetirementIsDropped() =
         runTest {
             val gate = CompletableDeferred<Unit>()
-            val native =
-                Native(
-                    devices = {
-                        gate.await()
-                        listOf(device("late", isThisDevice = true))
-                    },
-                )
+            val native = Native(devices = { gate.await().let { listOf(device("late", isThisDevice = true)) } })
             val controller = DeviceLinkController(ACCOUNT, native)
-            val read = launch { controller.refreshRoster() }
-            runCurrent()
-            controller.retire()
-            gate.complete(Unit)
-            read.join()
+            runGated(gate, { controller.refreshRoster() }) { controller.retire() }
             assertNull(controller.roster.roster)
             assertFalse(controller.current)
         }
 
-    /** A read that returns after the account or runtime changed is dropped, and later reads are not started. */
     @Test
     fun aReadFinishingAfterTheOwnerChangedIsDropped() =
         runTest {
             var owned = true
             val gate = CompletableDeferred<Unit>()
-            val native =
-                Native(
-                    snapshot = {
-                        gate.await()
-                        linkSnapshot(stalled = true)
-                    },
-                )
+            val native = Native(snapshot = { gate.await().let { testDeviceLinkSnapshot(stalled = true) } })
             val controller = DeviceLinkController(ACCOUNT, native, owns = { owned })
-            val read = launch { controller.refreshLink() }
-            runCurrent()
-            owned = false
-            gate.complete(Unit)
-            read.join()
+            runGated(gate, { controller.refreshLink() }) { owned = false }
             controller.refreshLink()
             controller.refreshRoster()
             assertNull(controller.link)
@@ -176,11 +171,10 @@ class DeviceLinkControllerTest {
             assertEquals(0, native.rosterReads)
         }
 
-    /** A failed snapshot read keeps the snapshot already shown and marks the failure. */
     @Test
     fun aFailedSnapshotReadKeepsTheShownSnapshot() =
         runTest {
-            val shown = linkSnapshot(stalled = true)
+            val shown = testDeviceLinkSnapshot(stalled = true)
             val native = Native(snapshot = { shown })
             val controller = DeviceLinkController(ACCOUNT, native)
             controller.refreshLink()
@@ -195,13 +189,10 @@ class DeviceLinkControllerTest {
         runTest {
             val native = Native()
             val controller = DeviceLinkController(ACCOUNT, native, canLink = false)
-            val events = Channel<MarmotEventFfi?>(Channel.UNLIMITED)
-            val observing = launch { controller.observe { events.receive() } }
-            runCurrent()
-            events.send(MarmotEventFfi.DeviceLinkChanged("id", ACCOUNT))
-            runCurrent()
-            events.send(null)
-            observing.join()
+            observeEvents(controller) { events ->
+                events.send(MarmotEventFfi.DeviceLinkChanged("id", ACCOUNT))
+                runCurrent()
+            }
             controller.refreshLink()
             controller.start()
             assertTrue(native.commands.isEmpty())
@@ -211,32 +202,27 @@ class DeviceLinkControllerTest {
             assertFalse(controller.linkReadFailed)
         }
 
-    /** Observing reads both once, then only what this account's events make stale. */
     @Test
     fun observingRereadsOnlyWhatThisAccountsEventsMakeStale() =
         runTest {
             val native = Native()
             val controller = DeviceLinkController(ACCOUNT, native)
-            val events = Channel<MarmotEventFfi?>(Channel.UNLIMITED)
-            val observing = launch { controller.observe { events.receive() } }
-            runCurrent()
-            assertEquals(1 to 1, native.rosterReads to native.linkReads)
-            events.send(MarmotEventFfi.LinkedDevicesChanged("id", ACCOUNT))
-            runCurrent()
-            assertEquals(2 to 1, native.rosterReads to native.linkReads)
-            events.send(MarmotEventFfi.DeviceLinkChanged("id", ACCOUNT))
-            runCurrent()
-            assertEquals(2 to 2, native.rosterReads to native.linkReads)
-            events.send(MarmotEventFfi.LinkedDevicesChanged("other", "other-account"))
-            events.send(MarmotEventFfi.DeviceLinkChanged("other", "other-account"))
-            events.send(MarmotEventFfi.KeyPackageRefreshOverdueChanged("id", ACCOUNT))
-            runCurrent()
-            assertEquals(2 to 2, native.rosterReads to native.linkReads)
-            events.send(null)
-            observing.join()
+            observeEvents(controller) { events ->
+                assertEquals(1 to 1, native.rosterReads to native.linkReads)
+                events.send(MarmotEventFfi.LinkedDevicesChanged("id", ACCOUNT))
+                runCurrent()
+                assertEquals(2 to 1, native.rosterReads to native.linkReads)
+                events.send(MarmotEventFfi.DeviceLinkChanged("id", ACCOUNT))
+                runCurrent()
+                assertEquals(2 to 2, native.rosterReads to native.linkReads)
+                events.send(MarmotEventFfi.LinkedDevicesChanged("other", "other-account"))
+                events.send(MarmotEventFfi.DeviceLinkChanged("other", "other-account"))
+                events.send(MarmotEventFfi.KeyPackageRefreshOverdueChanged("id", ACCOUNT))
+                runCurrent()
+                assertEquals(2 to 2, native.rosterReads to native.linkReads)
+            }
         }
 
-    /** Change events arriving while a read is running collapse into one further read. */
     @Test
     fun aBurstOfEventsDuringAReadCostsOneMoreRead() =
         runTest {
@@ -247,31 +233,25 @@ class DeviceLinkControllerTest {
                 emptyList()
             }
             val controller = DeviceLinkController(ACCOUNT, native)
-            val events = Channel<MarmotEventFfi?>(Channel.UNLIMITED)
-            val observing = launch { controller.observe { events.receive() } }
-            runCurrent()
-            repeat(5) { events.send(MarmotEventFfi.LinkedDevicesChanged("id", ACCOUNT)) }
-            runCurrent()
-            gate.complete(Unit)
-            runCurrent()
-            assertEquals(2, native.rosterReads)
-            events.send(null)
-            observing.join()
+            observeEvents(controller) { events ->
+                repeat(5) { events.send(MarmotEventFfi.LinkedDevicesChanged("id", ACCOUNT)) }
+                runCurrent()
+                gate.complete(Unit)
+                runCurrent()
+                assertEquals(2, native.rosterReads)
+            }
         }
 
-    /** A stream that fails ends observation without throwing, and the first reads still finish. */
     @Test
     fun aFailingStreamEndsObservationAfterTheFirstReads() =
         runTest {
             val native = Native(devices = { listOf(device("a", isThisDevice = true)) })
             val controller = DeviceLinkController(ACCOUNT, native)
-            val observing = async { controller.observe { throw MarmotKitException.TransportClosed() } }
-            observing.await()
+            async { controller.observe { throw MarmotKitException.TransportClosed() } }.await()
             assertEquals("a", controller.thisSlot)
             assertEquals(1, native.linkReads)
         }
 
-    /** This device leads, other devices follow newest link first, and pending removals are listed apart. */
     @Test
     fun theRosterGroupsThisDeviceOthersAndPendingRemovals() {
         val roster =
@@ -290,7 +270,6 @@ class DeviceLinkControllerTest {
         assertFalse(roster.isEmpty)
     }
 
-    /** A row names the device that linked it: its label, blank when it has none, and nothing when MDK names none. */
     @Test
     fun aRowNamesTheDeviceThatLinkedIt() {
         val roster =
@@ -308,42 +287,14 @@ class DeviceLinkControllerTest {
         assertNull(roster.device("gone")?.linkedByLabel)
     }
 
-    /** MDK's fields reach the row unchanged, including an absent heartbeat. */
     @Test
     fun aRowCarriesMdksFieldsUnchanged() {
-        val row =
-            linkedDeviceRoster(
-                listOf(
-                    device(
-                        "slot",
-                        label = "Desk",
-                        client = "White Noise",
-                        platform = "Android",
-                        linkedAt = 7u,
-                        status = LinkedDeviceStatusFfi.INACTIVE,
-                        lastActiveAt = null,
-                        inactive = true,
-                    ),
-                ),
-            ).others.single()
-        assertEquals(
-            LinkedDeviceRow(
-                slotIdHex = "slot",
-                isThisDevice = false,
-                label = "Desk",
-                client = "White Noise",
-                platform = "Android",
-                linkedAtSeconds = 7,
-                status = LinkedDeviceStatusFfi.INACTIVE,
-                lastActiveAtSeconds = null,
-                inactive = true,
-                removalPending = false,
-            ),
-            row,
-        )
+        val status = LinkedDeviceStatusFfi.INACTIVE
+        val item = device("slot", false, "Desk", "White Noise", "Android", 7u, status, inactive = true)
+        val expected = LinkedDeviceRow("slot", false, "Desk", "White Noise", "Android", 7, status, null, true, false)
+        assertEquals(expected, linkedDeviceRoster(listOf(item)).others.single())
     }
 
-    /** An empty native roster is an empty roster, distinct from no roster at all. */
     @Test
     fun anEmptyNativeRosterIsEmpty() {
         val roster = linkedDeviceRoster(emptyList())
@@ -351,13 +302,11 @@ class DeviceLinkControllerTest {
         assertFalse(roster.hasOtherDevices)
     }
 
-    /** A command publishes the snapshot MDK returns and clears the running mark. */
     @Test
     fun aCommandPublishesTheReturnedSnapshot() =
         runTest {
-            val native = Native()
-            val returned = linkSnapshot(stalled = true)
-            native.commandResult = { returned }
+            val returned = testDeviceLinkSnapshot(stalled = true)
+            val native = Native().apply { commandResult = { returned } }
             val controller = DeviceLinkController(ACCOUNT, native)
             controller.start()
             assertEquals(returned, controller.link)
@@ -365,7 +314,6 @@ class DeviceLinkControllerTest {
             assertEquals(listOf("start:$ACCOUNT"), native.commands)
         }
 
-    /** Each command reaches its own native call with the account, prompt and choices it was given. */
     @Test
     fun eachCommandReachesItsNativeCall() =
         runTest {
@@ -391,52 +339,41 @@ class DeviceLinkControllerTest {
             )
         }
 
-    /** A read waits for a running command, so it can never publish between the command's call and its result. */
     @Test
     fun aLinkReadWaitsForARunningCommand() =
         runTest {
             val gate = CompletableDeferred<Unit>()
             val order = mutableListOf<String>()
-            val native = Native(snapshot = { linkSnapshot(stalled = true).also { order += "read" } })
-            native.commandResult = {
-                gate.await()
-                linkSnapshot().also { order += "command" }
-            }
+            val native =
+                Native(snapshot = { testDeviceLinkSnapshot(stalled = true).also { order += "read" } }).apply {
+                    commandResult = { gate.await().let { testDeviceLinkSnapshot().also { order += "command" } } }
+                }
             val controller = DeviceLinkController(ACCOUNT, native)
-            val command = launch { controller.confirmMatch() }
-            runCurrent()
-            val read = launch { controller.refreshLink() }
-            runCurrent()
-            gate.complete(Unit)
-            command.join()
-            read.join()
+            var read: Job? = null
+            runGated(gate, { controller.confirmMatch() }) {
+                read = launch { controller.refreshLink() }
+                runCurrent()
+            }
+            read!!.join()
             assertEquals(listOf("command", "read"), order)
             assertEquals(true, controller.link?.deviceGroupStalled)
         }
 
-    /** A second tap while a command runs submits nothing. */
     @Test
     fun aCommandStartedWhileAnotherRunsIsDropped() =
         runTest {
             val gate = CompletableDeferred<Unit>()
-            val native = Native()
-            native.commandResult = {
-                gate.await()
-                linkSnapshot()
-            }
+            val native = Native().apply { commandResult = { gate.await().let { testDeviceLinkSnapshot() } } }
             val controller = DeviceLinkController(ACCOUNT, native)
-            val first = launch { controller.confirmMatch() }
-            runCurrent()
-            assertEquals(DeviceLinkCommand.ConfirmMatch, controller.running)
-            controller.confirmMatch()
-            controller.cancel()
-            gate.complete(Unit)
-            first.join()
+            runGated(gate, { controller.confirmMatch() }) {
+                assertEquals(DeviceLinkCommand.ConfirmMatch, controller.running)
+                controller.confirmMatch()
+                controller.cancel()
+            }
             assertEquals(listOf("confirm:$ACCOUNT"), native.commands)
             assertNull(controller.running)
         }
 
-    /** A failed command keeps the shown snapshot and reports the failure once. */
     @Test
     fun aFailedCommandIsReportedOnceAndKeepsTheSnapshot() =
         runTest {
@@ -454,29 +391,20 @@ class DeviceLinkControllerTest {
             assertNull(controller.failure)
         }
 
-    /** A command result that arrives after retirement is dropped, and later commands are not sent. */
     @Test
     fun aCommandFinishingAfterRetirementIsDropped() =
         runTest {
             val gate = CompletableDeferred<Unit>()
-            val native = Native()
-            native.commandResult = {
-                gate.await()
-                linkSnapshot(stalled = true)
-            }
+            val native =
+                Native().apply { commandResult = { gate.await().let { testDeviceLinkSnapshot(stalled = true) } } }
             val controller = DeviceLinkController(ACCOUNT, native)
-            val command = launch { controller.start() }
-            runCurrent()
-            controller.retire()
-            gate.complete(Unit)
-            command.join()
+            runGated(gate, { controller.start() }) { controller.retire() }
             controller.cancel()
             assertNull(controller.link)
             assertNull(controller.failure)
             assertEquals(listOf("start:$ACCOUNT"), native.commands)
         }
 
-    /** A device name is accepted up to MDK's 64-byte limit, counted in UTF-8 bytes rather than characters. */
     @Test
     fun aDeviceNameIsLimitedInUtf8Bytes() {
         assertTrue(deviceLabelFits(""))
@@ -489,8 +417,7 @@ class DeviceLinkControllerTest {
     private companion object {
         const val ACCOUNT = "account"
 
-        /** A roster entry with only the fields a test cares about set away from their defaults. */
-        @Suppress("LongParameterList") // Mirrors the native record so each test names what it varies.
+        @Suppress("LongParameterList")
         fun device(
             slot: String,
             isThisDevice: Boolean = false,
@@ -503,38 +430,26 @@ class DeviceLinkControllerTest {
             inactive: Boolean = false,
             removalPending: Boolean = false,
             linkedBy: String? = null,
-        ) = LinkedDeviceFfi(
-            slotIdHex = slot,
-            isThisDevice = isThisDevice,
-            label = label,
-            client = client,
-            platform = platform,
-            linkedAt = linkedAt,
-            linkedBySlotIdHex = linkedBy,
-            status = status,
-            addToAllChats = true,
-            bringHistory = false,
-            keepWhileInactive = false,
-            lastActiveAt = lastActiveAt,
-            inactive = inactive,
-            removalPending = removalPending,
-        )
-
-        /** A snapshot holding [prompts] and nothing else. */
-        fun linkSnapshot(
-            vararg prompts: DeviceLinkPromptFfi,
-            stalled: Boolean = false,
-        ) = DeviceLinkSnapshotFfi(
-            newDevice = null,
-            prompts = prompts.toList(),
-            moves = emptyList(),
-            deviceGroupStalled = stalled,
-        )
+        ): LinkedDeviceFfi =
+            LinkedDeviceFfi(
+                slot,
+                isThisDevice,
+                label,
+                client,
+                platform,
+                linkedAt,
+                linkedBy,
+                status,
+                addToAllChats = true,
+                bringHistory = false,
+                keepWhileInactive = false,
+                lastActiveAt = lastActiveAt,
+                inactive = inactive,
+                removalPending = removalPending,
+            )
     }
 }
 
-/** The slot id of this device in the published roster. */
 private val DeviceLinkController.thisSlot get() = roster.roster?.thisDevice?.slotIdHex
 
-/** The slot ids of the other devices in the published roster. */
 private val DeviceLinkController.otherSlots get() = roster.roster?.others?.map { it.slotIdHex }

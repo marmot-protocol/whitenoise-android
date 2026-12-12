@@ -16,17 +16,15 @@ import org.junit.Test
 
 /** Blocked reads must outlive the caller's bounded await without multiplying native work. */
 class NotificationCandidateReadCoordinatorTest {
-    /** A healthy in-flight enrichment delays a different message briefly instead of rejecting its first post. */
     @Test
     fun aDifferentCandidateWaitsForTheSameConversation() =
         runTest {
             val coordinator = newCoordinator()
             val release = CompletableDeferred<Unit>()
             var calls = 0
-            val key = NotificationCandidateReadKey("account", "chat", "first", 1, 1)
             val first =
                 async {
-                    coordinator.read(key, 2_000) {
+                    coordinator.read(key(msg = "first"), 2_000) {
                         calls++
                         release.await()
                         NotificationCandidateState.Unread
@@ -36,7 +34,7 @@ class NotificationCandidateReadCoordinatorTest {
             assertEquals(1, calls)
             val second =
                 async {
-                    coordinator.read(key.copy(messageIdHex = "second"), 2_000) {
+                    coordinator.read(key(msg = "second"), 2_000) {
                         calls++
                         NotificationCandidateState.Read
                     }
@@ -50,7 +48,6 @@ class NotificationCandidateReadCoordinatorTest {
             assertEquals(2, calls)
         }
 
-    /** Global saturation wakes when any slot retires, even if the oldest binding remains blocked. */
     @Test
     fun aFifthConversationWaitsForAnyAvailableSlot() =
         runTest {
@@ -60,8 +57,7 @@ class NotificationCandidateReadCoordinatorTest {
             val running =
                 releases.mapIndexed { index, release ->
                     async {
-                        val key = NotificationCandidateReadKey("account", "chat$index", "message", 1, 1)
-                        coordinator.read(key, 2_000) {
+                        coordinator.read(key(group = "chat$index"), 2_000) {
                             entered++
                             release.await()
                             NotificationCandidateState.Unread
@@ -70,11 +66,7 @@ class NotificationCandidateReadCoordinatorTest {
                 }
             runCurrent()
             assertEquals(4, entered)
-            val fifth =
-                async {
-                    val key = NotificationCandidateReadKey("account", "fifth", "message", 1, 1)
-                    coordinator.read(key, 2_000) { NotificationCandidateState.Read }
-                }
+            val fifth = async { coordinator.read(key(group = "fifth"), 2_000) { NotificationCandidateState.Read } }
             runCurrent()
             assertFalse("a healthy full gate must wait for admission", fifth.isCompleted)
             releases[2].complete(Unit)
@@ -84,23 +76,21 @@ class NotificationCandidateReadCoordinatorTest {
             running.forEach { assertEquals(NotificationCandidateState.Unread, it.await()) }
         }
 
-    /** A later phase must observe current state rather than reuse a completed first-post decision. */
     @Test
     fun aCompletedCandidateIsReadAgain() =
         runTest {
             val coordinator = newCoordinator()
             var calls = 0
-            val key = NotificationCandidateReadKey("account", "chat", "message", 1, 1)
             assertEquals(
                 NotificationCandidateState.Unread,
-                coordinator.read(key, 1_000) {
+                coordinator.read(key(), 1_000) {
                     calls++
                     NotificationCandidateState.Unread
                 },
             )
             assertEquals(
                 NotificationCandidateState.Read,
-                coordinator.read(key, 1_000) {
+                coordinator.read(key(), 1_000) {
                     calls++
                     NotificationCandidateState.Read
                 },
@@ -108,7 +98,6 @@ class NotificationCandidateReadCoordinatorTest {
             assertEquals(2, calls)
         }
 
-    /** A timed-out retry joins the same binding, while another conversation has independent admission. */
     @Test
     fun aBlockedReadIsBoundedAndDoesNotOccupyAnotherConversation() =
         runTest {
@@ -116,26 +105,24 @@ class NotificationCandidateReadCoordinatorTest {
             val release = CompletableDeferred<Unit>()
             var calls = 0
             var finished = false
-            val key = NotificationCandidateReadKey("account", "chat", "message", 1, 1)
             val read: suspend () -> NotificationCandidateState = {
                 calls++
                 release.await()
                 finished = true
                 NotificationCandidateState.Unread
             }
-            assertNull(coordinator.read(key, 100, read))
-            assertNull(coordinator.read(key, 100, read))
+            assertNull(coordinator.read(key(), 100, read))
+            assertNull(coordinator.read(key(), 100, read))
             assertEquals("two awaits must not wait for the blocked binding", 200L, testScheduler.currentTime)
             assertEquals(1, calls)
             assertEquals(
                 NotificationCandidateState.Unread,
-                coordinator.read(key.copy(groupIdHex = "other"), 1_000) { NotificationCandidateState.Unread },
+                coordinator.read(key(group = "other"), 1_000) { NotificationCandidateState.Unread },
             )
             assertFalse("the first binding remains blocked", finished)
-            assertNull(coordinator.read(key.copy(postEpoch = 2), 100) { error("must not join a previous epoch") })
+            assertNull(coordinator.read(key(postEpoch = 2), 100) { error("must not join a previous epoch") })
         }
 
-    /** Four genuinely blocked conversations saturate the bound instead of creating an unbounded native queue. */
     @Test
     fun abandonedCallsKeepAdmissionUntilActualCompletion() =
         runTest {
@@ -143,9 +130,8 @@ class NotificationCandidateReadCoordinatorTest {
             val release = CompletableDeferred<Unit>()
             var entered = 0
             repeat(4) { index ->
-                val key = NotificationCandidateReadKey("account", "chat$index", "message", 1, 1)
                 assertNull(
-                    coordinator.read(key, 100) {
+                    coordinator.read(key(group = "chat$index"), 100) {
                         entered++
                         release.await()
                         NotificationCandidateState.Unread
@@ -155,29 +141,26 @@ class NotificationCandidateReadCoordinatorTest {
             assertEquals(4, entered)
             val fifth =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    val key = NotificationCandidateReadKey("account", "fifth", "message", 1, 1)
-                    coordinator.read(key, 2_000) { error("no fifth native read is admitted") }
+                    coordinator.read(key(group = "fifth"), 2_000) { error("no fifth native read is admitted") }
                 }
             assertTrue("abandoned saturation rejects without suspending for its deadline", fifth.isCompleted)
             assertNull(fifth.await())
         }
 
-    /** A different candidate rejects synchronously after timeout; only actual completion frees its native slot. */
     @Test
     fun aDifferentCandidateRejectsAnAbandonedConversationWithoutWaiting() =
         runTest {
             val coordinator = newCoordinator()
             val release = CompletableDeferred<Unit>()
             var finished = false
-            val key = NotificationCandidateReadKey("account", "chat", "first", 1, 1)
             assertNull(
-                coordinator.read(key, 100) {
+                coordinator.read(key(msg = "first"), 100) {
                     release.await()
                     finished = true
                     NotificationCandidateState.Unread
                 },
             )
-            val nextKey = key.copy(messageIdHex = "second")
+            val nextKey = key(msg = "second")
             val second =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     coordinator.read(nextKey, 2_000) { error("an abandoned slot must remain occupied") }
@@ -194,7 +177,6 @@ class NotificationCandidateReadCoordinatorTest {
             )
         }
 
-    /** Abandoned holders must not turn a healthy fourth slot into global fail-fast suppression. */
     @Test
     fun mixedSaturationStillWaitsForTheHealthyHolder() =
         runTest {
@@ -204,9 +186,8 @@ class NotificationCandidateReadCoordinatorTest {
             var abandonedFinished = 0
             var healthyEntered = false
             repeat(3) { index ->
-                val key = NotificationCandidateReadKey("account", "abandoned$index", "message", 1, 1)
                 assertNull(
-                    coordinator.read(key, 100) {
+                    coordinator.read(key(group = "abandoned$index"), 100) {
                         abandonedRelease.await()
                         abandonedFinished++
                         NotificationCandidateState.Unread
@@ -215,8 +196,7 @@ class NotificationCandidateReadCoordinatorTest {
             }
             val healthy =
                 async {
-                    val key = NotificationCandidateReadKey("account", "healthy", "message", 1, 1)
-                    coordinator.read(key, 2_000) {
+                    coordinator.read(key(group = "healthy"), 2_000) {
                         healthyEntered = true
                         healthyRelease.await()
                         NotificationCandidateState.Unread
@@ -224,11 +204,7 @@ class NotificationCandidateReadCoordinatorTest {
                 }
             runCurrent()
             assertTrue(healthyEntered)
-            val fifth =
-                async {
-                    val key = NotificationCandidateReadKey("account", "fifth", "message", 1, 1)
-                    coordinator.read(key, 2_000) { NotificationCandidateState.Read }
-                }
+            val fifth = async { coordinator.read(key(group = "fifth"), 2_000) { NotificationCandidateState.Read } }
             runCurrent()
             assertFalse("a healthy holder can still retire within budget", fifth.isCompleted)
             healthyRelease.complete(Unit)
@@ -237,7 +213,6 @@ class NotificationCandidateReadCoordinatorTest {
             assertEquals("abandoned bindings are still held", 0, abandonedFinished)
         }
 
-    /** A waiting fifth chat wakes when the last healthy holder expires, without renewing its own deadline. */
     @Test
     fun anAdmissionWaiterWakesWhenAllHoldersBecomeAbandoned() =
         runTest {
@@ -247,8 +222,7 @@ class NotificationCandidateReadCoordinatorTest {
             val holders =
                 List(4) { index ->
                     async {
-                        val key = NotificationCandidateReadKey("account", "chat$index", "message", 1, 1)
-                        coordinator.read(key, 1_000) {
+                        coordinator.read(key(group = "chat$index"), 1_000) {
                             entered++
                             release.await()
                             NotificationCandidateState.Unread
@@ -258,16 +232,19 @@ class NotificationCandidateReadCoordinatorTest {
             runCurrent()
             assertEquals(4, entered)
             val fifth =
-                async {
-                    val key = NotificationCandidateReadKey("account", "fifth", "message", 1, 1)
-                    coordinator.read(key, 5_000) { error("all native slots remain occupied") }
-                }
+                async { coordinator.read(key(group = "fifth"), 5_000) { error("all native slots remain occupied") } }
             runCurrent()
             assertFalse("initially healthy holders must permit waiting", fifth.isCompleted)
             holders.forEach { assertNull(it.await()) }
             assertNull(fifth.await())
             assertEquals("the waiter wakes at the holders' expiry, not its own", 1_000L, testScheduler.currentTime)
         }
+
+    private fun key(
+        group: String = "chat",
+        msg: String = "message",
+        postEpoch: Long = 1,
+    ) = NotificationCandidateReadKey("account", group, msg, postEpoch, 1)
 
     private fun TestScope.newCoordinator() =
         NotificationCandidateReadCoordinator(

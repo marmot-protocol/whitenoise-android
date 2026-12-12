@@ -1,16 +1,9 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineReactionEmojiFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
@@ -462,47 +455,10 @@ class ConversationTranscriptExportTest {
     private fun testExportGroup(
         name: String,
         groupIdHex: String = "aa".repeat(32),
-    ) = AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        groupIdHex = groupIdHex,
-        protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
+    ) = coreChatFolderGroup(id = groupIdHex).copy(
         endpoint = "",
         name = name,
-        description = "",
-        admins = emptyList(),
-        relays = emptyList(),
         nostrGroupIdHex = "bb".repeat(32),
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia =
-            AppGroupEncryptedMediaComponentFfi(
-                componentId = 0x8008u,
-                component = "marmot.group.encrypted-media.v1",
-                required = true,
-                version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-                mediaFormat = "encrypted-media-v1",
-                allowedLocatorKinds = listOf("blossom-v1"),
-                defaultBlobEndpoints =
-                    listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
-            ),
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        reinitialized = false,
-        successorGroupIdHex = null,
-        successorStatus = null,
-        disbandRequest = null,
     )
 
     /** Builds an exportable projection with explicit deletion provenance and attachment state. */
@@ -514,45 +470,19 @@ class ConversationTranscriptExportTest {
         kind: ULong = 9uL,
         tags: List<MessageTagFfi> = emptyList(),
         timelineAt: ULong,
-        reactions: TimelineReactionSummaryFfi =
-            TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
+        reactions: TimelineReactionSummaryFfi = emptyCoreReactions(),
         groupSystem: GroupSystemEventFfi? = null,
-    ) = TimelineMessageRecordFfi(
-        agentItem = null,
-        agentItemFirstEventMissing = false,
-        clientToken = null,
+    ) = coreTimelineRecord(
         messageIdHex = messageIdHex,
-        sourceMessageIdHex = null,
-        direction = direction,
         groupIdHex = "aa".repeat(32),
+        direction = direction,
         sender = sender,
         plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
         kind = kind,
         tags = tags,
         timelineAt = timelineAt,
-        receivedAt = timelineAt,
-        replyToMessageIdHex = null,
-        replyPreview = null,
-        mediaJson = null,
-        media = emptyList(),
-        thread = null,
-        poll = null,
-        groupSystem = groupSystem,
-        hasReports = false,
-        edit = null,
         reactions = reactions,
-        deleted = false,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        deletedByMessageIdHex = null,
-        invalidationStatus = null,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        sticker = null,
-        importedFrom = null,
-        recipientConfirmed = false,
-        historyImportProvenance = null,
+        groupSystem = groupSystem,
     )
 }
 

@@ -8,101 +8,81 @@ import org.junit.Test
 class ConversationDictationCallerAudioCompletionBarrierTest {
     /** Paste or Send must not deliver while the microphone still owns an unsealed final read. */
     @Test
-    fun requestedStopWaitsForFeedAndCaptureClosure() {
-        val fixture = BarrierFixture()
-
-        fixture.barrier.requireCaptureClosure()
-        fixture.deliver()
-        fixture.closeFeed()
-
-        assertFalse(fixture.delivered)
-
-        fixture.closeCapture()
-
-        assertTrue(fixture.delivered)
-    }
+    fun requestedStopWaitsForFeedAndCaptureClosure() =
+        with(BarrierFixture()) {
+            barrier.requireCaptureClosure()
+            deliver()
+            closeFeed()
+            assertFalse(delivered)
+            closeCapture()
+            assertTrue(delivered)
+        }
 
     /** Capture may close first; terminal delivery still waits for the provider feed boundary. */
     @Test
-    fun requestedStopWaitsForFeedWhenCaptureClosesFirst() {
-        val fixture = BarrierFixture()
-
-        fixture.barrier.requireCaptureClosure()
-        fixture.deliver()
-        fixture.closeCapture()
-
-        assertFalse(fixture.delivered)
-
-        fixture.closeFeed()
-
-        assertTrue(fixture.delivered)
-    }
+    fun requestedStopWaitsForFeedWhenCaptureClosesFirst() =
+        with(BarrierFixture()) {
+            barrier.requireCaptureClosure()
+            deliver()
+            closeCapture()
+            assertFalse(delivered)
+            closeFeed()
+            assertTrue(delivered)
+        }
 
     /** A stop racing a provider result is observed when the provider feed eventually closes. */
     @Test
-    fun stopBetweenProviderResultAndFeedClosureStillWaitsForCapture() {
-        val fixture = BarrierFixture()
-
-        fixture.deliver()
-        fixture.barrier.requireCaptureClosure()
-        fixture.closeFeed()
-
-        assertFalse(fixture.delivered)
-
-        fixture.closeCapture()
-
-        assertTrue(fixture.delivered)
-    }
+    fun stopBetweenProviderResultAndFeedClosureStillWaitsForCapture() =
+        with(BarrierFixture()) {
+            deliver()
+            barrier.requireCaptureClosure()
+            closeFeed()
+            assertFalse(delivered)
+            closeCapture()
+            assertTrue(delivered)
+        }
 
     /** Ordinary segment completion continues as soon as its provider feed closes. */
     @Test
-    fun segmentResultWithoutRequestedStopDoesNotWaitForCapture() {
-        val fixture = BarrierFixture()
-
-        fixture.deliver()
-        fixture.closeFeed()
-
-        assertTrue(fixture.delivered)
-    }
+    fun segmentResultWithoutRequestedStopDoesNotWaitForCapture() =
+        with(BarrierFixture()) {
+            deliver()
+            closeFeed()
+            assertTrue(delivered)
+        }
 
     /** A provider error/result pair cannot complete one recognition generation twice. */
     @Test
-    fun duplicateTerminalCallbacksDeliverExactlyOnce() {
-        val fixture = BarrierFixture()
-
-        fixture.barrier.requireCaptureClosure()
-        fixture.deliver()
-        fixture.deliver()
-        fixture.closeFeed()
-        fixture.closeCapture()
-
-        assertTrue(fixture.delivered)
-        assertEquals(1, fixture.deliveryCount)
-    }
+    fun duplicateTerminalCallbacksDeliverExactlyOnce() =
+        with(BarrierFixture()) {
+            barrier.requireCaptureClosure()
+            deliver()
+            deliver()
+            closeFeed()
+            closeCapture()
+            assertTrue(delivered)
+            assertEquals(1, deliveryCount)
+        }
 
     /** Provider-owned microphone callbacks share the same duplicate fence. */
     @Test
-    fun immediateTerminalCallbacksDeliverExactlyOnce() {
-        val fixture = BarrierFixture()
-
-        fixture.barrier.deliverImmediately(fixture::recordDelivery)
-        fixture.barrier.deliverImmediately(fixture::recordDelivery)
-
-        assertEquals(1, fixture.deliveryCount)
-    }
+    fun immediateTerminalCallbacksDeliverExactlyOnce() =
+        with(BarrierFixture()) {
+            barrier.deliverImmediately(::recordDelivery)
+            barrier.deliverImmediately(::recordDelivery)
+            assertEquals(1, deliveryCount)
+        }
 
     /** Exactly-once state belongs to one generation and cannot suppress the next generation. */
     @Test
     fun aNewRecognitionGenerationOwnsANewFence() {
-        val firstGeneration = BarrierFixture()
-        val secondGeneration = BarrierFixture()
-
-        firstGeneration.barrier.deliverImmediately(firstGeneration::recordDelivery)
-        firstGeneration.barrier.deliverImmediately(firstGeneration::recordDelivery)
-        secondGeneration.barrier.deliverImmediately(secondGeneration::recordDelivery)
-
-        assertEquals(1, firstGeneration.deliveryCount)
-        assertEquals(1, secondGeneration.deliveryCount)
+        val first = BarrierFixture()
+        val second = BarrierFixture()
+        first.barrier.deliverImmediately(first::recordDelivery)
+        first.barrier.deliverImmediately(first::recordDelivery)
+        second.barrier.deliverImmediately(second::recordDelivery)
+        assertEquals(1, first.deliveryCount)
+        assertEquals(1, second.deliveryCount)
     }
 
     private class BarrierFixture {
@@ -110,17 +90,10 @@ class ConversationDictationCallerAudioCompletionBarrierTest {
         private val capture = ClosureSignal()
         var deliveryCount = 0
             private set
-        val delivered: Boolean
-            get() = deliveryCount > 0
-        val barrier = ConversationDictationCallerAudioCompletionBarrier { action -> action() }
+        val delivered: Boolean get() = deliveryCount > 0
+        val barrier = ConversationDictationCallerAudioCompletionBarrier { it() }
 
-        fun deliver() {
-            barrier.deliver(
-                onFeedClosed = feed::observe,
-                onCaptureClosed = capture::observe,
-                delivery = ::recordDelivery,
-            )
-        }
+        fun deliver() = barrier.deliver(feed::observe, capture::observe, ::recordDelivery)
 
         fun recordDelivery() {
             deliveryCount += 1

@@ -1,10 +1,7 @@
 package dev.ipf.whitenoise.android.core
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,36 +64,8 @@ class OutgoingMessageLimitTest {
     private fun record(
         plaintext: String,
         tags: List<MessageTagFfi> = emptyList(),
-    ) = AppMessageRecordFfi(
-        invalidated = false,
-        messageIdHex = "message",
-        direction = "received",
-        groupIdHex = "group",
-        sender = "alice",
-        plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-        kind = 9uL,
-        tags = tags,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
-    )
+    ) = coreMessageRecord(plaintext = plaintext, tags = tags)
 
     /** A downloadable photo reference, so only the caption can block the forward. */
-    private fun photoReference() =
-        MediaAttachmentReferenceFfi(
-            locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://media.example/blob")),
-            ciphertextSha256 = "aa".repeat(32),
-            plaintextSha256 = "bb".repeat(32),
-            nonceHex = "cc".repeat(12),
-            fileName = "photo.jpg",
-            mediaType = "image/jpeg",
-            version = EncryptedMediaVersionFfi.V1,
-            sourceEpoch = 1uL,
-            dim = null,
-            thumbhash = null,
-        )
+    private fun photoReference() = coreMediaReference("photo.jpg", "image/jpeg", nonceHex = "cc".repeat(12))
 }

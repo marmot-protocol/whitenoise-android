@@ -359,17 +359,4 @@ class ChatListMessageSearchTest {
         val records = listOf(Rec(kind = 9uL, deleted = false, plaintext = "no needle present", messageIdHex = "y1"))
         assertNull(records.firstOrNull { ChatListMessageSearch.isEligibleMatch(it, "marmot") })
     }
-
-    private fun withDefaultLocale(
-        locale: Locale,
-        block: () -> Unit,
-    ) {
-        val old = Locale.getDefault()
-        Locale.setDefault(locale)
-        try {
-            block()
-        } finally {
-            Locale.setDefault(old)
-        }
-    }
 }

@@ -25,6 +25,8 @@ class ConversationDictationMicrophoneAccessTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val platform = AndroidConversationDictationPlatform(context)
     private val appOps = context.getSystemService(AppOpsManager::class.java)
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private val shadowAppOps: PrivacyGatedAppOps get() = shadowOf(appOps) as PrivacyGatedAppOps
 
     @Before
     fun grantRuntimePermission() {
@@ -34,9 +36,8 @@ class ConversationDictationMicrophoneAccessTest {
     @Test
     fun globalMicrophoneToggleRequiresVisibleRecoveryBeforeCapture() {
         setMode(AppOpsManager.MODE_FOREGROUND)
-        context.getSystemService(AudioManager::class.java).isMicrophoneMute = true
+        audioManager.isMicrophoneMute = true
 
-        // Detect privacy blocking before starting a recorder that would receive only silence.
         assertEquals(
             AppOpsManager.MODE_IGNORED,
             appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_RECORD_AUDIO, Process.myUid(), context.packageName),
@@ -46,7 +47,7 @@ class ConversationDictationMicrophoneAccessTest {
 
     @Test
     fun whileInUseAndAllowedGrantsRemainUsableWhenUnmuted() {
-        for (mode in listOf(AppOpsManager.MODE_ALLOWED, AppOpsManager.MODE_FOREGROUND)) {
+        listOf(AppOpsManager.MODE_ALLOWED, AppOpsManager.MODE_FOREGROUND).forEach { mode ->
             setMode(mode)
             assertEquals(ConversationDictationMicrophoneAccess.Granted, platform.microphoneAccess())
         }
@@ -55,10 +56,8 @@ class ConversationDictationMicrophoneAccessTest {
     @Test
     fun globalMicrophonePrivacyMayReportRawAndEffectiveIgnoredForAGrantedPermission() {
         setMode(AppOpsManager.MODE_IGNORED)
-        context.getSystemService(AudioManager::class.java).isMicrophoneMute = true
+        audioManager.isMicrophoneMute = true
 
-        // The GrapheneOS Android 17 fixture reports MODE_IGNORED from both queries while global
-        // microphone privacy is active, so raw mode cannot distinguish that overlay from app policy.
         assertEquals(
             AppOpsManager.MODE_IGNORED,
             appOps.unsafeCheckOpRawNoThrow(AppOpsManager.OPSTR_RECORD_AUDIO, Process.myUid(), context.packageName),
@@ -72,48 +71,43 @@ class ConversationDictationMicrophoneAccessTest {
 
     @Test
     fun appOpDenialsRemainActionableWhenUnmuted() {
-        context.getSystemService(AudioManager::class.java).isMicrophoneMute = false
+        audioManager.isMicrophoneMute = false
         setMode(AppOpsManager.MODE_ERRORED)
         assertEquals(ConversationDictationMicrophoneAccess.AppOpDenied, platform.microphoneAccess())
     }
 
     @Test
     fun privacyOnlyIgnoredAccessCanRequestNativeReminderWhenAudioManagerReportsUnmuted() {
-        // AOSP hides privacy-only mute from AudioManager but restricts the effective app-op.
-        context.getSystemService(AudioManager::class.java).isMicrophoneMute = false
+        audioManager.isMicrophoneMute = false
         setMode(AppOpsManager.MODE_IGNORED)
 
         assertEquals(ConversationDictationMicrophoneAccess.MicrophoneMuted, platform.microphoneAccess())
         val unregister = platform.requestMicrophoneUnblock {}
         assertNotNull(unregister)
-        assertEquals(1, (shadowOf(appOps) as PrivacyGatedAppOps).notes)
-        // Enqueueing the OS reminder is not a grant and must never admit capture.
+        assertEquals(1, shadowAppOps.notes)
         assertEquals(ConversationDictationMicrophoneAccess.MicrophoneMuted, platform.microphoneAccess())
         unregister?.invoke()
     }
 
     @Test
     fun policyDeniedAccessDoesNotRegisterNativeMicrophoneRecovery() {
-        context.getSystemService(AudioManager::class.java).isMicrophoneMute = false
+        audioManager.isMicrophoneMute = false
         setMode(AppOpsManager.MODE_ERRORED)
 
-        val unregister = platform.requestMicrophoneUnblock {}
-        assertNull(unregister)
-        assertEquals(0, (shadowOf(appOps) as PrivacyGatedAppOps).notes)
+        assertNull(platform.requestMicrophoneUnblock {})
+        assertEquals(0, shadowAppOps.notes)
         assertEquals(ConversationDictationMicrophoneAccess.AppOpDenied, platform.microphoneAccess())
     }
 
     @Test
     fun audioManagerOnlyMuteDoesNotNoteAnAllowedMicrophoneAccess() {
-        val shadow = shadowOf(appOps) as PrivacyGatedAppOps
-        shadow.privacyOverlayEnabled = false
+        shadowAppOps.privacyOverlayEnabled = false
         setMode(AppOpsManager.MODE_ALLOWED)
-        context.getSystemService(AudioManager::class.java).isMicrophoneMute = true
+        audioManager.isMicrophoneMute = true
 
         val unregister = platform.requestMicrophoneUnblock {}
-
         assertNotNull(unregister)
-        assertEquals(0, shadow.notes)
+        assertEquals(0, shadowAppOps.notes)
         assertEquals(ConversationDictationMicrophoneAccess.MicrophoneMuted, platform.microphoneAccess())
         unregister?.invoke()
     }
@@ -129,7 +123,6 @@ class ConversationDictationMicrophoneAccessTest {
     fun missingRuntimePermissionStillRequestsAndroidPermission() {
         shadowOf(context).denyPermissions(Manifest.permission.RECORD_AUDIO)
         setMode(AppOpsManager.MODE_FOREGROUND)
-
         assertEquals(ConversationDictationMicrophoneAccess.RuntimePermissionRequired, platform.microphoneAccess())
     }
 

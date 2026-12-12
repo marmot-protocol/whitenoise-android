@@ -33,11 +33,6 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Regression invariants for outgoing media bandwidth reductions: right-sized 640px identity
- * avatars (keeping banners wide), monotonic MediaQuality-driven camera video bitrate caps,
- * and bounded web image-search result caching.
- */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
@@ -53,15 +48,11 @@ class BandwidthOutgoingMediaInvariantsTest {
             val bannerDraft = GroupImageDraftProcessor.fromBytes(largeSquare, sourceUrl = null)
 
             val croppedBitmap = decode(croppedProfile.plaintext)
-            val groupBitmap = decode(groupDraft.plaintext)
-            val profileBitmap = decode(profileBytesDraft.plaintext)
-            val bannerBitmap = decode(bannerDraft.plaintext)
-
             assertEquals(IdentityAvatarSizing.AVATAR_MAX_EDGE_PX, croppedBitmap.width)
             assertEquals(IdentityAvatarSizing.AVATAR_MAX_EDGE_PX, croppedBitmap.height)
-            assertEquals(IdentityAvatarSizing.AVATAR_MAX_EDGE_PX, groupBitmap.width)
-            assertEquals(IdentityAvatarSizing.AVATAR_MAX_EDGE_PX, profileBitmap.width)
-            assertEquals(IdentityAvatarSizing.BANNER_MAX_EDGE_PX, bannerBitmap.width)
+            assertEquals(IdentityAvatarSizing.AVATAR_MAX_EDGE_PX, decode(groupDraft.plaintext).width)
+            assertEquals(IdentityAvatarSizing.AVATAR_MAX_EDGE_PX, decode(profileBytesDraft.plaintext).width)
+            assertEquals(IdentityAvatarSizing.BANNER_MAX_EDGE_PX, decode(bannerDraft.plaintext).width)
             assertTrue(
                 "right-sized 640px avatar must be dramatically smaller than 1536px banner",
                 croppedProfile.plaintext.size * 3 < bannerDraft.plaintext.size,
@@ -79,7 +70,6 @@ class BandwidthOutgoingMediaInvariantsTest {
         assertEquals(Quality.HD, standard.preferredQuality)
         assertEquals(Quality.FHD, high.preferredQuality)
         assertEquals(Quality.HIGHEST, original.preferredQuality)
-
         assertTrue(requireNotNull(low.targetBitrateBps) < requireNotNull(standard.targetBitrateBps))
         assertTrue(requireNotNull(standard.targetBitrateBps) < requireNotNull(high.targetBitrateBps))
         assertNull(original.targetBitrateBps)
@@ -89,16 +79,7 @@ class BandwidthOutgoingMediaInvariantsTest {
     fun imageSearchCacheReusesNormalizedQueriesAndExpiresAfterTtl() {
         var now = 1_000L
         val cache = ImageSearchCache(ttlMillis = 60_000L, maxEntries = 2, nowMillis = { now })
-        val hits =
-            listOf(
-                ImageSearchResult(
-                    imageUrl = "https://images.example/1.jpg",
-                    thumbnailUrl = "https://images.example/1-thumb.jpg",
-                    sourceHost = "images.example",
-                    dimensionsLabel = "640x640",
-                    title = "Mountains",
-                ),
-            )
+        val hits = searchResult(1, "Mountains")
         cache.put("  Mountains ", hits)
         assertSame(hits, cache.get("mountains"))
         now += 60_000L
@@ -111,17 +92,7 @@ class BandwidthOutgoingMediaInvariantsTest {
             val cache = ImageSearchCache(ttlMillis = 60_000L, maxEntries = 8, nowMillis = { 1_000L })
             val fetches = AtomicInteger()
             val gate = CompletableDeferred<Unit>()
-            val expected =
-                listOf(
-                    ImageSearchResult(
-                        imageUrl = "https://images.example/2.jpg",
-                        thumbnailUrl = "https://images.example/2-thumb.jpg",
-                        sourceHost = "images.example",
-                        dimensionsLabel = "640x640",
-                        title = "Forest",
-                    ),
-                )
-
+            val expected = searchResult(2, "Forest")
             val results =
                 (1..4).map {
                     async {
@@ -136,12 +107,7 @@ class BandwidthOutgoingMediaInvariantsTest {
             assertEquals(List(4) { expected }, results.awaitAll())
             assertEquals(1, fetches.get())
 
-            // A failed load must not poison retries for the same query.
-            val retryResult =
-                runCatching {
-                    cache.getOrLoad("ocean") { error("transient") }
-                }
-            assertTrue(retryResult.isFailure)
+            assertTrue(runCatching { cache.getOrLoad("ocean") { error("transient") } }.isFailure)
             assertEquals(expected, cache.getOrLoad("ocean") { expected })
         }
 
@@ -152,16 +118,7 @@ class BandwidthOutgoingMediaInvariantsTest {
             val ownerStarted = CompletableDeferred<Unit>()
             val ownerGate = CompletableDeferred<Unit>()
             val attempts = AtomicInteger()
-            val expected =
-                listOf(
-                    ImageSearchResult(
-                        imageUrl = "https://images.example/3.jpg",
-                        thumbnailUrl = "https://images.example/3-thumb.jpg",
-                        sourceHost = "images.example",
-                        dimensionsLabel = "640x640",
-                        title = "Sunset",
-                    ),
-                )
+            val expected = searchResult(3, "Sunset")
 
             val owner =
                 launch(start = CoroutineStart.UNDISPATCHED) {
@@ -177,10 +134,7 @@ class BandwidthOutgoingMediaInvariantsTest {
 
             val waiter =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    cache.getOrLoad("  SUNSET ") {
-                        attempts.incrementAndGet()
-                        expected
-                    }
+                    cache.getOrLoad("  SUNSET ") { attempts.incrementAndGet().let { expected } }
                 }
             owner.cancel()
             owner.join()
@@ -200,6 +154,19 @@ class BandwidthOutgoingMediaInvariantsTest {
             prefs.edit().remove("media_quality").commit()
         }
     }
+
+    private fun searchResult(
+        id: Int,
+        title: String,
+    ) = listOf(
+        ImageSearchResult(
+            imageUrl = "https://images.example/$id.jpg",
+            thumbnailUrl = "https://images.example/$id-thumb.jpg",
+            sourceHost = "images.example",
+            dimensionsLabel = "640x640",
+            title = title,
+        ),
+    )
 
     private fun decode(bytes: ByteArray): Bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
 

@@ -24,17 +24,15 @@ class ConversationDictationRecognitionCoordinatorTest {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 27L)
         val recognition = ConversationDictationRecognitionCoordinator()
         repeat(4) { index ->
-            val pcm = ByteArray(320_000) { (index + 1).toByte() }
-            assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true))
-            assertTrue(buffer.sealCurrentIfAtLeast(320_000))
+            buffer.appendAndSeal(ByteArray(320_000) { (index + 1).toByte() })
             val request = checkNotNull(buffer.requests.pollRequest())
             assertEquals(index * 160_000L, request.chunk.firstSample)
             assertTrue(recognition.canAccept(request))
             assertTrue(recognition.accept(checkNotNull(buffer.requests.acknowledge(request, "part ${index + 1}"))))
             assertEquals(320_000, buffer.bufferedBytes)
         }
-        val tail = ByteArray(93_436) { 1 } // PCM16 amplitude below the endpoint threshold.
-        assertTrue(buffer.append(tail, tail.size, hasSpeech = true))
+        val tail = ByteArray(93_436) { 1 }
+        buffer.appendSpeech(tail)
         buffer.finish()
         val rejected = checkNotNull(buffer.requests.pollRequest())
         assertEquals(640_000L, rejected.chunk.firstSample)
@@ -60,22 +58,13 @@ class ConversationDictationRecognitionCoordinatorTest {
     /** Exact unchanged replay retains the old span and releases each new quiet window. */
     @Test
     fun unchangedContextKeepsExplicitNoncontiguousProvenanceWithinMemoryLimit() {
-        val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 1L,
-                chunkBytes = 8,
-                requestBytes = 16,
-                maxBufferedBytes = 24,
-            )
+        val buffer = ConversationDictationAudioChunkBuffer(1L, chunkBytes = 8, requestBytes = 16, maxBufferedBytes = 24)
         val recognition = ConversationDictationRecognitionCoordinator()
-        val anchorPcm = byteArrayOf(1, 0, 2, 0, 3, 0, 4, 0)
-        assertTrue(buffer.append(anchorPcm, 8, hasSpeech = true))
+        buffer.appendSpeech(byteArrayOf(1, 0, 2, 0, 3, 0, 4, 0))
         val first = checkNotNull(buffer.requests.pollRequest())
         assertTrue(recognition.accept(checkNotNull(buffer.requests.acknowledge(first, "turn left"))))
         repeat(8) { window ->
-            val quiet = byteArrayOf((window + 5).toByte(), 0, 0, 0)
-            assertTrue(buffer.append(quiet, 4, hasSpeech = true))
-            assertTrue(buffer.sealCurrentIfAtLeast(4))
+            buffer.appendAndSeal(byteArrayOf((window + 5).toByte(), 0, 0, 0))
             val rejected = checkNotNull(buffer.requests.pollRequest())
             assertTrue(buffer.requests.retryWithContext(rejected))
             val replay = checkNotNull(buffer.requests.pollRequest())
@@ -95,18 +84,12 @@ class ConversationDictationRecognitionCoordinatorTest {
     /** A one-sample request overflow cannot misrepresent an anchor slice as a full transcript. */
     @Test
     fun requestOverflowKeepsUnresolvedChunkAndExistingTranscript() {
-        val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 1L,
-                chunkBytes = 10,
-                requestBytes = 16,
-                maxBufferedBytes = 24,
-            )
+        val buffer = ConversationDictationAudioChunkBuffer(1L, 10, requestBytes = 16, maxBufferedBytes = 24)
         val recognition = ConversationDictationRecognitionCoordinator()
-        assertTrue(buffer.append(ByteArray(10) { 1 }, 10, hasSpeech = true))
+        buffer.appendSpeech(ByteArray(10) { 1 })
         val first = checkNotNull(buffer.requests.pollRequest())
         assertTrue(recognition.accept(checkNotNull(buffer.requests.acknowledge(first, "hello"))))
-        assertTrue(buffer.append(ByteArray(8) { 2 }, 8, hasSpeech = true))
+        buffer.appendSpeech(ByteArray(8) { 2 })
         buffer.finish()
         val rejected = checkNotNull(buffer.requests.pollRequest())
         assertFalse(buffer.requests.retryWithContext(rejected))

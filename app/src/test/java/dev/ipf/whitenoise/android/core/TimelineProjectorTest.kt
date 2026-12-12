@@ -1,14 +1,11 @@
 package dev.ipf.whitenoise.android.core
 
 import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionFfi
 import dev.ipf.marmotkit.MediaAttachmentRejectionKindFfi
-import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionEmojiFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.TimelineReplyPreviewFfi
@@ -105,10 +102,7 @@ class TimelineProjectorTest {
     fun projectedReplyWithoutTagsRestoresItsReplyIdentity() {
         val record = TimelineProjector.toAppMessageRecord(timelineRecord(replyToMessageIdHex = "parent"))
         assertEquals("parent", MessageProjector.replyTargetMessageId(record))
-        assertEquals(
-            listOf(MessageProjector.eventTag("parent"), MessageProjector.quoteTag("parent")),
-            record.tags,
-        )
+        assertEquals(listOf(MessageProjector.eventTag("parent"), MessageProjector.quoteTag("parent")), record.tags)
         val plain = TimelineProjector.toAppMessageRecord(timelineRecord())
         assertTrue(plain.tags.isEmpty())
 
@@ -141,11 +135,7 @@ class TimelineProjectorTest {
                         sender = "alice",
                         plaintext = "Parent message",
                         contentTokens =
-                            MarkdownDocumentFfi(
-                                truncated = false,
-                                blocks = emptyList(),
-                                blankLinesBefore = ByteArray(0),
-                            ),
+                            emptyCoreMarkdown(),
                         kind = 9uL,
                         mediaJson = null,
                         media = emptyList(),
@@ -215,10 +205,7 @@ class TimelineProjectorTest {
     fun beyondAnchorUsesNonCanonicalHistoryWarning() {
         val record = timelineRecord(invalidationStatus = "BeyondAnchor")
 
-        assertEquals(
-            "Not confirmed in the group's current history",
-            TimelineProjector.invalidationWarning(record),
-        )
+        assertEquals("Not confirmed in the group's current history", TimelineProjector.invalidationWarning(record))
     }
 
     @Test
@@ -277,10 +264,7 @@ class TimelineProjectorTest {
         val record =
             timelineRecord(
                 replyPreview =
-                    replyPreview(
-                        plaintext = groupSystemJson,
-                        kind = 1210uL,
-                    ),
+                    replyPreview(plaintext = groupSystemJson, kind = 1210uL),
             )
 
         assertEquals(
@@ -294,10 +278,7 @@ class TimelineProjectorTest {
         val record =
             timelineRecord(
                 replyPreview =
-                    replyPreview(
-                        plaintext = "👍",
-                        kind = 7uL,
-                    ),
+                    replyPreview(plaintext = "👍", kind = 7uL),
             )
 
         assertEquals(
@@ -311,10 +292,7 @@ class TimelineProjectorTest {
         val record =
             timelineRecord(
                 replyPreview =
-                    replyPreview(
-                        plaintext = "forged delete body",
-                        kind = 5uL,
-                    ),
+                    replyPreview(plaintext = "forged delete body", kind = 5uL),
             )
 
         assertEquals(
@@ -349,10 +327,7 @@ class TimelineProjectorTest {
         val record =
             timelineRecord(
                 replyPreview =
-                    replyPreview(
-                        plaintext = "Parent message",
-                        invalidationStatus = "LosingBranch",
-                    ),
+                    replyPreview(plaintext = "Parent message", invalidationStatus = "LosingBranch"),
             )
 
         assertEquals(
@@ -399,11 +374,7 @@ class TimelineProjectorTest {
     @Test
     fun missingReplyPreviewStillProjectsAnUnavailableQuoteWithoutInventingIdentity() {
         val record =
-            timelineRecord(
-                plaintext = "Reply body",
-                replyPreview = null,
-                replyToMessageIdHex = "missing-parent-id",
-            )
+            timelineRecord(plaintext = "Reply body", replyPreview = null, replyToMessageIdHex = "missing-parent-id")
 
         assertEquals(
             TimelineReplyDisplay(
@@ -541,22 +512,14 @@ class TimelineProjectorTest {
         invalidationStatus: String? = null,
         mediaJson: String? = null,
         media: List<MediaAttachmentReferenceFfi> = emptyList(),
-    ) = TimelineReplyPreviewFfi(
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        messageIdHex = "parent",
-        sender = sender,
+    ) = coreReplyPreview(
         plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
         kind = kind,
-        mediaJson = mediaJson,
-        media = MessageAttachments.acceptedOutcomes(media),
-        replyToMessageIdHex = null,
-        thread = null,
+        sender = sender,
         deleted = deleted,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
         invalidationStatus = invalidationStatus,
-        sticker = null,
+        mediaJson = mediaJson,
+        media = media,
     )
 
     /** The image attachment several projector cases hide behind a deleted or invalidated reply. */
@@ -565,18 +528,7 @@ class TimelineProjectorTest {
     private fun mediaAttachment(
         fileName: String,
         mediaType: String,
-    ) = MediaAttachmentReferenceFfi(
-        locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://media.example/blob")),
-        ciphertextSha256 = "aa".repeat(32),
-        plaintextSha256 = "bb".repeat(32),
-        nonceHex = "cc".repeat(24),
-        fileName = fileName,
-        mediaType = mediaType,
-        version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-        sourceEpoch = 1uL,
-        dim = null,
-        thumbhash = null,
-    )
+    ) = coreMediaReference(fileName = fileName, mediaType = mediaType)
 
     /** Builds a projected timeline record with independently controllable reply identity. */
     private fun timelineRecord(
@@ -584,7 +536,7 @@ class TimelineProjectorTest {
         plaintext: String = "hello",
         timelineAt: ULong = 1uL,
         replyPreview: TimelineReplyPreviewFfi? = null,
-        reactions: TimelineReactionSummaryFfi = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
+        reactions: TimelineReactionSummaryFfi = emptyCoreReactions(),
         deleted: Boolean = false,
         deletedByMessageIdHex: String? = null,
         invalidationStatus: String? = null,
@@ -593,41 +545,19 @@ class TimelineProjectorTest {
         tags: List<MessageTagFfi> = emptyList(),
         replyToMessageIdHex: String? = replyPreview?.messageIdHex,
         media: List<MediaAttachmentOutcomeFfi> = emptyList(),
-    ) = TimelineMessageRecordFfi(
-        agentItem = null,
-        agentItemFirstEventMissing = false,
-        clientToken = null,
+    ) = coreTimelineRecord(
         messageIdHex = id,
-        sourceMessageIdHex = null,
-        direction = direction,
-        groupIdHex = "group",
-        sender = "alice",
         plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-        kind = 9uL,
-        tags = tags,
         timelineAt = timelineAt,
-        receivedAt = timelineAt,
-        replyToMessageIdHex = replyToMessageIdHex,
         replyPreview = replyPreview,
-        mediaJson = mediaJson,
-        media = media,
-        thread = null,
-        poll = null,
-        groupSystem = null,
-        hasReports = false,
-        edit = null,
         reactions = reactions,
         deleted = deleted,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
         deletedByMessageIdHex = deletedByMessageIdHex,
         invalidationStatus = invalidationStatus,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        sticker = null,
-        importedFrom = null,
-        recipientConfirmed = false,
-        historyImportProvenance = null,
+        direction = direction,
+        mediaJson = mediaJson,
+        tags = tags,
+        replyToMessageIdHex = replyToMessageIdHex,
+        media = media,
     )
 }

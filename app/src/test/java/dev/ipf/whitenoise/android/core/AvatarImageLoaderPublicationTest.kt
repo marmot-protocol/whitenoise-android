@@ -18,7 +18,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
-import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Exact-key cache publication that lets a failed visible avatar adopt another consumer's pixels (#3557). */
@@ -39,7 +38,7 @@ class AvatarImageLoaderPublicationTest {
             val fetches = AtomicInteger()
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 fetches.incrementAndGet()
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
             val url = "https://profiles.example/adopt.png"
             val lifetime = AvatarImageLoader.currentCacheLifetime()
@@ -65,7 +64,7 @@ class AvatarImageLoaderPublicationTest {
             val fetches = AtomicInteger()
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 fetches.incrementAndGet()
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
             val url = "https://profiles.example/shared.png"
             val lifetime = AvatarImageLoader.currentCacheLifetime()
@@ -86,7 +85,7 @@ class AvatarImageLoaderPublicationTest {
     @Test
     fun bannerPublicationDoesNotSatisfyAnAvatarWaiter() =
         runBlocking {
-            AvatarImageLoader.attachProfileImageFetcher { _, _ -> Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64) }
+            AvatarImageLoader.attachProfileImageFetcher { _, _ -> onePixelPngBytes() }
             val url = "https://profiles.example/banner-variant.png"
             val waiter =
                 async(Dispatchers.Default) {
@@ -153,9 +152,4 @@ class AvatarImageLoaderPublicationTest {
             assertSame(image, withTimeout(5_000) { AvatarImageLoader.awaitCached(url, lifetime) })
             assertEquals(0, AvatarImageLoader.waitingPublicationKeyCount())
         }
-
-    private companion object {
-        const val ONE_PIXEL_PNG_BASE64 =
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-    }
 }

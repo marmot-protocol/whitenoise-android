@@ -17,121 +17,64 @@ import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 
-// One generous hang guard per test instead of tight per-step windows. The old
-// 10s window inside each permit-holder could expire during a CI runner stall,
-// releasing that permit early and admitting the queued third download before
-// the bound assertions ran — an AssertionError that never reproduced locally.
 private const val TEST_HANG_GUARD_MS = 30_000L
 
 class AttachmentDownloadGateTest {
     @Test
-    fun smallAlbumDownloadsCanStartTogether() {
+    fun smallAlbumDownloadsCanStartTogether() =
         runBlocking {
             withTimeout(TEST_HANG_GUARD_MS) {
-                val gate = AttachmentDownloadGate(parallelism = 3)
-                val active = AtomicInteger(0)
-                val maxActive = AtomicInteger(0)
-                val allStarted = CompletableDeferred<Unit>()
-                val release = CompletableDeferred<Unit>()
-                val jobs =
-                    List(3) {
-                        async(start = CoroutineStart.UNDISPATCHED) {
-                            gate.withPermit {
-                                val now = active.incrementAndGet()
-                                maxActive.updateAndGet { previous -> max(previous, now) }
-                                if (now == 3) allStarted.complete(Unit)
-                                try {
-                                    release.await()
-                                } finally {
-                                    active.decrementAndGet()
-                                }
-                            }
-                        }
+                val (maxActive, _) = runConcurrentPermits(parallelism = 3, tasks = 3, barrier = 3)
+                assertEquals(3, maxActive)
+            }
+        }
+
+    @Test
+    fun configuredLimitStillBoundsExcessDownloads() =
+        runBlocking {
+            withTimeout(TEST_HANG_GUARD_MS) {
+                val (maxActive, totalStarted) =
+                    runConcurrentPermits(parallelism = 2, tasks = 3, barrier = 2) { startedAtBarrier, peak ->
+                        assertEquals(2, startedAtBarrier)
+                        assertEquals(2, peak)
                     }
-                allStarted.await()
-                assertEquals(3, maxActive.get())
-                release.complete(Unit)
-                jobs.awaitAll()
+                assertEquals(2, maxActive)
+                assertEquals(3, totalStarted)
             }
         }
-    }
 
     @Test
-    fun configuredLimitStillBoundsExcessDownloads() {
+    fun retriesTransientFailuresAfterReleasingPermit() =
         runBlocking {
             withTimeout(TEST_HANG_GUARD_MS) {
-                val gate = AttachmentDownloadGate(parallelism = 2)
-                val active = AtomicInteger(0)
-                val started = AtomicInteger(0)
-                val maxActive = AtomicInteger(0)
-                val firstTwoStarted = CompletableDeferred<Unit>()
-                val release = CompletableDeferred<Unit>()
-                val jobs =
-                    List(3) {
-                        async(start = CoroutineStart.UNDISPATCHED) {
-                            gate.withPermit {
-                                val now = active.incrementAndGet()
-                                val totalStarted = started.incrementAndGet()
-                                maxActive.updateAndGet { previous -> max(previous, now) }
-                                if (totalStarted == 2) firstTwoStarted.complete(Unit)
-                                try {
-                                    release.await()
-                                } finally {
-                                    active.decrementAndGet()
-                                }
-                            }
-                        }
+                val gate = AttachmentDownloadGate(parallelism = 1)
+                val events = mutableListOf<String>()
+                var attempts = 0
+                val result =
+                    gate.withRetryingPermit(
+                        maxAttempts = 3,
+                        initialBackoffMillis = 25,
+                        maxBackoffMillis = 100,
+                        sleep = { delayMillis ->
+                            events += "sleep:$delayMillis"
+                            gate.withPermit { events += "sibling" }
+                        },
+                    ) {
+                        attempts += 1
+                        events += "attempt:$attempts"
+                        if (attempts < 3) error("transient")
+                        "ok"
                     }
-                firstTwoStarted.await()
-                assertEquals(2, started.get())
-                assertEquals(2, maxActive.get())
-                release.complete(Unit)
-                jobs.awaitAll()
-                assertEquals(3, started.get())
+                assertEquals("ok", result)
+                assertEquals(
+                    listOf("attempt:1", "sleep:25", "sibling", "attempt:2", "sleep:50", "sibling", "attempt:3"),
+                    events,
+                )
             }
         }
-    }
 
     @Test
-    fun retriesTransientFailuresAfterReleasingPermit() {
-        runBlocking {
-            withTimeout(TEST_HANG_GUARD_MS) {
-                retriesTransientFailuresBody()
-            }
-        }
-    }
-
-    private suspend fun retriesTransientFailuresBody() {
-        val gate = AttachmentDownloadGate(parallelism = 1)
-        val events = mutableListOf<String>()
-        var attempts = 0
-        val result =
-            gate.withRetryingPermit(
-                maxAttempts = 3,
-                initialBackoffMillis = 25,
-                maxBackoffMillis = 100,
-                sleep = { delayMillis ->
-                    events += "sleep:$delayMillis"
-                    // Acquiring here proves the retrying caller released its
-                    // permit before backing off; a regression deadlocks and
-                    // trips the outer hang guard.
-                    gate.withPermit { events += "sibling" }
-                },
-            ) {
-                attempts += 1
-                events += "attempt:$attempts"
-                if (attempts < 3) error("transient")
-                "ok"
-            }
-        assertEquals("ok", result)
-        assertEquals(
-            listOf("attempt:1", "sleep:25", "sibling", "attempt:2", "sleep:50", "sibling", "attempt:3"),
-            events,
-        )
-    }
-
-    @Test
-    fun cancellationIsNotRetried() {
+    fun cancellationIsNotRetried() =
         runBlocking {
             val gate = AttachmentDownloadGate(parallelism = 1)
             var attempts = 0
@@ -145,10 +88,9 @@ class AttachmentDownloadGateTest {
                 assertEquals(1, attempts)
             }
         }
-    }
 
     @Test
-    fun permanentFailureIsNotRetried() {
+    fun permanentFailureIsNotRetried() =
         runBlocking {
             val gate = AttachmentDownloadGate(parallelism = 1)
             var attempts = 0
@@ -165,32 +107,28 @@ class AttachmentDownloadGateTest {
                 assertEquals(1, attempts)
             }
         }
-    }
 
     @Test
     fun attachmentRetryClassifierOnlyAcceptsClearTransientFailures() {
-        assertTrue(isTransientAttachmentDownloadFailure(MarmotKitException.Runtime("request timed out")))
-        assertTrue(isTransientAttachmentDownloadFailure(MarmotKitException.Runtime("download returned HTTP 503")))
-        assertTrue(isTransientAttachmentDownloadFailure(MarmotKitException.Runtime("media host DNS lookup failed")))
-        assertTrue(isTransientAttachmentDownloadFailure(MarmotKitException.StorageBusy("database is locked")))
-        assertFalse(
-            isTransientAttachmentDownloadFailure(MarmotKitException.InvalidMediaReference("media decryption failed")),
-        )
-        assertFalse(isTransientAttachmentDownloadFailure(MarmotKitException.Runtime("download returned HTTP 404")))
-        assertFalse(
-            isTransientAttachmentDownloadFailure(
-                MarmotKitException.MediaAttachmentRejected(MediaAttachmentRejectionKindFfi.MISSING_FIELD, "no url"),
-            ),
-        )
-        assertFalse(isTransientAttachmentDownloadFailure(MarmotKitException.MediaUnfetchable("no eligible locator")))
-        assertTrue(isTransientAttachmentDownloadFailure(MarmotKitException.MediaDownloadFailed("request timed out")))
-        val integrityFailure = MarmotKitException.MediaDownloadFailed("plaintext hash mismatch")
-        assertFalse(isTransientAttachmentDownloadFailure(integrityFailure))
-        assertFalse(isTransientAttachmentDownloadFailure(IllegalStateException("unexpected failure")))
+        listOf(
+            MarmotKitException.Runtime("request timed out"),
+            MarmotKitException.Runtime("download returned HTTP 503"),
+            MarmotKitException.Runtime("media host DNS lookup failed"),
+            MarmotKitException.StorageBusy("database is locked"),
+            MarmotKitException.MediaDownloadFailed("request timed out"),
+        ).forEach { assertTrue(isTransientAttachmentDownloadFailure(it)) }
+        listOf(
+            MarmotKitException.InvalidMediaReference("media decryption failed"),
+            MarmotKitException.Runtime("download returned HTTP 404"),
+            MarmotKitException.MediaAttachmentRejected(MediaAttachmentRejectionKindFfi.MISSING_FIELD, "no url"),
+            MarmotKitException.MediaUnfetchable("no eligible locator"),
+            MarmotKitException.MediaDownloadFailed("plaintext hash mismatch"),
+            IllegalStateException("unexpected failure"),
+        ).forEach { assertFalse(isTransientAttachmentDownloadFailure(it)) }
     }
 
     @Test
-    fun initialRetryBackoffMustBePositive() {
+    fun initialRetryBackoffMustBePositive() =
         runBlocking {
             val gate = AttachmentDownloadGate(parallelism = 1)
             try {
@@ -201,15 +139,51 @@ class AttachmentDownloadGateTest {
             } catch (_: IllegalArgumentException) {
             }
         }
-    }
 
-    /** A pending native approval is worth a retry; a live-policy deferral is final for that run (#3308). */
     @Test
     fun pendingPermissionIsTransientButPolicyDeferralIsNot() {
         assertTrue(isTransientAttachmentDownloadFailure(AttachmentPermissionPendingException()))
         AutomaticAttachmentHold.entries.forEach { hold ->
-            val deferred = AttachmentAutomaticPolicyDeferredException(MediaAutoDownloadType.Video, hold)
-            assertFalse(isTransientAttachmentDownloadFailure(deferred))
+            assertFalse(
+                isTransientAttachmentDownloadFailure(
+                    AttachmentAutomaticPolicyDeferredException(MediaAutoDownloadType.Video, hold),
+                ),
+            )
         }
+    }
+
+    private suspend fun kotlinx.coroutines.CoroutineScope.runConcurrentPermits(
+        parallelism: Int,
+        tasks: Int,
+        barrier: Int,
+        atBarrier: (started: Int, maxActive: Int) -> Unit = { _, _ -> },
+    ): Pair<Int, Int> {
+        val gate = AttachmentDownloadGate(parallelism)
+        val active = AtomicInteger(0)
+        val started = AtomicInteger(0)
+        val maxActive = AtomicInteger(0)
+        val reached = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val jobs =
+            List(tasks) {
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    gate.withPermit {
+                        val now = active.incrementAndGet()
+                        val total = started.incrementAndGet()
+                        maxActive.updateAndGet { prev -> max(prev, now) }
+                        if (total == barrier) reached.complete(Unit)
+                        try {
+                            release.await()
+                        } finally {
+                            active.decrementAndGet()
+                        }
+                    }
+                }
+            }
+        reached.await()
+        atBarrier(started.get(), maxActive.get())
+        release.complete(Unit)
+        jobs.awaitAll()
+        return maxActive.get() to started.get()
     }
 }

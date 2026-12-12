@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.state.ChatListReconnectFixtures.DroppedChatSubscriptions
@@ -24,21 +25,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class ChatListReturnToTopFrameMarkTest {
-    /**
-     * A return to top that installs nothing itself — here MDK answers stale while a newer frame from the stream
-     * still waits in the projection debounce — marks that live frame, so a pin follow waits for it instead of
-     * snapping onto the older rows (#3555).
-     */
     @Test
-    fun returnToTopThatInstallsNothingMarksTheLiveFrameAwaitingPresentation() {
-        val pinned = notificationChatListRow().copy(groupIdHex = "aa".repeat(32), pinned = true)
-        val group = notificationChatListRow().copy(groupIdHex = "bb".repeat(32))
-        val subscriptions = DroppedChatSubscriptions(pinned, group)
-        val controller =
-            testChatsController(chatListTestAppState(testRecoveryDiagnostics(), subscriptions.liveSubscriptions))
-        val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
-        try {
+    fun returnToTopThatInstallsNothingMarksTheLiveFrameAwaitingPresentation() =
+        withReturnToTopController { pinned, group, subscriptions, controller, bindScope ->
             awaitChatListCondition { subscriptions.first.nextUpdateStarted.isCompleted && controller.items.size == 2 }
             val windows = checkNotNull(controller.chatListWindows)
             val before = windows.frame().revision
@@ -53,30 +42,11 @@ class ChatListReturnToTopFrameMarkTest {
             assertEquals(windows.frame().revision, live.revision)
             assertFalse("the debounced frame is not presented yet", controller.chatListFramePresented(live))
             awaitChatListCondition { controller.chatListFramePresented(live) }
-        } finally {
-            controller.onCleared()
-            subscriptions.closeAll()
-            bindScope.cancel()
-            shadowOf(Looper.getMainLooper()).idle()
         }
-    }
 
-    /**
-     * A frame counts as presented once the projection shows it or a newer frame of the same window set, never
-     * while nothing has been published; a replaced window set releases every waiter on the old one. A frame is
-     * superseded only by a strictly newer one, so a stale return whose frame is already shown keeps waiting.
-     */
     @Test
-    fun framePresentedComparesRevisionsWithinOneWindowSet() {
-        val pinned = notificationChatListRow().copy(groupIdHex = "aa".repeat(32), pinned = true)
-        val group = notificationChatListRow().copy(groupIdHex = "bb".repeat(32))
-        val subscriptions = DroppedChatSubscriptions(pinned, group)
-        val controller =
-            testChatsController(chatListTestAppState(testRecoveryDiagnostics(), subscriptions.liveSubscriptions))
-        controller.setChatListVisible(false)
-        val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
-        try {
+    fun framePresentedComparesRevisionsWithinOneWindowSet() =
+        withReturnToTopController(visible = false) { _, _, subscriptions, controller, _ ->
             awaitChatListCondition { subscriptions.first.nextUpdateStarted.isCompleted }
             val windows = checkNotNull(controller.chatListWindows)
             val current = windows.frame().revision
@@ -110,6 +80,22 @@ class ChatListReturnToTopFrameMarkTest {
                 "a replaced window set supersedes every frame of the old one",
                 controller.chatListFrameSuperseded(ChatListFrameMark(windows, shown)),
             )
+        }
+
+    private fun withReturnToTopController(
+        visible: Boolean = true,
+        block: (ChatListRowFfi, ChatListRowFfi, DroppedChatSubscriptions, ChatsController, CoroutineScope) -> Unit,
+    ) {
+        val pinned = notificationChatListRow().copy(groupIdHex = "aa".repeat(32), pinned = true)
+        val group = notificationChatListRow().copy(groupIdHex = "bb".repeat(32))
+        val subscriptions = DroppedChatSubscriptions(pinned, group)
+        val controller =
+            testChatsController(chatListTestAppState(testRecoveryDiagnostics(), subscriptions.liveSubscriptions))
+        if (!visible) controller.setChatListVisible(false)
+        val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
+        try {
+            block(pinned, group, subscriptions, controller, bindScope)
         } finally {
             controller.onCleared()
             subscriptions.closeAll()

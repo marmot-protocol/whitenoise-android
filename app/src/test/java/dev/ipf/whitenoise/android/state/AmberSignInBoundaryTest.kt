@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.ProviderInfo
 import android.content.pm.ResolveInfo
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -38,309 +39,153 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
-import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
 /** Exercises the actual Amber sign-in failure boundary with an isolated native runtime. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AmberSignInBoundaryTest {
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
     @After
     fun clearBindings() {
         ShadowContentResolver.reset()
-        Nip55.clearAllSignerPackages(ApplicationProvider.getApplicationContext())
+        Nip55.clearAllSignerPackages(context)
     }
 
-    /** A newer accepted selection during the signer UI retires the original Amber action before native I/O. */
     @Test
     fun newerSelectionDuringSignerWaitPreventsNativeAmberWork() =
         runBlocking {
             val fixture = fixture(legacyFallback = false)
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.installSigner(SIGNER_A, AMBER_CERT)
-            context.installSigner(SIGNER_B, OTHER_CERT)
-            context.registerSignerHandler(SIGNER_A)
-            context.registerSignerHandler(SIGNER_B)
+            installTwoSigners()
             assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_ID, SIGNER_A))
             fixture.state.amberPublicKeyRequest = {
                 runBlocking { fixture.state.accountSession.publishCreatedIdentity("replacement") {} }
                 AmberPublicKeyResult(ACCOUNT_ID, SIGNER_B)
             }
-            val result = runCatching { fixture.state.loginWithAmber() }
-            assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            assertTrue(runCatching { fixture.state.loginWithAmber() }.exceptionOrNull() is CancellationException)
             assertTrue(fixture.calls.isEmpty())
             assertNull(fixture.state.amberSignInStage)
             assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
         }
 
-    /** An aborted or duplicate Amber login with another signer never overwrites an existing account's binding. */
     @Test
     fun duplicateLoginWithDifferentSignerDoesNotOverwriteExistingAccountBinding() =
         runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.installSigner(SIGNER_A, AMBER_CERT)
-            context.installSigner(SIGNER_B, OTHER_CERT)
-            context.registerSignerHandler(SIGNER_A)
-            context.registerSignerHandler(SIGNER_B)
+            installTwoSigners()
             assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_ID, SIGNER_A))
-            val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_B)
-
-            fixture.state.loginWithAmber()
-
+            fixture(legacyFallback = false, signerPackage = SIGNER_B).state.loginWithAmber()
             assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
         }
 
-    /** Reconnecting setup with a mismatched pubkey never overwrites either account's saved signer binding. */
     @Test
     fun setupReconnectWithMismatchedPubkeyLeavesExistingBindingsUntouched() =
         runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.installSigner(SIGNER_A, AMBER_CERT)
-            context.installSigner(SIGNER_B, OTHER_CERT)
-            context.registerSignerHandler(SIGNER_A)
-            context.registerSignerHandler(SIGNER_B)
+            installTwoSigners()
             assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_ID, SIGNER_A))
             val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_B)
-
-            val failure =
-                runCatching {
-                    fixture.state.reconnectSetupSigner(
-                        runtime = fixture.state.marmot(),
-                        account = OTHER_ACCOUNT_ID,
-                        isMountCurrent = { true },
-                    )
-                }.exceptionOrNull()
-
-            assertTrue(failure is IllegalStateException)
+            assertTrue(fixture.reconnectFailure(OTHER_ACCOUNT_ID) is IllegalStateException)
             assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
             assertNull(Nip55.savedSignerPackage(context, OTHER_ACCOUNT_ID))
         }
 
-    /**
-     * Unpinned setup reconnect refuses forged signatures, tampered challenge nonces, and stale setup mounts
-     * without persisting a signer pin or registering the signer.
-     */
     @Test
     fun setupReconnectRejectsForgedTamperedOrStaleChallengeWithoutPersistingPin() =
         runBlocking {
-            val (context, provider, fixture) = setupChallengeReconnectFixture()
-
-            val badSigFailure =
-                runCatching {
-                    fixture.state.reconnectSetupSigner(
-                        runtime = fixture.state.marmot(),
-                        account = ACCOUNT_ID,
-                        isMountCurrent = { true },
-                        verifyChallengeEvent = { false },
-                    )
-                }.exceptionOrNull()
-            assertTrue(badSigFailure is MarmotKitException.Runtime)
+            val (provider, fixture) = setupChallengeReconnectFixture()
+            assertTrue(fixture.reconnectFailure(verify = { false }) is MarmotKitException.Runtime)
             assertEquals(listOf("accountIdHex"), fixture.calls.toList())
             assertNull("forged signature must not persist pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
 
             provider.tamperNonce = true
-            val tamperedNonceFailure =
-                runCatching {
-                    fixture.state.reconnectSetupSigner(
-                        runtime = fixture.state.marmot(),
-                        account = ACCOUNT_ID,
-                        isMountCurrent = { true },
-                        verifyChallengeEvent = { true },
-                    )
-                }.exceptionOrNull()
-            assertTrue(tamperedNonceFailure is MarmotKitException.Runtime)
+            assertTrue(fixture.reconnectFailure(verify = { true }) is MarmotKitException.Runtime)
             assertNull("tampered nonce must not persist pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
 
             provider.tamperNonce = false
             var mountCurrent = true
-            val cancelled =
-                runCatching {
-                    fixture.state.reconnectSetupSigner(
-                        runtime = fixture.state.marmot(),
-                        account = ACCOUNT_ID,
-                        isMountCurrent = { mountCurrent },
-                        verifyChallengeEvent = {
-                            mountCurrent = false
-                            true
-                        },
-                    )
-                }.exceptionOrNull()
-            assertTrue(cancelled is CancellationException)
+            val verify: (NostrEvent) -> Boolean = { true.also { mountCurrent = false } }
+            val stale = fixture.reconnectFailure(isMountCurrent = { mountCurrent }, verify = verify)
+            assertTrue(stale is CancellationException)
             assertNull("stale mount must not persist pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
         }
 
-    /**
-     * Unpinned setup reconnect verifies a fresh signed kind-450 challenge and persists package + certificate pin
-     * immediately before registering the signer / retrying onboarding.
-     */
     @Test
     fun setupReconnectVerifiesFreshChallengeAndCommitsPinBeforeOnboardingRetry() =
         runBlocking {
-            val (context, _, fixture) = setupChallengeReconnectFixture()
+            val (_, fixture) = setupChallengeReconnectFixture()
             var verifiedEvent: NostrEvent? = null
-            fixture.state.reconnectSetupSigner(
-                runtime = fixture.state.marmot(),
-                account = ACCOUNT_ID,
-                isMountCurrent = { true },
-                verifyChallengeEvent = { event ->
-                    verifiedEvent = event
-                    true
-                },
-            )
-
+            fixture.reconnect(verify = { event -> true.also { verifiedEvent = event } })
             assertEquals(listOf("accountIdHex", "registerExternalSigner"), fixture.calls.toList())
             assertEquals(AMBER_RECONNECT_CHALLENGE_KIND, verifiedEvent?.kind)
             assertEquals(ACCOUNT_ID, verifiedEvent?.pubkey)
             assertTrue(verifiedEvent?.firstTagValue("challenge").orEmpty().length == 64)
-            assertEquals(SIGNER_B, Nip55.savedSignerPackage(context, ACCOUNT_ID))
-            assertEquals(
-                Nip55.readSignerCertificatePin(context, SIGNER_B),
-                Nip55.savedSignerCertificate(context, ACCOUNT_ID),
-            )
+            assertPinned(SIGNER_B)
             assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, OTHER_ACCOUNT_ID))
         }
 
-    /**
-     * When App Lock = Immediately locks the app after get_public_key and the interactive proof prompt is rejected by
-     * the launch guard, retrying within the same setup mount resumes directly at the signature step without repeating
-     * get_public_key, and saves the pin only after the proof verifies (#5126).
-     */
     @Test
     fun setupReconnectResumesSignatureProofAfterAppLockWithoutRepeatingPublicKey() =
         runBlocking {
-            val (context, provider, fixture) = setupChallengeReconnectFixture()
-            val pendingSelection = PendingAmberReconnectSelection()
+            val (provider, fixture) = setupChallengeReconnectFixture()
+            val pending = PendingAmberReconnectSelection()
             var publicKeyCalls = 0
             val requestKey: (String?, String?) -> AmberPublicKeyResult = { _, _ ->
                 publicKeyCalls += 1
                 AmberPublicKeyResult(ACCOUNT_ID, SIGNER_B)
             }
-
-            // First attempt: ContentProvider returns null (Amber asks for signatures) while locked/no host.
             provider.returnNull = true
-            val lockedFailure =
-                runCatching {
-                    fixture.state.reconnectSetupSigner(
-                        runtime = fixture.state.marmot(),
-                        account = ACCOUNT_ID,
-                        isMountCurrent = { true },
-                        pendingAmberReconnect = pendingSelection,
-                        requestPublicKey = requestKey,
-                        verifyChallengeEvent = { true },
-                    )
-                }.exceptionOrNull()
-            assertTrue(lockedFailure is MarmotKitException.ExternalSignerUnavailable)
+            val locked = fixture.reconnectFailure(pending = pending, requestKey = requestKey, verify = { true })
+            assertTrue(locked is MarmotKitException.ExternalSignerUnavailable)
             assertEquals(1, publicKeyCalls)
             assertNull("unverified selection must not persist pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
             assertNull("unverified selection must not persist cert", Nip55.savedSignerCertificate(context, ACCOUNT_ID))
 
-            // Second attempt after unlock: resumes directly at signature proof without re-running get_public_key.
             provider.returnNull = false
-            fixture.state.reconnectSetupSigner(
-                runtime = fixture.state.marmot(),
-                account = ACCOUNT_ID,
-                isMountCurrent = { true },
-                pendingAmberReconnect = pendingSelection,
-                requestPublicKey = requestKey,
-                verifyChallengeEvent = { true },
-            )
+            fixture.reconnect(pending = pending, requestKey = requestKey, verify = { true })
             assertEquals("retry must resume at signature proof without repeating get_public_key", 1, publicKeyCalls)
-            assertEquals(SIGNER_B, Nip55.savedSignerPackage(context, ACCOUNT_ID))
-            assertEquals(
-                Nip55.readSignerCertificatePin(context, SIGNER_B),
-                Nip55.savedSignerCertificate(context, ACCOUNT_ID),
-            )
+            assertPinned(SIGNER_B)
             assertTrue(fixture.registeredSigner.get() != null)
         }
 
-    private fun setupChallengeReconnectFixture(): Triple<Context, EchoSigningChallengeProvider, Fixture> {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val signAuthority = "$SIGNER_B.${SignerOp.SignEvent.contentAuthoritySuffix}"
-        context.installSigner(SIGNER_A, AMBER_CERT)
-        context.installSigner(SIGNER_B, OTHER_CERT, providers = arrayOf(testProviderInfo(SIGNER_B, signAuthority)))
-        context.registerSignerHandler(SIGNER_A)
-        context.registerSignerHandler(SIGNER_B)
-        val provider = EchoSigningChallengeProvider()
-        ShadowContentResolver.registerProviderInternal(signAuthority, provider)
-        assertTrue(Nip55.saveSignerPackage(context, OTHER_ACCOUNT_ID, SIGNER_A))
-        val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_B, installSigner = false)
-        return Triple(context, provider, fixture)
-    }
-
-    /** Setup reconnect targets an existing verified pin directly and refuses cross-package replacement (#5126). */
     @Test
     fun setupReconnectTargetsPinnedSignerAndRefusesCrossPackageOrCertificateReplacement() =
         runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.installSigner(SIGNER_A, AMBER_CERT)
-            context.installSigner(SIGNER_B, OTHER_CERT)
-            context.registerSignerHandler(SIGNER_A)
-            context.registerSignerHandler(SIGNER_B)
+            installTwoSigners()
             assertTrue(Nip55.saveSignerPackage(context, ACCOUNT_ID, SIGNER_A))
             val savedPin = checkNotNull(Nip55.savedSignerCertificate(context, ACCOUNT_ID))
             val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_A, installSigner = false)
             var capturedTarget: Pair<String?, String?>? = null
 
-            fixture.state.reconnectSetupSigner(
-                runtime = fixture.state.marmot(),
-                account = ACCOUNT_ID,
-                isMountCurrent = { true },
-                requestPublicKey = { target, pin ->
-                    capturedTarget = target to pin
-                    AmberPublicKeyResult(ACCOUNT_ID, SIGNER_A)
-                },
-            )
+            fixture.reconnect(requestKey = { target, pin ->
+                capturedTarget = target to pin
+                AmberPublicKeyResult(ACCOUNT_ID, SIGNER_A)
+            })
             assertEquals(SIGNER_A to savedPin, capturedTarget)
-            assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
-            assertEquals(savedPin, Nip55.savedSignerCertificate(context, ACCOUNT_ID))
+            assertPinned(SIGNER_A, savedPin)
 
-            // A spoofed cross-package response must be refused without overwriting the saved pin.
-            val crossPkgFailure =
-                runCatching {
-                    fixture.state.reconnectSetupSigner(
-                        runtime = fixture.state.marmot(),
-                        account = ACCOUNT_ID,
-                        isMountCurrent = { true },
-                        requestPublicKey = { _, _ -> AmberPublicKeyResult(ACCOUNT_ID, SIGNER_B) },
-                    )
-                }.exceptionOrNull()
-            assertTrue(crossPkgFailure is MarmotKitException.Runtime)
-            assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
-            assertEquals(savedPin, Nip55.savedSignerCertificate(context, ACCOUNT_ID))
+            val crossPkg = fixture.reconnectFailure(requestKey = { _, _ -> AmberPublicKeyResult(ACCOUNT_ID, SIGNER_B) })
+            assertTrue(crossPkg is MarmotKitException.Runtime)
+            assertPinned(SIGNER_A, savedPin)
 
-            // A re-signed pinned package with a mismatched certificate must refuse before requesting get_public_key.
             context.installSigner(SIGNER_A, OTHER_CERT)
             var calledOnMismatch = false
             val certFailure =
-                runCatching {
-                    fixture.state.reconnectSetupSigner(
-                        runtime = fixture.state.marmot(),
-                        account = ACCOUNT_ID,
-                        isMountCurrent = { true },
-                        requestPublicKey = { _, _ ->
-                            calledOnMismatch = true
-                            AmberPublicKeyResult(ACCOUNT_ID, SIGNER_A)
-                        },
-                    )
-                }.exceptionOrNull()
+                fixture.reconnectFailure(requestKey = { _, _ ->
+                    calledOnMismatch = true
+                    AmberPublicKeyResult(ACCOUNT_ID, SIGNER_A)
+                })
             assertTrue(certFailure is MarmotKitException.Runtime)
             assertFalse(calledOnMismatch)
-            assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
-            assertEquals(savedPin, Nip55.savedSignerCertificate(context, ACCOUNT_ID))
+            assertPinned(SIGNER_A, savedPin)
         }
 
-    /** A staged duplicate keeps the imported nsec account and its data in place. */
     @Test
     fun stagedDuplicatePreservesExistingAccount() = assertDuplicateBoundary(legacyFallback = false)
 
-    /** A legacy-login duplicate has the same account-preserving failure behavior. */
     @Test
     fun legacyDuplicatePreservesExistingAccount() = assertDuplicateBoundary(legacyFallback = true)
 
-    /** A signer rejection remains a gentle cancellation instead of a failure report. */
     @Test
     fun signerCancellationRetainsTransientNotice() =
         runBlocking {
@@ -353,14 +198,12 @@ class AmberSignInBoundaryTest {
             assertTrue(fixture.calls.isEmpty())
         }
 
-    /** Unrelated failures retain the generic retry detail and privacy-safe report. */
     @Test
     fun unrelatedFailureRetainsGenericPresentation() =
         runBlocking {
             val fixture = fixture(legacyFallback = false)
-            fixture.state.amberPublicKeyRequest = {
-                throw MarmotKitException.ExternalSignerUnavailable("private account")
-            }
+            val err = MarmotKitException.ExternalSignerUnavailable("private account")
+            fixture.state.amberPublicKeyRequest = { throw err }
             fixture.state.loginWithAmber()
             assertEquals(AppText.Resource(R.string.error_try_again), fixture.state.toast?.detail)
             assertTrue(fixture.state.toast?.copyable == true)
@@ -369,17 +212,41 @@ class AmberSignInBoundaryTest {
             assertTrue(fixture.calls.isEmpty())
         }
 
-    /** Verifies both failure paths never reach any account or conversation mutation. */
+    private fun assertPinned(
+        pkg: String,
+        cert: String? = Nip55.readSignerCertificatePin(context, pkg),
+    ) {
+        assertEquals(pkg, Nip55.savedSignerPackage(context, ACCOUNT_ID))
+        assertEquals(cert, Nip55.savedSignerCertificate(context, ACCOUNT_ID))
+    }
+
+    private fun installTwoSigners(secondProviders: Array<ProviderInfo>? = null) {
+        context.installSigner(SIGNER_A, AMBER_CERT)
+        if (secondProviders != null) {
+            context.installSigner(SIGNER_B, OTHER_CERT, providers = secondProviders)
+        } else {
+            context.installSigner(SIGNER_B, OTHER_CERT)
+        }
+        context.registerSignerHandler(SIGNER_A)
+        context.registerSignerHandler(SIGNER_B)
+    }
+
+    private fun setupChallengeReconnectFixture(): Pair<EchoSigningChallengeProvider, Fixture> {
+        val signAuthority = "$SIGNER_B.${SignerOp.SignEvent.contentAuthoritySuffix}"
+        installTwoSigners(arrayOf(testProviderInfo(SIGNER_B, signAuthority)))
+        val provider = EchoSigningChallengeProvider()
+        ShadowContentResolver.registerProviderInternal(signAuthority, provider)
+        assertTrue(Nip55.saveSignerPackage(context, OTHER_ACCOUNT_ID, SIGNER_A))
+        return provider to fixture(legacyFallback = false, signerPackage = SIGNER_B, installSigner = false)
+    }
+
     private fun assertDuplicateBoundary(legacyFallback: Boolean) =
         runBlocking {
             val fixture = fixture(legacyFallback)
             fixture.state.loginWithAmber()
             val expectedCalls =
-                if (legacyFallback) {
-                    listOf("accountIdHex", "beginExternalSignerOnboarding", "loginExternalSigner")
-                } else {
-                    listOf("accountIdHex", "beginExternalSignerOnboarding")
-                }
+                listOf("accountIdHex", "beginExternalSignerOnboarding") +
+                    if (legacyFallback) listOf("loginExternalSigner") else emptyList()
             assertEquals(expectedCalls, fixture.calls.toList())
             assertEquals("existing", fixture.state.activeAccountRef)
             assertEquals(listOf(fixture.existingAccount), fixture.state.accounts)
@@ -394,19 +261,16 @@ class AmberSignInBoundaryTest {
             assertNull(fixture.state.amberSignInStage)
         }
 
-    /** Fakes only the pre-commit MDK calls; any data mutation fails the test. */
     private fun fixture(
         legacyFallback: Boolean,
         signerPackage: String = SIGNER_A,
         installSigner: Boolean = true,
     ): Fixture {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         if (installSigner) context.installSigner(signerPackage, AMBER_CERT)
-        val account = AccountSummaryFfi("existing", ACCOUNT_ID, true, false, false, true, false)
+        val account = StateRecords.accountSummary("existing", ACCOUNT_ID)
         val calls = ConcurrentLinkedQueue<String>()
         val registeredSigner = AtomicReference<ExternalAccountSignerFfi?>()
-        val marmot = fakeMarmot(legacyFallback, calls, registeredSigner)
-        val runtime = AppMarmotRuntime(rootPath = "test", marmot = marmot)
+        val runtime = AppMarmotRuntime(rootPath = "test", marmot = fakeMarmot(legacyFallback, calls, registeredSigner))
         val state =
             WhiteNoiseAppState(
                 context = context,
@@ -426,60 +290,72 @@ class AmberSignInBoundaryTest {
         calls: ConcurrentLinkedQueue<String>,
         registeredSigner: AtomicReference<ExternalAccountSignerFfi?>,
     ): MarmotInterface =
-        Proxy.newProxyInstance(
-            MarmotInterface::class.java.classLoader,
-            arrayOf(MarmotInterface::class.java),
-        ) { proxy, method, arguments ->
-            when (method.name) {
-                "accountIdHex" -> ACCOUNT_ID.also { calls.add(method.name) }
+        marmotInterfaceProxy("AmberSignInMarmotFake") { name, arguments ->
+            when (name) {
+                "accountIdHex" -> ACCOUNT_ID.also { calls.add(name) }
                 "beginExternalSignerOnboarding" -> {
-                    calls.add(method.name)
+                    calls.add(name)
                     val failure =
                         if (legacyFallback) {
                             MarmotKitException.OnboardingActionUnavailable()
                         } else {
                             MarmotKitException.DuplicateIdentity("private account")
                         }
-                    failSuspendedCall(arguments, failure)
+                    failMarmotSuspend(arguments, failure)
                 }
                 "loginExternalSigner" -> {
-                    calls.add(method.name)
-                    failSuspendedCall(arguments, MarmotKitException.DuplicateIdentity("private account"))
+                    calls.add(name)
+                    failMarmotSuspend(arguments, MarmotKitException.DuplicateIdentity("private account"))
                 }
                 "registerExternalSigner" -> {
-                    calls.add(method.name)
+                    calls.add(name)
                     registeredSigner.set(arguments?.getOrNull(1) as? ExternalAccountSignerFfi)
                 }
-                "toString" -> "AmberSignInMarmotFake"
-                "hashCode" -> System.identityHashCode(proxy)
-                "equals" -> proxy === arguments?.firstOrNull()
-                else -> error("Unexpected Marmot call: ${method.name}")
+                else -> error("Unexpected Marmot call: $name")
             }
-        } as MarmotInterface
-
-    /** Delivers a checked UniFFI error directly through the suspend continuation. */
-    private fun failSuspendedCall(
-        arguments: Array<out Any?>?,
-        failure: MarmotKitException,
-    ): Any {
-        @Suppress("UNCHECKED_CAST")
-        val continuation = arguments?.last() as Continuation<Any?>
-        continuation.resumeWith(Result.failure(failure))
-        return COROUTINE_SUSPENDED
-    }
+        }
 
     private data class Fixture(
         val state: WhiteNoiseAppState,
         val existingAccount: AccountSummaryFfi,
         val calls: ConcurrentLinkedQueue<String>,
         val registeredSigner: AtomicReference<ExternalAccountSignerFfi?>,
-    )
+    ) {
+        suspend fun reconnect(
+            account: String = ACCOUNT_ID,
+            isMountCurrent: () -> Boolean = { true },
+            pending: PendingAmberReconnectSelection? = null,
+            requestKey: ((String?, String?) -> AmberPublicKeyResult)? = null,
+            verify: ((NostrEvent) -> Boolean)? = null,
+        ) {
+            when {
+                pending != null && requestKey != null && verify != null ->
+                    state.reconnectSetupSigner(state.marmot(), account, isMountCurrent, pending, requestKey, verify)
+                requestKey != null ->
+                    state.reconnectSetupSigner(state.marmot(), account, isMountCurrent, requestPublicKey = requestKey)
+                verify != null ->
+                    state.reconnectSetupSigner(state.marmot(), account, isMountCurrent, verifyChallengeEvent = verify)
+                else -> state.reconnectSetupSigner(state.marmot(), account, isMountCurrent)
+            }
+        }
+
+        suspend fun reconnectFailure(
+            account: String = ACCOUNT_ID,
+            isMountCurrent: () -> Boolean = { true },
+            pending: PendingAmberReconnectSelection? = null,
+            requestKey: ((String?, String?) -> AmberPublicKeyResult)? = null,
+            verify: ((NostrEvent) -> Boolean)? = null,
+        ): Throwable? {
+            val result = runCatching { reconnect(account, isMountCurrent, pending, requestKey, verify) }
+            return result.exceptionOrNull()
+        }
+    }
 
     private class EchoSigningChallengeProvider : ContentProvider() {
-        var tamperNonce: Boolean = false
-        var returnNull: Boolean = false
+        var tamperNonce = false
+        var returnNull = false
 
-        override fun onCreate(): Boolean = true
+        override fun onCreate() = true
 
         override fun query(
             uri: Uri,
@@ -490,11 +366,8 @@ class AmberSignInBoundaryTest {
         ): Cursor? {
             if (returnNull) return null
             val unsigned = JSONObject(projection?.firstOrNull().orEmpty())
-            if (tamperNonce) {
-                unsigned.put("tags", JSONArray().put(JSONArray().put("challenge").put("0".repeat(64))))
-            }
-            unsigned.put("id", "1".repeat(64))
-            unsigned.put("sig", "2".repeat(128))
+            if (tamperNonce) unsigned.put("tags", JSONArray().put(JSONArray().put("challenge").put("0".repeat(64))))
+            unsigned.put("id", "1".repeat(64)).put("sig", "2".repeat(128))
             return MatrixCursor(arrayOf(Nip55.COLUMN_EVENT)).apply { addRow(arrayOf(unsigned.toString())) }
         }
 
@@ -509,18 +382,18 @@ class AmberSignInBoundaryTest {
             uri: Uri,
             selection: String?,
             selectionArgs: Array<out String>?,
-        ): Int = 0
+        ) = 0
 
         override fun update(
             uri: Uri,
             values: ContentValues?,
             selection: String?,
             selectionArgs: Array<out String>?,
-        ): Int = 0
+        ) = 0
     }
 
     private fun Context.registerSignerHandler(packageName: String) {
-        val resolveInfo =
+        val info =
             ResolveInfo().apply {
                 activityInfo =
                     ActivityInfo().apply {
@@ -528,10 +401,8 @@ class AmberSignInBoundaryTest {
                         name = "$packageName.SignerActivity"
                     }
             }
-        shadowOf(packageManager).addResolveInfoForIntent(
-            Intent(Intent.ACTION_VIEW, Uri.parse("${Nip55.SCHEME}:")).setPackage(packageName),
-            resolveInfo,
-        )
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("${Nip55.SCHEME}:")).setPackage(packageName)
+        shadowOf(packageManager).addResolveInfoForIntent(intent, info)
     }
 
     private companion object {

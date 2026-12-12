@@ -1,11 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Looper
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.audio.tts.TtsAudioFocus
+import dev.ipf.whitenoise.android.audio.tts.FakeSessionFocus
 import dev.ipf.whitenoise.android.audio.tts.TtsController
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeechEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceKey
@@ -30,16 +31,25 @@ import java.util.Locale
 class TtsPreferencesTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    /** Starts every persistence case from empty engine, rate, media-mix, timing and voice stores. */
     @Before
-    fun clearPreferences() {
-        listOf(
+    fun clearPreferences() =
+        context.clearPrefs(
             TtsEnginePreferences.PREFERENCES_NAME,
             RATE_PREFERENCES,
             TtsMediaMixPreferences.PREFERENCES_NAME,
             TtsTimingPreferences.PREFERENCES_NAME,
             TtsVoicePreferences.PREFERENCES_NAME,
-        ).forEach { prefs(it).edit().clear().commit() }
+        )
+
+    private fun editPrefs(
+        name: String,
+        block: SharedPreferences.Editor.() -> Unit,
+    ) {
+        context
+            .privatePrefs(name)
+            .edit()
+            .apply(block)
+            .commit()
     }
 
     @Test
@@ -50,7 +60,6 @@ class TtsPreferencesTest {
         assertEquals("app.grapheneos.speechservices", TtsEnginePreferences(context).selectedEngine())
     }
 
-    /** Clearing the engine selection restores the system default engine. */
     @Test
     fun nullEngineSelectionRestoresSystemDefault() {
         val preferences = TtsEnginePreferences(context)
@@ -67,12 +76,11 @@ class TtsPreferencesTest {
     @Test
     fun highRateOverridesPersistAcrossReload() {
         val store = TtsRatePreferences(context)
-        store.setRateOverride(2.5f)
-        assertEquals(2.5f, store.rateOverride.value)
-        assertEquals(2.5f, TtsRatePreferences(context).rateOverride.value)
-        store.setRateOverride(3.0f)
-        assertEquals(3.0f, store.rateOverride.value)
-        assertEquals(3.0f, TtsRatePreferences(context).rateOverride.value)
+        for (rate in listOf(2.5f, 3.0f)) {
+            store.setRateOverride(rate)
+            assertEquals(rate, store.rateOverride.value)
+            assertEquals(rate, TtsRatePreferences(context).rateOverride.value)
+        }
     }
 
     @Test
@@ -91,31 +99,26 @@ class TtsPreferencesTest {
     fun invalidRatesDoNotReplaceTheCurrentOverride() {
         val store = TtsRatePreferences(context)
         store.setRateOverride(1.5f)
-        store.setRateOverride(0.09f)
-        store.setRateOverride(10.01f)
-        store.setRateOverride(Float.NaN)
+        listOf(0.09f, 10.01f, Float.NaN).forEach(store::setRateOverride)
         assertEquals(1.5f, store.rateOverride.value)
         assertEquals(1.5f, TtsRatePreferences(context).rateOverride.value)
     }
 
     @Test
     fun storedCustomRatesNormalizeInsteadOfSnappingToAPreset() {
-        prefs(RATE_PREFERENCES).edit().putFloat("rateOverride", 1.64f).commit()
+        editPrefs(RATE_PREFERENCES) { putFloat("rateOverride", 1.64f) }
         val reloaded = TtsRatePreferences(context)
         assertEquals(1.6f, reloaded.rateOverride.value)
         reloaded.setRateOverride(null)
         assertNull(reloaded.rateOverride.value)
     }
 
-    /** Media mixing is opt-in and every preset stays a safe framework volume. */
     @Test
     fun mediaMixIsOptInAndPresetValuesStayInsideTheFrameworkRange() {
-        val store = TtsMediaMixPreferences(context)
-        assertFalse(store.state.value.enabled)
+        assertFalse(TtsMediaMixPreferences(context).state.value.enabled)
         assertTrue(TtsMediaMixVolume.entries.all { it.frameworkVolume in 0f..1f })
     }
 
-    /** The media-mix enabled flag and its volume survive a reload together. */
     @Test
     fun mediaMixEnablementAndVolumePersistTogether() {
         val store = TtsMediaMixPreferences(context)
@@ -126,20 +129,17 @@ class TtsPreferencesTest {
         assertEquals(TtsMediaMixVolume.LOUD, reloaded.volume)
     }
 
-    /** Malformed restored media-mix values leave mixing off and fall back to the medium volume. */
     @Test
     fun malformedRestoredMediaMixValuesCannotEnableMixingOrEscapePresetBounds() {
-        prefs(TtsMediaMixPreferences.PREFERENCES_NAME)
-            .edit()
-            .putString("enabled", "true")
-            .putInt("volume", 99)
-            .commit()
+        editPrefs(TtsMediaMixPreferences.PREFERENCES_NAME) {
+            putString("enabled", "true")
+            putInt("volume", 99)
+        }
         val restored = TtsMediaMixPreferences(context).state.value
         assertFalse(restored.enabled)
         assertEquals(TtsMediaMixVolume.MEDIUM, restored.volume)
     }
 
-    /** Range verdicts are stored per engine and an engine never seen has none. */
     @Test
     fun timingVerdictsPersistPerEngineAcrossInstances() {
         TtsTimingPreferences(context).setRangeVerdict("com.a", true)
@@ -150,7 +150,6 @@ class TtsPreferencesTest {
         assertNull(reloaded.rangeVerdict("com.never.seen"))
     }
 
-    /** The measured speech pace is stored per engine and survives a reload. */
     @Test
     fun timingPaceIsPersistedPerEngine() {
         TtsTimingPreferences(context).setMsPerUnitAt1x("com.a", 21.25)
@@ -159,7 +158,6 @@ class TtsPreferencesTest {
         assertNull(reloaded.msPerUnitAt1x("com.b"))
     }
 
-    /** An empty engine key is ignored by both timing setters and reads back as nothing. */
     @Test
     fun emptyTimingEngineKeyIsNeverStoredOrRead() {
         val preferences = TtsTimingPreferences(context)
@@ -169,7 +167,6 @@ class TtsPreferencesTest {
         assertNull(preferences.msPerUnitAt1x(""))
     }
 
-    /** A zero or negative speech pace is not stored. */
     @Test
     fun nonPositiveTimingPaceIsRejected() {
         val preferences = TtsTimingPreferences(context)
@@ -190,7 +187,6 @@ class TtsPreferencesTest {
         assertEquals(second, reloaded.selectedVoice("engine.b"))
     }
 
-    /** A key for another engine is rejected; clearing one engine leaves the other. */
     @Test
     fun clearingOneVoiceEnginePreservesTheOtherAndMismatchedKeysAreRejected() {
         val store = TtsVoicePreferences(context)
@@ -207,17 +203,19 @@ class TtsPreferencesTest {
 
     @Test
     fun malformedRestoredVoiceIsUnavailable() {
-        prefs(TtsVoicePreferences.PREFERENCES_NAME)
-            .edit()
-            .putString("voice.engine.a", "999:short")
-            .putInt("voice.engine.b", 4)
-            .commit()
+        editPrefs(TtsVoicePreferences.PREFERENCES_NAME) {
+            putString("voice.engine.a", "999:short")
+            putInt("voice.engine.b", 4)
+        }
         val restored = TtsVoicePreferences(context)
         assertNull(restored.selectedVoice("engine.a"))
         assertNull(restored.selectedVoice("engine.b"))
     }
 
-    /** Observing the OS rate caches updates, unregisters on cancel, and ignores late callbacks after cancel. */
+    private fun putSystemRate(rate: Float) {
+        Settings.Secure.putFloat(context.contentResolver, Settings.Secure.TTS_DEFAULT_RATE, rate)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun observeSystemRateUpdatesFromSettingsAndIgnoresLateCallbacksAfterCancel() =
@@ -225,54 +223,45 @@ class TtsPreferencesTest {
             val resolver = context.contentResolver
             val uri = Settings.Secure.getUriFor(Settings.Secure.TTS_DEFAULT_RATE)
             val observersBefore = shadowOf(resolver).getContentObservers(uri).toSet()
-            Settings.Secure.putFloat(resolver, Settings.Secure.TTS_DEFAULT_RATE, 150f)
+            putSystemRate(150f)
 
             val store = TtsRatePreferences(context)
             val observed = mutableListOf<Float>()
             val collector =
-                launch(UnconfinedTestDispatcher(testScheduler)) {
-                    store.observeSystemRate().collect(observed::add)
-                }
+                launch(UnconfinedTestDispatcher(testScheduler)) { store.observeSystemRate().collect(observed::add) }
 
             val registered = shadowOf(resolver).getContentObservers(uri).filterNot { it in observersBefore }
             assertEquals(1, registered.size)
             assertEquals(listOf(1.5f), observed)
             assertEquals(1.5f, store.resolvedRate(), 0.001f)
 
-            Settings.Secure.putFloat(resolver, Settings.Secure.TTS_DEFAULT_RATE, 200f)
+            putSystemRate(200f)
             registered.single().dispatchChange(false, uri)
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(listOf(1.5f, 2.0f), observed)
             assertEquals(2.0f, store.resolvedRate(), 0.001f)
 
-            // Queue a change callback, cancel before draining Main, then change the setting again.
-            Settings.Secure.putFloat(resolver, Settings.Secure.TTS_DEFAULT_RATE, 175f)
+            putSystemRate(175f)
             registered.single().dispatchChange(false, uri)
             collector.cancel()
             assertEquals(observersBefore.size, shadowOf(resolver).getContentObservers(uri).size)
             shadowOf(Looper.getMainLooper()).idle()
 
-            Settings.Secure.putFloat(resolver, Settings.Secure.TTS_DEFAULT_RATE, 250f)
+            putSystemRate(250f)
             assertEquals(2.5f, store.resolvedRate(), 0.001f)
         }
 
-    /** A live OS System-rate change notifies the controller so prebuffered upcoming sentences adopt the new rate. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun liveSystemRateChangeRequeuesPrebufferedSpeechAtNextBoundary() =
         runTest {
             val resolver = context.contentResolver
             val uri = Settings.Secure.getUriFor(Settings.Secure.TTS_DEFAULT_RATE)
-            Settings.Secure.putFloat(resolver, Settings.Secure.TTS_DEFAULT_RATE, 150f)
+            putSystemRate(150f)
 
             val store = TtsRatePreferences(context)
             val engine = RateRecordingEngine()
-            val controller =
-                TtsController(
-                    audioFocus = AlwaysGrantedFocus,
-                    maxChunkLength = 4_000,
-                    speechRate = store::resolvedRate,
-                )
+            val controller = TtsController(FakeSessionFocus(), 4_000, speechRate = store::resolvedRate)
             controller.attachEngine(engine)
 
             var lastObserved: Float? = null
@@ -288,7 +277,7 @@ class TtsPreferencesTest {
             assertTrue(controller.speak("First. Second. Third.", Locale.US))
             assertEquals(listOf(1.5f, 1.5f, 1.5f), engine.appliedRates.map { it.second })
 
-            Settings.Secure.putFloat(resolver, Settings.Secure.TTS_DEFAULT_RATE, 200f)
+            putSystemRate(200f)
             shadowOf(resolver).getContentObservers(uri).forEach { it.dispatchChange(false, uri) }
             shadowOf(Looper.getMainLooper()).idle()
 
@@ -302,7 +291,7 @@ class TtsPreferencesTest {
         private var doneCallback: ((String?) -> Unit)? = null
         private var latestRate = 1.0f
 
-        override fun setLanguage(locale: Locale): Int = TextToSpeech.LANG_AVAILABLE
+        override fun setLanguage(locale: Locale) = TextToSpeech.LANG_AVAILABLE
 
         override fun setSpeechRate(rate: Float) {
             latestRate = rate
@@ -337,19 +326,7 @@ class TtsPreferencesTest {
         }
     }
 
-    private object AlwaysGrantedFocus : TtsAudioFocus {
-        override fun acquire(
-            onFocusLoss: () -> Unit,
-            onOwnerSurrender: () -> Unit,
-        ): Boolean = true
-
-        override fun release() = Unit
-    }
-
-    private fun prefs(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-
     private companion object {
-        /** TtsRatePreferences keeps its file name private. */
         const val RATE_PREFERENCES = "whitenoise.tts_rate"
     }
 }

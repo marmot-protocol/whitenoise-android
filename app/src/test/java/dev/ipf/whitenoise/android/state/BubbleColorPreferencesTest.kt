@@ -38,125 +38,46 @@ class BubbleColorPreferencesTest {
 
     @Test
     fun legacyGlobalColorsPersistIndependentlyPerThemeAndSide() {
-        assertNull(BubbleColorPreferences.readLegacyGlobalColor(preferences, BubbleTheme.Light, BubbleSide.Mine))
-        BubbleColorPreferences.writeLegacyGlobalColor(preferences, BubbleTheme.Light, BubbleSide.Mine, 0xFF112233)
-        BubbleColorPreferences.writeLegacyGlobalColor(preferences, BubbleTheme.Dark, BubbleSide.Other, 0xFF445566)
-        assertEquals(
-            0xFF112233,
-            BubbleColorPreferences.readLegacyGlobalColor(preferences, BubbleTheme.Light, BubbleSide.Mine),
-        )
-        assertNull(BubbleColorPreferences.readLegacyGlobalColor(preferences, BubbleTheme.Light, BubbleSide.Other))
-        assertNull(BubbleColorPreferences.readLegacyGlobalColor(preferences, BubbleTheme.Dark, BubbleSide.Mine))
-        assertEquals(
-            0xFF445566,
-            BubbleColorPreferences.readLegacyGlobalColor(preferences, BubbleTheme.Dark, BubbleSide.Other),
-        )
+        assertNull(readLegacy(BubbleTheme.Light, BubbleSide.Mine))
+        writeLegacy(BubbleTheme.Light, BubbleSide.Mine, 0xFF112233)
+        writeLegacy(BubbleTheme.Dark, BubbleSide.Other, 0xFF445566)
+        assertEquals(0xFF112233, readLegacy(BubbleTheme.Light, BubbleSide.Mine))
+        assertNull(readLegacy(BubbleTheme.Light, BubbleSide.Other))
+        assertNull(readLegacy(BubbleTheme.Dark, BubbleSide.Mine))
+        assertEquals(0xFF445566, readLegacy(BubbleTheme.Dark, BubbleSide.Other))
     }
 
     @Test
     fun globalColorsAreLocalToAccountThemeAndSide() {
-        BubbleColorPreferences.writeGlobalColor(
-            preferences,
-            accountRef = "account-a",
-            theme = BubbleTheme.Light,
-            side = BubbleSide.Mine,
-            argb = 0xFF112233,
-        )
-        assertEquals(
-            0xFF112233,
-            BubbleColorPreferences.readGlobalColor(
-                preferences,
-                accountRef = "account-a",
-                theme = BubbleTheme.Light,
-                side = BubbleSide.Mine,
-            ),
-        )
-        assertNull(
-            BubbleColorPreferences.readGlobalColor(
-                preferences,
-                accountRef = "account-b",
-                theme = BubbleTheme.Light,
-                side = BubbleSide.Mine,
-            ),
-        )
+        writeGlobal("account-a", BubbleTheme.Light, BubbleSide.Mine, 0xFF112233)
+        assertEquals(0xFF112233, readGlobal("account-a", BubbleTheme.Light, BubbleSide.Mine))
+        assertNull(readGlobal("account-b", BubbleTheme.Light, BubbleSide.Mine))
     }
 
     @Test
     fun legacyGlobalColorsMigrateToExistingAccountsWithoutOverwritingScopedValues() {
-        BubbleColorPreferences.writeLegacyGlobalColor(
-            preferences,
-            theme = BubbleTheme.Light,
-            side = BubbleSide.Mine,
-            argb = 0xFF112233,
-        )
-        BubbleColorPreferences.writeGlobalColor(
-            preferences,
-            accountRef = "account-b",
-            theme = BubbleTheme.Light,
-            side = BubbleSide.Mine,
-            argb = 0xFF445566,
-        )
-        assertTrue(
-            LegacyBubbleColorMigration.migrate(
-                preferences = preferences,
-                accountRefs = listOf(" account-a ", "account-b", "account-a", ""),
-            ),
-        )
-        assertEquals(
-            0xFF112233,
-            BubbleColorPreferences.readGlobalColor(
-                preferences,
-                accountRef = "account-a",
-                theme = BubbleTheme.Light,
-                side = BubbleSide.Mine,
-            ),
-        )
-        assertEquals(
-            0xFF445566,
-            BubbleColorPreferences.readGlobalColor(
-                preferences,
-                accountRef = "account-b",
-                theme = BubbleTheme.Light,
-                side = BubbleSide.Mine,
-            ),
-        )
-        assertNull(BubbleColorPreferences.readLegacyGlobalColor(preferences, BubbleTheme.Light, BubbleSide.Mine))
+        writeLegacy(BubbleTheme.Light, BubbleSide.Mine, 0xFF112233)
+        writeGlobal("account-b", BubbleTheme.Light, BubbleSide.Mine, 0xFF445566)
+        assertTrue(LegacyBubbleColorMigration.migrate(preferences, listOf(" account-a ", "account-b", "account-a", "")))
+        assertEquals(0xFF112233, readGlobal("account-a", BubbleTheme.Light, BubbleSide.Mine))
+        assertEquals(0xFF445566, readGlobal("account-b", BubbleTheme.Light, BubbleSide.Mine))
+        assertNull(readLegacy(BubbleTheme.Light, BubbleSide.Mine))
     }
 
     @Test
     fun legacyGlobalColorsAreConsumedWhenThereAreNoExistingAccounts() {
-        BubbleColorPreferences.writeLegacyGlobalColor(
-            preferences,
-            theme = BubbleTheme.Amoled,
-            side = BubbleSide.Other,
-            argb = 0xFF112233,
-        )
+        writeLegacy(BubbleTheme.Amoled, BubbleSide.Other, 0xFF112233)
         assertTrue(LegacyBubbleColorMigration.migrate(preferences, emptyList()))
-        assertNull(BubbleColorPreferences.readLegacyGlobalColor(preferences, BubbleTheme.Amoled, BubbleSide.Other))
+        assertNull(readLegacy(BubbleTheme.Amoled, BubbleSide.Other))
         assertFalse(LegacyBubbleColorMigration.migrate(preferences, emptyList()))
-        assertNull(
-            BubbleColorPreferences.readGlobalColor(
-                preferences,
-                accountRef = "created-later",
-                theme = BubbleTheme.Amoled,
-                side = BubbleSide.Other,
-            ),
-        )
+        assertNull(readGlobal("created-later", BubbleTheme.Amoled, BubbleSide.Other))
     }
 
     @Test
     fun clearingGlobalColorRestoresAbsentSentinel() {
-        BubbleColorPreferences.writeGlobalColor(
-            preferences,
-            "account-a",
-            BubbleTheme.Amoled,
-            BubbleSide.Mine,
-            0xFF010203,
-        )
-        BubbleColorPreferences.writeGlobalColor(preferences, "account-a", BubbleTheme.Amoled, BubbleSide.Mine, null)
-        assertNull(
-            BubbleColorPreferences.readGlobalColor(preferences, "account-a", BubbleTheme.Amoled, BubbleSide.Mine),
-        )
+        writeGlobal("account-a", BubbleTheme.Amoled, BubbleSide.Mine, 0xFF010203)
+        writeGlobal("account-a", BubbleTheme.Amoled, BubbleSide.Mine, null)
+        assertNull(readGlobal("account-a", BubbleTheme.Amoled, BubbleSide.Mine))
     }
 
     @Test
@@ -176,59 +97,39 @@ class BubbleColorPreferencesTest {
     @Test
     fun actionColorResolverUsesReadableForegroundAndFallsBackAsAPair() {
         assertEquals(
-            ActionColorArgb(container = 0xFFFFFFFF, content = OPAQUE_BLACK_ARGB),
-            resolveActionColorArgb(
-                customArgb = 0xFFFFFFFF,
-                defaultContainerArgb = 0xFF112233,
-                defaultContentArgb = 0xFF445566,
-            ),
+            ActionColorArgb(0xFFFFFFFF, OPAQUE_BLACK_ARGB),
+            resolveActionColorArgb(0xFFFFFFFF, 0xFF112233, 0xFF445566),
         )
         assertEquals(
-            ActionColorArgb(container = 0xFF000000, content = OPAQUE_WHITE_ARGB),
-            resolveActionColorArgb(
-                customArgb = 0xFF000000,
-                defaultContainerArgb = 0xFF112233,
-                defaultContentArgb = 0xFF445566,
-            ),
+            ActionColorArgb(0xFF000000, OPAQUE_WHITE_ARGB),
+            resolveActionColorArgb(0xFF000000, 0xFF112233, 0xFF445566),
         )
         assertEquals(
-            ActionColorArgb(container = 0xFF112233, content = 0xFF445566),
-            resolveActionColorArgb(
-                customArgb = null,
-                defaultContainerArgb = 0xFF112233,
-                defaultContentArgb = 0xFF445566,
-            ),
+            ActionColorArgb(0xFF112233, 0xFF445566),
+            resolveActionColorArgb(null, 0xFF112233, 0xFF445566),
         )
     }
 
     @Test
     fun blueFreeActionColorResolverSanitizesBothCustomRoles() {
-        val resolved =
-            resolveActionColorArgb(
-                customArgb = 0xFF336699,
-                defaultContainerArgb = 0xFFFFC400,
-                defaultContentArgb = OPAQUE_BLACK_ARGB,
-                blueFree = true,
-            )
+        val resolved = resolveActionColorArgb(0xFF336699, 0xFFFFC400, OPAQUE_BLACK_ARGB, blueFree = true)
         assertEquals(0xFF336600, resolved.container)
         assertEquals(0, resolved.container and 0xFF)
         assertEquals(0, resolved.content and 0xFF)
         assertTrue(contrastRatio(resolved.content, resolved.container) >= WCAG_AA_NORMAL_TEXT_CONTRAST)
         assertEquals(
-            ActionColorArgb(container = 0xFFFFC400, content = OPAQUE_BLACK_ARGB),
-            resolveActionColorArgb(
-                customArgb = 0xFF0000FF,
-                defaultContainerArgb = 0xFFFFC400,
-                defaultContentArgb = OPAQUE_BLACK_ARGB,
-                blueFree = true,
-            ),
+            ActionColorArgb(0xFFFFC400, OPAQUE_BLACK_ARGB),
+            resolveActionColorArgb(0xFF0000FF, 0xFFFFC400, OPAQUE_BLACK_ARGB, blueFree = true),
         )
     }
 
     @Test
     fun chatColorsAreLocalToAccountGroupAndSide() {
         BubbleColorPreferences.writeChatColor(preferences, " account-a ", " GROUP-A ", BubbleSide.Mine, 0xFFABCDEF)
-        assertEquals(0xFFABCDEF, BubbleColorPreferences.readChatColor(preferences, "account-a", "group-a", BubbleSide.Mine))
+        assertEquals(
+            0xFFABCDEF,
+            BubbleColorPreferences.readChatColor(preferences, "account-a", "group-a", BubbleSide.Mine),
+        )
         assertNull(BubbleColorPreferences.readChatColor(preferences, "account-a", "group-a", BubbleSide.Other))
         assertNull(BubbleColorPreferences.readChatColor(preferences, "account-a", "group-b", BubbleSide.Mine))
         assertNull(BubbleColorPreferences.readChatColor(preferences, "account-b", "group-a", BubbleSide.Mine))
@@ -238,13 +139,8 @@ class BubbleColorPreferencesTest {
     fun clearingChatColorFallsBackToGlobalResolver() {
         BubbleColorPreferences.writeChatColor(preferences, "account-a", "group-a", BubbleSide.Other, 0xFFABCDEF)
         BubbleColorPreferences.writeChatColor(preferences, "account-a", "group-a", BubbleSide.Other, null)
-        val resolved =
-            resolveBubbleColorArgb(
-                chatOverrideArgb = BubbleColorPreferences.readChatColor(preferences, "account-a", "group-a", BubbleSide.Other),
-                globalOverrideArgb = 0xFF123456,
-                defaultArgb = 0xFF654321,
-            )
-        assertEquals(0xFF123456, resolved)
+        val chatOverride = BubbleColorPreferences.readChatColor(preferences, "account-a", "group-a", BubbleSide.Other)
+        assertEquals(0xFF123456, resolveBubbleColorArgb(chatOverride, 0xFF123456, 0xFF654321))
     }
 
     @Test
@@ -279,13 +175,7 @@ class BubbleColorPreferencesTest {
 
     @Test
     fun readableTextAlwaysMeetsWcagAaForOpaqueCustomColors() {
-        listOf(0xFF000000, 0xFFFFFFFF, 0xFF777777, 0xFF06B6D4).forEach { background ->
-            val foreground = readableTextArgb(background)
-            assertTrue(
-                "foreground ${foreground?.toString(16)} on ${background.toString(16)} must meet WCAG AA",
-                foreground != null && contrastRatio(foreground, background) >= WCAG_AA_NORMAL_TEXT_CONTRAST,
-            )
-        }
+        listOf(0xFF000000, 0xFFFFFFFF, 0xFF777777, 0xFF06B6D4).forEach(::assertReadableContrast)
     }
 
     @Test
@@ -314,12 +204,38 @@ class BubbleColorPreferencesTest {
             ),
             presets,
         )
-        presets.forEach { background ->
-            val foreground = readableTextArgb(background)
-            assertTrue(
-                "foreground ${foreground?.toString(16)} on ${background.toString(16)} must meet WCAG AA",
-                foreground != null && contrastRatio(foreground, background) >= WCAG_AA_NORMAL_TEXT_CONTRAST,
-            )
-        }
+        presets.forEach(::assertReadableContrast)
+    }
+
+    private fun readLegacy(
+        theme: BubbleTheme,
+        side: BubbleSide,
+    ) = BubbleColorPreferences.readLegacyGlobalColor(preferences, theme, side)
+
+    private fun writeLegacy(
+        theme: BubbleTheme,
+        side: BubbleSide,
+        argb: Long?,
+    ) = BubbleColorPreferences.writeLegacyGlobalColor(preferences, theme, side, argb)
+
+    private fun readGlobal(
+        accountRef: String,
+        theme: BubbleTheme,
+        side: BubbleSide,
+    ) = BubbleColorPreferences.readGlobalColor(preferences, accountRef, theme, side)
+
+    private fun writeGlobal(
+        accountRef: String,
+        theme: BubbleTheme,
+        side: BubbleSide,
+        argb: Long?,
+    ) = BubbleColorPreferences.writeGlobalColor(preferences, accountRef, theme, side, argb)
+
+    private fun assertReadableContrast(background: Long) {
+        val foreground = readableTextArgb(background)
+        assertTrue(
+            "foreground ${foreground?.toString(16)} on ${background.toString(16)} must meet WCAG AA",
+            foreground != null && contrastRatio(foreground, background) >= WCAG_AA_NORMAL_TEXT_CONTRAST,
+        )
     }
 }

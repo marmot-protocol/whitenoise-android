@@ -15,20 +15,40 @@ import org.junit.Test
 class LocalGroupDeleteAttemptTest {
     private val pending = PendingLocalGroupDeleteCleanup("account", "group", listOf("old-cache"), setOf("tag"))
 
+    private fun attempt(
+        current: () -> Boolean = { true },
+        budget: LocalGroupDeleteReadinessBudget = LocalGroupDeleteReadinessBudget(),
+        recover: suspend () -> Unit = {},
+    ) = LocalGroupDeleteAttempt(current, recover, readinessBudget = budget)
+
+    private suspend fun deleteFailure(block: suspend () -> Unit): LocalGroupDeleteFailure {
+        val err = runCatching { block() }.exceptionOrNull()
+        return err as LocalGroupDeleteFailure
+    }
+
+    private fun ops(
+        previous: suspend () -> PendingLocalGroupDeleteCleanup? = { pending },
+        present: suspend () -> Boolean = { true },
+        prepare: suspend () -> PendingLocalGroupDeleteCleanup = { pending },
+        stage: suspend (PendingLocalGroupDeleteCleanup) -> Unit = {},
+        delete: suspend () -> Unit = {},
+        preflightFallback: ((Throwable) -> PendingLocalGroupDeleteCleanup)? = null,
+    ) = LocalGroupDeleteOperations(previous, present, prepare, stage, delete, preflightFallback)
+
     @Test
     fun terminalClosedReadDoesNotSpendRecoveryWithoutAnotherRead() =
         runTest {
             var reads = 0
             var recoveries = 0
             val closed = MarmotKitException.TransportClosed()
-            val attempt = LocalGroupDeleteAttempt({ true }, { recoveries++ })
+            val attempt = attempt { recoveries++ }
             val failure =
-                runCatching {
+                deleteFailure {
                     attempt.present {
                         if (++reads == IDEMPOTENT_RUNTIME_MUTATION_RETRY_ATTEMPTS) throw closed
                         throw MarmotKitException.StorageBusy("private storage details")
                     }
-                }.exceptionOrNull() as LocalGroupDeleteFailure
+                }
             assertSame(closed, failure.cause)
             assertEquals(IDEMPOTENT_RUNTIME_MUTATION_RETRY_ATTEMPTS, reads)
             assertEquals(0, recoveries)
@@ -43,12 +63,12 @@ class LocalGroupDeleteAttemptTest {
             val budget = LocalGroupDeleteReadinessBudget()
             var recoveries = 0
             repeat(500) {
-                val attempt = LocalGroupDeleteAttempt({ true }, { recoveries++ }, readinessBudget = budget)
+                val attempt = attempt(budget = budget) { recoveries++ }
                 attempt.recoverOnce()
                 attempt.recoverOnce()
             }
             assertEquals(1, recoveries)
-            LocalGroupDeleteAttempt({ true }, { recoveries++ }).recoverOnce()
+            attempt { recoveries++ }.recoverOnce()
             assertEquals(2, recoveries)
         }
 
@@ -56,16 +76,11 @@ class LocalGroupDeleteAttemptTest {
     fun explicitRetryOfLostCommitReturnsOriginalCleanupWithoutPreparingOrDeleting() =
         runTest {
             val events = mutableListOf<String>()
-            val attempt = LocalGroupDeleteAttempt({ true }, { events += "ready" })
             val result =
                 stageAndDeleteLocalGroup(
-                    attempt,
-                    LocalGroupDeleteOperations(
-                        previous = { pending },
-                        present = {
-                            events += "absent"
-                            false
-                        },
+                    attempt { events += "ready" },
+                    ops(
+                        present = { false.also { events += "absent" } },
                         prepare = { error("must keep original cleanup keys") },
                         stage = { error("must not replace the journal") },
                         delete = { error("must not repeat committed deletion") },
@@ -81,20 +96,11 @@ class LocalGroupDeleteAttemptTest {
             val events = mutableListOf<String>()
             val result =
                 stageAndDeleteLocalGroup(
-                    LocalGroupDeleteAttempt({ true }, { error("healthy worker needs no recovery") }),
-                    LocalGroupDeleteOperations(
-                        previous = {
-                            events += "journal-read"
-                            null
-                        },
-                        present = {
-                            events += "present"
-                            true
-                        },
-                        prepare = {
-                            events += "media"
-                            pending
-                        },
+                    attempt { error("healthy worker needs no recovery") },
+                    ops(
+                        previous = { null.also { events += "journal-read" } },
+                        present = { true.also { events += "present" } },
+                        prepare = { pending.also { events += "media" } },
                         stage = { events += "stage" },
                         delete = { events += "delete" },
                     ),
@@ -103,7 +109,6 @@ class LocalGroupDeleteAttemptTest {
             assertEquals(listOf("journal-read", "present", "media", "stage", "delete"), events)
         }
 
-    /** #3310: a forget's failed media listing stages its fallback without media keys and still deletes once. */
     @Test
     fun failedPreflightWithFallbackStagesNoMediaKeysAndStillDeletesOnce() =
         runTest {
@@ -112,10 +117,9 @@ class LocalGroupDeleteAttemptTest {
             var staged: PendingLocalGroupDeleteCleanup? = null
             val result =
                 stageAndDeleteLocalGroup(
-                    LocalGroupDeleteAttempt({ true }, { error("a failed listing needs no recovery") }),
-                    LocalGroupDeleteOperations(
+                    attempt { error("a failed listing needs no recovery") },
+                    ops(
                         previous = { null },
-                        present = { true },
                         prepare = {
                             events += "media"
                             throw IllegalStateException("listing failed")
@@ -136,22 +140,10 @@ class LocalGroupDeleteAttemptTest {
             val prepared = pending.copy(mediaCacheKeys = listOf("new-cache"), ciphertextTags = setOf("new-tag"))
             var staged: PendingLocalGroupDeleteCleanup? = null
             var deletes = 0
-            val result =
-                stageAndDeleteLocalGroup(
-                    LocalGroupDeleteAttempt({ true }, {}),
-                    LocalGroupDeleteOperations(
-                        previous = { pending },
-                        present = { true },
-                        prepare = { prepared },
-                        stage = { staged = it },
-                        delete = { deletes++ },
-                    ),
-                )
-            val merged =
-                pending.copy(
-                    mediaCacheKeys = listOf("old-cache", "new-cache"),
-                    ciphertextTags = setOf("tag", "new-tag"),
-                )
+            val op = ops(prepare = { prepared }, stage = { staged = it }, delete = { deletes++ })
+            val result = stageAndDeleteLocalGroup(attempt(), op)
+            val keys = listOf("old-cache", "new-cache")
+            val merged = pending.copy(mediaCacheKeys = keys, ciphertextTags = setOf("tag", "new-tag"))
             assertEquals(merged, staged)
             assertEquals(merged, result)
             assertEquals(1, deletes)
@@ -161,18 +153,16 @@ class LocalGroupDeleteAttemptTest {
     fun mismatchedPriorCleanupIdentityNeverStagesOrDeletes() =
         runTest {
             val failure =
-                runCatching {
+                deleteFailure {
                     stageAndDeleteLocalGroup(
-                        LocalGroupDeleteAttempt({ true }, {}),
-                        LocalGroupDeleteOperations(
+                        attempt(),
+                        ops(
                             previous = { pending.copy(account = "foreign-account") },
-                            present = { true },
-                            prepare = { pending },
                             stage = { error("mismatched intent must not be replaced") },
                             delete = { error("mismatched intent must not delete") },
                         ),
                     )
-                }.exceptionOrNull() as LocalGroupDeleteFailure
+                }
             assertTrue(failure.diagnosticTechnicalDetail.startsWith("phase=client_journal;"))
         }
 
@@ -180,12 +170,11 @@ class LocalGroupDeleteAttemptTest {
     fun unknownPreviousOutcomeNeverPreparesStagesOrDeletes() =
         runTest {
             var recoveries = 0
-            val result =
-                runCatching {
+            val failure =
+                deleteFailure {
                     stageAndDeleteLocalGroup(
-                        LocalGroupDeleteAttempt({ true }, { recoveries++ }),
-                        LocalGroupDeleteOperations(
-                            previous = { pending },
+                        attempt { recoveries++ },
+                        ops(
                             present = { throw MarmotKitException.TransportClosed() },
                             prepare = { error("unknown must retain media") },
                             stage = { error("unknown must retain journal") },
@@ -194,11 +183,8 @@ class LocalGroupDeleteAttemptTest {
                     )
                 }
             assertEquals(1, recoveries)
-            assertTrue(result.exceptionOrNull() is LocalGroupDeleteFailure)
-            assertEquals(
-                "phase=presence_reconciliation;attempt=3;exhausted=1;presence=unknown",
-                (result.exceptionOrNull() as LocalGroupDeleteFailure).diagnosticTechnicalDetail,
-            )
+            val detail = failure.diagnosticTechnicalDetail
+            assertEquals("phase=presence_reconciliation;attempt=3;exhausted=1;presence=unknown", detail)
         }
 
     @Test
@@ -206,9 +192,8 @@ class LocalGroupDeleteAttemptTest {
         runTest {
             var recoveries = 0
             var reads = 0
-            val attempt = LocalGroupDeleteAttempt({ true }, { recoveries++ })
             val value =
-                attempt.read(LocalDeletePhase.MediaPreflight) {
+                attempt { recoveries++ }.read(LocalDeletePhase.MediaPreflight) {
                     if (++reads < 3) throw MarmotKitException.TransportClosed()
                     pending
                 }
@@ -221,15 +206,10 @@ class LocalGroupDeleteAttemptTest {
     fun persistentPreflightFailureIdentifiesExhaustionWithoutNativeText() =
         runTest {
             val native = MarmotKitException.TransportClosed()
-            val failure =
-                runCatching {
-                    LocalGroupDeleteAttempt({ true }, {}).read(LocalDeletePhase.MediaPreflight) { throw native }
-                }.exceptionOrNull() as LocalGroupDeleteFailure
+            val failure = deleteFailure { attempt().read(LocalDeletePhase.MediaPreflight) { throw native } }
             assertSame(native, failure.cause)
-            assertEquals(
-                "phase=media_preflight;attempt=3;exhausted=1;presence=unknown",
-                failure.diagnosticTechnicalDetail,
-            )
+            val detail = failure.diagnosticTechnicalDetail
+            assertEquals("phase=media_preflight;attempt=3;exhausted=1;presence=unknown", detail)
             assertEquals("CONNECTIVITY", failure.diagnosticErrorCode)
         }
 
@@ -238,15 +218,12 @@ class LocalGroupDeleteAttemptTest {
         runTest {
             val events = mutableListOf<String>()
             var calls = 0
-            LocalGroupDeleteAttempt({ true }, { events += "ready" }).delete(
+            attempt { events += "ready" }.delete(
                 delete = {
                     events += "delete"
                     if (++calls == 1) throw MarmotKitException.TransportClosed()
                 },
-                readPresence = {
-                    events += "present"
-                    true
-                },
+                readPresence = { true.also { events += "present" } },
             )
             assertEquals(listOf("delete", "ready", "present", "delete"), events)
         }
@@ -258,15 +235,11 @@ class LocalGroupDeleteAttemptTest {
             var recoveries = 0
             var deletes = 0
             var reads = 0
-            val attempt =
-                LocalGroupDeleteAttempt({ true }, {
-                    recoveries++
-                    ready = true
-                })
-            attempt.delete(
-                delete = {
-                    if (++deletes == 1) throw MarmotKitException.StorageBusy("private storage details")
-                },
+            attempt {
+                recoveries++
+                ready = true
+            }.delete(
+                delete = { if (++deletes == 1) throw MarmotKitException.StorageBusy("private storage details") },
                 readPresence = {
                     reads++
                     if (!ready) throw MarmotKitException.TransportClosed()
@@ -281,30 +254,18 @@ class LocalGroupDeleteAttemptTest {
     @Test
     fun exhaustedNativeMutationIsDistinctFromExhaustedPresenceRead() =
         runTest {
-            val failure =
-                runCatching {
-                    LocalGroupDeleteAttempt({ true }, {}).delete(
-                        delete = { throw MarmotKitException.TransportClosed() },
-                        readPresence = { true },
-                    )
-                }.exceptionOrNull() as LocalGroupDeleteFailure
-            assertEquals(
-                "phase=native_delete;attempt=3;exhausted=1;presence=present",
-                failure.diagnosticTechnicalDetail,
-            )
+            val failure = deleteFailure { attempt().delete({ throw MarmotKitException.TransportClosed() }, { true }) }
+            val detail = failure.diagnosticTechnicalDetail
+            assertEquals("phase=native_delete;attempt=3;exhausted=1;presence=present", detail)
         }
 
     @Test
     fun failedRecoveryNeverSubstitutesForAuthoritativePresence() =
         runTest {
             var reads = 0
-            val attempt = LocalGroupDeleteAttempt({ true }, { throw MarmotKitException.TransportClosed() })
-            attempt.delete(
+            attempt { throw MarmotKitException.TransportClosed() }.delete(
                 delete = { throw MarmotKitException.TransportClosed() },
-                readPresence = {
-                    reads++
-                    false
-                },
+                readPresence = { false.also { reads++ } },
             )
             assertEquals(1, reads)
         }
@@ -315,15 +276,12 @@ class LocalGroupDeleteAttemptTest {
         runTest {
             var deletes = 0
             var reads = 0
-            LocalGroupDeleteAttempt({ true }, { awaitCancellation() }).delete(
+            attempt { awaitCancellation() }.delete(
                 delete = {
                     deletes++
                     throw MarmotKitException.TransportClosed()
                 },
-                readPresence = {
-                    reads++
-                    false
-                },
+                readPresence = { false.also { reads++ } },
             )
             assertEquals(1, deletes)
             assertEquals(1, reads)
@@ -336,10 +294,7 @@ class LocalGroupDeleteAttemptTest {
             var current = true
             val failure =
                 runCatching {
-                    LocalGroupDeleteAttempt({ current }, {}).present {
-                        current = false
-                        true
-                    }
+                    attempt({ current }).present { true.also { current = false } }
                 }.exceptionOrNull()
             assertTrue(failure is CancellationException)
             assertFalse(failure is LocalGroupDeleteFailure)
@@ -352,7 +307,7 @@ class LocalGroupDeleteAttemptTest {
             var deletes = 0
             val failure =
                 runCatching {
-                    LocalGroupDeleteAttempt({ current }, { current = false }).delete(
+                    attempt({ current }) { current = false }.delete(
                         delete = {
                             deletes++
                             throw MarmotKitException.TransportClosed()
@@ -368,35 +323,20 @@ class LocalGroupDeleteAttemptTest {
     fun journalAndPostCommitFailuresHaveDifferentSafeDiagnostics() =
         runTest {
             for (phase in listOf(LocalDeletePhase.ClientJournal, LocalDeletePhase.PostCommitCleanup)) {
-                val failure =
-                    runCatching {
-                        LocalGroupDeleteAttempt({ true }, {}).phase(phase) { error("private group secret") }
-                    }.exceptionOrNull() as LocalGroupDeleteFailure
-                assertEquals(
-                    "phase=${phase.code};attempt=0;exhausted=0;presence=unknown",
-                    failure.diagnosticTechnicalDetail,
-                )
-                assertFalse(failure.diagnosticTechnicalDetail.contains("private"))
+                val failure = deleteFailure { attempt().phase(phase) { error("private group secret") } }
+                val detail = failure.diagnosticTechnicalDetail
+                assertEquals("phase=${phase.code};attempt=0;exhausted=0;presence=unknown", detail)
+                assertFalse(detail.contains("private"))
             }
         }
 
     @Test
     fun copiedReportIncludesPhaseAndTypedCauseButNoNativeMessageOrIdentities() {
         val secret = "nsec1" + "q".repeat(60)
-        val failure =
-            LocalGroupDeleteFailure(
-                LocalDeletePhase.PresenceReconciliation,
-                3,
-                true,
-                null,
-                MarmotKitException.StorageBusy("private account and group $secret"),
-            )
-        val report =
-            DiagnosticFormatter.errorReport(
-                "CHAT_LOCAL_DELETE",
-                failure,
-                DiagnosticFormatter.ErrorReportContext("test", "test", "test"),
-            )
+        val cause = MarmotKitException.StorageBusy("private account and group $secret")
+        val failure = LocalGroupDeleteFailure(LocalDeletePhase.PresenceReconciliation, 3, true, null, cause)
+        val ctx = DiagnosticFormatter.ErrorReportContext("test", "test", "test")
+        val report = DiagnosticFormatter.errorReport("CHAT_LOCAL_DELETE", failure, ctx)
         assertTrue(report.contains("phase=presence_reconciliation;attempt=3;exhausted=1;presence=unknown"))
         assertTrue(report.contains("marmot=StorageBusy"))
         assertFalse(report.contains("private account"))

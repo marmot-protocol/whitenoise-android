@@ -5,31 +5,21 @@ import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechDestination
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechOwner
 import dev.ipf.whitenoise.android.audio.tts.CountingVoiceTextToSpeech
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
-import dev.ipf.whitenoise.android.audio.tts.TtsController
-import dev.ipf.whitenoise.android.audio.tts.TtsEngineCatalog
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineHandle
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineResolver
-import dev.ipf.whitenoise.android.audio.tts.TtsFactory
-import dev.ipf.whitenoise.android.audio.tts.TtsHistoryPager
 import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceResolution
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -56,16 +46,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Config(sdk = [36])
 class AppReadAloudTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val host = TestHost()
+    private val host = TestReadAloudHost(ACCOUNT_A)
     private lateinit var readAloud: AppReadAloud
 
     @Before
     fun setUp() {
-        context
-            .getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .commit()
+        context.clearPrefs(TtsAutoReadPreferences.PREFERENCES_NAME)
         readAloud = AppReadAloud(context, host)
         host.readAloud = readAloud
         readAloud.ttsController.attachEngine(FakeSessionEngine())
@@ -77,24 +63,26 @@ class AppReadAloudTest {
         host.close()
     }
 
+    private fun startManual(text: String = "Manual.") = assertTrue(readAloud.speakAloud(listOf(entry(text)), Locale.US))
+
+    private fun startAuto(
+        group: String = GROUP_A,
+        text: String = "Backlog.",
+    ) = assertTrue(readAloud.speakAloudAutoRead(group, listOf(entry(text)), Locale.US))
+
     /** Concurrent first demand shares the initial resolution and keeps the same live handle. */
     @Test
     fun firstDemandDiscoversOnce() =
         runBlocking {
-            val playback = CountingVoiceTextToSpeech(Voice("Offline", Locale.US, 300, 100, false, emptySet()))
-            readAloud = AppReadAloud(context, host, ttsEngineResolver = speechResolver(playback))
-            host.readAloud = readAloud
-            assertFalse(readAloud.ttsDiscoveryComplete)
-            try {
+            val playback = CountingVoiceTextToSpeech(offlineVoice())
+            withResolver(speechResolver(playback)) {
+                assertFalse(readAloud.ttsDiscoveryComplete)
                 val first = async { readAloud.refreshTtsAvailability(onlyIfUnresolved = true) }
                 val second = async { readAloud.refreshTtsAvailability(onlyIfUnresolved = true) }
                 first.await()
                 second.await()
                 assertTrue(readAloud.ttsDiscoveryComplete)
                 assertSame(playback, readAloud.attachedTtsHandle?.textToSpeech)
-            } finally {
-                readAloud.ttsController.detachEngine()
-                readAloud.attachedTtsHandle?.release()
             }
         }
 
@@ -102,21 +90,14 @@ class AppReadAloudTest {
     @Test
     fun refreshReplacesTheStalledVoiceCatalogueWithoutSpeakingTheOldQueue() =
         runBlocking {
-            val voice = Voice("Offline", Locale.US, 300, 100, false, emptySet())
+            val voice = offlineVoice()
             val held = CountDownLatch(1)
             val playback = CountingVoiceTextToSpeech(voice)
             val catalogue = CountingVoiceTextToSpeech(voice).apply { voicesGate = held }
-            val duplicate = CountingVoiceTextToSpeech(voice)
             val replacement = CountingVoiceTextToSpeech(voice, expectedSpeaks = 1).apply { finishAtOnce = false }
-            val newCatalogue = CountingVoiceTextToSpeech(voice)
-            readAloud =
-                AppReadAloud(
-                    context,
-                    host,
-                    ttsEngineResolver = speechResolver(playback, catalogue, duplicate, replacement, newCatalogue),
-                )
-            host.readAloud = readAloud
-            try {
+            val duplicate = CountingVoiceTextToSpeech(voice)
+            val freshCat = CountingVoiceTextToSpeech(voice)
+            withResolver(speechResolver(playback, catalogue, duplicate, replacement, freshCat), held) {
                 readAloud.refreshTtsAvailability()
                 assertTrue(readAloud.ttsController.speak("Old first. Old second.", Locale.US))
                 assertTrue(catalogue.voicesStarted.await(2, TimeUnit.SECONDS))
@@ -130,10 +111,6 @@ class AppReadAloudTest {
                 assertTrue(replacement.allSpoken.await(2, TimeUnit.SECONDS))
                 assertFalse("The old catalogue timed out before replacement speech", catalogue.voicesGateTimedOut)
                 assertTrue(playback.spokenIds.isEmpty())
-            } finally {
-                held.countDown()
-                readAloud.ttsController.detachEngine()
-                readAloud.attachedTtsHandle?.release()
             }
         }
 
@@ -141,20 +118,16 @@ class AppReadAloudTest {
     @Test
     fun refreshReplacesTheStalledPlaybackLanguageChange() =
         runBlocking {
-            val voice = Voice("Offline", Locale.US, 300, 100, false, emptySet())
+            val voice = offlineVoice()
             val held = CountDownLatch(1)
             val playback = CountingVoiceTextToSpeech(voice)
             val replacement = CountingVoiceTextToSpeech(voice, expectedSpeaks = 1).apply { finishAtOnce = false }
-            val newCatalogue = CountingVoiceTextToSpeech(voice)
-            readAloud =
-                AppReadAloud(context, host, ttsEngineResolver = speechResolver(playback, replacement, newCatalogue))
-            host.readAloud = readAloud
-            val controller = readAloud.ttsController
-            readAloud.refreshTtsAvailability()
-            playback.voicesGate = held
-            playback.voicesStarted = CountDownLatch(1)
-            val old = async { controller.speakAsync(listOf(entry("Old.")), Locale.US) { true } }
-            try {
+            withResolver(speechResolver(playback, replacement, CountingVoiceTextToSpeech(voice)), held) {
+                val controller = readAloud.ttsController
+                readAloud.refreshTtsAvailability()
+                playback.voicesGate = held
+                playback.voicesStarted = CountDownLatch(1)
+                val old = async { controller.speakAsync(listOf(entry("Old.")), Locale.US) { true } }
                 assertTrue(withContext(Dispatchers.IO) { playback.voicesStarted.await(2, TimeUnit.SECONDS) })
                 ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
                 readAloud.refreshTtsAvailability()
@@ -165,10 +138,6 @@ class AppReadAloudTest {
                 held.countDown()
                 assertFalse(old.await())
                 assertTrue(playback.spokenIds.isEmpty())
-            } finally {
-                held.countDown()
-                controller.detachEngine()
-                readAloud.attachedTtsHandle?.release()
             }
         }
 
@@ -177,13 +146,10 @@ class AppReadAloudTest {
     fun refreshAdoptsACandidateWithADifferentVoiceReport() =
         runBlocking {
             val device = Locale.getDefault()
-            val withVoice = CountingVoiceTextToSpeech(Voice("Device", device, 300, 100, false, emptySet()))
-            val withoutVoice = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
-            val withVoiceAgain = CountingVoiceTextToSpeech(Voice("Device", device, 300, 100, false, emptySet()))
-            readAloud =
-                AppReadAloud(context, host, ttsEngineResolver = speechResolver(withVoice, withoutVoice, withVoiceAgain))
-            host.readAloud = readAloud
-            try {
+            val withVoice = CountingVoiceTextToSpeech(offlineVoice("Device", device))
+            val withoutVoice = CountingVoiceTextToSpeech(offlineVoice("French", Locale.FRANCE))
+            val withVoiceAgain = CountingVoiceTextToSpeech(offlineVoice("Device", device))
+            withResolver(speechResolver(withVoice, withoutVoice, withVoiceAgain)) {
                 readAloud.refreshTtsAvailability()
                 assertFalse(readAloud.ttsLacksVoiceFor(device))
                 readAloud.refreshTtsAvailability()
@@ -192,46 +158,12 @@ class AppReadAloudTest {
                 readAloud.refreshTtsAvailability()
                 assertSame(withVoiceAgain, readAloud.attachedTtsHandle?.textToSpeech)
                 assertFalse(readAloud.ttsLacksVoiceFor(device))
-            } finally {
-                readAloud.ttsController.detachEngine()
-                readAloud.attachedTtsHandle?.release()
             }
         }
 
-    /** Supplies real resolver handoffs with controlled Android connections to one package. */
-    private fun speechResolver(vararg connections: TextToSpeech): TtsEngineResolver {
-        val next = ArrayDeque(connections.toList())
-        val catalog =
-            object : TtsEngineCatalog {
-                override fun installedEngines(tts: TextToSpeech): List<TextToSpeech.EngineInfo> =
-                    listOf(
-                        TextToSpeech.EngineInfo().apply {
-                            name = ENGINE
-                            label = ENGINE
-                        },
-                    )
-
-                override fun defaultEnginePackage(tts: TextToSpeech): String = ENGINE
-
-                override fun connectedEnginePackage(
-                    tts: TextToSpeech,
-                    requestedPackage: String?,
-                ): String = ENGINE
-            }
-        return TtsEngineResolver(
-            context,
-            ttsFactory =
-                TtsFactory { _, listener, _ ->
-                    next.removeFirst().also { listener.onInit(TextToSpeech.SUCCESS) }
-                },
-            engineCatalog = catalog,
-            bindableEngines = { setOf(ENGINE) },
-        )
-    }
-
     @Test
     fun manualSpeechBelongsToTheAccountThatStartedIt() {
-        assertTrue(readAloud.speakAloud(listOf(entry("Manual.")), Locale.US))
+        startManual()
         assertEquals(ACCOUNT_A, readAloud.ttsSpeechAccountRef)
         assertNull(readAloud.ttsAutoReadSessionKey)
         assertTrue(readAloud.ownsCurrentAccountSpeech())
@@ -243,7 +175,7 @@ class AppReadAloudTest {
 
     @Test
     fun removingAnotherAccountKeepsSpeechAndRemovingTheOwnerStopsIt() {
-        assertTrue(readAloud.speakAloud(listOf(entry("Private.")), Locale.US))
+        startManual("Private.")
         val destination = attachmentDestination()
         readAloud.attachmentSpeechDestination.value = destination
         readAloud.stopTtsForRemovedAccount(ACCOUNT_B)
@@ -266,7 +198,7 @@ class AppReadAloudTest {
 
     @Test
     fun autoReadSessionIsScopedToItsAccountAndConversation() {
-        assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Backlog.")), Locale.US))
+        startAuto()
         assertEquals("$ACCOUNT_A|$GROUP_A", readAloud.ttsAutoReadSessionKey)
         assertEquals(ACCOUNT_A, readAloud.ttsSpeechAccountRef)
         assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
@@ -276,20 +208,16 @@ class AppReadAloudTest {
         val source = requireNotNull(readAloud.ttsHistorySession.conversationSource.value)
         assertEquals(ACCOUNT_A, source.accountRef)
         assertEquals(GROUP_A, source.groupIdHex)
-        // Another account's view of the same group never owns the session.
         host.activeAccountRef = ACCOUNT_B
         assertFalse(readAloud.ownsTtsAutoReadSession(GROUP_A))
     }
 
     @Test
     fun removingTheOwningAccountTearsDownTheAutoReadSession() {
-        assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Backlog.")), Locale.US))
+        startAuto()
         readAloud.attachmentSpeechDestination.value = attachmentDestination()
         readAloud.stopTtsForRemovedAccount(ACCOUNT_A)
-        assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
-        assertNull(readAloud.ttsAutoReadSessionKey)
-        assertNull(readAloud.ttsSpeechAccountRef)
-        assertNull(readAloud.ttsHistorySession.conversationSource.value)
+        assertSessionCleared()
         assertNull(readAloud.attachmentSpeechDestination.value)
         assertFalse(readAloud.ownsTtsAutoReadSession(GROUP_A))
     }
@@ -298,7 +226,7 @@ class AppReadAloudTest {
     fun turningOffTheOwnedConversationEndsOnlyThatSession() {
         readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.ON)
         readAloud.setConversationAutoReadOverride(GROUP_B, TtsAutoReadOverride.ON)
-        assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Backlog.")), Locale.US))
+        startAuto()
         val session = readAloud.ttsController.state.value.sessionId
         readAloud.setConversationAutoReadOverride(GROUP_B, TtsAutoReadOverride.OFF)
         assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
@@ -306,33 +234,27 @@ class AppReadAloudTest {
         assertTrue(playing is TtsState.Speaking)
         assertEquals(session, playing.sessionId)
         readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.OFF)
-        assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
-        assertNull(readAloud.ttsAutoReadSessionKey)
-        assertNull(readAloud.ttsSpeechAccountRef)
-        assertNull(readAloud.ttsHistorySession.conversationSource.value)
+        assertSessionCleared()
     }
 
     @Test
     fun manualSpeechReplacesAnAutoReadSessionAndKeepsItsAccount() {
-        assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Backlog.")), Locale.US))
-        assertTrue(readAloud.speakAloud(listOf(entry("Manual.")), Locale.US))
+        startAuto()
+        startManual()
         assertNull(readAloud.ttsAutoReadSessionKey)
         assertFalse(readAloud.ownsTtsAutoReadSession(GROUP_A))
         assertNull(readAloud.ttsHistorySession.conversationSource.value)
         assertEquals(ACCOUNT_A, readAloud.ttsSpeechAccountRef)
     }
 
-    /**
-     * Turning off auto-read for the conversation a prepared start replaced, while that start applies its language,
-     * leaves the new start running: the replaced conversation stopped owning the speech when the start claimed it.
-     */
+    /** Turning off auto-read for the replaced conversation leaves a prepared start running. */
     @Test
     fun turningOffTheReplacedConversationLeavesAPreparedStartRunning() =
         runBlocking {
             val engine = FakeSessionEngine()
             readAloud.ttsController.attachEngine(engine)
             readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.ON)
-            assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Backlog.")), Locale.US))
+            startAuto()
             val hold = engine.holdNextLanguageChange()
             val start =
                 async(start = CoroutineStart.UNDISPATCHED) {
@@ -347,16 +269,12 @@ class AppReadAloudTest {
             assertEquals(ACCOUNT_A, readAloud.ttsSpeechAccountRef)
         }
 
-    /**
-     * An engine replaced while its language change runs reports its voices after the replacement is published; that
-     * late report leaves the replacement's voice state in place.
-     */
+    /** A replaced engine's late voice report leaves the replacement's voice state in place. */
     @Test
     fun replacedEngineCannotOverwriteTheVoiceState() =
         runBlocking {
             val changing = CountDownLatch(1)
             val finish = CountDownLatch(1)
-            // Set when the old engine's language change outlived its gate, so its report was not late after all.
             val gateExpired = AtomicBoolean()
             val original =
                 object : TextToSpeech(context, {}) {
@@ -394,13 +312,10 @@ class AppReadAloudTest {
 
     @Test
     fun stopSpeakingRevokesEveryOwnershipCredential() {
-        assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Backlog.")), Locale.US))
+        startAuto()
         readAloud.attachmentSpeechDestination.value = attachmentDestination()
         readAloud.stopSpeaking()
-        assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
-        assertNull(readAloud.ttsAutoReadSessionKey)
-        assertNull(readAloud.ttsSpeechAccountRef)
-        assertNull(readAloud.ttsHistorySession.conversationSource.value)
+        assertSessionCleared()
         assertNull(readAloud.attachmentSpeechDestination.value)
         assertFalse(readAloud.ownsCurrentAccountSpeech())
     }
@@ -408,8 +323,7 @@ class AppReadAloudTest {
     /** Publishing the attached handle again keeps the voice its engine resolved at runtime. */
     @Test
     fun republishingTheAttachedHandleKeepsItsRuntimeVoice() {
-        val playback =
-            CountingVoiceTextToSpeech(Voice("Offline", Locale.US, 300, 100, false, emptySet()), expectedSpeaks = 1)
+        val playback = CountingVoiceTextToSpeech(offlineVoice(), expectedSpeaks = 1)
         val discovered = TtsVoiceResolution("fr-FR", emptyList(), null, null)
         val handle = TtsEngineHandle(playback, ENGINE, EngineTrust.Local, discovered)
         try {
@@ -431,49 +345,47 @@ class AppReadAloudTest {
         runBlocking {
             val previousLocale = Locale.getDefault()
             Locale.setDefault(Locale.US)
-            val initialVoice = Voice("Initial", Locale.US, 300, 100, false, emptySet())
-            val addedVoice = Voice("Added", Locale.US, 400, 100, false, emptySet())
+            val initialVoice = offlineVoice("Initial", Locale.US, quality = 300)
+            val addedVoice = offlineVoice("Added", Locale.US, quality = 400)
             val firstTts = CountingVoiceTextToSpeech(initialVoice).apply { finishAtOnce = false }
             val secondTts = CountingVoiceTextToSpeech(addedVoice)
             val refreshSecond = AtomicBoolean(false)
             val resolver =
-                scriptedEngineResolver { pkg ->
-                    when {
-                        pkg != null -> CountingVoiceTextToSpeech(initialVoice)
-                        refreshSecond.get() -> secondTts
-                        else -> firstTts
+                context.testTtsEngineResolver(SwitchableTtsEngineCatalog(ENGINE, labelOverride = "Engine")) { pkg ->
+                    if (pkg != null) {
+                        CountingVoiceTextToSpeech(initialVoice)
+                    } else if (refreshSecond.get()) {
+                        secondTts
+                    } else {
+                        firstTts
                     }
                 }
-            readAloud = AppReadAloud(context, host, ttsEngineResolver = resolver)
-            host.readAloud = readAloud
             var keptHandle: TtsEngineHandle? = null
             try {
-                shadowOf(context.getSystemService(AudioManager::class.java))
-                    .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-                readAloud.refreshTtsAvailability()
-                keptHandle = readAloud.attachedTtsHandle
-                assertEquals(listOf("Initial"), readAloud.ttsVoiceResolution.options.map { it.label })
+                withResolver(resolver) {
+                    shadowOf(context.getSystemService(AudioManager::class.java))
+                        .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+                    readAloud.refreshTtsAvailability()
+                    keptHandle = readAloud.attachedTtsHandle
+                    assertEquals(listOf("Initial"), readAloud.ttsVoiceResolution.options.map { it.label })
 
-                val approval =
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        readAloud.confirmTtsPlaybackTrust(Locale.US) { true }
-                    }
-                readAloud.ttsPlaybackTrust.pending?.respond(true)
-                assertTrue(approval.await())
-                assertTrue(readAloud.speakAloud(listOf(entry("Active utterance.")), Locale.US))
-                val sessionBefore = readAloud.ttsController.state.value.sessionId
-                val queuedBefore = readAloud.ttsController.queuedMessageIds()
-                val stopsBefore = firstTts.events.count { it == "stop" }
+                    readAloud.grantTtsPlaybackTrust(Locale.US)
+                    startManual("Active utterance.")
+                    val sessionBefore = readAloud.ttsController.state.value.sessionId
+                    val queuedBefore = readAloud.ttsController.queuedMessageIds()
+                    val stopsBefore = firstTts.events.count { it == "stop" }
 
-                refreshSecond.set(true)
-                readAloud.refreshTtsAvailability()
-                assertSame("healthy handle must be preserved across refresh", keptHandle, readAloud.attachedTtsHandle)
-                assertEquals(listOf("Added"), readAloud.ttsVoiceResolution.options.map { it.label })
-                assertTrue(readAloud.ttsController.state.value is TtsState.Speaking)
-                assertTrue("audio focus must remain held", readAloud.ttsController.listensForNoisyRoute)
-                assertEquals(sessionBefore, readAloud.ttsController.state.value.sessionId)
-                assertEquals(queuedBefore, readAloud.ttsController.queuedMessageIds())
-                assertEquals(stopsBefore, firstTts.events.count { it == "stop" })
+                    refreshSecond.set(true)
+                    readAloud.refreshTtsAvailability()
+                    val current = readAloud.attachedTtsHandle
+                    assertSame("healthy handle must be preserved across refresh", keptHandle, current)
+                    assertEquals(listOf("Added"), readAloud.ttsVoiceResolution.options.map { it.label })
+                    assertTrue(readAloud.ttsController.state.value is TtsState.Speaking)
+                    assertTrue("audio focus must remain held", readAloud.ttsController.listensForNoisyRoute)
+                    assertEquals(sessionBefore, readAloud.ttsController.state.value.sessionId)
+                    assertEquals(queuedBefore, readAloud.ttsController.queuedMessageIds())
+                    assertEquals(stopsBefore, firstTts.events.count { it == "stop" })
+                }
             } finally {
                 readAloud.publishTtsResolution(null)
                 keptHandle?.release()
@@ -481,37 +393,34 @@ class AppReadAloudTest {
             }
         }
 
-    private fun scriptedEngineResolver(nextTts: (String?) -> TextToSpeech): TtsEngineResolver =
-        TtsEngineResolver(
-            context,
-            ttsFactory =
-                TtsFactory { _, listener, pkg ->
-                    nextTts(pkg).also { listener.onInit(TextToSpeech.SUCCESS) }
-                },
-            engineCatalog =
-                object : TtsEngineCatalog {
-                    override fun installedEngines(tts: TextToSpeech) =
-                        listOf(
-                            TextToSpeech.EngineInfo().apply {
-                                name = ENGINE
-                                label = "Engine"
-                            },
-                        )
+    private suspend fun withResolver(
+        resolver: TtsEngineResolver,
+        releaseLatch: CountDownLatch? = null,
+        block: suspend () -> Unit,
+    ) {
+        readAloud = AppReadAloud(context, host, ttsEngineResolver = resolver)
+        host.readAloud = readAloud
+        try {
+            block()
+        } finally {
+            releaseLatch?.countDown()
+            readAloud.ttsController.detachEngine()
+            readAloud.attachedTtsHandle?.release()
+        }
+    }
 
-                    override fun defaultEnginePackage(tts: TextToSpeech): String = ENGINE
+    private fun speechResolver(vararg tts: TextToSpeech) = context.sequenceTtsEngineResolver(ENGINE, *tts)
 
-                    override fun connectedEnginePackage(
-                        tts: TextToSpeech,
-                        requestedPackage: String?,
-                    ): String = ENGINE
-                },
-            bindableEngines = { setOf(ENGINE) },
-        )
+    private fun assertSessionCleared() {
+        assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
+        assertNull(readAloud.ttsAutoReadSessionKey)
+        assertNull(readAloud.ttsSpeechAccountRef)
+        assertNull(readAloud.ttsHistorySession.conversationSource.value)
+    }
 
-    /** A discovery result whose only engine is [handle]. */
-    private fun resolution(handle: TtsEngineHandle): TtsResolutionResult {
-        val engine = handle.enginePackage
-        return TtsResolutionResult(TextToSpeech.SUCCESS, emptyList(), engine, handle)
+    private fun resolution(h: TtsEngineHandle): TtsResolutionResult {
+        val pkg = h.enginePackage
+        return TtsResolutionResult(TextToSpeech.SUCCESS, emptyList(), pkg, h)
     }
 
     private fun entry(text: String) = TtsSpeakableEntry("message-${text.hashCode()}", "Sender", text)
@@ -521,62 +430,6 @@ class AppReadAloudTest {
             AttachmentSpeechOwner(ACCOUNT_A, GROUP_A, "message", attachmentIndex = 0),
             sessionId = readAloud.ttsController.state.value.sessionId,
         )
-
-    private class TestHost : AppReadAloudHost {
-        lateinit var readAloud: AppReadAloud
-        var continuationsCreated = 0
-        private val scopes = mutableListOf<CoroutineScope>()
-
-        override var activeAccountRef: String? = ACCOUNT_A
-        override val accountSwitchHandoff = AccountSwitchLocalSnapshotHandoff()
-        override val mutationsScope = mainScope()
-        override val appLockScreenVisible = false
-
-        override fun createHistoryScope(): CoroutineScope = mainScope()
-
-        // The continuation's native subscription never runs: its scope has no scheduler driving it.
-        override fun createAutoReadContinuation(): TtsAutoReadContinuation {
-            continuationsCreated += 1
-            return TtsAutoReadContinuation(
-                IdleContinuationHost(readAloud.ttsController),
-                CoroutineScope(StandardTestDispatcher()),
-            )
-        }
-
-        override fun historyPager(
-            accountRef: String?,
-            groupIdHex: String,
-        ): TtsHistoryPager? = null
-
-        fun close() = scopes.forEach { it.cancel() }
-
-        private fun mainScope() = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also(scopes::add)
-    }
-
-    private class IdleContinuationHost(
-        override val controller: TtsController,
-    ) : TtsAutoReadContinuationHost {
-        override val appendDeferred = false
-
-        override fun owns(
-            account: String,
-            group: String,
-            session: Long,
-        ) = false
-
-        override suspend fun awaitAppendReadiness() = Unit
-
-        override suspend fun awaitTailAttachment() = Unit
-
-        override fun allowsAppend() = false
-
-        override suspend fun open(
-            account: String,
-            group: String,
-        ): ConversationTimelineSubscriptionHandle = awaitCancellation()
-
-        override suspend fun project(record: TimelineMessageRecordFfi): TtsSpeakableEntry? = null
-    }
 
     private companion object {
         const val ACCOUNT_A = "account-a"

@@ -23,21 +23,30 @@ import java.util.concurrent.atomic.AtomicReference
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PendingForwardStoreInitializationTest {
-    /** Callers whose dispatcher stops running, like a dropped test looper, cannot block later store work. */
+    private class FakePendingForwardStore(
+        private val onSave: (PendingForwardRequest, AtomicReference<PendingForwardRequest?>) -> Boolean = { req, ref ->
+            ref.set(req)
+            true
+        },
+        private val onLoad: (AtomicReference<PendingForwardRequest?>) -> PendingForwardRequest? = { it.get() },
+        private val onRemove: (String, AtomicReference<PendingForwardRequest?>) -> Unit = { _, _ -> },
+        private val onClear: (AtomicReference<PendingForwardRequest?>) -> Unit = { it.set(null) },
+    ) : PendingForwardRequestStore {
+        private val saved = AtomicReference<PendingForwardRequest?>()
+
+        override fun save(request: PendingForwardRequest): Boolean = onSave(request, saved)
+
+        override fun load(): PendingForwardRequest? = onLoad(saved)
+
+        override fun remove(requestId: String) = onRemove(requestId, saved)
+
+        override fun clear() = onClear(saved)
+    }
+
     @Test
     fun stalledCallersDoNotBlockLaterStoreWork() =
         runTest {
-            val saved = AtomicReference<PendingForwardRequest?>()
-            val delegate =
-                object : PendingForwardRequestStore {
-                    override fun save(request: PendingForwardRequest): Boolean = saved.compareAndSet(null, request)
-
-                    override fun load(): PendingForwardRequest? = saved.get()
-
-                    override fun remove(requestId: String) = Unit
-
-                    override fun clear() = saved.set(null)
-                }
+            val delegate = FakePendingForwardStore(onSave = { req, ref -> ref.compareAndSet(null, req) })
             val store = SerializedPendingForwardRequestStore(delegate, StandardTestDispatcher(testScheduler))
             val request = PendingForwardRequest("1", "alice", "chat", emptyList(), null, emptyList())
             val stalledCaller = TestCoroutineScheduler()
@@ -49,26 +58,14 @@ class PendingForwardStoreInitializationTest {
             assertEquals(request, withTimeout(1_000) { store.load() })
         }
 
-    /** Removing a profile clears a forward only when that profile is the source or selected destination. */
     @Test
     fun removingAnUnrelatedAccountPreservesThePendingForward() =
         runBlocking {
-            var pending: PendingForwardRequest? = null
             val delegate =
-                object : PendingForwardRequestStore {
-                    override fun save(request: PendingForwardRequest): Boolean {
-                        pending = request
-                        return true
-                    }
-
-                    override fun load(): PendingForwardRequest? = pending
-
-                    override fun remove(requestId: String) {
-                        if (pending?.requestId == requestId) pending = null
-                    }
-
-                    override fun clear() = error("An inactive account cannot clear the store")
-                }
+                FakePendingForwardStore(
+                    onRemove = { id, ref -> if (ref.get()?.requestId == id) ref.set(null) },
+                    onClear = { error("An inactive account cannot clear the store") },
+                )
             val store = SerializedPendingForwardRequestStore(delegate)
             val forwards = ForwardRequestPersistence(this) { store }
             val active = PendingForwardRequest("1", "alice", "chat", emptyList(), null, emptyList())
@@ -83,35 +80,25 @@ class PendingForwardStoreInitializationTest {
             assertNull(store.load())
         }
 
-    /** First access initializes the encrypted store inside its serialized background boundary. */
     @Test
     fun delegateConstructionAndOperationsStayOffCallerThread() =
         runBlocking {
             val callerThread = Thread.currentThread()
             val operations = mutableListOf<String>()
+
+            fun recordOffCaller(op: String) {
+                assertNotEquals(callerThread, Thread.currentThread())
+                operations += op
+            }
             val store =
                 SerializedPendingForwardRequestStore(delegateProvider = {
-                    assertNotEquals(callerThread, Thread.currentThread())
-                    operations += "create"
-                    object : PendingForwardRequestStore {
-                        override fun save(request: PendingForwardRequest): Boolean = error("unused")
-
-                        override fun load(): PendingForwardRequest? {
-                            assertNotEquals(callerThread, Thread.currentThread())
-                            operations += "load"
-                            return null
-                        }
-
-                        override fun remove(requestId: String) {
-                            assertNotEquals(callerThread, Thread.currentThread())
-                            operations += "remove"
-                        }
-
-                        override fun clear() {
-                            assertNotEquals(callerThread, Thread.currentThread())
-                            operations += "clear"
-                        }
-                    }
+                    recordOffCaller("create")
+                    FakePendingForwardStore(
+                        onSave = { _, _ -> error("unused") },
+                        onLoad = { null.also { recordOffCaller("load") } },
+                        onRemove = { _, _ -> recordOffCaller("remove") },
+                        onClear = { recordOffCaller("clear") },
+                    )
                 })
             assertEquals(emptyList<String>(), operations)
             assertNull(store.load())
@@ -120,32 +107,24 @@ class PendingForwardStoreInitializationTest {
             assertEquals(listOf("create", "load", "remove", "clear"), operations)
         }
 
-    /** Cancellation of an old owner cannot let its blocking write overwrite the recreated owner's write. */
     @Test
     fun cancelledOlderSaveFinishesBeforeTheRecreatedOwnersSave() =
         runBlocking {
             val entered = CompletableDeferred<Unit>()
             val release = CountDownLatch(1)
-            val current = AtomicReference<PendingForwardRequest?>()
             val first = PendingForwardRequest("first", "account", "group", emptyList(), null, emptyList())
             val second = first.copy(requestId = "second")
             val delegate =
-                object : PendingForwardRequestStore {
-                    override fun save(request: PendingForwardRequest): Boolean {
-                        if (request.requestId == "first") {
+                FakePendingForwardStore(
+                    onSave = { req, ref ->
+                        if (req.requestId == "first") {
                             entered.complete(Unit)
                             check(release.await(5, TimeUnit.SECONDS))
                         }
-                        current.set(request)
-                        return true
-                    }
-
-                    override fun load(): PendingForwardRequest? = current.get()
-
-                    override fun remove(requestId: String) = Unit
-
-                    override fun clear() = current.set(null)
-                }
+                        ref.set(req)
+                        true
+                    },
+                )
             val oldOwner = SerializedPendingForwardRequestStore(delegateProvider = { delegate })
             val newOwner = SerializedPendingForwardRequestStore(delegateProvider = { delegate })
             try {

@@ -70,10 +70,7 @@ class RecentEmojiListTest {
 
     @Test
     fun quickChoicesUseCommonDefaultsWhenNoRecentsExist() {
-        assertEquals(
-            listOf("❤️", "👍", "👎", "😂", "😮", "😢"),
-            RecentEmojiList.quickChoices(recent = emptyList()),
-        )
+        assertEquals(listOf("❤️", "👍", "👎", "😂", "😮", "😢"), RecentEmojiList.quickChoices(recent = emptyList()))
     }
 
     /** A short saved list is deduplicated and padded from the defaults to the standard six. */

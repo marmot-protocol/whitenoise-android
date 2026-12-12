@@ -56,8 +56,7 @@ class ExternalStoreLaunchCoverageTest {
         assertTrue(translatorBody.contains("Intent.FLAG_ACTIVITY_NEW_TASK"))
         assertFalse(translatorBody.contains("Intent.ACTION_VIEW"))
 
-        val appUpdates =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateAppUpdates.kt")
+        val appUpdates = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateAppUpdates.kt")
         val updateListingBody = appUpdates.expressionFunctionBody("openAppUpdateZapstoreListing")
         assertTrue(updateListingBody.contains("openExternalStoreListing("))
         assertFalse(updateListingBody.contains("Intent.ACTION_VIEW"))

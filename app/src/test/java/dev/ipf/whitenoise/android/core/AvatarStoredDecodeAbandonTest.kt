@@ -17,7 +17,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -116,7 +115,7 @@ class AvatarStoredDecodeAbandonTest {
                     AvatarImageLoader.loadStored(key, lifetime, MediaTrustDomain.Unique, abandonable = true) {
                         readStarted.complete(Unit)
                         releaseRead.await()
-                        onePixelPng()
+                        onePixelPngBytes()
                     }
                 }
             withTimeout(WAIT_MS) { readStarted.await() }
@@ -144,7 +143,7 @@ class AvatarStoredDecodeAbandonTest {
                     ) {
                         if (started.incrementAndGet() == 2) bothBlocking.complete(Unit)
                         release.await()
-                        onePixelPng()
+                        onePixelPngBytes()
                     }
                 }
             }
@@ -159,7 +158,7 @@ class AvatarStoredDecodeAbandonTest {
         reads: () -> AtomicInteger,
     ) = AvatarImageLoader.loadStored(key, lifetime, MediaTrustDomain.Unique, abandonable) {
         reads().incrementAndGet()
-        onePixelPng()
+        onePixelPngBytes()
     }
 
     /** Waits until [key]'s detached work has either been skipped or published, with no fixed sleep. */
@@ -168,13 +167,8 @@ class AvatarStoredDecodeAbandonTest {
             while (AvatarImageLoader.isInFlightForTest(key)) delay(POLL_MS)
         }
 
-    /** A valid one-pixel PNG, small enough to decode instantly. */
-    private fun onePixelPng(): ByteArray = Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
-
     private companion object {
         const val WAIT_MS = 5_000L
         const val POLL_MS = 5L
-        const val ONE_PIXEL_PNG_BASE64 =
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     }
 }

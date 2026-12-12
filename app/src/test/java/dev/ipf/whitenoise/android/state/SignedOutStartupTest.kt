@@ -36,11 +36,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Exercises persisted native sign-out status through the production bootstrap and explicit reactivation paths. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SignedOutStartupTest {
-    /** A stale saved selection cannot implicitly sign in either retained local or external identities. */
     @Test
     fun allSignedOutProfilesRemainOnboardingAcrossRepeatedBootstrap() =
         runBlocking {
@@ -57,7 +55,6 @@ class SignedOutStartupTest {
             }
         }
 
-    /** A remote-signer account whose pairing MDK erased never gets an Amber callback and is offered pairing. */
     @Test
     fun endedRemoteSignerPairingIsNotTakenForAnAmberAccount() =
         runBlocking {
@@ -68,8 +65,12 @@ class SignedOutStartupTest {
                 val accounts = listOf(account("amber", external = true), account("remote", external = true))
                 withFixture(accounts, selected = "amber") { fixture ->
                     assertEquals("only the Amber account gets a callback", 1, fixture.signerRegistrationCalls.get())
-                    val remote = fixture.appState.remoteSigners.status("remote")
-                    assertEquals(RemoteSignerHealth.PairingEnded, remote?.health)
+                    assertEquals(
+                        RemoteSignerHealth.PairingEnded,
+                        fixture.appState.remoteSigners
+                            .status("remote")
+                            ?.health,
+                    )
                     assertNull(fixture.appState.remoteSigners.status("amber"))
                 }
             } finally {
@@ -83,87 +84,66 @@ class SignedOutStartupTest {
             val accounts = listOf(account("amber", external = true), account("remote", external = true))
             withFixture(
                 accounts,
-                onNip46Resume = { accountRef ->
-                    if (accountRef == "remote") {
-                        true
-                    } else {
-                        throw MarmotKitException.Nip46(Nip46ErrorFfi.Storage())
-                    }
+                onNip46Resume = {
+                    if (it == "remote") true else throw MarmotKitException.Nip46(Nip46ErrorFfi.Storage())
                 },
             ) { fixture ->
                 assertEquals(1, fixture.signerRegistrationCalls.get())
-                val remoteStatus = fixture.appState.remoteSigners.status("remote")
-                assertEquals(RemoteSignerHealth.Paired, remoteStatus?.health)
+                assertEquals(
+                    RemoteSignerHealth.Paired,
+                    fixture.appState.remoteSigners
+                        .status("remote")
+                        ?.health,
+                )
                 assertNull(fixture.appState.remoteSigners.status("amber"))
             }
         }
 
-    /** Last-profile sign-out removes the saved preference while retaining a reusable native identity. */
     @Test
     fun noSavedSelectionDoesNotReactivateTheRetainedProfile() =
         runBlocking {
             val accounts = listOf(account("retained", signedOut = true))
-            withFixture(accounts, selected = null) { fixture ->
-                assertOnboardingWithRetainedProfiles(fixture, accounts)
-            }
+            withFixture(accounts, selected = null) { assertOnboardingWithRetainedProfiles(it, accounts) }
         }
 
-    /** Existing signed-in preference wins even when a signed-out profile is first in native inventory. */
     @Test
     fun configuredSignedInProfileStillRestoresNormally() =
         runBlocking {
             val accounts = listOf(account("old", signedOut = true), account("other"), account("selected"))
-            withFixture(accounts, selected = "selected") { fixture ->
-                assertEquals(AppPhase.Ready, fixture.appState.phase)
-                assertEquals("selected", fixture.appState.activeAccountRef)
-                assertTrue(fixture.signInRequests.isEmpty())
-            }
+            withFixture(accounts, selected = "selected") { assertReadyActive(it, "selected") }
         }
 
-    /** A retained signed-out selection falls back to a genuinely signed-in profile without native reactivation. */
     @Test
     fun signedOutSavedSelectionFallsBackToSignedInProfile() =
         runBlocking {
-            withFixture(listOf(account("old", signedOut = true), account("available"))) { fixture ->
-                assertEquals(AppPhase.Ready, fixture.appState.phase)
-                assertEquals("available", fixture.appState.activeAccountRef)
-                assertTrue(fixture.signInRequests.isEmpty())
+            withFixture(listOf(account("old", signedOut = true), account("available"))) {
+                assertReadyActive(it, "available")
             }
         }
 
-    /** A removed Android preference never makes the first signed-out inventory entry eligible. */
     @Test
     fun missingSavedSelectionSkipsSignedOutProfiles() =
         runBlocking {
-            val accounts = listOf(account("old", signedOut = true), account("available"))
-            withFixture(accounts, selected = "removed") { fixture ->
-                assertEquals(AppPhase.Ready, fixture.appState.phase)
-                assertEquals("available", fixture.appState.activeAccountRef)
-                assertTrue(fixture.signInRequests.isEmpty())
+            withFixture(listOf(account("old", signedOut = true), account("available")), selected = "removed") {
+                assertReadyActive(it, "available")
             }
         }
 
-    /** Runtime liveness is not the native signed-out flag, including for Amber profiles. */
     @Test
     fun signedInNonRunningAmberProfileRemainsEligible() =
         runBlocking {
             withFixture(listOf(account("amber", external = true))) { fixture ->
-                assertEquals(AppPhase.Ready, fixture.appState.phase)
-                assertEquals("amber", fixture.appState.activeAccountRef)
+                assertReadyActive(fixture, "amber")
                 assertEquals(1, fixture.signerRegistrationCalls.get())
-                assertTrue(fixture.signInRequests.isEmpty())
             }
         }
 
-    /** Explicit Continue still uses native sign-in and publishes the retained local identity after success. */
     @Test
     fun explicitLocalProfileReactivationStillWorks() = verifyExplicitReactivation(external = false)
 
-    /** Choosing a retained Amber profile preserves its existing native reactivation and callback registration path. */
     @Test
     fun explicitAmberProfileReactivationStillWorks() = verifyExplicitReactivation(external = true)
 
-    /** Plain sign-out keeps an Amber account's NIP-55 binding so Continue resumes signing without re-linking. */
     @Test
     fun plainSignOutAndReactivationPreservesAmberSignerBinding() =
         runBlocking {
@@ -191,12 +171,7 @@ class SignedOutStartupTest {
                     assertEquals(AppPhase.Onboarding, fixture.appState.phase)
                     assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, "retained"))
 
-                    fixture.runWithMainLooperPumping {
-                        withContext(Dispatchers.Main.immediate) {
-                            fixture.appState.reactivateRetainedAccount("retained")
-                        }
-                        awaitReactivationFinished(fixture)
-                    }
+                    reactivateAndWait(fixture, onMain = true)
                     assertEquals(AppPhase.Ready, fixture.appState.phase)
                     assertEquals("retained", fixture.appState.activeAccountRef)
                     val signer = checkNotNull(fixture.registeredExternalSigners["retained"])
@@ -233,16 +208,12 @@ class SignedOutStartupTest {
         assertTrue(Nip55.saveSignerPackage(context, accountPubkey, Nip55.AMBER_PACKAGE))
     }
 
-    /** A rejected explicit sign-in keeps onboarding and the saved profile without publishing Ready. */
     @Test
     fun failedExplicitReactivationKeepsOnboardingAndRetainedProfile() =
         runBlocking {
             val accounts = listOf(account("retained", signedOut = true))
             withFixture(accounts, signInFailure = IllegalStateException("synthetic sign-in failure")) { fixture ->
-                fixture.runWithMainLooperPumping {
-                    fixture.appState.reactivateRetainedAccount("retained")
-                    awaitReactivationFinished(fixture)
-                }
+                reactivateAndWait(fixture)
                 assertEquals(listOf("retained"), fixture.signInRequests.toList())
                 assertEquals(AppPhase.Onboarding, fixture.appState.phase)
                 assertNull(fixture.appState.activeAccountRef)
@@ -250,7 +221,6 @@ class SignedOutStartupTest {
             }
         }
 
-    /** Both signing methods cross the same explicit UI admission boundary and consume the updated native snapshot. */
     private fun verifyExplicitReactivation(external: Boolean) =
         runBlocking {
             val accounts = CopyOnWriteArrayList(listOf(account("retained", signedOut = true, external = external)))
@@ -263,10 +233,7 @@ class SignedOutStartupTest {
             ) { fixture ->
                 assertOnboardingWithRetainedProfiles(fixture, accounts)
                 assertEquals(if (external) 1 else 0, fixture.signerRegistrationCalls.get())
-                fixture.runWithMainLooperPumping {
-                    fixture.appState.reactivateRetainedAccount("retained")
-                    awaitReactivationFinished(fixture)
-                }
+                reactivateAndWait(fixture)
                 assertEquals(listOf("retained"), fixture.signInRequests.toList())
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertEquals("retained", fixture.appState.activeAccountRef)
@@ -274,14 +241,31 @@ class SignedOutStartupTest {
             }
         }
 
-    /** Waits for the actual asynchronous UI admission to finish while its caller pumps the main looper. */
-    private suspend fun awaitReactivationFinished(fixture: NotificationBootstrapTestFixture) {
-        withTimeout(5_000L) {
-            while (fixture.appState.retainedAccountReactivationRef != null) delay(1L)
+    private fun assertReadyActive(
+        fixture: NotificationBootstrapTestFixture,
+        ref: String,
+    ) {
+        assertEquals(AppPhase.Ready, fixture.appState.phase)
+        assertEquals(ref, fixture.appState.activeAccountRef)
+        assertTrue(fixture.signInRequests.isEmpty())
+    }
+
+    private suspend fun reactivateAndWait(
+        fixture: NotificationBootstrapTestFixture,
+        onMain: Boolean = false,
+    ) {
+        fixture.runWithMainLooperPumping {
+            if (onMain) {
+                withContext(Dispatchers.Main.immediate) { fixture.appState.reactivateRetainedAccount("retained") }
+            } else {
+                fixture.appState.reactivateRetainedAccount("retained")
+            }
+            withTimeout(5_000L) {
+                while (fixture.appState.retainedAccountReactivationRef != null) delay(1L)
+            }
         }
     }
 
-    /** Native inventory stays available for the picker while Android has no authenticated active selection. */
     private fun assertOnboardingWithRetainedProfiles(
         fixture: NotificationBootstrapTestFixture,
         accounts: List<AccountSummaryFfi>,
@@ -295,7 +279,6 @@ class SignedOutStartupTest {
         assertTrue(fixture.signInRequests.isEmpty())
     }
 
-    /** Shares the existing real-bootstrap fixture and closes process-owned test work even when assertions fail. */
     private suspend fun withFixture(
         accounts: List<AccountSummaryFfi>,
         selected: String? = accounts.first().label,
@@ -338,7 +321,6 @@ class SignedOutStartupTest {
         }
     }
 
-    /** Uses synthetic identity metadata; a stopped account can remain natively signed in. */
     private fun account(
         label: String,
         signedOut: Boolean = false,

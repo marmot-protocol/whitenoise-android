@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -40,13 +41,7 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Verifies automatic attachment scheduling, durable automatic downloads, and opened unaccepted-invite
- * conversation surfaces fail closed for pending invites, unresolved group records, blocked senders, and
- * unreadable block lists: confirmed pending invites and blocked senders finish without retries, transient
- * source-read failures retry without abandoning the transfer, and accepted conversations and explicit manual
- * downloads continue working normally.
- */
+/** Automatic attachment guards for pending invites, unresolved groups, blocked senders, and unreadable block lists. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -54,15 +49,17 @@ class AutomaticAttachmentSourceGuardTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var fixture: MediaDownloadIntegrationFixture
 
-    /** Installs a deterministic main dispatcher and a fixture with one signed-in account on Wi-Fi. */
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         fixture = MediaDownloadIntegrationFixture(accounts = listOf(account()), seedEmptyBlockList = false)
-        setWifiNetwork()
+        fixture.state.network.apply {
+            hasActiveNetworkSnapshot = true
+            activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
+            validatedInternetNetworks.update(1L, available = true)
+        }
     }
 
-    /** Closes fixture state and restores the main dispatcher. */
     @After
     fun tearDown() {
         try {
@@ -72,48 +69,38 @@ class AutomaticAttachmentSourceGuardTest {
         }
     }
 
-    /** Pending invites fail closed before attachment history lookup and start zero automatic demands. */
     @Test
     fun pendingInviteDefersDurableAutomaticWorkBeforeLookup() =
         runTest(dispatcher) {
             fixture.onGroupDetails = { _, groupIdHex -> groupDetails(groupIdHex, pending = true) }
             expectDeferred(type = null, hold = AutomaticAttachmentHold.PendingInvite)
-            assertEquals(0, fixture.historyPageReads.get())
-            assertEquals(0, fixture.automaticDemands.get())
+            assertNoAutoWork(noHistoryReads = true)
         }
 
-    /** Unresolved group details fail closed before history lookup and surface as a retryable transient failure. */
     @Test
     fun unresolvedGroupDetailsFailsClosedBeforeLookupAndRetries() =
         runTest(dispatcher) {
             fixture.onGroupDetails = { _, _ -> error("group details unavailable") }
             expectTransientSourceFailure(AutomaticAttachmentHold.GroupUnavailable)
-            assertEquals(0, fixture.historyPageReads.get())
-            assertEquals(0, fixture.automaticDemands.get())
+            assertNoAutoWork(noHistoryReads = true)
         }
 
-    /** Blocked senders fail closed permanently before native permission wait or download demand. */
     @Test
     fun blockedSenderDefersDurableAutomaticWork() =
         runTest(dispatcher) {
             fixture.onIsUserBlocked = { _, _ -> true }
             expectDeferred(type = MediaAutoDownloadType.Image, hold = AutomaticAttachmentHold.BlockedSender)
-            assertEquals(0, fixture.automaticDemands.get())
+            assertNoAutoWork()
         }
 
-    /** Unreadable block state fails closed and retries instead of permanently abandoning or downloading. */
     @Test
     fun unreadableBlockListFailsClosedAndRetriesForDurableAutomaticWork() =
         runTest(dispatcher) {
             fixture.onIsUserBlocked = { _, _ -> error("block list unavailable") }
             expectTransientSourceFailure(AutomaticAttachmentHold.BlockStateUnavailable)
-            assertEquals(0, fixture.automaticDemands.get())
+            assertNoAutoWork()
         }
 
-    /**
-     * A mirror that previously loaded an empty snapshot and later turned unavailable must not authorize
-     * receipt scheduling or durable download admission when the authoritative MDK lookup is also unavailable.
-     */
     @Test
     fun unavailableMirrorWithRetainedEmptySnapshotHoldsReceiptAndDurableWork() =
         runTest(dispatcher) {
@@ -133,193 +120,97 @@ class AutomaticAttachmentSourceGuardTest {
             }
             mirror.markUnavailable()
             fixture.onIsUserBlocked = { _, _ -> error("block list unavailable") }
-
-            val request = qualifiedRequest(0)
-            fixture.state.scheduleReceivedMessageAttachments(
-                accountRef = request.accountRef,
-                groupIdHex = request.groupIdHex,
-                messageIdHex = request.messageIdHex,
-                receivedAtMillis = 1_000L,
-                senderAccountIdHex = SENDER_ID,
-            )
-            assertEquals(0, fixture.historyPageReads.get())
-            assertEquals(0, fixture.automaticDemands.get())
-
+            val r = qualifiedRequest(0)
+            val state = fixture.state
+            state.scheduleReceivedMessageAttachments(r.accountRef, r.groupIdHex, r.messageIdHex, 1_000L, SENDER_ID)
+            assertNoAutoWork(noHistoryReads = true)
             expectTransientSourceFailure(AutomaticAttachmentHold.BlockStateUnavailable)
-            assertEquals(0, fixture.automaticDemands.get())
+            assertNoAutoWork()
             mirror.stop()
         }
 
-    /**
-     * Durable work retries when `groupDetails` fails transiently on the first run and completes on retry once
-     * the group record resolves as accepted; confirmed pending invites finish without retrying.
-     */
     @Test
     fun durableWorkerRetriesTransientGroupDetailsFailureAndSucceedsOnRecovery() =
         runTest(dispatcher) {
             val appContext = ApplicationProvider.getApplicationContext<Context>()
-            attachmentIntentStore(appContext).resetTransientRetry(qualifiedRequest(0))
+            val request = qualifiedRequest(0)
+            attachmentIntentStore(appContext).resetTransientRetry(request)
             val groupReads = AtomicInteger(0)
             fixture.onGroupDetails = { _, groupIdHex ->
-                if (groupReads.incrementAndGet() == 1) {
-                    error("transient storage busy")
-                } else {
-                    groupDetails(groupIdHex, pending = false)
-                }
+                if (groupReads.incrementAndGet() == 1) error("transient storage busy")
+                groupDetails(groupIdHex, pending = false)
             }
             fixture.state.refreshNativeAttachmentPermissions()
             advanceUntilIdle()
-            val request = qualifiedRequest(0)
-            val firstResult =
-                worker(appContext, runAttemptCount = 0, request = request) { _, target, priority ->
-                    fixture.state.downloadAttachmentForDurableWork(target, priority)
-                }.doWork()
-            assertEquals(ListenableWorker.Result.retry(), firstResult)
-            assertEquals(0, fixture.automaticDemands.get())
-
-            val retryJob =
-                async {
-                    worker(appContext, runAttemptCount = 1, request = request) { _, target, priority ->
-                        fixture.state.downloadAttachmentForDurableWork(target, priority)
-                    }.doWork()
-                }
-            fixture.entered.receive().succeed(PAYLOAD)
-            assertEquals(ListenableWorker.Result.success(), retryJob.await())
+            val runWorker: suspend (Int) -> ListenableWorker.Result = { attempt ->
+                worker(appContext, attempt, request).doWork()
+            }
+            assertEquals(ListenableWorker.Result.retry(), runWorker(0))
+            assertNoAutoWork()
+            assertEquals(ListenableWorker.Result.success(), completeWithPayload { runWorker(1) })
             assertEquals(1, fixture.automaticDemands.get())
         }
 
-    /** Accepted conversations with unblocked senders continue to run durable automatic downloads normally. */
     @Test
     fun acceptedGroupWithUnblockedSenderDownloadsAutomatically() =
         runTest(dispatcher) {
             fixture.state.refreshNativeAttachmentPermissions()
             advanceUntilIdle()
-            val download = async { durable(AttachmentDownloadPriority.Automatic) }
-            fixture.entered.receive().succeed(PAYLOAD)
-            assertTrue(download.await())
+            assertTrue(completeWithPayload { durable(AttachmentDownloadPriority.Automatic) })
             assertEquals(1, fixture.automaticDemands.get())
         }
 
-    /** Explicit user-initiated downloads inside an accepted conversation continue to work normally. */
     @Test
     fun manualUserInitiatedDownloadSucceedsInAcceptedConversation() =
         runTest(dispatcher) {
-            val download = async { durable(AttachmentDownloadPriority.Interactive) }
-            fixture.entered.receive().succeed(PAYLOAD)
-            assertTrue(download.await())
-            assertEquals(0, fixture.automaticDemands.get())
+            assertTrue(completeWithPayload { durable(AttachmentDownloadPriority.Interactive) })
+            assertNoAutoWork()
             assertEquals(1, fixture.explicitDemands.get())
         }
 
-    /**
-     * An opened pending invite refuses uncached `Automatic`-priority network fetches at the shared
-     * [ConversationAttachmentPresentation] boundary while still serving already-cached local bytes and
-     * allowing explicit `Interactive` downloads.
-     */
     @Test
     fun openedPendingInviteRefusesAutomaticPresentationDownloadButAllowsManualAndCached() =
         runTest(dispatcher) {
             val request = qualifiedRequest(0)
-            val presentation =
-                ConversationAttachmentPresentation(
-                    appState = fixture.state,
-                    accountRef = request.accountRef,
-                    groupIdHex = request.groupIdHex,
-                    sourceMessageId = { request.sourceMessageIdHex },
-                    allowAutomaticNetwork = { false },
-                )
-            try {
-                try {
-                    presentation.downloadAttachment(
-                        request.messageIdHex,
-                        request.attachmentIndex,
-                        reference(0),
-                        AttachmentDownloadPriority.Automatic,
-                    )
-                    fail("expected automatic download to be refused while invite is pending")
-                } catch (deferred: AttachmentAutomaticPolicyDeferredException) {
-                    assertEquals(AutomaticAttachmentHold.PendingInvite, deferred.hold)
+            withPresentation(request, allowAutomaticNetwork = false) { presentation ->
+                assertPendingInviteDeferred("expected automatic download to be refused while invite is pending") {
+                    presentation.download(request, 0, AttachmentDownloadPriority.Automatic)
                 }
-                assertEquals(0, fixture.automaticDemands.get())
+                assertNoAutoWork()
                 assertEquals(0, fixture.explicitDemands.get())
-
                 val manual =
-                    async {
-                        presentation.downloadAttachment(
-                            request.messageIdHex,
-                            request.attachmentIndex,
-                            reference(0),
-                            AttachmentDownloadPriority.Interactive,
-                        )
-                    }
-                fixture.entered.receive().succeed(PAYLOAD)
-                assertArrayEquals(PAYLOAD, manual.await())
+                    completeWithPayload { presentation.download(request, 0, AttachmentDownloadPriority.Interactive) }
+                assertArrayEquals(PAYLOAD, manual)
                 assertEquals(1, fixture.explicitDemands.get())
-
-                val cached =
-                    presentation.downloadAttachment(
-                        request.messageIdHex,
-                        request.attachmentIndex,
-                        reference(0),
-                        AttachmentDownloadPriority.Automatic,
-                    )
-                assertArrayEquals(PAYLOAD, cached)
-                assertEquals(0, fixture.automaticDemands.get())
-            } finally {
-                presentation.dispose()
+                assertArrayEquals(PAYLOAD, presentation.download(request, 0, AttachmentDownloadPriority.Automatic))
+                assertNoAutoWork()
             }
         }
 
-    /** Once an invite is accepted, uncached `Automatic`-priority presentation downloads proceed normally. */
     @Test
     fun acceptedConversationAllowsUncachedAutomaticPresentationDownload() =
         runTest(dispatcher) {
             val request = qualifiedRequest(1)
-            val presentation =
-                ConversationAttachmentPresentation(
-                    appState = fixture.state,
-                    accountRef = request.accountRef,
-                    groupIdHex = request.groupIdHex,
-                    sourceMessageId = { request.sourceMessageIdHex },
-                    allowAutomaticNetwork = { true },
-                )
-            try {
+            withPresentation(request, allowAutomaticNetwork = true) { presentation ->
                 val auto =
-                    async {
-                        presentation.downloadAttachment(
-                            request.messageIdHex,
-                            request.attachmentIndex,
-                            reference(1),
-                            AttachmentDownloadPriority.Automatic,
-                        )
-                    }
-                fixture.entered.receive().succeed(PAYLOAD)
-                assertArrayEquals(PAYLOAD, auto.await())
+                    completeWithPayload { presentation.download(request, 1, AttachmentDownloadPriority.Automatic) }
+                assertArrayEquals(PAYLOAD, auto)
                 assertEquals(1, fixture.automaticDemands.get())
-            } finally {
-                presentation.dispose()
             }
         }
 
-    /**
-     * Opening a pending invite blocks automatic media, video, voice, custom-emoji, reaction-artwork, and GIPHY
-     * materialization policies and refuses [ConversationController.downloadAttachmentSource] at Automatic priority;
-     * accepting the invite restores live auto-download policy immediately.
-     */
     @Test
     fun openedPendingInviteControllerBlocksAutomaticMediaPoliciesAndSourceDownloads() =
         runTest(dispatcher) {
             val request = qualifiedRequest(0)
             val pendingGroup = groupDetails(request.groupIdHex, pending = true).group
-            val controller =
-                ConversationController(
-                    appState = fixture.state,
-                    initialGroup = pendingGroup,
-                )
+            val controller = ConversationController(appState = fixture.state, initialGroup = pendingGroup)
             try {
                 assertTrue(controller.automaticMediaBlockedByPendingInvite)
                 assertPendingInviteMediaPoliciesBlocked(controller.automaticAttachmentDownloadsPaused())
-                try {
+                assertPendingInviteDeferred(
+                    "expected downloadAttachmentSource to refuse Automatic network fetch on pending invite",
+                ) {
                     controller
                         .downloadAttachmentSource(
                             request.messageIdHex,
@@ -327,85 +218,97 @@ class AutomaticAttachmentSourceGuardTest {
                             reference(0),
                             AttachmentDownloadPriority.Automatic,
                         ).use { }
-                    fail("expected downloadAttachmentSource to refuse Automatic network fetch on pending invite")
-                } catch (deferred: AttachmentAutomaticPolicyDeferredException) {
-                    assertEquals(AutomaticAttachmentHold.PendingInvite, deferred.hold)
                 }
-                assertEquals(0, fixture.automaticDemands.get())
-
+                assertNoAutoWork()
                 val peerSender = "22".repeat(32)
                 controller.group = pendingGroup.copy(pendingConfirmation = false)
                 assertFalse(controller.automaticMediaBlockedByPendingInvite)
                 assertTrue(controller.automaticAttachmentDownloadsPaused(senderPubkeyHex = peerSender))
-
-                fixture.state.runtimeMirrors.blocks.install(
-                    BlockListSnapshotFfi(0uL, emptyList()),
-                    accountRef = ACCOUNT,
-                )
+                fixture.state.runtimeMirrors.blocks
+                    .install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT)
                 assertFalse(controller.automaticAttachmentDownloadsPaused(senderPubkeyHex = peerSender))
             } finally {
                 controller.onCleared()
             }
         }
 
-    /**
-     * Every opened-conversation automatic media, custom-emoji, reaction-artwork, GIPHY, and sticker surface
-     * enforces the pending-invite gate.
-     */
     @Test
     fun openedConversationMediaSurfacesGatePendingInvites() {
-        val pausedSurfaces =
-            listOf(
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageBubbles.kt",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaFileBubble.kt",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideoGridTile.kt",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVoice.kt",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/PublicJpegMessagePreviews.kt",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReceivedMessageEmoji.kt",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionArtworkSource.kt",
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaBubble.kt",
-            )
-        pausedSurfaces.forEach(::assertControllerPausedSurface)
-        val policySource =
-            appModuleSource(
-                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentDownloadPolicy.kt",
-            )
+        PAUSED_SURFACES.forEach(::assertControllerPausedSurface)
+        val policySource = appModuleSource("$UI_CONV/media/AttachmentDownloadPolicy.kt")
         assertTrue(
             "automaticEncryptedAttachmentDownloadsPaused must delegate to automaticAttachmentDownloadsPaused",
             "return automaticAttachmentDownloadsPaused(" in policySource,
         )
-        val stickerSource =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/stickers/StickerImage.kt")
+        val stickerSource = appModuleSource("$UI_CONV/stickers/StickerImage.kt")
         assertTrue(
             "StickerImage.kt must check controller.automaticMediaBlockedFor(...)",
             "controller.automaticMediaBlockedFor(" in stickerSource,
         )
     }
 
-    private fun assertControllerPausedSurface(path: String) {
-        val controllerPausedPattern =
-            Regex("""controller\??\.automatic(?:Encrypted)?AttachmentDownloadsPaused\(""")
-        val appStatePausedPattern = Regex("""appState\.automaticAttachmentDownloadsPaused\(""")
-        val controllerFallbackPattern =
-            Regex(
-                """controller\?\.automaticAttachmentDownloadsPaused\([^)]*\)\s*\?:\s*""" +
-                    """appState\.automaticAttachmentDownloadsPaused\(\)""",
+    private fun assertNoAutoWork(noHistoryReads: Boolean = false) {
+        if (noHistoryReads) assertEquals(0, fixture.historyPageReads.get())
+        assertEquals(0, fixture.automaticDemands.get())
+    }
+
+    private suspend fun <T> TestScope.completeWithPayload(block: suspend () -> T): T {
+        val job = async { block() }
+        fixture.entered.receive().succeed(PAYLOAD)
+        return job.await()
+    }
+
+    private suspend fun assertPendingInviteDeferred(
+        message: String,
+        block: suspend () -> Unit,
+    ) {
+        try {
+            block()
+            fail(message)
+        } catch (deferred: AttachmentAutomaticPolicyDeferredException) {
+            assertEquals(AutomaticAttachmentHold.PendingInvite, deferred.hold)
+        }
+    }
+
+    private suspend fun withPresentation(
+        request: AttachmentTransferRequest,
+        allowAutomaticNetwork: Boolean,
+        block: suspend (ConversationAttachmentPresentation) -> Unit,
+    ) {
+        val presentation =
+            ConversationAttachmentPresentation(
+                fixture.state,
+                request.accountRef,
+                request.groupIdHex,
+                sourceMessageId = { request.sourceMessageIdHex },
+                allowAutomaticNetwork = { allowAutomaticNetwork },
             )
-        val fallbackAllowed =
-            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/PublicJpegMessagePreviews.kt"
+        try {
+            block(presentation)
+        } finally {
+            presentation.dispose()
+        }
+    }
+
+    private suspend fun ConversationAttachmentPresentation.download(
+        request: AttachmentTransferRequest,
+        index: Int,
+        priority: AttachmentDownloadPriority,
+    ) = downloadAttachment(request.messageIdHex, request.attachmentIndex, reference(index), priority)
+
+    private fun assertControllerPausedSurface(path: String) {
         val source = appModuleSource(path)
         assertTrue(
             "$path must call controller.automaticAttachmentDownloadsPaused(...) or " +
                 "automaticEncryptedAttachmentDownloadsPaused(...)",
-            controllerPausedPattern.containsMatchIn(source),
+            CONTROLLER_PAUSED_PATTERN.containsMatchIn(source),
         )
-        val appStateMatches = appStatePausedPattern.findAll(source).count()
-        if (path == fallbackAllowed) {
+        val appStateMatches = APP_STATE_PAUSED_PATTERN.findAll(source).count()
+        if (path == FALLBACK_ALLOWED_SURFACE) {
             assertEquals("$path may only use appState pause once as fallback", 1, appStateMatches)
             assertTrue(
                 "$path must gate appState pause behind controller?.",
-                controllerFallbackPattern.containsMatchIn(source),
+                CONTROLLER_FALLBACK_PATTERN.containsMatchIn(source),
             )
         } else {
             assertEquals("$path must not bypass controller pause with appState", 0, appStateMatches)
@@ -414,44 +317,11 @@ class AutomaticAttachmentSourceGuardTest {
 
     private fun assertPendingInviteMediaPoliciesBlocked(paused: Boolean) {
         assertTrue(paused)
-        assertFalse(
-            shouldMaterializeAttachmentAutomatically(
-                mine = false,
-                mediaAutoDownloadAllowed = true,
-                automaticDownloadsPaused = paused,
-            ),
-        )
-        assertFalse(
-            shouldStartVideoAttachmentDownload(
-                mine = false,
-                videoAutoDownload = true,
-                automaticDownloadsPaused = paused,
-                hasCachedAttachment = false,
-                hasCachedFile = false,
-            ),
-        )
-        assertFalse(
-            shouldStartVoiceAttachmentDownload(
-                mine = false,
-                audioAutoDownload = true,
-                automaticDownloadsPaused = paused,
-                hasCachedAttachment = false,
-                hasCachedFile = false,
-            ),
-        )
-        assertFalse(
-            reactionArtworkAutoDownloadAllowed(
-                mediaAutoDownloadAllowed = true,
-                automaticDownloadsPaused = paused,
-            ),
-        )
-        assertFalse(
-            shouldLoadRemoteGiphyMedia(
-                automaticDownloadsPaused = paused,
-                automaticAllowed = true,
-                manualRequest = false,
-            ),
-        )
+        assertFalse(shouldMaterializeAttachmentAutomatically(mine = false, true, automaticDownloadsPaused = paused))
+        assertFalse(shouldStartVideoAttachmentDownload(mine = false, true, paused, false, hasCachedFile = false))
+        assertFalse(shouldStartVoiceAttachmentDownload(mine = false, true, paused, false, hasCachedFile = false))
+        assertFalse(reactionArtworkAutoDownloadAllowed(mediaAutoDownloadAllowed = true, paused))
+        assertFalse(shouldLoadRemoteGiphyMedia(paused, automaticAllowed = true, manualRequest = false))
     }
 
     private suspend fun durable(priority: AttachmentDownloadPriority): Boolean {
@@ -490,27 +360,23 @@ class AutomaticAttachmentSourceGuardTest {
         appContext: Context,
         runAttemptCount: Int,
         request: AttachmentTransferRequest,
-        download: PerformDurableAttachmentDownload,
-    ): AttachmentDownloadWorker =
-        TestListenableWorkerBuilder
+    ): AttachmentDownloadWorker {
+        val factory =
+            object : WorkerFactory() {
+                override fun createWorker(
+                    ctx: Context,
+                    name: String,
+                    params: WorkerParameters,
+                ) = AttachmentDownloadWorker(ctx, params) { _, target, priority ->
+                    fixture.state.downloadAttachmentForDurableWork(target, priority)
+                }
+            }
+        return TestListenableWorkerBuilder
             .from<AttachmentDownloadWorker>(appContext, AttachmentDownloadWorker::class.java)
-            .setWorkerFactory(
-                object : WorkerFactory() {
-                    override fun createWorker(
-                        appContext: Context,
-                        workerClassName: String,
-                        workerParameters: WorkerParameters,
-                    ) = AttachmentDownloadWorker(appContext, workerParameters, download)
-                },
-            ).setInputData(AttachmentDownloadWorkData.encode(request))
+            .setWorkerFactory(factory)
+            .setInputData(AttachmentDownloadWorkData.encode(request))
             .setRunAttemptCount(runAttemptCount)
             .build()
-
-    private fun setWifiNetwork() {
-        val state = fixture.state
-        state.network.hasActiveNetworkSnapshot = true
-        state.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
-        state.network.validatedInternetNetworks.update(1L, available = true)
     }
 
     private fun groupDetails(
@@ -526,5 +392,26 @@ class AutomaticAttachmentSourceGuardTest {
         val ACCOUNT_ID = "aa".repeat(32)
         val SENDER_ID = "bb".repeat(32)
         val PAYLOAD = byteArrayOf(1, 2, 3, 4)
+        const val UI_CONV = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
+        const val FALLBACK_ALLOWED_SURFACE = "$UI_CONV/messages/PublicJpegMessagePreviews.kt"
+        val PAUSED_SURFACES =
+            listOf(
+                "$UI_CONV/media/MediaImageBubbles.kt",
+                "$UI_CONV/media/MediaFileBubble.kt",
+                "$UI_CONV/media/MediaVideo.kt",
+                "$UI_CONV/media/MediaVideoGridTile.kt",
+                "$UI_CONV/media/MediaVoice.kt",
+                FALLBACK_ALLOWED_SURFACE,
+                "$UI_CONV/messages/ReceivedMessageEmoji.kt",
+                "$UI_CONV/reactions/ReactionArtworkSource.kt",
+                "$UI_CONV/media/RemoteGiphyMediaBubble.kt",
+            )
+        val CONTROLLER_PAUSED_PATTERN = Regex("""controller\??\.automatic(?:Encrypted)?AttachmentDownloadsPaused\(""")
+        val APP_STATE_PAUSED_PATTERN = Regex("""appState\.automaticAttachmentDownloadsPaused\(""")
+        val CONTROLLER_FALLBACK_PATTERN =
+            Regex(
+                """controller\?\.automaticAttachmentDownloadsPaused\([^)]*\)\s*\?:\s*""" +
+                    """appState\.automaticAttachmentDownloadsPaused\(\)""",
+            )
     }
 }

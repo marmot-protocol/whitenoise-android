@@ -9,18 +9,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * Enforces that disappearing-message expiry deferral, foreground sweep rows, retained expiry checks,
- * and read anchoring derive row order only from [ConversationController.loadedTimelineMessagesInDisplayOrder].
- * Append-only `timelineOrder` supplies loaded membership, never positions.
- */
 class DisappearingExpiryOrderCoverageTest {
-    /** The shared helper deduplicates optimistic-first by raw id before display ordering, never by `timelineOrder`. */
     @Test
     fun chronologicalHelperUsesDisplayOrderingWithOptimisticFirstPrecedence() {
-        val sweepSource = appModuleSource(STATE_DIR + "ConversationControllerExpirySweep.kt")
-        val projectionSource = appModuleSource(STATE_DIR + "ConversationControllerProjection.kt")
-        val body = sweepSource.functionBody("loadedTimelineMessagesInDisplayOrder")
+        val sweep = stateSource("ConversationControllerExpirySweep.kt")
+        val body = sweep.functionBody("loadedTimelineMessagesInDisplayOrder")
         val optimisticIndex = body.indexOf("optimisticMessages.values")
         val projectedIndex = body.indexOf("loadedProjectedRows()")
         val rawIdDedupIndex = body.indexOf("distinctBy { it.record.messageIdHex }")
@@ -43,25 +36,22 @@ class DisappearingExpiryOrderCoverageTest {
         )
         assertTrue(
             "loadedProjectedRows must resolve timelineOrder membership through timelineItemsById",
-            "timelineOrder.mapNotNull { timelineItemsById[it] }" in projectionSource,
+            "timelineOrder.mapNotNull { timelineItemsById[it] }" in stateSource("ConversationControllerProjection.kt"),
         )
     }
 
-    /** Expiry filtering, sweep rows, retained checks, and read anchoring must share the chronological helper. */
     @Test
     fun expiryDeferralAndReadAnchoringUseOnlyTheChronologicalHelper() {
-        val projection = appModuleSource(STATE_DIR + "ConversationControllerProjection.kt")
-        val sweep = appModuleSource(STATE_DIR + "ConversationControllerExpirySweep.kt")
-        val readState = appModuleSource(STATE_DIR + "ConversationControllerReadState.kt")
-        val controller = appModuleSource(STATE_DIR + "ConversationController.kt")
-        val orderedSites =
-            mapOf(
-                "publishTimelineFromIndexesInternal" to projection.functionBody("publishTimelineFromIndexesInternal"),
-                "foregroundSweepExpiryRows" to sweep.functionBody("foregroundSweepExpiryRows"),
-                "expiryOrderFor" to sweep.functionBody("expiryOrderFor"),
-                "anchorReadExpiryUpTo" to readState.functionBody("anchorReadExpiryUpTo"),
-            )
-        orderedSites.forEach { (name, body) ->
+        val projection = stateSource("ConversationControllerProjection.kt")
+        val sweep = stateSource("ConversationControllerExpirySweep.kt")
+        val readState = stateSource("ConversationControllerReadState.kt")
+        val controller = stateSource("ConversationController.kt")
+        mapOf(
+            "publishTimelineFromIndexesInternal" to projection.functionBody("publishTimelineFromIndexesInternal"),
+            "foregroundSweepExpiryRows" to sweep.functionBody("foregroundSweepExpiryRows"),
+            "expiryOrderFor" to sweep.functionBody("expiryOrderFor"),
+            "anchorReadExpiryUpTo" to readState.functionBody("anchorReadExpiryUpTo"),
+        ).forEach { (name, body) ->
             assertTrue(
                 "$name must derive message order from loadedTimelineMessagesInDisplayOrder()",
                 "loadedTimelineMessagesInDisplayOrder()" in body,
@@ -72,29 +62,20 @@ class DisappearingExpiryOrderCoverageTest {
             "expiryOrderFor must preserve first-occurrence ordering via firstMessageOrder(",
             "firstMessageOrder(" in sweep.functionBody("expiryOrderFor"),
         )
-        val perRowSites =
-            mapOf(
-                "retainedExpiryRow" to sweep.functionBody("retainedExpiryRow"),
-                "currentActionTimelineItem" to controller.functionBody("currentActionTimelineItem"),
-            )
-        perRowSites.forEach { (name, body) ->
+        mapOf(
+            "retainedExpiryRow" to sweep.functionBody("retainedExpiryRow"),
+            "currentActionTimelineItem" to controller.functionBody("currentActionTimelineItem"),
+        ).forEach { (name, body) ->
             assertTrue("$name must take its row order from expiryOrderFor(", "expiryOrderFor(" in body)
             assertFalse("$name must never read append-only timelineOrder for positions", "timelineOrder" in body)
         }
     }
 
-    /**
-     * Send-time deferral reads only the visit-start read cursor, never the optimistic `lastReadMessageId` or a cursor
-     * moved by a read in flight, so only post-success read anchors end deferral, and an anchored row is no longer
-     * deferred even without a pinned retention duration. The cursor comes from the opening row, or once from MDK's
-     * first answer when the chat opened without one, visible reads wait for it (bounded, then rechecking visibility),
-     * a failed answer never fixes it, and setting it late wakes watchers.
-     */
     @Test
     fun deferralReadsOnlyTheVisitStartReadCursor() {
-        val sweep = appModuleSource(STATE_DIR + "ConversationControllerExpirySweep.kt")
-        val controller = appModuleSource(STATE_DIR + "ConversationController.kt")
-        val readState = appModuleSource(STATE_DIR + "ConversationControllerReadState.kt")
+        val sweep = stateSource("ConversationControllerExpirySweep.kt")
+        val controller = stateSource("ConversationController.kt")
+        val readState = stateSource("ConversationControllerReadState.kt")
         val localExpiryRow = sweep.functionBody("localExpiryRow")
         assertTrue(
             "localExpiryRow must defer send-time expiry from the visit-start cursor and timestamp",
@@ -147,7 +128,6 @@ class DisappearingExpiryOrderCoverageTest {
         )
     }
 
-    /** Controller files read `timelineOrder` only for membership and mutate it only through add/remove/clear. */
     @Test
     fun controllerReadsTimelineOrderOnlyForMembershipAndPreservesAppendOnlyInsert() {
         conversationControllerFiles().forEach { file ->
@@ -157,15 +137,15 @@ class DisappearingExpiryOrderCoverageTest {
                 timelineOrderViolations(file),
             )
         }
-        val projection = appModuleSource(STATE_DIR + "ConversationControllerProjection.kt")
-        val insertBody = projection.functionBody("insertTimelineItemId")
+        val insertBody = stateSource("ConversationControllerProjection.kt").functionBody("insertTimelineItemId")
         assertTrue(
             "insertTimelineItemId must keep its O(1) append to timelineOrder",
             "timelineOrder.add(itemId)" in insertBody,
         )
     }
 
-    /** Lists every line of [file] that touches the controller's `timelineOrder` list outside the allowed uses. */
+    private fun stateSource(fileName: String): String = appModuleSource(STATE_DIR + fileName)
+
     private fun timelineOrderViolations(file: File): List<String> =
         file
             .readLines()
@@ -173,7 +153,6 @@ class DisappearingExpiryOrderCoverageTest {
             .filter { (_, line) -> hasDisallowedTimelineOrderUse(line) }
             .map { (index, line) -> "${file.name}:${index + 1}: ${line.trim()}" }
 
-    /** Whether the code part of [line] references the `timelineOrder` list for anything but membership or mutation. */
     private fun hasDisallowedTimelineOrderUse(line: String): Boolean {
         val code =
             line
@@ -183,30 +162,16 @@ class DisappearingExpiryOrderCoverageTest {
                 .replace(QUALIFIED_LIST_REFERENCE, "timelineOrder")
         val isComment = code.startsWith("*") || code.startsWith("/*")
         return !isComment &&
-            LIST_REFERENCE.findAll(code).any { match ->
-                !ALLOWED_LIST_USE.containsMatchIn(code.substring(match.range.first))
-            }
+            LIST_REFERENCE.findAll(code).any { !ALLOWED_LIST_USE.containsMatchIn(code.substring(it.range.first)) }
     }
 
     private companion object {
         const val STATE_DIR = "src/main/java/dev/ipf/whitenoise/android/state/"
-
-        /** An assignment to the visit-start read cursor. */
         val VISIT_START_WRITE = Regex("""\bvisitStartRead\.value\s*=(?!=)""")
-
-        /** A named argument forwarding a same-named `timelineOrder` parameter, not the controller list. */
         val NAMED_ARG_FORWARD = Regex("""\btimelineOrder\s*=\s*timelineOrder\b""")
-
-        /** Explicitly qualified controller list references, normalized so they are checked too. */
         val QUALIFIED_LIST_REFERENCE = Regex("""\b(?:this|controller)\.timelineOrder\b""")
-
-        /** A bare list reference: not a row property, declaration, named argument or parameter, but `==` counts. */
         val LIST_REFERENCE = Regex("""(?<![.\w])(?<!val )timelineOrder\b(?!\s*(?:=(?!=)|:))""")
-
-        /** Membership resolved through `timelineItemsById`, with no positional access. */
         const val MEMBERSHIP_USE = """mapNotNull(?:To\(\w+\))?\s*\{\s*timelineItemsById\[it]\s*}"""
-
-        /** Mutation via add/remove/clear, or a [MEMBERSHIP_USE] read. */
         val ALLOWED_LIST_USE = Regex("""^timelineOrder\.(?:(?:add|remove|clear)\(|$MEMBERSHIP_USE)""")
     }
 }

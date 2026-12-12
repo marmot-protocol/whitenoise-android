@@ -1,12 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
-import android.Manifest
 import android.app.Application
-import android.app.NotificationManager
-import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
-import dev.ipf.whitenoise.android.notifications.ConversationCardOp
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
-import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.groupInviteUpdate
 import dev.ipf.whitenoise.android.notifications.notificationUser
@@ -21,50 +16,30 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Production-path coverage for when a resolved sender name rewrites a posted invite card (#2412): once per
- * posted card, and never after the card has left the tray.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class InviteNameRefreshPathTest {
     private val context: Application = RuntimeEnvironment.getApplication()
-    private val manager: NotificationManager = context.getSystemService(NotificationManager::class.java)
+    private val manager = context.notifManager()
     private val invite = groupInviteUpdate(sender = notificationUser(displayName = null))
     private val writes = AtomicInteger(0)
 
-    /** Grants posting, clears the tray and counts the invite card's platform writes. */
     @Before
     fun setUp() {
-        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        context.grantPostNotificationsPermission()
         manager.cancelAll()
-        ConversationCardPostSynchronizer.testHook =
-            object : ConversationCardTestHook {
-                /** Counts a completed write for the invite's own key only. */
-                override fun onBarrier(
-                    op: ConversationCardOp,
-                    barrier: ConversationCardBarrier,
-                    notificationTag: String,
-                    notificationId: Int,
-                ) {
-                    val write = op == ConversationCardOp.SHOW_NOTIFY && barrier == ConversationCardBarrier.AFTER_WRITE
-                    if (write && notificationTag == invite.notificationKey) writes.incrementAndGet()
-                }
-            }
+        ConversationCardPostSynchronizer.testHook = writeCountingCardHook(writes, tagFilter = invite.notificationKey)
     }
 
-    /** Releases the synchronizer hook and the tray. */
     @After
     fun tearDown() {
         ConversationCardPostSynchronizer.testHook = null
         manager.cancelAll()
     }
 
-    /** A card already rewritten with a resolved name is not rewritten again when the name changes later. */
     @Test
     fun aRefreshedInviteIsNotRewrittenAgain() =
         withPostedInvite { fixture ->
@@ -75,7 +50,6 @@ class InviteNameRefreshPathTest {
             assertEquals(2, writes.get())
         }
 
-    /** A resolved name for an invite card the user already dismissed writes nothing. */
     @Test
     fun aDismissedInviteIsNotRewritten() =
         withPostedInvite { fixture ->
@@ -86,7 +60,6 @@ class InviteNameRefreshPathTest {
             assertEquals(0, manager.activeNotifications.count { it.tag == invite.notificationKey })
         }
 
-    /** Posts the invite with an unresolved sender through the production path, then runs [block]. */
     private fun withPostedInvite(block: suspend (NotificationBootstrapTestFixture) -> Unit) =
         runBlocking {
             NotificationBootstrapTestFixture(
@@ -96,7 +69,6 @@ class InviteNameRefreshPathTest {
                 localDisplayName = null,
             ).use { fixture ->
                 fixture.bootstrap()
-                // A warm name cache leaves the late correction nothing to do, so the permit stays with the refresh.
                 fixture.warmNpubCache()
                 fixture.runWithMainLooperPumping { fixture.appState.processNotificationUpdateForTest(invite) }
                 awaitWrites(fixture, 1)
@@ -106,22 +78,15 @@ class InviteNameRefreshPathTest {
             }
         }
 
-    /** Resolves the invite sender's display name to [name], as a profile lookup would. */
     private fun resolveSender(
         fixture: NotificationBootstrapTestFixture,
         name: String,
     ) {
         fixture.appState.applyAccountSwitchProfileSeed(
-            AccountSwitchProfileSeed(
-                accountIdHex = invite.sender.accountIdHex,
-                profile = null,
-                displayName = name,
-                avatarUrl = null,
-            ),
+            AccountSwitchProfileSeed(invite.sender.accountIdHex, null, name, null),
         )
     }
 
-    /** Pumps the main looper until the profile work a resolved name started has finished, then a short window. */
     private suspend fun awaitProfileWork(fixture: NotificationBootstrapTestFixture) {
         fixture.runWithMainLooperPumping {
             withTimeout(AWAIT_TIMEOUT_MS) {
@@ -135,16 +100,11 @@ class InviteNameRefreshPathTest {
         }
     }
 
-    /** Pumps the main looper until the invite card has been written [count] times. */
     private suspend fun awaitWrites(
         fixture: NotificationBootstrapTestFixture,
         count: Int,
-    ) {
-        fixture.runWithMainLooperPumping {
-            withTimeout(AWAIT_TIMEOUT_MS) {
-                while (writes.get() < count) delay(10L)
-            }
-        }
+    ) = fixture.runWithMainLooperPumping {
+        withTimeout(AWAIT_TIMEOUT_MS) { while (writes.get() < count) delay(10L) }
     }
 
     private companion object {

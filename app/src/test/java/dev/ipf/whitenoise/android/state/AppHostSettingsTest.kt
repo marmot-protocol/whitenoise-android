@@ -17,14 +17,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The per-account media matrix and developer gating that [AppHostSettings] owns, over real preferences. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class AppHostSettingsTest {
     private lateinit var preferences: SharedPreferences
     private val host = RecordingHost()
 
-    /** Each case starts from an empty preference store and no bound account. */
     @Before
     fun setUp() {
         preferences =
@@ -34,7 +32,6 @@ class AppHostSettingsTest {
         preferences.edit().clear().commit()
     }
 
-    /** Debug rows render only while both switches are on, and each switch keeps its own value. */
     @Test
     fun streamingDebugRequiresDeveloperMode() {
         val settings = settings()
@@ -50,7 +47,6 @@ class AppHostSettingsTest {
         assertFalse(settings.streamingDebugEnabled)
     }
 
-    /** A toggle before the account resolves is shown but never written to a bucket another account would read. */
     @Test
     fun unresolvedAccountKeepsTogglesInMemoryOnly() {
         host.activeAccountRef = "alice"
@@ -62,7 +58,6 @@ class AppHostSettingsTest {
         assertEquals(0, host.permissionRefreshes)
     }
 
-    /** Each account reads and writes its own matrix, so a switch reloads that account's choices. */
     @Test
     fun matrixFollowsTheActiveAccount() {
         host.accounts["alice"] = ALICE_HEX
@@ -79,13 +74,11 @@ class AppHostSettingsTest {
         assertTrue(settings.videoOnRoaming())
     }
 
-    /** The legacy device-wide choice moves to the first bound account once, then stops applying to later accounts. */
     @Test
     fun legacyGlobalChoiceMigratesToTheFirstBoundAccountOnce() {
         preferences.edit().putString(LEGACY_KEY, "never").commit()
         host.activeAccountRef = "alice"
         val settings = settings()
-        // An unbound account must not consume the legacy value.
         assertEquals("never", preferences.getString(LEGACY_KEY, null))
         host.accounts["alice"] = ALICE_HEX
         settings.reloadMediaAutoDownloadMatrix()
@@ -99,7 +92,6 @@ class AppHostSettingsTest {
         assertEquals(MediaAutoDownloadMatrix.DEFAULT, settings.loadMediaAutoDownloadMatrix("bob"))
     }
 
-    /** The legacy `always` choice turns on every cell for the first bound account. */
     @Test
     fun legacyAlwaysChoiceEnablesEveryCell() {
         preferences.edit().putString(LEGACY_KEY, "always").commit()
@@ -113,45 +105,34 @@ class AppHostSettingsTest {
         }
     }
 
-    /** Whether the active matrix auto-downloads video while roaming, the cell these cases toggle. */
-    private fun AppHostSettings.videoOnRoaming(): Boolean {
-        val matrix = mediaAutoDownloadMatrix
-        return matrix.isEnabled(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.Roaming)
-    }
+    private fun AppHostSettings.videoOnRoaming(): Boolean =
+        mediaAutoDownloadMatrix.isEnabled(
+            MediaAutoDownloadType.Video,
+            MediaAutoDownloadNetwork.Roaming,
+        )
 
-    /** Builds the owner over the test preferences and recording host. */
     private fun settings() = AppHostSettings(preferences, Mutex(), host)
 
-    /** Resolves account labels from a test map and commits preference edits synchronously. */
     private inner class RecordingHost : AppHostSettingsHost {
         val accounts = mutableMapOf<String, String>()
         override var activeAccountRef: String? = null
         override val mutationsScope: CoroutineScope get() = error("not used by these cases")
         var permissionRefreshes = 0
 
-        /** Returns the hex for a bound label, or null while it is unresolved. */
         override fun accountIdHex(accountRef: String): String? = accounts[accountRef]
 
-        /** Commits the edit immediately so each assertion reads the durable value. */
         override fun persistHostSetting(edit: SharedPreferences.Editor.() -> Unit) {
             preferences.edit().apply(edit).commit()
         }
 
-        /** Not reached by the matrix and developer-mode paths. */
         override fun beginHostPerformance(operation: HostPerformanceOperationFfi): HostPerformanceAttempt {
             error("not used by these cases")
         }
 
-        /** Counts permission refreshes requested after a persisted matrix change. */
-        override fun refreshNativeAttachmentPermissions(): Job? {
-            permissionRefreshes++
-            return null
-        }
+        override fun refreshNativeAttachmentPermissions(): Job? = null.also { permissionRefreshes++ }
 
-        /** Screenshot changes are not exercised here. */
         override fun notifyAllowChatScreenshotsChanged(enabled: Boolean) = Unit
 
-        /** Notices are not exercised here. */
         override fun presentTransient(
             titleRes: Int,
             kind: TransientNoticeKind,
@@ -163,7 +144,6 @@ class AppHostSettingsTest {
         const val ALICE_HEX = "a1"
         const val BOB_HEX = "b2"
 
-        /** The per-account preference key the owner writes for [hex]. */
         fun matrixKey(hex: String) = AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX + hex
     }
 }

@@ -10,7 +10,6 @@ import dev.ipf.marmotkit.MediaFileUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.MediaUploadSubmissionFfi
-import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
@@ -38,7 +37,6 @@ class DurableLocalSendsTest {
                     check(method == "localSendStatus")
                     if (admitted) LocalSendStatusFfi.Queued("11".repeat(32)) else null
                 }
-            // A JVM proxy wraps checked native exceptions; this override preserves the binding's real failure.
             val engine =
                 object : MarmotInterface by statusEngine {
                     override suspend fun editLocalMessageWithClientToken(
@@ -57,14 +55,17 @@ class DurableLocalSendsTest {
                     }
                 }
             val intent = DurablePendingEditIntent("original-token", "edit-token")
-            val first = engine.admitPendingMessageEdit("account", "group", intent, "revised text")
-            assertEquals(SendAcceptDispositionFfi.ACCEPTED_PENDING, first.acceptDisposition)
-            val retry = engine.admitPendingMessageEdit("account", "group", intent, "revised text")
-            assertEquals(SendAcceptDispositionFfi.ACCEPTED_PENDING, retry.acceptDisposition)
+            assertEquals(
+                SendAcceptDispositionFfi.ACCEPTED_PENDING,
+                engine.admitPendingMessageEdit("account", "group", intent, "revised text").acceptDisposition,
+            )
+            assertEquals(
+                SendAcceptDispositionFfi.ACCEPTED_PENDING,
+                engine.admitPendingMessageEdit("account", "group", intent, "revised text").acceptDisposition,
+            )
             assertEquals(1, calls.count { it == "editLocalMessageWithClientToken" })
         }
 
-    /** Fresh local acceptance skips recovery I/O, remains pending, and preserves the optimistic token. */
     @Test
     fun textAndReplyUseStableTokenWithoutClaimingDelivery() =
         runTest {
@@ -82,40 +83,29 @@ class DurableLocalSendsTest {
                         }
                     }
                 val result =
-                    engine.sendComposerTextWithToken(
-                        "account",
-                        "group",
-                        reply,
-                        "hello",
-                        "logical-token",
-                        probeExistingAdmission = false,
-                    )
+                    engine.sendComposerTextWithToken("account", "group", reply, "hello", "logical-token", false)
                 assertEquals(SendAcceptDispositionFfi.ACCEPTED_PENDING, result.acceptDisposition)
                 assertEquals(0u, result.published)
                 assertEquals(listOf("11".repeat(32)), result.messageIds)
-                val expectedMethod = if (reply == null) "sendTextWithClientToken" else "replyToMessageWithClientToken"
-                assertEquals(listOf(expectedMethod), calls)
+                assertEquals(
+                    listOf(if (reply == null) "sendTextWithClientToken" else "replyToMessageWithClientToken"),
+                    calls,
+                )
             }
         }
 
-    /** A retained token owns the send after interruption; retry must not call admission again. */
     @Test
     fun recoveredOwnershipDoesNotReadmit() =
         runTest {
             val messageId = "11".repeat(32)
             for (status in listOf(LocalSendStatusFfi.Queued(messageId), LocalSendStatusFfi.EngineOwned(messageId))) {
-                val engine =
-                    nativeBoundary { method, _ ->
-                        check(method == "localSendStatus")
-                        status
-                    }
+                val engine = nativeBoundary { method, _ -> check(method == "localSendStatus").let { status } }
                 val result = engine.sendComposerTextWithToken("account", "group", null, "hello", "same-token")
                 assertEquals(SendAcceptDispositionFfi.ACCEPTED_PENDING, result.acceptDisposition)
                 assertEquals(listOf(messageId), result.messageIds)
             }
         }
 
-    /** A rejected or membership-fenced token cannot silently send the payload under a new identity. */
     @Test
     fun rejectedTokenRequiresDeliberateNewSubmission() =
         runTest {
@@ -127,15 +117,13 @@ class DurableLocalSendsTest {
                         status
                     }
                 val failure =
-                    runCatching {
-                        engine.sendComposerTextWithToken("account", "group", null, "hello", "rejected")
-                    }.exceptionOrNull()
+                    runCatching { engine.sendComposerTextWithToken("account", "group", null, "hello", "rejected") }
+                        .exceptionOrNull()
                 assertTrue(failure is IllegalStateException)
                 assertEquals(listOf("localSendStatus"), calls)
             }
         }
 
-    /** A failed status probe is diagnostic context, not a replacement for the admission failure. */
     @Test
     fun recoveryProbeCannotMaskAdmissionFailure() =
         runTest {
@@ -144,24 +132,17 @@ class DurableLocalSendsTest {
             var statusReads = 0
             val engine =
                 nativeBoundary { method, _ ->
-                    when (method) {
-                        "localSendStatus" -> {
-                            statusReads += 1
-                            if (statusReads == 1) null else throw recoveryFailure
-                        }
-                        else -> error(method)
-                    }
+                    check(method == "localSendStatus")
+                    if (++statusReads == 1) null else throw recoveryFailure
                 }
             val thrown =
-                runCatching {
-                    engine.admitLocalSend("account", "group", "token") { throw admissionFailure }
-                }.exceptionOrNull()
+                runCatching { engine.admitLocalSend("account", "group", "token") { throw admissionFailure } }
+                    .exceptionOrNull()
             assertTrue(thrown === admissionFailure)
             val diagnostic = admissionFailure.suppressed.single()
             assertTrue(diagnostic === recoveryFailure || diagnostic.cause === recoveryFailure)
         }
 
-    /** An interrupted call that already transferred ownership must never be admitted again. */
     @Test
     fun transportClosureRecoversOwnershipWithoutReadmission() =
         runTest {
@@ -183,23 +164,16 @@ class DurableLocalSendsTest {
             assertEquals(1, statusReads)
         }
 
-    /** A pre-ownership transport closure retries one logical submission with its original token. */
     @Test
     @OptIn(ExperimentalCoroutinesApi::class)
     fun transportClosureWithoutOwnershipRetriesTheSameToken() =
         runTest {
             val admittedTokens = mutableListOf<String>()
-            val engine =
-                nativeBoundary { method, _ ->
-                    check(method == "localSendStatus")
-                    null
-                }
+            val engine = nativeBoundary { method, _ -> check(method == "localSendStatus").let { null } }
             val send =
                 async {
                     retryPendingConversationSend(
-                        retryableFailure = { failure ->
-                            isTransientRelaySendError(failure) || isTransientRuntimeWorkerError(failure)
-                        },
+                        retryableFailure = { isTransientRelaySendError(it) || isTransientRuntimeWorkerError(it) },
                     ) {
                         engine.admitLocalSend("account", "group", "same-token") {
                             admittedTokens += "same-token"
@@ -216,10 +190,7 @@ class DurableLocalSendsTest {
             assertEquals(listOf("same-token", "same-token"), admittedTokens)
         }
 
-    /**
-     * Composer uploads never admit a message (#4900). A file upload notes whether a non-reply draft describes it as it
-     * starts, so only then may its admission consume a draft; a prepared send, in memory or from files, never reads it.
-     */
+    /** #4900: composer uploads never admit; non-reply file uploads note draft match, prepared sends never read it. */
     @Test
     fun composerUploadsNeverAdmitAndNoteADraftThatDescribesThem() =
         runTest {
@@ -261,20 +232,13 @@ class DurableLocalSendsTest {
                 if (prepared) {
                     val body = MediaUploadRequestFfi(emptyList(), "original", send = false, blossomServer = null)
                     val inMemory =
-                        engine.uploadComposerMediaWithToken(
-                            "account",
-                            "group",
-                            body,
-                            "logical-token",
-                            preparedAdmission = true,
-                        )
+                        engine.uploadComposerMediaWithToken("account", "group", body, "logical-token", true)
                     assertNull(inMemory.acceptance)
                     assertEquals(listOf("uploadMediaFilesWithClientToken", "uploadMediaWithClientToken"), methods)
                 }
             }
         }
 
-    /** Only a chunk's captured caption and stable token reach native admission. */
     @Test
     fun collectionPublicationDoesNotReadOrConsumeMatchingDraft() =
         runTest {
@@ -302,26 +266,23 @@ class DurableLocalSendsTest {
             assertEquals(listOf("original caption" to "first", null to "later"), accepted)
         }
 
-    /** One large document staged at a private path, as the composer hands it to the file upload. */
     private fun largeDocumentRequest() =
         MediaFileUploadRequestFfi(
-            attachments =
-                listOf(
-                    MediaFileUploadAttachmentRequestFfi(
-                        sourcePath = "/private/upload-source",
-                        expectedSize = 40uL * 1024uL * 1024uL,
-                        fileName = "large.pdf",
-                        mediaType = "application/pdf",
-                        dim = null,
-                        thumbhash = null,
-                    ),
+            listOf(
+                MediaFileUploadAttachmentRequestFfi(
+                    "/private/upload-source",
+                    40uL * 1024uL * 1024uL,
+                    "large.pdf",
+                    "application/pdf",
+                    null,
+                    null,
                 ),
+            ),
             caption = null,
             send = false,
             blossomServer = null,
         )
 
-    /** The selected native draft, holding the same document descriptor when [withLargeDocument]. */
     private fun selectedDraft(withLargeDocument: Boolean): SelectedMessageDraftFfi {
         val attachments =
             if (withLargeDocument) {
@@ -341,17 +302,8 @@ class DurableLocalSendsTest {
                 emptyList()
             }
         return SelectedMessageDraftFfi(
-            draftRevisionStub(),
+            miscDraftRevisionStub(),
             SelectedMessageDraftContentFfi("group", "", null, attachments, 1L, 1L),
         )
-    }
-
-    /** An opaque native revision handle; the admission rule never dereferences it. */
-    private fun draftRevisionStub(): MessageDraftRevisionFfi {
-        val unsafeClass = Class.forName("sun.misc.Unsafe")
-        val unsafe = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
-        return unsafeClass
-            .getMethod("allocateInstance", Class::class.java)
-            .invoke(unsafe, MessageDraftRevisionFfi::class.java) as MessageDraftRevisionFfi
     }
 }

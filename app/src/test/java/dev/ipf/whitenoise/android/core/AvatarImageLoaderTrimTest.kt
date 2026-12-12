@@ -16,7 +16,6 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Memory-pressure eviction keeps active avatar owners and admitted reads intact. */
@@ -65,7 +64,7 @@ class AvatarImageLoaderTrimTest {
                 reads.incrementAndGet()
                 entered.complete(Unit)
                 release.await()
-                Base64.getDecoder().decode(ONE_PIXEL_PNG_BASE64)
+                onePixelPngBytes()
             }
             val first = async { AvatarImageLoader.loadStored(key, lifetime, read) }
             try {
@@ -144,10 +143,5 @@ class AvatarImageLoaderTrimTest {
         assertNull(cache.isAnimated(banner))
         assertSame(revision, AvatarCacheChanges.revision.value)
         org.junit.Assert.assertFalse(bitmap.asAndroidBitmap().isRecycled)
-    }
-
-    private companion object {
-        const val ONE_PIXEL_PNG_BASE64 =
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     }
 }

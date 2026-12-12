@@ -14,33 +14,26 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class ConversationDictationCallerAudioSupportTest {
     @Test
-    fun anEmptyUtteranceThatReachedTheEngineMeansTheDescriptorWasRead() {
-        listOf(null, SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT).forEach { code ->
-            assertEquals(
-                "code=$code",
-                ConversationDictationCallerAudioRequirement.Supported,
-                conversationDictationClassifyCallerAudioProbe(code),
-            )
-        }
-    }
+    fun anEmptyUtteranceThatReachedTheEngineMeansTheDescriptorWasRead() =
+        assertProbeClassifies(
+            ConversationDictationCallerAudioRequirement.Supported,
+            null,
+            SpeechRecognizer.ERROR_NO_MATCH,
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+        )
 
     @Test
-    fun aRefusedSessionMeansTheProviderReachedForTheMicrophoneInstead() {
-        listOf(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, SpeechRecognizer.ERROR_CLIENT).forEach { code ->
-            assertEquals(
-                "code=$code",
-                ConversationDictationCallerAudioRequirement.Unsupported,
-                conversationDictationClassifyCallerAudioProbe(code),
-            )
-        }
-    }
+    fun aRefusedSessionMeansTheProviderReachedForTheMicrophoneInstead() =
+        assertProbeClassifies(
+            ConversationDictationCallerAudioRequirement.Unsupported,
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS,
+            SpeechRecognizer.ERROR_CLIENT,
+        )
 
     @Test
-    fun anEngineThatFailedForItsOwnReasonsSaysNothingAboutTheDescriptor() {
-        // ERROR_SERVER is the trap: a provider that reads the descriptor but has no model
-        // configured answers it, and calling that unsupported would send the user to the same
-        // engine's own recognition UI, where it fails identically.
-        listOf(
+    fun anEngineThatFailedForItsOwnReasonsSaysNothingAboutTheDescriptor() =
+        assertProbeClassifies(
+            ConversationDictationCallerAudioRequirement.Unknown,
             SpeechRecognizer.ERROR_SERVER,
             SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
             SpeechRecognizer.ERROR_NETWORK,
@@ -49,14 +42,7 @@ class ConversationDictationCallerAudioSupportTest {
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
             SpeechRecognizer.ERROR_TOO_MANY_REQUESTS,
-        ).forEach { code ->
-            assertEquals(
-                "code=$code",
-                ConversationDictationCallerAudioRequirement.Unknown,
-                conversationDictationClassifyCallerAudioProbe(code),
-            )
-        }
-    }
+        )
 
     @Test
     fun onlyAnEstablishedRefusalBlocksInAppCapture() {
@@ -68,20 +54,11 @@ class ConversationDictationCallerAudioSupportTest {
 
     @Test
     fun aRecordedAnswerBelongsToTheExactProviderBuildThatGaveIt() {
-        val store = mutableMapOf<String, String>()
-        val verdicts = verdicts(store)
-
+        val verdicts = verdicts(mutableMapOf())
         verdicts.record(PROVIDER, 19L, ConversationDictationCallerAudioRequirement.Unsupported)
 
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.Unsupported,
-            verdicts.recorded(PROVIDER, 19L),
-        )
-        // The upgrade that adds descriptor support must not inherit the old build's refusal.
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.Unknown,
-            verdicts.recorded(PROVIDER, 20L),
-        )
+        assertEquals(ConversationDictationCallerAudioRequirement.Unsupported, verdicts.recorded(PROVIDER, 19L))
+        assertEquals(ConversationDictationCallerAudioRequirement.Unknown, verdicts.recorded(PROVIDER, 20L))
         assertEquals(
             ConversationDictationCallerAudioRequirement.Unknown,
             verdicts.recorded(ComponentName("org.other.provider", "org.other.provider.Engine"), 19L),
@@ -91,43 +68,32 @@ class ConversationDictationCallerAudioSupportTest {
     @Test
     fun theCacheKeyCarriesBothTheProviderPackageAndItsVersion() {
         val store = mutableMapOf<String, String>()
-        val verdicts = verdicts(store)
-
-        verdicts.record(PROVIDER, 19L, ConversationDictationCallerAudioRequirement.Supported)
-
-        assertEquals(setOf("caller_audio_support_component:${PROVIDER.flattenToString()}:19"), store.keys)
-        assertEquals("supported", store.getValue("caller_audio_support_component:${PROVIDER.flattenToString()}:19"))
+        verdicts(store).record(PROVIDER, 19L, ConversationDictationCallerAudioRequirement.Supported)
+        val key = "caller_audio_support_component:${PROVIDER.flattenToString()}:19"
+        assertEquals(setOf(key), store.keys)
+        assertEquals("supported", store.getValue(key))
     }
 
     @Test
     fun anInconclusiveProbeRecordsNothingSoItIsAskedAgain() {
         val store = mutableMapOf<String, String>()
         val verdicts = verdicts(store)
-
         verdicts.record(PROVIDER, 19L, ConversationDictationCallerAudioRequirement.Unknown)
         verdicts.record(PROVIDER, 19L, ConversationDictationCallerAudioRequirement.NotNeeded)
 
         assertTrue(store.isEmpty())
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.Unknown,
-            verdicts.recorded(PROVIDER, 19L),
-        )
+        assertEquals(ConversationDictationCallerAudioRequirement.Unknown, verdicts.recorded(PROVIDER, 19L))
     }
 
     @Test
     fun anUnrecognizedStoredValueIsTreatedAsUnestablished() {
         val store = mutableMapOf("caller_audio_support_component:${PROVIDER.flattenToString()}:19" to "maybe")
-
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.Unknown,
-            verdicts(store).recorded(PROVIDER, 19L),
-        )
+        assertEquals(ConversationDictationCallerAudioRequirement.Unknown, verdicts(store).recorded(PROVIDER, 19L))
     }
 
     @Test
     fun packageResidueAndAnotherEngineNeverEstablishSupport() {
-        val store = mutableMapOf("caller_audio_support:org.offline.provider:19" to "supported")
-        val verdicts = verdicts(store)
+        val verdicts = verdicts(mutableMapOf("caller_audio_support:org.offline.provider:19" to "supported"))
         assertEquals(ConversationDictationCallerAudioRequirement.Unknown, verdicts.recorded(PROVIDER, 19))
         verdicts.record(PROVIDER, 19, ConversationDictationCallerAudioRequirement.Supported)
         assertEquals(
@@ -136,11 +102,17 @@ class ConversationDictationCallerAudioSupportTest {
         )
     }
 
-    private fun verdicts(store: MutableMap<String, String>) =
-        ConversationDictationCallerAudioVerdicts(
-            read = { key -> store[key] },
-            write = { key, value -> store[key] = value },
-        )
+    private fun assertProbeClassifies(
+        expected: ConversationDictationCallerAudioRequirement,
+        vararg codes: Int?,
+    ) {
+        codes.forEach { code ->
+            assertEquals("code=$code", expected, conversationDictationClassifyCallerAudioProbe(code))
+        }
+    }
+
+    private fun verdicts(store: MutableMap<String, String>): ConversationDictationCallerAudioVerdicts =
+        ConversationDictationCallerAudioVerdicts(read = store::get, write = { k, v -> store[k] = v })
 
     private companion object {
         val PROVIDER = ComponentName("org.offline.provider", "org.offline.provider.Engine")

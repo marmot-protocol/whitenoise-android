@@ -497,17 +497,4 @@ class MentionComposerTest {
         assertEquals(listOf(0 until "@Alice".length), visual.ranges.map { it.transformed })
         assertEquals(text.length, visual.originalLength)
     }
-
-    private fun withDefaultLocale(
-        locale: Locale,
-        block: () -> Unit,
-    ) {
-        val old = Locale.getDefault()
-        Locale.setDefault(locale)
-        try {
-            block()
-        } finally {
-            Locale.setDefault(old)
-        }
-    }
 }

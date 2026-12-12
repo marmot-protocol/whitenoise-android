@@ -1,57 +1,39 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatListRowFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MarkReadChatListRowMergeTest {
+    private val idA = "a".repeat(64)
+    private val idB = "b".repeat(64)
+
     @Test
     fun replacesStaleUnreadWhenLastMessageMatches() {
-        val current = row(lastMessageAt = 100uL, unreadCount = 3uL, lastReadTimelineAt = 50uL)
-        val incoming =
-            row(lastMessageAt = 100uL, unreadCount = 0uL, lastReadTimelineAt = 100uL, lastReadMessageIdHex = "read-100")
+        val current = row(100uL, 3uL, 50uL)
+        val incoming = row(100uL, 0uL, 100uL, "read-100")
         assertEquals(incoming, mergeMarkReadChatListRow(current, incoming))
     }
 
     @Test
     fun rejectsSupersededReadWatermark() {
-        val current =
-            row(lastMessageAt = 100uL, unreadCount = 0uL, lastReadTimelineAt = 200uL, lastReadMessageIdHex = "read-200")
-        val incoming =
-            row(lastMessageAt = 100uL, unreadCount = 3uL, lastReadTimelineAt = 100uL, lastReadMessageIdHex = "read-100")
+        val current = row(100uL, 0uL, 200uL, "read-200")
+        val incoming = row(100uL, 3uL, 100uL, "read-100")
         assertNull(mergeMarkReadChatListRow(current, incoming))
     }
 
     @Test
     fun preservesCompleteReadWatermarkWhenIncomingIdMissing() {
-        val current =
-            row(lastMessageAt = 100uL, unreadCount = 0uL, lastReadTimelineAt = 100uL, lastReadMessageIdHex = idB)
-        val incoming =
-            row(lastMessageAt = 100uL, unreadCount = 0uL, lastReadTimelineAt = 100uL, lastReadMessageIdHex = null)
-        val merged = requireNotNull(mergeMarkReadChatListRow(current, incoming))
+        val merged = requireNotNull(mergeMarkReadChatListRow(row(100uL, 0uL, 100uL, idB), row(100uL, 0uL, 100uL, null)))
         assertEquals(100uL, merged.lastReadTimelineAt)
         assertEquals(idB, merged.lastReadMessageIdHex)
     }
 
     @Test
     fun preservesCurrentLastMessageWhenIncomingLastMessageNull() {
-        val current =
-            row(
-                messageId = idB,
-                lastMessageAt = 100uL,
-                unreadCount = 0uL,
-                lastReadTimelineAt = 50uL,
-                lastReadMessageIdHex = "read-50",
-            )
-        val incoming =
-            row(
-                messageId = idB,
-                lastMessageAt = 100uL,
-                unreadCount = 0uL,
-                lastReadTimelineAt = 100uL,
-                lastReadMessageIdHex = idB,
-                includeLastMessage = false,
-            )
+        val current = row(100uL, 0uL, 50uL, "read-50", messageId = idB)
+        val incoming = row(100uL, 0uL, 100uL, idB, messageId = idB, includeLastMessage = false)
         val merged = requireNotNull(mergeMarkReadChatListRow(current, incoming))
         assertEquals(idB, merged.lastMessage?.messageIdHex)
         assertEquals(idB, merged.lastReadMessageIdHex)
@@ -60,90 +42,27 @@ class MarkReadChatListRowMergeTest {
 
     @Test
     fun rejectsEqualTimestampLowerReadMessageIdWatermark() {
-        val current =
-            row(lastMessageAt = 100uL, unreadCount = 0uL, lastReadTimelineAt = 100uL, lastReadMessageIdHex = idB)
-        val incoming =
-            row(lastMessageAt = 100uL, unreadCount = 3uL, lastReadTimelineAt = 100uL, lastReadMessageIdHex = idA)
-        assertNull(mergeMarkReadChatListRow(current, incoming))
+        assertNull(mergeMarkReadChatListRow(row(100uL, 0uL, 100uL, idB), row(100uL, 3uL, 100uL, idA)))
     }
 
     @Test
     fun clearsUnreadWhenReadPointerCoversEqualTimestampHigherLastMessage() {
-        val current =
-            row(
-                messageId = idB,
-                lastMessageAt = 100uL,
-                unreadCount = 1uL,
-                unreadMentionCount = 1uL,
-                lastReadTimelineAt = 50uL,
-            )
-        val incoming =
-            row(
-                messageId = idA,
-                lastMessageAt = 100uL,
-                unreadCount = 0uL,
-                lastReadTimelineAt = 100uL,
-                lastReadMessageIdHex = idB,
-            )
-        val merged = requireNotNull(mergeMarkReadChatListRow(current, incoming))
-        assertEquals(idB, merged.lastMessage?.messageIdHex)
-        assertEquals(0uL, merged.unreadCount)
-        assertEquals(false, merged.hasUnread)
-        assertEquals(null, merged.firstUnreadMessageIdHex)
-        assertEquals(0uL, merged.unreadMentionCount)
-        assertEquals(false, merged.unreadMention)
-        assertEquals(idB, merged.lastReadMessageIdHex)
-        assertEquals(100uL, merged.lastReadTimelineAt)
+        val current = row(100uL, 1uL, 50uL, messageId = idB, unreadMentionCount = 1uL)
+        val incoming = row(100uL, 0uL, 100uL, idB, messageId = idA)
+        assertClearedUnread(requireNotNull(mergeMarkReadChatListRow(current, incoming)), idB, 100uL)
     }
 
     @Test
     fun clearsUnreadWhenReadPointerCoversNewerRetainedLastMessage() {
-        val current =
-            row(
-                messageId = "msg-new",
-                lastMessageAt = 200uL,
-                unreadCount = 2uL,
-                unreadMentionCount = 1uL,
-                lastReadTimelineAt = 100uL,
-            )
-        val incoming =
-            row(
-                messageId = "msg-old",
-                lastMessageAt = 100uL,
-                unreadCount = 0uL,
-                lastReadTimelineAt = 200uL,
-                lastReadMessageIdHex = "msg-new",
-            )
-        val merged = requireNotNull(mergeMarkReadChatListRow(current, incoming))
-        assertEquals("msg-new", merged.lastMessage?.messageIdHex)
-        assertEquals(0uL, merged.unreadCount)
-        assertEquals(false, merged.hasUnread)
-        assertEquals(null, merged.firstUnreadMessageIdHex)
-        assertEquals(0uL, merged.unreadMentionCount)
-        assertEquals(false, merged.unreadMention)
-        assertEquals("msg-new", merged.lastReadMessageIdHex)
-        assertEquals(200uL, merged.lastReadTimelineAt)
+        val current = row(200uL, 2uL, 100uL, messageId = "msg-new", unreadMentionCount = 1uL)
+        val incoming = row(100uL, 0uL, 200uL, "msg-new", messageId = "msg-old")
+        assertClearedUnread(requireNotNull(mergeMarkReadChatListRow(current, incoming)), "msg-new", 200uL)
     }
 
     @Test
     fun preservesManualUnreadWhenClearingReadDerivedFields() {
-        val current =
-            row(
-                messageId = idB,
-                lastMessageAt = 100uL,
-                unreadCount = 1uL,
-                lastReadTimelineAt = 50uL,
-                manuallyMarkedUnread = true,
-            )
-        val incoming =
-            row(
-                messageId = idA,
-                lastMessageAt = 100uL,
-                unreadCount = 0uL,
-                lastReadTimelineAt = 100uL,
-                lastReadMessageIdHex = idB,
-                manuallyMarkedUnread = true,
-            )
+        val current = row(100uL, 1uL, 50uL, messageId = idB, manuallyMarkedUnread = true)
+        val incoming = row(100uL, 0uL, 100uL, idB, messageId = idA, manuallyMarkedUnread = true)
         val merged = requireNotNull(mergeMarkReadChatListRow(current, incoming))
         assertEquals(0uL, merged.unreadCount)
         assertEquals(false, merged.hasUnread)
@@ -152,15 +71,8 @@ class MarkReadChatListRowMergeTest {
 
     @Test
     fun preservesNewerLastMessageWhileAdvancingReadPointer() {
-        val current = row(messageId = "msg-new", lastMessageAt = 200uL, unreadCount = 1uL, lastReadTimelineAt = 100uL)
-        val incoming =
-            row(
-                messageId = "msg-old",
-                lastMessageAt = 100uL,
-                unreadCount = 0uL,
-                lastReadTimelineAt = 150uL,
-                lastReadMessageIdHex = "read-150",
-            )
+        val current = row(200uL, 1uL, 100uL, messageId = "msg-new")
+        val incoming = row(100uL, 0uL, 150uL, "read-150", messageId = "msg-old")
         val merged = requireNotNull(mergeMarkReadChatListRow(current, incoming))
         assertEquals("msg-new", merged.lastMessage?.messageIdHex)
         assertEquals(1uL, merged.unreadCount)
@@ -168,43 +80,38 @@ class MarkReadChatListRowMergeTest {
         assertEquals(150uL, merged.lastReadTimelineAt)
     }
 
-    private val idA = "a".repeat(64)
-    private val idB = "b".repeat(64)
-
-    /** Builds a chat list row with the given last message, unread counts and read marker. */
     private fun row(
-        messageId: String = "msg",
         lastMessageAt: ULong,
         unreadCount: ULong,
-        unreadMentionCount: ULong = 0uL,
         lastReadTimelineAt: ULong? = null,
         lastReadMessageIdHex: String? = null,
+        messageId: String = "msg",
+        unreadMentionCount: ULong = 0uL,
         includeLastMessage: Boolean = true,
         manuallyMarkedUnread: Boolean = false,
-    ) = stateBChatRow().copy(
-        unreadMentionCount = unreadMentionCount,
-        unreadMention = unreadMentionCount > 0uL,
-        groupIdHex = "group",
-        title = "Chat",
-        lastMessage =
-            if (includeLastMessage) {
-                stateBChatPreview().copy(
-                    messageIdHex = messageId,
-                    sender = "sender",
-                    senderDisplayName = "Sender",
-                    plaintext = "hello",
-                    timelineAt = lastMessageAt,
-                )
-            } else {
-                null
-            },
+    ) = unreadChatListRow(
+        messageId = messageId,
+        lastMessageAt = lastMessageAt,
         unreadCount = unreadCount,
-        hasUnread = unreadCount > 0uL,
-        firstUnreadMessageIdHex = messageId.takeIf { unreadCount > 0uL },
-        lastReadMessageIdHex = lastReadMessageIdHex,
         lastReadTimelineAt = lastReadTimelineAt,
-        updatedAt = lastMessageAt,
+        lastReadMessageIdHex = lastReadMessageIdHex,
+        includeLastMessage = includeLastMessage,
+        unreadMentionCount = unreadMentionCount,
         manuallyMarkedUnread = manuallyMarkedUnread,
-        lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
     )
+
+    private fun assertClearedUnread(
+        merged: ChatListRowFfi,
+        expectedId: String,
+        expectedAt: ULong,
+    ) {
+        assertEquals(expectedId, merged.lastMessage?.messageIdHex)
+        assertEquals(0uL, merged.unreadCount)
+        assertEquals(false, merged.hasUnread)
+        assertEquals(null, merged.firstUnreadMessageIdHex)
+        assertEquals(0uL, merged.unreadMentionCount)
+        assertEquals(false, merged.unreadMention)
+        assertEquals(expectedId, merged.lastReadMessageIdHex)
+        assertEquals(expectedAt, merged.lastReadTimelineAt)
+    }
 }

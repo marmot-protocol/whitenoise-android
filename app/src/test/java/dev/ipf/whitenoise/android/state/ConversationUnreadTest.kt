@@ -4,202 +4,90 @@ import dev.ipf.marmotkit.TimelineThreadRefFfi
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Covers the pure unread/read-anchor logic behind the conversation screen's
- * "jump to newest" badge, the first-unread anchor on chat open, and the
- * scroll-driven mark-read pointer:
- *
- *  - [firstUnreadReceivedIndex] — where to drop the user on chat open.
- *  - [countUnreadIncoming]      — the FAB badge count.
- *  - [nextReadAnchor]           — the monotonic read pointer.
- *
- * These guard the regressions surfaced during review: scroll-up must not
- * resurrect the count or move the read pointer backwards, and load-older
- * prepends must not over-count (id-anchored, not index-anchored).
- */
+/** Pure unread/read-anchor logic for jump-to-newest, first-unread entry anchor, and monotonic read pointer. */
 class ConversationUnreadTest {
-    // ---- two-stage jump-to-newest target -----------------------------------
+    private val isMention: (TimelineMessage) -> Boolean = { it.record.messageIdHex.startsWith("m") }
 
     @Test
     fun unreadJump_initialUnreadStackIsOwnedByEntryAnchor() {
-        val state =
-            reconcileConversationUnreadJump(
-                current = ConversationUnreadJumpState(),
-                timeline = listOf(received("r1"), received("r2")),
-                readAnchorMessageId = "r1",
-                unreadCount = 1,
-                nearBottom = false,
-            )
+        val state = jump(ConversationUnreadJumpState(), listOf(r("r1"), r("r2")), anchor = "r1", unread = 1)
         assertEquals(null, state.pendingMessageId)
         assertEquals(true, state.unreadStackActive)
         assertEquals(true, state.initialized)
     }
 
-    /** A notification landing seeds the backlog target, which survives reconciliation while it stays loaded. */
     @Test
     fun unreadJump_landingSeededBacklogSurvivesReconciliationUntilItLeavesTheWindow() {
         val seeded = ConversationUnreadJumpState(pendingMessageId = "r1", unreadStackActive = true, initialized = true)
-        val kept =
-            reconcileConversationUnreadJump(
-                current = seeded,
-                timeline = listOf(received("r1"), received("r2"), received("r3")),
-                readAnchorMessageId = null,
-                unreadCount = 3,
-                nearBottom = false,
-            )
-        val retired =
-            reconcileConversationUnreadJump(
-                current = seeded,
-                timeline = listOf(received("r2"), received("r3")),
-                readAnchorMessageId = null,
-                unreadCount = 3,
-                nearBottom = false,
-            )
+        val kept = jump(seeded, listOf(r("r1"), r("r2"), r("r3")), anchor = null, unread = 3)
+        val retired = jump(seeded, listOf(r("r2"), r("r3")), anchor = null, unread = 3)
         assertEquals("r1", kept.pendingMessageId)
         assertEquals(null, retired.pendingMessageId)
     }
 
-    /** The account's own message from another of its devices is never unread nor the place an unread jump lands. */
     @Test
     fun ownMessageFromAnotherDeviceIsNeverUnread() {
-        val own = received("own").copy(fromOtherOwnDevice = true)
-        val timeline = listOf(received("r1"), own, received("r2"))
+        val own = r("own").copy(fromOtherOwnDevice = true)
+        val timeline = listOf(r("r1"), own, r("r2"))
         assertEquals(1, countUnreadIncoming(timeline, readAnchorMessageId = "r1"))
         assertEquals(2, firstUnreadReceivedIndex(timeline, unreadCount = 1))
         assertEquals(0, firstUnreadReceivedIndex(timeline, unreadCount = 2))
-        assertEquals(0, countUnreadIncoming(listOf(received("r1"), own), readAnchorMessageId = "r1"))
+        assertEquals(0, countUnreadIncoming(listOf(r("r1"), own), readAnchorMessageId = "r1"))
     }
 
     @Test
     fun unreadJump_freezesFirstEligibleArrivalUntilStackResets() {
-        val ready =
-            reconcileConversationUnreadJump(
-                current = ConversationUnreadJumpState(),
-                timeline = listOf(received("r1")),
-                readAnchorMessageId = "r1",
-                unreadCount = 0,
-                nearBottom = false,
-            )
-        val captured =
-            reconcileConversationUnreadJump(
-                current = ready,
-                timeline = listOf(received("r1"), received("r2")),
-                readAnchorMessageId = "r1",
-                unreadCount = 1,
-                nearBottom = false,
-            )
-        val laterArrival =
-            reconcileConversationUnreadJump(
-                current = captured,
-                timeline = listOf(received("r1"), received("r2"), received("r3")),
-                readAnchorMessageId = "r1",
-                unreadCount = 2,
-                nearBottom = false,
-            )
+        val ready = jump(ConversationUnreadJumpState(), listOf(r("r1")), anchor = "r1", unread = 0)
+        val captured = jump(ready, listOf(r("r1"), r("r2")), anchor = "r1", unread = 1)
+        val laterArrival = jump(captured, listOf(r("r1"), r("r2"), r("r3")), anchor = "r1", unread = 2)
         assertEquals("r2", captured.pendingMessageId)
         assertEquals("r2", laterArrival.pendingMessageId)
     }
 
     @Test
     fun unreadJump_skipsOutgoingEditsAndDerivedGroupRows() {
-        val ready = ConversationUnreadJumpState(initialized = true)
-        val state =
-            reconcileConversationUnreadJump(
-                current = ready,
-                timeline =
-                    listOf(
-                        received("anchor"),
-                        sent("outgoing"),
-                        message("edit", direction = "received", kind = 1009uL),
-                        groupSystem("group-state"),
-                        received("destination"),
-                    ),
-                readAnchorMessageId = "anchor",
-                unreadCount = 1,
-                nearBottom = false,
+        val timeline =
+            listOf(
+                r("anchor"),
+                s("outgoing"),
+                notifTimelineMsg("edit", direction = "received", kind = 1009uL),
+                g("group-state"),
+                r("destination"),
             )
+        val state = jump(ConversationUnreadJumpState(initialized = true), timeline, anchor = "anchor", unread = 1)
         assertEquals("destination", state.pendingMessageId)
     }
 
     @Test
     fun unreadJump_consumedOrMissingTargetCannotRetargetCurrentStack() {
-        val captured =
-            ConversationUnreadJumpState(pendingMessageId = "r2", unreadStackActive = true, initialized = true)
-        val missing =
-            reconcileConversationUnreadJump(
-                current = captured,
-                timeline = listOf(received("r1"), received("r3")),
-                readAnchorMessageId = "r1",
-                unreadCount = 1,
-                nearBottom = false,
-            )
-        val laterArrival =
-            reconcileConversationUnreadJump(
-                current = missing,
-                timeline = listOf(received("r1"), received("r3"), received("r4")),
-                readAnchorMessageId = "r1",
-                unreadCount = 2,
-                nearBottom = false,
-            )
+        val captured = ConversationUnreadJumpState("r2", unreadStackActive = true, initialized = true)
+        val missing = jump(captured, listOf(r("r1"), r("r3")), anchor = "r1", unread = 1)
+        val laterArrival = jump(missing, listOf(r("r1"), r("r3"), r("r4")), anchor = "r1", unread = 2)
         assertEquals(null, missing.pendingMessageId)
         assertEquals(null, laterArrival.pendingMessageId)
     }
 
     @Test
     fun unreadJump_tailSuppressesStackAndZeroUnreadArmsNextStack() {
-        val captured =
-            ConversationUnreadJumpState(pendingMessageId = "r2", unreadStackActive = true, initialized = true)
-        val atTail =
-            reconcileConversationUnreadJump(
-                current = captured,
-                timeline = listOf(received("r1"), received("r2")),
-                readAnchorMessageId = "r1",
-                unreadCount = 1,
-                nearBottom = true,
-            )
-        val reset =
-            reconcileConversationUnreadJump(
-                current = atTail,
-                timeline = listOf(received("r1"), received("r2")),
-                readAnchorMessageId = "r2",
-                unreadCount = 0,
-                nearBottom = true,
-            )
-        val nextStack =
-            reconcileConversationUnreadJump(
-                current = reset,
-                timeline = listOf(received("r1"), received("r2"), received("r3")),
-                readAnchorMessageId = "r2",
-                unreadCount = 1,
-                nearBottom = false,
-            )
+        val captured = ConversationUnreadJumpState("r2", unreadStackActive = true, initialized = true)
+        val atTail = jump(captured, listOf(r("r1"), r("r2")), anchor = "r1", unread = 1, nearBottom = true)
+        val reset = jump(atTail, listOf(r("r1"), r("r2")), anchor = "r2", unread = 0, nearBottom = true)
+        val nextStack = jump(reset, listOf(r("r1"), r("r2"), r("r3")), anchor = "r2", unread = 1)
         assertEquals(null, atTail.pendingMessageId)
         assertEquals(false, reset.unreadStackActive)
         assertEquals("r3", nextStack.pendingMessageId)
     }
 
-    /** Prepending recovered history must not retarget a pending unread jump to an old message. */
     @Test
     fun recoveredOlderPagePreservesThePendingUnreadTarget() {
-        val captured =
-            ConversationUnreadJumpState(pendingMessageId = "r2", unreadStackActive = true, initialized = true)
-        val recovered =
-            reconcileConversationUnreadJump(
-                current = captured,
-                timeline = listOf(received("older-1"), received("older-2"), received("r1"), received("r2")),
-                readAnchorMessageId = "r1",
-                unreadCount = 1,
-                nearBottom = false,
-            )
-        assertEquals(captured, recovered)
+        val captured = ConversationUnreadJumpState("r2", unreadStackActive = true, initialized = true)
+        val timeline = listOf(r("older-1"), r("older-2"), r("r1"), r("r2"))
+        assertEquals(captured, jump(captured, timeline, anchor = "r1", unread = 1))
     }
-
-    // ---- firstUnreadReceivedIndex -------------------------------------------
 
     @Test
     fun firstUnread_returnsMinusOne_whenNothingUnread() {
-        val timeline = listOf(received("r1"), sent("s1"))
-        assertEquals(-1, firstUnreadReceivedIndex(timeline, unreadCount = 0))
+        assertEquals(-1, firstUnreadReceivedIndex(listOf(r("r1"), s("s1")), unreadCount = 0))
     }
 
     @Test
@@ -209,94 +97,56 @@ class ConversationUnreadTest {
 
     @Test
     fun firstUnread_singleUnread_returnsLastReceivedIndex() {
-        val timeline = listOf(received("r1"), received("r2"))
-        // 1 unread => the newest received row.
-        assertEquals(1, firstUnreadReceivedIndex(timeline, unreadCount = 1))
+        assertEquals(1, firstUnreadReceivedIndex(listOf(r("r1"), r("r2")), unreadCount = 1))
     }
 
     @Test
     fun firstUnread_countsBackwardOverInterleavedSends() {
-        // index: 0:r1 1:s1 2:r2 3:s2 4:r3   (3 received total)
-        val timeline = listOf(received("r1"), sent("s1"), received("r2"), sent("s2"), received("r3"))
-        // 2 unread => second-from-newest received => r2 at index 2.
+        val timeline = listOf(r("r1"), s("s1"), r("r2"), s("s2"), r("r3"))
         assertEquals(2, firstUnreadReceivedIndex(timeline, unreadCount = 2))
-        // 3 unread => oldest received => r1 at index 0.
         assertEquals(0, firstUnreadReceivedIndex(timeline, unreadCount = 3))
     }
 
     @Test
     fun firstUnread_returnsMinusOne_whenUnreadExceedsLoadedReceived() {
-        // Only 2 received in the window but projection says 5 unread.
-        val timeline = listOf(sent("s1"), received("r1"), received("r2"))
-        assertEquals(-1, firstUnreadReceivedIndex(timeline, unreadCount = 5))
+        assertEquals(-1, firstUnreadReceivedIndex(listOf(s("s1"), r("r1"), r("r2")), unreadCount = 5))
     }
 
     @Test
     fun firstUnread_returnsMinusOne_whenAllSent() {
-        val timeline = listOf(sent("s1"), sent("s2"))
-        assertEquals(-1, firstUnreadReceivedIndex(timeline, unreadCount = 1))
+        assertEquals(-1, firstUnreadReceivedIndex(listOf(s("s1"), s("s2")), unreadCount = 1))
     }
 
     @Test
     fun firstUnread_skipsTrailingSentRow() {
-        // Pinning the "reverse walk skips sent" branch in isolation. A naive
-        // impl returning `timeline.lastIndex - (unreadCount - 1)` would pick
-        // the trailing sent row (index 1); the contract is the newest
-        // *received* (index 0).
-        val timeline = listOf(received("r1"), sent("s1"))
-        assertEquals(0, firstUnreadReceivedIndex(timeline, unreadCount = 1))
+        assertEquals(0, firstUnreadReceivedIndex(listOf(r("r1"), s("s1")), unreadCount = 1))
     }
 
     @Test
     fun firstUnread_notificationBacklogAnchorsOldestInsteadOfNewestNotifiedMessage() {
-        val newestNotificationMessageId = "r5"
-        val timeline =
-            listOf(
-                received("r1"),
-                received("r2"),
-                received("r3"),
-                received("r4"),
-                received(newestNotificationMessageId),
-            )
+        val timeline = unreadReceivedRange(1, 6)
         val anchorIndex = firstUnreadReceivedIndex(timeline, unreadCount = 5)
         assertEquals("r1", timeline[anchorIndex].record.messageIdHex)
-        assertEquals(newestNotificationMessageId, timeline.last().record.messageIdHex)
+        assertEquals("r5", timeline.last().record.messageIdHex)
     }
-
-    // ---- countUnreadIncoming ------------------------------------------------
 
     @Test
     fun restoredOlderViewportCannotRegressDurableReadAnchor() {
-        val timeline = (1..58).map { received("r$it") }
-        val anchor =
-            advanceConversationReadAnchor(
-                timeline = timeline,
-                currentUiAnchorId = null,
-                durableAnchorId = "r38",
-                candidateIndex = 19,
-            )
+        val timeline = unreadReceivedRange(1, 59)
+        val anchor = advanceConversationReadAnchor(timeline, null, durableAnchorId = "r38", candidateIndex = 19)
         assertEquals("r38", anchor)
         assertEquals(20, countUnreadIncoming(timeline, anchor))
     }
 
     @Test
     fun restoredWindowBeforeDurableAnchorKeepsOffWindowWatermark() {
-        val timeline = (1..30).map { received("r$it") }
-        assertEquals(
-            "r80",
-            advanceConversationReadAnchor(
-                timeline = timeline,
-                currentUiAnchorId = null,
-                durableAnchorId = "r80",
-                candidateIndex = 19,
-            ),
-        )
+        val timeline = unreadReceivedRange(1, 31)
+        assertEquals("r80", advanceConversationReadAnchor(timeline, null, durableAnchorId = "r80", candidateIndex = 19))
     }
 
-    /** The loaded tail replaces an expired off-window watermark and clears the local badge. */
     @Test
     fun fullyLoadedTailRebasesDurableAnchorThatExpiredOutOfTheTimeline() {
-        val timeline = (1..3).map { received("r$it") }
+        val timeline = unreadReceivedRange(1, 4)
         val anchor =
             advanceConversationReadAnchor(
                 timeline = timeline,
@@ -314,7 +164,7 @@ class ConversationUnreadTest {
         val durableId = "11".repeat(32)
         val confirmedId = "22".repeat(32)
         val optimisticId = "123e4567-e89b-12d3-a456-426614174000"
-        val timeline = listOf(received(durableId), sent(confirmedId))
+        val timeline = listOf(r(durableId), s(confirmedId))
         val anchor = advanceConversationReadAnchor(timeline, optimisticId, durableId, candidateIndex = 1)
         assertEquals(confirmedId, anchor)
         assertEquals(0, countUnreadIncoming(timeline, anchor))
@@ -322,53 +172,32 @@ class ConversationUnreadTest {
 
     @Test
     fun reconciledEntryUnreadClearsInflatedProjectionWhenLoadedAnchorIsAtBottom() {
-        val timeline = listOf(received("r1"), received("r2"), received("r3"))
-        assertEquals(
-            0,
-            reconciledConversationEntryUnreadCount(
-                projectionUnread = 3,
-                timeline = timeline,
-                readAnchorMessageId = "r3",
-            ),
-        )
+        val timeline = unreadReceivedRange(1, 4)
+        assertEquals(0, reconciledConversationEntryUnreadCount(3, timeline, readAnchorMessageId = "r3"))
     }
 
     @Test
     fun reconciledEntryUnreadUsesMessagesAfterLoadedReadAnchor() {
-        val timeline = listOf(received("r1"), received("r2"), received("r3"))
-        assertEquals(
-            2,
-            reconciledConversationEntryUnreadCount(
-                projectionUnread = 3,
-                timeline = timeline,
-                readAnchorMessageId = "r1",
-            ),
-        )
+        val timeline = unreadReceivedRange(1, 4)
+        assertEquals(2, reconciledConversationEntryUnreadCount(3, timeline, readAnchorMessageId = "r1"))
     }
 
     @Test
     fun reconciledEntryUnreadPreservesBacklogLargerThanLoadedWindowWithoutAnchor() {
         assertEquals(
             50,
-            reconciledConversationEntryUnreadCount(
-                projectionUnread = 50,
-                timeline = listOf(received("r1"), received("r2")),
-                readAnchorMessageId = null,
-            ),
+            reconciledConversationEntryUnreadCount(50, listOf(r("r1"), r("r2")), readAnchorMessageId = null),
         )
     }
 
     @Test
     fun unreadCount_nullAnchor_countsAllReceived() {
-        val timeline = listOf(received("r1"), sent("s1"), received("r2"))
-        assertEquals(2, countUnreadIncoming(timeline, readAnchorMessageId = null))
+        assertEquals(2, countUnreadIncoming(listOf(r("r1"), s("s1"), r("r2")), readAnchorMessageId = null))
     }
 
     @Test
     fun unreadCount_skipsGroupSystemRows() {
-        // Kind-1210 rows arrive direction=received but are derived state
-        // facts, not messages — they must not inflate the FAB badge.
-        val timeline = listOf(received("r1"), groupSystem("g1"), received("r2"), groupSystem("g2"))
+        val timeline = listOf(r("r1"), g("g1"), r("r2"), g("g2"))
         assertEquals(1, countUnreadIncoming(timeline, readAnchorMessageId = "r1"))
         assertEquals(2, countUnreadIncoming(timeline, readAnchorMessageId = null))
     }
@@ -380,189 +209,130 @@ class ConversationUnreadTest {
 
     @Test
     fun unreadCount_anchorAtLastRow_isZero() {
-        val timeline = listOf(received("r1"), received("r2"))
-        assertEquals(0, countUnreadIncoming(timeline, readAnchorMessageId = "r2"))
+        assertEquals(0, countUnreadIncoming(listOf(r("r1"), r("r2")), readAnchorMessageId = "r2"))
     }
 
     @Test
     fun unreadCount_anchorMidList_countsOnlyReceivedAfter() {
-        // 0:r1 1:s1 2:r2 3:r3 ; anchor at s1 => received after = r2, r3.
-        val timeline = listOf(received("r1"), sent("s1"), received("r2"), received("r3"))
-        assertEquals(2, countUnreadIncoming(timeline, readAnchorMessageId = "s1"))
+        assertEquals(2, countUnreadIncoming(listOf(r("r1"), s("s1"), r("r2"), r("r3")), readAnchorMessageId = "s1"))
     }
 
     @Test
     fun unreadCount_ownSendsAfterAnchorAreNotCounted() {
-        // Outgoing messages must never bump the unread badge.
-        val timeline = listOf(received("r1"), sent("s1"), sent("s2"))
-        assertEquals(0, countUnreadIncoming(timeline, readAnchorMessageId = "r1"))
+        assertEquals(0, countUnreadIncoming(listOf(r("r1"), s("s1"), s("s2")), readAnchorMessageId = "r1"))
     }
 
     @Test
     fun unreadCount_missingAnchor_fallsBackToCountingAll() {
-        // Documented fallback: an anchor that has dropped out of the loaded
-        // window is treated as "nothing read yet".
-        val timeline = listOf(received("r1"), received("r2"))
-        assertEquals(2, countUnreadIncoming(timeline, readAnchorMessageId = "evicted"))
+        assertEquals(2, countUnreadIncoming(listOf(r("r1"), r("r2")), readAnchorMessageId = "evicted"))
     }
 
     @Test
     fun unreadCount_missingAnchor_treatsAsNothingRead_withInterleavedSends() {
-        // Strengthened version of the missing-anchor case. A buggy
-        // fallback that silently mapped "not found" to index 0 would compute
-        // drop(1) here = [sent, received] → 1 received, mismatching the
-        // intended "count all received in window" → 2.
-        val timeline = listOf(received("r1"), sent("s1"), received("r2"))
-        assertEquals(2, countUnreadIncoming(timeline, readAnchorMessageId = "evicted"))
+        assertEquals(2, countUnreadIncoming(listOf(r("r1"), s("s1"), r("r2")), readAnchorMessageId = "evicted"))
     }
 
-    /** Uses the live projection when older paging evicts the UI's durable read watermark. */
     @Test
     fun unreadCount_duplicateAnchorId_bindsToFirstOccurrence() {
-        // Locks `indexOfFirst` semantics. If two rows share a messageIdHex
-        // (optimistic-then-confirmed window during retry), the anchor binds
-        // to the earlier position — so `drop(anchorIdx + 1)` includes the
-        // later duplicate as still-unread.
-        val timeline = listOf(received("r1"), received("r1"), received("r2"))
-        assertEquals(2, countUnreadIncoming(timeline, readAnchorMessageId = "r1"))
+        assertEquals(2, countUnreadIncoming(listOf(r("r1"), r("r1"), r("r2")), readAnchorMessageId = "r1"))
     }
 
     @Test
     fun unreadCount_isStableWhenOlderMessagesArePrepended() {
-        // Regression: badge must not over-count when "load older" prepends
-        // history. Anchor id stays valid; only its index shifts.
-        val before = listOf(received("r1"), received("r2"), received("r3"))
-        val afterPrepend = listOf(received("old1"), received("old2")) + before
-        // Anchor on r2: one received after it (r3) in both layouts.
+        val before = unreadReceivedRange(1, 4)
+        val afterPrepend = listOf(r("old1"), r("old2")) + before
         assertEquals(1, countUnreadIncoming(before, readAnchorMessageId = "r2"))
         assertEquals(1, countUnreadIncoming(afterPrepend, readAnchorMessageId = "r2"))
     }
 
-    // ---- nextReadAnchor -----------------------------------------------------
-
     @Test
     fun nextAnchor_nullCurrent_adoptsCandidate() {
-        val timeline = listOf(received("r1"), received("r2"))
-        assertEquals("r2", nextReadAnchor(timeline, currentAnchorId = null, candidateIndex = 1))
+        assertEquals("r2", nextReadAnchor(listOf(r("r1"), r("r2")), currentAnchorId = null, candidateIndex = 1))
     }
 
     @Test
     fun nextAnchor_advancesWhenCandidateDeeper() {
-        val timeline = listOf(received("r1"), received("r2"), received("r3"))
-        assertEquals("r3", nextReadAnchor(timeline, currentAnchorId = "r1", candidateIndex = 2))
+        assertEquals("r3", nextReadAnchor(unreadReceivedRange(1, 4), currentAnchorId = "r1", candidateIndex = 2))
     }
 
     @Test
     fun nextAnchor_scrollUp_keepsCurrentAnchor_noRegression() {
-        // Regression: settling on a shallower row (scroll up) must NOT move
-        // the read pointer backwards.
-        val timeline = listOf(received("r1"), received("r2"), received("r3"))
-        assertEquals("r3", nextReadAnchor(timeline, currentAnchorId = "r3", candidateIndex = 0))
+        assertEquals("r3", nextReadAnchor(unreadReceivedRange(1, 4), currentAnchorId = "r3", candidateIndex = 0))
     }
 
     @Test
     fun nextAnchor_sameRow_keepsCurrentAnchor() {
-        val timeline = listOf(received("r1"), received("r2"))
-        // Candidate equals current position (not strictly deeper) => unchanged.
-        assertEquals("r2", nextReadAnchor(timeline, currentAnchorId = "r2", candidateIndex = 1))
+        assertEquals("r2", nextReadAnchor(listOf(r("r1"), r("r2")), currentAnchorId = "r2", candidateIndex = 1))
     }
 
     @Test
     fun nextAnchor_missingCandidateRow_keepsCurrentAnchor() {
-        val timeline = listOf(received("r1"))
-        // candidateIndex out of range -> getOrNull null -> keep current.
-        assertEquals("r1", nextReadAnchor(timeline, currentAnchorId = "r1", candidateIndex = 9))
+        assertEquals("r1", nextReadAnchor(listOf(r("r1")), currentAnchorId = "r1", candidateIndex = 9))
     }
 
     @Test
     fun nextAnchor_blankCandidateId_keepsCurrentAnchor() {
-        // Direct cover of the `candidateId.isNullOrBlank()` branch — a row
-        // with empty messageIdHex (e.g., an optimistic write pre-confirmation
-        // that never received an FFI id) must not become the read anchor.
-        val timeline = listOf(received("r1"), message(id = "", direction = "received"))
+        val timeline = listOf(r("r1"), notifTimelineMsg("", direction = "received"))
         assertEquals("r1", nextReadAnchor(timeline, currentAnchorId = "r1", candidateIndex = 1))
     }
 
     @Test
     fun nextAnchor_currentAnchorEvicted_resetsToCandidate() {
-        val timeline = listOf(received("r2"), received("r3"))
-        // "r1" trimmed out of the window -> anchorIdx < 0 -> adopt candidate.
-        assertEquals("r3", nextReadAnchor(timeline, currentAnchorId = "r1", candidateIndex = 1))
+        assertEquals("r3", nextReadAnchor(listOf(r("r2"), r("r3")), currentAnchorId = "r1", candidateIndex = 1))
     }
 
     @Test
     fun nextAnchor_scrollUpAfterPrepend_stillNoRegression() {
-        // Combined: load-older prepended two rows (every index +2), then the
-        // user scrolls up. Position comparison stays valid via the id lookup,
-        // so the anchor holds.
-        val timeline = listOf(received("old1"), received("old2"), received("r1"), received("r2"), received("r3"))
-        // Anchor on r3 (now index 4); user scrolls up to old2 (index 1).
+        val timeline = listOf(r("old1"), r("old2"), r("r1"), r("r2"), r("r3"))
         assertEquals("r3", nextReadAnchor(timeline, currentAnchorId = "r3", candidateIndex = 1))
     }
 
-    // ---- end-to-end: scroll down then up ------------------------------------
-
     @Test
     fun readingForwardThenScrollingUp_decrementsThenHolds() {
-        val timeline = listOf(received("r1"), received("r2"), received("r3"))
-        var anchor: String? = null
-        // Land at bottom on open (index 2).
-        anchor = nextReadAnchor(timeline, anchor, candidateIndex = 2)
+        val timeline = unreadReceivedRange(1, 4)
+        var anchor: String? = nextReadAnchor(timeline, currentAnchorId = null, candidateIndex = 2)
         assertEquals("r3", anchor)
         assertEquals(0, countUnreadIncoming(timeline, anchor))
-        // New incoming arrives -> still unread until seen.
-        val grown = timeline + received("r4")
+        val grown = timeline + r("r4")
         assertEquals(1, countUnreadIncoming(grown, anchor))
-        // User scrolls back up to re-read; anchor must hold and the freshly
-        // arrived r4 must stay counted as unread.
         anchor = nextReadAnchor(grown, anchor, candidateIndex = 0)
         assertEquals("r3", anchor)
         assertEquals(1, countUnreadIncoming(grown, anchor))
-        // User scrolls down to r4 -> read pointer advances, badge clears.
         anchor = nextReadAnchor(grown, anchor, candidateIndex = 3)
         assertEquals("r4", anchor)
         assertEquals(0, countUnreadIncoming(grown, anchor))
     }
 
-    // ---- unreadReceivedMentionIds (jump-to-mention chip) --------------------
-
-    private val isMention: (TimelineMessage) -> Boolean = { it.record.messageIdHex.startsWith("m") }
-
-    /** The account mentioning itself from another of its devices raises no mention chip. */
     @Test
     fun mentions_fromTheAccountsOtherDeviceAreNotUnread() {
-        val own = received("m2").copy(fromOtherOwnDevice = true)
-        assertEquals(listOf("m1"), unreadReceivedMentionIds(listOf(received("m1"), own), null, isMention))
+        val own = r("m2").copy(fromOtherOwnDevice = true)
+        assertEquals(listOf("m1"), unreadReceivedMentionIds(listOf(r("m1"), own), null, isMention))
     }
 
     @Test
     fun mentions_nullAnchor_countsAllReceivedMentions() {
-        val timeline = listOf(received("m1"), received("r2"), received("m3"))
-        assertEquals(listOf("m1", "m3"), unreadReceivedMentionIds(timeline, null, isMention))
+        assertEquals(listOf("m1", "m3"), unreadReceivedMentionIds(listOf(r("m1"), r("r2"), r("m3")), null, isMention))
     }
 
     @Test
     fun mentions_missingAnchorHidesChip() {
-        // A non-null watermark outside the loaded window means the mention may
-        // already be read. Hide the in-chat chip rather than resurrecting a stale
-        // mention after recreating the conversation.
-        val timeline = listOf(received("m1"), received("m2"))
-        assertEquals(emptyList<String>(), unreadReceivedMentionIds(timeline, "not-in-window", isMention))
+        assertEquals(
+            emptyList<String>(),
+            unreadReceivedMentionIds(listOf(r("m1"), r("m2")), "not-in-window", isMention),
+        )
     }
 
     @Test
     fun mentions_anchorSet_countsOnlyAfterAnchor() {
-        val timeline = listOf(received("m1"), received("r2"), received("m3"))
-        assertEquals(listOf("m3"), unreadReceivedMentionIds(timeline, "r2", isMention))
+        assertEquals(listOf("m3"), unreadReceivedMentionIds(listOf(r("m1"), r("r2"), r("m3")), "r2", isMention))
     }
 
     @Test
     fun mentions_excludeSentNonMentionAndNonChatKinds() {
-        val timeline = listOf(received("m1"), sent("m2"), received("r3"), groupSystem("m4"))
+        val timeline = listOf(r("m1"), s("m2"), r("r3"), g("m4"))
         assertEquals(listOf("m1"), unreadReceivedMentionIds(timeline, null, isMention))
     }
 
-    /** A thread message counts as chat to MDK, so its mention raises the chip; a parentless 1111 does not. */
     @Test
     fun mentions_includeThreadMessagesButNotParentlessComments() {
         val thread = threadRow("m1", TimelineThreadRefFfi(rootMessageIdHex = "root", parentMessageIdHex = "parent"))
@@ -570,52 +340,25 @@ class ConversationUnreadTest {
         assertEquals(listOf("m1"), unreadReceivedMentionIds(listOf(thread, comment), null, isMention))
     }
 
-    // ---- helpers ------------------------------------------------------------
+    private fun jump(
+        current: ConversationUnreadJumpState,
+        timeline: List<TimelineMessage>,
+        anchor: String?,
+        unread: Int,
+        nearBottom: Boolean = false,
+    ) = reconcileConversationUnreadJump(current, timeline, anchor, unread, nearBottom)
 
-    /** A received kind-1111 row MDK projected with [thread] as its place in a NIP-22 thread. */
     private fun threadRow(
         id: String,
         thread: TimelineThreadRefFfi?,
     ): TimelineMessage {
-        val row = projectedTimelineMessage(message(id, direction = "received", kind = 1111uL).record)
+        val row = projectedTimelineMessage(notifTimelineMsg(id, direction = "received", kind = 1111uL).record)
         return row.copy(projected = row.projected?.copy(thread = thread))
     }
 
-    private fun received(
-        id: String,
-        recordedAt: ULong = 1uL,
-    ): TimelineMessage = message(id, direction = "received", recordedAt = recordedAt)
+    private fun r(id: String) = unreadReceived(id)
 
-    private fun sent(
-        id: String,
-        recordedAt: ULong = 1uL,
-    ): TimelineMessage = message(id, direction = "sent", recordedAt = recordedAt)
+    private fun s(id: String) = unreadSent(id)
 
-    private fun groupSystem(
-        id: String,
-        recordedAt: ULong = 1uL,
-    ): TimelineMessage = message(id, direction = "received", recordedAt = recordedAt, kind = 1210uL)
-
-    /** Builds a timeline message with the given id, direction, recording time, status and kind. */
-    private fun message(
-        id: String,
-        direction: String,
-        recordedAt: ULong = 1uL,
-        status: MessageStatus = if (direction == "received") MessageStatus.Received else MessageStatus.Sent,
-        kind: ULong = 9uL,
-    ): TimelineMessage =
-        TimelineMessage(
-            id = "msg:$id",
-            record =
-                StateRecords.messageRecord(
-                    messageIdHex = id,
-                    direction = direction,
-                    sender = if (direction == "received") "bob" else "alice",
-                    plaintext = "text-$id",
-                    kind = kind,
-                    recordedAt = recordedAt,
-                    receivedAt = recordedAt,
-                ),
-            status = status,
-        )
+    private fun g(id: String) = unreadSystem(id)
 }

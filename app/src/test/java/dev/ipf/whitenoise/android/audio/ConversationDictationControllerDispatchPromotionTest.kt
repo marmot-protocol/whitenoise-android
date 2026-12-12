@@ -24,82 +24,66 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
     /** Provider segment processing is still capture; only an accepted completion action owns a button spinner. */
     @Test
     fun providerSegmentProcessingAcceptsSendWithoutPretendingToPaste() {
-        val fixture = fixture(draft = TextFieldValue(""))
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        fixture.platform.listener.onReady()
-        fixture.platform.listener.onEndOfSpeech()
+        val f = fixture()
+        f.start()
+        f.platform.listener.onReady()
+        f.platform.listener.onEndOfSpeech()
 
-        assertTrue(fixture.controller.captureInProgress)
-        assertEquals(null, fixture.controller.processingDeliveryMode)
+        assertTrue(f.controller.captureInProgress)
+        assertNull(f.controller.processingDeliveryMode)
 
-        fixture.controller.send()
-
-        assertFalse(fixture.controller.captureInProgress)
-        assertEquals(ConversationDictationDeliveryMode.SendOnFinish, fixture.controller.processingDeliveryMode)
+        f.controller.send()
+        assertFalse(f.controller.captureInProgress)
+        assertEquals(ConversationDictationDeliveryMode.SendOnFinish, f.controller.processingDeliveryMode)
     }
 
     /** An accepted completion action owns one continuous spinner while queued caller audio drains. */
     @Test
     fun sendSpinnerSurvivesStartingListeningAndProcessingAcrossQueuedChunks() {
-        val platform = FakePlatform().apply { pendingCallerAudio = true }
-        val fixture = fixture(draft = TextFieldValue(""), platform = platform)
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        fixture.controller.send()
+        val platform = callerAudioPlatform()
+        val f = fixture(platform = platform)
+        f.sendAndResult("first")
+        assertTrue(f.isStarting)
+        assertEquals(ConversationDictationDeliveryMode.SendOnFinish, f.controller.processingDeliveryMode)
 
-        platform.listener.onResult("first")
-        assertTrue(fixture.controller.state is ConversationDictationState.Starting)
-        assertEquals(ConversationDictationDeliveryMode.SendOnFinish, fixture.controller.processingDeliveryMode)
-
-        fixture.scheduler.runDelay(50L)
+        f.scheduler.runDelay(50L)
         platform.listener.onReady()
-        assertTrue(fixture.controller.state is ConversationDictationState.Listening)
-        assertEquals(ConversationDictationDeliveryMode.SendOnFinish, fixture.controller.processingDeliveryMode)
+        assertTrue(f.isListening)
+        assertEquals(ConversationDictationDeliveryMode.SendOnFinish, f.controller.processingDeliveryMode)
 
         platform.listener.onEndOfSpeech()
-        assertTrue(fixture.controller.state is ConversationDictationState.Processing)
-        assertEquals(ConversationDictationDeliveryMode.SendOnFinish, fixture.controller.processingDeliveryMode)
+        assertTrue(f.isProcessing)
+        assertEquals(ConversationDictationDeliveryMode.SendOnFinish, f.controller.processingDeliveryMode)
 
-        platform.pendingCallerAudio = false
-        platform.listener.onResult("second")
-        assertEquals("first second", fixture.drafts.getValue(key()).text)
-        assertTrue(fixture.controller.state is ConversationDictationState.Idle)
-        assertEquals(null, fixture.controller.processingDeliveryMode)
+        f.finishPending("second")
+        f.assertIdle("first second")
+        assertNull(f.controller.processingDeliveryMode)
     }
 
     @Test
     fun firstCompletionChoiceWinsAndDoesNotLeakIntoTheNextSession() {
         var sendCalls = 0
-        val fixture =
-            fixture(
-                draft = TextFieldValue(""),
-                sendTranscriptIfOriginUnchanged = {
-                    sendCalls += 1
-                    true
-                },
-            )
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        fixture.controller.paste()
-        fixture.controller.send()
-        fixture.platform.listener.onResult("first")
-        assertEquals("first", fixture.drafts.getValue(key()).text)
+        val f = fixture(sendTranscriptIfOriginUnchanged = countSend { sendCalls += 1 })
+        f.start()
+        f.controller.paste()
+        f.controller.send()
+        f.onResult("first")
+        assertEquals("first", f.text)
         assertEquals(0, sendCalls)
 
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        fixture.scheduler.runDelay(500L)
-        fixture.controller.send()
-        fixture.controller.paste()
-        fixture.platform.listener.onResult("second")
-        // No delivery scope exists: preserve the chosen Send without performing the later rejected Paste.
-        assertTrue(fixture.controller.state is ConversationDictationState.Idle)
-        assertEquals("first second", fixture.drafts.getValue(key()).text)
-        fixture.controller.dismissFailure()
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        fixture.scheduler.runDelay(500L)
-        fixture.controller.paste()
-        fixture.controller.send()
-        fixture.platform.listener.onResult("third")
-        assertTrue(fixture.controller.state is ConversationDictationState.Idle)
-        assertEquals("first second third", fixture.drafts.getValue(key()).text)
+        f.start()
+        f.scheduler.runDelay(500L)
+        f.controller.send()
+        f.controller.paste()
+        f.onResult("second")
+        f.assertIdle("first second")
+        f.controller.dismissFailure()
+        f.start()
+        f.scheduler.runDelay(500L)
+        f.controller.paste()
+        f.controller.send()
+        f.onResult("third")
+        f.assertIdle("first second third")
         assertEquals(0, sendCalls)
     }
 
@@ -109,25 +93,11 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
     fun sendActionOverridesStoredPastePreference() =
         runTest {
             val sent = mutableListOf<String>()
-            val fixture =
-                fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
-                    targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        sent += request.payload
-                        true
-                    },
-                )
-
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            fixture.controller.send()
-            fixture.platform.listener.onResult("dictated")
+            val f = sendFixture(this, targetValidator = AVAILABLE_TARGET, send = recordPayloads(sent))
+            f.sendAndResult("dictated")
             advanceUntilIdle()
-
             assertEquals(listOf("Draft dictated"), sent)
-            assertEquals("", fixture.drafts.getValue(key()).text)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+            f.assertIdle("")
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -135,31 +105,26 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
     fun failureAfterDispatchRemainsUncertainWithoutAllowingAnotherSend() =
         runTest {
             var sends = 0
-            val fixture =
-                fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        assertTrue(request.beginDispatch())
-                        sends += 1
-                        error("unconfirmed dispatch")
-                    },
-                )
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            fixture.controller.send()
-            fixture.platform.listener.onResult("dictated")
+            val f =
+                sendFixture(this) { request ->
+                    assertTrue(request.beginDispatch())
+                    sends += 1
+                    error("unconfirmed dispatch")
+                }
+            f.sendAndResult("dictated")
             advanceUntilIdle()
 
-            assertEquals("Draft dictated", fixture.drafts.getValue(key()).text)
-            val failed = fixture.controller.state as ConversationDictationState.Failed
-            assertEquals(ConversationDictationFailure.DeliveryUnknown, failed.reason)
-            assertEquals("dictated", failed.retainedTranscript)
-            fixture.controller.send()
-            fixture.controller.paste()
+            f.assertFailed(
+                reason = ConversationDictationFailure.DeliveryUnknown,
+                retained = "dictated",
+                expectedText = "Draft dictated",
+            )
+            f.controller.send()
+            f.controller.paste()
             assertEquals(1, sends)
-            assertEquals("Draft dictated", fixture.drafts.getValue(key()).text)
-            assertFalse(fixture.controller.hasDurableSession)
-            assertFalse(fixture.controller.ownsMicrophone)
+            assertEquals("Draft dictated", f.text)
+            assertFalse(f.controller.hasDurableSession)
+            assertFalse(f.controller.ownsMicrophone)
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -168,27 +133,20 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
         runTest {
             val commitLock = CompletableDeferred<Unit>()
             var sends = 0
-            val fixture =
-                fixture(
-                    draft = TextFieldValue("Draft"),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        commitLock.await()
-                        if (request.beginDispatch()) sends += 1
-                        true
-                    },
-                )
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            fixture.controller.send()
-            fixture.platform.listener.onResult("dictated")
+            val f =
+                sendFixture(this, draft = TextFieldValue("Draft")) { request ->
+                    commitLock.await()
+                    if (request.beginDispatch()) sends += 1
+                    true
+                }
+            f.sendAndResult("dictated")
             runCurrent()
-            fixture.controller.cancel()
+            f.controller.cancel()
             commitLock.complete(Unit)
             advanceUntilIdle()
 
             assertEquals(0, sends)
-            assertEquals("Draft", fixture.drafts.getValue(key()).text)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+            f.assertIdle("Draft")
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -197,32 +155,25 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
         runTest {
             val completion = CompletableDeferred<Boolean>()
             var sends = 0
-            val fixture =
-                fixture(
-                    draft = TextFieldValue("Draft"),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        assertTrue(request.beginDispatch())
-                        sends += 1
-                        completion.await()
-                    },
-                )
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            fixture.controller.send()
-            fixture.platform.listener.onResult("dictated")
+            val f =
+                sendFixture(this, draft = TextFieldValue("Draft")) { request ->
+                    assertTrue(request.beginDispatch())
+                    sends += 1
+                    completion.await()
+                }
+            f.sendAndResult("dictated")
             runCurrent()
-            fixture.controller.cancel()
-            fixture.controller.send()
-            fixture.controller.paste()
+            f.controller.cancel()
+            f.controller.send()
+            f.controller.paste()
 
-            assertTrue(fixture.controller.deliveryInProgress)
-            assertTrue(fixture.controller.blocksNewRequest)
-            assertFalse(fixture.controller.completionActionsEnabled)
+            assertTrue(f.controller.deliveryInProgress)
+            assertTrue(f.controller.blocksNewRequest)
+            assertFalse(f.controller.completionActionsEnabled)
             completion.complete(true)
             advanceUntilIdle()
             assertEquals(1, sends)
-            assertEquals("", fixture.drafts.getValue(key()).text)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+            f.assertIdle("")
         }
 
     /** Involuntary foreground-service loss cannot recall a send after dispatch has been claimed. */
@@ -231,30 +182,24 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
     fun serviceTeardownAfterDispatchDoesNotCancelTheSend() =
         runTest {
             val completion = CompletableDeferred<Boolean>()
-            val fixture =
-                fixture(
-                    draft = TextFieldValue("Draft"),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        assertTrue(request.beginDispatch())
-                        completion.await()
-                    },
-                )
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            val token = requireNotNull(fixture.controller.notificationSessionToken)
-            fixture.controller.send()
-            fixture.platform.listener.onResult("dictated")
+            val f =
+                sendFixture(this, draft = TextFieldValue("Draft")) { request ->
+                    assertTrue(request.beginDispatch())
+                    completion.await()
+                }
+            f.start()
+            val token = requireNotNull(f.controller.notificationSessionToken)
+            f.controller.send()
+            f.onResult("dictated")
             runCurrent()
 
-            assertTrue(fixture.controller.deliveryInProgress)
-            fixture.controller.onDurableServiceDestroyed(token)
-            assertTrue(fixture.controller.deliveryInProgress)
+            assertTrue(f.controller.deliveryInProgress)
+            f.controller.onDurableServiceDestroyed(token)
+            assertTrue(f.controller.deliveryInProgress)
 
             completion.complete(true)
             advanceUntilIdle()
-
-            assertEquals("", fixture.drafts.getValue(key()).text)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+            f.assertIdle("")
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -263,22 +208,18 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
         runTest {
             val pending = CompletableDeferred<Boolean>()
             val timedOut =
-                fixture(
-                    draft = TextFieldValue("Draft"),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        request.beginDispatch()
-                        pending.await()
-                    },
-                )
-            timedOut.controller.requestStart(ACCOUNT, GROUP, timedOut.drafts.getValue(key()))
-            timedOut.controller.send()
-            timedOut.platform.listener.onResult("dictated")
+                sendFixture(this, draft = TextFieldValue("Draft")) { request ->
+                    request.beginDispatch()
+                    pending.await()
+                }
+            timedOut.sendAndResult("dictated")
             advanceUntilIdle()
-            assertEquals("dictated Draft", timedOut.drafts.getValue(key()).text)
-            val timedOutFailure = timedOut.controller.state as ConversationDictationState.Failed
-            assertEquals(ConversationDictationFailure.DeliveryUnknown, timedOutFailure.reason)
-            assertEquals("dictated", timedOutFailure.retainedTranscript)
+            val timedOutFailure =
+                timedOut.assertFailed(
+                    reason = ConversationDictationFailure.DeliveryUnknown,
+                    retained = "dictated",
+                    expectedText = "dictated Draft",
+                )
             assertFalse(timedOut.controller.hasDurableSession)
             timedOut.controller.onAppForegrounded()
             timedOut.scheduler.advanceBy(30 * 60 * 1_000L)
@@ -286,17 +227,10 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
             assertFalse(timedOut.controller.hasDurableSession)
 
             val rejected =
-                fixture(
-                    draft = TextFieldValue("Draft"),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { error("draft lookup failed before dispatch") },
-                )
-            rejected.controller.requestStart(ACCOUNT, GROUP, rejected.drafts.getValue(key()))
-            rejected.controller.send()
-            rejected.platform.listener.onResult("dictated")
+                sendFixture(this, draft = TextFieldValue("Draft")) { error("draft lookup failed before dispatch") }
+            rejected.sendAndResult("dictated")
             advanceUntilIdle()
-            assertEquals("dictated Draft", rejected.drafts.getValue(key()).text)
-            assertTrue(rejected.controller.state is ConversationDictationState.Idle)
+            rejected.assertIdle("dictated Draft")
         }
 
     /** Releases dictation as soon as the pending bubble is visible, without cancelling its transport. */
@@ -307,10 +241,10 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
             val sendStarted = CompletableDeferred<Unit>()
             val finishSend = CompletableDeferred<Boolean>()
             var durableStops = 0
-            val fixture =
+            val f =
                 fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
-                    targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
+                    draft = draftOf("Draft", atEnd = true),
+                    targetValidator = AVAILABLE_TARGET,
                     targetValidationScope = this,
                     stopDurableSession = { durableStops += 1 },
                     sendTranscriptIfOriginUnchanged = { request ->
@@ -320,21 +254,19 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
                         finishSend.await().also(request.onTextSendSettled)
                     },
                 )
-
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            val sessionId = requireNotNull(fixture.controller.state.sessionId)
+            f.start()
+            val sessionId = requireNotNull(f.controller.state.sessionId)
             ShadowLog.clear()
-            fixture.controller.send()
-            fixture.platform.listener.onResult("dictated")
+            f.controller.send()
+            f.onResult("dictated")
             runCurrent()
 
             assertTrue(sendStarted.isCompleted)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
-            assertFalse(fixture.controller.hasDurableSession)
-            assertFalse(fixture.controller.ownsMicrophone)
+            f.assertIdle("")
+            assertFalse(f.controller.hasDurableSession)
+            assertFalse(f.controller.ownsMicrophone)
             assertEquals(1, durableStops)
-            assertEquals("", fixture.drafts.getValue(key()).text)
-            assertEquals(1, fixture.controller.pendingSendRevision(ACCOUNT, GROUP))
+            assertEquals(1, f.controller.pendingSendRevision(ACCOUNT, GROUP))
 
             finishSend.complete(true)
             advanceUntilIdle()
@@ -347,10 +279,10 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
             assertEquals(listOf("pending_visible", "durably_accepted"), sendOutcomes.map { it["outcome"] })
             assertEquals(listOf(sessionId, sessionId), sendOutcomes.map { it["session"] })
             assertEquals(0L, sendOutcomes.last()["active_session"])
-            assertFalse(fixture.controller.hasDurableSession)
+            assertFalse(f.controller.hasDurableSession)
             assertEquals(1, durableStops)
-            assertEquals(1, fixture.controller.pendingSendRevision(ACCOUNT, GROUP))
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+            assertEquals(1, f.controller.pendingSendRevision(ACCOUNT, GROUP))
+            assertTrue(f.isIdle)
         }
 
     /** A rejected Send restores text immediately; an edited composer is sent once and never resent. */
@@ -360,45 +292,26 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
         runTest {
             var sendCalls = 0
             val rejected =
-                fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
-                    targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = {
-                        sendCalls += 1
-                        false
-                    },
-                )
-            rejected.controller.requestStart(ACCOUNT, GROUP, rejected.drafts.getValue(key()))
-            rejected.controller.send()
-            rejected.platform.listener.onResult("dictated")
+                sendFixture(this, targetValidator = AVAILABLE_TARGET, send = countSend(accept = false) { sendCalls++ })
+            rejected.sendAndResult("dictated")
             advanceUntilIdle()
-
             assertEquals(1, sendCalls)
-            assertEquals("Draft dictated", rejected.drafts.getValue(key()).text)
-            assertTrue(rejected.controller.state is ConversationDictationState.Idle)
+            rejected.assertIdle("Draft dictated")
 
             val edited =
-                fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
-                    targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        assertEquals("Draft dictated changed", request.payload)
-                        sendCalls += 1
-                        true
-                    },
-                )
-            edited.controller.requestStart(ACCOUNT, GROUP, edited.drafts.getValue(key()))
-            edited.edit(key(), TextFieldValue("Draft changed"))
+                sendFixture(this, targetValidator = AVAILABLE_TARGET) { request ->
+                    assertEquals("Draft dictated changed", request.payload)
+                    sendCalls += 1
+                    true
+                }
+            edited.start()
+            edited.editDraft("Draft changed")
             edited.controller.send()
-            edited.platform.listener.onResult("dictated")
+            edited.onResult("dictated")
             advanceUntilIdle()
 
-            // The edit is sent with the transcript at the remapped cursor, exactly once.
             assertEquals(2, sendCalls)
-            assertEquals("", edited.drafts.getValue(key()).text)
-            assertTrue(edited.controller.state is ConversationDictationState.Idle)
+            edited.assertIdle("")
             edited.controller.retry()
             advanceUntilIdle()
             assertEquals(2, sendCalls)
@@ -411,34 +324,27 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
         runTest {
             var accepted = false
             val sent = mutableListOf<String>()
-            val fixture =
-                fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        if (accepted && request.beginDispatch()) {
-                            sent += request.payload
-                            true
-                        } else {
-                            false
-                        }
-                    },
-                )
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            fixture.controller.send()
-            fixture.platform.listener.onResult("dictated")
+            val f =
+                sendFixture(this) { request ->
+                    if (accepted && request.beginDispatch()) {
+                        sent += request.payload
+                        true
+                    } else {
+                        false
+                    }
+                }
+            f.sendAndResult("dictated")
             advanceUntilIdle()
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
-            val recognizers = fixture.platform.sessions.size
+            assertTrue(f.isIdle)
+            val recognizers = f.platform.sessions.size
             accepted = true
-            fixture.controller.retry()
+            f.controller.retry()
             advanceUntilIdle()
-            fixture.controller.retry()
-            assertEquals(recognizers, fixture.platform.sessions.size)
+            f.controller.retry()
+            assertEquals(recognizers, f.platform.sessions.size)
             assertTrue(sent.isEmpty())
-            assertEquals("Draft dictated", fixture.drafts.getValue(key()).text)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
-            assertFalse(fixture.controller.hasDurableSession)
+            f.assertIdle("Draft dictated")
+            assertFalse(f.controller.hasDurableSession)
         }
 
     /** A definite pre-transport rollback releases saved text to the normal composer. */
@@ -448,34 +354,26 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
         runTest {
             var reject = true
             val sent = mutableListOf<String>()
-            val fixture =
-                fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        assertTrue(request.beginDispatch())
-                        if (reject) {
-                            request.onDispatchRejectedBeforeTransport()
-                            false
-                        } else {
-                            sent += request.payload
-                            true
-                        }
-                    },
-                )
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            fixture.controller.send()
-            fixture.platform.listener.onResult("dictated")
+            val f =
+                sendFixture(this) { request ->
+                    assertTrue(request.beginDispatch())
+                    if (reject) {
+                        request.onDispatchRejectedBeforeTransport()
+                        false
+                    } else {
+                        sent += request.payload
+                        true
+                    }
+                }
+            f.sendAndResult("dictated")
             advanceUntilIdle()
-            assertEquals("Draft dictated", fixture.drafts.getValue(key()).text)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+            f.assertIdle("Draft dictated")
             reject = false
-            fixture.controller.retry()
+            f.controller.retry()
             advanceUntilIdle()
-            fixture.controller.retry()
+            f.controller.retry()
             assertTrue(sent.isEmpty())
-            assertEquals("Draft dictated", fixture.drafts.getValue(key()).text)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+            f.assertIdle("Draft dictated")
         }
 
     /** A concurrent same-text mutation after rollback cannot be mistaken for this dispatch's revision. */
@@ -484,32 +382,22 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
     fun retryCannotAbsorbExternalGenerationDuringRollback() =
         runTest {
             var sends = 0
-            lateinit var fixture: Fixture
-            fixture =
+            lateinit var f: Fixture
+            f =
                 fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
+                    draft = draftOf("Draft", atEnd = true),
                     targetValidationScope = this,
-                    onDraftWritten = { value ->
-                        if (value.text == "Draft") fixture.edit(key(), value)
-                    },
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        sends++
-                        assertTrue(request.beginDispatch())
-                        request.onDispatchRejectedBeforeTransport()
-                        false
-                    },
+                    onDraftWritten = { value -> if (value.text == "Draft") f.edit(key(), value) },
+                    sendTranscriptIfOriginUnchanged = preTransportRejectSend { sends++ },
                 )
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            fixture.controller.send()
-            fixture.platform.listener.onResult("dictated")
+            f.sendAndResult("dictated")
             advanceUntilIdle()
-            fixture.controller.retry()
+            f.controller.retry()
             advanceUntilIdle()
             assertEquals(1, sends)
-            assertEquals("Draft dictated", fixture.drafts.getValue(key()).text)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
-            fixture.controller.paste()
-            assertEquals("Draft dictated", fixture.drafts.getValue(key()).text)
+            f.assertIdle("Draft dictated")
+            f.controller.paste()
+            assertEquals("Draft dictated", f.text)
             assertEquals(1, sends)
         }
 
@@ -521,10 +409,9 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
             val validation = CompletableDeferred<ConversationDictationTargetValidation>()
             var validationCalls = 0
             var sendCalls = 0
-            val fixture =
-                fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
-                    targetValidationScope = this,
+            val f =
+                sendFixture(
+                    this,
                     targetValidator = { _, _ ->
                         if (++validationCalls == 1) {
                             ConversationDictationTargetValidation.Available
@@ -532,26 +419,21 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
                             validation.await()
                         }
                     },
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        ++sendCalls > 1 && request.beginDispatch()
-                    },
-                )
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            fixture.controller.send()
-            fixture.platform.listener.onResult("dictated")
+                ) { request -> ++sendCalls > 1 && request.beginDispatch() }
+            f.sendAndResult("dictated")
             runCurrent()
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
-            fixture.controller.retry()
+            assertTrue(f.isIdle)
+            f.controller.retry()
             runCurrent()
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
-            assertFalse(fixture.controller.captureInProgress)
-            assertNull(fixture.controller.processingDeliveryMode)
-            assertFalse(fixture.controller.completionActionsEnabled)
+            assertTrue(f.isIdle)
+            assertFalse(f.controller.captureInProgress)
+            assertNull(f.controller.processingDeliveryMode)
+            assertFalse(f.controller.completionActionsEnabled)
             assertEquals(1, sendCalls)
             validation.complete(ConversationDictationTargetValidation.Available)
             advanceUntilIdle()
             assertEquals(1, sendCalls)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+            assertTrue(f.isIdle)
         }
 
     /** An editor change while Send drains is sent once with the transcript; Retry and Paste never resend. */
@@ -560,30 +442,20 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
     fun draftChangedWhileExplicitSendDrainsIsSentOnce() =
         runTest {
             val sent = mutableListOf<String>()
-            val fixture =
-                fixture(
-                    draft = TextFieldValue("Draft"),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        sent += request.payload
-                        true
-                    },
-                )
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            fixture.controller.send()
-            fixture.edit(key(), TextFieldValue("New draft"))
-            fixture.platform.listener.onResult("dictated")
+            val f = sendFixture(this, draft = TextFieldValue("Draft"), send = recordPayloads(sent))
+            f.start()
+            f.controller.send()
+            f.editDraft("New draft")
+            f.onResult("dictated")
             advanceUntilIdle()
             assertEquals(listOf("New draft dictated"), sent)
-            assertEquals("", fixture.drafts.getValue(key()).text)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
-            fixture.controller.retry()
+            f.assertIdle("")
+            f.controller.retry()
             advanceUntilIdle()
-            fixture.controller.paste()
+            f.controller.paste()
             advanceUntilIdle()
             assertEquals(listOf("New draft dictated"), sent)
-            assertEquals("", fixture.drafts.getValue(key()).text)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+            f.assertIdle("")
         }
 
     /**
@@ -595,27 +467,22 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
     fun sameTextSemanticGenerationChangeIsSentOnceAtItsNewRevision() =
         runTest {
             val fenced = mutableListOf<Pair<Long, String>>()
-            val fixture =
-                fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = { request ->
-                        fenced += request.expectedDraftRevision to request.payload
-                        true
-                    },
-                )
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            fixture.controller.send()
-            fixture.edit(key(), TextFieldValue("Draft", TextRange(5)))
-            fixture.platform.listener.onResult("dictated")
+            val f =
+                sendFixture(this) { request ->
+                    fenced += request.expectedDraftRevision to request.payload
+                    true
+                }
+            f.start()
+            f.controller.send()
+            f.editDraft("Draft", atEnd = true)
+            f.onResult("dictated")
             advanceUntilIdle()
-            fixture.controller.retry()
+            f.controller.retry()
             advanceUntilIdle()
-            fixture.controller.paste()
+            f.controller.paste()
             advanceUntilIdle()
             assertEquals(listOf(1L to "Draft dictated"), fenced)
-            assertEquals("", fixture.drafts.getValue(key()).text)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+            f.assertIdle("")
         }
 
     /** Verifies cancellation invalidates queued validation and prevents a later automatic send. */
@@ -624,257 +491,169 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
     fun cancelledSessionCannotDispatchAQueuedAutoSend() =
         runTest {
             var sendCalls = 0
-            val fixture =
-                fixture(
-                    draft = TextFieldValue("Draft", TextRange(5)),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = {
-                        sendCalls += 1
-                        true
-                    },
-                )
-            fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-            fixture.controller.send()
-            fixture.platform.listener.onResult("dictated")
-
-            fixture.controller.cancel()
+            val f = sendFixture(this, send = countSend { sendCalls += 1 })
+            f.sendAndResult("dictated")
+            f.controller.cancel()
             advanceUntilIdle()
-
             assertEquals(0, sendCalls)
-            assertEquals("Draft", fixture.drafts.getValue(key()).text)
-            assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+            f.assertIdle("Draft")
         }
 
     @Test
     fun unavailableProviderAndPermanentPermissionDenialAreDeterministic() {
-        val unavailable = fixture(draft = TextFieldValue(""), platform = FakePlatform(available = false))
-        unavailable.controller.requestStart(ACCOUNT, GROUP, unavailable.drafts.getValue(key()))
-        assertEquals(
-            ConversationDictationFailure.ProviderUnavailable,
-            (unavailable.controller.state as ConversationDictationState.Failed).reason,
-        )
+        val unavailable = fixture(platform = FakePlatform(available = false))
+        unavailable.start()
+        unavailable.assertFailed(reason = ConversationDictationFailure.ProviderUnavailable)
 
-        val denied = fixture(draft = TextFieldValue(""), platform = FakePlatform(hasPermission = false))
-        denied.controller.requestStart(ACCOUNT, GROUP, denied.drafts.getValue(key()))
+        val denied = fixture(platform = FakePlatform(hasPermission = false))
+        denied.start()
         denied.controller.onPermissionResult(granted = false, permanentlyDenied = true)
-        assertEquals(
-            ConversationDictationFailure.PermissionPermanentlyDenied,
-            (denied.controller.state as ConversationDictationState.Failed).reason,
-        )
+        denied.assertFailed(reason = ConversationDictationFailure.PermissionPermanentlyDenied)
     }
 
     @Test
     fun microphoneLeaseRejectsConcurrentCaptureAndReleasesExactlyOnce() {
         var available = false
         var releases = 0
-        val fixture =
-            fixture(
-                draft = TextFieldValue(""),
-                tryAcquireMicrophone = { available },
-                releaseMicrophone = { releases += 1 },
-            )
+        val f = fixture(tryAcquireMicrophone = { available }, releaseMicrophone = { releases += 1 })
 
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        assertEquals(
-            ConversationDictationFailure.MicrophoneInUse,
-            (fixture.controller.state as ConversationDictationState.Failed).reason,
-        )
+        f.start()
+        f.assertFailed(reason = ConversationDictationFailure.MicrophoneInUse)
         assertEquals(0, releases)
 
         available = true
-        fixture.controller.retry()
-        val listener = fixture.platform.listener
-        fixture.controller.cancel()
-        fixture.controller.cancel()
+        f.controller.retry()
+        val listener = f.platform.listener
+        f.controller.cancel()
+        f.controller.cancel()
         listener.onError(ConversationDictationFailure.Unknown)
 
         assertEquals(1, releases)
-        assertEquals(1, fixture.platform.session.cancelCalls)
-        assertEquals(1, fixture.platform.session.destroyCalls)
+        assertEquals(1, f.platform.session.cancelCalls)
+        assertEquals(1, f.platform.session.destroyCalls)
     }
 
     @Test
     fun watchdogBoundsStartingListeningAndProcessing() {
-        val fixture = fixture(draft = TextFieldValue(""))
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
+        val f = fixture()
+        f.start()
+        f.scheduler.runLatest()
+        f.assertFailed(reason = ConversationDictationFailure.TimedOut)
+        assertTrue(f.platform.session.cancelled)
 
-        fixture.scheduler.runLatest()
+        f.controller.retry()
+        f.scheduler.runDelay(500L)
+        f.platform.listener.onReady()
+        f.scheduler.runLatest()
+        assertTrue(f.isProcessing)
+        assertTrue(f.platform.session.stopped)
 
-        assertEquals(
-            ConversationDictationFailure.TimedOut,
-            (fixture.controller.state as ConversationDictationState.Failed).reason,
-        )
-        assertTrue(fixture.platform.session.cancelled)
-
-        fixture.controller.retry()
-        fixture.scheduler.runDelay(500L)
-        fixture.platform.listener.onReady()
-        fixture.scheduler.runLatest()
-        assertTrue(fixture.controller.state is ConversationDictationState.Processing)
-        assertTrue(fixture.platform.session.stopped)
-
-        fixture.scheduler.runLatest()
-        assertEquals(
-            ConversationDictationFailure.TimedOut,
-            (fixture.controller.state as ConversationDictationState.Failed).reason,
-        )
+        f.scheduler.runLatest()
+        f.assertFailed(reason = ConversationDictationFailure.TimedOut)
     }
 
     /** Verifies a configured automatic session still bounds a broken rapid empty-generation loop. */
     @Test
     fun repeatedNoSpeechCallbacksStopAfterABoundedNumberOfRestarts() {
-        val fixture =
-            fixture(
-                draft = TextFieldValue(""),
-                finishAfterSilenceMillis = { 3_000L },
-            )
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-
+        val f = fixture(finishAfterSilenceMillis = { 3_000L })
+        f.start()
         repeat(2) {
-            fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
-            assertTrue(fixture.controller.state is ConversationDictationState.Starting)
-            fixture.scheduler.runDelay(500L)
+            f.onError(ConversationDictationFailure.NoSpeech)
+            assertTrue(f.isStarting)
+            f.scheduler.runDelay(500L)
         }
-        fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
-
-        assertEquals(
-            ConversationDictationFailure.NoSpeech,
-            (fixture.controller.state as ConversationDictationState.Failed).reason,
-        )
-        assertEquals(3, fixture.platform.sessions.size)
-        assertFalse(fixture.controller.hasDurableSession)
+        f.onError(ConversationDictationFailure.NoSpeech)
+        f.assertFailed(reason = ConversationDictationFailure.NoSpeech)
+        assertEquals(3, f.platform.sessions.size)
+        assertFalse(f.controller.hasDurableSession)
     }
 
     /** Rapid provider NoSpeech callbacks cannot override the user's manual-finish preference. */
     @Test
     fun manualFinishSurvivesRapidNoSpeechUntilDone() {
-        val fixture = fixture(draft = TextFieldValue(""))
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-
-        repeat(5) {
-            fixture.platform.listener.onReady()
-            fixture.scheduler.advanceBy(1_000L)
-            fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
-            assertTrue(fixture.controller.state is ConversationDictationState.Starting)
-            fixture.scheduler.advanceBy(500L)
-        }
-
-        assertTrue(fixture.controller.hasDurableSession)
-        assertEquals(6, fixture.platform.sessions.size)
-
-        fixture.controller.stop()
-        assertTrue(fixture.platform.session.stopped)
-        fixture.platform.listener.onResult("final words")
-
-        assertTrue(fixture.controller.state is ConversationDictationState.Idle)
-        assertFalse(fixture.controller.hasDurableSession)
-        assertEquals("final words", fixture.drafts.getValue(key()).text)
+        val f = repeatManualNoSpeech(count = 5, listenMillis = 1_000L)
+        f.controller.stop()
+        assertTrue(f.platform.session.stopped)
+        f.onResult("final words")
+        f.assertIdle("final words")
+        assertFalse(f.controller.hasDurableSession)
     }
 
     @Test
     fun ordinaryNoSpeechSurvivesTwoMinutesWithoutConsumingRapidLoopBudget() {
-        val fixture = fixture(draft = TextFieldValue(""))
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-
-        repeat(54) {
-            fixture.platform.listener.onReady()
-            fixture.scheduler.advanceBy(2_000L)
-            fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
-            assertTrue(fixture.controller.state is ConversationDictationState.Starting)
-            fixture.scheduler.advanceBy(500L)
-        }
-
-        assertTrue(fixture.controller.hasDurableSession)
-        assertEquals(54 + 1, fixture.platform.sessions.size)
+        repeatManualNoSpeech(count = 54, listenMillis = 2_000L)
     }
 
     @Test
     fun providerDisconnectRetriesAtBoundedBackoffAndNeverReportsNetwork() {
-        val fixture = fixture(draft = TextFieldValue(""))
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-
+        val f = fixture()
+        f.start()
         listOf(500L, 1_000L, 2_000L).forEachIndexed { index, delay ->
-            fixture.platform.listener.onReady()
-            fixture.platform.listener.onError(ConversationDictationFailure.ProviderDisconnected)
-            assertTrue(fixture.controller.state is ConversationDictationState.Starting)
-            fixture.scheduler.advanceBy(delay - 1L)
-            assertEquals(index + 1, fixture.platform.sessions.size)
-            fixture.scheduler.advanceBy(1L)
-            assertEquals(index + 2, fixture.platform.sessions.size)
+            f.platform.listener.onReady()
+            f.onError(ConversationDictationFailure.ProviderDisconnected)
+            assertTrue(f.isStarting)
+            f.scheduler.advanceBy(delay - 1L)
+            assertEquals(index + 1, f.platform.sessions.size)
+            f.scheduler.advanceBy(1L)
+            assertEquals(index + 2, f.platform.sessions.size)
         }
-        fixture.platform.listener.onError(ConversationDictationFailure.ProviderDisconnected)
-
-        assertEquals(
-            ConversationDictationFailure.ProviderDisconnected,
-            (fixture.controller.state as ConversationDictationState.Failed).reason,
-        )
+        f.onError(ConversationDictationFailure.ProviderDisconnected)
+        f.assertFailed(reason = ConversationDictationFailure.ProviderDisconnected)
     }
 
     @Test
     fun pasteDuringReconnectFinalizesUsefulTextOnceAndFencesLateRestart() {
-        val fixture = fixture(draft = TextFieldValue(""))
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        fixture.platform.listener.onResult("keep this")
-        fixture.scheduler.advanceBy(500L)
-        fixture.platform.listener.onError(ConversationDictationFailure.ProviderDisconnected)
+        val f = fixture()
+        f.startSegment("keep this")
+        f.onError(ConversationDictationFailure.ProviderDisconnected)
 
-        fixture.controller.paste()
-        fixture.controller.send()
-        fixture.scheduler.advanceBy(500L)
+        f.controller.paste()
+        f.controller.send()
+        f.scheduler.advanceBy(500L)
 
-        assertEquals("keep this", fixture.drafts.getValue(key()).text)
-        assertEquals(1, fixture.writes)
-        assertEquals(2, fixture.platform.sessions.size)
-        assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+        f.assertIdle("keep this", expectedWrites = 1)
+        assertEquals(2, f.platform.sessions.size)
     }
 
     @Test
     fun delayedRestartRechecksTargetAndMicrophoneBeforeOpeningAnotherGeneration() {
         var targetPresent = true
-        val removed = fixture(draft = TextFieldValue(""), targetAvailable = { targetPresent })
-        removed.controller.requestStart(ACCOUNT, GROUP, removed.drafts.getValue(key()))
-        removed.platform.listener.onResult("retained")
+        val removed = fixture(targetAvailable = { targetPresent })
+        removed.start()
+        removed.onResult("retained")
         targetPresent = false
         removed.scheduler.advanceBy(500L)
-        assertEquals(
-            "retained",
-            (removed.controller.state as ConversationDictationState.Failed).retainedTranscript,
-        )
+        removed.assertFailed(retained = "retained")
         assertEquals(1, removed.platform.sessions.size)
 
-        val revoked = fixture(draft = TextFieldValue(""))
-        revoked.controller.requestStart(ACCOUNT, GROUP, revoked.drafts.getValue(key()))
-        revoked.platform.listener.onResult("retained")
+        val revoked = fixture()
+        revoked.start()
+        revoked.onResult("retained")
         revoked.platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.AppOpDenied
         revoked.scheduler.advanceBy(500L)
-        assertEquals("retained", revoked.drafts.getValue(key()).text)
-        assertTrue(revoked.controller.state is ConversationDictationState.Idle)
+        revoked.assertIdle("retained")
         assertEquals(1, revoked.platform.sessions.size)
     }
 
     @Test
     fun cancellationAndReplacementInsideDelayedProbesCannotReviveTheOldSession() {
-        val cancelled = fixture(draft = TextFieldValue(""))
-        cancelled.controller.requestStart(ACCOUNT, GROUP, cancelled.drafts.getValue(key()))
-        cancelled.platform.listener.onResult("retained")
+        val cancelled = fixture()
+        cancelled.start()
+        cancelled.onResult("retained")
         cancelled.platform.onMicrophoneAccessCheck = cancelled.controller::cancel
         cancelled.scheduler.advanceBy(500L)
-        assertTrue(cancelled.controller.state is ConversationDictationState.Idle)
+        assertTrue(cancelled.isIdle)
         assertEquals(1, cancelled.platform.sessions.size)
 
         val replacedPlatform = FakePlatform()
         lateinit var replaced: Fixture
-        replaced = fixture(draft = TextFieldValue(""), platform = replacedPlatform)
+        replaced = fixture(platform = replacedPlatform)
         replaced.drafts[OTHER_ACCOUNT to OTHER_GROUP] = TextFieldValue("Other")
-        replaced.controller.requestStart(ACCOUNT, GROUP, replaced.drafts.getValue(key()))
-        replaced.platform.listener.onResult("old")
+        replaced.start()
+        replaced.onResult("old")
         replacedPlatform.onRecognitionAvailableCheck = {
             replacedPlatform.onRecognitionAvailableCheck = null
-            replaced.controller.requestStart(
-                OTHER_ACCOUNT,
-                OTHER_GROUP,
-                replaced.drafts.getValue(OTHER_ACCOUNT to OTHER_GROUP),
-            )
+            replaced.start(OTHER_ACCOUNT, OTHER_GROUP)
         }
         replaced.scheduler.advanceBy(500L)
         assertTrue(replaced.controller.isOwnedBy(ACCOUNT, GROUP))
@@ -883,80 +662,62 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
 
     @Test
     fun configuredSilenceResetsForSubsequentSpeechAndPasteStillWins() {
-        val fixture =
-            fixture(
-                draft = TextFieldValue(""),
-                finishAfterSilenceMillis = { 3_000L },
-            )
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        fixture.platform.listener.onResult("first")
-        fixture.scheduler.advanceBy(500L)
-        fixture.platform.listener.onReady()
-        fixture.scheduler.advanceBy(1_000L)
-        fixture.platform.listener.onBeginningOfSpeech()
-        fixture.scheduler.advanceBy(2_500L)
-        assertTrue(fixture.controller.state is ConversationDictationState.Listening)
-        fixture.platform.listener.onResult("second")
-        fixture.controller.paste()
+        val f = fixture(finishAfterSilenceMillis = { 3_000L })
+        f.startSegment("first")
+        f.platform.listener.onReady()
+        f.scheduler.advanceBy(1_000L)
+        f.platform.listener.onBeginningOfSpeech()
+        f.scheduler.advanceBy(2_500L)
+        assertTrue(f.isListening)
+        f.onResult("second")
+        f.controller.paste()
 
-        assertEquals("first second", fixture.drafts.getValue(key()).text)
-        assertEquals(1, fixture.writes)
+        assertEquals("first second", f.text)
+        assertEquals(1, f.writes)
     }
 
     /** Verifies every generation watchdog preserves already recognized words in the draft. */
     @Test
     fun recognitionWatchdogsPreserveAccumulatedTranscriptInTheDraft() {
-        val starting = fixture(draft = TextFieldValue(""))
-        starting.controller.requestStart(ACCOUNT, GROUP, starting.drafts.getValue(key()))
-        starting.platform.listener.onResult("starting words")
-        starting.scheduler.advanceBy(500L)
-        starting.scheduler.runDelay(10_000L)
-        assertEquals("starting words", starting.drafts.getValue(key()).text)
-        assertTrue(starting.controller.state is ConversationDictationState.Idle)
-
-        val providerProcessing = fixture(draft = TextFieldValue(""))
-        providerProcessing.controller.requestStart(ACCOUNT, GROUP, providerProcessing.drafts.getValue(key()))
-        providerProcessing.platform.listener.onResult("provider words")
-        providerProcessing.scheduler.advanceBy(500L)
-        providerProcessing.platform.listener.onEndOfSpeech()
-        providerProcessing.scheduler.runDelay(20_000L)
-        assertEquals("provider words", providerProcessing.drafts.getValue(key()).text)
-        assertTrue(providerProcessing.controller.state is ConversationDictationState.Idle)
-
-        val manualStop = fixture(draft = TextFieldValue(""))
-        manualStop.controller.requestStart(ACCOUNT, GROUP, manualStop.drafts.getValue(key()))
-        manualStop.platform.listener.onResult("manual words")
-        manualStop.scheduler.advanceBy(500L)
-        manualStop.platform.listener.onBeginningOfSpeech()
-        manualStop.controller.stop()
-        manualStop.scheduler.runDelay(20_000L)
-        assertEquals("manual words", manualStop.drafts.getValue(key()).text)
-        assertTrue(manualStop.controller.state is ConversationDictationState.Idle)
+        val scenarios =
+            listOf<Triple<String, Long, (Fixture) -> Unit>>(
+                Triple("starting words", 10_000L) {},
+                Triple("provider words", 20_000L) { it.platform.listener.onEndOfSpeech() },
+                Triple("manual words", 20_000L) {
+                    it.platform.listener.onBeginningOfSpeech()
+                    it.controller.stop()
+                },
+            )
+        scenarios.forEach { (words, delay, trigger) ->
+            val f = fixture()
+            f.startSegment(words)
+            trigger(f)
+            f.scheduler.runDelay(delay)
+            f.assertIdle(words)
+        }
     }
 
     /** Verifies service-backed capture survives UI loss while fallback text is preserved automatically. */
     @Test
     fun backgroundAndTaskRemovalKeepDurableCaptureWhileFallbackTextRemainsSafe() {
-        val active = fixture(draft = TextFieldValue("Draft", TextRange(5)))
-        active.controller.requestStart(ACCOUNT, GROUP, active.drafts.getValue(key()))
+        val active = fixture(draft = draftOf("Draft", atEnd = true))
+        active.start()
         active.controller.onAppBackgrounded()
         active.controller.onTaskRemoved()
-        assertTrue(active.controller.state is ConversationDictationState.Starting)
+        assertTrue(active.isStarting)
         assertFalse(active.platform.session.cancelled)
         active.controller.cancel()
 
         val fallback = fixture(draft = TextFieldValue("Anchor", TextRange(3)))
-        fallback.controller.requestStart(ACCOUNT, GROUP, fallback.drafts.getValue(key()))
-        fallback.edit(key(), TextFieldValue("Rewritten"))
+        fallback.start()
+        fallback.editDraft("Rewritten")
         fallback.controller.stop()
-        fallback.platform.listener.onResult("keep me")
+        fallback.onResult("keep me")
         fallback.controller.onAppBackgrounded()
-        assertEquals("Rewritten keep me", fallback.drafts.getValue(key()).text)
-        assertTrue(fallback.controller.state is ConversationDictationState.Idle)
+        fallback.assertIdle("Rewritten keep me")
 
         val provider = fixture(draft = TextFieldValue("Provider"))
-        provider.controller.requestProviderActivityStart(ACCOUNT, GROUP, provider.drafts.getValue(key()))
-        provider.controller.beginProviderActivityLaunch(provider.controller.providerActivityRequestId)
+        provider.startProviderActivity()
         provider.controller.onAppBackgrounded()
         assertTrue(provider.controller.state is ConversationDictationState.ProviderActivityActive)
     }
@@ -964,16 +725,9 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
     /** Verifies service startup rejection and destruction release capture exactly once. */
     @Test
     fun durableServiceFailureAndDestructionReleaseCaptureDeterministically() {
-        val rejected =
-            fixture(
-                draft = TextFieldValue("Keep"),
-                startDurableSession = { _, _ -> false },
-            )
-        rejected.controller.requestStart(ACCOUNT, GROUP, rejected.drafts.getValue(key()))
-        assertEquals(
-            ConversationDictationFailure.Unknown,
-            (rejected.controller.state as ConversationDictationState.Failed).reason,
-        )
+        val rejected = fixture(draft = TextFieldValue("Keep"), startDurableSession = { _, _ -> false })
+        rejected.start()
+        rejected.assertFailed(reason = ConversationDictationFailure.Unknown)
         assertFalse(rejected.controller.ownsMicrophone)
 
         var serviceStops = 0
@@ -984,10 +738,10 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
                 stopDurableSession = { serviceStops += 1 },
                 releaseMicrophone = { microphoneReleases += 1 },
             )
-        destroyed.controller.requestStart(ACCOUNT, GROUP, destroyed.drafts.getValue(key()))
-        destroyed.controller.onDurableServiceDestroyed(requireNotNull(destroyed.controller.notificationSessionToken))
+        destroyed.start()
+        destroyed.destroyService()
 
-        assertTrue(destroyed.controller.state is ConversationDictationState.Idle)
+        assertTrue(destroyed.isIdle)
         assertEquals(1, microphoneReleases)
         assertEquals(0, serviceStops)
         assertTrue(destroyed.platform.session.cancelled)
@@ -1012,9 +766,7 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
                 providerDisclosureAccepted = { true },
                 markProviderDisclosureAccepted = {},
             )
-
         controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""))
-
         assertTrue(ownershipObservedByServiceStart)
         assertTrue(controller.hasDurableSession)
         assertTrue(platform.session.started)
@@ -1023,36 +775,32 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
     /** Enqueue success alone cannot acquire the microphone or create a recognizer. */
     @Test
     fun captureWaitsForPromotionAndDuplicateReadyDoesNotRestart() {
-        lateinit var ready: () -> Unit
         var acquisitions = 0
-        val fixture =
-            fixture(
-                draft = TextFieldValue("Keep"),
-                startDurableSession = { _, callback ->
-                    ready = callback
-                    true
-                },
+        val callbacks = mutableListOf<() -> Unit>()
+        val f =
+            queuedPromotionFixture(
+                callbacks = callbacks,
                 tryAcquireMicrophone = {
                     acquisitions++
                     true
                 },
             )
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        assertTrue(fixture.controller.hasDurableSession)
-        assertTrue(fixture.controller.completionActionsEnabled)
-        assertFalse(fixture.controller.ownsMicrophone)
-        assertTrue(fixture.platform.sessions.isEmpty())
-        ready()
-        ready()
+        f.start()
+        assertTrue(f.controller.hasDurableSession)
+        assertTrue(f.controller.completionActionsEnabled)
+        assertFalse(f.controller.ownsMicrophone)
+        assertTrue(f.platform.sessions.isEmpty())
+        callbacks[0]()
+        callbacks[0]()
         assertEquals(1, acquisitions)
-        assertEquals(1, fixture.platform.sessions.size)
-        assertTrue(fixture.platform.session.started)
+        assertEquals(1, f.platform.sessions.size)
+        assertTrue(f.platform.session.started)
     }
 
     /** Even a synchronous acknowledgement must wait for the enqueue result to be accepted. */
     @Test
     fun synchronousReadyCannotCaptureWhenEnqueueIsRejected() {
-        val fixture =
+        val f =
             fixture(
                 draft = TextFieldValue("Keep"),
                 startDurableSession = { _, ready ->
@@ -1060,99 +808,97 @@ class ConversationDictationControllerDispatchPromotionTest : ConversationDictati
                     false
                 },
             )
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        assertTrue(fixture.platform.sessions.isEmpty())
-        assertFalse(fixture.controller.ownsMicrophone)
-        assertFalse(fixture.controller.hasDurableSession)
-        assertEquals(
-            ConversationDictationFailure.Unknown,
-            (fixture.controller.state as ConversationDictationState.Failed).reason,
-        )
+        f.start()
+        assertTrue(f.platform.sessions.isEmpty())
+        assertFalse(f.controller.ownsMicrophone)
+        assertFalse(f.controller.hasDurableSession)
+        f.assertFailed(reason = ConversationDictationFailure.Unknown)
     }
 
     /** Late acknowledgement/destruction from a cancelled session cannot touch its replacement. */
     @Test
     fun stalePromotionCallbacksCannotReviveOrDestroyReplacement() {
         val callbacks = mutableListOf<() -> Unit>()
-        val fixture =
-            fixture(
-                draft = TextFieldValue("Keep"),
-                startDurableSession = { _, ready ->
-                    callbacks += ready
-                    true
-                },
-            )
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        val oldToken = requireNotNull(fixture.controller.notificationSessionToken)
-        fixture.controller.cancel()
+        val f = queuedPromotionFixture(callbacks)
+        f.start()
+        val oldToken = requireNotNull(f.controller.notificationSessionToken)
+        f.controller.cancel()
         callbacks[0]()
-        assertTrue(fixture.platform.sessions.isEmpty())
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
+        assertTrue(f.platform.sessions.isEmpty())
+        f.start()
         callbacks[0]()
-        fixture.controller.onDurableServiceDestroyed(oldToken)
-        fixture.controller.onDurableServiceStartFailed(oldToken)
-        assertTrue(fixture.controller.hasDurableSession)
-        assertTrue(fixture.platform.sessions.isEmpty())
+        f.controller.onDurableServiceDestroyed(oldToken)
+        f.controller.onDurableServiceStartFailed(oldToken)
+        assertTrue(f.controller.hasDurableSession)
+        assertTrue(f.platform.sessions.isEmpty())
         callbacks[1]()
-        assertEquals(1, fixture.platform.sessions.size)
+        assertEquals(1, f.platform.sessions.size)
     }
 
     @Test
     fun throwingPromotionProbeFailsOnlyItsOwningSession() {
-        lateinit var ready: () -> Unit
+        val callbacks = mutableListOf<() -> Unit>()
         val platform = FakePlatform()
-        val fixture =
-            fixture(
-                draft = TextFieldValue("Keep"),
-                platform = platform,
-                startDurableSession = { _, callback ->
-                    ready = callback
-                    true
-                },
-            )
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
+        val f = queuedPromotionFixture(callbacks, platform = platform)
+        f.start()
         platform.recognitionAvailableFailure = IllegalStateException("probe failed")
+        callbacks[0]()
 
-        ready()
-
-        assertEquals(
-            ConversationDictationFailure.Unknown,
-            (fixture.controller.state as ConversationDictationState.Failed).reason,
-        )
-        assertFalse(fixture.controller.hasDurableSession)
-        assertTrue(fixture.platform.sessions.isEmpty())
+        f.assertFailed(reason = ConversationDictationFailure.Unknown)
+        assertFalse(f.controller.hasDurableSession)
+        assertTrue(f.platform.sessions.isEmpty())
     }
 
     @Test
     fun replacementDuringPromotionProbeCannotBeFailedOrRevivedByOldCallback() {
         val callbacks = mutableListOf<() -> Unit>()
         val platform = FakePlatform()
-        lateinit var fixture: Fixture
-        fixture =
-            fixture(
-                draft = TextFieldValue("Keep"),
-                platform = platform,
-                startDurableSession = { _, callback ->
-                    callbacks += callback
-                    true
-                },
-            )
-        fixture.drafts[OTHER_ACCOUNT to OTHER_GROUP] = TextFieldValue("Other")
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
+        lateinit var f: Fixture
+        f = queuedPromotionFixture(callbacks, platform = platform)
+        f.drafts[OTHER_ACCOUNT to OTHER_GROUP] = TextFieldValue("Other")
+        f.start()
         platform.onRecognitionAvailableCheck = {
             platform.onRecognitionAvailableCheck = null
-            fixture.controller.requestStart(
-                OTHER_ACCOUNT,
-                OTHER_GROUP,
-                fixture.drafts.getValue(OTHER_ACCOUNT to OTHER_GROUP),
-            )
+            f.start(OTHER_ACCOUNT, OTHER_GROUP)
         }
-
         callbacks[0]()
 
-        assertTrue(fixture.controller.isOwnedBy(OTHER_ACCOUNT, OTHER_GROUP))
-        assertTrue(fixture.platform.sessions.isEmpty())
+        assertTrue(f.controller.isOwnedBy(OTHER_ACCOUNT, OTHER_GROUP))
+        assertTrue(f.platform.sessions.isEmpty())
         callbacks[1]()
-        assertEquals(1, fixture.platform.sessions.size)
+        assertEquals(1, f.platform.sessions.size)
     }
+
+    private fun repeatManualNoSpeech(
+        count: Int,
+        listenMillis: Long,
+    ): Fixture {
+        val f = fixture()
+        f.start()
+        repeat(count) {
+            f.platform.listener.onReady()
+            f.scheduler.advanceBy(listenMillis)
+            f.onError(ConversationDictationFailure.NoSpeech)
+            assertTrue(f.isStarting)
+            f.scheduler.advanceBy(500L)
+        }
+        assertTrue(f.controller.hasDurableSession)
+        assertEquals(count + 1, f.platform.sessions.size)
+        return f
+    }
+
+    private fun queuedPromotionFixture(
+        callbacks: MutableList<() -> Unit>,
+        platform: FakePlatform = FakePlatform(),
+        tryAcquireMicrophone: () -> Boolean = { true },
+    ): Fixture =
+        fixture(
+            draft = TextFieldValue("Keep"),
+            platform = platform,
+            startDurableSession = { _, ready ->
+                callbacks += ready
+                true
+            },
+            tryAcquireMicrophone = tryAcquireMicrophone,
+        )
 }

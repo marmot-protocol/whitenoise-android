@@ -30,9 +30,7 @@ class PeoplePickerRankingTest {
     fun substringsAreTheThirdTierAndUsernameSubstringsCanBeDisabled() {
         assertEquals(Tier.NameSubstring, PeoplePickerRanking.nameTier("n", listOf("anna")))
         assertEquals(Tier.NameSubstring, PeoplePickerRanking.nameTier("nn", listOf("zed"), listOf("anna")))
-        assertNull(
-            PeoplePickerRanking.nameTier("nn", listOf("zed"), listOf("anna"), matchUsernameSubstrings = false),
-        )
+        assertNull(PeoplePickerRanking.nameTier("nn", listOf("zed"), listOf("anna"), matchUsernameSubstrings = false))
     }
 
     /** Comparison is exact unless the picker already ignored case, so `ipek` never matches a dotless `ıpek`. */

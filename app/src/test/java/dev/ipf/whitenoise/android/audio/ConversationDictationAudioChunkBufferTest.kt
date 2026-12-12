@@ -11,17 +11,13 @@ class ConversationDictationAudioChunkBufferTest {
     /** Reproduces the supplied 10.5-second sentence plus 319 ms stop/drain remainder byte for byte. */
     @Test
     fun sendJustAfterSentenceBoundaryKeepsShortTailWithItsRecognitionContext() {
-        val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 4L,
-                minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-            )
+        val buffer = tailBuffer(sessionId = 4L)
         val sentence = ByteArray(336_000) { (it % 127).toByte() }
         val tail = ByteArray(10_236) { 1 }
-        assertTrue(buffer.append(sentence, sentence.size, hasSpeech = true))
+        buffer.appendSpeech(sentence)
         assertTrue(buffer.sealCurrentIfAtLeast(320_000))
         assertNull("a boundary alone must not expose a context-free next request", buffer.poll())
-        assertTrue(buffer.append(tail, tail.size, hasSpeech = true))
+        buffer.appendSpeech(tail)
         assertNull(buffer.poll())
         buffer.finish()
         buffer.finish()
@@ -40,13 +36,9 @@ class ConversationDictationAudioChunkBufferTest {
     /** The 15-second fresh maximum also leaves a useful final request instead of a tiny remainder. */
     @Test
     fun fullChunkAndShortFinalTailAreRebalancedWithinTheProviderCeiling() {
-        val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 4L,
-                minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-            )
+        val buffer = tailBuffer(sessionId = 4L)
         val input = ByteArray(970_236) { (it % 127).toByte() }
-        assertTrue(buffer.append(input, input.size, hasSpeech = true))
+        buffer.appendSpeech(input)
         val first = checkNotNull(buffer.poll())
         assertEquals(480_000, first.pcm.size)
         buffer.finish()
@@ -69,20 +61,15 @@ class ConversationDictationAudioChunkBufferTest {
     /** Holding the boundary delays streaming by at most the configured following context, not until stop. */
     @Test
     fun sufficientFollowingContextReleasesTheSentenceBeforeCaptureFinishes() {
-        val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 1L,
-                minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-            )
+        val buffer = tailBuffer(sessionId = 1L)
         val sentence = ByteArray(320_000) { 1 }
         val silence = ByteArray(31_998)
         val finalSample = byteArrayOf(1, 0)
-        assertTrue(buffer.append(sentence, sentence.size, hasSpeech = true))
-        assertTrue(buffer.sealCurrentIfAtLeast(sentence.size))
+        buffer.appendAndSeal(sentence)
         assertNull(buffer.poll())
-        assertTrue(buffer.append(silence, silence.size, hasSpeech = false))
+        buffer.appendSpeech(silence, hasSpeech = false)
         assertNull(buffer.poll())
-        assertTrue(buffer.append(finalSample, finalSample.size, hasSpeech = true))
+        buffer.appendSpeech(finalSample)
         val first = checkNotNull(buffer.poll())
         assertArrayEquals(sentence, first.pcm)
         assertTrue(buffer.acknowledge(first.chunkId))
@@ -98,14 +85,9 @@ class ConversationDictationAudioChunkBufferTest {
     fun finishReleasesHeldBoundaryOrShortFirstUtteranceImmediately() {
         for (sealBoundary in listOf(false, true)) {
             val buffer =
-                ConversationDictationAudioChunkBuffer(
-                    sessionId = 1L,
-                    chunkBytes = 8,
-                    maxBufferedBytes = 16,
-                    minimumTailBytes = 4,
-                )
+                ConversationDictationAudioChunkBuffer(1L, chunkBytes = 8, maxBufferedBytes = 16, minimumTailBytes = 4)
             val pcm = byteArrayOf(1, 2)
-            assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true))
+            buffer.appendSpeech(pcm)
             if (sealBoundary) assertTrue(buffer.sealCurrentIfAtLeast(2))
             assertNull(buffer.poll())
             buffer.finish()
@@ -120,12 +102,7 @@ class ConversationDictationAudioChunkBufferTest {
     @Test
     fun heldBoundaryPreservesOverflowRetryAndDiscardOwnership() {
         val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 1L,
-                chunkBytes = 8,
-                maxBufferedBytes = 8,
-                minimumTailBytes = 4,
-            )
+            ConversationDictationAudioChunkBuffer(1L, chunkBytes = 8, maxBufferedBytes = 8, minimumTailBytes = 4)
         val pcm = byteArrayOf(0, 0, 0, 0, 1, 0)
         assertTrue(buffer.append(pcm, 4, hasSpeech = false))
         assertTrue(buffer.sealCurrentIfAtLeast(4))
@@ -149,15 +126,10 @@ class ConversationDictationAudioChunkBufferTest {
     /** Long continuous capture maintains exact ordering and its existing 90-second memory ceiling. */
     @Test
     fun heldHardBoundariesPreserveEverySampleAcrossContinuousCapture() {
-        val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 1L,
-                minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
-            )
+        val buffer = tailBuffer(sessionId = 1L)
         var nextSample = 0L
         repeat(180) { second ->
-            val pcm = ByteArray(32_000) { second.toByte() }
-            assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true))
+            buffer.appendSpeech(ByteArray(32_000) { second.toByte() })
             buffer.poll()?.let { chunk ->
                 assertEquals(nextSample, chunk.firstSample)
                 assertEquals((nextSample / 16_000).toByte(), chunk.pcm.first())
@@ -182,8 +154,8 @@ class ConversationDictationAudioChunkBufferTest {
     @Test
     fun finalChunkRequiresSealedCaptureAndExactInflightOwnership() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = 4, maxBufferedBytes = 12)
-        val pcm = byteArrayOf(1, 2, 3, 4)
-        assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true))
+        val pcm = TEST_CALLER_AUDIO_PCM
+        buffer.appendSpeech(pcm)
         val chunk = checkNotNull(buffer.poll())
         assertFalse(buffer.isFinalChunk(chunk.chunkId))
         buffer.finish()
@@ -205,9 +177,9 @@ class ConversationDictationAudioChunkBufferTest {
     @Test
     fun followingPcmPreventsFinalChunkClassification() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = 4, maxBufferedBytes = 12)
-        assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4), 4, hasSpeech = true))
+        buffer.appendSpeech(TEST_CALLER_AUDIO_PCM)
         val first = checkNotNull(buffer.poll())
-        assertTrue(buffer.append(byteArrayOf(5, 6), 2, hasSpeech = true))
+        buffer.appendSpeech(byteArrayOf(5, 6))
         assertFalse(buffer.isFinalChunk(first.chunkId))
         buffer.finish()
         assertFalse(buffer.isFinalChunk(first.chunkId))
@@ -232,8 +204,7 @@ class ConversationDictationAudioChunkBufferTest {
         var chunks = 0
 
         repeat(3_600) { second ->
-            val pcm = ByteArray(bytesPerSecond) { (second and 0xff).toByte() }
-            assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true))
+            buffer.appendSpeech(ByteArray(bytesPerSecond) { (second and 0xff).toByte() })
             buffer.poll()?.let { chunk ->
                 assertEquals(7L, chunk.sessionId)
                 assertEquals(chunks.toLong() + 1L, chunk.chunkId)
@@ -258,8 +229,7 @@ class ConversationDictationAudioChunkBufferTest {
     /** A retry must preserve chunk identity, PCM, and byte accounting until successful acknowledgment. */
     @Test
     fun retryRequeuesTheSameChunkWithoutDuplicatingItsAccounting() {
-        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 11L, chunkBytes = 4, maxBufferedBytes = 8)
-        assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4), 4, hasSpeech = true))
+        val buffer = testPcmBuffer(sessionId = 11L)
         val first = checkNotNull(buffer.poll())
 
         assertTrue(buffer.retry(first.chunkId))
@@ -277,10 +247,9 @@ class ConversationDictationAudioChunkBufferTest {
     @Test
     fun noSpeechRetryCoalescesFollowingAudioInExactSampleOrder() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 13L, chunkBytes = 12, maxBufferedBytes = 24)
-        assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4), 4, hasSpeech = true))
-        assertTrue(buffer.sealCurrentIfAtLeast(4))
+        buffer.appendAndSeal(TEST_CALLER_AUDIO_PCM)
         val rejected = checkNotNull(buffer.poll())
-        assertTrue(buffer.append(byteArrayOf(5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16), 12, hasSpeech = true))
+        buffer.appendSpeech(byteArrayOf(5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16))
 
         assertTrue(buffer.retryWithFollowingAudio(rejected.chunkId))
         assertEquals(16, buffer.bufferedBytes)
@@ -304,45 +273,40 @@ class ConversationDictationAudioChunkBufferTest {
     @Test
     fun sealedChunksPreserveCaptureSideSpeechEvidence() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 12L, chunkBytes = 4, maxBufferedBytes = 8)
-        assertTrue(buffer.append(byteArrayOf(0, 0, 0, 0), 4, hasSpeech = false))
-        assertTrue(buffer.append(byteArrayOf(1, 0, 2, 0), 4, hasSpeech = true))
+        buffer.appendSpeech(byteArrayOf(0, 0, 0, 0), hasSpeech = false)
+        buffer.appendSpeech(byteArrayOf(1, 0, 2, 0))
 
         val silence = checkNotNull(buffer.poll())
         assertFalse(silence.hasSpeech)
         assertTrue(buffer.acknowledge(silence.chunkId))
-        val speech = checkNotNull(buffer.poll())
-        assertTrue(speech.hasSpeech)
+        assertTrue(checkNotNull(buffer.poll()).hasSpeech)
     }
 
     /** Recovery disposal wipes both queued and in-flight buffers, including held chunk references. */
     @Test
     fun discardWipesRecoverablePcmAndRejectsFurtherWrites() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 7L, chunkBytes = 4, maxBufferedBytes = 12)
-        assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), 8, hasSpeech = true))
+        buffer.appendSpeech(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8))
         val first = checkNotNull(buffer.poll())
         assertTrue(buffer.retry(first.chunkId))
-        assertArrayEquals(byteArrayOf(1, 2, 3, 4), first.pcm)
+        assertArrayEquals(TEST_CALLER_AUDIO_PCM, first.pcm)
         val inFlight = checkNotNull(buffer.poll())
         buffer.discard()
         assertArrayEquals(ByteArray(4), inFlight.pcm)
         assertArrayEquals(ByteArray(4), first.pcm)
-        assertEquals(0, buffer.bufferedBytes)
-        assertFalse(buffer.hasPending)
-        assertNull(buffer.poll())
-        assertFalse(buffer.append(byteArrayOf(9, 10), 2, hasSpeech = true))
+        assertDiscarded(buffer, byteArrayOf(9, 10))
     }
 
     /** A rejected read must leave earlier queued and partial PCM intact for recovery. */
     @Test
     fun overflowRejectsTheWholeWriteWithoutSilentlyChangingBufferedAudio() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = 4, maxBufferedBytes = 8)
-        assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4, 5, 6), 6, hasSpeech = true))
-
+        buffer.appendSpeech(byteArrayOf(1, 2, 3, 4, 5, 6))
         assertFalse(buffer.append(byteArrayOf(7, 8, 9, 10), 4, hasSpeech = true))
         buffer.finish()
 
         val first = checkNotNull(buffer.poll())
-        assertArrayEquals(byteArrayOf(1, 2, 3, 4), first.pcm)
+        assertArrayEquals(TEST_CALLER_AUDIO_PCM, first.pcm)
         assertTrue(buffer.acknowledge(first.chunkId))
         val second = checkNotNull(buffer.poll())
         assertArrayEquals(byteArrayOf(5, 6), second.pcm)
@@ -355,8 +319,7 @@ class ConversationDictationAudioChunkBufferTest {
     @Test
     fun finishSealsOnePartialChunkAndIsIdempotent() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 3L, chunkBytes = 8, maxBufferedBytes = 16)
-        assertTrue(buffer.append(byteArrayOf(9, 8), 2, hasSpeech = true))
-
+        buffer.appendSpeech(byteArrayOf(9, 8))
         buffer.finish()
         buffer.finish()
 
@@ -372,7 +335,7 @@ class ConversationDictationAudioChunkBufferTest {
     @Test
     fun sentenceBoundarySealsEligiblePartialChunkAndPreservesFollowingTail() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 8L, chunkBytes = 12, maxBufferedBytes = 24)
-        assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4, 5, 6), 6, hasSpeech = true))
+        buffer.appendSpeech(byteArrayOf(1, 2, 3, 4, 5, 6))
         assertFalse(buffer.sealCurrentIfAtLeast(8))
         assertTrue(buffer.sealCurrentIfAtLeast(6))
 
@@ -382,7 +345,7 @@ class ConversationDictationAudioChunkBufferTest {
         assertEquals(3L, sentence.lastSampleExclusive)
         assertTrue(buffer.acknowledge(sentence.chunkId))
 
-        assertTrue(buffer.append(byteArrayOf(7, 8, 9, 10), 4, hasSpeech = true))
+        buffer.appendSpeech(byteArrayOf(7, 8, 9, 10))
         buffer.finish()
         val tail = checkNotNull(buffer.poll())
         assertArrayEquals(byteArrayOf(7, 8, 9, 10), tail.pcm)
@@ -397,7 +360,6 @@ class ConversationDictationAudioChunkBufferTest {
             ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = 3, maxBufferedBytes = 6)
         }
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = 4, maxBufferedBytes = 8)
-
         assertFails<IllegalArgumentException> { buffer.append(byteArrayOf(1), 1, hasSpeech = true) }
     }
 
@@ -405,7 +367,7 @@ class ConversationDictationAudioChunkBufferTest {
     @Test
     fun onlyOneChunkCanBeInFlightAtATime() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 5L, chunkBytes = 4, maxBufferedBytes = 8)
-        assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), 8, hasSpeech = true))
+        buffer.appendSpeech(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8))
 
         val first = checkNotNull(buffer.poll())
         assertNull(buffer.poll())
@@ -417,15 +379,23 @@ class ConversationDictationAudioChunkBufferTest {
     @Test
     fun discardClearsCurrentQueuedAndInFlightAudio() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 9L, chunkBytes = 4, maxBufferedBytes = 12)
-        assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4, 5, 6), 6, hasSpeech = true))
+        buffer.appendSpeech(byteArrayOf(1, 2, 3, 4, 5, 6))
         checkNotNull(buffer.poll())
-
         buffer.discard()
+        assertDiscarded(buffer, byteArrayOf(7, 8))
+    }
 
+    private fun tailBuffer(sessionId: Long): ConversationDictationAudioChunkBuffer =
+        ConversationDictationAudioChunkBuffer(sessionId, minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES)
+
+    private fun assertDiscarded(
+        buffer: ConversationDictationAudioChunkBuffer,
+        probe: ByteArray,
+    ) {
         assertEquals(0, buffer.bufferedBytes)
         assertFalse(buffer.hasPending)
         assertNull(buffer.poll())
-        assertFalse(buffer.append(byteArrayOf(7, 8), 2, hasSpeech = true))
+        assertFalse(buffer.append(probe, probe.size, hasSpeech = true))
     }
 
     /** Checks the failure type and propagates unexpected exceptions instead of hiding test defects. */

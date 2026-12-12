@@ -3,121 +3,78 @@ package dev.ipf.whitenoise.android.state
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Table-driven coverage of the unified deletion-capability matrix. This is the
- * single model both the delete surface and the controller mutation path
- * consult, so these rows are the product's deletion permission contract:
- *
- *  - Own message: delete for me or for everyone, direct or group.
- *  - Someone else's direct message: delete for me only — even when the DM's
- *    underlying two-member MLS group flags the current user as admin (DM
- *    creators usually are), and regardless of any admin role held in other
- *    groups (which never reaches this function: each conversation's
- *    controller passes only its own membership role).
- *  - Another member's group message: for everyone only for this group's
- *    admins/owners; regular members delete for me only.
- */
+/** Table-driven coverage of the unified message deletion-capability matrix. */
 class MessageDeleteAuthorizationTest {
     private data class Row(
         val name: String,
-        val isDirectConversation: Boolean,
+        val direct: Boolean,
         val mine: Boolean,
-        val selfIsAdmin: Boolean,
-        val localDeleteSupported: Boolean = true,
-        val remoteDeleteSupported: Boolean = true,
+        val admin: Boolean,
+        val forMe: Boolean,
+        val forAll: Boolean,
+        val localSupported: Boolean = true,
+        val remoteSupported: Boolean = true,
         val alreadyDeleted: Boolean = false,
-        val expectForMe: Boolean,
-        val expectForEveryone: Boolean,
     )
 
     private val matrix =
         listOf(
+            Row("direct + own message", direct = true, mine = true, admin = false, forMe = true, forAll = true),
+            Row("direct + another participant's message", true, false, false, forMe = true, forAll = false),
             Row(
-                name = "direct + own message",
-                isDirectConversation = true,
+                "direct + another participant's message + admin flag",
+                direct = true,
+                mine = false,
+                admin = true,
+                forMe = true,
+                forAll = false,
+            ),
+            Row("group + own message", direct = false, mine = true, admin = false, forMe = true, forAll = true),
+            Row("group + another member's message as admin/owner", false, false, true, forMe = true, forAll = true),
+            Row(
+                "group + another member's message as regular member",
+                direct = false,
+                mine = false,
+                admin = false,
+                forMe = true,
+                forAll = false,
+            ),
+            Row(
+                "already deleted message offers local cleanup only",
+                direct = false,
                 mine = true,
-                selfIsAdmin = false,
-                expectForMe = true,
-                expectForEveryone = true,
-            ),
-            Row(
-                name = "direct + another participant's message",
-                isDirectConversation = true,
-                mine = false,
-                selfIsAdmin = false,
-                expectForMe = true,
-                expectForEveryone = false,
-            ),
-            Row(
-                // A DM admin flag or another group's role grants no moderation of a participant's message.
-                name = "direct + another participant's message + admin flag",
-                isDirectConversation = true,
-                mine = false,
-                selfIsAdmin = true,
-                expectForMe = true,
-                expectForEveryone = false,
-            ),
-            Row(
-                name = "group + own message",
-                isDirectConversation = false,
-                mine = true,
-                selfIsAdmin = false,
-                expectForMe = true,
-                expectForEveryone = true,
-            ),
-            Row(
-                name = "group + another member's message as admin/owner",
-                isDirectConversation = false,
-                mine = false,
-                selfIsAdmin = true,
-                expectForMe = true,
-                expectForEveryone = true,
-            ),
-            Row(
-                name = "group + another member's message as regular member",
-                isDirectConversation = false,
-                mine = false,
-                selfIsAdmin = false,
-                expectForMe = true,
-                expectForEveryone = false,
-            ),
-            Row(
-                name = "already deleted message offers local cleanup only",
-                isDirectConversation = false,
-                mine = true,
-                selfIsAdmin = true,
+                admin = true,
+                forMe = true,
+                forAll = false,
                 alreadyDeleted = true,
-                expectForMe = true,
-                expectForEveryone = false,
             ),
             Row(
-                name = "no usable message id supports no deletion",
-                isDirectConversation = false,
+                "no usable message id supports no deletion",
+                direct = false,
                 mine = true,
-                selfIsAdmin = true,
-                localDeleteSupported = false,
-                remoteDeleteSupported = false,
-                expectForMe = false,
-                expectForEveryone = false,
+                admin = true,
+                forMe = false,
+                forAll = false,
+                localSupported = false,
+                remoteSupported = false,
             ),
             Row(
-                // Without a publish path, local removal works but nothing, moderation included, is published.
-                name = "group admin without a publish path deletes locally only",
-                isDirectConversation = false,
+                "group admin without a publish path deletes locally only",
+                direct = false,
                 mine = false,
-                selfIsAdmin = true,
-                remoteDeleteSupported = false,
-                expectForMe = true,
-                expectForEveryone = false,
+                admin = true,
+                forMe = true,
+                forAll = false,
+                remoteSupported = false,
             ),
             Row(
-                name = "own message without a publish path deletes locally only",
-                isDirectConversation = true,
+                "own message without a publish path deletes locally only",
+                direct = true,
                 mine = true,
-                selfIsAdmin = false,
-                remoteDeleteSupported = false,
-                expectForMe = true,
-                expectForEveryone = false,
+                admin = false,
+                forMe = true,
+                forAll = false,
+                remoteSupported = false,
             ),
         )
 
@@ -126,33 +83,28 @@ class MessageDeleteAuthorizationTest {
         matrix.forEach { row ->
             val capability =
                 messageDeleteCapability(
-                    isDirectConversation = row.isDirectConversation,
+                    isDirectConversation = row.direct,
                     mine = row.mine,
-                    selfIsAdmin = row.selfIsAdmin,
-                    localDeleteSupported = row.localDeleteSupported,
-                    remoteDeleteSupported = row.remoteDeleteSupported,
+                    selfIsAdmin = row.admin,
+                    localDeleteSupported = row.localSupported,
+                    remoteDeleteSupported = row.remoteSupported,
                     alreadyDeleted = row.alreadyDeleted,
-                    // Moderation is passed explicitly so the policy is pinned apart from the shipped support flag.
                     moderationDeleteSupported = true,
                 )
-            assertEquals("${row.name}: canDeleteForMe", row.expectForMe, capability.canDeleteForMe)
-            assertEquals("${row.name}: canDeleteForEveryone", row.expectForEveryone, capability.canDeleteForEveryone)
+            assertEquals("${row.name}: canDeleteForMe", row.forMe, capability.canDeleteForMe)
+            assertEquals("${row.name}: canDeleteForEveryone", row.forAll, capability.canDeleteForEveryone)
         }
     }
 
     @Test
     fun canDeleteAtAllIsTheUnionOfBothScopes() {
-        assertEquals(
-            false,
-            MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = false).canDeleteAtAll,
-        )
-        assertEquals(true, MessageDeleteCapability(canDeleteForMe = true, canDeleteForEveryone = false).canDeleteAtAll)
-        assertEquals(true, MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = true).canDeleteAtAll)
+        assertEquals(false, MessageDeleteCapability(false, canDeleteForEveryone = false).canDeleteAtAll)
+        assertEquals(true, MessageDeleteCapability(true, canDeleteForEveryone = false).canDeleteAtAll)
+        assertEquals(true, MessageDeleteCapability(false, canDeleteForEveryone = true).canDeleteAtAll)
     }
 
     @Test
     fun moderationShipsOnAndOffersDeleteForEveryoneToGroupAdmins() {
-        // The runtime delivers admin deletes, so the shipped default offers the moderator branch.
         assertEquals(true, GROUP_MODERATION_DELETE_SUPPORTED)
         val capability =
             messageDeleteCapability(

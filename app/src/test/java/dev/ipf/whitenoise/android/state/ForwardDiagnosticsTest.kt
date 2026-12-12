@@ -10,10 +10,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 
-/** The forward trace records only closed phases, outcome shapes, durations and bounded counts. */
 class ForwardDiagnosticsTest {
     private data class Recorded(
         val phase: PerformancePhase,
@@ -27,14 +25,13 @@ class ForwardDiagnosticsTest {
     private val events = mutableListOf<Recorded>()
     private var now = 1_000L
 
-    /** Builds a trace whose recorder appends to [events] and whose clock is [now]. */
     private fun diagnostics(): ForwardDiagnostics =
         requireNotNull(
             ForwardDiagnostics.begin(
                 nowMs = { now },
-                begin = { operation ->
-                    assertEquals(PerformanceOperation.MESSAGE_FORWARD, operation)
-                    PerformanceTrace(operation, sessionGeneration = 1L, operationId = 1L, startedAtMs = 1_000L)
+                begin = { op ->
+                    assertEquals(PerformanceOperation.MESSAGE_FORWARD, op)
+                    PerformanceTrace(op, sessionGeneration = 1L, operationId = 1L, startedAtMs = 1_000L)
                 },
                 record = { _, phase, elapsed, duration, result, layer, count ->
                     events += Recorded(phase, elapsed, duration, result, layer, count)
@@ -48,11 +45,9 @@ class ForwardDiagnosticsTest {
             val absent =
                 ForwardDiagnostics.begin(nowMs = { now }, begin = { null }, record = { _, _, _, _, _, _, _ -> })
             assertNull(absent)
-            val result = absent.span(ForwardDiagnostics::uploadStart, ForwardDiagnostics::uploadReturn) { 7 }
-            assertEquals(7, result)
+            assertEquals(7, absent.span(ForwardDiagnostics::uploadStart, ForwardDiagnostics::uploadReturn) { 7 })
         }
 
-    /** A cached source skips the download pair, and every later phase carries its own duration. */
     @Test
     fun cachedForwardRecordsLookupHitUploadLockAndPublishDurations() =
         runTest {
@@ -92,7 +87,6 @@ class ForwardDiagnosticsTest {
             assertTrue(events.all { it.count == null })
         }
 
-    /** A source served from MarmotKit's retained copy is a hit attributed to the engine, not to Android storage. */
     @Test
     fun retainedSourceHitIsAttributedToTheEngineLayer() {
         val diagnostics = diagnostics()
@@ -105,21 +99,22 @@ class ForwardDiagnosticsTest {
         assertEquals(6L, events.single().durationMs)
     }
 
-    /** A cache miss opens the native download pair, and a failed download closes it as failure. */
     @Test
     fun uncachedForwardRecordsMissAndDownloadOutcomeShapeOnly() =
         runTest {
             val diagnostics = diagnostics()
             diagnostics.sourceLookup(hit = false, startedAtMs = diagnostics.startSpan())
-            try {
-                diagnostics.span(ForwardDiagnostics::sourceDownloadStart, ForwardDiagnostics::sourceDownloadReturn) {
-                    now += 500
-                    error("blossom unreachable")
-                }
-                fail("download failure must propagate")
-            } catch (_: IllegalStateException) {
-                // The forward's own classification sees the original exception.
-            }
+            val thrown =
+                runCatching {
+                    diagnostics.span(
+                        ForwardDiagnostics::sourceDownloadStart,
+                        ForwardDiagnostics::sourceDownloadReturn,
+                    ) {
+                        now += 500
+                        error("blossom unreachable")
+                    }
+                }.exceptionOrNull()
+            assertTrue("download failure must propagate", thrown is IllegalStateException)
             assertEquals(
                 listOf(
                     PerformancePhase.FORWARD_SOURCE_LOOKUP,
@@ -134,24 +129,21 @@ class ForwardDiagnosticsTest {
             assertEquals(500L, events[2].durationMs)
         }
 
-    /** Cancellation closes an open span as dropped and is rethrown unchanged. */
     @Test
     fun cancelledSpanClosesAsDroppedAndRethrows() =
         runTest {
             val diagnostics = diagnostics()
-            try {
-                diagnostics.span(ForwardDiagnostics::publishStart, ForwardDiagnostics::publishReturn) {
-                    throw CancellationException("forward cancelled")
-                }
-                fail("cancellation must propagate")
-            } catch (_: CancellationException) {
-                // Expected.
-            }
+            val thrown =
+                runCatching {
+                    diagnostics.span(ForwardDiagnostics::publishStart, ForwardDiagnostics::publishReturn) {
+                        throw CancellationException("forward cancelled")
+                    }
+                }.exceptionOrNull()
+            assertTrue("cancellation must propagate", thrown is CancellationException)
             assertEquals(PerformanceResult.DROPPED, events.last().result)
             assertEquals(PerformancePhase.MEDIA_PUBLISH_RETURN, events.last().phase)
         }
 
-    /** The terminal snapshot maps completed, cancelled and failed to the closed result set with a bounded count. */
     @Test
     fun terminalSnapshotMapsToClosedResultsAndCompletedTargetCount() {
         val diagnostics = diagnostics()

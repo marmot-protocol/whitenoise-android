@@ -1,16 +1,9 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListConditionFfi
 import dev.ipf.marmotkit.ChatListFilterNodeFfi
-import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ChatFolderQuery
 import dev.ipf.whitenoise.android.state.ChatFolderRule
@@ -195,39 +188,13 @@ private fun row(
     membership: SelfMembershipFfi,
     archived: Boolean,
     kind: ChatConversationKindFfi,
-) = ChatListRowFfi(
-    selfMembership = membership,
-    unreadMentionCount = 0uL,
-    unreadMention = false,
+) = coreChatFolderRow(
     groupIdHex = id,
+    dm = kind == ChatConversationKindFfi.DIRECT,
     archived = archived,
-    pendingConfirmation = false,
+    membership = membership,
     title = "Chat $id",
-    groupName = "",
-    avatarUrl = null,
-    avatar = null,
-    lastMessage = null,
-    unreadCount = 0uL,
-    hasUnread = false,
-    firstUnreadMessageIdHex = null,
-    lastReadMessageIdHex = null,
-    lastReadTimelineAt = null,
-    conversationCreatedAt = 0uL,
-    activitySortAt = 0uL,
-    updatedAt = 1uL,
-    leaveRequestPending = false,
-    leaveRequestedAtMs = null,
-    leaveBlocked = false,
-    manuallyMarkedUnread = false,
-    conversationKind = kind,
-    muted = false,
-    mutedUntilMs = null,
-    pinned = false,
-    pinnedPosition = null,
-    lifecycleState = GroupLifecycleStateFfi.STABLE,
-    disbanding = false,
-    disbandRequest = null,
-)
+).copy(conversationKind = kind)
 
 /** The group record behind a row. */
 private fun group(
@@ -235,44 +202,10 @@ private fun group(
     description: String,
     archived: Boolean,
     membership: SelfMembershipFfi,
-) = AppGroupRecordFfi(
-    selfMembership = membership,
-    groupIdHex = id,
-    protocolProfile = AppProtocolProfileFfi.LEGACY,
-    profilePresent = false,
-    endpoint = "endpoint-$id",
-    name = "",
+) = coreChatFolderGroup(
+    id = id,
     description = description,
-    admins = emptyList(),
-    relays = emptyList(),
-    nostrGroupIdHex = "nostr-$id",
-    avatarUrl = null,
-    avatarDim = null,
-    avatarThumbhash = null,
-    imageHashHex = null,
-    encryptedMedia =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
-            defaultBlobEndpoints = listOf(AppBlobEndpointFfi("blossom-v1", "https://b.example")),
-        ),
     archived = archived,
-    pendingConfirmation = false,
-    unrecoverable = false,
-    welcomerAccountIdHex = null,
-    viaWelcomeMessageIdHex = null,
-    disappearingMessageSecs = 0uL,
-    leaveRequestPending = false,
-    leaveRequestedAtMs = null,
-    leaveBlocked = false,
-    disbanding = false,
-    disbanded = false,
-    reinitialized = false,
-    successorGroupIdHex = null,
-    successorStatus = null,
-    disbandRequest = null,
+    membership = membership,
+    baseUrl = "https://b.example",
 )

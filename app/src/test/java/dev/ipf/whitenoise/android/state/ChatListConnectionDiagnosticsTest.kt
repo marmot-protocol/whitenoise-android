@@ -19,7 +19,6 @@ import org.junit.Test
 /** Readiness attribution reuses the opt-in, bounded emitter without exposing owner keys. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatListConnectionDiagnosticsTest {
-    /** Delivery settings are not read at all when the local collector has not been enabled. */
     @Test
     fun inactiveCollectionDoesNotReadConfigurationOrRetainEvents() {
         var configurationReads = 0
@@ -37,21 +36,11 @@ class ChatListConnectionDiagnosticsTest {
         assertEquals(0, configurationReads)
     }
 
-    /** Runtime counters and source phases are enough to explain a five-second readiness wait. */
     @Test
     fun episodeContainsElapsedPhasesAndConfigurationButNoOwnerIdentifiers() {
         var now = 0L
         val output = mutableListOf<String>()
-        val emitter =
-            PerformanceDiagnosticEmitter(
-                available = true,
-                appRevision = "candidate",
-                mdkRevision = "7692e266",
-                nowMs = { now },
-                sink = output::add,
-            )
-        emitter.start()
-        val diagnostics = diagnostics(emitter) { now }
+        val diagnostics = diagnostics(startedEmitter(output) { now }) { now }
         val state = testState()
         diagnostics.begin(PerformancePhase.CONNECTION_FOREGROUND, state)
         now = 5_000L
@@ -69,20 +58,11 @@ class ChatListConnectionDiagnosticsTest {
         assertEquals(count, output.size)
     }
 
-    /** Ending explicit opt-in rejects events even when a controller still holds an episode. */
     @Test
     fun stoppedCollectionRejectsPendingControllerEvents() {
         val output = mutableListOf<String>()
-        val emitter =
-            PerformanceDiagnosticEmitter(
-                available = true,
-                appRevision = "candidate",
-                mdkRevision = "7692e266",
-                nowMs = { 0L },
-                sink = output::add,
-            )
-        emitter.start()
-        val diagnostics = diagnostics(emitter) { 0L }
+        val emitter = startedEmitter(output)
+        val diagnostics = diagnostics(emitter)
         diagnostics.begin(PerformancePhase.CONNECTION_SESSION_VALIDATION, testState())
         emitter.stop()
         val count = output.size
@@ -90,23 +70,16 @@ class ChatListConnectionDiagnosticsTest {
         assertEquals(count, output.size)
     }
 
-    /** Each effective delivery configuration and retry deadline has closed, observable fields. */
     @Test
     fun deliveryModesReadinessAndRetryWaitAreAttributedWithoutErrorText() {
         for (fcm in listOf(false, true)) {
             for (keepConnected in listOf(false, true)) {
                 val output = mutableListOf<String>()
-                val emitter =
-                    PerformanceDiagnosticEmitter(
-                        available = true,
-                        appRevision = "candidate",
-                        mdkRevision = "7692e266",
-                        nowMs = { 0L },
-                        sink = output::add,
-                    )
-                emitter.start()
                 val diagnostics =
-                    diagnostics(emitter, { testConfiguration().copy(fcm = fcm, keepConnected = keepConnected) }, { 0L })
+                    diagnostics(
+                        startedEmitter(output),
+                        { testConfiguration().copy(fcm = fcm, keepConnected = keepConnected) },
+                    )
                 diagnostics.begin(
                     PerformancePhase.CONNECTION_SESSION_ATTEMPT,
                     testState().copy(phase = ChatListConnectionPhase.Attempting),
@@ -123,28 +96,18 @@ class ChatListConnectionDiagnosticsTest {
         }
     }
 
-    /** A retired subscription cannot attribute completion or failure to a replacement account. */
     @Test
     fun staleSubscriptionBoundariesCannotEnterTheReplacementEpisode() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             val output = mutableListOf<String>()
-            val emitter =
-                PerformanceDiagnosticEmitter(
-                    available = true,
-                    appRevision = "candidate",
-                    mdkRevision = "7692e266",
-                    nowMs = { 0L },
-                    sink = output::add,
-                )
-            emitter.start()
             val owner =
                 ChatListConnectionOwner(
                     runtimeGeneration = { 7 },
                     hasValidatedInternet = { true },
                     launchCatchUpRequest = { error("no transport call is needed for attribution") },
                     hasCurrentSubscriptions = { true },
-                    diagnostics = diagnostics(emitter) { 0L },
+                    diagnostics = diagnostics(startedEmitter(output)),
                 )
             try {
                 val retired = owner.beginSessionAttempt("retired-private-account", 1L)
@@ -169,21 +132,11 @@ class ChatListConnectionDiagnosticsTest {
             }
         }
 
-    /** Unchanged fast polls cannot consume the session budget needed for later recovery boundaries. */
     @Test
     fun repeatedRelaySamplesAreSuppressedButConnectivityAndReadinessEdgesRemain() {
         val output = mutableListOf<String>()
         var connectivity = PerformanceConnectivity.ONLINE_NO_RELAY
-        val emitter =
-            PerformanceDiagnosticEmitter(
-                available = true,
-                appRevision = "candidate",
-                mdkRevision = "7692e266",
-                nowMs = { 0L },
-                sink = output::add,
-            )
-        emitter.start()
-        val diagnostics = diagnostics(emitter, { testConfiguration().copy(connectivity = connectivity) }, { 0L })
+        val diagnostics = diagnostics(startedEmitter(output), { testConfiguration().copy(connectivity = connectivity) })
         val validating = testState().copy(phase = ChatListConnectionPhase.Validating)
         diagnostics.begin(PerformancePhase.CONNECTION_RELAY_SAMPLE, validating)
         val initialCount = output.size
@@ -199,42 +152,41 @@ class ChatListConnectionDiagnosticsTest {
         assertTrue(output.any { "phase=connection_catch_up_succeeded" in it })
     }
 
-    /** Uses the production serializer rather than a second test-only diagnostic format. */
+    private fun startedEmitter(
+        output: MutableList<String>,
+        nowMs: () -> Long = { 0L },
+    ) = PerformanceDiagnosticEmitter(
+        available = true,
+        appRevision = "candidate",
+        mdkRevision = "7692e266",
+        nowMs = nowMs,
+        sink = output::add,
+    ).apply { start() }
+
     private fun diagnostics(
         emitter: PerformanceDiagnosticEmitter,
         configuration: () -> ChatListConnectionDiagnosticConfiguration = ::testConfiguration,
-        nowMs: () -> Long,
-    ): ChatListConnectionDiagnostics =
-        ChatListConnectionDiagnostics(
-            configuration = configuration,
-            beginTrace = {
-                emitter.begin(PerformanceOperation.CHAT_LIST_REFRESH, PerformanceTrigger.CHAT_LIST_READINESS)
-            },
-            record = { trace, phase, elapsed, duration, generation, attempt, connectivity ->
-                emitter.record(
-                    trace = trace,
-                    phase = phase,
-                    elapsedMs = elapsed,
-                    durationMs = duration,
-                    count = generation,
-                    attempt = attempt,
-                    connectivity = connectivity,
-                )
-            },
-            nowMs = nowMs,
-        )
+        nowMs: () -> Long = { 0L },
+    ) = ChatListConnectionDiagnostics(
+        configuration = configuration,
+        beginTrace = { emitter.begin(PerformanceOperation.CHAT_LIST_REFRESH, PerformanceTrigger.CHAT_LIST_READINESS) },
+        record = { trace, phase, elapsed, duration, generation, attempt, connectivity ->
+            emitter.record(
+                trace = trace,
+                phase = phase,
+                elapsedMs = elapsed,
+                durationMs = duration,
+                count = generation,
+                attempt = attempt,
+                connectivity = connectivity,
+            )
+        },
+        nowMs = nowMs,
+    )
 
-    /** Anonymous numeric runtime data; the account key deliberately must not reach serialized output. */
-    private fun testState(): ChatListConnectionState =
-        ChatListConnectionState(
-            accountRef = "private-account",
-            runtimeGeneration = 7,
-            bindEpoch = 9,
-            sessionAttemptId = 2,
-        )
+    private fun testState() = ChatListConnectionState("private-account", 7, 9, 2)
 
-    /** Existing local/persistent delivery is expressed only as flags and a coarse connectivity enum. */
-    private fun testConfiguration(): ChatListConnectionDiagnosticConfiguration =
+    private fun testConfiguration() =
         ChatListConnectionDiagnosticConfiguration(
             fcm = false,
             keepConnected = true,

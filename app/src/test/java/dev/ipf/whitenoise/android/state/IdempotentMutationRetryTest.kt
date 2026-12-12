@@ -14,26 +14,21 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Pins bounded contention recovery and the short transport retry boundary for local mutations. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class IdempotentMutationRetryTest {
-    /** Typed contention that cannot have started the mutation remains safe to retry. */
     @Test
     fun retriesTypedRuntimeAndStorageContention() =
         runTest {
-            val transientFailures =
-                listOf(
-                    MarmotKitException.AccountWorkerBusy(),
-                    MarmotKitException.RuntimeBusy(),
-                    MarmotKitException.AccountSessionBusy(),
-                    MarmotKitException.StorageBusy("database is locked"),
-                )
-            transientFailures.forEach { transientFailure ->
+            listOf(
+                MarmotKitException.AccountWorkerBusy(),
+                MarmotKitException.RuntimeBusy(),
+                MarmotKitException.AccountSessionBusy(),
+                MarmotKitException.StorageBusy("database is locked"),
+            ).forEach { transientFailure ->
                 var attempts = 0
                 val result =
                     retryIdempotentRuntimeMutation {
-                        attempts += 1
-                        if (attempts == 1) throw transientFailure
+                        if (++attempts == 1) throw transientFailure
                         "accepted"
                     }
                 assertEquals("accepted", result)
@@ -41,22 +36,16 @@ class IdempotentMutationRetryTest {
             }
         }
 
-    /** Ambiguous or terminal failures must never repeat an idempotent mutation. */
     @Test
     fun excludesAmbiguousAndTerminalBusyFailures() {
-        val terminalFailures =
-            listOf(
-                MarmotKitException.AccountWorkerResponseTimedOut(),
-                MarmotKitException.GroupSendQueueFull("group"),
-                MarmotKitException.Publish("relay rejected event"),
-                MarmotKitException.UnknownGroup("group"),
-            )
-        terminalFailures.forEach { failure ->
-            assertFalse(isRetryableIdempotentMutationError(failure))
-        }
+        listOf(
+            MarmotKitException.AccountWorkerResponseTimedOut(),
+            MarmotKitException.GroupSendQueueFull("group"),
+            MarmotKitException.Publish("relay rejected event"),
+            MarmotKitException.UnknownGroup("group"),
+        ).forEach { assertFalse(isRetryableIdempotentMutationError(it)) }
     }
 
-    /** Persistent contention stops at the configured attempt budget. */
     @Test
     fun persistentContentionExhaustsTheBoundedBudget() =
         runTest {
@@ -70,7 +59,6 @@ class IdempotentMutationRetryTest {
             assertEquals(listOf(0L, 700L, 2_100L, 4_900L, 9_900L, 14_900L, 19_900L, 24_900L, 29_900L), attemptTimes)
         }
 
-    /** Several seconds of account catch-up must not exhaust the old 1.4-second window. */
     @Test
     fun retriesUntilMultiSecondCatchUpReleasesTheWorker() =
         runTest {
@@ -86,7 +74,6 @@ class IdempotentMutationRetryTest {
             assertEquals(14_900L, testScheduler.currentTime)
         }
 
-    /** Native SQLite wait time consumes the same retry window instead of multiplying it. */
     @Test
     fun slowNativeFailureCannotStartAnotherAttemptAfterTheDeadline() =
         runTest {
@@ -102,7 +89,6 @@ class IdempotentMutationRetryTest {
             assertEquals(1, attempts)
         }
 
-    /** The retry window never cancels or discards a successful in-flight acceptance. */
     @Test
     fun slowSuccessfulMutationIsNotTimedOutOrReplayed() =
         runTest {
@@ -117,7 +103,6 @@ class IdempotentMutationRetryTest {
             assertEquals(1, attempts)
         }
 
-    /** Non-contention failures retain the original retry count and fixed delay. */
     @Test
     fun transportFailureStillStopsAfterThreeCalls() =
         runTest {
@@ -131,7 +116,6 @@ class IdempotentMutationRetryTest {
             assertEquals(listOf(0L, 700L, 1_400L), attemptTimes)
         }
 
-    /** Earlier busy results do not grant a subsequent transport failure a longer budget. */
     @Test
     fun transportFailureAfterContentionRetainsTheShortBudget() =
         runTest {
@@ -139,8 +123,7 @@ class IdempotentMutationRetryTest {
             val expected = MarmotKitException.TransportClosed()
             val failure =
                 failedRetry {
-                    attempts += 1
-                    if (attempts < 3) throw MarmotKitException.AccountWorkerBusy()
+                    if (++attempts < 3) throw MarmotKitException.AccountWorkerBusy()
                     throw expected
                 }
             assertTrue(failure === expected)
@@ -148,7 +131,6 @@ class IdempotentMutationRetryTest {
             assertEquals(2_100L, testScheduler.currentTime)
         }
 
-    /** A coroutine resumed after the elapsed window cannot re-enter the native mutation. */
     @Test
     fun expiredWindowAfterSuspensionDoesNotStartAnotherCall() =
         runTest {
@@ -163,7 +145,6 @@ class IdempotentMutationRetryTest {
             assertEquals(1, attempts)
         }
 
-    /** An ambiguous timeout after safe contention is returned immediately. */
     @Test
     fun ambiguousFailureDuringExtendedRetryIsNotReplayed() =
         runTest {
@@ -171,17 +152,14 @@ class IdempotentMutationRetryTest {
             val expected = MarmotKitException.AccountWorkerResponseTimedOut()
             val failure =
                 failedRetry {
-                    attempts += 1
-                    if (attempts < 5) throw MarmotKitException.AccountWorkerBusy()
+                    if (++attempts < 5) throw MarmotKitException.AccountWorkerBusy()
                     throw expected
                 }
             assertTrue(failure === expected)
             assertEquals(5, attempts)
         }
 
-    /** Cancellation interrupts the retry delay without spending another attempt. */
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun cancellationStopsRetryDuringBackoff() =
         runTest {
             var attempts = 0

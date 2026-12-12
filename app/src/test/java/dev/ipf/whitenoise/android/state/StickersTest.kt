@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -23,17 +24,56 @@ import java.net.URLDecoder
 
 /** Sticker image caching and the pack library's loading, discovery and sync rules. */
 class StickersTest {
+    private fun cache(
+        scope: CoroutineScope,
+        load: suspend (StickerKey) -> LoadedSticker<String>?,
+    ) = StickerAssetCache(scope, load = load, maxBytes = 1_000, sizeOf = { 1 })
+
+    private fun library(
+        packs: suspend (Boolean, String?) -> List<StickerPackFfi> = { _, _ -> emptyList() },
+        syncPacks: suspend () -> Unit = {},
+        fetchPack: suspend (String) -> StickerPackFfi = { error("unused") },
+        installPack: suspend (String) -> StickerPackFfi = { error("unused") },
+        uninstallPack: suspend (String) -> Unit = { error("unused") },
+        packShareLink: suspend (String) -> String? = { null },
+    ) = StickerLibrary(packs, syncPacks, fetchPack, installPack, uninstallPack, packShareLink)
+
+    private fun installedPack(id: String = "a") = pack(id, installed = true)
+
+    private suspend fun TestScope.staleReadOnUninstall(second: suspend () -> List<StickerPackFfi>): StickerLibrary {
+        val staleRead = CompletableDeferred<Unit>()
+        var reads = 0
+        val lib =
+            library(
+                packs = { _, _ ->
+                    when (++reads) {
+                        1 -> listOf(installedPack())
+                        2 -> staleRead.await().let { second() }
+                        else -> emptyList()
+                    }
+                },
+                uninstallPack = {},
+            )
+        lib.loadInstalledIfNeeded()
+        val stale = async { lib.reloadInstalled() }
+        runCurrent()
+        lib.uninstall(pack("a"))
+        staleRead.complete(Unit)
+        stale.await()
+        return lib
+    }
+
     @Test
     fun concurrentRequestsShareOneDownloadAndTheResultIsCached() =
         runTest {
             val gate = CompletableDeferred<Unit>()
             var loads = 0
             val cache =
-                StickerAssetCache(backgroundScope, load = { key ->
+                cache(backgroundScope) { key ->
                     loads++
                     gate.await()
                     LoadedSticker("image", sticker(key.shortcode))
-                }, maxBytes = 1_000, sizeOf = { 1 })
+                }
             val first = async { cache.image(KEY) }
             val second = async { cache.image(KEY) }
             runCurrent()
@@ -50,10 +90,10 @@ class StickersTest {
             var loads = 0
             var fail = true
             val cache =
-                StickerAssetCache(backgroundScope, load = { key ->
+                cache(backgroundScope) { key ->
                     loads++
                     if (fail) error("offline") else LoadedSticker("image", sticker(key.shortcode))
-                }, maxBytes = 1_000, sizeOf = { 1 })
+                }
             assertNull(cache.image(KEY))
             assertTrue(cache.hasFailed(KEY))
             assertNull(cache.image(KEY))
@@ -68,15 +108,9 @@ class StickersTest {
     fun rememberedFailuresAreBoundedAndTheOldestIsTriedAgain() =
         runTest {
             var loads = 0
-            val cache =
-                StickerAssetCache<String>(backgroundScope, load = {
-                    loads++
-                    null
-                }, maxBytes = 1_000, sizeOf = { 1 })
+            val cache = cache(backgroundScope) { null.also { loads++ } }
             val keys = (0 until 300).map { KEY.copy(shortcode = "s$it") }
-
             keys.forEach { assertNull(cache.image(it)) }
-
             assertEquals(256, cache.failureCount)
             assertFalse("the oldest failure was kept", cache.hasFailed(keys.first()))
             assertTrue("the newest failure was dropped", cache.hasFailed(keys.last()))
@@ -91,10 +125,10 @@ class StickersTest {
         runTest {
             val gate = CompletableDeferred<Unit>()
             val cache =
-                StickerAssetCache(backgroundScope, load = { key ->
+                cache(backgroundScope) { key ->
                     gate.await()
                     LoadedSticker("image", sticker(key.shortcode))
-                }, maxBytes = 1_000, sizeOf = { 1 })
+                }
             val caller = async { cache.image(KEY) }
             runCurrent()
             caller.cancel()
@@ -110,11 +144,11 @@ class StickersTest {
             val accountScope = CoroutineScope(coroutineContext + Job())
             var loads = 0
             val cache =
-                StickerAssetCache(accountScope, load = { key ->
+                cache(accountScope) { key ->
                     loads++
                     gate.await()
                     LoadedSticker("image", sticker(key.shortcode))
-                }, maxBytes = 1_000, sizeOf = { 1 })
+                }
             val caller = async { runCatching { cache.image(KEY) } }
             runCurrent()
             accountScope.cancel()
@@ -128,37 +162,33 @@ class StickersTest {
     fun memoryTrimDropsDecodedStickers() =
         runTest {
             val images = StickerImages<String>(capacity = 1_000) { 1 }
-            val cache =
-                StickerAssetCache(backgroundScope, load = { key ->
-                    LoadedSticker("image", sticker(key.shortcode))
-                }, images = images)
-
+            val load: suspend (StickerKey) -> LoadedSticker<String> = { LoadedSticker("image", sticker(it.shortcode)) }
+            val cache = StickerAssetCache(backgroundScope, load = load, images = images)
             cache.image(KEY)
             images.trimMemory(PresentationMemoryTrim.WARM)
             assertEquals("image", cache.cached(KEY)?.image)
             images.trimMemory(PresentationMemoryTrim.EMPTY)
-
             assertNull(cache.cached(KEY))
         }
 
-    /** Accounts share one image budget: an idle account gives way to the active one and never reads its images. */
     @Test
     fun accountsShareOneImageBudget() =
         runTest {
             val images = StickerImages<String>(capacity = 2) { 1 }
 
             fun cacheFor(account: String) =
-                StickerAssetCache(backgroundScope, load = { key ->
-                    LoadedSticker("$account-${key.shortcode}", sticker(key.shortcode))
-                }, images = images, account = account)
+                StickerAssetCache(
+                    backgroundScope,
+                    load = { LoadedSticker("$account-${it.shortcode}", sticker(it.shortcode)) },
+                    images = images,
+                    account = account,
+                )
             val idle = cacheFor("idle")
             val active = cacheFor("active")
             val other = KEY.copy(shortcode = "other")
-
             idle.image(KEY)
             idle.image(other)
             assertEquals("active-wave", active.image(KEY)?.image)
-
             assertEquals(2L, images.residentBytes())
             assertNull("the least recently used image gives way", idle.cached(KEY))
             assertEquals("idle-other", idle.cached(other)?.image)
@@ -172,314 +202,215 @@ class StickersTest {
     @Test
     fun aFailedInstalledReadStillSettlesTheLibrary() =
         runTest {
-            val library = readLibrary(packs = { _, _ -> error("offline") })
-            assertFalse(library.hasTriedInstalled)
-            library.loadInstalledIfNeeded()
-            assertTrue(library.hasTriedInstalled)
-            assertFalse(library.hasLoadedInstalled)
+            val lib = library(packs = { _, _ -> error("offline") })
+            assertFalse(lib.hasTriedInstalled)
+            lib.loadInstalledIfNeeded()
+            assertTrue(lib.hasTriedInstalled)
+            assertFalse(lib.hasLoadedInstalled)
         }
 
-    /** A failed installed read stays reported until a later read succeeds. */
     @Test
     fun aFailedInstalledReadIsReportedUntilARetrySucceeds() =
         runTest {
             var fail = true
-            val library =
-                readLibrary(
-                    packs = { _, _ -> if (fail) error("offline") else listOf(pack("a", installed = true)) },
-                )
-            library.loadInstalledIfNeeded()
-            assertTrue(library.installedReadFailed)
+            val lib = library(packs = { _, _ -> if (fail) error("offline") else listOf(installedPack()) })
+            lib.loadInstalledIfNeeded()
+            assertTrue(lib.installedReadFailed)
             fail = false
-            library.reloadInstalled()
-            assertFalse(library.installedReadFailed)
-            assertTrue(library.hasLoadedInstalled)
-            assertTrue(library.isInstalled(coordinate("a")))
+            lib.reloadInstalled()
+            assertFalse(lib.installedReadFailed)
+            assertTrue(lib.hasLoadedInstalled)
+            assertTrue(lib.isInstalled(coordinate("a")))
         }
 
-    /** Uninstalling drops the pack even when the reread after it fails. */
     @Test
     fun anUninstalledPackIsDroppedEvenWhenTheRereadFails() =
         runTest {
             var fail = false
-            val library =
-                readLibrary(
-                    packs = { _, _ -> if (fail) error("offline") else listOf(pack("a", installed = true)) },
+            val lib =
+                library(
+                    packs = { _, _ -> if (fail) error("offline") else listOf(installedPack()) },
                     uninstallPack = { fail = true },
                 )
-            library.loadInstalledIfNeeded()
-            assertTrue(library.isInstalled(coordinate("a")))
-            library.uninstall(pack("a"))
-            assertFalse(library.isInstalled(coordinate("a")))
-            assertTrue(library.installedReadFailed)
+            lib.loadInstalledIfNeeded()
+            assertTrue(lib.isInstalled(coordinate("a")))
+            lib.uninstall(pack("a"))
+            assertFalse(lib.isInstalled(coordinate("a")))
+            assertTrue(lib.installedReadFailed)
         }
 
-    /** A read that started before an uninstall cannot put the removed pack back. */
     @Test
     fun aReadThatStartedBeforeAnUninstallCannotRestoreThePack() =
         runTest {
-            val staleRead = CompletableDeferred<Unit>()
-            var reads = 0
-            val library =
-                readLibrary(
-                    packs = { _, _ ->
-                        reads++
-                        if (reads == 2) {
-                            staleRead.await()
-                            listOf(pack("a", installed = true))
-                        } else if (reads == 1) {
-                            listOf(pack("a", installed = true))
-                        } else {
-                            emptyList()
-                        }
-                    },
-                    uninstallPack = {},
-                )
-            library.loadInstalledIfNeeded()
-            val stale = async { library.reloadInstalled() }
-            runCurrent()
-            library.uninstall(pack("a"))
-            assertFalse(library.isInstalled(coordinate("a")))
-            staleRead.complete(Unit)
-            stale.await()
-            assertFalse(library.isInstalled(coordinate("a")))
+            val lib = staleReadOnUninstall { listOf(installedPack()) }
+            assertFalse(lib.isInstalled(coordinate("a")))
         }
 
-    /** A read that started before an uninstall and then failed is not reported as a failure. */
     @Test
     fun aFailureFromAReadThatStartedBeforeAnUninstallIsNotReported() =
         runTest {
-            val staleRead = CompletableDeferred<Unit>()
-            var reads = 0
-            val library =
-                readLibrary(
-                    packs = { _, _ ->
-                        reads++
-                        when (reads) {
-                            1 -> listOf(pack("a", installed = true))
-                            2 -> {
-                                staleRead.await()
-                                error("relay timeout")
-                            }
-                            else -> emptyList()
-                        }
-                    },
-                    uninstallPack = {},
-                )
-            library.loadInstalledIfNeeded()
-            val stale = async { library.reloadInstalled() }
-            runCurrent()
-            library.uninstall(pack("a"))
-            assertFalse(library.installedReadFailed)
-            staleRead.complete(Unit)
-            stale.await()
-            assertFalse(library.installedReadFailed)
-            assertFalse(library.isInstalled(coordinate("a")))
+            val lib = staleReadOnUninstall { error("relay timeout") }
+            assertFalse(lib.installedReadFailed)
+            assertFalse(lib.isInstalled(coordinate("a")))
         }
 
-    /** An older installed read that fails after a newer one succeeded cannot bring the error back. */
     @Test
     fun anOlderFailedReadCannotReplaceANewerSuccessfulOne() =
         runTest {
             val olderRead = CompletableDeferred<Unit>()
             var reads = 0
-            val library =
-                readLibrary(
+            val lib =
+                library(
                     packs = { _, _ ->
-                        if (++reads == 1) {
-                            olderRead.await()
-                            error("relay timeout")
-                        } else {
-                            listOf(pack("a", installed = true))
-                        }
+                        if (++reads == 1) olderRead.await().let { error("relay timeout") } else listOf(installedPack())
                     },
                     uninstallPack = {},
                 )
-            val older = async { library.reloadInstalled() }
+            val older = async { lib.reloadInstalled() }
             runCurrent()
-            library.reloadInstalled()
-            assertTrue(library.isInstalled(coordinate("a")))
+            lib.reloadInstalled()
+            assertTrue(lib.isInstalled(coordinate("a")))
             olderRead.complete(Unit)
             older.await()
-            assertFalse(library.installedReadFailed)
-            assertTrue(library.isInstalled(coordinate("a")))
+            assertFalse(lib.installedReadFailed)
+            assertTrue(lib.isInstalled(coordinate("a")))
         }
 
-    /** An older read still applies when the newer read that started after it is cancelled before it lands. */
     @Test
     fun anOlderReadAppliesWhenTheNewerReadIsCancelled() =
         runTest {
             val olderRead = CompletableDeferred<Unit>()
             val newerRead = CompletableDeferred<Unit>()
             var reads = 0
-            val library =
-                readLibrary(
+            val lib =
+                library(
                     packs = { _, _ ->
                         when (++reads) {
                             1 -> olderRead.await()
                             2 -> newerRead.await()
                         }
-                        listOf(pack("a", installed = true))
+                        listOf(installedPack())
                     },
                     uninstallPack = {},
                 )
-            val older = async { library.reloadInstalled() }
+            val older = async { lib.reloadInstalled() }
             runCurrent()
-            val newer = async { library.reloadInstalled() }
+            val newer = async { lib.reloadInstalled() }
             runCurrent()
-            // Cancelled first, the newer read must neither block nor claim the slot the older read applies to.
             newer.cancel()
             runCurrent()
             olderRead.complete(Unit)
             older.await()
-            assertTrue(library.hasLoadedInstalled)
-            assertTrue(library.isInstalled(coordinate("a")))
+            assertTrue(lib.hasLoadedInstalled)
+            assertTrue(lib.isInstalled(coordinate("a")))
         }
 
-    /** A failed uninstall leaves the pack installed. */
     @Test
     fun aFailedUninstallKeepsThePackInstalled() =
         runTest {
-            val library =
-                readLibrary(
-                    packs = { _, _ -> listOf(pack("a", installed = true)) },
-                    uninstallPack = { error("storage") },
-                )
-            library.loadInstalledIfNeeded()
-            assertTrue(runCatching { library.uninstall(pack("a")) }.isFailure)
-            assertTrue(library.isInstalled(coordinate("a")))
+            val lib = library(packs = { _, _ -> listOf(installedPack()) }, uninstallPack = { error("storage") })
+            lib.loadInstalledIfNeeded()
+            assertTrue(runCatching { lib.uninstall(pack("a")) }.isFailure)
+            assertTrue(lib.isInstalled(coordinate("a")))
         }
 
     @Test
     fun discoveryHidesInstalledAndEmptyPacksAndInstallRefreshesTheList() =
         runTest {
-            val installed = mutableListOf(pack("a", installed = true))
+            val installed = mutableListOf(installedPack())
             val cached = listOf(pack("a"), pack("b"), pack("c", stickers = emptyList()))
-            val library =
-                StickerLibrary(
+            val lib =
+                library(
                     packs = { installedOnly, _ -> if (installedOnly) installed.toList() else cached },
-                    syncPacks = {},
-                    fetchPack = { error("unused") },
-                    installPack = { input ->
-                        pack(input.substringAfterLast(':'), installed = true).also { installed += it }
-                    },
+                    installPack = { input -> installedPack(input.substringAfterLast(':')).also { installed += it } },
                     uninstallPack = { input -> installed.removeAll { it.coordinate == input } },
                 )
-            library.loadInstalledIfNeeded()
-            assertTrue(library.isInstalled(coordinate("a")))
-            assertEquals(listOf(coordinate("b")), library.discover("").map { it.coordinate })
-            library.install(pack("b"))
-            assertTrue(library.isInstalled(coordinate("b")))
-            assertEquals(emptyList<String>(), library.discover("").map { it.coordinate })
-            library.uninstall(pack("a"))
-            assertFalse(library.isInstalled(coordinate("a")))
+            lib.loadInstalledIfNeeded()
+            assertTrue(lib.isInstalled(coordinate("a")))
+            assertEquals(listOf(coordinate("b")), lib.discover("").map { it.coordinate })
+            lib.install(pack("b"))
+            assertTrue(lib.isInstalled(coordinate("b")))
+            assertEquals(emptyList<String>(), lib.discover("").map { it.coordinate })
+            lib.uninstall(pack("a"))
+            assertFalse(lib.isInstalled(coordinate("a")))
         }
 
     @Test
     fun relaySyncRunsOncePerLibraryUnlessForced() =
         runTest {
             var syncs = 0
-            val library =
-                StickerLibrary(
-                    packs = { _, _ -> emptyList() },
-                    syncPacks = { syncs++ },
-                    fetchPack = { error("unused") },
-                    installPack = { error("unused") },
-                    uninstallPack = { error("unused") },
-                )
-            library.sync()
-            library.sync()
+            val lib = library(syncPacks = { syncs++ })
+            lib.sync()
+            lib.sync()
             assertEquals(1, syncs)
-            library.sync(force = true)
+            lib.sync(force = true)
             assertEquals(2, syncs)
         }
 
-    /** A pack opened from a relay-hinted link installs through that link; any other pack by its coordinate. */
     @Test
     fun installAsksTheRelayHintsThePackWasOpenedFrom() =
         runTest {
             val link = "https://sonarprivacy.xyz/stickers?a=${coordinate("linked")}&relay=wss%3A%2F%2Frelay.example"
             val inputs = mutableListOf<String>()
-            val library =
-                StickerLibrary(
-                    packs = { _, _ -> emptyList() },
-                    syncPacks = {},
+            val lib =
+                library(
                     fetchPack = { pack("linked") },
                     installPack = { input ->
                         inputs += input
-                        pack(input.substringAfter("a=").substringBefore('&').substringAfterLast(':'), installed = true)
+                        installedPack(input.substringAfter("a=").substringBefore('&').substringAfterLast(':'))
                     },
-                    uninstallPack = { error("unused") },
                 )
-            library.install(library.lookUp(link))
-            library.install(pack("browsed"))
+            lib.install(lib.lookUp(link))
+            lib.install(pack("browsed"))
             assertEquals(listOf(link, coordinate("browsed")), inputs)
         }
 
-    /** Sharing asks MDK for a link naming the pack's relays, and reports none when MDK has none. */
     @Test
     fun shareLinkComesFromMdkForThePackCoordinate() =
         runTest {
-            fun library(link: String?) =
-                StickerLibrary(
-                    packs = { _, _ -> emptyList() },
-                    syncPacks = {},
-                    fetchPack = { error("unused") },
-                    installPack = { error("unused") },
-                    uninstallPack = { error("unused") },
-                    packShareLink = { coordinate -> link?.let { "$it?a=$coordinate" } },
-                )
-            assertEquals("https://share?a=${coordinate("a")}", library("https://share").shareLink(pack("a")))
-            assertEquals(null, library(null).shareLink(pack("a")))
+            fun withLink(link: String?) = library(packShareLink = { c -> link?.let { "$it?a=$c" } })
+            assertEquals("https://share?a=${coordinate("a")}", withLink("https://share").shareLink(pack("a")))
+            assertEquals(null, withLink(null).shareLink(pack("a")))
         }
 
-    /** White Noise's packs are fetched through links naming its relays, and only an Add installs one, via that link. */
     @Test
     fun whiteNoisePacksAreFetchedThroughItsRelaysAndInstallOnlyOnAdd() =
         runTest {
             val lookups = mutableListOf<String>()
             val installs = mutableListOf<String>()
-            val library =
-                StickerLibrary(
-                    packs = { _, _ -> emptyList() },
-                    syncPacks = {},
+            val lib =
+                library(
                     fetchPack = { input -> packAt(linkedCoordinate(input)).also { lookups += input } },
                     installPack = { input ->
                         installs += input
                         packAt(linkedCoordinate(input), installed = true)
                     },
-                    uninstallPack = { error("unused") },
                 )
-            val offered = library.whiteNoisePacks()
+            val offered = lib.whiteNoisePacks()
             val links = WhiteNoiseStickerPacks.coordinates.map(WhiteNoiseStickerPacks::link)
             assertEquals(WhiteNoiseStickerPacks.coordinates, offered.map { it.coordinate })
             assertEquals(links, lookups)
             assertEquals(emptyList<String>(), installs)
-            library.install(offered.first())
+            lib.install(offered.first())
             assertEquals(links.take(1), installs)
         }
 
-    /** An installed or unreachable White Noise pack is left out of the offer. */
     @Test
     fun installedOrUnreachableWhiteNoisePacksAreLeftOut() =
         runTest {
             val (originals, marmot) = WhiteNoiseStickerPacks.coordinates
-            val library =
-                StickerLibrary(
+            val lib =
+                library(
                     packs = { _, _ -> listOf(packAt(originals, installed = true)) },
-                    syncPacks = {},
                     fetchPack = { input ->
                         check(linkedCoordinate(input) != marmot) { "relay unreachable" }
                         packAt(linkedCoordinate(input))
                     },
-                    installPack = { error("unused") },
-                    uninstallPack = { error("unused") },
                 )
-            library.loadInstalledIfNeeded()
-            assertEquals(emptyList<StickerPackFfi>(), library.whiteNoisePacks())
+            lib.loadInstalledIfNeeded()
+            assertEquals(emptyList<StickerPackFfi>(), lib.whiteNoisePacks())
         }
 
-    /** Each White Noise link names the pack and every White Noise bootstrap relay. */
     @Test
     fun whiteNoiseLinksNameEveryBootstrapRelay() {
         for (coordinate in WhiteNoiseStickerPacks.coordinates) {
@@ -495,13 +426,6 @@ class StickersTest {
         }
     }
 
-    /** A library that reads packs; sync is a no-op and fetch or install must not run. */
-    private fun readLibrary(
-        packs: suspend (Boolean, String?) -> List<StickerPackFfi>,
-        uninstallPack: suspend (String) -> Unit = { error("unused") },
-    ) = StickerLibrary(packs, {}, { error("unused") }, { error("unused") }, uninstallPack)
-
-    /** The pack coordinate a Sonar link names. */
     private fun linkedCoordinate(link: String): String {
         val encoded = link.substringAfter("a=").substringBefore('&')
         return URLDecoder.decode(encoded, "UTF-8")
@@ -512,20 +436,11 @@ class StickersTest {
 
         fun coordinate(id: String) = "30031:${"cd".repeat(32)}:$id"
 
-        fun sticker(shortcode: String) =
-            StickerFfi(
-                coordinate("pack"),
-                shortcode,
-                "https://example.invalid/$shortcode.webp",
-                "ab".repeat(32),
-                "image/webp",
-                null,
-                null,
-                null,
-                null,
-            )
+        fun sticker(shortcode: String): StickerFfi {
+            val url = "https://example.invalid/$shortcode.webp"
+            return StickerFfi(coordinate("pack"), shortcode, url, "ab".repeat(32), "image/webp", null, null, null, null)
+        }
 
-        /** A pack at an arbitrary [coordinate], such as one of White Noise's defaults. */
         fun packAt(
             coordinate: String,
             installed: Boolean = false,
@@ -535,18 +450,10 @@ class StickersTest {
             id: String,
             installed: Boolean = false,
             stickers: List<StickerFfi> = listOf(sticker("wave")),
-        ) = StickerPackFfi(
-            coordinate(id),
-            "cd".repeat(32),
-            id,
-            "ef".repeat(32),
-            1uL,
-            id,
-            null,
-            null,
-            stickers,
-            null,
-            installed,
-        )
+        ): StickerPackFfi {
+            val author = "cd".repeat(32)
+            val event = "ef".repeat(32)
+            return StickerPackFfi(coordinate(id), author, id, event, 1uL, id, null, null, stickers, null, installed)
+        }
     }
 }

@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi
+import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
+import dev.ipf.marmotkit.PresentedChatRowFfi
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -15,7 +19,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Full-list reads share the actual controller deletion's admission and native-commit boundary. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -30,14 +33,7 @@ class AccountWideLocalRemovalTest {
             val release = CompletableDeferred<Unit>()
             var reads = 0
             val fixture = heldRemovalFixture(entered, release, onRead = { reads++ }, includeSurvivor = true)
-            // The native presented read owns this row, while the retained window now only holds survivor.
-            fixture.controller.applyChatListSubscriptionUpdate(
-                LOCAL_DELETE_ACCOUNT,
-                dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi.RemoveRow(
-                    dev.ipf.marmotkit.ChatListUpdateTriggerFfi.REMOVED,
-                    LOCAL_DELETE_GROUP,
-                ),
-            )
+            fixture.controller.removeRow(LOCAL_DELETE_GROUP)
             fixture.controller.applyChatListRow(chatRow(SURVIVOR))
             val original = requireNotNull(fixture.controller.loadAccountWideForwardTargets())
             assertTrue(original.chatListItems(emptyList()).any { it.id == LOCAL_DELETE_GROUP })
@@ -118,7 +114,7 @@ class AccountWideLocalRemovalTest {
             val nativeEntered = CompletableDeferred<Unit>()
             val fixture = fixtureWithHeldRead(readEntered, releaseRead, nativeEntered)
             val reading = async { fixture.controller.loadAccountWideForwardTargets() }
-            var deletion: kotlinx.coroutines.Deferred<Boolean>? = null
+            var deletion: Deferred<Boolean>? = null
             try {
                 readEntered.await()
                 assertFalse(reading.isCompleted)
@@ -131,7 +127,6 @@ class AccountWideLocalRemovalTest {
                 val old = requireNotNull(reading.await())
                 assertFalse(old.hasCurrentMembership)
                 assertTrue(old.items().isEmpty())
-                // The deletion is known, so the pre-delete read stays complete without the deleted chat.
                 assertTrue(old.coversCurrentMembership)
                 assertEquals(listOf(SURVIVOR), old.chatListItems(emptyList()).map { it.id })
                 val fresh = requireNotNull(fixture.controller.loadAccountWideForwardTargets())
@@ -143,47 +138,22 @@ class AccountWideLocalRemovalTest {
             }
         }
 
-    /** A chat entering the window keeps an earlier read complete, while an ambiguous native removal ends it. */
     @Test fun additionsKeepAFullReadCompleteAndAnAmbiguousRemovalEndsIt() =
         runTest {
-            val fixture =
-                localGroupDeleteFixture(
-                    controllers,
-                    configureState = { state, _ ->
-                        state.liveSubscriptionOverrides.chatList =
-                            reader { listOf(presentedRow(LOCAL_DELETE_GROUP), presentedRow(SURVIVOR)) }
-                    },
-                )
+            val fixture = twoRowFixture()
             val read = requireNotNull(fixture.controller.loadAccountWideForwardTargets())
             fixture.controller.applyChatListRow(chatRow(ARRIVAL))
             assertFalse("membership did change", read.hasCurrentMembership)
             assertTrue("an addition keeps the read complete", read.coversCurrentMembership)
             assertTrue(read.chatListItems(emptyList()).any { it.id == SURVIVOR })
-            fixture.controller.applyChatListSubscriptionUpdate(
-                LOCAL_DELETE_ACCOUNT,
-                dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi.RemoveRow(
-                    dev.ipf.marmotkit.ChatListUpdateTriggerFfi.REMOVED,
-                    ARRIVAL,
-                ),
-            )
+            fixture.controller.removeRow(ARRIVAL)
             assertFalse("a removal of unknown cause ends the proof", read.coversCurrentMembership)
             assertEquals(emptyList<String>(), read.chatListItems(emptyList()).map { it.id })
         }
 
-    /**
-     * #3586: a read keeps preparing the unread filter while the window only holds chats it presented, and stops
-     * once the window holds a chat it never saw, which a later eviction would otherwise lose, or loses one ambiguously.
-     */
     @Test fun aReadPreparesTheWindowUntilItMissesARetainedChatOrLosesOne() =
         runTest {
-            val fixture =
-                localGroupDeleteFixture(
-                    controllers,
-                    configureState = { state, _ ->
-                        state.liveSubscriptionOverrides.chatList =
-                            reader { listOf(presentedRow(LOCAL_DELETE_GROUP), presentedRow(SURVIVOR)) }
-                    },
-                )
+            val fixture = twoRowFixture()
             val read = requireNotNull(fixture.controller.loadAccountWideForwardTargets())
             assertTrue(read.preparesCurrentWindow)
             fixture.controller.applyChatListRow(chatRow(SURVIVOR))
@@ -191,22 +161,12 @@ class AccountWideLocalRemovalTest {
             fixture.controller.applyChatListRow(chatRow(ARRIVAL))
             assertTrue("an addition keeps the read complete", read.coversCurrentMembership)
             assertFalse("but the read never saw the new chat", read.preparesCurrentWindow)
-            fixture.controller.applyChatListSubscriptionUpdate(
-                LOCAL_DELETE_ACCOUNT,
-                dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi.RemoveRow(
-                    dev.ipf.marmotkit.ChatListUpdateTriggerFfi.REMOVED,
-                    ARRIVAL,
-                ),
-            )
+            fixture.controller.removeRow(ARRIVAL)
             assertFalse("a removal of unknown cause ends it", read.preparesCurrentWindow)
             val fresh = requireNotNull(fixture.controller.loadAccountWideForwardTargets())
             assertTrue("a read presenting every retained chat serves again", fresh.preparesCurrentWindow)
         }
 
-    /**
-     * #3586: a chat restored after a failed local deletion stays hidden from the earlier read by id, so it needs a
-     * fresh read.
-     */
     @Test fun aChatRestoredAfterAFailedLocalDeletionNeedsAFreshRead() =
         runLocalGroupDeleteTest(controllers) {
             val entered = CompletableDeferred<Unit>()
@@ -227,7 +187,22 @@ class AccountWideLocalRemovalTest {
             }
         }
 
-    /** The first native response captures rows before deletion, then returns them only after release. */
+    private fun ChatsController.removeRow(groupIdHex: String) {
+        applyChatListSubscriptionUpdate(
+            LOCAL_DELETE_ACCOUNT,
+            ChatListSubscriptionUpdateFfi.RemoveRow(ChatListUpdateTriggerFfi.REMOVED, groupIdHex),
+        )
+    }
+
+    private fun TestScope.twoRowFixture(): LocalGroupDeleteFixture =
+        localGroupDeleteFixture(
+            controllers,
+            configureState = { state, _ ->
+                state.liveSubscriptionOverrides.chatList =
+                    reader { listOf(presentedRow(LOCAL_DELETE_GROUP), presentedRow(SURVIVOR)) }
+            },
+        )
+
     private fun TestScope.fixtureWithHeldRead(
         readEntered: CompletableDeferred<Unit>,
         releaseRead: CompletableDeferred<Unit>,
@@ -278,7 +253,7 @@ class AccountWideLocalRemovalTest {
             },
         )
 
-    private fun reader(read: suspend () -> List<dev.ipf.marmotkit.PresentedChatRowFfi>) =
+    private fun reader(read: suspend () -> List<PresentedChatRowFfi>) =
         ChatListLiveSubscriptions(
             openChatListWindow = { _, _ -> error("not used") },
             openChats = { _, _ -> error("not used") },

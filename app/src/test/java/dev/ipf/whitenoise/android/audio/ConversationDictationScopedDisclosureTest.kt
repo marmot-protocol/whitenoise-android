@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class ConversationDictationScopedDisclosureTest {
+class ConversationDictationScopedDisclosureTest : ConversationDictationControllerHarness() {
     private val context = ApplicationProvider.getApplicationContext<Application>()
 
     @Before
@@ -30,48 +30,39 @@ class ConversationDictationScopedDisclosureTest {
     /** Accepting disclosure for (pkgA, sigA) authorizes only (pkgA, sigA), not (pkgB, sigB) or (pkgA, sigB). */
     @Test
     fun disclosureAcceptanceIsScopedToPackageAndSignerDigest() {
-        val platform = ScopedFakePlatform(providerPackage = "org.alpha", signerSha256 = SIG_A)
+        val platform = FakePlatform(providerPackage = "org.alpha", providerSignerSha256 = SIG_A)
         val controller = newController(platform)
 
-        // First use for (org.alpha, SIG_A) requires disclosure.
         controller.requestStart(ACCOUNT, GROUP, TextFieldValue())
-        val firstDisclosure = controller.state as ConversationDictationState.DisclosureRequired
-        assertEquals(DictationDisclosureIdentity("org.alpha", SIG_A), firstDisclosure.disclosureIdentity)
+        assertEquals(
+            DictationDisclosureIdentity("org.alpha", SIG_A),
+            (controller.state as ConversationDictationState.DisclosureRequired).disclosureIdentity,
+        )
         controller.acceptDisclosure()
         assertTrue(controller.state is ConversationDictationState.Starting)
         controller.cancel()
 
-        // Subsequent use for the same (org.alpha, SIG_A) skips disclosure.
         controller.requestStart(ACCOUNT, GROUP, TextFieldValue())
         assertTrue(controller.state is ConversationDictationState.Starting)
         controller.cancel()
 
-        // Switching to a different package (org.beta, SIG_B) requires fresh disclosure.
-        platform.providerPackage = "org.beta"
-        platform.signerSha256 = SIG_B
-        controller.requestStart(ACCOUNT, GROUP, TextFieldValue())
-        val otherPackageDisclosure = controller.state as ConversationDictationState.DisclosureRequired
-        assertEquals(DictationDisclosureIdentity("org.beta", SIG_B), otherPackageDisclosure.disclosureIdentity)
-        controller.cancel()
-
-        // Re-signed replacement of the original package (org.alpha, SIG_B) requires fresh disclosure.
-        platform.providerPackage = "org.alpha"
-        platform.signerSha256 = SIG_B
-        controller.requestStart(ACCOUNT, GROUP, TextFieldValue())
-        val resignedDisclosure = controller.state as ConversationDictationState.DisclosureRequired
-        assertEquals(DictationDisclosureIdentity("org.alpha", SIG_B), resignedDisclosure.disclosureIdentity)
-        controller.cancel()
+        listOf("org.beta" to SIG_B, "org.alpha" to SIG_B).forEach { (pkg, sig) ->
+            platform.providerPackage = pkg
+            platform.providerSignerSha256 = sig
+            controller.requestStart(ACCOUNT, GROUP, TextFieldValue())
+            assertEquals(
+                DictationDisclosureIdentity(pkg, sig),
+                (controller.state as ConversationDictationState.DisclosureRequired).disclosureIdentity,
+            )
+            controller.cancel()
+        }
     }
 
     /** The retired install-wide boolean never authorizes a third-party provider and is removed on write. */
     @Test
     fun legacyInstallWideBooleanDoesNotAuthorizeThirdPartyProvider() {
-        preferences()
-            .edit()
-            .putBoolean(ConversationDictationController.DISCLOSURE_ACCEPTED_KEY, true)
-            .commit()
-        val platform = ScopedFakePlatform(providerPackage = "org.alpha", signerSha256 = SIG_A)
-        val controller = newController(platform)
+        preferences().edit().putBoolean(ConversationDictationController.DISCLOSURE_ACCEPTED_KEY, true).commit()
+        val controller = newController(FakePlatform(providerPackage = "org.alpha", providerSignerSha256 = SIG_A))
 
         controller.requestStart(ACCOUNT, GROUP, TextFieldValue())
         assertTrue(controller.state is ConversationDictationState.DisclosureRequired)
@@ -89,9 +80,7 @@ class ConversationDictationScopedDisclosureTest {
     /** Missing package name or missing signer digest fails closed and never persists durable acceptance. */
     @Test
     fun missingSignerDigestAlwaysRequiresDisclosureAndNeverPersistsAcceptance() {
-        val platform = ScopedFakePlatform(providerPackage = "org.alpha", signerSha256 = null)
-        val controller = newController(platform)
-
+        val controller = newController(FakePlatform(providerPackage = "org.alpha", providerSignerSha256 = null))
         controller.requestStart(ACCOUNT, GROUP, TextFieldValue())
         assertTrue(controller.state is ConversationDictationState.DisclosureRequired)
         controller.acceptDisclosure()
@@ -112,50 +101,17 @@ class ConversationDictationScopedDisclosureTest {
             platform = platform,
             readDraft = { _, _ -> ConversationDictationDraftSnapshot(TextFieldValue(), 0) },
             writeDraft = { _, _, _, _ -> 0L },
-            providerDisclosureAccepted = { identity ->
-                ConversationDictationDisclosureStore.isAccepted(context, identity)
-            },
-            markProviderDisclosureAccepted = { identity ->
-                ConversationDictationDisclosureStore.markAccepted(context, identity)
-            },
+            providerDisclosureAccepted = { ConversationDictationDisclosureStore.isAccepted(context, it) },
+            markProviderDisclosureAccepted = { ConversationDictationDisclosureStore.markAccepted(context, it) },
         )
 
     private fun preferences(): android.content.SharedPreferences {
-        val prefsName = CONVERSATION_DICTATION_PREFERENCES_NAME
-        return context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val name = CONVERSATION_DICTATION_PREFERENCES_NAME
+        return context.getSharedPreferences(name, Context.MODE_PRIVATE)
     }
 
     private companion object {
-        const val ACCOUNT = "acct-1"
-        const val GROUP = "group-1"
         val SIG_A = "aa".repeat(32)
         val SIG_B = "bb".repeat(32)
     }
-}
-
-private class ScopedFakePlatform(
-    var providerPackage: String?,
-    var signerSha256: String?,
-    var verifiedOffline: Boolean = false,
-) : ConversationDictationPlatform {
-    override fun hasRecordAudioPermission(): Boolean = true
-
-    override fun recognitionAvailable(): Boolean = true
-
-    override fun speechProviderPackage(): String? = providerPackage
-
-    override fun speechProviderSignerSha256(): String? = signerSha256
-
-    override fun isVerifiedOfflineSpeechProvider(): Boolean = verifiedOffline
-
-    override fun createSession(listener: ConversationDictationRecognitionListener) =
-        object : ConversationDictationRecognitionSession {
-            override fun start() = Unit
-
-            override fun stop() = Unit
-
-            override fun cancel() = Unit
-
-            override fun destroy() = Unit
-        }
 }

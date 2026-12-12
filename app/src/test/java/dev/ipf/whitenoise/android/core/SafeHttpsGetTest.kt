@@ -33,11 +33,7 @@ class SafeHttpsGetTest {
     @Test
     fun keepsHeadersOnSameOriginRedirect() {
         val headers =
-            mapOf(
-                "Authorization" to "Bearer secret",
-                "Cookie" to "sid=secret",
-                "Accept" to "application/json",
-            )
+            mapOf("Authorization" to "Bearer secret", "Cookie" to "sid=secret", "Accept" to "application/json")
 
         assertEquals(
             headers,
@@ -136,11 +132,8 @@ class SafeHttpsGetTest {
             var resolverCalls = 0
             var openerCalls = 0
             assertNull(
-                SafeHttpsGet.get(
+                safeGet(
                     url = url,
-                    maxBodyBytes = 32,
-                    connectTimeoutMillis = 1_000,
-                    readTimeoutMillis = 1_000,
                     dependencies =
                         dependencies(
                             resolve = {
@@ -183,11 +176,7 @@ class SafeHttpsGetTest {
         var opened = false
 
         val result =
-            SafeHttpsGet.get(
-                url = "https://example.test/path",
-                maxBodyBytes = 32,
-                connectTimeoutMillis = 1_000,
-                readTimeoutMillis = 1_000,
+            safeGet(
                 dependencies =
                     dependencies(
                         resolve = {
@@ -225,11 +214,7 @@ class SafeHttpsGetTest {
 
         val failure = fakeConnection(URL("https://example.test/path"), responseCode = 503)
         assertNull(
-            SafeHttpsGet.get(
-                url = "https://example.test/path",
-                maxBodyBytes = 32,
-                connectTimeoutMillis = 1_000,
-                readTimeoutMillis = 1_000,
+            safeGet(
                 dependencies = dependencies(open = { failure }),
             ),
         )
@@ -373,11 +358,8 @@ class SafeHttpsGetTest {
         ).forEach { location ->
             var opens = 0
             assertNull(
-                SafeHttpsGet.get(
+                safeGet(
                     url = "https://example.test/start",
-                    maxBodyBytes = 32,
-                    connectTimeoutMillis = 1_000,
-                    readTimeoutMillis = 1_000,
                     dependencies =
                         dependencies(
                             open = {
@@ -621,6 +603,20 @@ class SafeHttpsGetTest {
             "toString" to { wrapper.toString() },
         )
 
+    private fun safeGet(
+        url: String = "https://example.test/path",
+        maxBodyBytes: Int = 32,
+        connectTimeoutMillis: Int = 1_000,
+        readTimeoutMillis: Int = 1_000,
+        dependencies: SafeHttpsGetDependencies = dependencies(),
+    ) = SafeHttpsGet.get(
+        url = url,
+        maxBodyBytes = maxBodyBytes,
+        connectTimeoutMillis = connectTimeoutMillis,
+        readTimeoutMillis = readTimeoutMillis,
+        dependencies = dependencies,
+    )
+
     private fun dependencies(
         resolve: (String) -> Array<InetAddress>? = { PUBLIC_ADDRESSES },
         open: (SafeHttpsPinnedRequest) -> HttpURLConnection? = { fakeConnection(it.parsed) },
@@ -669,10 +665,7 @@ class SafeHttpsGetTest {
 
         wrapper.sslParameters = reapplied
 
-        assertEquals(
-            listOf(SNIHostName("cdn.example.com")),
-            fake.appliedParameters?.serverNames,
-        )
+        assertEquals(listOf(SNIHostName("cdn.example.com")), fake.appliedParameters?.serverNames)
     }
 
     private class FakeHttpConnection(

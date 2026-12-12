@@ -1,9 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarkdownNostrEntityFfi
-import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -42,11 +39,11 @@ class NotificationPreviewTextTest {
             val requests = mutableListOf<String>()
             val resolved =
                 resolveNotificationMentionDisplayName(
-                    bech32 = knownNpub,
-                    accountIdHex = { knownHex },
-                    profileDisplayName = { null },
-                    readDisplayName = { " A\u200bl\u2060ice " },
-                    requestProfile = requests::add,
+                    knownNpub,
+                    { knownHex },
+                    { null },
+                    { " A\u200bl\u2060ice " },
+                    requests::add,
                 )
             assertEquals("Alice", resolved)
             assertTrue(requests.isEmpty())
@@ -57,13 +54,7 @@ class NotificationPreviewTextTest {
         runBlocking {
             val requests = mutableListOf<String>()
             val resolved =
-                resolveNotificationMentionDisplayName(
-                    bech32 = knownNpub,
-                    accountIdHex = { knownHex },
-                    profileDisplayName = { null },
-                    readDisplayName = { null },
-                    requestProfile = requests::add,
-                )
+                resolveNotificationMentionDisplayName(knownNpub, { knownHex }, { null }, { null }, requests::add)
             assertNull(resolved)
             assertEquals(listOf(knownHex), requests)
         }
@@ -76,22 +67,11 @@ class NotificationPreviewTextTest {
                     raw = "hello mentions",
                     parseMarkdown = { raw ->
                         assertEquals("hello mentions", raw)
-                        stateBMarkdown().copy(
-                            blocks =
-                                listOf(
-                                    MarkdownBlockFfi.Paragraph(
-                                        listOf(
-                                            MarkdownInlineFfi.Text("hello "),
-                                            MarkdownInlineFfi.NostrMention(
-                                                MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, knownNpub),
-                                            ),
-                                            MarkdownInlineFfi.Text(" and "),
-                                            MarkdownInlineFfi.NostrMention(
-                                                MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, unknownNpub),
-                                            ),
-                                        ),
-                                    ),
-                                ),
+                        singleParagraphMarkdown(
+                            MarkdownInlineFfi.Text("hello "),
+                            npubMentionInline(knownNpub),
+                            MarkdownInlineFfi.Text(" and "),
+                            npubMentionInline(unknownNpub),
                         )
                     },
                     mentionDisplayName = { bech32 -> "Alice".takeIf { bech32 == knownNpub } },
@@ -107,21 +87,10 @@ class NotificationPreviewTextTest {
                 resolveNotificationPreviewText(
                     raw = "duplicate mention",
                     parseMarkdown = {
-                        stateBMarkdown().copy(
-                            blocks =
-                                listOf(
-                                    MarkdownBlockFfi.Paragraph(
-                                        listOf(
-                                            MarkdownInlineFfi.NostrMention(
-                                                MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, knownNpub),
-                                            ),
-                                            MarkdownInlineFfi.Text(" then again "),
-                                            MarkdownInlineFfi.NostrMention(
-                                                MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, knownNpub),
-                                            ),
-                                        ),
-                                    ),
-                                ),
+                        singleParagraphMarkdown(
+                            npubMentionInline(knownNpub),
+                            MarkdownInlineFfi.Text(" then again "),
+                            npubMentionInline(knownNpub),
                         )
                     },
                     mentionDisplayName = {
@@ -145,9 +114,7 @@ class NotificationPreviewTextTest {
             val emptyDocument =
                 resolveNotificationPreviewText(
                     raw = "not blank",
-                    parseMarkdown = {
-                        stateBMarkdown()
-                    },
+                    parseMarkdown = { stateBMarkdown() },
                     mentionDisplayName = { error("empty document should not resolve mentions") },
                 )
             assertNull(blank)

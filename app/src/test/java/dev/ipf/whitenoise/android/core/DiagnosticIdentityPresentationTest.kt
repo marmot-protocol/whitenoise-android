@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.ReceivedMessageFfi
 import dev.ipf.marmotkit.RuntimeMessageReceivedFfi
@@ -36,11 +35,7 @@ class DiagnosticIdentityPresentationTest {
                             senderDisplayName = null,
                             plaintext = "hello",
                             contentTokens =
-                                MarkdownDocumentFfi(
-                                    truncated = false,
-                                    blocks = emptyList(),
-                                    blankLinesBefore = ByteArray(0),
-                                ),
+                                emptyCoreMarkdown(),
                             kind = 9uL,
                             tags = emptyList(),
                             sourceEpoch = 0uL,

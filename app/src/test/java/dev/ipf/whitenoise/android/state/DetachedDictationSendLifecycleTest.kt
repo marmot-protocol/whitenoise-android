@@ -27,7 +27,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBiometricManager
 
-/** Verifies detached confirmed-reply dictation sends, retry token probing, and detached translation gates. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructiveLifecycleFixture() {
@@ -100,7 +99,6 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
         }
 
-    /** Detaching after the dispatch claim still delivers a confirmed reply via process transport. */
     @Test
     fun confirmedReplyDetachAfterDispatchClaimSendsAsReplyViaProcessTransport() =
         runBlocking {
@@ -120,13 +118,11 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals(listOf(CONFIRMED_REPLY_MESSAGE_ID), fixture.calls.replyTargets)
         }
 
-    /** A stored draft targeting a different reply message rejects the detached reply before transport. */
     @Test
     fun detachedConfirmedReplyWithConflictingStoredDraftReplyRejectsBeforeTransport() =
         runBlocking {
             val fixture = fixture(attachConversationController = false)
-            fixture.calls.selectedDraft =
-                SelectedMessageDraftContentFfi(GROUP_ID, "", OTHER_CONFIRMED_REPLY_MESSAGE_ID, emptyList(), 1L, 1L)
+            fixture.calls.selectedDraft = otherReplyDraft(1L)
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             var rejected = 0
             val request =
@@ -141,7 +137,6 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
-    /** A newer draft written while a detached reply Send is in flight survives conditional draft clearing. */
     @Test
     fun newerDraftDuringDetachedConfirmedReplySendPreservesNewerText() =
         runBlocking {
@@ -156,15 +151,13 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
                 )
             appState = fixture.appState
             appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
-            val request =
-                dictationRequest(appState, "typed").copy(replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID)
+            val request = dictationRequest(appState, "typed").copy(replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID)
             assertTrue(appState.sendDictationTranscriptIfOriginUnchanged(request))
             assertEquals(1, fixture.calls.send.get())
             assertEquals(listOf(CONFIRMED_REPLY_MESSAGE_ID), fixture.calls.replyTargets)
             assertEquals("typed later", appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
-    /** A detached Send with an unpublishable client-token reply never calls MDK and rejects before transport. */
     @Test
     fun detachedClientTokenReplyRejectsBeforeTransportWithoutSending() =
         runBlocking {
@@ -183,7 +176,6 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
-    /** Retrying a detached Send after a transient failure still probes the existing token even if the draft changed. */
     @Test
     fun detachedDictationRetryProbesExistingTokenEvenAfterDraftReplyChanges() =
         runBlocking {
@@ -195,15 +187,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             fixture.calls.onTokenSendAttempt = {
                 if (!attemptSeen) {
                     attemptSeen = true
-                    fixture.calls.selectedDraft =
-                        SelectedMessageDraftContentFfi(
-                            GROUP_ID,
-                            "",
-                            OTHER_CONFIRMED_REPLY_MESSAGE_ID,
-                            emptyList(),
-                            2L,
-                            2L,
-                        )
+                    fixture.calls.selectedDraft = otherReplyDraft(2L)
                 }
             }
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
@@ -211,7 +195,6 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals(2, fixture.calls.localSendStatusReads.get())
         }
 
-    /** If attempt 1 was admitted before a transport failure, retry recovers via token probe without resending. */
     @Test
     fun detachedDictationRetryRecoversAdmittedSendViaTokenProbeEvenAfterDraftChanges() =
         runBlocking {
@@ -220,47 +203,28 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val request = dictationRequest(fixture.appState, "typed")
             var probeReads = 0
-            fixture.calls.onTokenSendAttempt = {
-                fixture.calls.selectedDraft =
-                    SelectedMessageDraftContentFfi(
-                        GROUP_ID,
-                        "",
-                        OTHER_CONFIRMED_REPLY_MESSAGE_ID,
-                        emptyList(),
-                        2L,
-                        2L,
-                    )
-            }
+            fixture.calls.onTokenSendAttempt = { fixture.calls.selectedDraft = otherReplyDraft(2L) }
             fixture.calls.localSendStatus = {
-                probeReads += 1
-                // First read (immediate recovery after TransportClosed) sees nothing; attempt 2 probe finds admitted.
-                if (probeReads >= 2) LocalSendStatusFfi.Completed(successfulSendSummary()) else null
+                if (++probeReads >= 2) LocalSendStatusFfi.Completed(successfulSendSummary()) else null
             }
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
             assertEquals(1, fixture.calls.tokenSend.get())
             assertEquals(2, fixture.calls.localSendStatusReads.get())
         }
 
-    /** Detached translation enforces privacy notice, unlocked state, runtime generation, and signed-in account. */
     @Test
     fun detachedDictationTranslationEnforcesNoticeRuntimeAndAccountGates() {
-        val fixture = fixture(attachConversationController = false)
-        val appState = fixture.appState
+        val appState = fixture(attachConversationController = false).appState
         val target =
-            ConversationDictationTarget(
-                accountRef = ACCOUNT_REF,
-                groupIdHex = GROUP_ID,
-                capturedDraft = TextFieldValue(""),
-                capturedDraftRevision = 0L,
-                mode = ConversationDictationMode.InApp,
-            )
+            ConversationDictationTarget(ACCOUNT_REF, GROUP_ID, TextFieldValue(""), 0L, ConversationDictationMode.InApp)
         val choice = ConversationDictationTranslationChoice("de")
         assertNull(appState.dictation.detachedDictationTranslation(target, choice))
 
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = TranslationPreferences(context)
-        prefs.acceptProviderNotice()
-        prefs.close()
+        TranslationPreferences(context).apply {
+            acceptProviderNotice()
+            close()
+        }
 
         val translation = appState.dictation.detachedDictationTranslation(target, choice)
         assertTrue(translation != null && translation.currentEpoch() != null)
@@ -294,4 +258,14 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
         assertNull(signedOutState.dictation.detachedDictationTranslation(target, choice))
         assertNull(appState.dictation.detachedDictationTranslation(target.copy(accountRef = "other-account"), choice))
     }
+
+    private fun otherReplyDraft(ts: Long) =
+        SelectedMessageDraftContentFfi(
+            GROUP_ID,
+            "",
+            OTHER_CONFIRMED_REPLY_MESSAGE_ID,
+            emptyList(),
+            ts,
+            ts,
+        )
 }

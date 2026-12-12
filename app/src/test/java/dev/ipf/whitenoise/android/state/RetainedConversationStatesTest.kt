@@ -22,21 +22,21 @@ class RetainedConversationStatesTest {
     @Test
     fun accessorsCreateEachCollectionOnceAndReturnTheSameLiveInstance() {
         assertEquals(0L, states.optimisticCancellationGeneration(ACCOUNT, "a").value)
-
-        assertStable { optimisticMessages(ACCOUNT, "a") }
-        assertStable { durableAcceptanceCallbacks(ACCOUNT, "a") }
-        assertStable { projectedMessageIds(ACCOUNT, "a") }
-        assertStable { timelineOrderOverrides(ACCOUNT, "a") }
-        assertStable { timelineTimestampOverrides(ACCOUNT, "a") }
-        assertStable { optimisticSendPositionPreserves(ACCOUNT, "a") }
-        assertStable { retentionAtSend(ACCOUNT, "a") }
-        assertStable { acceptedPendingTextOptimisticIds(ACCOUNT, "a") }
-        assertStable { optimisticSendPhases(ACCOUNT, "a") }
-        assertStable { optimisticCancellationGeneration(ACCOUNT, "a") }
-        assertStable { retainedMediaUploads(ACCOUNT, "a") }
-        assertStable { activeUploadKeys(ACCOUNT, "a") }
-        assertStable { pendingProjectionsAwaitingBridge(ACCOUNT, "a") }
-
+        listOf<RetainedConversationStates.() -> Any>(
+            { optimisticMessages(ACCOUNT, "a") },
+            { durableAcceptanceCallbacks(ACCOUNT, "a") },
+            { projectedMessageIds(ACCOUNT, "a") },
+            { timelineOrderOverrides(ACCOUNT, "a") },
+            { timelineTimestampOverrides(ACCOUNT, "a") },
+            { optimisticSendPositionPreserves(ACCOUNT, "a") },
+            { retentionAtSend(ACCOUNT, "a") },
+            { acceptedPendingTextOptimisticIds(ACCOUNT, "a") },
+            { optimisticSendPhases(ACCOUNT, "a") },
+            { optimisticCancellationGeneration(ACCOUNT, "a") },
+            { retainedMediaUploads(ACCOUNT, "a") },
+            { activeUploadKeys(ACCOUNT, "a") },
+            { pendingProjectionsAwaitingBridge(ACCOUNT, "a") },
+        ).forEach { access -> assertSame(states.access(), states.access()) }
         assertNotSame(states.optimisticMessages(ACCOUNT, "a"), states.optimisticMessages("other", "a"))
         assertNotSame(states.optimisticMessages(ACCOUNT, "a"), states.optimisticMessages(ACCOUNT, "b"))
     }
@@ -79,21 +79,7 @@ class RetainedConversationStatesTest {
 
         states.clearAll()
 
-        listOf(first, second).forEach { held ->
-            assertTrue(held.messages.isEmpty())
-            assertTrue(held.acceptanceCallbacks.isEmpty())
-            assertTrue(held.projected.isEmpty())
-            assertTrue(held.orderOverrides.isEmpty())
-            assertTrue(held.timestampOverrides.isEmpty())
-            assertTrue(held.positionPreserves.snapshot().isEmpty())
-            assertTrue(held.retentionAtSend.isEmpty())
-            assertTrue(held.acceptedTextIds.isEmpty())
-            assertTrue(held.phases.isEmpty())
-            assertEquals(0, held.uploads.size())
-            assertTrue(held.sourceReleased)
-            assertTrue(held.activeUploadKeys.isEmpty())
-            assertTrue(held.projectionsAwaitingBridge.isEmpty())
-        }
+        listOf(first, second).forEach(HeldState::assertCleared)
         assertEquals(0L, states.nativeComposerCleanupRevision(ACCOUNT, "a"))
         assertNull(states.acceptedPendingTextOptimisticId(ACCOUNT, "a", "event"))
         assertNotSame(first.cancellationGeneration, states.optimisticCancellationGeneration(ACCOUNT, "a"))
@@ -116,14 +102,12 @@ class RetainedConversationStatesTest {
         val secondUpload = states.projectedMessageIds(ACCOUNT, "second-upload")
 
         repeat(4) { states.projectedMessageIds(ACCOUNT, "other-$it") }
-
         assertSame(active, states.projectedMessageIds(ACCOUNT, "active"))
         assertSame(firstUpload, states.projectedMessageIds(ACCOUNT, "first-upload"))
         assertSame(secondUpload, states.projectedMessageIds(ACCOUNT, "second-upload"))
 
         protectedKeys.clear()
         states.prune()
-
         assertSame(active, states.projectedMessageIds(ACCOUNT, "active"))
         assertSame(secondUpload, states.projectedMessageIds(ACCOUNT, "second-upload"))
         assertNotSame(
@@ -158,18 +142,12 @@ class RetainedConversationStatesTest {
         assertEquals("\u0000group", RetainedConversationStates.key(null, "group"))
     }
 
-    private fun assertStable(access: RetainedConversationStates.() -> Any) {
-        assertSame(states.access(), states.access())
-    }
+    private fun fill(groupIdHex: String): HeldState =
+        HeldState(states, groupIdHex).also {
+            it.populate()
+            assertEquals("optimistic", states.acceptedPendingTextOptimisticId(ACCOUNT, groupIdHex, "event"))
+        }
 
-    private fun fill(groupIdHex: String): HeldState {
-        val held = HeldState(states, groupIdHex)
-        held.populate()
-        assertEquals("optimistic", states.acceptedPendingTextOptimisticId(ACCOUNT, groupIdHex, "event"))
-        return held
-    }
-
-    /** The live collections a controller would hold for one conversation. */
     private class HeldState(
         states: RetainedConversationStates,
         groupIdHex: String,
@@ -202,11 +180,19 @@ class RetainedConversationStatesTest {
             acceptedTextIds["event"] = "optimistic"
             phases["send"] = OptimisticSendPhase.ACCEPTED_PENDING
             cancellationGeneration.value = 4L
-            val upload = RetainedMediaUpload(emptyList(), null)
-            upload.retainSource { sourceReleased = true }
+            val upload = RetainedMediaUpload(emptyList(), null).apply { retainSource { sourceReleased = true } }
             uploads.put("upload", upload)
             activeUploadKeys += "upload"
             projectionsAwaitingBridge["projection"] = requireNotNull(projectedTimelineMessage(message.record).projected)
+        }
+
+        fun assertCleared() {
+            assertTrue(messages.isEmpty() && acceptanceCallbacks.isEmpty() && projected.isEmpty())
+            assertTrue(orderOverrides.isEmpty() && timestampOverrides.isEmpty())
+            assertTrue(positionPreserves.snapshot().isEmpty())
+            assertTrue(retentionAtSend.isEmpty() && acceptedTextIds.isEmpty() && phases.isEmpty())
+            assertEquals(0, uploads.size())
+            assertTrue(sourceReleased && activeUploadKeys.isEmpty() && projectionsAwaitingBridge.isEmpty())
         }
     }
 

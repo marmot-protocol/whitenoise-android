@@ -35,24 +35,10 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 4L, chunkBytes = 4, maxBufferedBytes = 8)
         val capture =
             ConversationDictationCallerAudio(
-                object : ConversationDictationAudioCaptureDevice {
-                    override val initialized = true
-                    override val recording = true
-
-                    override fun start() = Unit
-
-                    override fun stop() = Unit
-
-                    override fun release() = Unit
-
-                    override fun read(
-                        target: ShortArray,
-                        waitForSamples: Boolean,
-                    ): Int {
-                        releaseRead.awaitSignal()
-                        return 0
-                    }
-                },
+                scriptedCaptureDevice(onRead = { _, _ ->
+                    releaseRead.awaitSignal()
+                    0
+                }),
                 buffer,
                 ConversationDictationAudioPipeWriter { _, _, _, length -> length },
             ) { 0L }
@@ -60,21 +46,17 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val stream = checkNotNull(capture.openProviderStream(failures::add))
         try {
             assertTrue(stream.start())
-            val closed = CountDownLatch(1)
-            stream.endFeedAfterProviderTerminal(callback = closed::countDown)
-            closed.awaitSignal()
+            endFeedAndAwait(stream)
             assertTrue(failures.isEmpty())
             assertNull(stream.chunkId())
             assertNull(stream.requestVersion())
             assertFalse(stream.fullyFed())
 
-            assertTrue(buffer.append(PCM, PCM.size, hasSpeech = true))
-            assertArrayEquals(PCM, checkNotNull(buffer.poll()).pcm)
+            buffer.appendSpeech(TEST_CALLER_AUDIO_PCM)
+            assertArrayEquals(TEST_CALLER_AUDIO_PCM, checkNotNull(buffer.poll()).pcm)
             assertTrue(failures.isEmpty())
         } finally {
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
             releaseRead.countDown()
         }
     }
@@ -85,10 +67,9 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val writes = AtomicInteger(0)
         val stalled = CountDownLatch(1)
         val worker = AtomicReference<Thread>()
-        val buffer = pcmBuffer()
-        // A frozen clock means the old path could only close through the stall deadline, never here.
+        val buffer = testPcmBuffer()
         val capture =
-            sealedCapture(
+            sealedDictationCapture(
                 buffer,
                 ConversationDictationAudioPipeWriter { _, _, _, _ ->
                     worker.set(Thread.currentThread())
@@ -105,48 +86,34 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         try {
             assertTrue(stream.start())
             stalled.awaitSignal()
-            val failuresAtClose = AtomicReference<List<ConversationDictationCallerAudioFailure>>()
-            val closed = CountDownLatch(1)
-            stream.endFeedAfterProviderTerminal {
-                failuresAtClose.set(failures.toList())
-                closed.countDown()
-            }
-            closed.awaitSignal()
+            val failuresAtClose = endFeedAndAwait(stream, failures)
             val feeder = checkNotNull(worker.get())
             feeder.join(2_000L)
             assertFalse(feeder.isAlive)
             val pipeFailed = listOf(ConversationDictationCallerAudioFailure.PipeFailed)
-            assertEquals(pipeFailed, failuresAtClose.get())
+            assertEquals(pipeFailed, failuresAtClose)
             assertEquals(pipeFailed, failures.toList())
             assertFalse(stream.fullyFed())
             assertNull(stream.request())
             assertEquals(1L, stream.chunkId())
             assertEquals("1:4:0", stream.requestVersion())
-            assertArrayEquals(PCM, checkNotNull(buffer.poll()).pcm)
+            assertArrayEquals(TEST_CALLER_AUDIO_PCM, checkNotNull(buffer.poll()).pcm)
         } finally {
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
     /** A fully fed stream ignores the early-end path, so its accepted result still settles normally. */
     @Test
     fun fullyFedResultIsUnaffected() {
-        val buffer = pcmBuffer()
-        val capture = sealedCapture(buffer, ConversationDictationAudioPipeWriter { _, _, _, length -> length })
+        val buffer = testPcmBuffer()
+        val capture = sealedDictationCapture(buffer, ConversationDictationAudioPipeWriter { _, _, _, length -> length })
         val failures = CopyOnWriteArrayList<ConversationDictationCallerAudioFailure>()
-        val stream = checkNotNull(capture.openProviderStream(failures::add))
+        val (stream, fed) = capture.openStartedStream(failures::add)
         try {
-            val fed = CountDownLatch(1)
-            stream.onFeedClosed(fed::countDown)
-            assertTrue(stream.start())
             fed.awaitSignal()
             assertTrue(stream.fullyFed())
-
-            val closed = CountDownLatch(1)
-            stream.endFeedAfterProviderTerminal(callback = closed::countDown)
-            closed.awaitSignal()
+            endFeedAndAwait(stream)
             assertTrue(stream.fullyFed())
             assertNotNull(stream.request())
             assertEquals(1L, stream.chunkId())
@@ -154,17 +121,13 @@ class ConversationDictationCallerAudioProviderTerminalTest {
             assertFalse(buffer.hasPending)
             assertTrue(failures.isEmpty())
         } finally {
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
     /** A terminal during the final write requeues the chunk and reports a pipe failure once that write returns. */
     @Test
-    fun terminalDuringTheFinalWriteRequeuesTheChunk() {
-        assertTerminalDuringFinalWriteRequeuesChunk(context = null)
-    }
+    fun terminalDuringTheFinalWriteRequeuesTheChunk() = assertTerminalDuringFinalWriteRequeuesChunk(context = null)
 
     @Test
     fun terminalDuringTrailingContextCannotAcknowledgeTheRequest() {
@@ -174,7 +137,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
     /** The actual Android callback must reach the controller with the exact silent claim still owned. */
     @Test
     fun emptyPlatformTerminalKeepsPartiallyFedSilentFinalChunkForCompletion() {
-        for (terminal in listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT, null)) {
+        listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT, null).forEach { terminal ->
             verifyEarlyPlatformTerminal(terminal, hasSpeech = false, expectedClaim = ClaimDisposition.SilentFinal)
         }
         verifyEarlyPlatformTerminal(
@@ -188,60 +151,30 @@ class ConversationDictationCallerAudioProviderTerminalTest {
 
     @Test
     fun speechBearingAndNonemptyPlatformTerminalsStillRequeuePartialInput() {
-        verifyEarlyPlatformTerminal(
-            SpeechRecognizer.ERROR_NO_MATCH,
-            hasSpeech = true,
-            expectedClaim = ClaimDisposition.Requeued,
-        )
-        verifyEarlyPlatformTerminal(
-            SpeechRecognizer.ERROR_CLIENT,
-            hasSpeech = false,
-            expectedClaim = ClaimDisposition.Requeued,
-        )
-        verifyEarlyPlatformTerminal(
-            null,
-            hasSpeech = false,
-            expectedClaim = ClaimDisposition.Requeued,
-            result = "words",
-        )
+        verifyEarlyPlatformTerminal(SpeechRecognizer.ERROR_NO_MATCH, hasSpeech = true, ClaimDisposition.Requeued)
+        verifyEarlyPlatformTerminal(SpeechRecognizer.ERROR_CLIENT, hasSpeech = false, ClaimDisposition.Requeued)
+        verifyEarlyPlatformTerminal(null, hasSpeech = false, ClaimDisposition.Requeued, result = "words")
     }
 
     @Test
     fun independentWriteFaultsAndSpeechBearingBrokenPipesStillRequeue() {
-        verifyEarlyPlatformTerminal(
-            SpeechRecognizer.ERROR_NO_MATCH,
-            hasSpeech = false,
-            expectedClaim = ClaimDisposition.Requeued,
-            writeFault = WriteFault(OsConstants.EPIPE, beforeTerminal = true),
-        )
-        verifyEarlyPlatformTerminal(
-            SpeechRecognizer.ERROR_NO_MATCH,
-            hasSpeech = false,
-            expectedClaim = ClaimDisposition.Requeued,
-            writeFault = WriteFault(OsConstants.EIO),
-        )
-        verifyEarlyPlatformTerminal(
-            SpeechRecognizer.ERROR_NO_MATCH,
-            hasSpeech = true,
-            expectedClaim = ClaimDisposition.Requeued,
-            writeFault = WriteFault(OsConstants.EPIPE),
-        )
-        verifyEarlyPlatformTerminal(
-            SpeechRecognizer.ERROR_CLIENT,
-            hasSpeech = false,
-            expectedClaim = ClaimDisposition.Requeued,
-            writeFault = WriteFault(OsConstants.EPIPE),
-        )
+        listOf(
+            Triple(SpeechRecognizer.ERROR_NO_MATCH, false, WriteFault(OsConstants.EPIPE, beforeTerminal = true)),
+            Triple(SpeechRecognizer.ERROR_NO_MATCH, false, WriteFault(OsConstants.EIO)),
+            Triple(SpeechRecognizer.ERROR_NO_MATCH, true, WriteFault(OsConstants.EPIPE)),
+            Triple(SpeechRecognizer.ERROR_CLIENT, false, WriteFault(OsConstants.EPIPE)),
+        ).forEach { (error, hasSpeech, fault) ->
+            verifyEarlyPlatformTerminal(error, hasSpeech, ClaimDisposition.Requeued, writeFault = fault)
+        }
     }
 
     @Test
-    fun silentClaimWithFollowingSpeechCannotBeReleasedAsFinalTail() {
+    fun silentClaimWithFollowingSpeechCannotBeReleasedAsFinalTail() =
         verifyEarlyPlatformTerminal(
             SpeechRecognizer.ERROR_NO_MATCH,
             hasSpeech = false,
             expectedClaim = ClaimDisposition.SilentWithFollowingSpeech,
         )
-    }
 
     private enum class ClaimDisposition {
         SilentFinal,
@@ -264,14 +197,12 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val inWrite = CountDownLatch(1)
         val releaseWrite = CountDownLatch(1)
-        val pcm = if (hasSpeech) PCM else ByteArray(PCM.size)
+        val pcm = if (hasSpeech) TEST_CALLER_AUDIO_PCM else ByteArray(TEST_CALLER_AUDIO_PCM.size)
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 4L, chunkBytes = 4, maxBufferedBytes = 8)
-        assertTrue(buffer.append(pcm, pcm.size, hasSpeech))
-        if (expectedClaim == ClaimDisposition.SilentWithFollowingSpeech) {
-            assertTrue(buffer.append(PCM, PCM.size, hasSpeech = true))
-        }
+        buffer.appendSpeech(pcm, hasSpeech)
+        if (expectedClaim == ClaimDisposition.SilentWithFollowingSpeech) buffer.appendSpeech(TEST_CALLER_AUDIO_PCM)
         val capture =
-            sealedCapture(
+            sealedDictationCapture(
                 buffer,
                 ConversationDictationAudioPipeWriter { _, _, offset, _ ->
                     if (offset == 0) {
@@ -292,19 +223,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                 context,
                 ComponentName(context.packageName, "TestRecognitionService"),
                 stream,
-                object : ConversationDictationRecognitionListener {
-                    override fun onReady() = Unit
-
-                    override fun onEndOfSpeech() = Unit
-
-                    override fun onResult(transcript: String?) {
-                        terminals += transcript
-                    }
-
-                    override fun onError(error: ConversationDictationFailure) {
-                        terminals += error.name
-                    }
-                },
+                testRecognitionListener(onResult = { terminals += it }, onError = { terminals += it.name }),
                 waitForProvider = false,
                 providerIsCurrent = { true },
             )
@@ -353,7 +272,6 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                 },
             )
         }
-        // A duplicate terminal of the opposite class cannot displace the first callback's type.
         val duplicate =
             if (error == SpeechRecognizer.ERROR_CLIENT || !result.isNullOrBlank()) {
                 SpeechRecognizer.ERROR_NO_MATCH
@@ -390,7 +308,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                 val retried = checkNotNull(buffer.poll())
                 assertArrayEquals(pcm, retried.pcm)
                 assertTrue(buffer.acknowledge(retried.chunkId))
-                assertArrayEquals(PCM, checkNotNull(buffer.poll()).pcm)
+                assertArrayEquals(TEST_CALLER_AUDIO_PCM, checkNotNull(buffer.poll()).pcm)
             }
         }
     }
@@ -398,9 +316,9 @@ class ConversationDictationCallerAudioProviderTerminalTest {
     private fun assertTerminalDuringFinalWriteRequeuesChunk(context: ConversationDictationContextEdges?) {
         val inWrite = CountDownLatch(1)
         val terminalSent = CountDownLatch(1)
-        val buffer = pcmBuffer()
+        val buffer = testPcmBuffer()
         val capture =
-            sealedCapture(
+            sealedDictationCapture(
                 buffer,
                 ConversationDictationAudioPipeWriter { _, _, _, length ->
                     if (context == null || length == context.trailingBytes) {
@@ -415,26 +333,17 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         try {
             assertTrue(stream.start())
             inWrite.awaitSignal()
-            val failuresAtClose = AtomicReference<List<ConversationDictationCallerAudioFailure>>()
-            val closed = CountDownLatch(1)
-            stream.endFeedAfterProviderTerminal {
-                failuresAtClose.set(failures.toList())
-                closed.countDown()
-            }
-            terminalSent.countDown()
-            closed.awaitSignal()
+            val failuresAtClose = endFeedAndAwait(stream, failures) { terminalSent.countDown() }
             val pipeFailed = listOf(ConversationDictationCallerAudioFailure.PipeFailed)
-            assertEquals(pipeFailed, failuresAtClose.get())
+            assertEquals(pipeFailed, failuresAtClose)
             assertEquals(pipeFailed, failures.toList())
             assertFalse(stream.fullyFed())
             assertNull(stream.acknowledge("hello"))
             assertEquals(1L, stream.chunkId())
             assertEquals("1:4:0", stream.requestVersion())
-            assertArrayEquals(PCM, checkNotNull(buffer.poll()).pcm)
+            assertArrayEquals(TEST_CALLER_AUDIO_PCM, checkNotNull(buffer.poll()).pcm)
         } finally {
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -443,9 +352,9 @@ class ConversationDictationCallerAudioProviderTerminalTest {
     fun terminalBeforeAnyByteOfAClaimRequeuesWithoutFailure() {
         val inWrite = CountDownLatch(1)
         val terminalSent = CountDownLatch(1)
-        val buffer = pcmBuffer()
+        val buffer = testPcmBuffer()
         val capture =
-            sealedCapture(
+            sealedDictationCapture(
                 buffer,
                 ConversationDictationAudioPipeWriter { _, _, _, _ ->
                     inWrite.countDown()
@@ -458,18 +367,13 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         try {
             assertTrue(stream.start())
             inWrite.awaitSignal()
-            val closed = CountDownLatch(1)
-            stream.endFeedAfterProviderTerminal { closed.countDown() }
-            terminalSent.countDown()
-            closed.awaitSignal()
+            endFeedAndAwait(stream) { terminalSent.countDown() }
             assertEquals(emptyList<ConversationDictationCallerAudioFailure>(), failures.toList())
             assertFalse(stream.fullyFed())
             assertNull(stream.chunkId())
-            assertArrayEquals(PCM, checkNotNull(buffer.poll()).pcm)
+            assertArrayEquals(TEST_CALLER_AUDIO_PCM, checkNotNull(buffer.poll()).pcm)
         } finally {
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -477,8 +381,8 @@ class ConversationDictationCallerAudioProviderTerminalTest {
     @Test
     fun terminalRacingAClaimLeavesTheChunkQueuedOrIdentified() {
         repeat(RACE_ATTEMPTS) {
-            val buffer = pcmBuffer()
-            val capture = sealedCapture(buffer, ConversationDictationAudioPipeWriter { _, _, _, _ -> 0 })
+            val buffer = testPcmBuffer()
+            val capture = sealedDictationCapture(buffer, ConversationDictationAudioPipeWriter { _, _, _, _ -> 0 })
             val stream = checkNotNull(capture.openProviderStream {})
             try {
                 assertTrue(stream.start())
@@ -490,47 +394,30 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                 }
                 closed.awaitSignal()
                 assertEquals(true, accounted.get())
-                assertArrayEquals(PCM, checkNotNull(buffer.poll()).pcm)
+                assertArrayEquals(TEST_CALLER_AUDIO_PCM, checkNotNull(buffer.poll()).pcm)
             } finally {
-                stream.cancel()
-                stream.closeProviderEnd()
-                capture.discard {}
+                stream.closeAndDiscard(capture)
             }
         }
     }
 
-    private fun pcmBuffer() =
-        ConversationDictationAudioChunkBuffer(sessionId = 4L, chunkBytes = 4, maxBufferedBytes = 8).also {
-            assertTrue(it.append(PCM, PCM.size, hasSpeech = true))
+    private fun endFeedAndAwait(
+        stream: ConversationDictationCallerAudioStream,
+        failures: List<ConversationDictationCallerAudioFailure>? = null,
+        afterEnd: () -> Unit = {},
+    ): List<ConversationDictationCallerAudioFailure> {
+        val snapshot = AtomicReference<List<ConversationDictationCallerAudioFailure>>(emptyList())
+        val closed = CountDownLatch(1)
+        stream.endFeedAfterProviderTerminal {
+            if (failures != null) snapshot.set(failures.toList())
+            closed.countDown()
         }
-
-    private fun sealedCapture(
-        buffer: ConversationDictationAudioChunkBuffer,
-        writer: ConversationDictationAudioPipeWriter,
-    ): ConversationDictationCallerAudio =
-        ConversationDictationCallerAudio(
-            object : ConversationDictationAudioCaptureDevice {
-                override val initialized = true
-                override val recording = false
-
-                override fun start() = throw AssertionError("sealed feed must not reopen the microphone")
-
-                override fun read(
-                    target: ShortArray,
-                    waitForSamples: Boolean,
-                ): Int = throw AssertionError("capture sealed")
-
-                override fun stop() = Unit
-
-                override fun release() = Unit
-            },
-            buffer,
-            writer,
-        ) { 0L }.also { it.finish {} }
+        afterEnd()
+        closed.awaitSignal()
+        return snapshot.get()
+    }
 
     private companion object {
-        val PCM = byteArrayOf(1, 2, 3, 4)
-
         const val RACE_ATTEMPTS = 200
     }
 }

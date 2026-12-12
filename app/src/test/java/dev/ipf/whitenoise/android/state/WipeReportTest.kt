@@ -12,7 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WipeReportTest {
-    /** Builds a wipe outcome with the given leave, key-package and local cleanup results. */
     private fun outcome(
         groupsLeft: UInt = 0u,
         groupLeaveFailures: List<GroupLeaveFailureFfi> = emptyList(),
@@ -26,7 +25,7 @@ class WipeReportTest {
             groupLeaveFailures = groupLeaveFailures,
             keyPackagesDeleted = keyPackagesDeleted,
             keyPackageFailures = keyPackageFailures,
-            localCleanup = LocalCleanupReportFfi(completed = localCompleted, reason = localReason),
+            localCleanup = LocalCleanupReportFfi(localCompleted, localReason),
             groupsLeftToSiblings = 0u,
             siblingsNotReached = false,
         )
@@ -40,7 +39,6 @@ class WipeReportTest {
         )
         assertEquals(3, report.stages[0].completedCount)
         assertEquals(2, report.stages[1].completedCount)
-        // The local wipe is all-or-nothing; it has no per-item count.
         assertNull(report.stages[2].completedCount)
     }
 
@@ -52,7 +50,6 @@ class WipeReportTest {
         assertTrue(report.stages.none { it.hasIssues })
     }
 
-    /** Host cleanup failures keep a successful native wipe from surfacing as fully clean. */
     @Test
     fun failedMediaCleanupAppearsInTheLocalDataStage() {
         val mediaFailure = WipeFailureItem(null, "Local media cleanup failed")
@@ -68,11 +65,10 @@ class WipeReportTest {
                 outcome(
                     groupLeaveFailures =
                         listOf(
-                            GroupLeaveFailureFfi(groupIdHex = "aa".repeat(32), reason = "relay timed out"),
-                            GroupLeaveFailureFfi(groupIdHex = "bb".repeat(32), reason = "commit rejected"),
+                            GroupLeaveFailureFfi("aa".repeat(32), "relay timed out"),
+                            GroupLeaveFailureFfi("bb".repeat(32), "commit rejected"),
                         ),
-                    keyPackageFailures =
-                        listOf(RelayFailureFfi(eventIdHex = "cc".repeat(32), reason = "relay unreachable")),
+                    keyPackageFailures = listOf(RelayFailureFfi("cc".repeat(32), "relay unreachable")),
                     localCompleted = false,
                     localReason = "db locked",
                 ),
@@ -87,15 +83,15 @@ class WipeReportTest {
         val report =
             wipeReport(
                 outcome(
-                    groupLeaveFailures = listOf(GroupLeaveFailureFfi(groupIdHex = "ab".repeat(32), reason = "left behind")),
-                    keyPackageFailures = listOf(RelayFailureFfi(eventIdHex = "cd".repeat(32), reason = "gone")),
+                    groupLeaveFailures = listOf(GroupLeaveFailureFfi("ab".repeat(32), "left behind")),
+                    keyPackageFailures = listOf(RelayFailureFfi("cd".repeat(32), "gone")),
                 ),
             )
         val groupFailure = report.stages[0].failures.single()
-        assertEquals("ababababab" + "ab…", groupFailure.subject)
+        assertEquals("abababababab…", groupFailure.subject)
         assertEquals("left behind", groupFailure.reason)
         val relayFailure = report.stages[1].failures.single()
-        assertEquals("cdcdcdcdcd" + "cd…", relayFailure.subject)
+        assertEquals("cdcdcdcdcdcd…", relayFailure.subject)
         assertEquals("gone", relayFailure.reason)
     }
 
@@ -105,32 +101,15 @@ class WipeReportTest {
         val report =
             wipeReport(
                 outcome(
-                    groupLeaveFailures = listOf(GroupLeaveFailureFfi(groupIdHex = "ab".repeat(32), reason = "failed $token")),
-                    keyPackageFailures = listOf(RelayFailureFfi(eventIdHex = "cd".repeat(32), reason = "Authorization: Bearer secret-token")),
+                    groupLeaveFailures = listOf(GroupLeaveFailureFfi("ab".repeat(32), "failed $token")),
+                    keyPackageFailures = listOf(RelayFailureFfi("cd".repeat(32), "Authorization: Bearer secret-token")),
                     localCompleted = false,
                     localReason = "password=hunter2",
                 ),
             )
         assertEquals(
-            "failed [redacted]",
-            report.stages[0]
-                .failures
-                .single()
-                .reason,
-        )
-        assertEquals(
-            "Authorization: Bearer [redacted]",
-            report.stages[1]
-                .failures
-                .single()
-                .reason,
-        )
-        assertEquals(
-            "password=[redacted]",
-            report.stages[2]
-                .failures
-                .single()
-                .reason,
+            listOf("failed [redacted]", "Authorization: Bearer [redacted]", "password=[redacted]"),
+            report.stages.map { it.failures.single().reason },
         )
     }
 
@@ -147,8 +126,13 @@ class WipeReportTest {
     @Test
     fun missingLocalCleanupReasonRendersEmptyNotNull() {
         val report = wipeReport(outcome(localCompleted = false, localReason = null))
-        val failure = report.stages[2].failures.single()
-        assertEquals("", failure.reason)
+        assertEquals(
+            "",
+            report.stages[2]
+                .failures
+                .single()
+                .reason,
+        )
     }
 }
 
@@ -159,9 +143,7 @@ class ShortWipeSubjectTest {
     }
 
     @Test
-    fun keepsShortIdsIntact() {
-        assertEquals("abcdef", shortWipeSubject("abcdef"))
-    }
+    fun keepsShortIdsIntact() = assertEquals("abcdef", shortWipeSubject("abcdef"))
 }
 
 class SignOutCompletionTest {
@@ -169,12 +151,7 @@ class SignOutCompletionTest {
         keyPackagesDeleted: UInt = 0u,
         keyPackageFailures: List<RelayFailureFfi> = emptyList(),
         localCompleted: Boolean = true,
-    ): SignOutOutcomeFfi =
-        SignOutOutcomeFfi(
-            keyPackagesDeleted = keyPackagesDeleted,
-            keyPackageFailures = keyPackageFailures,
-            localCleanup = LocalCleanupReportFfi(completed = localCompleted, reason = null),
-        )
+    ) = SignOutOutcomeFfi(keyPackagesDeleted, keyPackageFailures, LocalCleanupReportFfi(localCompleted, null))
 
     @Test
     fun cleanEngineOutcomeCompletes() {
@@ -183,17 +160,12 @@ class SignOutCompletionTest {
 
     @Test
     fun engineCallFailureStillSignsOutLocallyButFlagsIncompleteRelayCleanup() {
-        // #349: an FFI failure must not abort local sign-out; the report says cleanup was incomplete.
         assertEquals(SignOutCompletion.RelayCleanupIncomplete, signOutCompletion(null))
     }
 
     @Test
     fun perRelayKeyPackageFailuresFlagIncompleteRelayCleanup() {
-        val outcome =
-            signOutOutcomeFfi(
-                keyPackagesDeleted = 1u,
-                keyPackageFailures = listOf(RelayFailureFfi(eventIdHex = "ee".repeat(32), reason = "timeout")),
-            )
+        val outcome = signOutOutcomeFfi(1u, listOf(RelayFailureFfi("ee".repeat(32), "timeout")))
         assertEquals(SignOutCompletion.RelayCleanupIncomplete, signOutCompletion(outcome))
     }
 

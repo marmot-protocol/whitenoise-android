@@ -5,7 +5,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The invite-name refresh's own decisions: when a posted invite is rewritten, deferred, retried or forgotten. */
 class InviteNameRefreshTest {
     private val identity =
         GroupInviteNotificationIdentity(
@@ -18,7 +17,6 @@ class InviteNameRefreshTest {
             receiverDisplayName = "Me",
         )
 
-    /** A resolved name rewrites the posted invite once, and a later name finds nothing left to correct. */
     @Test
     fun aResolvedNameRewritesTheInviteOnce() {
         val host = FakeHost()
@@ -28,7 +26,6 @@ class InviteNameRefreshTest {
         assertEquals(listOf("Alice"), host.rewrites)
     }
 
-    /** A name for a different sender leaves the invite alone. */
     @Test
     fun anotherSendersNameIsIgnored() {
         val host = FakeHost()
@@ -36,7 +33,6 @@ class InviteNameRefreshTest {
         assertEquals(emptyList<String?>(), host.rewrites)
     }
 
-    /** A name that resolves behind the app lock waits, and is written once the lock lifts. */
     @Test
     fun aLockedRefreshWaitsForUnlock() {
         val host = FakeHost(locked = true)
@@ -48,7 +44,6 @@ class InviteNameRefreshTest {
         assertEquals(listOf("Alice"), host.rewrites)
     }
 
-    /** An invite whose card left the tray, or whose generation ended, is forgotten without a write. */
     @Test
     fun aStaleInviteIsForgotten() {
         val gone = FakeHost(cardActive = false)
@@ -58,7 +53,6 @@ class InviteNameRefreshTest {
         assertEquals(emptyList<String?>(), gone.rewrites + ended.rewrites)
     }
 
-    /** An invite whose enrichment is no longer allowed is forgotten, so unlocking later writes nothing. */
     @Test
     fun aDisallowedEnrichmentIsForgotten() {
         val host = FakeHost(enrichmentAllowed = false)
@@ -69,7 +63,6 @@ class InviteNameRefreshTest {
         assertEquals(emptyList<String?>(), host.rewrites)
     }
 
-    /** A rewrite the platform refused while the card still shows is retried with the next name. */
     @Test
     fun aRefusedRewriteOfALiveCardIsRetried() {
         val host = FakeHost(posts = false)
@@ -80,19 +73,16 @@ class InviteNameRefreshTest {
         assertEquals(listOf("Alice", "Alicia"), host.rewrites)
     }
 
-    /** A first post that already used the shared late-correction permit leaves no rewrite for the name. */
     @Test
     fun aSpentCorrectionPermitForgetsTheInvite() {
         val host = FakeHost()
         val permit = NotificationLateCorrectionPermit()
         runBlocking { permit.acquire() }
         permit.complete(true)
-        val refresh = host.refreshWithPostedInvite(permit)
-        refresh.schedule("alice", named("Alice"))
+        host.refreshWithPostedInvite(permit).schedule("alice", named("Alice"))
         assertEquals(emptyList<String?>(), host.rewrites)
     }
 
-    /** Clearing at an account-cache boundary forgets every posted invite. */
     @Test
     fun clearingForgetsPostedInvites() {
         val host = FakeHost()
@@ -102,7 +92,6 @@ class InviteNameRefreshTest {
         assertEquals(emptyList<String?>(), host.rewrites)
     }
 
-    /** A host whose fences answer from fixed flags, running launched work at once and recording rewrites. */
     private inner class FakeHost(
         var locked: Boolean = false,
         private val cardActive: Boolean = true,
@@ -143,7 +132,6 @@ class InviteNameRefreshTest {
             return posts
         }
 
-        /** A refresh holding one posted invite from alice whose name was not yet known. */
         fun refreshWithPostedInvite(permit: NotificationLateCorrectionPermit? = null): InviteNameRefresh =
             InviteNameRefresh(this).also {
                 it.rememberPosted(
@@ -157,6 +145,5 @@ class InviteNameRefreshTest {
             }
     }
 
-    /** A resolved presentation carrying [name]. */
     private fun named(name: String) = ProfilePresentation(displayName = name, avatarUrl = null)
 }

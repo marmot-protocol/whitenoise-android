@@ -24,199 +24,175 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EmojiSetsControllerTest {
-    /** A cancelled update reaches the install handle, clears progress, and keeps the previous installed snapshot. */
+    private class Harness(
+        configure: FakeEmojiSetsBackend.() -> Unit = {},
+    ) {
+        val backend = FakeEmojiSetsBackend().apply(configure)
+        var changes = 0
+        val controller = EmojiSetsController(backend) { changes++ }
+        val state get() = controller.state
+        val install get() = backend.install
+        val attempts get() = backend.install.attempts
+
+        suspend fun showAndInstall(target: EmojiSetFfi = backend.set) {
+            controller.show(target)
+            controller.install()
+        }
+
+        fun completeInstall(
+            set: EmojiSetFfi,
+            count: UInt = 1u,
+            skips: List<EmojiSkipFfi> = emptyList(),
+        ) {
+            install.result.complete(EmojiSetInstallResultFfi(set, count, skips))
+        }
+
+        fun assertIdleNoChanges() {
+            assertTrue(attempts.isEmpty())
+            assertFalse(state.busy)
+            assertNull(state.progress)
+            assertEquals(0, changes)
+        }
+    }
+
+    private fun EmojiSetFfi.withBear() = copy(emoji = emoji + emoji.first().copy(shortcode = "forest-bear"))
+
+    private fun installedState(
+        eventId: String = "old",
+        count: UInt = 1u,
+        updateAvailable: Boolean = false,
+    ) = InstalledEmojiSetStateFfi(eventId, 0u, 0u, count, 100u, updateAvailable)
+
     @Test
     fun cancelWhileProgressIsVisible() =
         runTest {
-            val backend = FakeEmojiSetsBackend()
-            val previous = InstalledEmojiSetStateFfi("previous", 0u, 0u, 1u, 100u, true)
-            backend.set = backend.set.copy(installed = previous)
-            var changes = 0
-            val controller = EmojiSetsController(backend) { changes++ }
-            controller.show(backend.set)
-            val job = launch { controller.install() }
+            val previous = installedState("previous", updateAvailable = true)
+            val h = Harness { set = set.copy(installed = previous) }
+            h.controller.show(h.backend.set)
+            val job = launch { h.controller.install() }
             runCurrent()
-            assertEquals(0u, controller.state.progress?.completedEmoji)
-            backend.install.report = EmojiSetInstallProgressFfi(1u, 2u, 100u)
+            assertEquals(0u, h.state.progress?.completedEmoji)
+            h.install.report = EmojiSetInstallProgressFfi(1u, 2u, 100u)
             advanceTimeBy(200)
             runCurrent()
-            assertEquals(1u, controller.state.progress?.completedEmoji)
-            controller.cancelInstall()
-            assertTrue(controller.state.cancelling)
+            assertEquals(1u, h.state.progress?.completedEmoji)
+            h.controller.cancelInstall()
+            assertTrue(h.state.cancelling)
             job.join()
-            assertEquals(EmojiSetNotice.Cancelled, controller.state.notice)
-            assertNull(controller.state.progress)
-            assertEquals(previous, controller.state.preview?.installed)
-            assertTrue(backend.install.closed)
-            assertEquals(0, changes)
+            assertEquals(EmojiSetNotice.Cancelled, h.state.notice)
+            assertNull(h.state.progress)
+            assertEquals(previous, h.state.preview?.installed)
+            assertTrue(h.install.closed)
+            assertEquals(0, h.changes)
         }
 
-    /** Closing during the native metadata read retires the request before it creates an install handle. */
     @Test
     fun closeDuringMetadataReadPreventsInstallAdmission() =
         runTest {
-            val backend = FakeEmojiSetsBackend()
             val metadataReady = CompletableDeferred<Unit>()
-            backend.beforeCurrent = { metadataReady.await() }
-            var changes = 0
-            val controller = EmojiSetsController(backend) { changes++ }
-            controller.show(backend.set)
-            val job = launch { controller.install() }
+            val h = Harness { beforeCurrent = { metadataReady.await() } }
+            h.controller.show(h.backend.set)
+            val job = launch { h.controller.install() }
             runCurrent()
-            assertTrue(controller.state.busy)
-            assertEquals(0, backend.newInstallCalls)
-            controller.close()
+            assertTrue(h.state.busy)
+            assertEquals(0, h.backend.newInstallCalls)
+            h.controller.close()
             metadataReady.complete(Unit)
             job.join()
-            assertEquals(0, backend.newInstallCalls)
-            assertTrue(backend.install.attempts.isEmpty())
-            assertFalse(controller.state.busy)
-            assertNull(controller.state.progress)
-            assertEquals(0, changes)
+            assertEquals(0, h.backend.newInstallCalls)
+            h.assertIdleNoChanges()
         }
 
-    /** A close during handle creation cancels and releases that handle before its native run starts. */
     @Test
     fun closeDuringHandleCreationCancelsBeforeRun() =
         runTest {
-            val backend = FakeEmojiSetsBackend()
-            var changes = 0
-            val controller = EmojiSetsController(backend) { changes++ }
-            backend.beforeNewInstall = controller::close
-            controller.show(backend.set)
-            controller.install()
-            assertEquals(1, backend.newInstallCalls)
-            assertEquals(1, backend.install.cancelCalls)
-            assertTrue(backend.install.closed)
-            assertTrue(backend.install.attempts.isEmpty())
-            assertEquals(EmojiSetNotice.Cancelled, controller.state.notice)
-            assertFalse(controller.state.busy)
-            assertNull(controller.state.progress)
-            assertEquals(0, changes)
+            val h = Harness()
+            h.backend.beforeNewInstall = h.controller::close
+            h.showAndInstall()
+            assertEquals(1, h.backend.newInstallCalls)
+            assertEquals(1, h.install.cancelCalls)
+            assertTrue(h.install.closed)
+            assertEquals(EmojiSetNotice.Cancelled, h.state.notice)
+            h.assertIdleNoChanges()
         }
 
-    /** A changed set reopens the new version and never starts an install without another decision. */
     @Test
     fun newVersionRequiresAnotherInstallTap() =
         runTest {
-            val backend = FakeEmojiSetsBackend()
-            var changes = 0
-            val controller = EmojiSetsController(backend) { changes++ }
-            controller.show(backend.set)
-            val newVersion = backend.set.copy(eventIdHex = "new")
-            backend.set = newVersion
-            backend.install.result.completeExceptionally(MarmotKitException.EmojiSetChanged("new"))
-            controller.install()
-            assertTrue(backend.install.attempts.isEmpty())
-            assertEquals(newVersion, controller.state.preview)
-            assertEquals(EmojiSetNotice.Changed, controller.state.notice)
-            assertFalse(controller.state.busy)
-            assertEquals(0, changes)
+            val h = Harness()
+            h.controller.show(h.backend.set)
+            val newVersion = h.backend.set.copy(eventIdHex = "new")
+            h.backend.set = newVersion
+            h.install.result.completeExceptionally(MarmotKitException.EmojiSetChanged("new"))
+            h.controller.install()
+            assertTrue(h.attempts.isEmpty())
+            assertEquals(newVersion, h.state.preview)
+            assertEquals(EmojiSetNotice.Changed, h.state.notice)
+            assertFalse(h.state.busy)
+            assertEquals(0, h.changes)
         }
 
-    /** The picker is invalidated after install and after removal of the installed snapshot. */
     @Test
     fun installAndRemoveRefreshPickerAndBrowser() =
         runTest {
-            val backend = FakeEmojiSetsBackend()
-            var changes = 0
-            val controller = EmojiSetsController(backend) { changes++ }
-            controller.show(backend.set)
-            val installed = backend.set.copy(installed = InstalledEmojiSetStateFfi("old", 0u, 0u, 1u, 100u, false))
-            backend.install.result.complete(EmojiSetInstallResultFfi(installed, 1u, emptyList()))
-            controller.install()
-            assertEquals(installed, controller.state.preview)
-            assertEquals(1, changes)
-            controller.remove()
-            assertNull(controller.state.preview?.installed)
-            assertEquals(listOf(backend.set), controller.state.sets)
-            assertEquals(2, changes)
+            val h = Harness()
+            val installed = h.backend.set.copy(installed = installedState())
+            h.completeInstall(installed)
+            h.showAndInstall()
+            assertEquals(installed, h.state.preview)
+            assertEquals(1, h.changes)
+            h.controller.remove()
+            assertNull(h.state.preview?.installed)
+            assertEquals(listOf(h.backend.set), h.state.sets)
+            assertEquals(2, h.changes)
         }
 
-    /** A first install can still publish its available artwork and report the remaining failed downloads. */
     @Test
     fun partialFirstInstallReportsSkipsAndRefreshesThePicker() =
         runTest {
-            val backend = FakeEmojiSetsBackend()
-            backend.set =
-                backend.set.copy(
-                    emoji =
-                        backend.set.emoji +
-                            backend.set.emoji
-                                .first()
-                                .copy(shortcode = "forest-bear"),
-                )
-            val partial =
-                backend.set.copy(installed = InstalledEmojiSetStateFfi(backend.set.eventIdHex, 0u, 0u, 1u, 100u, false))
-            backend.install.result.complete(
-                EmojiSetInstallResultFfi(
-                    partial,
-                    1u,
-                    listOf(EmojiSkipFfi(null, "forest-bear", EmojiSkipReasonFfi.DOWNLOAD_FAILED)),
-                ),
-            )
-            var changes = 0
-            val controller = EmojiSetsController(backend) { changes++ }
-            controller.show(backend.set)
-            controller.install()
-            assertEquals(listOf(backend.set.eventIdHex), backend.install.attempts)
-            assertEquals(partial, controller.state.preview)
-            assertEquals(1, controller.state.installedWithSkips)
-            assertEquals(1, changes)
+            val h = Harness { set = set.withBear() }
+            val partial = h.backend.set.copy(installed = installedState(h.backend.set.eventIdHex))
+            val skip = EmojiSkipFfi(null, "forest-bear", EmojiSkipReasonFfi.DOWNLOAD_FAILED)
+            h.completeInstall(partial, skips = listOf(skip))
+            h.showAndInstall()
+            assertEquals(listOf(h.backend.set.eventIdHex), h.attempts)
+            assertEquals(partial, h.state.preview)
+            assertEquals(1, h.state.installedWithSkips)
+            assertEquals(1, h.changes)
         }
 
-    /** A stale Install action preserves current partial and complete snapshots, including stale update flags. */
     @Test
     fun sameVersionInstallPreservesPartialAndCompleteSnapshots() =
         runTest {
-            val set =
-                emojiSetFixture().let {
-                    it.copy(emoji = it.emoji + it.emoji.first().copy(shortcode = "forest-bear"))
-                }
+            val set = emojiSetFixture().withBear()
             for (count in listOf(1u, 2u)) {
                 for (updateAvailable in listOf(false, true)) {
-                    val backend = FakeEmojiSetsBackend()
-                    val installed = InstalledEmojiSetStateFfi(set.eventIdHex, 0u, 0u, count, 100u, updateAvailable)
-                    val current = set.copy(installed = installed)
-                    backend.set = current
-                    backend.install.result.complete(EmojiSetInstallResultFfi(current, count, emptyList()))
-                    var changes = 0
-                    val controller = EmojiSetsController(backend) { changes++ }
-                    controller.show(set)
-                    controller.install()
-                    assertTrue(backend.install.attempts.isEmpty())
-                    assertEquals(current, controller.state.preview)
-                    assertEquals(0, backend.removals)
-                    assertEquals(0, changes)
-                    assertNull(controller.state.progress)
-                    assertFalse(controller.state.busy)
+                    val current = set.copy(installed = installedState(set.eventIdHex, count, updateAvailable))
+                    val h = Harness { this.set = current }
+                    h.completeInstall(current, count)
+                    h.showAndInstall(set)
+                    assertEquals(current, h.state.preview)
+                    assertEquals(0, h.backend.removals)
+                    h.assertIdleNoChanges()
                 }
             }
         }
 
-    /** An installed older version can still be updated to a different advertised event. */
     @Test
     fun newerAvailableVersionInstallsAndRefreshesThePicker() =
         runTest {
-            val backend = FakeEmojiSetsBackend()
-            val previous = InstalledEmojiSetStateFfi("previous", 0u, 0u, 1u, 100u, true)
-            backend.set = backend.set.copy(installed = previous)
-            val updated =
-                backend.set.copy(
-                    installed = previous.copy(eventIdHex = backend.set.eventIdHex, updateAvailable = false),
-                )
-            backend.install.result.complete(EmojiSetInstallResultFfi(updated, 1u, emptyList()))
-            var changes = 0
-            val controller = EmojiSetsController(backend) { changes++ }
-            controller.show(backend.set)
-            controller.install()
-            assertEquals(listOf(backend.set.eventIdHex), backend.install.attempts)
-            assertEquals(updated, controller.state.preview)
-            assertEquals(1, changes)
-            assertEquals(0, backend.removals)
+            val previous = installedState("previous", updateAvailable = true)
+            val h = Harness { set = set.copy(installed = previous) }
+            val done = previous.copy(eventIdHex = h.backend.set.eventIdHex, updateAvailable = false)
+            val updated = h.backend.set.copy(installed = done)
+            h.completeInstall(updated)
+            h.showAndInstall()
+            assertEquals(listOf(h.backend.set.eventIdHex), h.attempts)
+            assertEquals(updated, h.state.preview)
+            assertEquals(1, h.changes)
+            assertEquals(0, h.backend.removals)
         }
 
-    /** Set collisions are deterministic and built-ins cannot be shadowed by relay-provided entries. */
     @Test
     fun installedCodesMatchSendableTagAlphabetAndPrecedence() {
         val first = installedEmojiFixture("ship-it", "first")
@@ -229,148 +205,133 @@ class EmojiSetsControllerTest {
         )
     }
 
-    /** A completed current version cannot be replaced by a partial result, even from a stale preview. */
     @Test
     fun stalePartialPreviewCannotReinstallACompletedSet() =
         runTest {
-            val backend = FakeEmojiSetsBackend()
-            val set =
-                backend.set.copy(
-                    emoji =
-                        backend.set.emoji +
-                            backend.set.emoji
-                                .first()
-                                .copy(shortcode = "forest-bear"),
-                )
-            val partial = set.copy(installed = InstalledEmojiSetStateFfi("old", 0u, 0u, 1u, 100u, false))
+            val h = Harness()
+            val partial =
+                h.backend.set
+                    .withBear()
+                    .copy(installed = installedState())
             val complete = partial.copy(installed = partial.installed!!.copy(emojiCount = 2u))
-            var changes = 0
-            val controller = EmojiSetsController(backend) { changes++ }
-            controller.show(partial)
-            backend.set = complete
-            backend.install.result.complete(EmojiSetInstallResultFfi(partial, 1u, emptyList()))
-            controller.install()
-            assertTrue(backend.install.attempts.isEmpty())
-            assertEquals(complete, controller.state.preview)
-            assertEquals(0, changes)
+            h.controller.show(partial)
+            h.backend.set = complete
+            h.completeInstall(partial)
+            h.controller.install()
+            assertTrue(h.attempts.isEmpty())
+            assertEquals(complete, h.state.preview)
+            assertEquals(0, h.changes)
         }
 
-    /** The opening sync leaves the rows usable, holds back Find and lands its reread when the relays answer. */
     @Test
     fun backgroundSyncKeepsRowsUsable() =
         runTest {
-            val backend = FakeEmojiSetsBackend()
             val relays = CompletableDeferred<Boolean>()
-            backend.onDiscover = { relays.await() }
-            val controller = EmojiSetsController(backend) {}
-            val sync = async { controller.discoverInBackground() }
+            val h = Harness { onDiscover = { relays.await() } }
+            val sync = async { h.controller.discoverInBackground() }
             runCurrent()
-            assertTrue(controller.state.discovering)
-            assertFalse(controller.state.busy)
-            controller.discover("forest")
-            assertEquals(1, backend.discoverCalls)
-            controller.show(backend.set)
-            assertEquals(backend.set, controller.state.preview)
+            assertTrue(h.state.discovering)
+            assertFalse(h.state.busy)
+            h.controller.discover("forest")
+            assertEquals(1, h.backend.discoverCalls)
+            h.controller.show(h.backend.set)
+            assertEquals(h.backend.set, h.state.preview)
             relays.complete(true)
             assertTrue(sync.await())
-            assertFalse(controller.state.discovering)
-            assertEquals(listOf(backend.set), controller.state.sets)
+            assertFalse(h.state.discovering)
+            assertEquals(listOf(h.backend.set), h.state.sets)
         }
 
-    /** The state says when its rows are search results, so the browser can hide the full-library rows. */
     @Test
     fun searchResultsAreMarkedUntilTheSearchIsCleared() =
         runTest {
-            val controller = EmojiSetsController(FakeEmojiSetsBackend()) {}
-            controller.discover("forest")
-            assertTrue(controller.state.searched)
-            controller.discover(" ")
-            assertFalse(controller.state.searched)
+            val h = Harness()
+            h.controller.discover("forest")
+            assertTrue(h.state.searched)
+            h.controller.discover(" ")
+            assertFalse(h.state.searched)
         }
 
-    /** An incomplete or failed opening sync reports itself in the list, after any open preview closes. */
     @Test
     fun backgroundSyncNoticeNeverCoversAPreview() =
         runTest {
-            val outcomes: List<suspend () -> Boolean> = listOf({ false }, { error("relay failure") })
-            val notices = listOf(EmojiSetNotice.DiscoveryIncomplete, EmojiSetNotice.Error)
-            outcomes.zip(notices).forEach { (outcome, notice) ->
+            val cases =
+                listOf<Pair<suspend () -> Boolean, EmojiSetNotice>>(
+                    Pair({ false }, EmojiSetNotice.DiscoveryIncomplete),
+                    Pair({ error("relay failure") }, EmojiSetNotice.Error),
+                )
+            cases.forEach { (outcome, notice) ->
                 listOf(false, true).forEach { previewOpen ->
-                    val backend = FakeEmojiSetsBackend()
-                    backend.onDiscover = outcome
-                    val controller = EmojiSetsController(backend) {}
-                    if (previewOpen) controller.show(backend.set)
-                    assertFalse(controller.discoverInBackground())
-                    assertEquals(if (previewOpen) null else notice, controller.state.notice)
-                    assertFalse(controller.state.discovering)
-                    if (previewOpen) controller.dismissPreview()
-                    assertEquals(notice, controller.state.notice)
+                    val h = Harness { onDiscover = outcome }
+                    if (previewOpen) h.controller.show(h.backend.set)
+                    assertFalse(h.controller.discoverInBackground())
+                    assertEquals(if (previewOpen) null else notice, h.state.notice)
+                    assertFalse(h.state.discovering)
+                    if (previewOpen) h.controller.dismissPreview()
+                    assertEquals(notice, h.state.notice)
                 }
             }
         }
 
-    /** A failed opening read stops reporting once the opening sync rereads the list. */
     @Test
     fun backgroundSyncClearsAFailedOpeningRead() =
         runTest {
-            val backend = FakeEmojiSetsBackend()
-            backend.beforeSets = { error("read failure") }
-            val controller = EmojiSetsController(backend) {}
-            controller.load()
-            assertEquals(EmojiSetNotice.Error, controller.state.notice)
-            backend.beforeSets = {}
-            assertTrue(controller.discoverInBackground())
-            assertNull(controller.state.notice)
-            assertEquals(listOf(backend.set), controller.state.sets)
+            val h = Harness { beforeSets = { error("read failure") } }
+            h.controller.load()
+            assertEquals(EmojiSetNotice.Error, h.state.notice)
+            h.backend.beforeSets = {}
+            assertTrue(h.controller.discoverInBackground())
+            assertNull(h.state.notice)
+            assertEquals(listOf(h.backend.set), h.state.sets)
         }
 
-    /** A slow opening reread cannot replace the list a later removal already reread. */
     @Test
     fun staleSyncReadCannotOverwriteANewerList() =
         runTest {
-            val backend = FakeEmojiSetsBackend()
-            backend.set = backend.set.copy(installed = InstalledEmojiSetStateFfi("old", 0u, 0u, 1u, 100u, false))
             val staleRead = CompletableDeferred<Unit>()
-            backend.beforeSets = { staleRead.await() }
-            val controller = EmojiSetsController(backend) {}
-            val sync = launch { controller.discoverInBackground() }
+            val h =
+                Harness {
+                    set = set.copy(installed = installedState())
+                    beforeSets = { staleRead.await() }
+                }
+            val sync = launch { h.controller.discoverInBackground() }
             runCurrent()
-            backend.beforeSets = {}
-            controller.show(backend.set)
-            controller.remove()
+            h.backend.beforeSets = {}
+            h.controller.show(h.backend.set)
+            h.controller.remove()
             staleRead.complete(Unit)
             sync.join()
-            assertEquals(listOf(backend.set), controller.state.sets)
+            assertEquals(listOf(h.backend.set), h.state.sets)
             assertNull(
-                controller.state.sets
+                h.state.sets
                     .single()
                     .installed,
             )
         }
 
-    /** A newer read that fails cannot discard the list an earlier removal reread. */
     @Test
     fun failedSyncReadKeepsARemovalsList() =
         runTest {
-            val backend = FakeEmojiSetsBackend()
-            backend.set = backend.set.copy(installed = InstalledEmojiSetStateFfi("old", 0u, 0u, 1u, 100u, false))
             val relays = CompletableDeferred<Boolean>()
-            backend.onDiscover = { relays.await() }
-            val controller = EmojiSetsController(backend) {}
-            val sync = launch { controller.discoverInBackground() }
+            val h =
+                Harness {
+                    set = set.copy(installed = installedState())
+                    onDiscover = { relays.await() }
+                }
+            val sync = launch { h.controller.discoverInBackground() }
             runCurrent()
-            controller.show(backend.set)
+            h.controller.show(h.backend.set)
             val removalRead = CompletableDeferred<Unit>()
-            backend.beforeSets = { removalRead.await() }
-            val removal = launch { controller.remove() }
+            h.backend.beforeSets = { removalRead.await() }
+            val removal = launch { h.controller.remove() }
             runCurrent()
-            backend.beforeSets = { error("read failure") }
+            h.backend.beforeSets = { error("read failure") }
             relays.complete(true)
             sync.join()
             removalRead.complete(Unit)
             removal.join()
             assertNull(
-                controller.state.sets
+                h.state.sets
                     .single()
                     .installed,
             )
@@ -384,19 +345,12 @@ private class FakeEmojiSetsBackend : EmojiSetsBackend {
     var newInstallCalls = 0
     var beforeCurrent: suspend () -> Unit = {}
     var beforeNewInstall: () -> Unit = {}
-
     var beforeSets: suspend () -> Unit = {}
     var onDiscover: suspend () -> Boolean = { true }
     var discoverCalls = 0
 
-    /** Snapshots the projection before [beforeSets], so a held read returns what it saw when it started. */
-    override suspend fun sets(search: String?): List<EmojiSetFfi> {
-        val snapshot = listOf(set)
-        beforeSets()
-        return snapshot
-    }
+    override suspend fun sets(search: String?): List<EmojiSetFfi> = listOf(set).also { beforeSets() }
 
-    /** Counts relay syncs; [onDiscover] can hold or fail one. */
     override suspend fun discover(search: String?): Boolean {
         discoverCalls++
         return onDiscover()
@@ -404,7 +358,6 @@ private class FakeEmojiSetsBackend : EmojiSetsBackend {
 
     override suspend fun fetch(input: String) = set
 
-    /** Allows the metadata read to remain suspended while the screen closes. */
     override suspend fun current(coordinate: String): EmojiSetFfi {
         beforeCurrent()
         return set
@@ -422,7 +375,6 @@ private class FakeEmojiSetsBackend : EmojiSetsBackend {
         shortcode: String,
     ) = byteArrayOf()
 
-    /** Exercises disposal before the new handle is attached to its controller. */
     override fun newInstall(): EmojiSetInstall {
         newInstallCalls++
         beforeNewInstall()
@@ -449,7 +401,6 @@ private class FakeEmojiSetInstall : EmojiSetInstall {
 
     override fun progress() = report
 
-    /** Records native cancellation and releases any pending run with its typed outcome. */
     override fun cancel() {
         cancelCalls++
         result.completeExceptionally(MarmotKitException.EmojiSetInstallCancelled())
@@ -460,36 +411,32 @@ private class FakeEmojiSetInstall : EmojiSetInstall {
     }
 }
 
-internal fun emojiSetFixture() =
-    EmojiSetFfi(
-        coordinate = "30030:${"1".repeat(64)}:forest",
-        kind = 30030u,
-        authorPubkeyHex = "1".repeat(64),
-        identifier = "forest",
-        eventIdHex = "old",
-        createdAt = 0u,
-        title = "Forest friends",
-        description = "A few small creatures for your messages.",
-        imageUrl = "https://emoji.example/cover.png",
-        emoji = listOf(EmojiSetEmojiFfi("forest-fox", "https://emoji.example/fox.png")),
-        skipped = emptyList(),
-        skippedCount = 0u,
-        installed = null,
+internal fun emojiSetFixture(): EmojiSetFfi {
+    val pubkey = "1".repeat(64)
+    val fox = listOf(EmojiSetEmojiFfi("forest-fox", "https://emoji.example/fox.png"))
+    val desc = "A few small creatures for your messages."
+    return EmojiSetFfi(
+        "30030:$pubkey:forest",
+        30030u,
+        pubkey,
+        "forest",
+        "old",
+        0u,
+        "Forest friends",
+        desc,
+        "https://emoji.example/cover.png",
+        fox,
+        emptyList(),
+        0u,
+        null,
     )
+}
 
 internal fun installedEmojiFixture(
     code: String,
     set: String,
-) = InstalledCustomEmojiFfi(
-    setCoordinate = set,
-    setTitle = "Forest friends",
-    authorPubkeyHex = "1".repeat(64),
-    shortcode = code,
-    mime = "image/png",
-    width = 32u,
-    height = 32u,
-    frames = 1u,
-    sha256 = "a".repeat(64),
-    byteLen = 100u,
-    shortcodeCollision = false,
-)
+): InstalledCustomEmojiFfi {
+    val pubkey = "1".repeat(64)
+    val hash = "a".repeat(64)
+    return InstalledCustomEmojiFfi(set, "Forest friends", pubkey, code, "image/png", 32u, 32u, 1u, hash, 100u, false)
+}

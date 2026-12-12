@@ -20,10 +20,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Deterministic scheduler coverage for the absolute deadline and single-correction contract. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NotificationFirstPostContentCoordinatorTest {
-    /** Keeps every observable coordinator outcome fixed and free of user content. */
     @Test
     fun timingOutcomesAreFixedAndPrivacySafe() {
         assertEquals("resolved_before_deadline", NotificationFirstPostContentResult.Resolved("content").timingOutcome())
@@ -32,39 +30,12 @@ class NotificationFirstPostContentCoordinatorTest {
         assertEquals("busy_fallback", NotificationFirstPostContentResult.Busy.timingOutcome())
     }
 
-    /** Lets a failed content claimant hand the sole write slot to a waiting invite correction. */
     @Test
-    fun failedContentClaimHandsTheSlotToAWaitingInvite() =
-        runTest {
-            val permit = NotificationLateCorrectionPermit()
-            assertTrue(permit.acquire())
-            val invite = async { permit.acquire() }
-            runCurrent()
-            assertFalse(invite.isCompleted)
-            permit.complete(written = false)
-            runCurrent()
-            assertTrue(invite.await())
-            permit.complete(written = true)
-            assertFalse(permit.acquire())
-        }
+    fun failedContentClaimHandsTheSlotToAWaitingInvite() = assertFailedClaimHandsSlotToWaiter()
 
-    /** Lets a failed invite claimant hand the sole write slot to waiting content enrichment. */
     @Test
-    fun failedInviteClaimHandsTheSlotToWaitingContent() =
-        runTest {
-            val permit = NotificationLateCorrectionPermit()
-            assertTrue(permit.acquire())
-            val content = async { permit.acquire() }
-            runCurrent()
-            assertFalse(content.isCompleted)
-            permit.complete(written = false)
-            runCurrent()
-            assertTrue(content.await())
-            permit.complete(written = true)
-            assertFalse(permit.acquire())
-        }
+    fun failedInviteClaimHandsTheSlotToWaitingContent() = assertFailedClaimHandsSlotToWaiter()
 
-    /** Wakes a waiting loser after success without allowing a second or third correction. */
     @Test
     fun successfulClaimConsumesTheSlotForEveryWaitingLane() =
         runTest {
@@ -79,7 +50,6 @@ class NotificationFirstPostContentCoordinatorTest {
             assertFalse(permit.acquire())
         }
 
-    /** Removes a cancelled waiter without consuming or stranding the restored slot. */
     @Test
     fun cancelledWaiterLeavesTheRestoredSlotAvailable() =
         runTest {
@@ -95,7 +65,6 @@ class NotificationFirstPostContentCoordinatorTest {
             assertFalse(permit.acquire())
         }
 
-    /** Reserves the sole correction for changed text rather than cosmetic imagery. */
     @Test
     fun lateCorrectionRequiresChangedContent() {
         val complete = presentation(body = "final")
@@ -110,15 +79,13 @@ class NotificationFirstPostContentCoordinatorTest {
         )
     }
 
-    /** Publishes the complete local projection when all work fits one deadline. */
     @Test
     fun fastResolversShareOneFirstPostBudgetAndReturnCompleteContent() =
         runTest {
             val coordinator = coordinator()
             val stages = mutableListOf<String>()
-            val stage = coordinator.startStage()
             val result =
-                coordinator.resolve(stage) {
+                coordinator.resolve(coordinator.startStage()) {
                     delay(35L)
                     stages += "sender"
                     delay(35L)
@@ -130,15 +97,13 @@ class NotificationFirstPostContentCoordinatorTest {
             assertEquals(70L, testScheduler.currentTime)
         }
 
-    /** Prevents sequential resolvers from renewing the absolute deadline. */
     @Test
     fun deadlineIsAbsoluteAcrossResolversInsteadOfRenewedPerResolver() =
         runTest {
             val coordinator = coordinator()
             val completedStages = mutableListOf<String>()
-            val stage = coordinator.startStage()
             val result =
-                coordinator.resolve(stage) {
+                coordinator.resolve(coordinator.startStage()) {
                     delay(60L)
                     completedStages += "sender"
                     delay(60L)
@@ -150,54 +115,28 @@ class NotificationFirstPostContentCoordinatorTest {
             assertEquals(100L, testScheduler.currentTime)
         }
 
-    /** Charges caller-side coordinator setup to the same exact content deadline. */
     @Test
-    fun callerSetupCannotRenewTheContentStageDeadline() =
-        runTest {
-            val coordinator = coordinator()
-            val stage = coordinator.startStage()
-            advanceTimeBy(40L)
-            val result =
-                coordinator.resolve(stage) {
-                    delay(60L)
-                    "late"
-                }
-            assertEquals(NotificationFirstPostContentResult.TimedOut, result)
-            assertEquals(100L, testScheduler.currentTime)
-        }
+    fun callerSetupCannotRenewTheContentStageDeadline() {
+        assertDelayedDeadline(60L, NotificationFirstPostContentResult.TimedOut, 100L, preAdvanceMs = 40L)
+    }
 
-    /** Accepts completion one millisecond before the exact caller-started deadline. */
     @Test
     fun completionBeforeTheDeadlineDoesNotUseAnEarlyMargin() =
-        runTest {
-            val coordinator = coordinator()
-            val stage = coordinator.startStage()
-            advanceTimeBy(40L)
-            val result =
-                coordinator.resolve(stage) {
-                    delay(59L)
-                    "on time"
-                }
-            assertEquals(NotificationFirstPostContentResult.Resolved("on time"), result)
-            assertEquals(99L, testScheduler.currentTime)
-        }
+        assertDelayedDeadline(59L, NotificationFirstPostContentResult.Resolved("on time"), 99L, preAdvanceMs = 40L)
 
-    /** Rejects an immediate result stamped at the deadline even if its await wins scheduling. */
     @Test
     fun completionAtTheDeadlineCannotResolve() =
         runTest {
             var now = 0L
             val coordinator = coordinator(elapsedRealtimeMillis = { now })
-            val stage = coordinator.startStage()
             val result =
-                coordinator.resolve(stage) {
+                coordinator.resolve(coordinator.startStage()) {
                     now = 100L
                     "late"
                 }
             assertEquals(NotificationFirstPostContentResult.TimedOut, result)
         }
 
-    /** Rejects a spent stage without invoking work and leaves the permit reusable. */
     @Test
     fun expiredStageDoesNotInvokeTheResolverOrLeakItsPermit() =
         runTest {
@@ -213,10 +152,9 @@ class NotificationFirstPostContentCoordinatorTest {
                 },
             )
             assertEquals(0, calls.get())
-            val fresh = coordinator.startStage()
             assertEquals(
                 NotificationFirstPostContentResult.Resolved("fresh"),
-                coordinator.resolve(fresh) {
+                coordinator.resolve(coordinator.startStage()) {
                     calls.incrementAndGet()
                     "fresh"
                 },
@@ -224,7 +162,6 @@ class NotificationFirstPostContentCoordinatorTest {
             assertEquals(1, calls.get())
         }
 
-    /** Rechecks the deadline after coordinator setup before starting lazy resolver work. */
     @Test
     fun coordinatorSetupCannotStartWorkAfterSpendingTheLastMillisecond() =
         runTest {
@@ -240,20 +177,20 @@ class NotificationFirstPostContentCoordinatorTest {
                         }
                     },
                 )
-            val stage = coordinator.startStage()
             assertEquals(
                 NotificationFirstPostContentResult.TimedOut,
-                coordinator.resolve(stage) {
+                coordinator.resolve(coordinator.startStage()) {
                     calls.incrementAndGet()
                     "must not run"
                 },
             )
             assertEquals(0, calls.get())
-            val fresh = coordinator.startStage()
-            assertEquals(NotificationFirstPostContentResult.Resolved("fresh"), coordinator.resolve(fresh) { "fresh" })
+            assertEquals(
+                NotificationFirstPostContentResult.Resolved("fresh"),
+                coordinator.resolve(coordinator.startStage()) { "fresh" },
+            )
         }
 
-    /** Rejects a foreign clock token before acquiring a reusable permit or invoking work. */
     @Test
     fun stageCannotCrossCoordinatorClockDomains() =
         runTest {
@@ -269,90 +206,47 @@ class NotificationFirstPostContentCoordinatorTest {
                 }.exceptionOrNull()
             assertTrue(failure is IllegalArgumentException)
             assertEquals(0, calls.get())
-            val ownStage = destination.startStage()
-            assertEquals(NotificationFirstPostContentResult.Resolved("own"), destination.resolve(ownStage) { "own" })
-        }
-
-    /** Leaves caller-return headroom inside the unchanged observed one-hundred-millisecond ceiling. */
-    @Test
-    fun defaultResolverDeadlineLeavesCallerReturnHeadroom() =
-        runTest {
-            val coordinator = defaultCoordinator()
-            val stage = coordinator.startStage()
             assertEquals(
-                NotificationFirstPostContentResult.TimedOut,
-                coordinator.resolve(stage) {
-                    delay(76L)
-                    "late"
-                },
+                NotificationFirstPostContentResult.Resolved("own"),
+                destination.resolve(destination.startStage()) { "own" },
             )
-            assertEquals(75L, testScheduler.currentTime)
         }
 
-    /** Keeps complete local content eligible until the last millisecond before the default cutoff. */
+    @Test
+    fun defaultResolverDeadlineLeavesCallerReturnHeadroom() {
+        assertDelayedDeadline(76L, NotificationFirstPostContentResult.TimedOut, 75L, useDefault = true)
+    }
+
     @Test
     fun defaultDeadlineAcceptsContentAtSeventyFourMilliseconds() =
-        runTest {
-            val coordinator = defaultCoordinator()
-            val result =
-                coordinator.resolve(coordinator.startStage()) {
-                    delay(74L)
-                    "complete"
-                }
-            assertEquals(NotificationFirstPostContentResult.Resolved("complete"), result)
-            assertEquals(74L, testScheduler.currentTime)
-        }
+        assertDelayedDeadline(74L, NotificationFirstPostContentResult.Resolved("complete"), 74L, useDefault = true)
 
-    /** Selects fallback for work reaching the exact default cutoff rather than consuming return headroom. */
     @Test
     fun defaultDeadlineRejectsContentAtSeventyFiveMilliseconds() =
-        runTest {
-            val coordinator = defaultCoordinator()
-            val result =
-                coordinator.resolve(coordinator.startStage()) {
-                    delay(75L)
-                    "late"
-                }
-            assertEquals(NotificationFirstPostContentResult.TimedOut, result)
-            assertEquals(75L, testScheduler.currentTime)
-        }
+        assertDelayedDeadline(75L, NotificationFirstPostContentResult.TimedOut, 75L, useDefault = true)
 
-    /** Counts caller setup toward the same default deadline instead of granting a fresh resolver budget. */
     @Test
-    fun defaultDeadlineIncludesCallerSetup() =
-        runTest {
-            val coordinator = defaultCoordinator()
-            val stage = coordinator.startStage()
-            advanceTimeBy(40L)
-            val result =
-                coordinator.resolve(stage) {
-                    delay(35L)
-                    "late"
-                }
-            assertEquals(NotificationFirstPostContentResult.TimedOut, result)
-            assertEquals(75L, testScheduler.currentTime)
-        }
+    fun defaultDeadlineIncludesCallerSetup() {
+        val timedOut = NotificationFirstPostContentResult.TimedOut
+        assertDelayedDeadline(35L, timedOut, 75L, preAdvanceMs = 40L, useDefault = true)
+    }
 
-    /** Converts a resolver exception into a safe fallback outcome. */
     @Test
     fun resolverFailureSelectsFallbackWithoutEscapingTheCoordinator() =
         runTest {
             val coordinator = coordinator()
-            val stage = coordinator.startStage()
             val result =
-                coordinator.resolve<String>(stage) {
+                coordinator.resolve<String>(coordinator.startStage()) {
                     throw IllegalStateException("local projection unavailable")
                 }
             assertEquals(NotificationFirstPostContentResult.Failed, result)
         }
 
-    /** Propagates caller cancellation and frees the concurrency permit. */
     @Test
     fun callerCancellationCancelsTheAttemptAndReleasesItsPermit() =
         runTest {
             val coordinator = coordinator()
-            val attemptStage = coordinator.startStage()
-            val attempt = async { coordinator.resolve<String>(attemptStage) { awaitCancellation() } }
+            val attempt = async { coordinator.resolve<String>(coordinator.startStage()) { awaitCancellation() } }
             runCurrent()
             attempt.cancelAndJoin()
             runCurrent()
@@ -363,7 +257,6 @@ class NotificationFirstPostContentCoordinatorTest {
             )
         }
 
-    /** Keeps a timed-out blocking binding call from admitting unbounded queued work. */
     @Test
     fun timedOutBlockingBindingCannotQueueMoreFirstPostWork() =
         runTest {
@@ -373,9 +266,7 @@ class NotificationFirstPostContentCoordinatorTest {
             val first =
                 async {
                     coordinator.resolve(coordinator.startStage()) {
-                        if (calls.incrementAndGet() == 1) {
-                            withContext(NonCancellable) { release.await() }
-                        }
+                        if (calls.incrementAndGet() == 1) withContext(NonCancellable) { release.await() }
                         "Alice"
                     }
                 }
@@ -404,22 +295,48 @@ class NotificationFirstPostContentCoordinatorTest {
             assertEquals(2, calls.get())
         }
 
-    /** Uses the production deadline policy with a deterministic scheduler clock. */
-    private fun TestScope.defaultCoordinator(): NotificationFirstPostContentCoordinator =
+    private fun assertFailedClaimHandsSlotToWaiter() =
+        runTest {
+            val permit = NotificationLateCorrectionPermit()
+            assertTrue(permit.acquire())
+            val waiter = async { permit.acquire() }
+            runCurrent()
+            assertFalse(waiter.isCompleted)
+            permit.complete(written = false)
+            runCurrent()
+            assertTrue(waiter.await())
+            permit.complete(written = true)
+            assertFalse(permit.acquire())
+        }
+
+    private fun assertDelayedDeadline(
+        delayMs: Long,
+        expected: NotificationFirstPostContentResult<String>,
+        expectedTime: Long,
+        preAdvanceMs: Long = 0L,
+        useDefault: Boolean = false,
+    ) = runTest {
+        val coordinator = if (useDefault) defaultCoordinator() else coordinator()
+        val stage = coordinator.startStage()
+        if (preAdvanceMs > 0L) advanceTimeBy(preAdvanceMs)
+        val value = (expected as? NotificationFirstPostContentResult.Resolved)?.value ?: "late"
+        val result =
+            coordinator.resolve(stage) {
+                delay(delayMs)
+                value
+            }
+        assertEquals(expected, result)
+        assertEquals(expectedTime, testScheduler.currentTime)
+    }
+
+    private fun TestScope.defaultCoordinator() =
         NotificationFirstPostContentCoordinator(
             scope = this,
             dispatcher = StandardTestDispatcher(testScheduler),
             elapsedRealtimeMillis = { testScheduler.currentTime },
         )
 
-    /** Binds coordinator work to the test scheduler for deterministic deadlines. */
-    private fun TestScope.coordinator(): NotificationFirstPostContentCoordinator {
-        val schedulerClock = { testScheduler.currentTime }
-        return coordinator(schedulerClock)
-    }
-
-    /** Builds a coordinator against the caller-selected monotonic clock for boundary cases. */
-    private fun TestScope.coordinator(elapsedRealtimeMillis: () -> Long): NotificationFirstPostContentCoordinator =
+    private fun TestScope.coordinator(elapsedRealtimeMillis: () -> Long = { testScheduler.currentTime }) =
         NotificationFirstPostContentCoordinator(
             scope = this,
             dispatcher = StandardTestDispatcher(testScheduler),
@@ -427,25 +344,23 @@ class NotificationFirstPostContentCoordinatorTest {
             timeoutMillis = 100L,
         )
 
-    /** Creates a complete synthetic presentation for coordinator assertions. */
     private fun presentation(
         body: String,
         recipientAccountSubtext: String? = null,
-    ): NotificationContentPresentation =
-        NotificationContentPresentation(
-            content =
-                LocalNotificationContent(
-                    notificationTag = "account|group",
-                    notificationId = 0,
-                    title = "Alice in General",
-                    body = body,
-                    senderName = "Alice",
-                    senderKey = "alice",
-                    selfName = "Me",
-                    selfKey = "me",
-                    isGroupConversation = true,
-                    conversationTitle = "General",
-                ),
-            recipientAccountSubtext = recipientAccountSubtext,
-        )
+    ) = NotificationContentPresentation(
+        content =
+            LocalNotificationContent(
+                notificationTag = "account|group",
+                notificationId = 0,
+                title = "Alice in General",
+                body = body,
+                senderName = "Alice",
+                senderKey = "alice",
+                selfName = "Me",
+                selfKey = "me",
+                isGroupConversation = true,
+                conversationTitle = "General",
+            ),
+        recipientAccountSubtext = recipientAccountSubtext,
+    )
 }

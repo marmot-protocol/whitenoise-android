@@ -65,11 +65,7 @@ class OutgoingSecretDetectorTest {
                     "nostr-uri-glued-after-word" to "send nostr:${key}now",
                 )
             for ((label, input) in contexts) {
-                assertEquals(
-                    "Expected $expectedKind for $label",
-                    expectedKind,
-                    OutgoingSecretDetector.detect(input),
-                )
+                assertEquals("Expected $expectedKind for $label", expectedKind, OutgoingSecretDetector.detect(input))
             }
         }
     }
@@ -126,22 +122,13 @@ class OutgoingSecretDetectorTest {
             "Please help me sign in",
             OutgoingSecretDetector.stripSecrets("Please help $validChecksumNsec me sign in"),
         )
-        assertEquals(
-            "Thanks",
-            OutgoingSecretDetector.stripSecrets("Thanks $validChecksumNcryptsec"),
-        )
+        assertEquals("Thanks", OutgoingSecretDetector.stripSecrets("Thanks $validChecksumNcryptsec"))
         assertEquals(
             "hello world",
             OutgoingSecretDetector.stripSecrets("hello $validChecksumNsec $validChecksumNcryptsec world"),
         )
-        assertEquals(
-            "prefixsuffix",
-            OutgoingSecretDetector.stripSecrets("prefix${validChecksumNsec}suffix"),
-        )
-        assertEquals(
-            "prefixthanks",
-            OutgoingSecretDetector.stripSecrets("prefix${validChecksumNcryptsec}thanks"),
-        )
+        assertEquals("prefixsuffix", OutgoingSecretDetector.stripSecrets("prefix${validChecksumNsec}suffix"))
+        assertEquals("prefixthanks", OutgoingSecretDetector.stripSecrets("prefix${validChecksumNcryptsec}thanks"))
         val mixed = "Line one: nostr:$validChecksumNsec\nLine two: $validChecksumNcryptsec done"
         val cleaned = OutgoingSecretDetector.stripSecrets(mixed)
         assertNull(OutgoingSecretDetector.detect(cleaned))
@@ -191,46 +178,5 @@ class OutgoingSecretDetectorTest {
     private fun encodeBech32(
         hrp: String,
         payload: ByteArray,
-    ): String {
-        val data =
-            requireNotNull(
-                NostrBech32Codec.convertBits(
-                    values = payload.map { it.toInt() and 0xff },
-                    fromBits = 8,
-                    toBits = 5,
-                    pad = true,
-                ),
-            )
-        val checksum = createChecksum(hrp, data)
-        val encoded = (data + checksum).joinToString("") { BECH32_CHARSET[it].toString() }
-        return "${hrp}1$encoded"
-    }
-
-    /** Computes the 6-symbol Bech32 checksum for [hrp] and 5-bit [data]. */
-    private fun createChecksum(
-        hrp: String,
-        data: List<Int>,
-    ): List<Int> {
-        val expanded = hrp.map { it.code shr 5 } + listOf(0) + hrp.map { it.code and 31 }
-        val polymod = polymod(expanded + data + List(6) { 0 }) xor 1
-        return (0 until 6).map { index -> (polymod ushr (5 * (5 - index))) and 31 }
-    }
-
-    /** Evaluates the Bech32 generator polynomial over 5-bit [values]. */
-    private fun polymod(values: List<Int>): Int {
-        val generators = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
-        var checksum = 1
-        for (value in values) {
-            val top = checksum ushr 25
-            checksum = ((checksum and 0x1ffffff) shl 5) xor value
-            for (index in generators.indices) {
-                if (((top ushr index) and 1) != 0) checksum = checksum xor generators[index]
-            }
-        }
-        return checksum
-    }
-
-    private companion object {
-        const val BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
-    }
+    ): String = nip19(hrp, payload.map { it.toInt() and 0xff })
 }

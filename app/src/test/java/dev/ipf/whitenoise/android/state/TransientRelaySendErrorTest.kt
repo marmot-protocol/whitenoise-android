@@ -14,34 +14,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Regression coverage for issue #294: sending a message occasionally failed
- * with a "relays not connected"-style error even when relays were reachable a
- * moment later.
- *
- * Root cause: a publish that began during a *transient* relay-pool gap (socket
- * teardown mid-reconnect on a doze wake / network change) saw an empty or
- * still-handshaking pool at the single instant it fanned out, and the Nostr
- * transport returned a connect timeout. `ConversationController.send()`
- * surfaced that first failure as a hard, user-visible "send failed" instead of
- * giving the pool a brief window to (re)connect and retrying.
- *
- * Foreground conversation sends stay pending and retry with capped backoff.
- * By default [isTransientRelaySendError] admits only connect-phase failures
- * that prove the event never reached a relay.
- *
- * IDEMPOTENCY CONTRACT (adversarial review of PR #299): the retry re-enters the
- * high-level FFI send (`sendText`/`replyToMessage`), and the Marmot runtime
- * builds a brand-new inner app event per call. So the classifier must reject any
- * ambiguous *post-send* failure where the first event may already have reached a
- * relay — otherwise a lost/late ack would make us republish a second distinct
- * event and peers would see a duplicate message. These tests pin both halves:
- * connect-phase failures are retried; post-send/ambiguous and terminal failures
- * are not.
- */
+/** #294 / PR #299: connect-phase failures are retryable; post-send, ambiguous and terminal failures are not. */
 class TransientRelaySendErrorTest {
-    // ---- Retryable: connect-phase, event provably never sent -------------
-
     @Test
     fun connectRelayTimedOutIsTransient() {
         assertTrue(isTransientRelaySendError(RuntimeException("connect relay timed out")))
@@ -62,9 +36,7 @@ class TransientRelaySendErrorTest {
             "connect relay failed; publish timed out after 30s: accepted 0 of required 2",
             "connect relay failed; insufficient publish acknowledgements: accepted 0 of required 2",
             "connect relay failed; connection reset by peer",
-        ).forEach { reason ->
-            assertFalse(reason, isTransientRelaySendError(MarmotKitException.Publish(reason)))
-        }
+        ).forEach { reason -> assertFalse(reason, isTransientRelaySendError(MarmotKitException.Publish(reason))) }
     }
 
     @Test
@@ -86,44 +58,32 @@ class TransientRelaySendErrorTest {
         assertTrue(isTransientRelaySendError(nested))
     }
 
-    // Not retryable: the event may have landed, and a resend builds a new duplicate event.
-
     @Test
     fun sendEventTimedOutIsNotTransient() {
-        // `send_event_to` ran; only the OK ack may have timed out.
         assertFalse(isTransientRelaySendError(RuntimeException("send event timed out")))
     }
 
     @Test
     fun publishTimedOutIsNotTransient() {
-        // The timeout text is the same whether accepted is 0 or more, so nothing proves no landing.
-        assertFalse(
-            isTransientRelaySendError(RuntimeException("publish timed out after 30s: accepted 0 of required 1")),
-        )
-        assertFalse(
-            isTransientRelaySendError(RuntimeException("publish timed out after 30s: accepted 1 of required 2")),
-        )
+        val zero = RuntimeException("publish timed out after 30s: accepted 0 of required 1")
+        val one = RuntimeException("publish timed out after 30s: accepted 1 of required 2")
+        assertFalse(isTransientRelaySendError(zero))
+        assertFalse(isTransientRelaySendError(one))
     }
 
     @Test
     fun insufficientAcknowledgementsIsNotTransient() {
-        // `accepted` can be > 0 — at least one relay took the event.
-        assertFalse(
-            isTransientRelaySendError(
-                RuntimeException("insufficient publish acknowledgements: accepted 1 of required 2"),
-            ),
-        )
+        val error = RuntimeException("insufficient publish acknowledgements: accepted 1 of required 2")
+        assertFalse(isTransientRelaySendError(error))
     }
 
     @Test
     fun relayDidNotAcknowledgeIsNotTransient() {
-        // The relay returned the event in `output.failed`: transmitted, only the ack is missing.
         assertFalse(isTransientRelaySendError(RuntimeException("relay did not acknowledge event")))
     }
 
     @Test
     fun transportClosedIsNotTransient() {
-        // TransportClosed is indistinguishable before and after publish, so it is never auto-retried.
         class TransportClosed : Exception()
         assertFalse(isTransientRelaySendError(TransportClosed()))
     }
@@ -138,43 +98,37 @@ class TransientRelaySendErrorTest {
             MarmotKitException.Publish("insufficient publish acknowledgements: accepted 0 of required 1"),
             MarmotKitException.Publish("connection reset by peer"),
             MarmotKitException.TransportClosed(),
-        ).forEach { throwable -> assertTrue(isAmbiguousRelayDeliveryError(throwable)) }
+        ).forEach { assertTrue(isAmbiguousRelayDeliveryError(it)) }
         assertFalse(isAmbiguousRelayDeliveryError(MarmotKitException.Publish("relay rejected event")))
         assertFalse(isAmbiguousRelayDeliveryError(MarmotKitException.Publish("connect relay failed")))
     }
 
-    // ---- NOT retryable: terminal / shutdown ------------------------------
-
     @Test
     fun runtimeStoppingIsNotTransient() {
-        // A shutting-down runtime can never land the send, so fail fast.
         class RuntimeStopping : Exception()
         assertFalse(isTransientRelaySendError(RuntimeStopping()))
     }
 
     @Test
     fun terminalLogicErrorsAreNotTransient() {
-        // Unknown groups, missing key packages and bad hex are not connectivity problems.
         assertFalse(isTransientRelaySendError(RuntimeException("groupIdHex=abc123")))
         assertFalse(isTransientRelaySendError(IllegalArgumentException("details=bad input")))
         assertFalse(isTransientRelaySendError(RuntimeException("unexpected boom")))
     }
 
     @Test
-    fun notificationReplyOutcomeTreatsConnectGapAsRetryable() {
+    fun notificationReplyOutcomeTreatsConnectGapAsRetryable() =
         assertEquals(
             NotificationReplySendOutcome.RetryableFailure,
             notificationReplySendFailureOutcome(MarmotKitException.Publish("connect relay failed")),
         )
-    }
 
     @Test
-    fun notificationReplyOutcomeTreatsUnknownGroupAsNonRetryable() {
+    fun notificationReplyOutcomeTreatsUnknownGroupAsNonRetryable() =
         assertEquals(
             NotificationReplySendOutcome.NonRetryableFailure,
             notificationReplySendFailureOutcome(MarmotKitException.UnknownGroup("abc123")),
         )
-    }
 
     @Test
     fun notificationReactionOutcomeRetriesOnlyProvenConnectGaps() {
@@ -189,9 +143,7 @@ class TransientRelaySendErrorTest {
     }
 
     @Test
-    fun pendingSendStartsWithAShortPositiveBackoff() {
-        assertTrue(SEND_RETRY_BACKOFF_MS in 100L..3_000L)
-    }
+    fun pendingSendStartsWithAShortPositiveBackoff() = assertTrue(SEND_RETRY_BACKOFF_MS in 100L..3_000L)
 
     @Test
     fun pendingSendBackoffGrowsAndCaps() {
@@ -208,11 +160,8 @@ class TransientRelaySendErrorTest {
             var attempts = 0
             val send =
                 async {
-                    retryPendingConversationSend(
-                        connectivityRecoveryGeneration = recoveryGeneration,
-                    ) {
-                        attempts += 1
-                        if (attempts == 1) throw MarmotKitException.Publish("connect relay failed")
+                    retryPendingConversationSend(connectivityRecoveryGeneration = recoveryGeneration) {
+                        if (++attempts == 1) throw MarmotKitException.Publish("connect relay failed")
                         "sent"
                     }
                 }

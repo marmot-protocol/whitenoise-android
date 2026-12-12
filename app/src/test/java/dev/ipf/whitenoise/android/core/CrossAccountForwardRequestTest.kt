@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -47,11 +45,7 @@ class CrossAccountForwardRequestTest {
     @Test
     fun editedReplyForwardsItsAcceptedEditedTextVerbatim() {
         val reply =
-            message(
-                id = "reply-2",
-                plaintext = "original",
-                tags = listOf(MessageProjector.quoteTag("ab".repeat(32))),
-            )
+            message(id = "reply-2", plaintext = "original", tags = listOf(MessageProjector.quoteTag("ab".repeat(32))))
 
         val eligibility =
             MessageProjector.forwardEligibility(
@@ -71,21 +65,5 @@ class CrossAccountForwardRequestTest {
         sender: String = "alice",
         plaintext: String,
         tags: List<MessageTagFfi>,
-    ) = AppMessageRecordFfi(
-        invalidated = false,
-        messageIdHex = id,
-        direction = "received",
-        groupIdHex = "group",
-        sender = sender,
-        plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
-        kind = 9uL,
-        tags = tags,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
-    )
+    ) = coreMessageRecord(messageIdHex = id, sender = sender, plaintext = plaintext, tags = tags)
 }

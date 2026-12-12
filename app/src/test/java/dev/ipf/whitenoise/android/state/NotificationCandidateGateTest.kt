@@ -22,20 +22,17 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** The candidate gate's own contract: which reads decide each outcome, in which order, and how failures resolve. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class NotificationCandidateGateTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Stops any read a case left running and restores the candidate timeout budget. */
     @After
     fun tearDown() {
         notificationCandidateTimeoutMillis = 1_500L
         scope.cancel()
     }
 
-    /** The invitation itself rings without reading any state. */
     @Test
     fun theInvitationRingsWithoutAnyRead() {
         val host = FakeHost()
@@ -44,7 +41,6 @@ class NotificationCandidateGateTest {
         assertEquals(0, host.rowReads.get())
     }
 
-    /** A message this process recorded removed is withheld before MDK is read. */
     @Test
     fun aRecordedRemovalIsWithheldBeforeAnyRead() {
         val host = FakeHost(removed = setOf(MESSAGE_ID))
@@ -52,7 +48,6 @@ class NotificationCandidateGateTest {
         assertEquals(0, host.hiddenReads.get())
     }
 
-    /** A message hidden on this device is withheld before its chat row is read, whatever the id's case. */
     @Test
     fun aHiddenMessageIsWithheldBeforeItsRowIsRead() {
         val host = FakeHost(hidden = listOf(MESSAGE_ID.uppercase()))
@@ -60,7 +55,6 @@ class NotificationCandidateGateTest {
         assertEquals(0, host.rowReads.get())
     }
 
-    /** A pending row the group record confirms withholds a message before its timeline is read. */
     @Test
     fun aConfirmedPendingInviteWithholdsAMessageBeforeItsTimeline() {
         val host = FakeHost(row = row(pending = true), groupPending = { true })
@@ -68,10 +62,6 @@ class NotificationCandidateGateTest {
         assertEquals(emptyList<UInt>(), host.pageLimits)
     }
 
-    /**
-     * A pending row whose group record cannot be read retries once then fails closed as Unknown without reading
-     * its timeline.
-     */
     @Test
     fun anUnconfirmablePendingRowFailsClosedAsUnknown() {
         val host = FakeHost(row = row(pending = true), groupPending = { error("unavailable") })
@@ -80,23 +70,19 @@ class NotificationCandidateGateTest {
         assertEquals(emptyList<UInt>(), host.pageLimits)
     }
 
-    /** A pending row whose first groupDetails check fails retries once and returns Unread once confirmed accepted. */
     @Test
     fun aPendingRowRecoversAfterFirstGroupDetailsFailure() {
         val attempts = AtomicInteger(0)
         val host =
             FakeHost(
                 row = row(pending = true),
-                groupPending = {
-                    if (attempts.incrementAndGet() == 1) error("transient failure") else false
-                },
+                groupPending = { if (attempts.incrementAndGet() == 1) error("transient failure") else false },
             )
         assertEquals(NotificationCandidateState.Unread, host.stateOf(message()))
         assertEquals(2, attempts.get())
         assertEquals(listOf(LATEST, WIDER), host.pageLimits)
     }
 
-    /** A pending row whose group record confirms acceptance still lets the first message after Accept ring. */
     @Test
     fun aPendingRowConfirmedAcceptedStillJudgesAMessage() {
         val host = FakeHost(row = row(pending = true), groupPending = { false })
@@ -104,21 +90,18 @@ class NotificationCandidateGateTest {
         assertEquals(listOf(LATEST, WIDER), host.pageLimits)
     }
 
-    /** A pending row whose group record times out fails closed as Unknown for a governed message. */
     @Test
     fun aTimedOutPendingConfirmationFailsClosedForGovernedMessage() {
         assertTimedOutPendingConfirmation(message())
     }
 
-    /** A message the latest page holds is judged from that page alone. */
     @Test
     fun aMessageInTheLatestPageNeedsNoWiderRead() {
-        val host = FakeHost(row = row(marker = MESSAGE_ID), pages = { listOf(record(MESSAGE_ID, 5uL)) })
+        val host = FakeHost(row = row(marker = MESSAGE_ID), pages = { listOf(projectedRecord(MESSAGE_ID, 5uL)) })
         assertEquals(NotificationCandidateState.Read, host.stateOf(message()))
         assertEquals(listOf(LATEST), host.pageLimits)
     }
 
-    /** A state that stays unreadable is retried once and then reported unknown. */
     @Test
     fun anUnreadableStateIsUnknownAfterTwoAttempts() {
         val host = FakeHost(rowRead = { error("runtime unavailable") })
@@ -126,7 +109,6 @@ class NotificationCandidateGateTest {
         assertEquals(2, host.rowReads.get())
     }
 
-    /** An update the read state does not govern is withheld only for a pending invite the record confirms. */
     @Test
     fun anUngovernedUpdateIsWithheldOnlyForAConfirmedPendingInvite() {
         val adminChange = message().copy(trigger = NotificationTriggerFfi.MADE_ADMIN, messageIdHex = null)
@@ -141,27 +123,21 @@ class NotificationCandidateGateTest {
         )
     }
 
-    /** An ungoverned update whose chat row cannot be read retries once then fails closed as Unknown. */
     @Test
     fun anUngovernedUpdateFailsClosedWhenItsRowCannotBeRead() {
         val host = FakeHost(rowRead = { error("runtime unavailable") })
-        val reaction = message().copy(reactionEmoji = "+", reactedToPreview = "hello")
-        assertEquals(NotificationCandidateState.Unknown, host.stateOf(reaction))
+        assertEquals(NotificationCandidateState.Unknown, host.stateOf(reaction()))
         assertEquals(2, host.rowReads.get())
     }
 
-    /** An ungoverned update recovers when its first chat-row or group-confirmation read fails transiently. */
     @Test
     fun anUngovernedUpdateRecoversOnSecondAttempt() {
         val rowAttempts = AtomicInteger(0)
-        val reaction = message().copy(reactionEmoji = "+", reactedToPreview = "hello")
         val rowRetryHost =
             FakeHost(
-                rowRead = {
-                    if (rowAttempts.incrementAndGet() == 1) error("transient row failure") else row(pending = false)
-                },
+                rowRead = { if (rowAttempts.incrementAndGet() == 1) error("transient row failure") else row() },
             )
-        assertEquals(NotificationCandidateState.Unread, rowRetryHost.stateOf(reaction))
+        assertEquals(NotificationCandidateState.Unread, rowRetryHost.stateOf(reaction()))
         assertEquals(2, rowAttempts.get())
 
         val groupAttempts = AtomicInteger(0)
@@ -172,14 +148,13 @@ class NotificationCandidateGateTest {
                     if (groupAttempts.incrementAndGet() == 1) error("transient group failure") else false
                 },
             )
-        assertEquals(NotificationCandidateState.Unread, groupRetryHost.stateOf(reaction))
+        assertEquals(NotificationCandidateState.Unread, groupRetryHost.stateOf(reaction()))
         assertEquals(2, groupAttempts.get())
     }
 
-    /** An ungoverned update whose pending-confirmation check times out fails closed as Unknown. */
     @Test
     fun anUngovernedUpdateFailsClosedWhenPendingCheckTimesOut() {
-        assertTimedOutPendingConfirmation(message().copy(reactionEmoji = "+", reactedToPreview = "hello"))
+        assertTimedOutPendingConfirmation(reaction())
     }
 
     /** The caller must time out while the blocking read still holds the answer. */
@@ -205,7 +180,6 @@ class NotificationCandidateGateTest {
         }
     }
 
-    /** A host whose reads answer from fixed state and count every call. */
     private inner class FakeHost(
         private val removed: Set<String> = emptySet(),
         private val hidden: List<String> = emptyList(),
@@ -220,7 +194,6 @@ class NotificationCandidateGateTest {
         override val notificationPostEpoch = StalenessGuard()
         override val profileCacheLifetime = StalenessGuard()
 
-        /** Whether [messageIdHex] is among the recorded removals. */
         override fun isContentRemoved(
             accountRef: String,
             groupIdHex: String,
@@ -232,7 +205,6 @@ class NotificationCandidateGateTest {
             groupIdHex: String,
         ): Collection<String> = hidden.also { hiddenReads.incrementAndGet() }
 
-        /** The fixed row, or [rowRead]'s answer, counting the read. */
         override suspend fun chatListRow(
             accountRef: String,
             groupIdHex: String,
@@ -241,27 +213,23 @@ class NotificationCandidateGateTest {
             return rowRead?.invoke() ?: row
         }
 
-        /** [groupPending]'s answer. */
         override suspend fun groupPendingConfirmation(
             accountRef: String,
             groupIdHex: String,
         ): Boolean = groupPending()
 
-        /** [pages]'s answer for [limit], recording the limit. */
         override suspend fun timelinePage(
             accountRef: String,
             groupIdHex: String,
             limit: UInt,
         ): List<TimelineMessageRecordFfi> = pages(limit).also { pageLimits += limit }
 
-        /** Runs the gate once for [update] against this host. */
         fun stateOf(update: NotificationUpdateFfi): NotificationCandidateState =
             runBlocking {
                 withTimeout(5_000L) { NotificationCandidateGate(scope, this@FakeHost).state(update, "test") }
             }
     }
 
-    /** The conversation's chat row, pending when [pending], with its read marker at [marker]. */
     private fun row(
         pending: Boolean = false,
         marker: String? = null,
@@ -274,11 +242,6 @@ class NotificationCandidateGateTest {
             hasUnread = false,
         )
 
-    private fun record(
-        id: String,
-        timelineAt: ULong,
-    ) = requireNotNull(projectedTimelineMessage(timelineAppMessage(id, timelineAt)).projected)
-
     private fun message() =
         stateBNotificationUpdate().copy(
             notificationKey = "message:account-a:$GROUP_ID",
@@ -290,6 +253,8 @@ class NotificationCandidateGateTest {
             messageIdHex = MESSAGE_ID,
             previewText = "hello",
         )
+
+    private fun reaction() = message().copy(reactionEmoji = "+", reactedToPreview = "hello")
 
     private companion object {
         const val GROUP_ID = "ab12cd34"

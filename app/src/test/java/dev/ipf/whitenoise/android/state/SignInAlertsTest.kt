@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.CompromiseWarningItemFfi
+import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,20 +62,23 @@ class SignInAlertsTest {
     private val store = Store()
     private val alerts = SignInAlerts(store, recorder)
 
-    /** A new sign-in posts one alerting notification and shows the review tier; reading it again posts nothing. */
+    private fun publish(
+        signIns: List<UnrecognizedSignInFfi> = emptyList(),
+        warnings: List<CompromiseWarningItemFfi> = emptyList(),
+    ) = alerts.publish(ACCOUNT, ID, signIns, warnings)
+
     @Test
     fun aNewSignInNotifiesOnceAndShowsReview() {
-        alerts.publish(ACCOUNT, ID, listOf(alertSignIn("a")), emptyList())
-        alerts.publish(ACCOUNT, ID, listOf(alertSignIn("a")), emptyList())
+        publish(listOf(alertSignIn("a")))
+        publish(listOf(alertSignIn("a")))
         assertEquals(listOf("review:$ACCOUNT:1:true", "withdraw-compromise:$ACCOUNT"), recorder.calls.distinct())
         assertEquals(1, recorder.calls.count { it.startsWith("review:") })
         assertEquals(SignInAlertTier.Review, alerts.snapshot(ACCOUNT)?.tier)
     }
 
-    /** What was announced survives a restart, so the same sign-in is not announced again by a new process. */
     @Test
     fun announcementsSurviveARestart() {
-        alerts.publish(ACCOUNT, ID, listOf(alertSignIn("a")), emptyList())
+        publish(listOf(alertSignIn("a")))
         val restarted = Recorder()
         SignInAlerts(store, restarted).publish(ACCOUNT, ID, listOf(alertSignIn("a")), emptyList())
         assertTrue(restarted.calls.none { it.startsWith("review:") })
@@ -82,7 +87,7 @@ class SignInAlertsTest {
     @Test
     fun aRestartUpdatesTheCountOnlyWhileTheReviewIsStillShown() {
         val signIns = listOf(alertSignIn("a"), alertSignIn("b"), alertSignIn("c"))
-        alerts.publish(ACCOUNT, ID, signIns, emptyList())
+        publish(signIns)
         recorder.calls.clear()
         val restarted = SignInAlerts(store, recorder)
         restarted.publish(ACCOUNT, ID, signIns.take(2), emptyList())
@@ -96,16 +101,15 @@ class SignInAlertsTest {
         recorder.canPost = false
         val signIns = listOf(alertSignIn("a"))
         val warnings = listOf(alertWarning("b"))
-        alerts.publish(ACCOUNT, ID, signIns, warnings)
+        publish(signIns, warnings)
         recorder.canPost = true
-        alerts.publish(ACCOUNT, ID, signIns, warnings)
+        publish(signIns, warnings)
         assertEquals(listOf("review:$ACCOUNT:1:true", "compromise:$ACCOUNT"), recorder.calls)
     }
 
-    /** Mine, don't link takes the sign-in out of review at once and withdraws its notification; it is kept. */
     @Test
     fun mineEndsTheReviewAndWithdraws() {
-        alerts.publish(ACCOUNT, ID, listOf(alertSignIn("a")), emptyList())
+        publish(listOf(alertSignIn("a")))
         recorder.calls.clear()
         alerts.markMine(ACCOUNT, ID, "a")
         assertEquals(SignInAlertTier.Passive, alerts.snapshot(ACCOUNT)?.tier)
@@ -113,78 +117,69 @@ class SignInAlertsTest {
         assertEquals(setOf("a"), alerts.mine(ID))
     }
 
-    /** A sign-in marked Mine, don't link before it was read never notifies. */
     @Test
     fun aSignInMarkedMineNeverNotifies() {
         alerts.markMine(ACCOUNT, ID, "a")
-        alerts.publish(ACCOUNT, ID, listOf(alertSignIn("a")), emptyList())
+        publish(listOf(alertSignIn("a")))
         assertTrue(recorder.calls.none { it.startsWith("review:") })
         assertEquals(SignInAlertTier.Passive, alerts.snapshot(ACCOUNT)?.tier)
     }
 
-    /** Answering Not now in MDK ends the review and withdraws the notification. */
     @Test
     fun aSignInSetAsideWithdraws() {
-        alerts.publish(ACCOUNT, ID, listOf(alertSignIn("a")), emptyList())
+        publish(listOf(alertSignIn("a")))
         recorder.calls.clear()
-        alerts.publish(ACCOUNT, ID, listOf(alertSignIn("a", state = UnrecognizedSignInStateFfi.NOT_NOW)), emptyList())
+        publish(listOf(alertSignIn("a", state = UnrecognizedSignInStateFfi.NOT_NOW)))
         assertTrue("withdraw-review:$ACCOUNT" in recorder.calls)
     }
 
-    /** A warning item notifies once and is due for the full-screen alert until the alert has shown it. */
     @Test
     fun aWarningNotifiesOnceAndAlertsOnce() {
-        alerts.publish(ACCOUNT, ID, emptyList(), listOf(alertWarning("a")))
-        alerts.publish(ACCOUNT, ID, emptyList(), listOf(alertWarning("a")))
+        publish(warnings = listOf(alertWarning("a")))
+        publish(warnings = listOf(alertWarning("a")))
         assertEquals(1, recorder.calls.count { it == "compromise:$ACCOUNT" })
         assertEquals(SignInAlertTier.Compromise, alerts.snapshot(ACCOUNT)?.tier)
         assertEquals(1, alerts.snapshot(ACCOUNT)?.alertDue?.size)
         alerts.alertShown(ACCOUNT, listOf(alertWarning("a")))
         assertEquals(0, alerts.snapshot(ACCOUNT)?.alertDue?.size)
-        // The red card stays until the warning is hidden.
         assertEquals(SignInAlertTier.Compromise, alerts.snapshot(ACCOUNT)?.tier)
     }
 
-    /** A new reason opens the alert again. */
     @Test
     fun aNewWarningItemIsDueAgain() {
-        alerts.publish(ACCOUNT, ID, emptyList(), listOf(alertWarning("a")))
-        alerts.publish(ACCOUNT, ID, emptyList(), listOf(alertWarning("a"), alertWarning("b")))
+        publish(warnings = listOf(alertWarning("a")))
+        publish(warnings = listOf(alertWarning("a"), alertWarning("b")))
         alerts.alertShown(ACCOUNT, listOf(alertWarning("a")))
         assertEquals(listOf("b"), alerts.snapshot(ACCOUNT)?.alertDue?.map { it.slotIdHex })
         assertEquals(2, recorder.calls.count { it == "compromise:$ACCOUNT" })
     }
 
-    /** Hiding the warning in MDK leaves nothing open, which withdraws the notification. */
     @Test
     fun aHiddenWarningWithdraws() {
-        alerts.publish(ACCOUNT, ID, emptyList(), listOf(alertWarning("a")))
+        publish(warnings = listOf(alertWarning("a")))
         recorder.calls.clear()
-        alerts.publish(ACCOUNT, ID, emptyList(), emptyList())
+        publish()
         assertTrue("withdraw-compromise:$ACCOUNT" in recorder.calls)
         assertEquals(SignInAlertTier.Passive, alerts.snapshot(ACCOUNT)?.tier)
     }
 
-    /** Accounts are kept apart: one account's sign-in neither notifies for nor shows on another. */
     @Test
     fun accountsAreKeptApart() {
-        alerts.publish(ACCOUNT, ID, listOf(alertSignIn("a")), emptyList())
+        publish(listOf(alertSignIn("a")))
         alerts.publish("other", "other-id", emptyList(), emptyList())
         assertEquals(SignInAlertTier.Passive, alerts.snapshot("other")?.tier)
         assertTrue(recorder.calls.none { it.startsWith("review:other") })
     }
 
-    /** Forgetting an account drops its snapshot and withdraws both notifications. */
     @Test
     fun forgettingWithdrawsBoth() {
-        alerts.publish(ACCOUNT, ID, listOf(alertSignIn("a")), listOf(alertWarning("a")))
+        publish(listOf(alertSignIn("a")), listOf(alertWarning("a")))
         recorder.calls.clear()
         alerts.forget(ACCOUNT)
         assertNull(alerts.snapshot(ACCOUNT))
         assertEquals(listOf("withdraw-review:$ACCOUNT", "withdraw-compromise:$ACCOUNT"), recorder.calls)
     }
 
-    /** A Devices request ends only when that request is opened; a newer one stays. */
     @Test
     fun aDevicesRequestEndsWhenOpened() {
         alerts.requestDevices(ACCOUNT)

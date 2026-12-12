@@ -24,28 +24,17 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
         runTest {
             val sent = mutableListOf<Triple<String, String, String>>()
             val f =
-                fixture(
-                    draft = TextFieldValue(""),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = {
-                        it.beginDispatch().also { accepted ->
-                            if (accepted) {
-                                sent += Triple(it.accountRef, it.groupIdHex, it.payload)
-                                it.onPendingShown()
-                            }
+                sendFixture(this, draft = TextFieldValue("")) {
+                    it.beginDispatch().also { accepted ->
+                        if (accepted) {
+                            sent += Triple(it.accountRef, it.groupIdHex, it.payload)
+                            it.onPendingShown()
                         }
-                    },
-                )
-            val buffer =
-                ConversationDictationAudioChunkBuffer(1L, chunkBytes = 8, requestBytes = 16, maxBufferedBytes = 24)
-            assertTrue(buffer.append(ByteArray(8) { 1 }, 8, hasSpeech = true))
-            assertTrue(buffer.append(ByteArray(4) { 2 }, 4, hasSpeech = true))
-            buffer.finish()
-            f.platform.audioBuffer = buffer
-            f.platform.pendingCallerAudio = true
-            f.platform.useRealAudioSettlements = true
-            assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue("")))
-            f.platform.listener.onResult("turn left.")
+                    }
+                }
+            val buffer = f.attachRealBuffer(ByteArray(8) { 1 }, ByteArray(4) { 2 })
+            assertTrue(f.start())
+            f.onResult("turn left.")
             f.scheduler.runDelay(500L)
             assertEquals(
                 4L,
@@ -57,7 +46,7 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
                     ?.toLong(),
             )
             f.controller.send()
-            f.platform.listener.onResult(" ")
+            f.onResult(" ")
             assertEquals(12, buffer.bufferedBytes)
             f.scheduler.runDelay(50L)
             val replay = requireNotNull(f.platform.session.callerAudioRequest())
@@ -69,11 +58,11 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
                     .pcm.size,
             )
             val staleListener = f.platform.listener
-            f.platform.listener.onResult("turn right.")
+            f.onResult("turn right.")
             assertEquals(12, buffer.bufferedBytes)
             advanceUntilIdle()
             assertEquals(listOf(Triple(ACCOUNT, GROUP, "turn right.")), sent)
-            assertTrue(f.controller.state is ConversationDictationState.Idle)
+            assertTrue(f.isIdle)
             staleListener.onResult("duplicate")
             f.controller.send()
             advanceUntilIdle()
@@ -84,22 +73,17 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     @Test
     fun blankAndNoMatchExhaustSameRealBufferInputInLiveAndFinishModes() {
         listOf(false, true).forEach { finishBeforeFailure ->
-            val f = fixture(draft = TextFieldValue(""))
-            val buffer =
-                ConversationDictationAudioChunkBuffer(1L, chunkBytes = 8, requestBytes = 16, maxBufferedBytes = 24)
-            assertTrue(buffer.append(ByteArray(8) { 1 }, 8, hasSpeech = true))
-            buffer.finish()
-            f.platform.audioBuffer = buffer
-            f.platform.pendingCallerAudio = true
-            f.platform.useRealAudioSettlements = true
-            assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue("")))
+            val f = fixture()
+            val buffer = f.attachRealBuffer(ByteArray(8) { 1 })
+            assertTrue(f.start())
             if (finishBeforeFailure) f.controller.send()
-            f.platform.listener.onResult(" ")
-            f.scheduler.runDelay(if (finishBeforeFailure) 50L else 500L)
-            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
-            f.scheduler.runDelay(if (finishBeforeFailure) 50L else 500L)
-            f.platform.listener.onResult(null)
-            assertTrue("finish=$finishBeforeFailure", f.controller.state is ConversationDictationState.Failed)
+            val delay = if (finishBeforeFailure) 50L else 500L
+            f.onResult(" ")
+            f.scheduler.runDelay(delay)
+            f.onError(ConversationDictationFailure.NoMatch)
+            f.scheduler.runDelay(delay)
+            f.onResult(null)
+            assertTrue("finish=$finishBeforeFailure", f.isFailed)
             assertEquals(8, buffer.bufferedBytes)
             assertTrue(buffer.hasPending)
         }
@@ -109,29 +93,16 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     @Test
     fun partialFeedPositiveRetainsPcmAndProvisionalWordsForDraftRecovery() {
         val sent = mutableListOf<String>()
-        val f =
-            fixture(
-                draft = TextFieldValue(""),
-                sendTranscriptIfOriginUnchanged = {
-                    sent += it.payload
-                    true
-                },
-            )
-        val buffer = ConversationDictationAudioChunkBuffer(1L, chunkBytes = 8, requestBytes = 16, maxBufferedBytes = 24)
-        assertTrue(buffer.append(ByteArray(8) { 1 }, 8, hasSpeech = true))
-        assertTrue(buffer.append(ByteArray(4) { 2 }, 4, hasSpeech = true))
-        buffer.finish()
-        f.platform.audioBuffer = buffer
-        f.platform.pendingCallerAudio = true
-        f.platform.useRealAudioSettlements = true
-        assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue("")))
-        f.platform.listener.onResult("hello")
+        val f = fixture(sendTranscriptIfOriginUnchanged = recordPayloads(sent))
+        val buffer = f.attachRealBuffer(ByteArray(8) { 1 }, ByteArray(4) { 2 })
+        assertTrue(f.start())
+        f.onResult("hello")
         f.scheduler.runDelay(500L)
         f.controller.send()
         f.platform.session.callerAudioFeedComplete = false
-        f.platform.listener.onResult("world")
-        assertTrue(f.controller.state is ConversationDictationState.Failed)
-        assertEquals("hello world", f.drafts.getValue(key()).text)
+        f.onResult("world")
+        assertTrue(f.isFailed)
+        assertEquals("hello world", f.text)
         assertEquals(12, buffer.bufferedBytes)
         assertTrue(buffer.hasPending)
         assertTrue(sent.isEmpty())
@@ -144,30 +115,26 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
         runTest {
             val sent = mutableListOf<String>()
             val f =
-                fixture(
-                    draft = TextFieldValue(""),
-                    targetValidationScope = this,
-                    sendTranscriptIfOriginUnchanged = {
-                        it.beginDispatch().also { accepted ->
-                            if (accepted) {
-                                sent += it.payload
-                                it.onPendingShown()
-                            }
+                sendFixture(this, draft = TextFieldValue("")) {
+                    it.beginDispatch().also { accepted ->
+                        if (accepted) {
+                            sent += it.payload
+                            it.onPendingShown()
                         }
-                    },
-                )
+                    }
+                }
             val pcm = ByteArray(224_636) { (it % 127 + 1).toByte() }
             val buffer = ConversationDictationAudioChunkBuffer(1L)
             assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true))
             buffer.finish()
             f.platform.audioBuffer = buffer
             f.platform.pendingCallerAudio = true
-            assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue("")))
+            assertTrue(f.start())
             f.controller.send()
             f.platform.session.callerAudioFinalChunk = true
             val rejected = f.platform.claimedChunks.single()
-            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
-            assertTrue(f.controller.state is ConversationDictationState.Starting)
+            f.onError(ConversationDictationFailure.NoMatch)
+            assertTrue(f.isStarting)
             assertFalse(f.controller.foregroundMicrophoneRequired)
             assertEquals(pcm.size, buffer.bufferedBytes)
             assertTrue(sent.isEmpty())
@@ -176,23 +143,21 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
             assertEquals(rejected.chunkId, replayed.chunkId)
             assertArrayEquals(pcm, replayed.pcm)
             assertFalse(f.controller.foregroundMicrophoneRequired)
-            f.platform.listener.onResult("complete spoken message")
+            f.onResult("complete spoken message")
             advanceUntilIdle()
             assertEquals(listOf("complete spoken message"), sent)
             assertEquals(0, buffer.bufferedBytes)
-            assertTrue(f.controller.state is ConversationDictationState.Idle)
+            assertTrue(f.isIdle)
         }
 
     /** A fresh gesture retires only the kept take at that origin; another chat's audio survives. */
     @Test
     fun freshComposerDictationRetiresOnlyItsOwnKeptTakeWithoutAChoice() {
-        val f = fixture(draft = TextFieldValue(""))
+        val f = fixture()
         f.platform.allowAudioParking = true
         failRecognizedTail(f, send = false)
-        val other = ACCOUNT to "other-kept-chat"
-        f.drafts[other] = TextFieldValue("")
-        f.platform.pendingCallerAudio = true
-        f.controller.requestStart(ACCOUNT, other.second, TextFieldValue(""))
+        val other = f.addChat("other-kept-chat")
+        f.startPending(ACCOUNT, other.second)
         f.scheduler.runDelay(500L)
         f.controller.paste()
         exhaustFinalNoMatch(f)
@@ -202,7 +167,7 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
         assertFalse(f.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
         assertTrue(f.controller.hasParkedComposerAudio(ACCOUNT, other.second))
         assertEquals(1, f.platform.parkedAudioDiscards)
-        assertEquals("first", f.drafts.getValue(key()).text)
+        assertEquals("first", f.text)
         assertEquals(
             GROUP,
             f.controller.state.target
@@ -214,21 +179,20 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     /** Another conversation's fresh gesture is not consent to discard an unparked failed recording. */
     @Test
     fun freshGestureInAnotherChatCannotDiscardUnparkedFailedAudio() {
-        val f = fixture(draft = TextFieldValue(""))
+        val f = fixture()
         failRecognizedTail(f, send = false)
         f.platform.tracksCallerAudioDisposal = true
         val failed = f.controller.state
         val discarded = f.platform.discardedCallerAudio
         val generations = f.platform.sessions.size
-        val other = ACCOUNT to "another-chat"
-        f.drafts[other] = TextFieldValue("Other draft")
+        val other = f.addChat("another-chat", "Other draft")
         val access = f.controller.requestFreshComposerStart(ACCOUNT, other.second, f.drafts.getValue(other), null)
         assertEquals(ConversationDictationComposerPhase.OtherConversation, access.phase)
         assertEquals(failed, f.controller.state)
         assertEquals(discarded, f.platform.discardedCallerAudio)
         assertEquals(generations, f.platform.sessions.size)
         assertTrue(f.platform.pendingCallerAudio)
-        assertEquals("first", f.drafts.getValue(key()).text)
+        assertEquals("first", f.text)
         assertEquals("Other draft", f.drafts.getValue(other).text)
     }
 
@@ -236,7 +200,7 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     @Test
     fun unavailableOriginFreshGesturePreservesItsParkedTake() {
         var available = true
-        val f = fixture(draft = TextFieldValue(""), targetAvailable = { available })
+        val f = fixture(targetAvailable = { available })
         f.platform.allowAudioParking = true
         failRecognizedTail(f, send = false)
         available = false
@@ -246,40 +210,38 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
         assertTrue(f.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
         assertEquals(0, f.platform.parkedAudioDiscards)
         assertEquals(generations, f.platform.sessions.size)
-        assertEquals("first", f.drafts.getValue(key()).text)
+        assertEquals("first", f.text)
     }
 
     /** An unavailable draft save cannot be silently aborted; verified local text can settle safely. */
     @Test
     fun noDialogSettlementPreservesUnsavedWordsUntilTheirDraftWriteSucceeds() {
         var allowWrite = false
-        val f = fixture(draft = TextFieldValue(""), allowDraftWrite = { allowWrite })
+        val f = fixture(allowDraftWrite = { allowWrite })
         failRecognizedTail(f, send = true)
-        // This switch models disposal of the failed take, not the placeholder before initial capture.
         f.platform.tracksCallerAudioDisposal = true
-        val failed = f.controller.state as ConversationDictationState.Failed
+        val failed = f.failed
         f.controller.finishFailedToDraft(failed.sessionId)
-        assertTrue(f.controller.state is ConversationDictationState.Failed)
+        assertTrue(f.isFailed)
         assertTrue(f.platform.pendingCallerAudio)
         allowWrite = true
         f.controller.finishFailedToDraft(failed.sessionId)
-        assertEquals("first", f.drafts.getValue(key()).text)
+        f.assertIdle("first")
         assertFalse(f.platform.pendingCallerAudio)
-        assertTrue(f.controller.state is ConversationDictationState.Idle)
     }
 
     /** A save completed by the fresh gesture must not become a stale captured draft for the next take. */
     @Test
     fun freshGestureCapturesWordsSavedDuringNoDialogSettlement() {
         var allowWrite = false
-        val f = fixture(draft = TextFieldValue(""), allowDraftWrite = { allowWrite })
+        val f = fixture(allowDraftWrite = { allowWrite })
         failRecognizedTail(f, send = false)
         f.platform.tracksCallerAudioDisposal = true
-        assertEquals("", f.drafts.getValue(key()).text)
+        assertEquals("", f.text)
         allowWrite = true
         f.controller.requestFreshComposerStart(ACCOUNT, GROUP, TextFieldValue(""), null)
         f.scheduler.runDelay(500L)
-        assertEquals("first", f.drafts.getValue(key()).text)
+        assertEquals("first", f.text)
         assertEquals(
             "first",
             f.controller.state.target
@@ -292,7 +254,7 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     /** Removing recovery decisions does not make a closing recorder available for a second capture. */
     @Test
     fun noDialogFreshStartWaitsForRealNativeClosure() {
-        val f = fixture(draft = TextFieldValue(""), platform = FakePlatform(deferCaptureCompletion = true))
+        val f = fixture(platform = FakePlatform(deferCaptureCompletion = true))
         f.platform.deferCallerAudioFinish = true
         failRecognizedTail(f, send = false)
         val generations = f.platform.sessions.size
@@ -310,20 +272,9 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
         runTest {
             for (send in listOf(false, true)) {
                 var sends = 0
-                val f =
-                    fixture(
-                        draft = TextFieldValue(""),
-                        targetValidationScope = this,
-                        sendTranscriptIfOriginUnchanged = {
-                            sends++
-                            false
-                        },
-                    )
+                val f = sendFixture(this, draft = TextFieldValue(""), send = countSend(accept = false) { sends++ })
                 f.platform.allowAudioParking = true
-                f.platform.pendingCallerAudio = true
-                f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
-                f.platform.listener.onResult("recognized prefix")
-                f.scheduler.runDelay(500L)
+                f.startPendingSegment("recognized prefix")
                 if (send) f.controller.send() else f.controller.paste()
                 f.platform.session.callerAudioFinalChunk = true
                 val oldListener = f.platform.listener
@@ -331,15 +282,13 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
                 advanceUntilIdle()
 
                 assertEquals(0, sends)
-                assertEquals("recognized prefix", f.drafts.getValue(key()).text)
-                assertTrue(f.controller.state is ConversationDictationState.Idle)
+                f.assertIdle("recognized prefix")
                 assertFalse(f.controller.hasDurableSession)
                 assertFalse(f.controller.foregroundMicrophoneRequired)
                 val retained = f.controller.composerAccess(ACCOUNT, GROUP)
                 assertEquals(ConversationDictationComposerPhase.RemainingAudio, retained.phase)
                 assertTrue(f.controller.canRetryComposerAudio(retained))
-                val other = ACCOUNT to "another-chat"
-                f.drafts[other] = TextFieldValue("Other draft")
+                val other = f.addChat("another-chat", "Other draft")
                 assertEquals(
                     ConversationDictationComposerPhase.Ready,
                     f.controller.composerAccess(ACCOUNT, other.second).phase,
@@ -356,20 +305,18 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
                 f.controller.cancel()
                 f.controller.retryComposerAudio(retained)
                 f.scheduler.advanceBy(500L)
-                f.platform.pendingCallerAudio = false
-                f.platform.listener.onResult("recovered tail")
+                f.finishPending("recovered tail")
                 advanceUntilIdle()
-                assertEquals("recognized prefix recovered tail", f.drafts.getValue(key()).text)
+                f.assertIdle("recognized prefix recovered tail")
                 assertEquals("Other draft", f.drafts.getValue(other).text)
                 assertEquals(0, sends)
-                assertTrue(f.controller.state is ConversationDictationState.Idle)
             }
         }
 
     /** Closure, not elapsed time or recognizer destruction, authorizes automatic owner release. */
     @Test
     fun automaticParkingWaitsForNativeClosureAndRejectsItsLateCallback() {
-        val f = fixture(draft = TextFieldValue(""), platform = FakePlatform(deferCaptureCompletion = true))
+        val f = fixture(platform = FakePlatform(deferCaptureCompletion = true))
         f.platform.allowAudioParking = true
         f.platform.deferCallerAudioFinish = true
         failRecognizedTail(f, send = false)
@@ -378,11 +325,10 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
         val close = requireNotNull(f.platform.callerAudioFinishCallback)
         f.platform.deferCallerAudioFinish = false
         close()
-        assertTrue(f.controller.state is ConversationDictationState.Idle)
+        assertTrue(f.isIdle)
         assertTrue(f.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
-        val other = ACCOUNT to "other-chat"
-        f.drafts[other] = TextFieldValue("")
-        assertTrue(f.controller.requestStart(ACCOUNT, other.second, f.drafts.getValue(other)))
+        val other = f.addChat("other-chat")
+        assertTrue(f.start(ACCOUNT, other.second))
         f.scheduler.runDelay(500L)
         val replacement = f.controller.state
         assertTrue(f.controller.foregroundMicrophoneRequired)
@@ -395,11 +341,10 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     /** Foreground refresh must not disarm the outstanding native closure or its recovery transfer. */
     @Test
     fun delayedClosureStillParksEmptyFailureAfterForegroundRefresh() {
-        val f = fixture(draft = TextFieldValue(""), platform = FakePlatform(deferCaptureCompletion = true))
+        val f = fixture(platform = FakePlatform(deferCaptureCompletion = true))
         f.platform.allowAudioParking = true
-        f.platform.pendingCallerAudio = true
         f.platform.deferCallerAudioFinish = true
-        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.startPending()
         f.controller.paste()
         f.platform.session.callerAudioFinalChunk = true
         exhaustFinalNoMatch(f)
@@ -411,27 +356,25 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
         assertFalse(f.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
         f.platform.deferCallerAudioFinish = false
         close()
-        assertTrue(f.controller.state is ConversationDictationState.Idle)
+        f.assertIdle("")
         assertTrue(f.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
         assertFalse(f.controller.hasDurableSession)
-        assertEquals("", f.drafts.getValue(key()).text)
     }
 
     /** An accepted later recovery write can retire a closed owner; a rejected write cannot. */
     @Test
     fun automaticParkingWaitsForARejectedDraftWriteToRecover() {
         var allowWrite = false
-        val f = fixture(draft = TextFieldValue(""), allowDraftWrite = { allowWrite })
+        val f = fixture(allowDraftWrite = { allowWrite })
         f.platform.allowAudioParking = true
         failRecognizedTail(f, send = false)
-        assertTrue(f.controller.state is ConversationDictationState.Failed)
+        assertTrue(f.isFailed)
         assertFalse(f.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
         assertTrue(f.platform.pendingCallerAudio)
         allowWrite = true
         f.controller.onAppForegrounded()
-        assertTrue(f.controller.state is ConversationDictationState.Idle)
+        f.assertIdle("first")
         assertTrue(f.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
-        assertEquals("first", f.drafts.getValue(key()).text)
         f.controller.onAppForegrounded()
         assertEquals(1, f.writes)
     }
@@ -439,7 +382,7 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     /** An unknown PCM read is not permission to park or cancel the original recording. */
     @Test
     fun unavailableAudioStateRefusesBothAutomaticAndExplicitParking() {
-        val f = fixture(draft = TextFieldValue(""))
+        val f = fixture()
         failRecognizedTail(f, send = false)
         val failed = f.controller.state
         f.platform.allowAudioParking = true
@@ -454,22 +397,22 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     /** A full bounded recovery store preserves every prior slot and the refused fifth owner. */
     @Test
     fun automaticParkingNeverEvictsEarlierAudioWhenRecoveryCapacityIsFull() {
-        val f = fixture(draft = TextFieldValue(""))
+        val f = fixture()
         f.platform.allowAudioParking = true
         repeat(4) { index ->
             val group = "kept-$index"
-            f.drafts[ACCOUNT to group] = TextFieldValue("")
+            f.addChat(group)
             f.platform.pendingCallerAudio = true
-            assertTrue(f.controller.requestStart(ACCOUNT, group, TextFieldValue("")))
+            assertTrue(f.start(ACCOUNT, group))
             if (index > 0) f.scheduler.runDelay(500L)
             f.controller.paste()
             f.platform.session.callerAudioFinalChunk = true
             exhaustFinalNoMatch(f)
-            assertTrue(f.controller.state is ConversationDictationState.Idle)
+            assertTrue(f.isIdle)
             assertTrue(f.controller.hasParkedComposerAudio(ACCOUNT, group))
         }
         failRecognizedTail(f, send = false)
-        assertTrue(f.controller.state is ConversationDictationState.Failed)
+        assertTrue(f.isFailed)
         assertTrue(f.platform.pendingCallerAudio)
         repeat(4) { assertTrue(f.controller.hasParkedComposerAudio(ACCOUNT, "kept-$it")) }
         assertFalse(f.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
@@ -478,17 +421,13 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     /** A terminal diagnostic with no capture or recovery data cannot lock another chat's Dictate gesture. */
     @Test
     fun emptyClosedFailureDoesNotBlockAnotherComposer() {
-        val f = fixture(draft = TextFieldValue(""))
-        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
-        f.platform.listener.onError(ConversationDictationFailure.Unknown)
-        assertTrue(f.controller.state is ConversationDictationState.Failed)
+        val f = fixture()
+        f.start()
+        f.onError(ConversationDictationFailure.Unknown)
+        assertTrue(f.isFailed)
         assertFalse(f.controller.foregroundMicrophoneRequired)
-        val other = ACCOUNT to "another-chat"
-        f.drafts[other] = TextFieldValue("Other draft")
-        assertEquals(
-            ConversationDictationComposerPhase.Ready,
-            f.controller.composerAccess(ACCOUNT, other.second).phase,
-        )
+        val other = f.addChat("another-chat", "Other draft")
+        assertEquals(ConversationDictationComposerPhase.Ready, f.controller.composerAccess(ACCOUNT, other.second).phase)
         f.controller.requestComposerStart(ACCOUNT, other.second, f.drafts.getValue(other), null)
         f.scheduler.runDelay(500L)
         assertEquals(
@@ -504,25 +443,23 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     @Test
     fun keepForLaterAllowsAnotherChatAndResumesOnlyTheOriginalRecording() =
         runTest {
-            val f = fixture(draft = TextFieldValue(""), targetValidationScope = this)
+            val f = fixture(targetValidationScope = this)
             failRecognizedTail(f, send = true)
             f.platform.allowAudioParking = true
             val access = f.controller.composerAccess(ACCOUNT, "other-group")
             assertEquals(ConversationDictationComposerPhase.OtherConversation, access.phase)
             assertTrue(f.controller.keepComposerAudioForLater(access))
-            assertTrue(f.controller.state is ConversationDictationState.Idle)
+            f.assertIdle("first")
             assertFalse(f.controller.hasDurableSession)
-            assertEquals("first", f.drafts.getValue(key()).text)
-            val other = ACCOUNT to "other-group"
-            f.drafts[other] = TextFieldValue("")
-            assertTrue(f.controller.requestStart(ACCOUNT, other.second, f.drafts.getValue(other)))
+            val other = f.addChat("other-group")
+            assertTrue(f.start(ACCOUNT, other.second))
             f.scheduler.runDelay(500L)
             val active = f.controller.state.sessionId
             assertFalse(f.controller.keepComposerAudioForLater(access))
             f.controller.retryComposerAudio(access)
             assertEquals(active, f.controller.state.sessionId)
             f.controller.paste()
-            f.platform.listener.onResult("new recording")
+            f.onResult("new recording")
             advanceUntilIdle()
             assertEquals("new recording", f.drafts.getValue(other).text)
             val retained = f.controller.composerAccess(ACCOUNT, GROUP)
@@ -530,12 +467,10 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
             assertTrue(f.controller.canRetryComposerAudio(retained))
             f.controller.retryComposerAudio(retained)
             f.scheduler.advanceBy(500L)
-            f.platform.pendingCallerAudio = false
-            f.platform.listener.onResult("last half sentence")
+            f.finishPending("last half sentence")
             advanceUntilIdle()
-            assertEquals("first last half sentence", f.drafts.getValue(key()).text)
+            f.assertIdle("first last half sentence")
             assertEquals("new recording", f.drafts.getValue(other).text)
-            assertTrue(f.controller.state is ConversationDictationState.Idle)
         }
 
     /** Another chat's removal cannot mark a kept recording's still-available origin as removed. */
@@ -543,32 +478,26 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     @Test
     fun keptAudioRetryDoesNotInheritAnotherChatsRemoval() =
         runTest {
-            val f = fixture(draft = TextFieldValue(""), targetValidationScope = this)
-            failRecognizedTail(f, send = false)
-            f.platform.allowAudioParking = true
-            val kept = f.controller.composerAccess(ACCOUNT, GROUP)
-            assertTrue(f.controller.keepComposerAudioForLater(kept))
-            val other = ACCOUNT to "removed-group"
-            f.drafts[other] = TextFieldValue("")
-            assertTrue(f.controller.requestStart(ACCOUNT, other.second, f.drafts.getValue(other)))
+            val f = fixture(targetValidationScope = this)
+            val kept = f.parkFailedTail()
+            val other = f.addChat("removed-group")
+            assertTrue(f.start(ACCOUNT, other.second))
             f.scheduler.runDelay(500L)
             f.controller.onTargetRemoved(ACCOUNT, other.second)
-            assertTrue(f.controller.state is ConversationDictationState.Idle)
+            assertTrue(f.isIdle)
             assertTrue(f.controller.canRetryComposerAudio(kept))
             f.controller.retryComposerAudio(kept)
             f.scheduler.advanceBy(500L)
-            f.platform.pendingCallerAudio = false
-            f.platform.listener.onResult("recovered tail")
+            f.finishPending("recovered tail")
             advanceUntilIdle()
-            assertEquals("first recovered tail", f.drafts.getValue(key()).text)
+            f.assertIdle("first recovered tail")
             assertEquals("", f.drafts.getValue(other).text)
-            assertTrue(f.controller.state is ConversationDictationState.Idle)
         }
 
     /** A panel from another chat may keep the recording, but cannot retry or discard its PCM. */
     @Test
     fun anotherChatCannotRetryOrDiscardTheOriginRecording() {
-        val f = fixture(draft = TextFieldValue(""))
+        val f = fixture()
         failRecognizedTail(f, send = false)
         val failed = f.controller.state
         val access = f.controller.composerAccess(ACCOUNT, "other-group")
@@ -583,15 +512,11 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     /** A parked chat always exposes its own receipt, even when another chat has failed meanwhile. */
     @Test
     fun parkedOriginNeverActsOnAnotherFailedRecording() {
-        val f = fixture(draft = TextFieldValue(""))
-        failRecognizedTail(f, send = false)
-        f.platform.allowAudioParking = true
-        val original = f.controller.composerAccess(ACCOUNT, GROUP)
-        assertTrue(f.controller.keepComposerAudioForLater(original))
-        val other = ACCOUNT to "other-group"
-        f.drafts[other] = TextFieldValue("")
+        val f = fixture()
+        val original = f.parkFailedTail()
+        val other = f.addChat("other-group")
         f.platform.pendingCallerAudio = true
-        assertTrue(f.controller.requestStart(ACCOUNT, other.second, f.drafts.getValue(other)))
+        assertTrue(f.start(ACCOUNT, other.second))
         f.scheduler.runDelay(500L)
         f.controller.paste()
         f.platform.allowAudioParking = false
@@ -617,11 +542,8 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     @Test
     fun removedOriginsDiscardTheirParkedAudio() {
         for (removeAccount in listOf(false, true)) {
-            val f = fixture(draft = TextFieldValue(""))
-            failRecognizedTail(f, send = false)
-            f.platform.allowAudioParking = true
-            val access = f.controller.composerAccess(ACCOUNT, GROUP)
-            assertTrue(f.controller.keepComposerAudioForLater(access))
+            val f = fixture()
+            val access = f.parkFailedTail()
             if (removeAccount) {
                 f.controller.onAccountUnavailable(ACCOUNT)
             } else {
@@ -636,12 +558,25 @@ class ConversationDictationControllerParkingTest : ConversationDictationControll
     /** Failed parking cannot clear ownership, erase PCM, or permit a replacement recording. */
     @Test
     fun keepForLaterRefusesAnUnavailableAudioTransfer() {
-        val f = fixture(draft = TextFieldValue(""))
+        val f = fixture()
         failRecognizedTail(f, send = true)
         val failed = f.controller.state
         assertFalse(f.controller.keepComposerAudioForLater(f.controller.composerAccess(ACCOUNT, GROUP)))
         assertEquals(failed, f.controller.state)
         assertTrue(f.platform.pendingCallerAudio)
         assertFalse(f.controller.requestStart(ACCOUNT, "other", TextFieldValue("")))
+    }
+
+    private fun Fixture.addChat(
+        group: String,
+        draft: String = "",
+    ): Pair<String, String> = (ACCOUNT to group).also { drafts[it] = TextFieldValue(draft) }
+
+    private fun Fixture.parkFailedTail(): ConversationDictationComposerAccess {
+        failRecognizedTail(this, send = false)
+        platform.allowAudioParking = true
+        return controller.composerAccess(ACCOUNT, GROUP).also {
+            assertTrue(controller.keepComposerAudioForLater(it))
+        }
     }
 }

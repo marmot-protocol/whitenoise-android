@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -25,95 +26,68 @@ import java.time.Duration
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.coroutines.CoroutineContext
 
-/**
- * The inviter's first message reaches an open conversation as a window replacement, usually within moments of
- * Join. Join also reloads the whole window. A replacement that is still being prepared when that reload starts
- * must be shown by the reload itself: the reload has made the replacement's own apply stale, and no later window
- * arrives until someone sends another message (#4718).
- */
+/** #4718: post-accept reload shows a replacement window that was still mid-preparation when Join began. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class PostAcceptWindowDeliveryTest {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val first = timelineRecord(messageId = ConversationTimelineTestIds.MESSAGE_A, timelineAt = 1uL)
 
-    /** Stops the coroutines this class started on the main looper. */
     @After
     fun tearDown() {
         main.cancel()
     }
 
-    /** Joining shows a message whose window was mid-apply when the post-accept reload began. */
     @Test
-    fun joinShowsTheFirstMessageWhoseWindowWasStillBeingApplied() {
-        val preparation = HoldableDispatcher()
-        val handle = GrowingWindowHandle()
-        val pending = pendingInvite()
-        val controller = controller(handle, preparation, pending) { _, _ -> pending.copy(pendingConfirmation = false) }
-        try {
-            awaitOpened(controller, handle)
-            holdReplacementInPreparation(handle, preparation)
+    fun joinShowsTheFirstMessageWhoseWindowWasStillBeingApplied() =
+        withHeldReplacement(
+            pendingInvite(),
+            { _, _ -> pendingInvite().copy(pendingConfirmation = false) },
+        ) { controller, prep ->
             val accepted = main.async { controller.acceptInvite(notify = false) }
             awaitConversationCondition { accepted.isCompleted }
             assertTrue("Join must succeed", accepted.getCompletedValue())
-            // The reload re-applies the installed window, so it reaches preparation itself instead of a native read.
-            settles { preparation.heldCount >= 2 }
-            preparation.release()
+            settles { prep.heldCount >= 2 }
+            prep.release()
             assertFirstMessageShownOnce(controller)
-        } finally {
-            preparation.release()
-            controller.onCleared()
         }
-    }
 
-    /** A whole-window reload with a window installed shows that window even though no native read can answer. */
     @Test
-    fun reloadShowsTheInstalledWindowWithoutANativeRead() {
-        val preparation = HoldableDispatcher()
-        val handle = GrowingWindowHandle()
-        val controller = controller(handle, preparation, conversationTimelineTestGroup())
-        try {
-            awaitOpened(controller, handle)
-            holdReplacementInPreparation(handle, preparation)
-
-            // This fixture has no native runtime: a reload that waited on a native page would fail and apply nothing.
+    fun reloadShowsTheInstalledWindowWithoutANativeRead() =
+        withHeldReplacement(conversationTimelineTestGroup()) { controller, prep ->
             val account = ConversationTimelineTestIds.ACCOUNT_REF
             val reload = main.async { runCatching { controller.refreshCurrentTimeline(account) } }
-            settles { reload.isCompleted || preparation.heldCount >= 2 }
-            preparation.release()
+            settles { reload.isCompleted || prep.heldCount >= 2 }
+            prep.release()
             awaitConversationCondition { reload.isCompleted }
             assertTrue("the reload must not depend on a native read", reload.getCompletedValue().isSuccess)
             assertFirstMessageShownOnce(controller)
+        }
+
+    private fun withHeldReplacement(
+        group: AppGroupRecordFfi,
+        accept: InviteAcceptor = { _, _ -> error("this case does not join") },
+        block: (ConversationController, HoldableDispatcher) -> Unit,
+    ) {
+        val preparation = HoldableDispatcher()
+        val handle = GrowingWindowHandle()
+        val controller = controller(handle, preparation, group, accept)
+        try {
+            awaitConversationCondition { handle.nextWindowCalls >= 1 && !controller.isLoading }
+            assertEquals(emptyList<String>(), timelineMessageIds(controller))
+            preparation.hold()
+            handle.replace(timelinePage(first))
+            awaitConversationCondition {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+                preparation.heldCount >= 1
+            }
+            block(controller, preparation)
         } finally {
             preparation.release()
             controller.onCleared()
         }
     }
 
-    /** Waits until the opening snapshot is applied and the pump is waiting for the first replacement. */
-    private fun awaitOpened(
-        controller: ConversationController,
-        handle: GrowingWindowHandle,
-    ) {
-        awaitConversationCondition { handle.nextWindowCalls >= 1 && !controller.isLoading }
-        assertEquals(emptyList<String>(), timelineMessageIds(controller))
-    }
-
-    /** Delivers the window that carries the first message and parks its apply in the preparation step. */
-    private fun holdReplacementInPreparation(
-        handle: GrowingWindowHandle,
-        preparation: HoldableDispatcher,
-    ) {
-        preparation.hold()
-        handle.replace(timelinePage(first))
-        // The pump's batch drain is a short main-looper timeout, so the paused looper is nudged forward.
-        awaitConversationCondition {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
-            preparation.heldCount >= 1
-        }
-    }
-
-    /** The message is on screen exactly once, with no further window delivered. */
     private fun assertFirstMessageShownOnce(controller: ConversationController) {
         val shown = settles { timelineMessageIds(controller) == listOf(first.messageIdHex) }
         assertTrue(
@@ -122,7 +96,6 @@ class PostAcceptWindowDeliveryTest {
         )
     }
 
-    /** Pumps the main looper until [condition] holds, and reports whether it did within the deadline. */
     private fun settles(condition: () -> Boolean): Boolean =
         runCatching {
             awaitConversationCondition(timeoutMs = SETTLE_TIMEOUT_MS) {
@@ -131,16 +104,14 @@ class PostAcceptWindowDeliveryTest {
             }
         }.isSuccess
 
-    /** The value of a completed main-looper job. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun <T> kotlinx.coroutines.Deferred<T>.getCompletedValue(): T = getCompleted()
+    private fun <T> Deferred<T>.getCompletedValue(): T = getCompleted()
 
-    /** A started controller on [handle] whose window preparation runs on [preparation]. */
     private fun controller(
         handle: ConversationTimelineSubscriptionHandle,
         preparation: CoroutineDispatcher,
         group: AppGroupRecordFfi,
-        accept: InviteAcceptor = { _, _ -> error("this case does not join") },
+        accept: InviteAcceptor,
     ): ConversationController {
         val subscriptions =
             ConversationLiveSubscriptions(
@@ -158,7 +129,6 @@ class PostAcceptWindowDeliveryTest {
         )
     }
 
-    /** The fixture group as an invitation the viewer has not answered yet. */
     private fun pendingInvite(): AppGroupRecordFfi =
         conversationTimelineTestGroup().copy(
             pendingConfirmation = true,
@@ -166,17 +136,13 @@ class PostAcceptWindowDeliveryTest {
             viaWelcomeMessageIdHex = "welcome",
         )
 
-    /** Runs window preparation on the default pool until [hold], then parks each dispatch until [release]. */
     private class HoldableDispatcher : CoroutineDispatcher() {
         private val held = ConcurrentLinkedQueue<Runnable>()
 
         @Volatile
         private var holding = false
-
-        /** How many preparations are parked. */
         val heldCount: Int get() = held.size
 
-        /** Parks every later dispatch. */
         fun hold() {
             holding = true
         }
@@ -188,7 +154,6 @@ class PostAcceptWindowDeliveryTest {
             }
         }
 
-        /** Parks [block] while holding, otherwise runs it where production does. */
         override fun dispatch(
             context: CoroutineContext,
             block: Runnable,
@@ -197,7 +162,6 @@ class PostAcceptWindowDeliveryTest {
         }
     }
 
-    /** A window seam that installs each replacement before streaming it, as MDK's handle does. */
     private class GrowingWindowHandle : ConversationTimelineSubscriptionHandle {
         private val replacements = Channel<TimelinePageFfi>(Channel.UNLIMITED)
         private var sequence = 1uL
@@ -205,42 +169,33 @@ class PostAcceptWindowDeliveryTest {
         @Volatile
         private var installed = InstalledConversationWindow(emptyTimelinePage(), frame(sequence))
 
-        /** How many times the pump asked for a replacement. */
         @Volatile
         var nextWindowCalls = 0
             private set
 
-        /** Installs [page] as the newest replacement and streams it to the controller's pump. */
         fun replace(page: TimelinePageFfi) {
             sequence += 1uL
             installed = InstalledConversationWindow(page, frame(sequence))
             check(replacements.trySend(page).isSuccess) { "replacement stream is closed" }
         }
 
-        /** The installed page doubles as the opening snapshot. */
         override fun snapshot(): TimelinePageFfi = installed.page
 
-        /** Delivers the next replacement, or ends the stream once the seam is closed. */
         override suspend fun nextWindow(): TimelinePageFfi? {
             nextWindowCalls += 1
             return replacements.receiveCatching().getOrNull()
         }
 
-        /** Paging leaves the installed window where it is. */
         override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = Advanced(installed.page)
 
-        /** Paging leaves the installed window where it is. */
         override suspend fun paginateForwards(count: UInt): TimelinePageOutcome = Advanced(installed.page)
 
-        /** The newest replacement installed by [replace]. */
         override fun latestInstalledWindow(): InstalledConversationWindow = installed
 
-        /** Ends the stream so the pump finishes. */
         override fun close() {
             replacements.close()
         }
 
-        /** A sidecar at [sequence] with no per-message references. */
         private fun frame(sequence: ULong): ConversationWindowFrame =
             MarmotWindowTestFakes.conversationFrame("Timeline group").copy(
                 revision = ConversationWindowRevisionFfi("test", sequence),

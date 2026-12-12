@@ -11,10 +11,12 @@ import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.group
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.memberRoster
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.memberSnapshot
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -38,11 +40,9 @@ import java.util.concurrent.TimeUnit
 class InviteConfirmationReconciliationTest {
     private val owners = InviteAcceptanceOwnerFixtures()
 
-    /** Releases all controller-owned jobs, including post-accept work. */
     @After
     fun release() = owners.release()
 
-    /** Neither a delayed pending snapshot nor a later roster refresh can undo confirmed acceptance. */
     @Test
     fun delayedPendingSnapshotAfterSuccessfulJoinStaysAccepted() =
         runTest {
@@ -55,20 +55,10 @@ class InviteConfirmationReconciliationTest {
             assertTrue(controller.canSendMessages)
         }
 
-    /** Same-generation metadata can cross a successful Join without being replaced by its older result. */
     @Test
     fun pendingSnapshotDuringNativeJoinKeepsOptimismAndSettlesSuccess() =
         runTest {
-            val started = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            val controller =
-                owners.controller(appState(), { _, _ ->
-                    started.complete(Unit)
-                    release.await()
-                    accepted()
-                })
-            val acceptance = async { controller.acceptInvite(notify = false) }
-            started.await()
+            val (controller, acceptance, release) = startHeldAccept()
             controller.applyGroupStateForTest(pending().copy(name = "New metadata"))
             assertFalse(controller.group.pendingConfirmation)
             release.complete(Unit)
@@ -77,20 +67,10 @@ class InviteConfirmationReconciliationTest {
             assertEquals("New metadata", controller.group.name)
         }
 
-    /** A roster proves MLS membership, not consent: native failure restores the latest pending record. */
     @Test
     fun failedJoinAfterSnapshotAndRosterRestoresPendingWithoutLosingMetadata() =
         runTest {
-            val started = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            val controller =
-                owners.controller(appState(), { _, _ ->
-                    started.complete(Unit)
-                    release.await()
-                    error("permanent test failure")
-                })
-            val acceptance = async { controller.acceptInvite(notify = false) }
-            started.await()
+            val (controller, acceptance, release) = startHeldAccept { error("permanent test failure") }
             controller.applyGroupStateForTest(pending().copy(name = "New metadata"))
             controller.retryMembers()
             assertFalse(controller.group.pendingConfirmation)
@@ -100,35 +80,23 @@ class InviteConfirmationReconciliationTest {
             assertEquals("New metadata", controller.group.name)
         }
 
-    /** Cancellation cannot undo acceptance already observed on the canonical group subscription. */
     @Test
     fun cancellationAfterCanonicalAcceptanceDoesNotRestoreInvite() =
         runTest {
-            val started = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            val controller =
-                owners.controller(appState(), { _, _ ->
-                    started.complete(Unit)
-                    release.await()
-                    accepted()
-                })
-            val acceptance = async { controller.acceptInvite(notify = false) }
-            started.await()
+            val (controller, acceptance, _) = startHeldAccept()
             controller.applyGroupStateForTest(accepted())
             acceptance.cancelAndJoin()
             controller.applyGroupStateForTest(pending())
             assertFalse(controller.group.pendingConfirmation)
         }
 
-    /** An unrelated same-Welcome refresh must not abandon a safe retry after runtime contention. */
     @Test
     fun sameWelcomeMetadataDuringBackoffStillRetriesAndConfirms() =
         runTest {
             var attempts = 0
             val controller =
                 owners.controller(appState(), { _, _ ->
-                    attempts += 1
-                    if (attempts == 1) throw MarmotKitException.RuntimeBusy()
+                    if (++attempts == 1) throw MarmotKitException.RuntimeBusy()
                     accepted()
                 })
             val acceptance = async { controller.acceptInvite(notify = false) }
@@ -143,60 +111,36 @@ class InviteConfirmationReconciliationTest {
             assertEquals("Refreshed during retry", controller.group.name)
         }
 
-    /** Native success cannot revive a group frozen while the call was suspended. */
     @Test
     fun freezeDuringJoinInvalidatesItsSuccessfulResult() =
         runTest {
-            val started = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            val controller =
-                owners.controller(appState(), { _, _ ->
-                    started.complete(Unit)
-                    release.await()
-                    accepted()
-                })
-            val acceptance = async { controller.acceptInvite(notify = false) }
-            started.await()
+            val (controller, acceptance, release) = startHeldAccept()
             controller.applyGroupStateForTest(pending().copy(unrecoverable = true))
             release.complete(Unit)
             assertFalse(acceptance.await())
             assertTrue(controller.group.unrecoverable)
         }
 
-    /** A native snapshot resolves the stale row before normal Join/Decline or send can run. */
     @Test
     fun conflictingPendingRowResolvesAcceptedGroupWithoutJoiningAgain() =
-        runTest {
-            assertConflictingProjectionResolution(rowPending = true, canonical = accepted())
-        }
+        runTest { assertConflictingProjectionResolution(rowPending = true, canonical = accepted()) }
 
-    /** An older accepted row must not authorize a newer unaccepted Welcome. */
     @Test
     fun conflictingAcceptedRowPreservesGenuinePendingInvite() =
         runTest {
             assertConflictingProjectionResolution(rowPending = false, canonical = pending())
         }
 
-    /** Failed reads retain the conflict and retry the canonical snapshot with proper handle cleanup. */
     @Test
     fun failedConflictReadRetriesWithoutUsingRosterAsConfirmation() =
         runTest {
-            val item = chatListItemFromProjection(chatListRow(pending = true), group = accepted())
             var available = false
             var closed = 0
             val controller =
-                conflictController(item) {
-                    object : ConversationGroupStateSubscriptionHandle {
-                        override fun snapshot(): AppGroupRecordFfi {
-                            check(available) { "unavailable" }
-                            return accepted()
-                        }
-
-                        override suspend fun next(): AppGroupRecordFfi? = null
-
-                        override fun close() {
-                            closed += 1
-                        }
+                conflictController(rowPending = true, canonical = accepted()) {
+                    countingHandle({ closed += 1 }) {
+                        check(available) { "unavailable" }
+                        accepted()
                     }
                 }
             controller.retryInviteAcceptanceAuthority()
@@ -212,7 +156,6 @@ class InviteConfirmationReconciliationTest {
             assertEquals(2, closed)
         }
 
-    /** Both stream orders retain invitation identity without rewriting protocol confirmation. */
     @Test
     fun conflictingRowsRemainIdentifiableAndTerminalRowsWin() {
         for (rowPending in listOf(false, true)) {
@@ -224,7 +167,6 @@ class InviteConfirmationReconciliationTest {
         }
     }
 
-    /** A terminal row can precede the group stream without becoming an invitation-check label. */
     @Test
     fun terminalRowPresentationWinsBeforeTheGroupRecordArrives() {
         val ordinary = chatListRow(pending = false)
@@ -237,27 +179,17 @@ class InviteConfirmationReconciliationTest {
         }
     }
 
-    /** Resume and startup retries coalesce while the canonical read owns its handle. */
     @Test
     fun overlappingResolutionRequestsDoNotReplaceTheAuthorityRead() =
         runTest {
             val release = CompletableDeferred<Unit>()
             var reads = 0
             var closed = 0
-            val item = chatListItemFromProjection(chatListRow(pending = false), group = pending())
             val controller =
-                conflictController(item) {
+                conflictController {
                     reads += 1
                     release.await()
-                    object : ConversationGroupStateSubscriptionHandle {
-                        override fun snapshot() = pending()
-
-                        override suspend fun next(): AppGroupRecordFfi? = null
-
-                        override fun close() {
-                            closed += 1
-                        }
-                    }
+                    countingHandle({ closed += 1 }) { pending() }
                 }
             val first = async { controller.retryInviteAcceptanceAuthority() }
             runCurrent()
@@ -276,15 +208,13 @@ class InviteConfirmationReconciliationTest {
             assertTrue(controller.group.pendingConfirmation)
         }
 
-    /** Cancellation remains retryable; a later foreground check restores actions without Join. */
     @Test
     fun cancelledConflictReadCanResolveOnReturn() =
         runTest {
             val release = CompletableDeferred<Unit>()
             var available = false
-            val item = chatListItemFromProjection(chatListRow(pending = false), group = pending())
             val controller =
-                conflictController(item) {
+                conflictController {
                     if (!available) release.await()
                     ScriptedConversationGroupStateSubscription(pending())
                 }
@@ -301,19 +231,10 @@ class InviteConfirmationReconciliationTest {
             assertTrue(controller.group.pendingConfirmation)
         }
 
-    /** A newer terminal native observation cannot be undone by a held conflict read. */
     @Test
     fun terminalUpdateSupersedesHeldAuthorityRead() =
         runTest {
-            val release = CompletableDeferred<Unit>()
-            val item = chatListItemFromProjection(chatListRow(pending = false), group = pending())
-            val controller =
-                conflictController(item) {
-                    release.await()
-                    ScriptedConversationGroupStateSubscription(pending())
-                }
-            val read = async { controller.retryInviteAcceptanceAuthority() }
-            runCurrent()
+            val (controller, read, release) = startHeldAuthorityRead()
             controller.applyGroupStateForTest(accepted().copy(disbanded = true))
             release.complete(Unit)
             read.await()
@@ -322,26 +243,12 @@ class InviteConfirmationReconciliationTest {
             assertFalse(controller.inviteAcceptanceResolutionPending)
         }
 
-    /** A newer nonterminal group observation replaces a held canonical read, but still loads members. */
     @Test
     fun acceptedUpdateDuringConflictReadStillLoadsFreshMembers() =
         runTest {
-            val release = CompletableDeferred<Unit>()
             var rosterReads = 0
-            val controller =
-                conflictController(
-                    chatListItemFromProjection(chatListRow(pending = false), group = pending()),
-                    roster = {
-                        rosterReads += 1
-                        memberRoster()
-                    },
-                    cold = true,
-                ) {
-                    release.await()
-                    ScriptedConversationGroupStateSubscription(pending())
-                }
-            val read = async { controller.retryInviteAcceptanceAuthority() }
-            runCurrent()
+            val (controller, read, release) =
+                startHeldAuthorityRead(cold = true) { memberRoster().also { rosterReads += 1 } }
             controller.applyGroupStateForTest(accepted().copy(name = "New native title"))
             release.complete(Unit)
             read.await()
@@ -352,22 +259,16 @@ class InviteConfirmationReconciliationTest {
             assertTrue(controller.canSendMessages)
         }
 
-    /** A group update invalidates an older roster without stranding a cold screen in loading. */
     @Test
     fun metadataDuringColdRosterReadRetriesOnce() =
         runTest {
             val release = CompletableDeferred<Unit>()
             var rosterReads = 0
             val controller =
-                conflictController(
-                    chatListItemFromProjection(chatListRow(pending = false), group = accepted()),
-                    roster = {
-                        rosterReads += 1
-                        if (rosterReads == 1) release.await()
-                        memberRoster()
-                    },
-                    cold = true,
-                ) { error("unexpected canonical read") }
+                conflictController(canonical = accepted(), cold = true, roster = {
+                    if (++rosterReads == 1) release.await()
+                    memberRoster()
+                })
             val read = async { controller.retryMembers() }
             runCurrent()
             controller.applyGroupStateForTest(accepted().copy(name = "New metadata"))
@@ -379,7 +280,6 @@ class InviteConfirmationReconciliationTest {
             assertTrue(controller.canSendMessages)
         }
 
-    /** Roster publication must not nest the subscription lock inside its generation lock. */
     @Test
     fun rosterPublicationCompletesWhileSubscriptionMaintenanceHoldsItsLock() =
         runTest {
@@ -388,15 +288,11 @@ class InviteConfirmationReconciliationTest {
             val lockHeld = CountDownLatch(1)
             val releaseLock = CountDownLatch(1)
             val controller =
-                conflictController(
-                    chatListItemFromProjection(chatListRow(pending = false), group = accepted()),
-                    roster = {
-                        started.complete(Unit)
-                        releaseRoster.await()
-                        memberRoster()
-                    },
-                    cold = true,
-                ) { error("unexpected canonical read") }
+                conflictController(canonical = accepted(), cold = true, roster = {
+                    started.complete(Unit)
+                    releaseRoster.await()
+                    memberRoster()
+                })
             val read = async(Dispatchers.Default) { controller.retryMembers() }
             started.await()
             val maintenance =
@@ -405,10 +301,7 @@ class InviteConfirmationReconciliationTest {
                         lockHeld.countDown()
                         releaseLock.await(5, TimeUnit.SECONDS)
                     }
-                }.apply {
-                    isDaemon = true
-                    start()
-                }
+                }.apply { isDaemon = true }.also(Thread::start)
             val completedWhileLockHeld =
                 try {
                     withContext(Dispatchers.IO) { assertTrue(lockHeld.await(5, TimeUnit.SECONDS)) }
@@ -424,22 +317,17 @@ class InviteConfirmationReconciliationTest {
             assertTrue(controller.canSendMessages)
         }
 
-    /** Continually superseded reads settle with Retry rather than spinning or publishing stale members. */
     @Test
     fun repeatedMetadataChangesBoundColdRosterRetries() =
         runTest {
             var rosterReads = 0
             lateinit var controller: ConversationController
             controller =
-                conflictController(
-                    chatListItemFromProjection(chatListRow(pending = false), group = accepted()),
-                    roster = {
-                        rosterReads += 1
-                        controller.applyGroupStateForTest(accepted().copy(name = "Metadata $rosterReads"))
-                        memberRoster()
-                    },
-                    cold = true,
-                ) { error("unexpected canonical read") }
+                conflictController(canonical = accepted(), cold = true, roster = {
+                    rosterReads += 1
+                    controller.applyGroupStateForTest(accepted().copy(name = "Metadata $rosterReads"))
+                    memberRoster()
+                })
             controller.retryMembers()
             assertEquals(2, rosterReads)
             assertEquals(GroupRosterLoadState.FAILED, controller.memberRosterState)
@@ -447,7 +335,6 @@ class InviteConfirmationReconciliationTest {
             assertFalse(controller.canSendMessages)
         }
 
-    /** Unknown generation identity cannot establish a sticky acceptance proof. */
     @Test
     fun missingWelcomeIdentityWaitsForLaterCanonicalState() {
         val authority = InviteConfirmationAuthority(accepted().copy(viaWelcomeMessageIdHex = null))
@@ -455,14 +342,56 @@ class InviteConfirmationReconciliationTest {
         assertTrue(authority.reconcile(pending().copy(viaWelcomeMessageIdHex = null)).pendingConfirmation)
     }
 
-    /** Tests both conflicting directions and proves that resolving the row never invokes native Join. */
+    private suspend fun TestScope.startHeldAccept(
+        onRelease: () -> AppGroupRecordFfi = { accepted() },
+    ): Triple<ConversationController, Deferred<Boolean>, CompletableDeferred<Unit>> {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val controller =
+            owners.controller(appState(), { _, _ ->
+                started.complete(Unit)
+                release.await()
+                onRelease()
+            })
+        val acceptance = async { controller.acceptInvite(notify = false) }
+        started.await()
+        return Triple(controller, acceptance, release)
+    }
+
+    private suspend fun TestScope.startHeldAuthorityRead(
+        cold: Boolean = false,
+        roster: suspend () -> GroupRosterFfi = { memberRoster() },
+    ): Triple<ConversationController, Deferred<Unit>, CompletableDeferred<Unit>> {
+        val release = CompletableDeferred<Unit>()
+        val controller =
+            conflictController(cold = cold, roster = roster) {
+                release.await()
+                ScriptedConversationGroupStateSubscription(pending())
+            }
+        val read = async { controller.retryInviteAcceptanceAuthority() }
+        runCurrent()
+        return Triple(controller, read, release)
+    }
+
+    private fun countingHandle(
+        onClose: () -> Unit,
+        snapshot: () -> AppGroupRecordFfi,
+    ) = object : ConversationGroupStateSubscriptionHandle {
+        override fun snapshot() = snapshot()
+
+        override suspend fun next(): AppGroupRecordFfi? = null
+
+        override fun close() = onClose()
+    }
+
     private suspend fun assertConflictingProjectionResolution(
         rowPending: Boolean,
         canonical: AppGroupRecordFfi,
     ) {
         val item = chatListItemFromProjection(chatListRow(pending = rowPending), group = canonical)
         assertTrue(item.inviteConfirmationUnresolved)
-        val controller = conflictController(item) { ScriptedConversationGroupStateSubscription(canonical) }
+        val controller =
+            conflictController(rowPending, canonical) { ScriptedConversationGroupStateSubscription(canonical) }
         assertTrue(controller.inviteAcceptanceResolutionPending)
         assertFalse(controller.group.pendingConfirmation)
         assertFalse(controller.canSendMessages)
@@ -474,19 +403,17 @@ class InviteConfirmationReconciliationTest {
         assertEquals(canonical.pendingConfirmation, controller.group.pendingConfirmation)
     }
 
-    /** Builds a conflict controller whose only native authority is the injected subscription. */
     private fun conflictController(
-        item: ChatListItem,
-        roster: suspend () -> GroupRosterFfi = { memberRoster() },
+        rowPending: Boolean = false,
+        canonical: AppGroupRecordFfi = pending(),
         cold: Boolean = false,
-        open: suspend () -> ConversationGroupStateSubscriptionHandle,
+        roster: suspend () -> GroupRosterFfi = { memberRoster() },
+        open: suspend () -> ConversationGroupStateSubscriptionHandle = { error("unexpected canonical read") },
     ): ConversationController {
+        val item = chatListItemFromProjection(chatListRow(pending = rowPending), group = canonical)
         val app = appState()
         app.liveSubscriptionOverrides.conversation =
-            ConversationLiveSubscriptions(
-                openTimeline = { _, _, _ -> error("unexpected timeline") },
-                openGroupState = { _, _ -> open() },
-            )
+            ConversationLiveSubscriptions({ _, _, _ -> error("unexpected timeline") }, { _, _ -> open() })
         return owners.track(
             ConversationController(
                 appState = app,
@@ -500,9 +427,7 @@ class InviteConfirmationReconciliationTest {
         )
     }
 
-    /** Stable canonical invitation identity shared by both sides of each race. */
     private fun pending() = group(pending = true, welcome = OLD_WELCOME)
 
-    /** The native confirmation response for that exact Welcome. */
     private fun accepted() = group(pending = false, welcome = OLD_WELCOME)
 }

@@ -52,24 +52,18 @@ class ConversationDictationCallerAudioTest {
         val releases = AtomicInteger(0)
         val capture =
             callerAudio(
-                object : ConversationDictationAudioCaptureDevice by FakeCaptureDevice() {
-                    override fun read(
-                        target: ShortArray,
-                        waitForSamples: Boolean,
-                    ): Int {
+                scriptedCaptureDevice(
+                    onRead = { _, _ ->
                         readStarted.countDown()
                         returnRead.awaitSignal()
-                        return 0
-                    }
-
-                    override fun stop() = Unit
-
-                    override fun release() {
+                        0
+                    },
+                    onRelease = {
                         releases.incrementAndGet()
                         releaseStarted.countDown()
                         returnRelease.awaitSignal()
-                    }
-                },
+                    },
+                ),
             )
         val owner = ConversationDictationCaptureOwner { capture }
         val discarded = AtomicBoolean(false)
@@ -85,14 +79,13 @@ class ConversationDictationCallerAudioTest {
             assertFalse(discarded.get())
             assertFalse(forced.get())
             assertFalse(owner.hasPending())
-            // A replacement whose provider records itself must use its own closure callback.
             owner.beginSession()
             val replacementClosed = AtomicBoolean(false)
             assertFalse(owner.finish { replacementClosed.set(true) })
             assertFalse(owner.forceClose { replacementClosed.set(true) })
             assertFalse(owner.discard { replacementClosed.set(true) })
             returnRelease.countDown()
-            await {
+            awaitCondition {
                 shadowOf(Looper.getMainLooper()).idle()
                 discarded.get() && forced.get()
             }
@@ -109,10 +102,7 @@ class ConversationDictationCallerAudioTest {
     @Test
     fun cancelBeforePollReleasesTheStreamLease() {
         val capture = callerAudio(FakeCaptureDevice())
-        val first = checkNotNull(capture.openProviderStream())
-
-        first.cancel()
-
+        checkNotNull(capture.openProviderStream()).cancel()
         assertNotNull(capture.openProviderStream())
         capture.discard {}
     }
@@ -120,17 +110,9 @@ class ConversationDictationCallerAudioTest {
     /** A disconnected pipe must retain its unacknowledged chunk and release the generation lease. */
     @Test
     fun pipeWriteFailureRequeuesAudioAndReleasesTheStreamLease() {
-        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 2L, chunkBytes = 4, maxBufferedBytes = 8)
-        assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4), 4, hasSpeech = true))
-        val capture =
-            callerAudio(buffer = buffer) { _, _, _, _ ->
-                throw IOException("closed provider pipe")
-            }
-        val first = checkNotNull(capture.openProviderStream())
-        val feedClosed = CountDownLatch(1)
-        first.onFeedClosed(feedClosed::countDown)
-
-        assertTrue(first.start())
+        val buffer = testPcmBuffer(sessionId = 2L)
+        val capture = callerAudio(buffer = buffer) { _, _, _, _ -> throw IOException("closed provider pipe") }
+        val (first, feedClosed) = capture.openStartedStream()
         feedClosed.awaitSignal()
 
         assertFalse(first.fullyFed())
@@ -147,29 +129,22 @@ class ConversationDictationCallerAudioTest {
         val released = AtomicInteger(0)
         val reads = AtomicInteger(0)
         val device =
-            object : ConversationDictationAudioCaptureDevice by FakeCaptureDevice() {
-                override fun read(
-                    target: ShortArray,
-                    waitForSamples: Boolean,
-                ): Int {
+            scriptedCaptureDevice(
+                onRead = { target, _ ->
                     if (reads.incrementAndGet() == 1) {
                         target[0] = 1
                         target[1] = 2
-                        return 2
+                    } else {
+                        blockedRead.countDown()
+                        stopRead.awaitSignal()
+                        target[0] = 3
+                        target[1] = 4
                     }
-                    blockedRead.countDown()
-                    stopRead.awaitSignal()
-                    target[0] = 3
-                    target[1] = 4
-                    return 2
-                }
-
-                override fun stop() = stopRead.countDown()
-
-                override fun release() {
-                    released.incrementAndGet()
-                }
-            }
+                    2
+                },
+                onStop = stopRead::countDown,
+                onRelease = { released.incrementAndGet() },
+            )
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = 4, maxBufferedBytes = 8)
         val capture = callerAudio(device = device, buffer = buffer)
         val closed = CountDownLatch(1)
@@ -182,7 +157,7 @@ class ConversationDictationCallerAudioTest {
             assertTrue(buffer.hasPending)
             assertEquals(8, buffer.bufferedBytes)
             capture.forceFinish {}
-            await { released.get() == 1 }
+            awaitCondition { released.get() == 1 }
         } finally {
             stopRead.countDown()
             capture.discard {}
@@ -199,28 +174,19 @@ class ConversationDictationCallerAudioTest {
         val releases = AtomicInteger(0)
         val stops = AtomicInteger(0)
         val device =
-            object : ConversationDictationAudioCaptureDevice by FakeCaptureDevice() {
-                override fun read(
-                    target: ShortArray,
-                    waitForSamples: Boolean,
-                ): Int {
+            scriptedCaptureDevice(
+                onRead = { target, _ ->
                     if (reads.incrementAndGet() > 1) {
                         blockedRead.countDown()
                         returnRead.awaitSignal()
                     }
                     target[0] = 1
                     target[1] = 2
-                    return 2
-                }
-
-                override fun stop() {
-                    if (stops.incrementAndGet() > 1) captureFinally.countDown()
-                }
-
-                override fun release() {
-                    releases.incrementAndGet()
-                }
-            }
+                    2
+                },
+                onStop = { if (stops.incrementAndGet() > 1) captureFinally.countDown() },
+                onRelease = { releases.incrementAndGet() },
+            )
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = 4, maxBufferedBytes = 8)
         val capture = callerAudio(device = device, buffer = buffer)
         val closed = CountDownLatch(1)
@@ -248,19 +214,11 @@ class ConversationDictationCallerAudioTest {
         val device = FinishingReadCaptureDevice()
         val writes = CopyOnWriteArrayList<Int>()
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 7L, chunkBytes = 24, maxBufferedBytes = 24)
-        val capture =
-            callerAudio(
-                device = device,
-                buffer = buffer,
-                writer = ConversationDictationAudioPipeWriter { _, _, _, length -> length.also(writes::add) },
-            )
-        val stream = checkNotNull(capture.openProviderStream())
+        val capture = callerAudio(device, buffer) { _, _, _, length -> length.also(writes::add) }
+        val (stream, feedClosed) = capture.openStartedStream()
         val captureClosed = CountDownLatch(1)
         val duplicateFinishClosed = CountDownLatch(1)
-        val feedClosed = CountDownLatch(1)
-        stream.onFeedClosed(feedClosed::countDown)
         try {
-            assertTrue(stream.start())
             device.readStarted.awaitSignal()
             assertFalse(stream.isFinalChunk())
 
@@ -283,9 +241,7 @@ class ConversationDictationCallerAudioTest {
             assertEquals(24, buffer.bufferedBytes)
         } finally {
             device.completeRead.countDown()
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -298,19 +254,19 @@ class ConversationDictationCallerAudioTest {
         val finishArmed = AtomicBoolean(false)
         lateinit var capture: ConversationDictationCallerAudio
         val device =
-            object : ConversationDictationAudioCaptureDevice by FakeCaptureDevice() {
-                override fun read(
-                    target: ShortArray,
-                    waitForSamples: Boolean,
-                ): Int {
+            scriptedCaptureDevice(
+                onRead = { target, waitForSamples ->
                     readModes += waitForSamples
                     check(!waitForSamples) { "No read was outstanding when completion was requested" }
-                    if (reads.getAndIncrement() > 0) return 0
-                    target[0] = 1_000
-                    target[1] = 1_000
-                    return 2
-                }
-            }
+                    if (reads.getAndIncrement() > 0) {
+                        0
+                    } else {
+                        target[0] = 1_000
+                        target[1] = 1_000
+                        2
+                    }
+                },
+            )
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 8L, chunkBytes = 24, maxBufferedBytes = 24)
         capture =
             callerAudio(
@@ -344,23 +300,15 @@ class ConversationDictationCallerAudioTest {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 8L, chunkBytes = 24, maxBufferedBytes = 24)
         val allowFeed = CountDownLatch(1)
         val feedStarted = CountDownLatch(1)
-        val feedClosed = CountDownLatch(1)
         val captureClosed = CountDownLatch(1)
         val capture =
-            callerAudio(
-                device = device,
-                buffer = buffer,
-                writer =
-                    ConversationDictationAudioPipeWriter { _, _, _, length ->
-                        feedStarted.countDown()
-                        allowFeed.awaitSignal()
-                        length
-                    },
-            )
-        val stream = checkNotNull(capture.openProviderStream())
-        stream.onFeedClosed(feedClosed::countDown)
+            callerAudio(device, buffer) { _, _, _, length ->
+                feedStarted.countDown()
+                allowFeed.awaitSignal()
+                length
+            }
+        val (stream, feedClosed) = capture.openStartedStream()
         try {
-            assertTrue(stream.start())
             device.readStarted.awaitSignal()
             stream.finishCapture(captureClosed::countDown)
             assertEquals(1L, captureClosed.count)
@@ -378,9 +326,7 @@ class ConversationDictationCallerAudioTest {
         } finally {
             device.completeRead.countDown()
             allowFeed.countDown()
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -396,7 +342,6 @@ class ConversationDictationCallerAudioTest {
         try {
             assertTrue(stream.start())
             device.readStarted.awaitSignal()
-
             stream.finishCapture(finishClosed::countDown)
             capture.discard(discardClosed::countDown)
             device.completeRead.countDown()
@@ -406,9 +351,7 @@ class ConversationDictationCallerAudioTest {
             assertFalse(buffer.hasPending)
         } finally {
             device.completeRead.countDown()
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -416,14 +359,13 @@ class ConversationDictationCallerAudioTest {
     @Test
     fun finishBoundsTailDrainByElapsedTimeAsWellAsReadCount() {
         val clock = FakeElapsedRealtime()
-        val device = DeadlineReadCaptureDevice(clock)
+        val device = FinishingReadCaptureDevice(availableReads = Int.MAX_VALUE, clock = clock)
         val capture = callerAudio(device = device, elapsedRealtime = clock::now)
         val stream = checkNotNull(capture.openProviderStream())
         val captureClosed = CountDownLatch(1)
         try {
             assertTrue(stream.start())
             device.readStarted.awaitSignal()
-
             stream.finishCapture(captureClosed::countDown)
             device.completeRead.countDown()
 
@@ -431,9 +373,7 @@ class ConversationDictationCallerAudioTest {
             assertEquals(2, device.readCount.get())
         } finally {
             device.completeRead.countDown()
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -441,24 +381,17 @@ class ConversationDictationCallerAudioTest {
     @Test
     fun bufferOverflowReportsTypedFailureInsteadOfLeavingCaptureApparentlyActive() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 3L, chunkBytes = 4, maxBufferedBytes = 4)
-        assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4), 4, hasSpeech = true))
+        buffer.appendSpeech(TEST_CALLER_AUDIO_PCM)
         val allowWrite = CountDownLatch(1)
         val failures = CopyOnWriteArrayList<ConversationDictationCallerAudioFailure>()
-        val writer =
-            ConversationDictationAudioPipeWriter { _, _, _, length ->
+        val capture =
+            callerAudio(FakeCaptureDevice(listOf(shortArrayOf(5, 6))), buffer) { _, _, _, length ->
                 allowWrite.awaitSignal()
                 length
             }
-        val capture =
-            callerAudio(
-                device = FakeCaptureDevice(listOf(shortArrayOf(5, 6))),
-                buffer = buffer,
-                writer = writer,
-            )
         val stream = checkNotNull(capture.openProviderStream(failures::add))
-
         assertTrue(stream.start())
-        await { failures.isNotEmpty() }
+        awaitCondition { failures.isNotEmpty() }
 
         assertTrue(failures.single() == ConversationDictationCallerAudioFailure.BufferFull)
         allowWrite.countDown()
@@ -469,32 +402,25 @@ class ConversationDictationCallerAudioTest {
     @Test
     fun overflowBetweenStreamsIsReportedOnceToTheNextGeneration() {
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 4L, chunkBytes = 4, maxBufferedBytes = 4)
-        assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4), 4, hasSpeech = true))
+        buffer.appendSpeech(TEST_CALLER_AUDIO_PCM)
         val allowRead = CountDownLatch(1)
         val captureClosed = CountDownLatch(1)
         val device =
-            object : ConversationDictationAudioCaptureDevice by FakeCaptureDevice() {
-                /** Blocks the overflow read until the previous provider stream has released its lease. */
-                override fun read(
-                    target: ShortArray,
-                    waitForSamples: Boolean,
-                ): Int {
+            scriptedCaptureDevice(
+                onRead = { target, _ ->
                     allowRead.awaitSignal()
                     target[0] = 5
-                    return 1
-                }
-
-                /** Signals that the overflow read has finished and the recorder is closed. */
-                override fun release() = captureClosed.countDown()
-            }
+                    1
+                },
+                onRelease = captureClosed::countDown,
+            )
         val failures = CopyOnWriteArrayList<ConversationDictationCallerAudioFailure>()
         val settledFailures = CopyOnWriteArrayList<ConversationDictationCallerAudioFailure>()
         val capture = callerAudio(device, buffer)
         val first = checkNotNull(capture.openProviderStream(settledFailures::add))
         try {
             assertTrue(capture.start())
-            first.cancel()
-            first.closeProviderEnd()
+            first.closeQuietly()
             allowRead.countDown()
             captureClosed.awaitSignal()
             assertTrue(settledFailures.isEmpty())
@@ -502,12 +428,10 @@ class ConversationDictationCallerAudioTest {
             val next = checkNotNull(capture.openProviderStream(failures::add))
             assertEquals(listOf(ConversationDictationCallerAudioFailure.BufferFull), failures)
             assertTrue(capture.acknowledgeFailure(ConversationDictationCallerAudioFailure.BufferFull))
-            next.cancel()
-            next.closeProviderEnd()
+            next.closeQuietly()
             val last = checkNotNull(capture.openProviderStream(failures::add))
             assertEquals(1, failures.size)
-            last.cancel()
-            last.closeProviderEnd()
+            last.closeQuietly()
         } finally {
             allowRead.countDown()
             capture.discard {}
@@ -522,20 +446,14 @@ class ConversationDictationCallerAudioTest {
         assertTrue(conversationDictationPeak(samples, samples.size) < 0.02f)
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 5L, chunkBytes = 8, maxBufferedBytes = 16)
         val capture = callerAudio(device = FakeCaptureDevice(listOf(samples)), buffer = buffer)
-        val stream = checkNotNull(capture.openProviderStream())
-        val feedClosed = CountDownLatch(1)
-        stream.onFeedClosed(feedClosed::countDown)
+        val (stream, feedClosed) = capture.openStartedStream()
         try {
-            assertTrue(stream.start())
             feedClosed.awaitSignal()
-
             assertEquals(true, stream.containsSpeech())
             assertTrue(stream.retry())
             assertTrue(buffer.hasPending)
         } finally {
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -543,31 +461,14 @@ class ConversationDictationCallerAudioTest {
     @Test
     fun shortUtteranceWaitsForFinishBelowProviderSafeMinimum() {
         val clock = FakeElapsedRealtime()
-        val device = ShortUtteranceGapCaptureDevice(clock)
+        val device = QuietGapCaptureDevice(clock, speechLimit = 20, pauseBeforeQuiet = false)
         val writes = CopyOnWriteArrayList<Int>()
         val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 6L,
-                chunkBytes = 960_000,
-                maxBufferedBytes = 2_880_000,
-            )
-        val capture =
-            callerAudio(
-                device = device,
-                buffer = buffer,
-                writer =
-                    ConversationDictationAudioPipeWriter { _, _, _, length ->
-                        writes += length
-                        length
-                    },
-                elapsedRealtime = clock::now,
-            )
-        val stream = checkNotNull(capture.openProviderStream())
+            ConversationDictationAudioChunkBuffer(sessionId = 6L, chunkBytes = 960_000, maxBufferedBytes = 2_880_000)
+        val capture = callerAudio(device, buffer, clock::now) { _, _, _, length -> length.also(writes::add) }
+        val (stream, feedClosed) = capture.openStartedStream()
         val captureClosed = CountDownLatch(1)
-        val feedClosed = CountDownLatch(1)
-        stream.onFeedClosed(feedClosed::countDown)
         try {
-            assertTrue(stream.start())
             device.waitingForEnd.awaitSignal()
             assertTrue(writes.isEmpty())
 
@@ -580,9 +481,7 @@ class ConversationDictationCallerAudioTest {
             assertEquals(true, stream.containsSpeech())
         } finally {
             device.allowEnd.countDown()
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -594,27 +493,12 @@ class ConversationDictationCallerAudioTest {
         val device = QuietGapCaptureDevice(clock)
         val writes = CopyOnWriteArrayList<Int>()
         val buffer =
-            ConversationDictationAudioChunkBuffer(
-                sessionId = 6L,
-                chunkBytes = 960_000,
-                maxBufferedBytes = 2_880_000,
-            )
-        val capture =
-            callerAudio(
-                device = device,
-                buffer = buffer,
-                writer =
-                    ConversationDictationAudioPipeWriter { _, _, _, length ->
-                        writes += length
-                        length
-                    },
-                elapsedRealtime = clock::now,
-            )
+            ConversationDictationAudioChunkBuffer(sessionId = 6L, chunkBytes = 960_000, maxBufferedBytes = 2_880_000)
+        val capture = callerAudio(device, buffer, clock::now) { _, _, _, length -> length.also(writes::add) }
         val stream = checkNotNull(capture.openProviderStream())
         try {
             assertTrue(stream.start())
             device.waitingForQuiet.awaitSignal()
-
             assertTrue(writes.isEmpty())
             val speechProgress =
                 ShadowLog
@@ -626,16 +510,13 @@ class ConversationDictationCallerAudioTest {
 
             device.allowQuiet.countDown()
             device.waitingForEnd.awaitSignal()
-            await { writes.isNotEmpty() }
-
+            awaitCondition { writes.isNotEmpty() }
             assertEquals(listOf(336_000), writes)
             assertEquals(true, stream.containsSpeech())
         } finally {
             device.allowQuiet.countDown()
             device.allowEnd.countDown()
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -646,13 +527,7 @@ class ConversationDictationCallerAudioTest {
         val device = QuietGapCaptureDevice(clock, finalRead = true)
         val writes = CopyOnWriteArrayList<Int>()
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 9L)
-        val capture =
-            callerAudio(
-                device = device,
-                buffer = buffer,
-                writer = ConversationDictationAudioPipeWriter { _, _, _, length -> length.also(writes::add) },
-                elapsedRealtime = clock::now,
-            )
+        val capture = callerAudio(device, buffer, clock::now) { _, _, _, length -> length.also(writes::add) }
         val stream = checkNotNull(capture.openProviderStream())
         val closed = CountDownLatch(1)
         try {
@@ -663,14 +538,12 @@ class ConversationDictationCallerAudioTest {
             device.waitingForEnd.awaitSignal()
             device.allowEnd.countDown()
             closed.awaitSignal()
-            await { writes.isNotEmpty() }
+            awaitCondition { writes.isNotEmpty() }
             assertEquals(listOf(339_200), writes)
         } finally {
             device.allowQuiet.countDown()
             device.allowEnd.countDown()
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -682,12 +555,7 @@ class ConversationDictationCallerAudioTest {
         val capture =
             callerAudio(
                 device = device,
-                buffer =
-                    ConversationDictationAudioChunkBuffer(
-                        sessionId = 9L,
-                        chunkBytes = 6_400,
-                        maxBufferedBytes = 12_800,
-                    ),
+                buffer = ConversationDictationAudioChunkBuffer(9L, chunkBytes = 6_400, maxBufferedBytes = 12_800),
                 elapsedRealtime = clock::now,
             )
         val stream = checkNotNull(capture.openProviderStream())
@@ -705,9 +573,7 @@ class ConversationDictationCallerAudioTest {
         } finally {
             device.allowSpeech.countDown()
             device.allowEnd.countDown()
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -721,29 +587,19 @@ class ConversationDictationCallerAudioTest {
             ConversationDictationAudioPipeWriter { _, _, _, length -> length },
     ): ConversationDictationCallerAudio =
         ConversationDictationCallerAudio(
-            device = device,
-            buffer = buffer,
-            pipeWriter = writer,
+            device,
+            buffer,
+            writer,
             elapsedRealtime = elapsedRealtime,
         )
 
-    private fun await(predicate: () -> Boolean) = awaitCondition(predicate = predicate)
-
     private class FakeCaptureDevice(
         reads: List<ShortArray> = emptyList(),
-    ) : ConversationDictationAudioCaptureDevice {
+    ) : StubAudioCaptureDevice() {
         private val queuedReads = ArrayDeque(reads)
 
         @Volatile private var running = true
 
-        override val initialized: Boolean = true
-
-        override val recording: Boolean = true
-
-        /** Uses an already-ready fake device to exercise capture without acquiring a physical microphone. */
-        override fun start() = Unit
-
-        /** Returns queued test samples, or a terminal read after the finite test input is consumed. */
         override fun read(
             target: ShortArray,
             waitForSamples: Boolean,
@@ -757,12 +613,10 @@ class ConversationDictationCallerAudioTest {
             return 0
         }
 
-        /** Stops the fake device’s wait path after capture completion or cancellation. */
         override fun stop() {
             running = false
         }
 
-        /** Marks the test device closed so capture completion is observable without native recorder resources. */
         override fun release() {
             running = false
         }
@@ -779,18 +633,12 @@ class ConversationDictationCallerAudioTest {
     }
 
     /** Holds before its first speech read and again after that read is fully observed by capture. */
-    private class SpeechTrackingCaptureDevice : ConversationDictationAudioCaptureDevice {
+    private class SpeechTrackingCaptureDevice : StubAudioCaptureDevice() {
         val waitingForSpeech = CountDownLatch(1)
         val allowSpeech = CountDownLatch(1)
         val speechRecorded = CountDownLatch(1)
         val allowEnd = CountDownLatch(1)
         private var reads = 0
-
-        override val initialized: Boolean = true
-
-        override val recording: Boolean = true
-
-        override fun start() = Unit
 
         override fun read(
             target: ShortArray,
@@ -810,9 +658,7 @@ class ConversationDictationCallerAudioTest {
                 }
             }
 
-        override fun stop() {
-            allowEnd.countDown()
-        }
+        override fun stop() = allowEnd.countDown()
 
         override fun release() {
             allowSpeech.countDown()
@@ -823,17 +669,12 @@ class ConversationDictationCallerAudioTest {
     /** Holds one read across the terminal action, then exposes more native-buffered tail reads. */
     private class FinishingReadCaptureDevice(
         private val availableReads: Int = 5,
-    ) : ConversationDictationAudioCaptureDevice {
+        private val clock: FakeElapsedRealtime? = null,
+    ) : StubAudioCaptureDevice() {
         val readStarted = CountDownLatch(1)
         val completeRead = CountDownLatch(1)
         val readCount = AtomicInteger(0)
         val readModes = CopyOnWriteArrayList<Boolean>()
-
-        override val initialized: Boolean = true
-
-        override val recording: Boolean = true
-
-        override fun start() = Unit
 
         override fun read(
             target: ShortArray,
@@ -844,63 +685,26 @@ class ConversationDictationCallerAudioTest {
             if (readIndex == 0) {
                 readStarted.countDown()
                 completeRead.awaitSignal()
-            }
-            if (readIndex > 0) {
+            } else if (clock == null) {
                 check(!waitForSamples) { "Completion must not wait for fresh microphone audio" }
                 if (readIndex > availableReads) return 0
             }
+            clock?.advance(400L)
             target[0] = 1_000
             target[1] = 1_000
             return 2
         }
 
-        override fun stop() = Unit
-
-        override fun release() {
-            completeRead.countDown()
-        }
+        override fun release() = completeRead.countDown()
     }
 
-    /** Advances the injected clock by 400 ms for each successful native read. */
-    private class DeadlineReadCaptureDevice(
-        private val clock: FakeElapsedRealtime,
-    ) : ConversationDictationAudioCaptureDevice {
-        val readStarted = CountDownLatch(1)
-        val completeRead = CountDownLatch(1)
-        val readCount = AtomicInteger(0)
-
-        override val initialized: Boolean = true
-
-        override val recording: Boolean = true
-
-        override fun start() = Unit
-
-        override fun read(
-            target: ShortArray,
-            waitForSamples: Boolean,
-        ): Int {
-            if (readCount.getAndIncrement() == 0) {
-                readStarted.countDown()
-                completeRead.awaitSignal()
-            }
-            clock.advance(400L)
-            target[0] = 1_000
-            target[1] = 1_000
-            return 2
-        }
-
-        override fun stop() = Unit
-
-        override fun release() {
-            completeRead.countDown()
-        }
-    }
-
-    /** Holds the recorder after continuous speech and again after the exact five-read quiet gap. */
+    /** Holds the recorder after continuous speech and optionally again after the exact five-read quiet gap. */
     internal class QuietGapCaptureDevice(
         private val clock: FakeElapsedRealtime,
         private val finalRead: Boolean = false,
-    ) : ConversationDictationAudioCaptureDevice {
+        private val speechLimit: Int = 100,
+        private val pauseBeforeQuiet: Boolean = true,
+    ) : StubAudioCaptureDevice() {
         val waitingForQuiet = CountDownLatch(1)
         val allowQuiet = CountDownLatch(1)
         val waitingForEnd = CountDownLatch(1)
@@ -908,23 +712,17 @@ class ConversationDictationCallerAudioTest {
         private var speechReads = 0
         private var quietReads = 0
 
-        override val initialized: Boolean = true
-
-        override val recording: Boolean = true
-
-        override fun start() = Unit
-
         override fun read(
             target: ShortArray,
             waitForSamples: Boolean,
         ): Int {
             when {
-                speechReads < 100 -> {
+                speechReads < speechLimit -> {
                     target.fill(1_000)
                     speechReads += 1
                 }
                 quietReads < 5 -> {
-                    if (quietReads == 0) {
+                    if (pauseBeforeQuiet && quietReads == 0) {
                         waitingForQuiet.countDown()
                         allowQuiet.awaitSignal()
                     }
@@ -942,55 +740,8 @@ class ConversationDictationCallerAudioTest {
             return target.size
         }
 
-        override fun stop() = Unit
-
         override fun release() {
             allowQuiet.countDown()
-            allowEnd.countDown()
-        }
-    }
-
-    /** Produces two seconds of speech and an exact 500 ms quiet boundary, then holds capture open. */
-    private class ShortUtteranceGapCaptureDevice(
-        private val clock: FakeElapsedRealtime,
-    ) : ConversationDictationAudioCaptureDevice {
-        val waitingForEnd = CountDownLatch(1)
-        val allowEnd = CountDownLatch(1)
-        private var speechReads = 0
-        private var quietReads = 0
-
-        override val initialized: Boolean = true
-
-        override val recording: Boolean = true
-
-        override fun start() = Unit
-
-        override fun read(
-            target: ShortArray,
-            waitForSamples: Boolean,
-        ): Int {
-            when {
-                speechReads < 20 -> {
-                    target.fill(1_000)
-                    speechReads += 1
-                }
-                quietReads < 5 -> {
-                    target.fill(0)
-                    quietReads += 1
-                }
-                else -> {
-                    waitingForEnd.countDown()
-                    allowEnd.awaitSignal()
-                    return 0
-                }
-            }
-            clock.advance(100L)
-            return target.size
-        }
-
-        override fun stop() = Unit
-
-        override fun release() {
             allowEnd.countDown()
         }
     }

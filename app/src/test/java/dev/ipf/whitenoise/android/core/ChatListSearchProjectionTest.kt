@@ -77,10 +77,7 @@ class ChatListSearchProjectionTest {
         val mlsId = "0123456789abcdef".repeat(4)
         val nostrId = "fedcba9876543210".repeat(4)
         val candidates =
-            listOf(
-                candidate("other", "a".repeat(64)),
-                candidate("matched", mlsId, nostrGroupId = nostrId),
-            )
+            listOf(candidate("other", "a".repeat(64)), candidate("matched", mlsId, nostrGroupId = nostrId))
 
         listOf(mlsId, nostrId, "  ${nostrId.uppercase()}  ").forEach { query ->
             val immediate = projectChatListSearchCandidates(candidates, rawQuery = query)
@@ -131,19 +128,6 @@ class ChatListSearchProjectionTest {
         )
         assertTrue(projectChatListSearchCandidates(candidates, rawQuery = "cafe").groups.isEmpty())
         assertTrue(projectChatListSearchCandidates(candidates, rawQuery = "abcdef0z").groups.isEmpty())
-    }
-
-    private fun withDefaultLocale(
-        locale: Locale,
-        block: () -> Unit,
-    ) {
-        val previous = Locale.getDefault()
-        try {
-            Locale.setDefault(locale)
-            block()
-        } finally {
-            Locale.setDefault(previous)
-        }
     }
 
     /** A message-only filter drops title and metadata chat rows; matching messages are listed separately. */

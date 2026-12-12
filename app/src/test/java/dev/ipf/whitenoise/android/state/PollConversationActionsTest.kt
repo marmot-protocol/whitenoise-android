@@ -29,25 +29,23 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** The Android poll boundary uses the pinned account and serializes with other group sends. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class PollConversationActionsTest {
-    /** A vote waits for another commit on the same group, then reaches MDK once with the pinned native ids. */
     @Test
     fun voteWaitsForOtherGroupMutationAndUsesPinnedNativeIds() =
         runTest {
             val entered = CountDownLatch(1)
-            // Written on the native call's thread and read here, so the list is copy-on-write.
             val calls = CopyOnWriteArrayList<List<Any?>>()
-            val native =
-                native { name, args ->
-                    assertEquals("castPollVote", name)
-                    calls += args.take(4)
-                    entered.countDown()
-                    summary()
-                }
-            val state = appState(native)
+            val state =
+                appState(
+                    native { name, args ->
+                        assertEquals("castPollVote", name)
+                        calls += args.take(4)
+                        entered.countDown()
+                        summary()
+                    },
+                )
             val controller = controller(state)
             val held = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
@@ -59,21 +57,17 @@ class PollConversationActionsTest {
                     }
                 }
             held.await()
-            val vote =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    controller.submitPollSelection(MESSAGE_ID, listOf("native-option"))
-                }
+            val vote = async(start = CoroutineStart.UNDISPATCHED) { controller.submitPollSelection(MESSAGE_ID, OPTION) }
             assertFalse(entered.await(150, TimeUnit.MILLISECONDS))
             release.complete(Unit)
             otherMutation.join()
             assertEquals(SendAcceptDispositionFfi.PUBLISHED, vote.await())
-            assertEquals(listOf(listOf(TARGET_REF, GROUP_ID, MESSAGE_ID, listOf("native-option"))), calls)
+            assertEquals(listOf(listOf(TARGET_REF, GROUP_ID, MESSAGE_ID, OPTION)), calls)
             val logs = ShadowLog.getLogsForTag("WNPolls").joinToString { it.msg }
             assertTrue(logs.contains("outcome=PUBLISHED"))
-            listOf(TARGET_REF, GROUP_ID, MESSAGE_ID, "native-option").forEach { assertFalse(logs.contains(it)) }
+            SENSITIVE.forEach { assertFalse(logs.contains(it)) }
         }
 
-    /** An empty selection calls MDK's withdrawal operation with the same pinned poll identity. */
     @Test
     fun withdrawalCallsNativeWithoutAnEmptyBallot() =
         runTest {
@@ -85,13 +79,10 @@ class PollConversationActionsTest {
                         summary()
                     },
                 )
-            assertEquals(
-                SendAcceptDispositionFfi.PUBLISHED,
-                controller(state).submitPollSelection(MESSAGE_ID, emptyList()),
-            )
+            val outcome = controller(state).submitPollSelection(MESSAGE_ID, emptyList())
+            assertEquals(SendAcceptDispositionFfi.PUBLISHED, outcome)
         }
 
-    /** Creating a poll waits for another commit on the same group before it reaches MDK. */
     @Test
     fun pollCreationAlsoWaitsForTheGroupMutationLock() =
         runTest {
@@ -126,7 +117,6 @@ class PollConversationActionsTest {
             assertTrue(creation.await())
         }
 
-    /** A native error leaves the poll available for a later explicit vote. */
     @Test
     fun nativeFailureAllowsANewVote() =
         runTest {
@@ -135,21 +125,16 @@ class PollConversationActionsTest {
                 appState(
                     native { name, _ ->
                         assertEquals("castPollVote", name)
-                        attempt++
-                        if (attempt == 1) error("native vote rejected")
+                        if (++attempt == 1) error("native vote rejected")
                         summary()
                     },
                 )
             val controller = controller(state)
-            assertNull(controller.submitPollSelection(MESSAGE_ID, listOf("native-option")))
-            assertEquals(
-                SendAcceptDispositionFfi.PUBLISHED,
-                controller.submitPollSelection(MESSAGE_ID, listOf("native-option")),
-            )
+            assertNull(controller.submitPollSelection(MESSAGE_ID, OPTION))
+            assertEquals(SendAcceptDispositionFfi.PUBLISHED, controller.submitPollSelection(MESSAGE_ID, OPTION))
             assertEquals(2, attempt)
         }
 
-    /** Vote rejection reports only a safe reason. */
     @Test
     fun nativeVoteRejectionHasSafeSupportAttributionWithoutAnAutomaticRetry() =
         runTest {
@@ -164,20 +149,19 @@ class PollConversationActionsTest {
                         )
                     },
                 )
-            assertNull(controller(state).submitPollSelection(MESSAGE_ID, listOf("native-option")))
+            assertNull(controller(state).submitPollSelection(MESSAGE_ID, OPTION))
             assertEquals(1, attempts)
             val report = requireNotNull(state.toast?.diagnosticReport)
             assertTrue(report.contains("marmot=Runtime"))
             assertTrue(report.contains("detail=poll_vote_reason=POLL_RESPONSE_TIME_REJECTED"))
             assertFalse(report.contains("poll is closed at the response event timestamp"))
             val logs = ShadowLog.getLogsForTag("WNPolls").joinToString { it.msg }
-            listOf(TARGET_REF, GROUP_ID, MESSAGE_ID, "native-option").forEach {
+            SENSITIVE.forEach {
                 assertFalse(report.contains(it))
                 assertFalse(logs.contains(it))
             }
         }
 
-    /** Cancelled submissions propagate and do not retry. */
     @Test
     fun cancelledVoteDoesNotProduceAFailureReportOrRetry() =
         runTest {
@@ -190,14 +174,13 @@ class PollConversationActionsTest {
                         throw cancellation
                     },
                 )
-            val failure = runCatching { controller(state).submitPollSelection(MESSAGE_ID, listOf("native-option")) }
+            val failure = runCatching { controller(state).submitPollSelection(MESSAGE_ID, OPTION) }
             assertTrue(failure.exceptionOrNull() is CancellationException)
             assertEquals(cancellation.message, failure.exceptionOrNull()?.message)
             assertNull(state.toast)
             assertEquals(1, attempts)
         }
 
-    /** The caller sees the native publication disposition unchanged. */
     @Test
     fun preservesPendingAndUnknownNativeOutcomes() =
         runTest {
@@ -205,7 +188,12 @@ class PollConversationActionsTest {
                 listOf(SendAcceptDispositionFfi.ACCEPTED_PENDING, SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
             for (disposition in dispositions) {
                 val controller = controller(appState(native { _, _ -> summary(disposition) }))
-                assertEquals(disposition, controller.submitPollSelection(MESSAGE_ID, listOf("native-option")))
+                assertEquals(disposition, controller.submitPollSelection(MESSAGE_ID, OPTION))
             }
         }
+
+    private companion object {
+        val OPTION = listOf("native-option")
+        val SENSITIVE = listOf(TARGET_REF, GROUP_ID, MESSAGE_ID, "native-option")
+    }
 }

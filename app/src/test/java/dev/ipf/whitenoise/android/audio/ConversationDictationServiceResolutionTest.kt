@@ -3,15 +3,13 @@ package dev.ipf.whitenoise.android.audio
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
 import android.content.pm.Signature
-import android.content.pm.SigningInfo
 import android.provider.Settings
-import android.speech.RecognitionService
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
 import org.junit.Assert.assertEquals
@@ -29,13 +27,11 @@ import org.robolectric.annotation.Config
 class ConversationDictationServiceResolutionTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val platform = AndroidConversationDictationPlatform(context)
-
-    private val ServiceInfo.componentName: ComponentName
-        get() = ComponentName(packageName, name)
+    private val ServiceInfo.componentName: ComponentName get() = ComponentName(packageName, name)
 
     @Test
     fun emptySystemSelectionUsesTheOneEligibleInstalledService() {
-        installService()
+        context.installTestRecognitionService()
         assertTrue(platform.recognitionConfigured())
         assertTrue(platform.recognitionAvailable())
     }
@@ -43,9 +39,7 @@ class ConversationDictationServiceResolutionTest {
     @Test
     fun android17RecognitionServicePermissionKeepsInAppProviderDiscoverable() {
         val service =
-            installService(
-                bindingPermission = "android.permission.BIND_RECOGNITION_SERVICE",
-            )
+            context.installTestRecognitionService(bindingPermission = "android.permission.BIND_RECOGNITION_SERVICE")
         Settings.Secure.putString(context.contentResolver, VOICE_RECOGNITION_SERVICE_SETTING, null)
 
         assertTrue(platform.prepareProviderSelection())
@@ -55,32 +49,30 @@ class ConversationDictationServiceResolutionTest {
 
     @Test
     fun inventedSpeechBindingPermissionDoesNotOfferAService() {
-        installService(bindingPermission = "android.permission.BIND_SPEECH_RECOGNITION_SERVICE")
-
+        context.installTestRecognitionService(bindingPermission = "android.permission.BIND_SPEECH_RECOGNITION_SERVICE")
         assertTrue(discoverConversationDictationProviders(context).isEmpty())
         assertFalse(platform.prepareProviderSelection())
     }
 
     @Test
     fun unrelatedBindingPermissionDoesNotOfferAService() {
-        installService(bindingPermission = "android.permission.BIND_INPUT_METHOD")
-
+        context.installTestRecognitionService(bindingPermission = "android.permission.BIND_INPUT_METHOD")
         assertTrue(discoverConversationDictationProviders(context).isEmpty())
         assertFalse(platform.prepareProviderSelection())
     }
 
     @Test
     fun disabledAndPrivateServicesAreNotUsableProviders() {
-        installService(name = "Disabled", enabled = false)
-        installService(name = "Private", exported = false)
-        installService(name = "DisabledApp", appEnabled = false)
+        context.installTestRecognitionService(name = "Disabled", enabled = false)
+        context.installTestRecognitionService(name = "Private", exported = false)
+        context.installTestRecognitionService(name = "DisabledApp", appEnabled = false)
         assertFalse(platform.recognitionConfigured())
         assertFalse(platform.recognitionAvailable())
     }
 
     @Test
     fun staleAndroidSettingFallsThroughToTheSoleInstalledProvider() {
-        installService()
+        context.installTestRecognitionService()
         Settings.Secure.putString(
             context.contentResolver,
             VOICE_RECOGNITION_SERVICE_SETTING,
@@ -91,10 +83,10 @@ class ConversationDictationServiceResolutionTest {
 
     @Test
     fun serviceSelectionIsPinnedUntilTheNextSessionPreflight() {
-        val component = installService()
+        val component = context.installTestRecognitionService()
         assertTrue(platform.recognitionConfigured())
         component.enabled = false
-        installService(name = "Replacement")
+        context.installTestRecognitionService(name = "Replacement")
         assertFalse(platform.recognitionAvailable())
         assertTrue(platform.recognitionConfigured())
         assertTrue(platform.recognitionAvailable())
@@ -102,8 +94,8 @@ class ConversationDictationServiceResolutionTest {
 
     @Test
     fun explicitOverrideChoosesOneOfMultipleInstalledServices() {
-        installService(packageName = "org.first")
-        val selected = installService(packageName = "org.second")
+        context.installTestRecognitionService(packageName = "org.first")
+        val selected = context.installTestRecognitionService(packageName = "org.second")
         ConversationDictationPreferences(context).setRecognitionServiceOverride(selected.componentName)
 
         assertTrue(platform.recognitionConfigured())
@@ -112,8 +104,8 @@ class ConversationDictationServiceResolutionTest {
 
     @Test
     fun removedExplicitOverrideClearsThePreferenceWithoutChoosingAnotherProvider() {
-        val selected = installService(packageName = "org.first")
-        installService(packageName = "org.second")
+        val selected = context.installTestRecognitionService(packageName = "org.first")
+        context.installTestRecognitionService(packageName = "org.second")
         val preferences = ConversationDictationPreferences(context)
         preferences.setRecognitionServiceOverride(selected.componentName)
         selected.enabled = false
@@ -124,8 +116,8 @@ class ConversationDictationServiceResolutionTest {
 
     @Test
     fun preferenceChangesDoNotReplaceTheProviderPinnedForTheCurrentSession() {
-        val first = installService(packageName = "org.first")
-        val second = installService(packageName = "org.second")
+        val first = context.installTestRecognitionService(packageName = "org.first")
+        val second = context.installTestRecognitionService(packageName = "org.second")
         val preferences = ConversationDictationPreferences(context)
         preferences.setRecognitionServiceOverride(first.componentName)
         assertTrue(platform.recognitionConfigured())
@@ -139,8 +131,8 @@ class ConversationDictationServiceResolutionTest {
 
     @Test
     fun savedWhiteNoiseSelectionTakesPriorityOverAndroidSelection() {
-        val first = installService(packageName = "org.first")
-        val second = installService(packageName = "org.second")
+        val first = context.installTestRecognitionService(packageName = "org.first")
+        val second = context.installTestRecognitionService(packageName = "org.second")
         ConversationDictationPreferences(context).setRecognitionServiceOverride(second.componentName)
         Settings.Secure.putString(
             context.contentResolver,
@@ -153,16 +145,14 @@ class ConversationDictationServiceResolutionTest {
 
     @Test
     fun installedVersionChangeInvalidatesPinnedIdentityButKeepsTheSavedChoice() {
-        val first = installService(packageName = "org.first")
-        installService(packageName = "org.second")
+        val first = context.installTestRecognitionService(packageName = "org.first")
+        context.installTestRecognitionService(packageName = "org.second")
         val preferences = ConversationDictationPreferences(context)
         preferences.setRecognitionServiceOverride(first.componentName)
         assertTrue(platform.recognitionConfigured())
-        val updated = context.packageManager.getPackageInfo("org.first", 0)
-        updated.longVersionCode = 8
+        val updated = context.packageManager.getPackageInfo("org.first", 0).apply { longVersionCode = 8 }
         shadowOf(context.packageManager).installPackage(updated)
         assertFalse(platform.recognitionAvailable())
-        // An ordinary update never swaps the person's chosen provider for another one.
         assertTrue(platform.recognitionConfigured())
         assertEquals("org.first", platform.speechProviderPackage())
         assertEquals(8L, preferences.current().providerSelection?.versionCode)
@@ -170,12 +160,12 @@ class ConversationDictationServiceResolutionTest {
 
     @Test
     fun componentDisableOverrideInvalidatesSavedSelection() {
-        val first = installService()
+        val first = context.installTestRecognitionService()
         ConversationDictationPreferences(context).setRecognitionServiceOverride(first.componentName)
         context.packageManager.setComponentEnabledSetting(
             first.componentName,
-            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            android.content.pm.PackageManager.DONT_KILL_APP,
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
         )
         assertFalse(platform.prepareProviderSelection())
         assertNull(ConversationDictationPreferences(context).current().providerSelection)
@@ -183,18 +173,18 @@ class ConversationDictationServiceResolutionTest {
 
     @Test
     fun packageDisableAndUninstallInvalidatePinnedIdentity() {
-        val first = installService()
+        val first = context.installTestRecognitionService()
         assertTrue(platform.prepareProviderSelection())
         context.packageManager.setApplicationEnabledSetting(
             first.packageName,
-            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            android.content.pm.PackageManager.DONT_KILL_APP,
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
         )
         assertFalse(platform.recognitionAvailable())
         context.packageManager.setApplicationEnabledSetting(
             first.packageName,
-            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
-            android.content.pm.PackageManager.DONT_KILL_APP,
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+            PackageManager.DONT_KILL_APP,
         )
         assertTrue(platform.prepareProviderSelection())
         shadowOf(context.packageManager).removePackage(first.packageName)
@@ -203,16 +193,16 @@ class ConversationDictationServiceResolutionTest {
 
     @Test
     fun testOnlyAndServicesWithoutBindingPermissionAreNotOffered() {
-        installService(name = "TestOnly").applicationInfo.flags = ApplicationInfo.FLAG_TEST_ONLY
-        installService(name = "NoBindingPermission").permission = null
+        context.installTestRecognitionService(name = "TestOnly").applicationInfo.flags = ApplicationInfo.FLAG_TEST_ONLY
+        context.installTestRecognitionService(name = "NoBindingPermission").permission = null
         assertFalse(platform.prepareProviderSelection())
     }
 
     @Test
     fun activityOnlySelectionRoutesExplicitlyAndCannotSwitchWhenItDisappears() {
-        installService(packageName = "org.window", enabled = false)
+        context.installTestRecognitionService(packageName = "org.window", enabled = false)
         val activity =
-            android.content.pm.ActivityInfo().apply {
+            ActivityInfo().apply {
                 packageName = "org.window"
                 name = "org.window.Window"
                 enabled = true
@@ -228,7 +218,7 @@ class ConversationDictationServiceResolutionTest {
         assertEquals(ConversationDictationCallerAudioRequirement.Unsupported, platform.callerAudioRequirement())
         assertEquals(ComponentName("org.window", "org.window.Window"), platform.providerActivityIntent().component)
         activity.enabled = false
-        installService(packageName = "org.replacement")
+        context.installTestRecognitionService(packageName = "org.replacement")
         assertFalse(platform.recognitionActivityAvailable())
         assertEquals("org.window", platform.speechProviderPackage())
     }
@@ -236,12 +226,12 @@ class ConversationDictationServiceResolutionTest {
     /** An unverified package occupying `app.offlinespeechtotext` is excluded from discovery choices. */
     @Test
     fun unverifiedOfflineSpeechToTextPackageIsExcludedFromDiscovery() {
-        installService(
+        context.installTestRecognitionService(
             packageName = OFFLINE_SPEECH_TO_TEXT_PACKAGE,
             name = "dev.notune.transcribe.VoiceRecognitionService",
             signature = Signature(byteArrayOf(9, 9, 9)),
         )
-        installService(packageName = "org.thirdparty", signature = Signature(byteArrayOf(2, 2, 2)))
+        context.installTestRecognitionService(packageName = "org.thirdparty", signature = sig(2))
 
         val discovered = discoverConversationDictationProviders(context)
         assertEquals(listOf("org.thirdparty"), discovered.map { it.packageName })
@@ -253,21 +243,9 @@ class ConversationDictationServiceResolutionTest {
     /** A third-party speech provider signed by multiple keys has no single digest and is excluded from discovery. */
     @Test
     fun multiSignerThirdPartyProviderIsExcludedFromDiscovery() {
-        installService(packageName = "org.multisigner")
-        val multiSigned =
-            context.packageManager.getPackageInfo("org.multisigner", 0).apply {
-                signingInfo =
-                    SigningInfo().also {
-                        shadowOf(it).setSignatures(
-                            arrayOf(
-                                Signature(byteArrayOf(1, 1, 1)),
-                                Signature(byteArrayOf(2, 2, 2)),
-                            ),
-                        )
-                    }
-            }
-        shadowOf(context.packageManager).installPackage(multiSigned)
-        installService(packageName = "org.single", signature = Signature(byteArrayOf(3, 3, 3)))
+        context.installTestRecognitionService(packageName = "org.multisigner")
+        context.reinstallSignedPackage("org.multisigner", 7L, sig(1), sig(2))
+        context.installTestRecognitionService(packageName = "org.single", signature = sig(3))
 
         assertNull(context.packageManager.speechProviderInstallation("org.multisigner")?.signer)
         val discovered = discoverConversationDictationProviders(context)
@@ -280,24 +258,14 @@ class ConversationDictationServiceResolutionTest {
     /** Replacing a saved dictation provider with a differently signed package fails closed and clears it. */
     @Test
     fun resignedSavedProviderFailsClosedAndClearsSavedPreference() {
-        val first = installService(packageName = "org.first", signature = Signature(byteArrayOf(1, 1, 1)))
-        installService(packageName = "org.second", signature = Signature(byteArrayOf(2, 2, 2)))
+        val first = context.installTestRecognitionService(packageName = "org.first", signature = sig(1))
+        context.installTestRecognitionService(packageName = "org.second", signature = sig(2))
         val preferences = ConversationDictationPreferences(context)
         preferences.setRecognitionServiceOverride(first.componentName)
         assertTrue(platform.prepareProviderSelection())
         assertEquals("org.first", platform.speechProviderPackage())
 
-        // Reinstall org.first with a different signing key.
-        val resigned =
-            context.packageManager.getPackageInfo("org.first", 0).apply {
-                longVersionCode = 8
-                signingInfo =
-                    SigningInfo().also {
-                        shadowOf(it).setSignatures(arrayOf(Signature(byteArrayOf(7, 7, 7))))
-                    }
-            }
-        shadowOf(context.packageManager).installPackage(resigned)
-
+        context.reinstallSignedPackage("org.first", 8L, Signature(byteArrayOf(7, 7, 7)))
         assertFalse(platform.recognitionAvailable())
         assertFalse(platform.prepareProviderSelection())
         assertNull(preferences.current().providerSelection)
@@ -309,16 +277,17 @@ class ConversationDictationServiceResolutionTest {
      */
     @Test
     fun legacySavedThirdPartyProviderStaysSelectedAndPinsSignerOnUpgrade() {
-        val providerA = installService(packageName = "org.alpha", signature = Signature(byteArrayOf(1, 1, 1)))
-        val providerB = installService(packageName = "org.beta", signature = Signature(byteArrayOf(2, 2, 2)))
+        val providerA = context.installTestRecognitionService(packageName = "org.alpha", signature = sig(1))
+        val providerB = context.installTestRecognitionService(packageName = "org.beta", signature = sig(2))
         val expectedSignerA = checkNotNull(context.packageManager.speechProviderInstallation("org.alpha")?.signer)
         Settings.Secure.putString(
             context.contentResolver,
             VOICE_RECOGNITION_SERVICE_SETTING,
             providerB.componentName.flattenToString(),
         )
+        val componentA = providerA.componentName.flattenToString()
         val preDigestJson =
-            """{"package":"org.alpha","version":7,"appName":"Alpha","engineName":"Alpha","service":"${providerA.componentName.flattenToString()}"}"""
+            """{"package":"org.alpha","version":7,"appName":"Alpha","engineName":"Alpha","service":"$componentA"}"""
         context
             .getSharedPreferences("whitenoise.composer_dictation", Context.MODE_PRIVATE)
             .edit()
@@ -332,63 +301,12 @@ class ConversationDictationServiceResolutionTest {
         assertEquals("org.alpha", persisted?.packageName)
         assertEquals(expectedSignerA, persisted?.signerSha256)
 
-        // Once pinned on upgrade, a later re-signing of provider A fails closed and clears the preference.
-        val resignedA =
-            context.packageManager.getPackageInfo("org.alpha", 0).apply {
-                longVersionCode = 8
-                signingInfo =
-                    SigningInfo().also {
-                        shadowOf(it).setSignatures(arrayOf(Signature(byteArrayOf(9, 9, 9))))
-                    }
-            }
-        shadowOf(context.packageManager).installPackage(resignedA)
+        context.reinstallSignedPackage("org.alpha", 8L, sig(9))
         assertFalse(platform.recognitionAvailable())
         assertTrue(platform.prepareProviderSelection())
         assertEquals("org.beta", platform.speechProviderPackage())
         assertNull(ConversationDictationPreferences(context).current().providerSelection)
     }
 
-    @Suppress("DEPRECATION")
-    private fun installService(
-        name: String = "Recognition",
-        packageName: String = "org.offline",
-        enabled: Boolean = true,
-        exported: Boolean = true,
-        appEnabled: Boolean = true,
-        bindingPermission: String? = "android.permission.BIND_RECOGNITION_SERVICE",
-        signature: Signature? = Signature(byteArrayOf(1, 2, 3)),
-    ): ServiceInfo {
-        shadowOf(context.packageManager).installPackage(
-            PackageInfo().apply {
-                this.packageName = packageName
-                versionCode = 7
-                applicationInfo =
-                    ApplicationInfo().apply {
-                        this.packageName = packageName
-                        this.enabled = appEnabled
-                    }
-                if (signature != null) {
-                    signingInfo = SigningInfo().also { shadowOf(it).setSignatures(arrayOf(signature)) }
-                }
-            },
-        )
-        val service =
-            ServiceInfo().apply {
-                this.packageName = packageName
-                this.name = ComponentName(packageName, "$packageName.$name").className
-                this.enabled = enabled
-                this.exported = exported
-                permission = bindingPermission
-                applicationInfo =
-                    ApplicationInfo().apply {
-                        this.enabled = appEnabled
-                        this.packageName = packageName
-                    }
-            }
-        shadowOf(context.packageManager).addResolveInfoForIntent(
-            Intent(RecognitionService.SERVICE_INTERFACE),
-            ResolveInfo().apply { serviceInfo = service },
-        )
-        return service
-    }
+    private fun sig(byte: Int) = Signature(byteArrayOf(byte.toByte(), byte.toByte(), byte.toByte()))
 }

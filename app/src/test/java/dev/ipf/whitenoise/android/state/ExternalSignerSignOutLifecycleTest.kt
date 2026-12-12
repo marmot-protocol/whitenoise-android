@@ -1,7 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.LocalCleanupReportFfi
+import dev.ipf.marmotkit.OnboardingSnapshotFfi
+import dev.ipf.whitenoise.android.notifications.ProfileNotificationMode
+import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -14,24 +20,25 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
 
 /** #2132: follow MDK's structured local-cleanup verdict for external-signer sign-out, not the signing mode. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture() {
-    /** Completed non-destructive sign-out clears geometry only after engine-owned teardown completes. */
+    private fun extraAccount(
+        label: String,
+        hexByte: String,
+    ) = externalSignerAccount().copy(label = label, accountIdHex = hexByte.repeat(32))
+
     @Test
     fun callerCancellationKeepsNewerExplicitAccountAheadOfAutomaticSuccessor() =
         runBlocking {
             val explicitRef = "explicit-account"
-            additionalAccounts =
-                listOf(
-                    externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)),
-                    externalSignerAccount().copy(label = explicitRef, accountIdHex = "ee".repeat(32)),
-                )
+            additionalAccounts = listOf(extraAccount(otherAccountRef, "dd"), extraAccount(explicitRef, "ee"))
             val state = appState(profileReader = { null })
-            var explicit: kotlinx.coroutines.Deferred<Boolean>? = null
+            var explicit: Deferred<Boolean>? = null
             val logout = async(start = CoroutineStart.LAZY) { state.signOutActiveAccount() }
             beforeSignOutReply = {
                 explicit = async(start = CoroutineStart.UNDISPATCHED) { state.setActiveAccount(explicitRef) }
@@ -53,15 +60,13 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
             }
         }
 
-    /** A setup route held in its checkpoint read stands down, unmounted, after a newer public activation. */
     @Test
     fun staleSameRuntimeSetupRouteCannotMountAfterNewerPublicActivation() =
         runBlocking {
-            additionalAccounts =
-                listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
+            additionalAccounts = listOf(extraAccount(otherAccountRef, "dd"))
             val state = appState(profileReader = { null })
             val epoch = state.runtimeGeneration
-            val read = HeldNativeCall<dev.ipf.marmotkit.OnboardingSnapshotFfi?>()
+            val read = HeldNativeCall<OnboardingSnapshotFfi?>()
             setupSnapshotReply = read::hold
             val earlier = async { runCatching { state.setActiveAccount(accountRef) } }
             read.awaitEntered()
@@ -69,15 +74,9 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
             try {
                 assertTrue(state.setActiveAccount(otherAccountRef))
             } finally {
-                read.release(
-                    dev.ipf.whitenoise.android.ui.onboarding.setup
-                        .setupSnapshot()
-                        .copy(accountIdHex = accountRef),
-                )
+                read.release(setupSnapshot().copy(accountIdHex = accountRef))
             }
-            val result = withTimeout(5_000) { earlier.await() }
-            // Like any retired switch, the older selection stands down instead of failing its caller.
-            assertEquals(false, result.getOrThrow())
+            assertEquals(false, withTimeout(5_000) { earlier.await() }.getOrThrow())
             assertEquals(epoch, state.runtimeGeneration)
             assertEquals(otherAccountRef, state.activeAccountRef)
             assertEquals(AppPhase.Ready, state.phase)
@@ -87,13 +86,11 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     @Test
     fun nativeCancellationAfterSignedOutCommitsAutomaticSuccessorBeforePropagation() =
         runBlocking {
-            additionalAccounts =
-                listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
-            signOutFailure = kotlinx.coroutines.CancellationException("native reply cancelled")
+            additionalAccounts = listOf(extraAccount(otherAccountRef, "dd"))
+            signOutFailure = CancellationException("native reply cancelled")
             persistSignedOutBeforePartialFailure = true
             val state = appState(profileReader = { null })
-            val result = runCatching { state.signOutActiveAccount() }
-            assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            assertTrue(runCatching { state.signOutActiveAccount() }.exceptionOrNull() is CancellationException)
             assertEquals(otherAccountRef, state.activeAccountRef)
             assertEquals(AppPhase.Ready, state.phase)
             assertTrue(state.accounts.first { it.label == accountRef }.signedOut)
@@ -105,13 +102,9 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     fun explicitAccountQueuedDuringNativeSignOutWinsSuccessorAndBecomesReady() =
         runBlocking {
             val explicitRef = "explicit-account"
-            additionalAccounts =
-                listOf(
-                    externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)),
-                    externalSignerAccount().copy(label = explicitRef, accountIdHex = "ee".repeat(32)),
-                )
+            additionalAccounts = listOf(extraAccount(otherAccountRef, "dd"), extraAccount(explicitRef, "ee"))
             val state = appState(profileReader = { null })
-            var explicit: kotlinx.coroutines.Deferred<Boolean>? = null
+            var explicit: Deferred<Boolean>? = null
             beforeSignOutReply = {
                 explicit = async(start = CoroutineStart.UNDISPATCHED) { state.setActiveAccount(explicitRef) }
             }
@@ -131,8 +124,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     @Test
     fun successfulSignOutActivatesRetainedSuccessorInReadyPhase() =
         runBlocking {
-            additionalAccounts =
-                listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
+            additionalAccounts = listOf(extraAccount(otherAccountRef, "dd"))
             val state = appState(profileReader = { null })
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
             assertEquals(otherAccountRef, state.activeAccountRef)
@@ -145,15 +137,14 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     fun retainedCreationReceiptCannotQualifyOrActivateAfterPublicWipe() =
         runBlocking {
             val state = appState()
-            createdIdentity = externalSignerAccount().copy(label = "created", accountIdHex = "cc".repeat(32))
-            createdPolicyFailure = java.io.IOException("policy qualification unavailable")
+            createdIdentity = extraAccount("created", "cc")
+            createdPolicyFailure = IOException("policy qualification unavailable")
             state.createIdentity()
             assertEquals(1, createdIdentityCalls.get())
             assertEquals(accountRef, state.activeAccountRef)
             assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
             createdPolicyFailure = null
-            val retry = runCatching { state.createIdentity() }
-            assertTrue(retry.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            assertTrue(runCatching { state.createIdentity() }.exceptionOrNull() is CancellationException)
             assertEquals(1, createdIdentityCalls.get())
             assertNull(state.activeAccountRef)
         }
@@ -162,61 +153,56 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     fun cancelledNativeSignOutRetainsAuthoritativeSignedOutCacheWhenRefreshFails() =
         runBlocking {
             val state = appState()
-            signOutFailure = kotlinx.coroutines.CancellationException("native completion reply cancelled")
+            signOutFailure = CancellationException("native completion reply cancelled")
             persistSignedOutBeforePartialFailure = true
-            beforeListAccounts = {
-                if (listAccountsCalls.get() > 0) error("later refresh unavailable")
-            }
-            val result = runCatching { state.signOutActiveAccount() }
-            assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            beforeListAccounts = { if (listAccountsCalls.get() > 0) error("later refresh unavailable") }
+            assertTrue(runCatching { state.signOutActiveAccount() }.exceptionOrNull() is CancellationException)
             assertTrue(state.accounts.single().signedOut)
             assertNull(state.activeAccountRef)
             assertFalse(nativePushEnabled)
         }
 
-    /** A setup checkpoint read held across a public wipe cannot mount a controller afterwards. */
     @Test
     fun staleSetupSnapshotCannotMountAfterPublicWipe() =
         runBlocking {
-            val state = appState()
-            val read = HeldNativeCall<dev.ipf.marmotkit.OnboardingSnapshotFfi?>()
-            setupSnapshotReply = read::hold
-            val routing = async { runCatching { state.accountSetup.routeIfPending(accountRef) } }
-            read.awaitEntered()
-            setupSnapshotReply = null
-            try {
-                assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
-            } finally {
-                read.release(
-                    dev.ipf.whitenoise.android.ui.onboarding.setup
-                        .setupSnapshot(),
-                )
-            }
-            val result = withTimeout(5_000) { routing.await() }
-            assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
-            assertNull(state.accountSetup.controller)
+            assertStaleSetupCancelledAfterWipe(
+                install = { read -> setupSnapshotReply = read::hold },
+                clear = { setupSnapshotReply = null },
+                releaseValue = setupSnapshot(),
+            ) { it.accountSetup.routeIfPending(accountRef) }
         }
 
-    /** Recovery binds its first read to the owner that initiated it, even across controller draining. */
     @Test
     fun staleSetupRecoveryReadCannotMutateAfterPublicWipe() =
         runBlocking {
-            val state = appState()
-            val read = HeldNativeCall<Boolean>()
-            setupRecoveryReply = read::hold
-            val recovery = async { runCatching { state.accountSetup.recover(accountRef) } }
-            read.awaitEntered()
-            setupRecoveryReply = null
-            try {
-                assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
-            } finally {
-                read.release(true)
-            }
-            val result = withTimeout(5_000) { recovery.await() }
-            assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            assertStaleSetupCancelledAfterWipe(
+                install = { read -> setupRecoveryReply = read::hold },
+                clear = { setupRecoveryReply = null },
+                releaseValue = true,
+            ) { it.accountSetup.recover(accountRef) }
             assertEquals(0, setupRecoverCalls.get())
-            assertNull(state.accountSetup.controller)
         }
+
+    private suspend fun <T> CoroutineScope.assertStaleSetupCancelledAfterWipe(
+        install: (HeldNativeCall<T>) -> Unit,
+        clear: () -> Unit,
+        releaseValue: T,
+        action: suspend (WhiteNoiseAppState) -> Unit,
+    ) {
+        val state = appState()
+        val read = HeldNativeCall<T>()
+        install(read)
+        val pending = async { runCatching { action(state) } }
+        read.awaitEntered()
+        clear()
+        try {
+            assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
+        } finally {
+            read.release(releaseValue)
+        }
+        assertTrue(withTimeout(5_000) { pending.await() }.exceptionOrNull() is CancellationException)
+        assertNull(state.accountSetup.controller)
+    }
 
     @Test
     fun successfulExternalSignerSignOutUsesTheNormalCompletionPath() =
@@ -224,21 +210,17 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
             val appState = appState()
             retainContactPictures(appState)
             retainComposerExpansion(appState)
-            val completion = appState.signOutActiveAccount(deleteKeyPackages = true)
-            assertEquals(SignOutCompletion.Complete, completion)
+            assertEquals(SignOutCompletion.Complete, appState.signOutActiveAccount(deleteKeyPackages = true))
             assertEquals(1, signOutCalls.get())
             assertTrue(listAccountsCalls.get() > 0)
             assertNull(appState.composerExpansionStateRetention.preferenceFor(accountRef, groupId))
-            assertEquals(
-                composerExpansion,
-                appState.composerExpansionStateRetention.preferenceFor(otherAccountRef, groupId),
-            )
+            val otherExpansion = appState.composerExpansionStateRetention.preferenceFor(otherAccountRef, groupId)
+            assertEquals(composerExpansion, otherExpansion)
             assertNull(appState.activeAccountRef)
             assertContactPicturesRemovedOnlyForThisAccount(appState)
             assertTrue(appState.phase is AppPhase.Onboarding)
         }
 
-    /** A failed local alert write cannot leave an account active after native sign-out already completed. */
     @Test
     fun failedProfileAlertCleanupStillCompletesSignOutAndRetriesOnRefresh() =
         runBlocking {
@@ -248,13 +230,10 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
             assertNull(state.activeAccountRef)
             assertTrue(state.accounts.single().signedOut)
             assertTrue(state.phase is AppPhase.Onboarding)
-            assertEquals(
-                dev.ipf.whitenoise.android.notifications.ProfileNotificationMode.DEFAULT,
-                state.profileNotificationOverrides.get(accountRef, accountHex).mode,
-            )
+            val mode = state.profileNotificationOverrides.get(accountRef, accountHex).mode
+            assertEquals(ProfileNotificationMode.DEFAULT, mode)
         }
 
-    /** Even an exceptional preferences failure must not bypass post-wipe account refresh and safe routing. */
     @Test
     fun exceptionalProfileAlertCleanupStillCompletesWipeAndRefresh() =
         runBlocking {
@@ -266,21 +245,15 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
             assertNull(state.activeAccountRef)
             assertTrue(state.accounts.isEmpty())
             assertTrue(state.phase is AppPhase.Onboarding)
-            assertEquals(
-                dev.ipf.whitenoise.android.notifications.ProfileNotificationMode.DEFAULT,
-                state.profileNotificationOverrides.get(accountRef, accountHex).mode,
-            )
+            val mode = state.profileNotificationOverrides.get(accountRef, accountHex).mode
+            assertEquals(ProfileNotificationMode.DEFAULT, mode)
         }
 
-    /** An unfinished engine teardown retains both the active session and its composer geometry. */
     @Test
     fun unfinishedEngineTeardownKeepsTheExternalSignerSessionActive() =
         runBlocking {
-            signOutOutcome =
-                signOutOutcome.copy(
-                    localCleanup =
-                        LocalCleanupReportFfi(completed = false, reason = "account worker still active"),
-                )
+            val incomplete = LocalCleanupReportFfi(completed = false, reason = "account worker still active")
+            signOutOutcome = signOutOutcome.copy(localCleanup = incomplete)
             val appState = appState()
             retainComposerExpansion(appState)
             val phaseBefore = appState.phase
@@ -288,20 +261,17 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
             val completion = appState.signOutActiveAccount(deleteKeyPackages = true)
             assertEquals(SignOutCompletion.AccountCleanupIncomplete, completion)
             assertEquals(1, signOutCalls.get())
-            // Partial native cleanup is not proof either way, so one readback confirms the account stayed signed in.
             assertEquals(1, listAccountsCalls.get())
             assertEquals(accountRef, appState.activeAccountRef)
             assertEquals(listOf(accountRef), appState.accounts.map { it.label })
             assertEquals(composerExpansion, appState.composerExpansionStateRetention.preferenceFor(accountRef, groupId))
             assertEquals(phaseBefore, appState.phase)
-            // Admission retires older selections before native work, so a selection queued during it can win.
             assertFalse(
                 "admitted cleanup retires older selections even when native teardown stays unfinished",
                 appState.accountSession.handoff.isCurrent(selectionBefore),
             )
         }
 
-    /** A failed native reply is not proof that the retained identity was durably signed out. */
     @Test
     fun transientEngineFailureRetainsTheActiveSessionUntilNativeSignOutIsConfirmed() =
         runBlocking {

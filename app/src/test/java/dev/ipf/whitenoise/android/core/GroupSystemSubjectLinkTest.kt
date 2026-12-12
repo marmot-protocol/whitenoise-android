@@ -1,9 +1,6 @@
 package dev.ipf.whitenoise.android.core
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -190,39 +187,24 @@ class GroupSystemSubjectLinkTest {
         systemType: String,
         provenance: GroupSystemEventProvenanceFfi = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE,
         subject: String? = SUBJECT,
-    ) = GroupSystemEventFfi(
+    ) = coreGroupSystemEventFfi(
+        systemType = systemType,
         provenance = provenance,
         actorDisplayName = "Alice",
         subjectDisplayName = "Bob",
-        systemType = systemType,
-        text = "",
         actorAccountIdHex = ACTOR,
         subjectAccountIdHex = subject,
-        name = null,
-        oldName = null,
-        oldRetentionSeconds = null,
-        newRetentionSeconds = null,
     )
 
     /** An engine-synthesized kind-1210 record. */
     private fun systemRecord() =
-        AppMessageRecordFfi(
-            invalidated = false,
+        coreMessageRecord(
             messageIdHex = "11".repeat(32),
             direction = "system",
             groupIdHex = "22".repeat(32),
             sender = ACTOR,
             plaintext = "",
-            contentTokens =
-                MarkdownDocumentFfi(truncated = false, blankLinesBefore = byteArrayOf(), blocks = emptyList()),
             kind = 1210uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 
     private companion object {

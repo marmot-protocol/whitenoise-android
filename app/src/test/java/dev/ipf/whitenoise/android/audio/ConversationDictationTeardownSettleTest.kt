@@ -15,36 +15,18 @@ import org.robolectric.shadows.ShadowLog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConversationDictationTeardownSettleTest : ConversationDictationControllerHarness() {
-    private fun callerAudioFixture() =
-        fixture(draft = TextFieldValue("")).also {
-            it.platform.pendingCallerAudio = true
-            it.controller.requestStart(ACCOUNT, GROUP, it.drafts.getValue(key()))
-        }
-
-    private fun finishTimingEvents(): List<Map<String, Any>> =
-        ShadowLog
-            .getLogsForTag("WNDictation")
-            .mapNotNull { DictationDiagnosticSchema.fields(it.msg) }
-            .filter { it["event"] == "finish_timing" }
-
     /** A two-chunk paste drain waits only the provider-ended settle and reports it once, without content. */
     @Test
     fun twoChunkDrainUsesShortSettleAndReportsFinishTimingOnce() {
-        val fixture = callerAudioFixture()
+        val f = pendingFixture()
         ShadowLog.clear()
-        fixture.controller.paste()
-        fixture.scheduler.sleepWithoutDispatch(200L)
-        fixture.platform.listener.onResult("first")
-        fixture.scheduler.advanceBy(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS - 1L)
-        assertEquals(1, fixture.platform.sessions.size)
-        fixture.scheduler.advanceBy(1L)
-        assertEquals(2, fixture.platform.sessions.size)
-        fixture.platform.pendingCallerAudio = false
-        fixture.platform.listener.onResult("second")
+        f.controller.paste()
+        f.scheduler.sleepWithoutDispatch(200L)
+        f.onResult("first")
+        f.assertRestartAt(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS, 1)
+        f.finishPending("second")
 
-        assertEquals("first second", fixture.drafts.getValue(key()).text)
-        assertEquals(1, fixture.writes)
-        assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+        f.assertIdle("first second", expectedWrites = 1)
         val timing = finishTimingEvents().single()
         assertEquals("paste", timing["action"])
         assertEquals(250L, timing["tap_to_last_result_ms"])
@@ -58,60 +40,49 @@ class ConversationDictationTeardownSettleTest : ConversationDictationControllerH
     /** A cancelled generation never had a provider terminal, so a fresh start waits the full settle. */
     @Test
     fun cancelTeardownStillWaitsFullSettleBeforeNextGeneration() {
-        val fixture = callerAudioFixture()
-        fixture.platform.listener.onResult("first")
-        fixture.scheduler.runDelay(ConversationDictationController.SUCCESS_RESULT_RESTART_DELAY_MILLIS)
-        assertEquals(2, fixture.platform.sessions.size)
-        fixture.controller.cancel()
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-
-        fixture.scheduler.advanceBy(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS - 1L)
-        assertEquals(2, fixture.platform.sessions.size)
-        fixture.scheduler.advanceBy(1L)
-        assertEquals(3, fixture.platform.sessions.size)
+        val f = pendingFixture()
+        f.onResult("first")
+        f.scheduler.runDelay(ConversationDictationController.SUCCESS_RESULT_RESTART_DELAY_MILLIS)
+        assertEquals(2, f.platform.sessions.size)
+        f.controller.cancel()
+        f.start()
+        f.assertRestartAt(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS, 2)
     }
 
     /** A processing timeout tears the recognizer down itself; its manual retry keeps the full settle. */
     @Test
     fun timeoutTeardownStillWaitsFullSettleBeforeRetry() {
-        val fixture = callerAudioFixture()
-        fixture.platform.listener.onResult("body")
-        fixture.scheduler.runDelay(ConversationDictationController.SUCCESS_RESULT_RESTART_DELAY_MILLIS)
-        fixture.controller.paste()
-        fixture.scheduler.advanceBy(90_000L)
-        assertTrue(fixture.controller.state is ConversationDictationState.Failed)
-        val sessions = fixture.platform.sessions.size
-        fixture.controller.retry()
-
-        fixture.scheduler.advanceBy(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS - 1L)
-        assertEquals(sessions, fixture.platform.sessions.size)
-        fixture.scheduler.advanceBy(1L)
-        assertEquals(sessions + 1, fixture.platform.sessions.size)
+        val f = pendingFixture()
+        f.onResult("body")
+        f.scheduler.runDelay(ConversationDictationController.SUCCESS_RESULT_RESTART_DELAY_MILLIS)
+        f.controller.paste()
+        f.scheduler.advanceBy(90_000L)
+        assertTrue(f.isFailed)
+        val sessions = f.platform.sessions.size
+        f.controller.retry()
+        f.assertRestartAt(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS, sessions)
     }
 
     /** Busy after the short restart keeps capacity backoff and retries the same chunk exactly once. */
     @Test
     fun busyAfterFastRestartRetriesSameChunkOnceAndDeliversOnce() {
-        val fixture = callerAudioFixture()
+        val f = pendingFixture()
         ShadowLog.clear()
-        fixture.controller.paste()
-        fixture.platform.listener.onResult("first")
-        fixture.scheduler.runDelay(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS)
-        val busy = fixture.platform.session
-        fixture.platform.listener.onError(ConversationDictationFailure.RecognizerBusy)
+        f.controller.paste()
+        f.onResult("first")
+        f.scheduler.runDelay(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS)
+        val busy = f.platform.session
+        f.onError(ConversationDictationFailure.RecognizerBusy)
 
         assertEquals(1, busy.retriedCallerAudio)
         assertEquals(0, busy.acknowledgedCallerAudio)
-        assertEquals(0, fixture.scheduler.liveTaskCount(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS))
-        fixture.scheduler.runDelay(ConversationDictationController.PROVIDER_DISCONNECT_RETRY_DELAYS_MILLIS.first())
-        assertEquals(3, fixture.platform.sessions.size)
-        fixture.platform.pendingCallerAudio = false
-        fixture.platform.listener.onResult("tail")
+        assertEquals(0, f.scheduler.liveTaskCount(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS))
+        f.scheduler.runDelay(ConversationDictationController.PROVIDER_DISCONNECT_RETRY_DELAYS_MILLIS.first())
+        assertEquals(3, f.platform.sessions.size)
+        f.finishPending("tail")
 
-        assertEquals("first tail", fixture.drafts.getValue(key()).text)
-        assertEquals(1, fixture.writes)
-        assertEquals(3, fixture.platform.sessions.size)
-        assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+        f.assertIdle("first tail", expectedWrites = 1)
+        assertEquals(3, f.platform.sessions.size)
         val timing = finishTimingEvents().single()
         assertEquals(2L, timing["generations_after_tap"])
         assertEquals(1L, timing["retries_after_tap"])
@@ -121,107 +92,106 @@ class ConversationDictationTeardownSettleTest : ConversationDictationControllerH
     /** Confirmed silence while still listening keeps the full restart delay; only a finish drain is shortened. */
     @Test
     fun confirmedSilenceWhileListeningKeepsFullRestart() {
-        val fixture = callerAudioFixture()
-        val silent = fixture.platform.sessions.single()
+        val f = pendingFixture()
+        val silent = f.platform.sessions.single()
         silent.callerAudioHasSpeech = false
-        fixture.platform.pendingCallerAudio = false
+        f.platform.pendingCallerAudio = false
         silent.providerError(ConversationDictationFailure.NoSpeech)
 
         assertEquals(1, silent.acknowledgedCallerAudio)
-        assertEquals(0, fixture.scheduler.liveTaskCount(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS))
-        fixture.platform.pendingCallerAudio = true
-        fixture.scheduler.advanceBy(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS - 1L)
-        assertEquals(1, fixture.platform.sessions.size)
-        fixture.scheduler.advanceBy(1L)
-        assertEquals(2, fixture.platform.sessions.size)
+        assertEquals(0, f.scheduler.liveTaskCount(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS))
+        f.platform.pendingCallerAudio = true
+        f.assertRestartAt(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS, 1)
     }
 
     /** A silent chunk with more audio queued behind it while listening still waits the full settle. */
     @Test
     fun confirmedSilenceWithQueuedAudioWhileListeningKeepsFullRestart() {
-        val fixture = callerAudioFixture()
-        val silent = fixture.platform.sessions.single()
+        val f = pendingFixture()
+        val silent = f.platform.sessions.single()
         silent.callerAudioHasSpeech = false
         silent.providerError(ConversationDictationFailure.NoSpeech)
 
-        assertEquals(0, fixture.scheduler.liveTaskCount(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS))
-        fixture.scheduler.advanceBy(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS - 1L)
-        assertEquals(1, fixture.platform.sessions.size)
-        fixture.scheduler.advanceBy(1L)
-        assertEquals(2, fixture.platform.sessions.size)
+        assertEquals(0, f.scheduler.liveTaskCount(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS))
+        f.assertRestartAt(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS, 1)
     }
 
     /** Paste during the same take's pending listening restart drains at that take's short settle boundary. */
     @Test
     fun pasteDuringOwnPendingRestartUsesShortSettle() {
-        val fixture = callerAudioFixture()
-        fixture.platform.listener.onResult("first")
-        fixture.controller.paste()
-
-        fixture.scheduler.advanceBy(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS - 1L)
-        assertEquals(1, fixture.platform.sessions.size)
-        fixture.scheduler.advanceBy(1L)
-        assertEquals(2, fixture.platform.sessions.size)
+        val f = pendingFixture()
+        f.onResult("first")
+        f.controller.paste()
+        f.assertRestartAt(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS, 1)
     }
 
     /** Paste on a new take before its first recognizer ignores the previous take's provider terminal. */
     @Test
     fun pasteOnNewTakeKeepsFullSettleAfterAnotherTakesProviderTerminal() {
-        val fixture = callerAudioFixture()
-        fixture.platform.pendingCallerAudio = false
-        fixture.controller.paste()
-        fixture.platform.listener.onResult("first")
-        assertTrue(fixture.controller.state is ConversationDictationState.Idle)
-        val other = OTHER_ACCOUNT to OTHER_GROUP
-        fixture.drafts[other] = TextFieldValue("")
-        fixture.platform.pendingCallerAudio = true
-        assertTrue(fixture.controller.requestStart(OTHER_ACCOUNT, OTHER_GROUP, fixture.drafts.getValue(other)))
-        fixture.controller.paste()
-
-        fixture.scheduler.advanceBy(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS - 1L)
-        assertEquals(1, fixture.platform.sessions.size)
-        fixture.scheduler.advanceBy(1L)
-        assertEquals(2, fixture.platform.sessions.size)
+        val f = pendingFixture()
+        f.platform.pendingCallerAudio = false
+        f.controller.paste()
+        f.onResult("first")
+        assertTrue(f.isIdle)
+        f.drafts[OTHER_ACCOUNT to OTHER_GROUP] = TextFieldValue("")
+        f.platform.pendingCallerAudio = true
+        assertTrue(f.start(OTHER_ACCOUNT, OTHER_GROUP))
+        f.controller.paste()
+        f.assertRestartAt(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS, 1)
     }
 
     /** A local pipe failure after a short settle is charged normally instead of spending the disconnect fallback. */
     @Test
     fun pipeFailureAfterShortSettleKeepsItsRetryCost() {
-        val fixture = callerAudioFixture()
-        fixture.controller.paste()
-        fixture.platform.listener.onResult("first")
-        fixture.scheduler.runDelay(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS)
-        assertEquals(2, fixture.platform.sessions.size)
-        val report = mainThreadDictationCallerAudioFailure(fixture.platform.listener) { true }
-        report(ConversationDictationCallerAudioFailure.PipeFailed)
+        val f = pendingFixture()
+        f.controller.paste()
+        f.onResult("first")
+        f.scheduler.runDelay(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS)
+        assertEquals(2, f.platform.sessions.size)
+        mainThreadDictationCallerAudioFailure(f.platform.listener) { true }(
+            ConversationDictationCallerAudioFailure.PipeFailed,
+        )
         shadowOf(Looper.getMainLooper()).idle()
-
-        assertEquals(1, fixture.controller.recognition.failureAttempts)
+        assertEquals(1, f.controller.recognition.failureAttempts)
     }
 
     /** A disconnect right after a short settle costs no retry attempt and restores the full settle afterwards. */
     @Test
     fun disconnectAfterShortSettleFallsBackToFullSettle() {
-        val fixture = callerAudioFixture()
-        fixture.controller.paste()
-        fixture.platform.listener.onResult("first")
-        fixture.scheduler.runDelay(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS)
-        assertEquals(2, fixture.platform.sessions.size)
-        fixture.platform.listener.onError(ConversationDictationFailure.ProviderDisconnected)
+        val f = pendingFixture()
+        f.controller.paste()
+        f.onResult("first")
+        f.scheduler.runDelay(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS)
+        assertEquals(2, f.platform.sessions.size)
+        f.onError(ConversationDictationFailure.ProviderDisconnected)
 
-        assertEquals(0, fixture.controller.recognition.failureAttempts)
-        assertEquals(0, fixture.scheduler.liveTaskCount(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS))
-        fixture.scheduler.runDelay(ConversationDictationController.PROVIDER_DISCONNECT_RETRY_DELAYS_MILLIS.first())
-        assertEquals(3, fixture.platform.sessions.size)
-        fixture.platform.listener.onResult("second")
-        assertEquals(0, fixture.scheduler.liveTaskCount(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS))
-        fixture.scheduler.runDelay(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS)
-        assertEquals(4, fixture.platform.sessions.size)
-        fixture.platform.pendingCallerAudio = false
-        fixture.platform.listener.onResult("tail")
-
-        assertEquals("first second tail", fixture.drafts.getValue(key()).text)
-        assertEquals(1, fixture.writes)
-        assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+        assertEquals(0, f.controller.recognition.failureAttempts)
+        assertEquals(0, f.scheduler.liveTaskCount(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS))
+        f.scheduler.runDelay(ConversationDictationController.PROVIDER_DISCONNECT_RETRY_DELAYS_MILLIS.first())
+        assertEquals(3, f.platform.sessions.size)
+        f.onResult("second")
+        assertEquals(0, f.scheduler.liveTaskCount(PROVIDER_ENDED_TEARDOWN_SETTLE_MILLIS))
+        f.scheduler.runDelay(ConversationDictationController.GENERATION_RESTART_DELAY_MILLIS)
+        assertEquals(4, f.platform.sessions.size)
+        f.finishPending("tail")
+        f.assertIdle("first second tail", expectedWrites = 1)
     }
+
+    private fun pendingFixture() = fixture().also { it.startPending() }
+
+    private fun Fixture.assertRestartAt(
+        delayMillis: Long,
+        beforeSessions: Int,
+    ) {
+        scheduler.advanceBy(delayMillis - 1L)
+        assertEquals(beforeSessions, platform.sessions.size)
+        scheduler.advanceBy(1L)
+        assertEquals(beforeSessions + 1, platform.sessions.size)
+    }
+
+    private fun finishTimingEvents(): List<Map<String, Any>> =
+        ShadowLog
+            .getLogsForTag("WNDictation")
+            .mapNotNull { DictationDiagnosticSchema.fields(it.msg) }
+            .filter { it["event"] == "finish_timing" }
 }

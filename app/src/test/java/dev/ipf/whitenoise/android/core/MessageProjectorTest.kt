@@ -1,10 +1,6 @@
 package dev.ipf.whitenoise.android.core
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.PollOptionResultFfi
 import dev.ipf.marmotkit.PollProjectionFfi
@@ -104,12 +100,7 @@ class MessageProjectorTest {
 
     @Test
     fun displayBodyUsesTextAndMediaTagsFromCurrentBindings() {
-        val reply =
-            message(
-                id = "reply",
-                plaintext = "Visible reply",
-                tags = listOf(eventTag("m0"), quoteTag("m0")),
-            )
+        val reply = message(id = "reply", plaintext = "Visible reply", tags = listOf(eventTag("m0"), quoteTag("m0")))
         val media =
             message(
                 id = "media",
@@ -199,11 +190,7 @@ class MessageProjectorTest {
                 tags = listOf(MessageTagFfi(listOf("imeta", "m application/pdf", "filename report.pdf"))),
             )
         val typedFallback =
-            message(
-                id = "typed",
-                plaintext = "",
-                tags = listOf(MessageTagFfi(listOf("imeta", "m video/mp4"))),
-            )
+            message(id = "typed", plaintext = "", tags = listOf(MessageTagFfi(listOf("imeta", "m video/mp4"))))
         assertEquals("sunset", MessageProjector.previewText(captioned, copy))
         assertEquals(copy.mediaPhoto, MessageProjector.previewText(photoWithFilename, copy))
         assertEquals("report.pdf", MessageProjector.previewText(documentWithFilename, copy))
@@ -369,14 +356,8 @@ class MessageProjectorTest {
                 listOf("  leading", "trailing  ", "duplicate", "duplicate"),
             ),
         )
-        assertEquals(
-            emptyList<String>(),
-            MessageProjector.validatedForwardTextBodies(listOf("valid", "   ")),
-        )
-        assertEquals(
-            emptyList<String>(),
-            MessageProjector.validatedForwardTextBodies(listOf("valid", null)),
-        )
+        assertEquals(emptyList<String>(), MessageProjector.validatedForwardTextBodies(listOf("valid", "   ")))
+        assertEquals(emptyList<String>(), MessageProjector.validatedForwardTextBodies(listOf("valid", null)))
     }
 
     @Test
@@ -386,16 +367,10 @@ class MessageProjectorTest {
                 id = "album",
                 plaintext = "original caption",
                 tags =
-                    listOf(
-                        MessageTagFfi(listOf("imeta", "first")),
-                        MessageTagFfi(listOf("imeta", "second")),
-                    ),
+                    listOf(MessageTagFfi(listOf("imeta", "first")), MessageTagFfi(listOf("imeta", "second"))),
             )
         val references =
-            listOf(
-                mediaReference("photo.jpg", "image/jpeg"),
-                mediaReference("notes.pdf", "application/pdf"),
-            )
+            listOf(mediaReference("photo.jpg", "image/jpeg"), mediaReference("notes.pdf", "application/pdf"))
         val result =
             MessageProjector.forwardEligibility(
                 message = record,
@@ -437,33 +412,20 @@ class MessageProjectorTest {
     fun forwardEligibilityRejectsPendingMalformedExpiredAndRestrictedMedia() {
         val validReference = mediaReference("photo.jpg", "image/jpeg")
         val pending =
-            message(
-                id = "pending",
-                tags = listOf(MessageTagFfi(listOf("_media_pending", "photo.jpg", "image/jpeg"))),
-            )
+            message(id = "pending", tags = listOf(MessageTagFfi(listOf("_media_pending", "photo.jpg", "image/jpeg"))))
         val malformed =
             message(
                 id = "malformed",
                 tags =
-                    listOf(
-                        MessageTagFfi(listOf("imeta", "valid")),
-                        MessageTagFfi(listOf("imeta", "malformed")),
-                    ),
+                    listOf(MessageTagFfi(listOf("imeta", "valid")), MessageTagFfi(listOf("imeta", "malformed"))),
             )
         val expired =
-            message(
-                id = "expired",
-                tags = listOf(MessageTagFfi(listOf("imeta", "valid"))),
-                retentionExpiresAt = 99uL,
-            )
+            message(id = "expired", tags = listOf(MessageTagFfi(listOf("imeta", "valid"))), retentionExpiresAt = 99uL)
         val restricted =
             message(
                 id = "restricted",
                 tags =
-                    listOf(
-                        MessageTagFfi(listOf("imeta", "valid")),
-                        MessageTagFfi(listOf("view_once", "true")),
-                    ),
+                    listOf(MessageTagFfi(listOf("imeta", "valid")), MessageTagFfi(listOf("view_once", "true"))),
             )
         assertEquals(
             ForwardEligibility.Blocked(ForwardBlockedReason.PendingAttachment),
@@ -485,11 +447,7 @@ class MessageProjectorTest {
 
     @Test
     fun forwardEligibilityRequiresLocatorOrRetainedPlaintext() {
-        val record =
-            message(
-                id = "unavailable",
-                tags = listOf(MessageTagFfi(listOf("imeta", "valid"))),
-            )
+        val record = message(id = "unavailable", tags = listOf(MessageTagFfi(listOf("imeta", "valid"))))
         val unavailable = mediaReference("archive.zip", "application/zip", hasLocator = false)
         assertEquals(
             ForwardEligibility.Blocked(ForwardBlockedReason.UnavailableAttachment),
@@ -526,11 +484,7 @@ class MessageProjectorTest {
     fun copyableTextKeepsPlainTextAndMediaCaptionsButSkipsNonText() {
         val text = message(id = "text", plaintext = "original")
         val captionedMedia =
-            message(
-                id = "media",
-                plaintext = "caption",
-                tags = listOf(MessageTagFfi(listOf("imeta", "m image/png"))),
-            )
+            message(id = "media", plaintext = "caption", tags = listOf(MessageTagFfi(listOf("imeta", "m image/png"))))
         val captionlessMedia =
             message(
                 id = "blank-media",
@@ -596,18 +550,9 @@ class MessageProjectorTest {
                         MessageTagFfi(listOf("_media_pending", "two.mp4", "video/mp4")),
                     ),
             )
-        assertEquals(
-            "Sunset from the train",
-            MessageProjector.mediaCaption(pendingCaptionedImage),
-        )
-        assertEquals(
-            "Quarterly report",
-            MessageProjector.mediaCaption(pendingCaptionedDocument),
-        )
-        assertEquals(
-            "Trip highlights",
-            MessageProjector.mediaCaption(pendingCaptionedAlbum),
-        )
+        assertEquals("Sunset from the train", MessageProjector.mediaCaption(pendingCaptionedImage))
+        assertEquals("Quarterly report", MessageProjector.mediaCaption(pendingCaptionedDocument))
+        assertEquals("Trip highlights", MessageProjector.mediaCaption(pendingCaptionedAlbum))
     }
 
     @Test
@@ -754,21 +699,15 @@ class MessageProjectorTest {
         at: UInt = 1u,
         retentionExpiresAt: ULong? = null,
         sticker: StickerRefFfi? = null,
-    ) = AppMessageRecordFfi(
-        invalidated = false,
+    ) = coreMessageRecord(
         messageIdHex = id,
         direction = direction,
-        groupIdHex = "group",
         sender = sender,
         plaintext = plaintext,
-        contentTokens = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
         kind = kind,
         tags = tags,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = retentionExpiresAt,
         recordedAt = at.toULong(),
-        receivedAt = at.toULong(),
+        retentionExpiresAt = retentionExpiresAt,
         sticker = sticker,
     )
 
@@ -776,12 +715,7 @@ class MessageProjectorTest {
     fun sharedTallyStageOrdersByCountThenMineThenEmoji() {
         val tallies =
             reactionTalliesFromEmojiSenders(
-                listOf(
-                    "c" to listOf("s1"),
-                    "b" to listOf("ME"),
-                    "a" to listOf("s1", "s2"),
-                    "d" to emptyList(),
-                ),
+                listOf("c" to listOf("s1"), "b" to listOf("ME"), "a" to listOf("s1", "s2"), "d" to emptyList()),
                 myAccountId = "me",
             )
         assertEquals(
@@ -830,23 +764,7 @@ class MessageProjectorTest {
         fileName: String,
         mediaType: String,
         hasLocator: Boolean = true,
-    ) = MediaAttachmentReferenceFfi(
-        locators =
-            if (hasLocator) {
-                listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://media.example/blob"))
-            } else {
-                emptyList()
-            },
-        ciphertextSha256 = "aa".repeat(32),
-        plaintextSha256 = "bb".repeat(32),
-        nonceHex = "cc".repeat(12),
-        fileName = fileName,
-        mediaType = mediaType,
-        version = EncryptedMediaVersionFfi.V1,
-        sourceEpoch = 1uL,
-        dim = null,
-        thumbhash = null,
-    )
+    ) = coreMediaReference(fileName, mediaType, hasLocator = hasLocator, nonceHex = "cc".repeat(12))
 
     @Test
     fun unparseableAlbumFallsBackToTheFirstTagOnlyNeverAcrossTags() {

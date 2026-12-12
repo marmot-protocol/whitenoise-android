@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,17 +20,41 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDestructiveLifecycleFixture() {
+    private fun LifecycleFixture.seedTyped(text: String = "typed"): ConversationDictationSendRequest {
+        appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(text))
+        return dictationRequest(appState, text)
+    }
+
+    @Suppress("MaxLineLength") // ktlint keeps this one-line body; detekt caps lines at 120.
+    private suspend fun LifecycleFixture.send(req: ConversationDictationSendRequest) = appState.sendDictationTranscriptIfOriginUnchanged(req)
+
+    private fun LifecycleFixture.draft() = appState.draftFor(ACCOUNT_REF, GROUP_ID)
+
+    private fun LifecycleFixture.sends() = calls.send.get()
+
+    private suspend fun LifecycleFixture.assertRejectedPreservingDraftAndExpansion(
+        request: ConversationDictationSendRequest,
+        expectedSends: Int? = 0,
+        expectedDraft: String = "typed",
+        draftGeneration: Long = request.expectedDraftRevision,
+    ) {
+        val retained = retainExpansion(appState, draftGeneration = draftGeneration)
+        assertFalse(send(request))
+        if (expectedSends != null) assertEquals(expectedSends, sends())
+        assertEquals(expectedDraft, draft())
+        assertEquals(retained, expansion(GROUP_ID))
+    }
+
     @Test
     fun acceptedDictationSendClearsOnlyItsOriginDraftAndGeometry() =
         runBlocking {
             val fixture = fixture()
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
-            val request = dictationRequest(fixture.appState, "typed")
+            val request = fixture.seedTyped()
             retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
             val other = retainExpansion(fixture.appState, OTHER_GROUP)
-            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-            assertEquals(1, fixture.calls.send.get())
-            assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+            assertTrue(fixture.send(request))
+            assertEquals(1, fixture.sends())
+            assertTrue(fixture.draft().isNullOrEmpty())
             assertNull(fixture.expansion(GROUP_ID))
             assertEquals(other, fixture.expansion(OTHER_GROUP))
         }
@@ -38,93 +63,71 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
     fun detachedNonReplyDictationSendUsesTheProcessTransport() =
         runBlocking {
             val fixture = fixture(attachConversationController = false)
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             var pendingCallbacks = 0
-            val request = dictationRequest(fixture.appState, "typed").copy(onPendingShown = { pendingCallbacks += 1 })
+            val request = fixture.seedTyped().copy(onPendingShown = { pendingCallbacks += 1 })
             retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-            assertEquals(1, fixture.calls.send.get())
+            assertTrue(fixture.send(request))
+            assertEquals(1, fixture.sends())
             assertEquals(1, pendingCallbacks)
-            assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+            assertTrue(fixture.draft().isNullOrEmpty())
             assertNull(fixture.expansion(GROUP_ID))
         }
 
-    /** With staged media, a detached Send releases its claim before transport so the transcript can be kept. */
     @Test
     fun detachedDictationWithStagedMediaRejectsBeforeTransport() =
         runBlocking {
             val fixture = fixture(attachConversationController = false)
-            val photo =
-                SelectedMessageDraftAttachmentFfi(
-                    "photo",
-                    "photo.jpg",
-                    "image/jpeg",
-                    1uL,
-                    null,
-                    null,
-                    null,
-                    emptyList(),
-                )
-            fixture.calls.selectedDraft = SelectedMessageDraftContentFfi(GROUP_ID, "", null, listOf(photo), 1L, 1L)
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            val none = emptyList<Double>()
+            val pic = SelectedMessageDraftAttachmentFfi("photo", "photo.jpg", "image/jpeg", 1uL, null, null, null, none)
+            fixture.calls.selectedDraft = SelectedMessageDraftContentFfi(GROUP_ID, "", null, listOf(pic), 1L, 1L)
             var rejected = 0
-            val request =
-                dictationRequest(fixture.appState, "typed").copy(onDispatchRejectedBeforeTransport = { rejected++ })
-            assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+            val request = fixture.seedTyped().copy(onDispatchRejectedBeforeTransport = { rejected++ })
+            assertFalse(fixture.send(request))
             assertEquals(1, rejected)
-            assertEquals(0, fixture.calls.send.get())
-            assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals(0, fixture.sends())
+            assertEquals("typed", fixture.draft())
         }
 
-    /**
-     * A detached Send hands off at MDK's durable local admission, not relay publication, so the dictation
-     * controls release with the pending row. It never uses the relay-blocking legacy send.
-     */
     @Test
     fun detachedDictationReleasesAtDurableLocalAdmission() =
         runBlocking {
             val fixture = fixture(attachConversationController = false)
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val settled = mutableListOf<Boolean>()
-            val request = dictationRequest(fixture.appState, "typed").copy(onTextSendSettled = { settled += it })
-            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+            val request = fixture.seedTyped().copy(onTextSendSettled = { settled += it })
+            assertTrue(fixture.send(request))
             assertEquals(1, fixture.calls.tokenSend.get())
             assertEquals(0, fixture.calls.legacySend.get())
             assertEquals(listOf(true), settled)
         }
 
-    /** A retried detached admission reuses its token and asks MDK about it first, so it never sends twice. */
     @Test
     fun detachedDictationRetryReusesItsTokenAndProbesFirst() =
         runBlocking {
             val fixture = fixture(attachConversationController = false)
             fixture.calls.tokenSendTransportFailures = 1
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val settled = mutableListOf<Boolean>()
-            val request = dictationRequest(fixture.appState, "typed").copy(onTextSendSettled = { settled += it })
-            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+            val request = fixture.seedTyped().copy(onTextSendSettled = { settled += it })
+            assertTrue(fixture.send(request))
             assertEquals(2, fixture.calls.tokenSend.get())
             val tokens = fixture.calls.sendTokens
             assertEquals(listOf(tokens.first(), tokens.first()), tokens)
-            // One recovery read after the closed transport, one probe before the second admission.
             assertEquals(2, fixture.calls.localSendStatusReads.get())
             assertEquals(0, fixture.calls.legacySend.get())
             assertEquals(listOf(true), settled)
-            assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+            assertTrue(fixture.draft().isNullOrEmpty())
         }
 
     @Test
     fun detachedNativeFailureStillRetainsDraftWithoutPendingCallback() =
         runBlocking {
             val fixture = fixture(sendResult = { error("native refusal") }, attachConversationController = false)
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             var pending = 0
-            val request = dictationRequest(fixture.appState, "typed").copy(onPendingShown = { pending += 1 })
+            val request = fixture.seedTyped().copy(onPendingShown = { pending += 1 })
             val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-            assertTrue(runCatching { fixture.appState.sendDictationTranscriptIfOriginUnchanged(request) }.isFailure)
-            assertEquals(1, fixture.calls.send.get())
+            assertTrue(runCatching { fixture.send(request) }.isFailure)
+            assertEquals(1, fixture.sends())
             assertEquals(0, pending)
-            assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals("typed", fixture.draft())
             assertEquals(retained, fixture.expansion(GROUP_ID))
         }
 
@@ -133,11 +136,10 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
         runBlocking {
             for (editBeforeClaim in listOf(true, false)) {
                 val fixture = fixture()
-                fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
                 var claims = 0
                 var rejections = 0
                 val request =
-                    dictationRequest(fixture.appState, "typed").copy(
+                    fixture.seedTyped().copy(
                         beginDispatch = {
                             claims += 1
                             fixture.conversationController.editingMessageId = REPLY_MESSAGE_ID
@@ -146,14 +148,10 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                         onDispatchRejectedBeforeTransport = { rejections += 1 },
                     )
                 if (editBeforeClaim) fixture.conversationController.editingMessageId = REPLY_MESSAGE_ID
-                val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-                assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+                fixture.assertRejectedPreservingDraftAndExpansion(request)
                 assertEquals(if (editBeforeClaim) 0 else 1, claims)
                 assertEquals(if (editBeforeClaim) 0 else 1, rejections)
-                assertEquals(0, fixture.calls.send.get())
                 assertEquals(REPLY_MESSAGE_ID, fixture.conversationController.editingMessageId)
-                assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-                assertEquals(retained, fixture.expansion(GROUP_ID))
             }
         }
 
@@ -161,40 +159,33 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
     fun mountedGuardRefusalReleasesClaimButPostPendingFailureDoesNot() =
         runBlocking {
             for (guardRefusal in listOf(true, false)) {
-                val fixture =
-                    fixture(
-                        groupRecord = group().copy(unrecoverable = guardRefusal),
-                        sendResult = { error("native refusal") },
-                    )
-                fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+                val grp = group().copy(unrecoverable = guardRefusal)
+                val fixture = fixture(groupRecord = grp, sendResult = { error("native refusal") })
                 var rejections = 0
                 var pending = 0
                 val request =
-                    dictationRequest(fixture.appState, "typed").copy(
+                    fixture.seedTyped().copy(
                         onDispatchRejectedBeforeTransport = { rejections += 1 },
                         onPendingShown = { pending += 1 },
                     )
-                assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+                assertFalse(fixture.send(request))
                 assertEquals(if (guardRefusal) 1 else 0, rejections)
                 assertEquals(if (guardRefusal) 0 else 1, pending)
-                assertEquals(if (guardRefusal) 0 else 1, fixture.calls.send.get())
+                assertEquals(if (guardRefusal) 0 else 1, fixture.sends())
             }
         }
 
-    /** An over-limit dictation sent with no conversation open is refused and its draft kept. */
     @Test
     fun detachedOverLimitDictationIsRefusedBeforeTransport() =
         runBlocking {
             val fixture = fixture(attachConversationController = false)
             val typed = "a".repeat(8_000)
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(typed))
             var rejections = 0
-            val request =
-                dictationRequest(fixture.appState, typed).copy(onDispatchRejectedBeforeTransport = { rejections += 1 })
-            assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-            assertEquals(0, fixture.calls.send.get())
+            val request = fixture.seedTyped(typed).copy(onDispatchRejectedBeforeTransport = { rejections += 1 })
+            assertFalse(fixture.send(request))
+            assertEquals(0, fixture.sends())
             assertEquals(1, rejections)
-            assertEquals(typed, fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals(typed, fixture.draft())
             assertEquals(AppText.Resource(R.string.toast_message_too_long), fixture.appState.toast?.title)
         }
 
@@ -205,80 +196,80 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             val request = dictationRequest(fixture.appState)
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("newer"))
             var dispatchClaims = 0
-            val staleRequest =
-                request.copy(
-                    beginDispatch = {
-                        dispatchClaims += 1
-                        true
-                    },
-                )
-            assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(staleRequest))
+            val staleRequest = request.copy(beginDispatch = { true.also { dispatchClaims += 1 } })
+            assertFalse(fixture.send(staleRequest))
             assertEquals(0, dispatchClaims)
-            assertEquals(0, fixture.calls.send.get())
-            assertEquals("newer", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals(0, fixture.sends())
+            assertEquals("newer", fixture.draft())
         }
 
     @Test
     fun detachedReplyDictationDoesNotSendWithoutItsComposerContext() =
         runBlocking {
             val fixture = fixture(attachConversationController = false)
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             var dispatchClaims = 0
             val request =
-                dictationRequest(fixture.appState, "typed").copy(
+                fixture.seedTyped().copy(
                     replyToMessageIdHex = REPLY_MESSAGE_ID,
-                    beginDispatch = {
-                        dispatchClaims += 1
-                        true
-                    },
+                    beginDispatch = { true.also { dispatchClaims += 1 } },
                 )
-            assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+            assertFalse(fixture.send(request))
             assertEquals(0, dispatchClaims)
-            assertEquals(0, fixture.calls.send.get())
-            assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals(0, fixture.sends())
+            assertEquals("typed", fixture.draft())
         }
 
     @Test
     fun nonReplyDetachAfterDispatchClaimUsesTheProcessTransport() =
         runBlocking {
             val fixture = fixture()
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val request =
-                dictationRequest(fixture.appState, "typed").copy(
+                fixture.seedTyped().copy(
                     beginDispatch = {
                         fixture.appState.detachConversationController(fixture.conversationController)
                         true
                     },
                 )
-            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-            assertEquals(1, fixture.calls.send.get())
+            assertTrue(fixture.send(request))
+            assertEquals(1, fixture.sends())
         }
+
+    private suspend fun LifecycleFixture.assertClaimRejected(
+        replyId: String? = null,
+        checkExpansion: Boolean = true,
+        onClaim: () -> Unit,
+    ) {
+        var claims = 0
+        var rejections = 0
+        val request =
+            seedTyped().copy(
+                replyToMessageIdHex = replyId,
+                beginDispatch = {
+                    claims += 1
+                    onClaim()
+                    true
+                },
+                onDispatchRejectedBeforeTransport = { rejections += 1 },
+            )
+        if (checkExpansion) {
+            assertRejectedPreservingDraftAndExpansion(request)
+        } else {
+            assertFalse(send(request))
+            assertEquals(0, sends())
+            assertEquals("typed", draft())
+        }
+        assertEquals(1, claims)
+        assertEquals(1, rejections)
+    }
 
     @Test
     fun replyDetachAfterDispatchClaimRejectsStandaloneDelivery() =
         runBlocking {
             val fixture = fixture()
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             fixture.conversationController.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
-            var dispatchClaims = 0
-            var preTransportRejections = 0
-            val request =
-                dictationRequest(fixture.appState, "typed").copy(
-                    replyToMessageIdHex = REPLY_MESSAGE_ID,
-                    beginDispatch = {
-                        dispatchClaims += 1
-                        fixture.appState.detachConversationController(fixture.conversationController)
-                        true
-                    },
-                    onDispatchRejectedBeforeTransport = { preTransportRejections += 1 },
-                )
-            val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-            assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-            assertEquals(1, dispatchClaims)
-            assertEquals(1, preTransportRejections)
-            assertEquals(0, fixture.calls.send.get())
-            assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(retained, fixture.expansion(GROUP_ID))
+            fixture.assertClaimRejected(replyId = REPLY_MESSAGE_ID) {
+                fixture.appState.detachConversationController(fixture.conversationController)
+            }
         }
 
     @Test
@@ -286,26 +277,11 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
         runBlocking {
             val fixture = fixture()
             val replacement = ConversationController(appState = fixture.appState, initialGroup = group())
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             fixture.conversationController.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
-            var dispatchClaims = 0
-            var preTransportRejections = 0
-            val request =
-                dictationRequest(fixture.appState, "typed").copy(
-                    replyToMessageIdHex = REPLY_MESSAGE_ID,
-                    beginDispatch = {
-                        dispatchClaims += 1
-                        fixture.appState.attachConversationController(replacement)
-                        true
-                    },
-                    onDispatchRejectedBeforeTransport = { preTransportRejections += 1 },
-                )
             try {
-                assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-                assertEquals(1, dispatchClaims)
-                assertEquals(1, preTransportRejections)
-                assertEquals(0, fixture.calls.send.get())
-                assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+                fixture.assertClaimRejected(replyId = REPLY_MESSAGE_ID, checkExpansion = false) {
+                    fixture.appState.attachConversationController(replacement)
+                }
             } finally {
                 fixture.appState.detachConversationController(replacement)
                 replacement.onCleared()
@@ -316,27 +292,11 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
     fun replyComposerMountedAfterDispatchClaimRejectsTheNonReplySend() =
         runBlocking {
             val fixture = fixture(attachConversationController = false)
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             fixture.conversationController.replyingTo = timelineAppMessage(REPLY_MESSAGE_ID)
-            var dispatchClaims = 0
-            var preTransportRejections = 0
-            val request =
-                dictationRequest(fixture.appState, "typed").copy(
-                    beginDispatch = {
-                        dispatchClaims += 1
-                        fixture.appState.attachConversationController(fixture.conversationController)
-                        true
-                    },
-                    onDispatchRejectedBeforeTransport = { preTransportRejections += 1 },
-                )
-            val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
             try {
-                assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-                assertEquals(1, dispatchClaims)
-                assertEquals(1, preTransportRejections)
-                assertEquals(0, fixture.calls.send.get())
-                assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-                assertEquals(retained, fixture.expansion(GROUP_ID))
+                fixture.assertClaimRejected {
+                    fixture.appState.attachConversationController(fixture.conversationController)
+                }
             } finally {
                 fixture.appState.detachConversationController(fixture.conversationController)
             }
@@ -346,25 +306,14 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
     fun terminallyRejectedDictationSendRestoresDraftAndGeometry() =
         runBlocking {
             val fixture = fixture(sendResult = { throw MarmotKitException.Publish("relay rejected event") })
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
-            val request = dictationRequest(fixture.appState, "typed")
-            val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-            assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-            assertEquals(1, fixture.calls.send.get())
-            assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(retained, fixture.expansion(GROUP_ID))
+            fixture.assertRejectedPreservingDraftAndExpansion(fixture.seedTyped(), expectedSends = 1)
         }
 
     @Test
     fun unexpectedDictationSendFailureRestoresDraftAndGeometry() =
         runBlocking {
             val fixture = fixture(sendResult = { throw IllegalStateException("send rejected") })
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
-            val request = dictationRequest(fixture.appState, "typed")
-            val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-            assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-            assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(retained, fixture.expansion(GROUP_ID))
+            fixture.assertRejectedPreservingDraftAndExpansion(fixture.seedTyped(), expectedSends = null)
         }
 
     @Test
@@ -373,40 +322,26 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             val fixture = fixture()
             val request = dictationRequest(fixture.appState)
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("newer"))
-            val retained =
-                retainExpansion(
-                    fixture.appState,
-                    draftGeneration = fixture.appState.composerDraftGeneration(ACCOUNT_REF, GROUP_ID),
-                )
-            assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-            assertEquals(0, fixture.calls.send.get())
-            assertEquals("newer", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(retained, fixture.expansion(GROUP_ID))
+            val gen = fixture.appState.composerDraftGeneration(ACCOUNT_REF, GROUP_ID)
+            fixture.assertRejectedPreservingDraftAndExpansion(request, expectedDraft = "newer", draftGeneration = gen)
         }
 
     @Test
     fun cancelledDispatchNeverSendsOrClearsGeometry() =
         runBlocking {
             val fixture = fixture()
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
-            val request = dictationRequest(fixture.appState, "typed").copy(beginDispatch = { false })
-            val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-            assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-            assertEquals(0, fixture.calls.send.get())
-            assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-            assertEquals(retained, fixture.expansion(GROUP_ID))
+            fixture.assertRejectedPreservingDraftAndExpansion(fixture.seedTyped().copy(beginDispatch = { false }))
         }
 
     @Test
     fun acceptedDictationSendAdvancesTheDraftFenceWithoutCreatingGeometry() =
         runBlocking {
             val fixture = fixture()
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
-            val request = dictationRequest(fixture.appState, "typed")
+            val request = fixture.seedTyped()
             val other = retainExpansion(fixture.appState, OTHER_GROUP)
-            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+            assertTrue(fixture.send(request))
             assertTrue(fixture.appState.composerDraftGeneration(ACCOUNT_REF, GROUP_ID) > request.expectedDraftRevision)
-            assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+            assertTrue(fixture.draft().isNullOrEmpty())
             assertNull(fixture.expansion(GROUP_ID))
             assertEquals(other, fixture.expansion(OTHER_GROUP))
         }
@@ -423,9 +358,9 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             appState = fixture.appState
             val request = dictationRequest(appState)
             retainExpansion(appState, draftGeneration = request.expectedDraftRevision)
-            assertTrue(appState.sendDictationTranscriptIfOriginUnchanged(request))
-            assertEquals(1, fixture.calls.send.get())
-            assertEquals("newer", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertTrue(fixture.send(request))
+            assertEquals(1, fixture.sends())
+            assertEquals("newer", fixture.draft())
             assertNull(appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
         }
 
@@ -436,29 +371,23 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
             val newer = RetainedComposerExpansion(RetainedComposerExpansionMode.Manual, 320f)
             val fixture =
                 fixture(sendResult = {
-                    appState.composerExpansionStateRetention.update(
-                        ACCOUNT_REF,
-                        GROUP_ID,
-                        newer,
-                        appState.composerDraftGeneration(ACCOUNT_REF, GROUP_ID),
-                    )
+                    val gen = appState.composerDraftGeneration(ACCOUNT_REF, GROUP_ID)
+                    appState.composerExpansionStateRetention.update(ACCOUNT_REF, GROUP_ID, newer, gen)
                     successfulSendSummary()
                 })
             appState = fixture.appState
             val request = dictationRequest(appState)
             retainExpansion(appState, draftGeneration = request.expectedDraftRevision)
-            assertTrue(appState.sendDictationTranscriptIfOriginUnchanged(request))
-            assertEquals(1, fixture.calls.send.get())
-            assertTrue(appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+            assertTrue(fixture.send(request))
+            assertEquals(1, fixture.sends())
+            assertTrue(fixture.draft().isNullOrEmpty())
             assertEquals(newer, appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
         }
 
-    /** Dictation Send with attachments on the shelf goes through the composer's attachment send, not a text send. */
     @Test
     fun dictationSendWithStagedAttachmentsCarriesThemAndNeverSendsTextOnly() =
         runBlocking {
             val fixture = fixture()
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             val captions = mutableListOf<String>()
             fixture.conversationController.stagedAttachmentSender =
                 StagedAttachmentSender(hasStaged = { true }, isBusy = { false }) { caption, onResult ->
@@ -466,45 +395,40 @@ internal class ComposerExpansionDestructiveLifecycleTest : ComposerExpansionDest
                     onResult(true)
                 }
             var pendingCallbacks = 0
-            val request = dictationRequest(fixture.appState, "typed").copy(onPendingShown = { pendingCallbacks += 1 })
-            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+            val request = fixture.seedTyped().copy(onPendingShown = { pendingCallbacks += 1 })
+            assertTrue(fixture.send(request))
             assertEquals(listOf("typed spoken"), captions)
-            assertEquals(0, fixture.calls.send.get())
+            assertEquals(0, fixture.sends())
             assertEquals(1, pendingCallbacks)
         }
 
-    /** A busy shelf publishes nothing and releases the claim, so the transcript returns to the draft. */
     @Test
     fun dictationSendRefusedByTheAttachmentShelfNeverFallsBackToTextOnly() =
         runBlocking {
             val fixture = fixture()
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             var dispatches = 0
             fixture.conversationController.stagedAttachmentSender =
                 StagedAttachmentSender(hasStaged = { true }, isBusy = { true }) { _, _ -> dispatches += 1 }
             var releasedClaims = 0
             val request =
-                dictationRequest(fixture.appState, "typed").copy(
+                fixture.seedTyped().copy(
                     onPendingShown = { error("nothing was published") },
                     onDispatchRejectedBeforeTransport = { releasedClaims += 1 },
                 )
-            assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+            assertFalse(fixture.send(request))
             assertEquals(0, dispatches)
-            assertEquals(0, fixture.calls.send.get())
+            assertEquals(0, fixture.sends())
             assertEquals(1, releasedClaims)
-            assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals("typed", fixture.draft())
         }
 
-    /** A registered but empty shelf leaves dictation on its ordinary text send. */
     @Test
     fun dictationSendWithAnEmptyShelfStaysOnTheTextPath() =
         runBlocking {
             val fixture = fixture()
-            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
             fixture.conversationController.stagedAttachmentSender =
                 StagedAttachmentSender(hasStaged = { false }, isBusy = { false }) { _, _ -> error("empty shelf") }
-            val request = dictationRequest(fixture.appState, "typed")
-            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-            assertEquals(1, fixture.calls.send.get())
+            assertTrue(fixture.send(fixture.seedTyped()))
+            assertEquals(1, fixture.sends())
         }
 }

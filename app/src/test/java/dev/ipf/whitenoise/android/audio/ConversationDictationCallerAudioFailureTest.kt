@@ -30,9 +30,8 @@ class ConversationDictationCallerAudioFailureTest {
         ).forEach(::verifyRecorderFailure)
     }
 
-    private fun verifyRecorderFailure(fault: ReadFault) {
-        val fixture = RecorderFaultFixture(fault)
-        with(fixture) {
+    private fun verifyRecorderFailure(fault: ReadFault) =
+        with(RecorderFaultFixture(fault)) {
             try {
                 assertTrue(capture.start())
                 readEntered.awaitSignal()
@@ -59,28 +58,21 @@ class ConversationDictationCallerAudioFailureTest {
                 continueRelease.countDown()
                 closed.awaitSignal()
             } finally {
-                continueRead.countDown()
-                continueRelease.countDown()
-                stream.cancel()
-                stream.closeProviderEnd()
-                capture.discard {}
+                cleanup()
             }
         }
-    }
 
     /** Explicit Retry consumes a terminal receipt without claiming that blocked native release finished. */
     @Test
-    fun retainedRetryConsumesOnlyTheExistingCaptureFailure() {
-        val f = RecorderFaultFixture(ReadFault(-6))
-        with(f) {
+    fun retainedRetryConsumesOnlyTheExistingCaptureFailure() =
+        with(RecorderFaultFixture(ReadFault(-6))) {
             try {
                 assertTrue(capture.start())
                 readEntered.awaitSignal()
                 continueRead.countDown()
                 releaseEntered.awaitSignal()
                 capture.acknowledgeRetainedFailure()
-                stream.cancel()
-                stream.closeProviderEnd()
+                stream.closeQuietly()
                 val next = checkNotNull(capture.openProviderStream { throw AssertionError("old failure replayed") })
                 try {
                     shadowOf(Looper.getMainLooper()).idle()
@@ -98,24 +90,17 @@ class ConversationDictationCallerAudioFailureTest {
                     assertEquals(1, starts.get())
                     assertEquals(1L, closed.count)
                 } finally {
-                    next.cancel()
-                    next.closeProviderEnd()
+                    next.closeQuietly()
                 }
             } finally {
-                continueRead.countDown()
-                continueRelease.countDown()
-                stream.cancel()
-                stream.closeProviderEnd()
-                capture.discard {}
+                cleanup()
             }
         }
-    }
 
     /** A recorder failure occurring after Retry's receipt check still reaches recovery. */
     @Test
-    fun retainedRetryDoesNotSuppressAFutureTailReadFailure() {
-        val f = RecorderFaultFixture(ReadFault(-6, finishRequested = true))
-        with(f) {
+    fun retainedRetryDoesNotSuppressAFutureTailReadFailure() =
+        with(RecorderFaultFixture(ReadFault(-6, finishRequested = true))) {
             try {
                 assertTrue(capture.start())
                 readEntered.awaitSignal()
@@ -128,14 +113,9 @@ class ConversationDictationCallerAudioFailureTest {
                 assertArrayEquals(byteArrayOf(1, 0, 2, 0), checkNotNull(buffer.poll()).pcm)
                 assertEquals(1L, closed.count)
             } finally {
-                continueRead.countDown()
-                continueRelease.countDown()
-                stream.cancel()
-                stream.closeProviderEnd()
-                capture.discard {}
+                cleanup()
             }
         }
-    }
 
     private inner class RecorderFaultFixture(
         private val fault: ReadFault,
@@ -149,59 +129,48 @@ class ConversationDictationCallerAudioFailureTest {
         val reads = AtomicInteger(0)
         val failures = CopyOnWriteArrayList<ConversationDictationFailure>()
         val device =
-            object : ConversationDictationAudioCaptureDevice {
-                override val initialized = true
-                override val recording = true
-
-                override fun start() {
-                    starts.incrementAndGet()
-                }
-
-                override fun stop() = Unit
-
-                override fun release() {
+            scriptedCaptureDevice(
+                onStart = { starts.incrementAndGet() },
+                onRelease = {
                     releaseEntered.countDown()
                     continueRelease.awaitSignal()
-                }
-
-                override fun read(
-                    target: ShortArray,
-                    waitForSamples: Boolean,
-                ): Int {
+                },
+                onRead = { target, waitForSamples ->
                     if (reads.incrementAndGet() == 1) {
                         readEntered.countDown()
                         continueRead.awaitSignal()
                         target[0] = 1
                         target[1] = 2
-                        return 2
+                        2
+                    } else {
+                        assertEquals(!fault.finishRequested, waitForSamples)
+                        if (fault.throws) throw IllegalStateException("recorder died")
+                        fault.result
                     }
-                    assertEquals(!fault.finishRequested, waitForSamples)
-                    if (fault.throws) throw IllegalStateException("recorder died")
-                    return fault.result
-                }
-            }
+                },
+            )
         val buffer = ConversationDictationAudioChunkBuffer(sessionId = 1L, chunkBytes = 8, maxBufferedBytes = 16)
         val written = CopyOnWriteArrayList<Byte>()
         val capture =
-            ConversationDictationCallerAudio(
-                device,
-                buffer,
-                pipeWriter =
-                    ConversationDictationAudioPipeWriter { _, source, offset, length ->
-                        written.addAll(source.slice(offset until offset + length))
-                        length
-                    },
-            )
-        val listener = failureListener(failures)
+            ConversationDictationCallerAudio(device, buffer, pipeWriter = { _, source, offset, length ->
+                written.addAll(source.slice(offset until offset + length))
+                length
+            })
         val stream =
             checkNotNull(
                 capture.openProviderStream(
-                    mainThreadDictationCallerAudioFailure(listener, capture::acknowledgeFailure),
+                    mainThreadDictationCallerAudioFailure(failureListener(failures), capture::acknowledgeFailure),
                 ),
             )
 
         init {
             capture.onCaptureClosed(closed::countDown)
+        }
+
+        fun cleanup() {
+            continueRead.countDown()
+            continueRelease.countDown()
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -214,27 +183,19 @@ class ConversationDictationCallerAudioFailureTest {
             val closed = CountDownLatch(1)
             val failures = CopyOnWriteArrayList<ConversationDictationCallerAudioFailure>()
             val device =
-                object : ConversationDictationAudioCaptureDevice {
-                    override val initialized = true
-                    override val recording = true
-
-                    override fun start() = Unit
-
-                    override fun stop() = stopped.countDown()
-
-                    override fun release() = Unit
-
-                    override fun read(
-                        target: ShortArray,
-                        waitForSamples: Boolean,
-                    ): Int {
+                scriptedCaptureDevice(
+                    onStop = stopped::countDown,
+                    onRead = { _, _ ->
                         readEntered.countDown()
                         stopped.awaitSignal()
                         throw IllegalStateException("read interrupted by native stop")
-                    }
-                }
-            val buffer = ConversationDictationAudioChunkBuffer(sessionId = 2L, chunkBytes = 8, maxBufferedBytes = 16)
-            val capture = ConversationDictationCallerAudio(device, buffer)
+                    },
+                )
+            val capture =
+                ConversationDictationCallerAudio(
+                    device,
+                    ConversationDictationAudioChunkBuffer(sessionId = 2L, chunkBytes = 8, maxBufferedBytes = 16),
+                )
             val stream = checkNotNull(capture.openProviderStream(failures::add))
             try {
                 assertTrue(capture.start())
@@ -244,9 +205,7 @@ class ConversationDictationCallerAudioFailureTest {
                 assertTrue(failures.isEmpty())
             } finally {
                 stopped.countDown()
-                stream.cancel()
-                stream.closeProviderEnd()
-                capture.discard {}
+                stream.closeAndDiscard(capture)
             }
         }
     }
@@ -255,25 +214,9 @@ class ConversationDictationCallerAudioFailureTest {
     @Test
     fun unacceptedQueuedFailureIsDeliveredToTheNextStreamUntilConsumed() {
         val finished = CountDownLatch(1)
-        val device =
-            object : ConversationDictationAudioCaptureDevice {
-                override val initialized = true
-                override val recording = true
-
-                override fun start() = Unit
-
-                override fun stop() = Unit
-
-                override fun release() = finished.countDown()
-
-                override fun read(
-                    target: ShortArray,
-                    waitForSamples: Boolean,
-                ): Int = -6
-            }
         val capture =
             ConversationDictationCallerAudio(
-                device,
+                scriptedCaptureDevice(onRelease = finished::countDown, onRead = { _, _ -> -6 }),
                 ConversationDictationAudioChunkBuffer(sessionId = 3L, chunkBytes = 8, maxBufferedBytes = 16),
             )
         val oldFailures = CopyOnWriteArrayList<ConversationDictationCallerAudioFailure>()
@@ -282,8 +225,7 @@ class ConversationDictationCallerAudioFailureTest {
             assertTrue(capture.start())
             finished.awaitSignal()
             assertEquals(listOf(ConversationDictationCallerAudioFailure.CaptureFailed), oldFailures)
-            old.cancel()
-            old.closeProviderEnd()
+            old.closeQuietly()
             val nextFailures = CopyOnWriteArrayList<ConversationDictationFailure>()
             val next =
                 checkNotNull(
@@ -297,11 +239,8 @@ class ConversationDictationCallerAudioFailureTest {
             assertTrue(nextFailures.isEmpty())
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(listOf(ConversationDictationFailure.Unknown), nextFailures)
-            next.cancel()
-            next.closeProviderEnd()
-            val last = checkNotNull(capture.openProviderStream { throw AssertionError("failure already consumed") })
-            last.cancel()
-            last.closeProviderEnd()
+            next.closeQuietly()
+            checkNotNull(capture.openProviderStream { throw AssertionError("failure already consumed") }).closeQuietly()
         } finally {
             old.closeProviderEnd()
             capture.discard {}
@@ -309,18 +248,10 @@ class ConversationDictationCallerAudioFailureTest {
     }
 
     private fun failureListener(failures: MutableList<ConversationDictationFailure>) =
-        object : ConversationDictationRecognitionListener {
-            override fun onReady() = Unit
-
-            override fun onEndOfSpeech() = Unit
-
-            override fun onResult(transcript: String?) = Unit
-
-            override fun onError(error: ConversationDictationFailure) {
-                assertEquals(Looper.getMainLooper(), Looper.myLooper())
-                failures.add(error)
-            }
-        }
+        testRecognitionListener(onError = {
+            assertEquals(Looper.getMainLooper(), Looper.myLooper())
+            failures.add(it)
+        })
 
     private data class ReadFault(
         val result: Int = -6,

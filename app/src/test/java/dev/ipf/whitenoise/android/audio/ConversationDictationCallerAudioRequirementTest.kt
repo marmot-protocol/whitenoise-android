@@ -1,19 +1,10 @@
 package dev.ipf.whitenoise.android.audio
 
 import android.app.Application
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.content.pm.ResolveInfo
-import android.content.pm.ServiceInfo
-import android.content.pm.Signature
-import android.content.pm.SigningInfo
 import android.os.Build
 import android.provider.Settings
-import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -24,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSpeechRecognizer
+import java.time.Duration
 
 /** Covers how installed state and recorded verdicts decide which dictation surface can capture. */
 @RunWith(RobolectricTestRunner::class)
@@ -41,92 +33,46 @@ class ConversationDictationCallerAudioRequirementTest {
             VOICE_RECOGNITION_SERVICE_SETTING,
             "$PROVIDER/$PROVIDER.Recognition",
         )
-
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.NotNeeded,
-            platform.callerAudioRequirement(),
-        )
+        assertEquals(ConversationDictationCallerAudioRequirement.NotNeeded, platform.callerAudioRequirement())
     }
 
     @Test
     fun aPreinstalledRecognizerSkipsTheProbeEvenWithoutASystemSelection() {
         installProvider(system = true)
         record("unsupported")
-
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.NotNeeded,
-            platform.callerAudioRequirement(),
-        )
-        assertEquals(listOf(ConversationDictationCallerAudioRequirement.NotNeeded), probeAnswers())
+        assertRequirementAndProbe(ConversationDictationCallerAudioRequirement.NotNeeded)
     }
 
     @Test
     fun anUnaskedProviderBuildLeavesTheAnswerUnestablished() {
         installProvider()
-
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.Unknown,
-            platform.callerAudioRequirement(),
-        )
+        assertEquals(ConversationDictationCallerAudioRequirement.Unknown, platform.callerAudioRequirement())
     }
 
     @Test
     fun aRecordedSupportedAnswerKeepsTheInAppControlsWithoutAskingAgain() {
         installProvider()
         record("supported")
-
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.Supported,
-            platform.callerAudioRequirement(),
-        )
-        assertEquals(
-            listOf(ConversationDictationCallerAudioRequirement.Supported),
-            probeAnswers(),
-        )
+        assertRequirementAndProbe(ConversationDictationCallerAudioRequirement.Supported)
     }
 
     @Test
     fun aRecordedRefusalRoutesToTheProvidersOwnRecognitionUi() {
         installProvider()
         record("unsupported")
-
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.Unsupported,
-            platform.callerAudioRequirement(),
-        )
-        assertEquals(
-            listOf(ConversationDictationCallerAudioRequirement.Unsupported),
-            probeAnswers(),
-        )
+        assertRequirementAndProbe(ConversationDictationCallerAudioRequirement.Unsupported)
     }
 
     @Test
     fun aProviderVersionThatCannotBeReadStaysUnknownAndPersistsNoVerdict() {
-        // The recognition service resolves, but its package is not readable, so no verdict can be
-        // keyed to an installed build.
-        installRecognitionService()
-
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.Unknown,
-            platform.callerAudioRequirement(),
-        )
-        assertEquals(
-            listOf(ConversationDictationCallerAudioRequirement.Unknown),
-            probeAnswers(),
-        )
+        context.installTestRecognitionService(packageName = PROVIDER, installPackage = false)
+        assertRequirementAndProbe(ConversationDictationCallerAudioRequirement.Unknown)
         assertTrue(recordedKeys().isEmpty())
     }
 
     @Test
     fun noInstalledProviderStaysUnknownAndPersistsNoVerdict() {
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.Unknown,
-            platform.callerAudioRequirement(),
-        )
-        assertEquals(
-            listOf(ConversationDictationCallerAudioRequirement.Unknown),
-            probeAnswers(),
-        )
+        assertRequirementAndProbe(ConversationDictationCallerAudioRequirement.Unknown)
         assertTrue(recordedKeys().isEmpty())
     }
 
@@ -134,21 +80,12 @@ class ConversationDictationCallerAudioRequirementTest {
     @Config(sdk = [Build.VERSION_CODES.S])
     fun beforeTiramisuThereAreNoCallerAudioExtrasSoOnlyProviderUiCanCapture() {
         installProvider()
-
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.Unsupported,
-            platform.callerAudioRequirement(),
-        )
+        assertEquals(ConversationDictationCallerAudioRequirement.Unsupported, platform.callerAudioRequirement())
     }
 
     @Test
     fun aProviderThatReadsTheEmptyDescriptorAnswersSupportedAndIsAskedOnlyOnce() {
-        installProvider()
-        val answers = mutableListOf<ConversationDictationCallerAudioRequirement>()
-
-        val handle = platform.probeCallerAudioSupport { answers += it }
-        shadowOf(context.mainLooper).idle()
-        // An empty utterance is the answer of a provider that read the caller descriptor.
+        val (handle, answers) = startProbe()
         answerProbe(SpeechRecognizer.ERROR_NO_MATCH)
 
         assertEquals(listOf(ConversationDictationCallerAudioRequirement.Supported), answers)
@@ -156,56 +93,37 @@ class ConversationDictationCallerAudioRequirementTest {
             setOf("caller_audio_support_component:$PROVIDER/$PROVIDER.Recognition:$VERSION_CODE"),
             recordedKeys(),
         )
-
         handle.cancel()
         shadowOf(context.mainLooper).idle()
-
-        // The recorded verdict answers the next start without binding the provider again.
-        assertEquals(
-            ConversationDictationCallerAudioRequirement.Supported,
-            platform.callerAudioRequirement(),
-        )
+        assertEquals(ConversationDictationCallerAudioRequirement.Supported, platform.callerAudioRequirement())
         assertEquals(listOf(ConversationDictationCallerAudioRequirement.Supported), answers)
     }
 
     @Test
     fun aProbeCancelledBeforeItsAnswerReportsNothingAndRecordsNoVerdict() {
-        installProvider()
-        val answers = mutableListOf<ConversationDictationCallerAudioRequirement>()
-
-        val handle = platform.probeCallerAudioSupport { answers += it }
-        shadowOf(context.mainLooper).idle()
+        val (handle, answers) = startProbe()
         handle.cancel()
         answerProbe(SpeechRecognizer.ERROR_CLIENT)
-
         assertTrue(answers.isEmpty())
         assertTrue(recordedKeys().isEmpty())
     }
 
     @Test
     fun cancellingAfterTheTerminalAnswerBeforeDeliveryDoesNotCacheOrCallback() {
-        installProvider()
-        val answers = mutableListOf<ConversationDictationCallerAudioRequirement>()
-        val handle = platform.probeCallerAudioSupport { answers += it }
-        shadowOf(context.mainLooper).idle()
-        val recognizer = checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
-
-        shadowOf(recognizer).triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
+        val (handle, answers) = startProbe()
+        shadowOf(checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
+            .triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
         handle.cancel()
         shadowOf(context.mainLooper).idle()
-
         assertTrue(answers.isEmpty())
         assertTrue(recordedKeys().isEmpty())
     }
 
     @Test
     fun aProviderUpgradeBeforeDeliveryInvalidatesTheProbeAnswer() {
-        installProvider()
-        val answers = mutableListOf<ConversationDictationCallerAudioRequirement>()
-        val handle = platform.probeCallerAudioSupport { answers += it }
-        shadowOf(context.mainLooper).idle()
-        val recognizer = checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
-        shadowOf(recognizer).triggerOnError(SpeechRecognizer.ERROR_CLIENT)
+        val (handle, answers) = startProbe()
+        shadowOf(checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
+            .triggerOnError(SpeechRecognizer.ERROR_CLIENT)
         val packageInfo = context.packageManager.getPackageInfo(PROVIDER, PackageManager.GET_SIGNING_CERTIFICATES)
         packageInfo.longVersionCode = VERSION_CODE + 1
         shadowOf(context.packageManager).installPackage(packageInfo)
@@ -218,12 +136,9 @@ class ConversationDictationCallerAudioRequirementTest {
 
     @Test
     fun aProbeTimeoutIsUnknownAndCannotBeReplacedByALateTerminalAnswer() {
-        installProvider()
-        val answers = mutableListOf<ConversationDictationCallerAudioRequirement>()
-        val handle = platform.probeCallerAudioSupport { answers += it }
-        shadowOf(context.mainLooper).idle()
+        val (handle, answers) = startProbe()
         val recognizer = checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
-        shadowOf(context.mainLooper).idleFor(java.time.Duration.ofSeconds(5))
+        shadowOf(context.mainLooper).idleFor(Duration.ofSeconds(5))
         shadowOf(recognizer).triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
         shadowOf(context.mainLooper).idle()
 
@@ -232,10 +147,27 @@ class ConversationDictationCallerAudioRequirementTest {
         handle.cancel()
     }
 
+    private data class ActiveProbe(
+        val handle: ConversationDictationTimeoutHandle,
+        val answers: MutableList<ConversationDictationCallerAudioRequirement>,
+    )
+
+    private fun startProbe(): ActiveProbe {
+        installProvider()
+        val answers = mutableListOf<ConversationDictationCallerAudioRequirement>()
+        val handle = platform.probeCallerAudioSupport { answers += it }
+        shadowOf(context.mainLooper).idle()
+        return ActiveProbe(handle, answers)
+    }
+
+    private fun assertRequirementAndProbe(expected: ConversationDictationCallerAudioRequirement) {
+        assertEquals(expected, platform.callerAudioRequirement())
+        assertEquals(listOf(expected), probeAnswers())
+    }
+
     /** Delivers one terminal provider answer to the running probe and drains the main looper. */
     private fun answerProbe(errorCode: Int) {
-        val recognizer = checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
-        shadowOf(recognizer).triggerOnError(errorCode)
+        shadowOf(checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer())).triggerOnError(errorCode)
         shadowOf(context.mainLooper).idle()
     }
 
@@ -257,52 +189,14 @@ class ConversationDictationCallerAudioRequirementTest {
 
     private fun recordedKeys(): Set<String> =
         preferences()
-            .all
-            .keys
+            .all.keys
             .filter { it.startsWith("caller_audio_support_component:") }
             .toSet()
 
     private fun preferences() = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
 
     private fun installProvider(system: Boolean = false) {
-        installRecognitionService()
-        shadowOf(context.packageManager).installPackage(
-            PackageInfo().apply {
-                packageName = PROVIDER
-                longVersionCode = VERSION_CODE
-                applicationInfo =
-                    ApplicationInfo().apply {
-                        packageName = PROVIDER
-                        if (system) flags = flags or ApplicationInfo.FLAG_SYSTEM
-                    }
-                signingInfo =
-                    SigningInfo().also {
-                        shadowOf(it).setSignatures(arrayOf(Signature(byteArrayOf(1, 2, 3))))
-                    }
-            },
-        )
-    }
-
-    @Suppress("DEPRECATION")
-    private fun installRecognitionService() {
-        shadowOf(context.packageManager).addResolveInfoForIntent(
-            Intent(RecognitionService.SERVICE_INTERFACE),
-            ResolveInfo().apply {
-                serviceInfo =
-                    ServiceInfo().apply {
-                        permission = "android.permission.BIND_RECOGNITION_SERVICE"
-                        packageName = PROVIDER
-                        name = ComponentName(PROVIDER, "$PROVIDER.Recognition").className
-                        enabled = true
-                        exported = true
-                        applicationInfo =
-                            ApplicationInfo().apply {
-                                enabled = true
-                                packageName = PROVIDER
-                            }
-                    }
-            },
-        )
+        context.installTestRecognitionService(packageName = PROVIDER, systemApp = system)
     }
 
     private companion object {

@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
+import android.graphics.Bitmap
 import android.os.Looper
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import dev.ipf.whitenoise.android.ui.conversation.media.canRequestAttachmentOpen
 import dev.ipf.whitenoise.android.ui.conversation.media.shouldStartAttachmentDownload
 import kotlinx.coroutines.CoroutineScope
@@ -13,8 +15,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,46 +33,44 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class MediaMemoryCacheEvictionTest {
-    /** Each displayed owner releases only its own hold, and repeated disposal cannot retire another owner. */
     @Test
     fun overlappingThumbnailHoldsReleaseIndependently() {
         MediaDownloadIntegrationFixture().use { fixture ->
-            val bitmap = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
             val state = fixture.state
             state.cacheMediaThumbnail("held", bitmap)
             val first = state.retainMediaThumbnail("held")
             val second = state.retainMediaThumbnail("held")
             first.close()
             first.close()
-            state.trimPresentationMemory(dev.ipf.whitenoise.android.media.PresentationMemoryTrim.EMPTY)
-            org.junit.Assert.assertSame(bitmap, state.cachedMediaThumbnail("held"))
+            state.trimPresentationMemory(PresentationMemoryTrim.EMPTY)
+            assertSame(bitmap, state.cachedMediaThumbnail("held"))
             second.close()
-            state.trimPresentationMemory(dev.ipf.whitenoise.android.media.PresentationMemoryTrim.EMPTY)
-            org.junit.Assert.assertNull(state.cachedMediaThumbnail("held"))
+            state.trimPresentationMemory(PresentationMemoryTrim.EMPTY)
+            assertNull(state.cachedMediaThumbnail("held"))
         }
     }
 
-    /** L1 trim releases counted bytes without recycling drawn pixels or erasing retained disk media. */
     @Test
     fun backgroundTrimPreservesDisplayedPixelsAndDurableMedia() =
         runBlocking {
             MediaDownloadIntegrationFixture().use { fixture ->
                 val state = fixture.state
                 val bytes = byteArrayOf(1, 2, 3)
-                val bitmap = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+                val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
                 state.cacheMediaPlaintext("trim-media", bytes)
                 state.cacheMediaThumbnail("trim-media", bitmap)
                 fixture.disk.put("trim-media", bytes)
                 val revision = state.mediaCacheRevision.value
                 val thumbnailRevision = state.mediaThumbnailRevision.value
-                state.trimPresentationMemory(dev.ipf.whitenoise.android.media.PresentationMemoryTrim.EMPTY)
-                org.junit.Assert.assertNull(state.cachedMediaPlaintext("trim-media"))
-                org.junit.Assert.assertNull(state.cachedMediaThumbnail("trim-media"))
-                org.junit.Assert.assertFalse(bitmap.isRecycled)
-                org.junit.Assert.assertArrayEquals(bytes, fixture.disk.get("trim-media"))
+                state.trimPresentationMemory(PresentationMemoryTrim.EMPTY)
+                assertNull(state.cachedMediaPlaintext("trim-media"))
+                assertNull(state.cachedMediaThumbnail("trim-media"))
+                assertFalse(bitmap.isRecycled)
+                assertArrayEquals(bytes, fixture.disk.get("trim-media"))
                 assertEquals(revision + 1, state.mediaCacheRevision.value)
                 assertEquals(thumbnailRevision + 1, state.mediaThumbnailRevision.value)
-                state.trimPresentationMemory(dev.ipf.whitenoise.android.media.PresentationMemoryTrim.EMPTY)
+                state.trimPresentationMemory(PresentationMemoryTrim.EMPTY)
                 assertEquals(revision + 1, state.mediaCacheRevision.value)
                 assertEquals(thumbnailRevision + 1, state.mediaThumbnailRevision.value)
                 assertTrue("trim must not start native acquisition", fixture.calls.isEmpty())
@@ -110,24 +113,15 @@ class MediaMemoryCacheEvictionTest {
                     val coordinator = AttachmentTransferCoordinator(scope)
                     state.cacheMediaPlaintext("l1-only", byteArrayOf(1, 2, 3))
                     val transfer = coordinator.acquireState("l1-only", initiallyAvailable = true)
-                    state.trimPresentationMemory(dev.ipf.whitenoise.android.media.PresentationMemoryTrim.EMPTY)
+                    state.trimPresentationMemory(PresentationMemoryTrim.EMPTY)
                     coordinator.refresh("l1-only") {
                         state.cachedMediaPlaintext("l1-only") != null || fixture.disk.get("l1-only") != null
                     }
                     assertEquals(AttachmentTransferState.NotRetained, transfer.value)
+                    val progress =
+                        NativeAttachmentProgress(AttachmentTransferStateFfi.NOT_REQUESTED, 0uL, 0uL, null, null, null)
                     val displayed =
-                        attachmentFilePresentationState(
-                            transfer.value,
-                            NativeAttachmentProgress(
-                                AttachmentTransferStateFfi.NOT_REQUESTED,
-                                0uL,
-                                0uL,
-                                null,
-                                null,
-                                null,
-                            ),
-                            AttachmentCancellationState.None,
-                        )
+                        attachmentFilePresentationState(transfer.value, progress, AttachmentCancellationState.None)
                     assertEquals(AttachmentTransferState.NotRetained, displayed)
                     assertFalse(shouldStartAttachmentDownload(displayed, true, 1uL, mine = false))
                     assertTrue(canRequestAttachmentOpen(displayed, 1uL, mine = false))
@@ -145,14 +139,10 @@ class MediaMemoryCacheEvictionTest {
         val threads = mutableListOf<String>()
         newSingleThreadContext("media-memory-evict-main").use { dispatcher ->
             runBlocking {
-                removeMediaMemoryCacheKeys(
-                    cacheKeys = listOf("one", "two"),
-                    dispatcher = dispatcher,
-                    removeEntry = { key ->
-                        removals += key
-                        threads += Thread.currentThread().name
-                    },
-                )
+                removeMediaMemoryCacheKeys(listOf("one", "two"), dispatcher) { key ->
+                    removals += key
+                    threads += Thread.currentThread().name
+                }
             }
         }
         assertEquals(listOf("one", "two"), removals)
@@ -172,14 +162,10 @@ class MediaMemoryCacheEvictionTest {
             val job =
                 CoroutineScope(background).launch {
                     runCatching {
-                        removeMediaMemoryCacheKeys(
-                            cacheKeys = listOf("one", "two"),
-                            dispatcher = Dispatchers.Main.immediate,
-                            removeEntry = { key ->
-                                assertMainThread(checkingEnabled = true) { "media L1 removal" }
-                                removals += key
-                            },
-                        )
+                        removeMediaMemoryCacheKeys(listOf("one", "two"), Dispatchers.Main.immediate) { key ->
+                            assertMainThread(checkingEnabled = true) { "media L1 removal" }
+                            removals += key
+                        }
                     }.onFailure(failure::set)
                     completed.set(true)
                 }

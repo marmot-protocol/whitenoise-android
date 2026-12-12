@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ComposerExpansionStateRetentionTest {
-    /** A group id is insufficient ownership: account and conversation must both match. */
     @Test
     fun stableAccountConversationLookupRetainsManualAndFullScreenChoices() {
         val retention = ComposerExpansionStateRetention()
@@ -20,7 +19,6 @@ class ComposerExpansionStateRetentionTest {
         assertNull(retention.preferenceFor(ACCOUNT_B, GROUP_B))
     }
 
-    /** Ordinary text mutations advance stale-send fencing without changing the chosen height. */
     @Test
     fun clearingTextAdvancesTheDraftFenceWithoutResettingTheChoice() {
         val retention = ComposerExpansionStateRetention()
@@ -29,7 +27,6 @@ class ComposerExpansionStateRetentionTest {
         assertEquals(manual(240f), retention.preferenceFor(ACCOUNT_A, GROUP_A))
     }
 
-    /** Optimistic acceptance is reversible until MDK reports a terminal outcome. */
     @Test
     fun acceptedSendPresentsAutomaticThenTerminalFailureRestoresTheOverride() {
         val retention = ComposerExpansionStateRetention()
@@ -38,16 +35,13 @@ class ComposerExpansionStateRetentionTest {
         assertTrue(retention.onSendAccepted(ACCOUNT_A, GROUP_A, 3L, revision))
         assertNull(retention.preferenceFor(ACCOUNT_A, GROUP_A))
         assertEquals(
-            listOf(
-                SavedComposerExpansion(ACCOUNT_A, GROUP_A, RetainedComposerExpansionMode.Manual, manualHeightDp = 240f),
-            ),
+            listOf(SavedComposerExpansion(ACCOUNT_A, GROUP_A, RetainedComposerExpansionMode.Manual, 240f)),
             retention.savedRecords(),
         )
         assertTrue(retention.onSendTerminalFailure(ACCOUNT_A, GROUP_A, 3L, revision))
         assertEquals(manual(240f), retention.preferenceFor(ACCOUNT_A, GROUP_A))
     }
 
-    /** A durable result removes only the UI revision captured by that send. */
     @Test
     fun durableAcceptanceDeletesOnlyTheCapturedDraftOverride() {
         val retention = ComposerExpansionStateRetention()
@@ -59,7 +53,6 @@ class ComposerExpansionStateRetentionTest {
         assertTrue(retention.savedRecords().isEmpty())
     }
 
-    /** Older send callbacks cannot overwrite a newer edit or resize. */
     @Test
     fun newerDraftOrResizeMakesEveryOldSendCallbackStale() {
         val retention = ComposerExpansionStateRetention()
@@ -74,7 +67,6 @@ class ComposerExpansionStateRetentionTest {
         assertEquals(manual(300f), retention.preferenceFor(ACCOUNT_A, GROUP_A))
     }
 
-    /** Text entered after optimistic acceptance starts with automatic geometry. */
     @Test
     fun typingAfterOptimisticAcceptanceStartsAFreshAutomaticDraft() {
         val retention = ComposerExpansionStateRetention()
@@ -86,7 +78,6 @@ class ComposerExpansionStateRetentionTest {
         assertFalse(retention.onSendTerminalFailure(ACCOUNT_A, GROUP_A, 3L, revision))
     }
 
-    /** Explicit automatic mode and owner removal delete only their exact records. */
     @Test
     fun automaticToggleAndExplicitLifecycleRemovalDeleteOnlyTheirOwner() {
         val retention = ComposerExpansionStateRetention()
@@ -102,7 +93,6 @@ class ComposerExpansionStateRetentionTest {
         assertNull(retention.preferenceFor(ACCOUNT_B, GROUP_A))
     }
 
-    /** Restoration rejects malformed records and retains only the configured LRU bound. */
     @Test
     fun savedStateRestoresOnlyValidatedBoundedUiRecords() {
         val source = ComposerExpansionStateRetention(maxRecords = 2)
@@ -122,19 +112,9 @@ class ComposerExpansionStateRetentionTest {
         assertEquals(2, restored.savedRecords().size)
     }
 
-    /** Builds a valid density-independent manual-height preference. */
-    private fun manual(heightDp: Float) =
-        RetainedComposerExpansion(
-            mode = RetainedComposerExpansionMode.Manual,
-            manualHeightDp = heightDp,
-        )
+    private fun manual(heightDp: Float) = RetainedComposerExpansion(RetainedComposerExpansionMode.Manual, heightDp)
 
-    /** Builds the full-screen preference, which deliberately carries no height. */
-    private fun fullScreen() =
-        RetainedComposerExpansion(
-            mode = RetainedComposerExpansionMode.FullScreen,
-            manualHeightDp = null,
-        )
+    private fun fullScreen() = RetainedComposerExpansion(RetainedComposerExpansionMode.FullScreen, null)
 
     private companion object {
         const val ACCOUNT_A = "account-a"

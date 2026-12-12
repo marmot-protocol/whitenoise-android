@@ -19,17 +19,9 @@ class RecipientSearchTest {
 
     @Test
     fun matchesDisplayNameCaseInsensitivelyAndTrimmed() {
-        val candidates =
-            listOf(
-                candidate("a".repeat(64), "Alice"),
-                candidate("b".repeat(64), "Bob"),
-            )
+        val candidates = listOf(candidate("a".repeat(64), "Alice"), candidate("b".repeat(64), "Bob"))
         val matches =
-            RecipientSearch.filterByDisplayName(
-                query = "  ALI  ",
-                candidates = candidates,
-                activeAccountIdHex = null,
-            )
+            RecipientSearch.filterByDisplayName(query = "  ALI  ", candidates = candidates, activeAccountIdHex = null)
         assertEquals(listOf("a".repeat(64)), matches.map { it.accountIdHex })
     }
 
@@ -37,11 +29,7 @@ class RecipientSearchTest {
     fun matchesSubstringNotJustPrefix() {
         val candidates = listOf(candidate("a".repeat(64), "The Alice Account"))
         val matches =
-            RecipientSearch.filterByDisplayName(
-                query = "alice",
-                candidates = candidates,
-                activeAccountIdHex = null,
-            )
+            RecipientSearch.filterByDisplayName(query = "alice", candidates = candidates, activeAccountIdHex = null)
         assertEquals(listOf("a".repeat(64)), matches.map { it.accountIdHex })
     }
 
@@ -51,34 +39,18 @@ class RecipientSearchTest {
         val prefixHex = "a".repeat(64)
         // Contained match is listed FIRST in the input; the result must still
         // float the prefix match to the top.
-        val candidates =
-            listOf(
-                candidate(containedHex, "My Alice Friend"),
-                candidate(prefixHex, "Alice Smith"),
-            )
+        val candidates = listOf(candidate(containedHex, "My Alice Friend"), candidate(prefixHex, "Alice Smith"))
         val matches =
-            RecipientSearch.filterByDisplayName(
-                query = "alice",
-                candidates = candidates,
-                activeAccountIdHex = null,
-            )
+            RecipientSearch.filterByDisplayName(query = "alice", candidates = candidates, activeAccountIdHex = null)
         assertEquals(listOf(prefixHex, containedHex), matches.map { it.accountIdHex })
     }
 
     @Test
     fun deDupesByAccountHexKeepingFirst() {
         val hex = "a".repeat(64)
-        val candidates =
-            listOf(
-                candidate(hex, "Alice"),
-                candidate(hex.uppercase(), "Alice Duplicate"),
-            )
+        val candidates = listOf(candidate(hex, "Alice"), candidate(hex.uppercase(), "Alice Duplicate"))
         val matches =
-            RecipientSearch.filterByDisplayName(
-                query = "alice",
-                candidates = candidates,
-                activeAccountIdHex = null,
-            )
+            RecipientSearch.filterByDisplayName(query = "alice", candidates = candidates, activeAccountIdHex = null)
         assertEquals(1, matches.size)
         assertEquals("Alice", matches.single().displayName)
     }
@@ -86,11 +58,7 @@ class RecipientSearchTest {
     @Test
     fun excludesActiveAccount() {
         val activeHex = "a".repeat(64)
-        val candidates =
-            listOf(
-                candidate(activeHex, "Alice"),
-                candidate("b".repeat(64), "Alicia"),
-            )
+        val candidates = listOf(candidate(activeHex, "Alice"), candidate("b".repeat(64), "Alicia"))
         val matches =
             RecipientSearch.filterByDisplayName(
                 query = "ali",
@@ -123,10 +91,7 @@ class RecipientSearchTest {
                 candidate("c".repeat(64), "Mallory"),
             )
         val browsed = RecipientSearch.browse("  ", candidates, activeAccountIdHex = null)
-        assertEquals(
-            listOf("b".repeat(64), "a".repeat(64), "c".repeat(64)),
-            browsed.map { it.accountIdHex },
-        )
+        assertEquals(listOf("b".repeat(64), "a".repeat(64), "c".repeat(64)), browsed.map { it.accountIdHex })
     }
 
     @Test
@@ -134,13 +99,8 @@ class RecipientSearchTest {
         val activeHex = "a".repeat(64)
         val dupHex = "b".repeat(64)
         val candidates =
-            listOf(
-                candidate(activeHex, "Me"),
-                candidate(dupHex, "Bob"),
-                candidate(dupHex.uppercase(), "Bob Again"),
-            )
-        val browsed =
-            RecipientSearch.browse("", candidates, activeAccountIdHex = activeHex.uppercase())
+            listOf(candidate(activeHex, "Me"), candidate(dupHex, "Bob"), candidate(dupHex.uppercase(), "Bob Again"))
+        val browsed = RecipientSearch.browse("", candidates, activeAccountIdHex = activeHex.uppercase())
         assertEquals(1, browsed.size)
         assertEquals("Bob", browsed.single().displayName)
     }
@@ -148,11 +108,7 @@ class RecipientSearchTest {
     @Test
     fun browseExcludesListedAccounts() {
         val excludedHex = "b".repeat(64)
-        val candidates =
-            listOf(
-                candidate("a".repeat(64), "Alice"),
-                candidate(excludedHex, "Bob"),
-            )
+        val candidates = listOf(candidate("a".repeat(64), "Alice"), candidate(excludedHex, "Bob"))
         val browsed =
             RecipientSearch.browse(
                 query = "",
@@ -187,10 +143,7 @@ class RecipientSearchTest {
                 searchProfile = profile(displayName = "Jäck", nip05 = "jack@example.com"),
             )
 
-        assertEquals(
-            listOf(hex),
-            RecipientSearch.browse("jack", listOf(discovered), null).map { it.accountIdHex },
-        )
+        assertEquals(listOf(hex), RecipientSearch.browse("jack", listOf(discovered), null).map { it.accountIdHex })
         assertEquals(
             listOf(hex),
             RecipientSearch.browse("example.com", listOf(discovered), null).map { it.accountIdHex },
@@ -260,10 +213,7 @@ class RecipientSearchTest {
     fun missingAccountScopedNicknamePreservesDirectoryLabel() {
         val directory = candidate("b".repeat(64), "Public Bob")
 
-        assertEquals(
-            "Public Bob",
-            withLocalRecipientDisplayNames(listOf(directory)) { null }.single().displayName,
-        )
+        assertEquals("Public Bob", withLocalRecipientDisplayNames(listOf(directory)) { null }.single().displayName)
     }
 
     @Test
@@ -344,10 +294,7 @@ class RecipientSearchTest {
                 followedAccountIds = setOf(localFollowed.uppercase(), remoteFollowed.uppercase()),
             )
 
-        assertEquals(
-            listOf(localFollowed, remoteFollowed, "c".repeat(64)),
-            matches.map { it.accountIdHex },
-        )
+        assertEquals(listOf(localFollowed, remoteFollowed, "c".repeat(64)), matches.map { it.accountIdHex })
         assertTrue(matches.first().isFollowing)
         assertEquals(RecipientSearch.Source.InDm, matches.first().source)
     }

@@ -3,25 +3,26 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 
 class AttachmentPlaintextResolverTest {
-    /** Canonical retained bytes bypass acquisition even when both Android presentation caches miss. */
     @Test
     fun nativeLeaseBypassesAcquisitionAndRemainsCallerOwned() =
         runTest {
-            val file = File.createTempFile("native-retained", ".lease").apply { writeBytes(byteArrayOf(3, 4)) }
-            val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
+            val (file, lease) = tempLease("native-retained", byteArrayOf(3, 4))
             val events = mutableListOf<String>()
             val source =
-                resolveAttachmentPlaintext(
+                resolve(
                     loadMemory = {
                         events += "memory"
                         null
@@ -39,24 +40,20 @@ class AttachmentPlaintextResolverTest {
                     },
                 )
             assertSame(lease, source)
-            org.junit.Assert.assertEquals(listOf("memory", "disk", "native", "clear"), events)
+            assertEquals(listOf("memory", "disk", "native", "clear"), events)
             assertTrue(file.exists())
             source.close()
             assertFalse(file.exists())
         }
 
-    /** A retained native source stays immediately usable while its optional host copy is encrypted. */
     @Test
     fun preferredNativeLeaseSkipsPendingHostPublication() =
         runTest {
-            val file = File.createTempFile("outgoing-retained", ".lease")
-            val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
+            val (file, lease) = tempLease("outgoing-retained")
             val source =
-                resolveAttachmentPlaintext(
-                    loadMemory = { null },
+                resolve(
                     loadDisk = { _, _ -> error("must not wait for the outgoing host copy") },
                     cacheMemory = { error("leases must remain streamed") },
-                    clearInteractiveIntent = {},
                     loadMiss = { error("retained data must not download") },
                     loadNative = { lease },
                     preferNative = true,
@@ -66,25 +63,21 @@ class AttachmentPlaintextResolverTest {
             assertFalse(file.exists())
         }
 
-    /** If native retention is unavailable, a pending host write still precedes every network admission. */
     @Test
     fun preferredNativeMissWaitsForHostPublication() =
         runTest {
-            val release = kotlinx.coroutines.CompletableDeferred<Unit>()
-            val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val entered = CompletableDeferred<Unit>()
             val expected = byteArrayOf(4, 5)
             var nativeProbes = 0
             val read =
                 async {
-                    resolveAttachmentPlaintext(
-                        loadMemory = { null },
+                    resolve(
                         loadDisk = { _, acquired ->
                             entered.complete(Unit)
                             release.await()
                             AttachmentPlaintext.Bytes(expected).also(acquired)
                         },
-                        cacheMemory = {},
-                        clearInteractiveIntent = {},
                         loadMiss = { error("pending outgoing data must not download") },
                         loadNative = {
                             nativeProbes++
@@ -97,20 +90,16 @@ class AttachmentPlaintextResolverTest {
             assertFalse(read.isCompleted)
             release.complete(Unit)
             assertArrayEquals(expected, (read.await() as AttachmentPlaintext.Bytes).bytes)
-            org.junit.Assert.assertEquals(1, nativeProbes)
+            assertEquals(1, nativeProbes)
         }
 
-    /** Failed local preparation propagates without silently turning a retained hit into a transfer. */
     @Test
     fun nativeMaterializationFailureNeverAcquiresOrClearsIntent() =
         runTest {
-            val failure = java.io.IOException("local preparation failed")
+            val failure = IOException("local preparation failed")
             val thrown =
                 runCatching {
-                    resolveAttachmentPlaintext(
-                        loadMemory = { null },
-                        loadDisk = { _, onAcquired -> null.also(onAcquired) },
-                        cacheMemory = {},
+                    resolve(
                         clearInteractiveIntent = { error("failed local reads preserve intent") },
                         loadMiss = { error("failed local reads must not download") },
                         loadNative = { throw failure },
@@ -119,19 +108,14 @@ class AttachmentPlaintextResolverTest {
             assertSame(failure, thrown)
         }
 
-    /** Post-load failure closes the native lease just as it closes an Android disk lease. */
     @Test
     fun nativeLeaseBookkeepingFailureDeletesPlaintext() =
         runTest {
-            val file = File.createTempFile("native-retained", ".lease")
-            val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
+            val (file, lease) = tempLease("native-retained")
             val failure = CancellationException("caller detached")
             val thrown =
                 runCatching {
-                    resolveAttachmentPlaintext(
-                        loadMemory = { null },
-                        loadDisk = { _, onAcquired -> null.also(onAcquired) },
-                        cacheMemory = {},
+                    resolve(
                         clearInteractiveIntent = { throw failure },
                         loadMiss = { error("native hit must not download") },
                         loadNative = { lease },
@@ -141,7 +125,6 @@ class AttachmentPlaintextResolverTest {
             assertFalse(file.exists())
         }
 
-    /** A failed native reopen must not erase the durable request that can retry it. */
     @Test
     fun failedNativeMaterializationPreservesInteractiveIntent() =
         runTest {
@@ -150,16 +133,15 @@ class AttachmentPlaintextResolverTest {
             val failure =
                 runCatching {
                     materializeAttachmentAcquisition(
-                        outcome = AttachmentAcquisitionOutcome.NativeRetained(request),
+                        AttachmentAcquisitionOutcome.NativeRetained(request),
                         openNative = { null },
                         afterSuccess = { cleared = true },
                     )
                 }.exceptionOrNull()
-            assertTrue(failure is java.io.IOException)
+            assertTrue(failure is IOException)
             assertFalse(cleared)
         }
 
-    /** Confirms an L1 hit bypasses disk and clears completed interactive intent. */
     @Test
     fun memoryHitSkipsDiskMissAndRepromotionButClearsInteractiveIntent() =
         runTest {
@@ -167,19 +149,17 @@ class AttachmentPlaintextResolverTest {
             var promoted = false
             var cleared = false
             val resolved =
-                resolveAttachmentPlaintext(
+                resolve(
                     loadMemory = { expected },
                     loadDisk = { _, _ -> error("disk must not run") },
                     cacheMemory = { promoted = true },
                     clearInteractiveIntent = { cleared = true },
-                    loadMiss = { error("cache miss must not run") },
                 )
             assertFalse(promoted)
             assertTrue(cleared)
             assertArrayEquals(expected, (resolved as AttachmentPlaintext.Bytes).bytes)
         }
 
-    /** Confirms small authenticated disk bytes are promoted to L1. */
     @Test
     fun smallDiskBytesArePromotedAndClearInteractiveIntent() =
         runTest {
@@ -187,36 +167,27 @@ class AttachmentPlaintextResolverTest {
             var promoted: ByteArray? = null
             var cleared = false
             val resolved =
-                resolveAttachmentPlaintext(
-                    loadMemory = { null },
-                    loadDisk = { _, onAcquired ->
-                        AttachmentPlaintext.Bytes(expected).also(onAcquired)
-                    },
+                resolve(
+                    loadDisk = { _, onAcquired -> AttachmentPlaintext.Bytes(expected).also(onAcquired) },
                     cacheMemory = { promoted = it },
                     clearInteractiveIntent = { cleared = true },
-                    loadMiss = { error("cache miss must not run") },
                 )
             assertArrayEquals(expected, promoted)
             assertTrue(cleared)
             assertArrayEquals(expected, (resolved as AttachmentPlaintext.Bytes).bytes)
         }
 
-    /** Confirms a large disk lease transfers to the caller without L1 byte promotion. */
     @Test
     fun diskLeaseIsReturnedWithoutByteArrayPromotion() =
         runTest {
-            val file = File.createTempFile("attachment-plaintext", ".lease")
-            file.writeBytes(byteArrayOf(1, 2, 3))
-            val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
+            val (file, lease) = tempLease("attachment-plaintext", byteArrayOf(1, 2, 3))
             var cached = false
             var cleared = false
             val resolved =
-                resolveAttachmentPlaintext(
-                    loadMemory = { null },
+                resolve(
                     loadDisk = { _, onAcquired -> lease.also(onAcquired) },
                     cacheMemory = { cached = true },
                     clearInteractiveIntent = { cleared = true },
-                    loadMiss = { error("cache miss must not run") },
                 )
             assertSame(lease, resolved)
             assertFalse(cached)
@@ -226,61 +197,46 @@ class AttachmentPlaintextResolverTest {
             assertFalse(file.exists())
         }
 
-    /** Confirms post-load bookkeeping failures cannot leak an acquired plaintext lease. */
     @Test
     fun postLoadFailureClosesPendingLease() =
         runTest {
-            val file = File.createTempFile("attachment-plaintext", ".lease")
-            val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
+            val (file, lease) = tempLease("attachment-plaintext")
             val failure = IllegalStateException("post-load bookkeeping failed")
             val thrown =
                 runCatching {
-                    resolveAttachmentPlaintext(
-                        loadMemory = { null },
+                    resolve(
                         loadDisk = { _, onAcquired -> lease.also(onAcquired) },
-                        cacheMemory = {},
                         clearInteractiveIntent = { throw failure },
-                        loadMiss = { error("cache miss must not run") },
                     )
                 }.exceptionOrNull()
             assertSame(failure, thrown)
             assertFalse(file.exists())
         }
 
-    /** Confirms cancellation during dispatcher handoff closes the already-acquired lease. */
     @Test
     fun cancelledDiskHandoffClosesAcquiredLease() =
         runTest {
-            val file = File.createTempFile("attachment-plaintext", ".lease")
-            val lease = AttachmentPlaintext.Lease(DiskByteCacheLease(file))
+            val (file, lease) = tempLease("attachment-plaintext")
             val thrown =
                 runCatching {
-                    resolveAttachmentPlaintext(
-                        loadMemory = { null },
+                    resolve(
                         loadDisk = { _, onAcquired ->
                             onAcquired(lease)
                             throw CancellationException("cancelled during handoff")
                         },
-                        cacheMemory = {},
-                        clearInteractiveIntent = {},
-                        loadMiss = { error("cache miss must not run") },
                     )
                 }.exceptionOrNull()
             assertTrue(thrown is CancellationException)
             assertFalse(file.exists())
         }
 
-    /** Confirms a true cache miss preserves the bounded byte-oriented download contract. */
     @Test
     fun missIsWrappedAsBoundedBytes() =
         runTest {
             val expected = byteArrayOf(4, 5, 6)
             var cleared = false
             val resolved =
-                resolveAttachmentPlaintext(
-                    loadMemory = { null },
-                    loadDisk = { _, onAcquired -> null.also(onAcquired) },
-                    cacheMemory = {},
+                resolve(
                     clearInteractiveIntent = { cleared = true },
                     loadMiss = { AttachmentPlaintext.Bytes(expected) },
                 )
@@ -288,4 +244,33 @@ class AttachmentPlaintextResolverTest {
             assertArrayEquals(expected, (resolved as AttachmentPlaintext.Bytes).bytes)
             assertFalse(cleared)
         }
+
+    private fun tempLease(
+        prefix: String,
+        bytes: ByteArray? = null,
+    ): Pair<File, AttachmentPlaintext.Lease> {
+        val file = File.createTempFile(prefix, ".lease").apply { if (bytes != null) writeBytes(bytes) }
+        return file to AttachmentPlaintext.Lease(DiskByteCacheLease(file))
+    }
+
+    private suspend fun resolve(
+        loadMemory: () -> ByteArray? = { null },
+        loadDisk: suspend (() -> Unit, (AttachmentPlaintext?) -> Unit) -> AttachmentPlaintext? = { _, onAcquired ->
+            null.also(onAcquired)
+        },
+        cacheMemory: (ByteArray) -> Unit = {},
+        clearInteractiveIntent: () -> Unit = {},
+        loadMiss: suspend () -> AttachmentPlaintext = { error("cache miss must not run") },
+        loadNative: suspend () -> AttachmentPlaintext? = { null },
+        preferNative: Boolean = false,
+    ): AttachmentPlaintext =
+        resolveAttachmentPlaintext(
+            loadMemory = loadMemory,
+            loadDisk = loadDisk,
+            cacheMemory = cacheMemory,
+            clearInteractiveIntent = clearInteractiveIntent,
+            loadMiss = loadMiss,
+            loadNative = loadNative,
+            preferNative = preferNative,
+        )
 }

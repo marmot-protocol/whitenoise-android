@@ -16,10 +16,7 @@ class ConversationDictationProvidersTest {
     @Test
     fun groupsSurfacesByPackageButRetainsEngineChoices() {
         val activity =
-            first.copy(
-                kind = ConversationDictationSurfaceKind.Activity,
-                component = ComponentName("one", "one.Window"),
-            )
+            first.copy(kind = ConversationDictationSurfaceKind.Activity, component = ComponentName("one", "one.Window"))
         val otherEngine = first.copy(component = ComponentName("one", "one.OtherEngine"))
         val providers = conversationDictationProviders(listOf(first, otherEngine, activity))
         assertEquals(1, providers.size)
@@ -43,8 +40,7 @@ class ConversationDictationProvidersTest {
 
     @Test
     fun verifiedOfflineEngineIsTheDefaultButNeverOverridesAnExplicitChoice() {
-        val offline =
-            second.copy(component = offlineSpeechRecognitionService)
+        val offline = second.copy(component = offlineSpeechRecognitionService)
         val choices =
             conversationDictationProviders(listOf(first, offline)).flatMap { it.choices }.map {
                 if (it.service == offlineSpeechRecognitionService) {

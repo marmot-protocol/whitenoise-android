@@ -30,9 +30,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
             IllegalStateException("descriptor unavailable"),
         ).forEach { failure ->
             val writes = AtomicInteger(0)
-            verifyPipeFailure { _, _, _, _ ->
-                if (writes.incrementAndGet() == 1) 2 else throw failure
-            }
+            verifyPipeFailure { _, _, _, _ -> if (writes.incrementAndGet() == 1) 2 else throw failure }
         }
     }
 
@@ -50,46 +48,18 @@ class ConversationDictationCallerAudioPipeFailureTest {
     /** The real feeder's requeue cannot reset the retry budget between pipe and empty failures. */
     @Test
     fun mixedPipeAndEmptyFailuresExhaustTheSameChunkRetryBudget() {
-        val buffer = pcmBuffer()
+        val buffer = testPcmBuffer()
         val writes = AtomicInteger(0)
         val capture =
-            sealedCapture(
-                buffer,
-                ConversationDictationAudioPipeWriter { _, _, _, length ->
-                    if (writes.incrementAndGet() == 2) length else throw IOException("pipe disconnected")
-                },
-            ) { 0L }
+            sealedCapture(buffer, { _, _, _, length ->
+                if (writes.incrementAndGet() == 2) length else throw IOException("pipe disconnected")
+            }) { 0L }
         val recognition = ConversationDictationRecognitionCoordinator()
         val streams = mutableListOf<ConversationDictationCallerAudioStream>()
         val failures = CopyOnWriteArrayList<ConversationDictationCallerAudioFailure>()
         val callbackIdentity = CopyOnWriteArrayList<Pair<Long?, String?>>()
         val callbackRequeued = CopyOnWriteArrayList<Boolean>()
         val callbackReleased = CopyOnWriteArrayList<Boolean>()
-
-        fun session(stream: ConversationDictationCallerAudioStream) =
-            object : ConversationDictationRecognitionSession {
-                override fun start() = Unit
-
-                override fun stop() = Unit
-
-                override fun cancel() = Unit
-
-                override fun destroy() = Unit
-
-                override fun callerAudioRequest() = stream.request()
-
-                override fun callerAudioRequestVersion() = stream.requestVersion()
-
-                override fun callerAudioChunkId() = stream.chunkId()
-
-                override fun callerAudioContainsSpeech() = stream.containsSpeech()
-
-                override fun callerAudioFullyFed() = stream.fullyFed()
-
-                override fun retryCallerAudio() = stream.retry()
-
-                override fun retryCallerAudioWithFollowingAudio() = stream.retryWithFollowingAudio()
-            }
 
         fun feed(): ConversationDictationCallerAudioStream {
             val stream =
@@ -114,7 +84,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
             empty: Boolean,
         ) = recognition.resolveFailure(
             ConversationDictationRecognitionCoordinator.FailureInput(
-                session = session(stream),
+                session = streamSession(stream),
                 empty = empty,
                 callerAudioPending = true,
                 countInputRetry = true,
@@ -154,18 +124,15 @@ class ConversationDictationCallerAudioPipeFailureTest {
                 resolve(third, empty = false),
             )
             assertEquals(3, recognition.failureAttempts)
-            assertArrayEquals(PCM, checkNotNull(buffer.poll()).pcm)
+            assertArrayEquals(TEST_CALLER_AUDIO_PCM, checkNotNull(buffer.poll()).pcm)
         } finally {
-            streams.forEach {
-                it.cancel()
-                it.closeProviderEnd()
-            }
+            streams.forEach { it.closeQuietly() }
             capture.discard {}
         }
     }
 
     private fun verifyPipeFailure(writer: ConversationDictationAudioPipeWriter) {
-        val buffer = pcmBuffer()
+        val buffer = testPcmBuffer()
         val clock = AtomicLong(0L)
         val capture = sealedCapture(buffer, writer) { clock.getAndAdd(10_000L) }
         val events = CopyOnWriteArrayList<String>()
@@ -190,15 +157,11 @@ class ConversationDictationCallerAudioPipeFailureTest {
             assertFalse(stream.fullyFed())
             assertTrue(buffer.hasPending)
             val retained = checkNotNull(buffer.poll())
-            assertArrayEquals(PCM, retained.pcm)
+            assertArrayEquals(TEST_CALLER_AUDIO_PCM, retained.pcm)
             assertTrue(buffer.retry(retained.chunkId))
-            val replacement = checkNotNull(capture.openProviderStream())
-            replacement.cancel()
-            replacement.closeProviderEnd()
+            checkNotNull(capture.openProviderStream()).closeQuietly()
         } finally {
-            stream.cancel()
-            stream.closeProviderEnd()
-            capture.discard {}
+            stream.closeAndDiscard(capture)
         }
     }
 
@@ -207,20 +170,14 @@ class ConversationDictationCallerAudioPipeFailureTest {
     fun successfulPartialWritesResetTheStallDeadline() {
         val writes = AtomicInteger(0)
         val clock = AtomicLong(0L)
-        val buffer = pcmBuffer()
+        val buffer = testPcmBuffer()
         val capture =
-            sealedCapture(
-                buffer,
-                ConversationDictationAudioPipeWriter { _, _, _, _ ->
-                    if (writes.incrementAndGet() % 2 == 1) 0 else 2
-                },
-            ) { clock.getAndAdd(10_000L) }
+            sealedCapture(buffer, { _, _, _, _ -> if (writes.incrementAndGet() % 2 == 1) 0 else 2 }) {
+                clock.getAndAdd(10_000L)
+            }
         val failures = CopyOnWriteArrayList<ConversationDictationCallerAudioFailure>()
-        val stream = checkNotNull(capture.openProviderStream(failures::add))
-        val closed = CountDownLatch(1)
-        stream.onFeedClosed(closed::countDown)
+        val (stream, closed) = capture.openStartedStream(failures::add)
         try {
-            assertTrue(stream.start())
             closed.awaitSignal()
             assertTrue(stream.fullyFed())
             assertTrue(failures.isEmpty())
@@ -238,17 +195,14 @@ class ConversationDictationCallerAudioPipeFailureTest {
         val entered = CountDownLatch(1)
         val cancelled = CountDownLatch(1)
         val worker = AtomicReference<Thread>()
-        val buffer = pcmBuffer()
+        val buffer = testPcmBuffer()
         val capture =
-            sealedCapture(
-                buffer,
-                ConversationDictationAudioPipeWriter { _, _, _, _ ->
-                    worker.set(Thread.currentThread())
-                    entered.countDown()
-                    cancelled.awaitSignal()
-                    throw IOException("cancelled pipe")
-                },
-            ) { 0L }
+            sealedCapture(buffer, { _, _, _, _ ->
+                worker.set(Thread.currentThread())
+                entered.countDown()
+                cancelled.awaitSignal()
+                throw IOException("cancelled pipe")
+            }) { 0L }
         val failures = CopyOnWriteArrayList<ConversationDictationCallerAudioFailure>()
         val stream = checkNotNull(capture.openProviderStream(failures::add))
         try {
@@ -261,7 +215,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
             assertFalse(feeder.isAlive)
             assertTrue(failures.isEmpty())
             assertFalse(stream.fullyFed())
-            assertArrayEquals(PCM, checkNotNull(buffer.poll()).pcm)
+            assertArrayEquals(TEST_CALLER_AUDIO_PCM, checkNotNull(buffer.poll()).pcm)
         } finally {
             cancelled.countDown()
             stream.closeProviderEnd()
@@ -271,9 +225,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
 
     /** A pipe failure cannot consume or mask the logical capture's later terminal receipt. */
     @Test
-    fun captureAndPipeFailuresRemainIndependentInEitherOrder() {
-        listOf(false, true).forEach(::verifyFailureOrder)
-    }
+    fun captureAndPipeFailuresRemainIndependentInEitherOrder() = listOf(false, true).forEach(::verifyFailureOrder)
 
     private fun verifyFailureOrder(captureFirst: Boolean) {
         with(FailureOrderFixture()) {
@@ -305,9 +257,8 @@ class ConversationDictationCallerAudioPipeFailureTest {
                 assertEquals(listOf(ConversationDictationCallerAudioFailure.CaptureFailed), nextFailures)
                 assertTrue(capture.acknowledgeFailure(ConversationDictationCallerAudioFailure.CaptureFailed))
                 assertFalse(next.fullyFed())
-                next.cancel()
-                next.closeProviderEnd()
-                assertArrayEquals(PCM, checkNotNull(buffer.poll()).pcm)
+                next.closeQuietly()
+                assertArrayEquals(TEST_CALLER_AUDIO_PCM, checkNotNull(buffer.poll()).pcm)
             } finally {
                 failRead.countDown()
                 failWrite.countDown()
@@ -324,28 +275,14 @@ class ConversationDictationCallerAudioPipeFailureTest {
         val writeEntered = CountDownLatch(1)
         val captureClosed = CountDownLatch(1)
         val feedClosed = CountDownLatch(1)
-        val buffer = pcmBuffer()
+        val buffer = testPcmBuffer()
         val capture =
             ConversationDictationCallerAudio(
-                object : ConversationDictationAudioCaptureDevice {
-                    override val initialized = true
-                    override val recording = true
-
-                    override fun start() = Unit
-
-                    override fun stop() = Unit
-
-                    override fun release() = Unit
-
-                    override fun read(
-                        target: ShortArray,
-                        waitForSamples: Boolean,
-                    ): Int {
-                        readEntered.countDown()
-                        failRead.awaitSignal()
-                        return -6
-                    }
-                },
+                scriptedCaptureDevice(onRead = { _, _ ->
+                    readEntered.countDown()
+                    failRead.awaitSignal()
+                    -6
+                }),
                 buffer,
                 ConversationDictationAudioPipeWriter { _, _, _, _ ->
                     writeEntered.countDown()
@@ -362,9 +299,29 @@ class ConversationDictationCallerAudioPipeFailureTest {
         }
     }
 
-    private fun pcmBuffer() =
-        ConversationDictationAudioChunkBuffer(sessionId = 4L, chunkBytes = 4, maxBufferedBytes = 8).also {
-            assertTrue(it.append(PCM, PCM.size, hasSpeech = true))
+    private fun streamSession(stream: ConversationDictationCallerAudioStream) =
+        object : ConversationDictationRecognitionSession {
+            override fun start() = Unit
+
+            override fun stop() = Unit
+
+            override fun cancel() = Unit
+
+            override fun destroy() = Unit
+
+            override fun callerAudioRequest() = stream.request()
+
+            override fun callerAudioRequestVersion() = stream.requestVersion()
+
+            override fun callerAudioChunkId() = stream.chunkId()
+
+            override fun callerAudioContainsSpeech() = stream.containsSpeech()
+
+            override fun callerAudioFullyFed() = stream.fullyFed()
+
+            override fun retryCallerAudio() = stream.retry()
+
+            override fun retryCallerAudioWithFollowingAudio() = stream.retryWithFollowingAudio()
         }
 
     private fun sealedCapture(
@@ -372,28 +329,10 @@ class ConversationDictationCallerAudioPipeFailureTest {
         writer: ConversationDictationAudioPipeWriter,
         elapsedRealtime: () -> Long,
     ): ConversationDictationCallerAudio =
-        ConversationDictationCallerAudio(
-            object : ConversationDictationAudioCaptureDevice {
-                override val initialized = true
-                override val recording = false
-
-                override fun start() = throw AssertionError("sealed Retry must not reopen the microphone")
-
-                override fun read(
-                    target: ShortArray,
-                    waitForSamples: Boolean,
-                ): Int = throw AssertionError("capture sealed")
-
-                override fun stop() = Unit
-
-                override fun release() = Unit
-            },
-            buffer,
-            writer,
+        sealedDictationCapture(
+            buffer = buffer,
+            writer = writer,
             elapsedRealtime = elapsedRealtime,
-        ).also { it.finish {} }
-
-    private companion object {
-        val PCM = byteArrayOf(1, 2, 3, 4)
-    }
+            startMessage = "sealed Retry must not reopen the microphone",
+        )
 }

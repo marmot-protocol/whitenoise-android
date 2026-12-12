@@ -9,10 +9,7 @@ import org.junit.Test
 class EncryptedBackupFormatterTest {
     @Test
     fun groupedEncryptedBackupGroupsInFours() {
-        assertEquals(
-            "ncry ptse c1ab cdef g",
-            groupedEncryptedBackup("ncryptsec1abcdefg"),
-        )
+        assertEquals("ncry ptse c1ab cdef g", groupedEncryptedBackup("ncryptsec1abcdefg"))
     }
 
     @Test
@@ -24,22 +21,10 @@ class EncryptedBackupFormatterTest {
 
     @Test
     fun passphraseStrengthClassifiesLengthAndVariety() {
-        assertEquals(
-            EncryptedBackupPassphraseStrength.TooShort,
-            encryptedBackupPassphraseStrength("test123"),
-        )
-        assertEquals(
-            EncryptedBackupPassphraseStrength.Weak,
-            encryptedBackupPassphraseStrength("aaaaaaaaaaaa"),
-        )
-        assertEquals(
-            EncryptedBackupPassphraseStrength.Fair,
-            encryptedBackupPassphraseStrength("Correcthorse7"),
-        )
-        assertEquals(
-            EncryptedBackupPassphraseStrength.Strong,
-            encryptedBackupPassphraseStrength("correct Horse 7!"),
-        )
+        assertEquals(EncryptedBackupPassphraseStrength.TooShort, encryptedBackupPassphraseStrength("test123"))
+        assertEquals(EncryptedBackupPassphraseStrength.Weak, encryptedBackupPassphraseStrength("aaaaaaaaaaaa"))
+        assertEquals(EncryptedBackupPassphraseStrength.Fair, encryptedBackupPassphraseStrength("Correcthorse7"))
+        assertEquals(EncryptedBackupPassphraseStrength.Strong, encryptedBackupPassphraseStrength("correct Horse 7!"))
     }
 
     @Test
@@ -48,9 +33,6 @@ class EncryptedBackupFormatterTest {
             EncryptedBackupPassphraseStrength.Strong,
             encryptedBackupPassphraseStrength("Password1234!!!!"),
         )
-        assertEquals(
-            EncryptedBackupPassphraseStrength.Weak,
-            encryptedBackupPassphraseStrength("abcdefghijkl"),
-        )
+        assertEquals(EncryptedBackupPassphraseStrength.Weak, encryptedBackupPassphraseStrength("abcdefghijkl"))
     }
 }
