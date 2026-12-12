@@ -662,7 +662,7 @@
       "family": "conversation/composer",
       "policy": "ordinary",
       "test_ids": [
-        "SEC-021",
+        "SEC-023",
         "SCR-001",
         "SCR-002",
         "SCR-003",

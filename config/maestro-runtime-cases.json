@@ -858,7 +858,7 @@
     "composer-secret-warning": {
       "suite": "composer",
       "manual_ids": [
-        "SEC-021"
+        "SEC-023"
       ],
       "assertions": "Typing an nsec into the composer displays the inline Private key detected warning banner; tapping Send opens the Send private key? confirmation dialog with Send anyway and Cancel; Cancel leaves the draft unsent and Remove key clears the secret and banner.",
       "postcondition": "none"

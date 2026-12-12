@@ -59,7 +59,7 @@
         "surface": "Composer private key warning banner and send-time confirmation gate",
         "anchor": "ComposerSecretWarningHost(secretGuard, composerTextState)",
         "test_ids": [
-          "SEC-021"
+          "SEC-023"
         ]
       }
     ]

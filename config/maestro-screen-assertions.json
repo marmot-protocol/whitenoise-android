@@ -2357,7 +2357,7 @@
           }
         }
       ],
-      "remaining": "ncryptsec wording, attachment captions, Send anyway delivery, AMOLED, and 200% RTL layouts remain covered by ComposerSecretWarningScreenshotTest, ComposerSecretGuardTest, and manual SEC-021."
+      "remaining": "ncryptsec wording, attachment captions, Send anyway delivery, AMOLED, and 200% RTL layouts remain covered by ComposerSecretWarningScreenshotTest, ComposerSecretGuardTest, and manual SEC-023."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",
