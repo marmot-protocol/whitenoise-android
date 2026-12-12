@@ -388,6 +388,11 @@ class DocumentUploadPrivacyCoverageTest {
                         uploaded.complete(Unit)
                         acceptedUploadResult(req.attachments.size)
                     },
+                    fromFiles = { req ->
+                        req.attachments.forEach { uploads[it.fileName] = File(it.sourcePath).readBytes() }
+                        uploaded.complete(Unit)
+                        acceptedUploadResult(req.attachments.size)
+                    },
                 )
             try {
                 controller.retryMembers()
