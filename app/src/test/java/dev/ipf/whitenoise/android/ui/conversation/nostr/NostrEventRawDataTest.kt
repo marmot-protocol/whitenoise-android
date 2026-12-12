@@ -288,6 +288,57 @@ class NostrEventRawDataTest {
         assertEquals(secondJson, clipboardText())
     }
 
+    @Test
+    fun chunkingPreservesUtf16SurrogatePairsAcrossBoundaries() {
+        val text = "a".repeat(2047) + "\uD83D\uDE80" + "tail"
+        val chunks = chunkRawEventText(text)
+        assertEquals(2, chunks.size)
+        assertEquals("a".repeat(2047), chunks[0])
+        assertEquals("\uD83D\uDE80tail", chunks[1])
+        assertEquals(text, chunks.joinToString(""))
+    }
+
+    @Test
+    fun returningFromEventDataPreservesReaderScrollPosition() {
+        val tail = "READER_TAIL_MARKER_5160"
+        val paragraphs =
+            (1..80).joinToString("\n\n") { "Paragraph $it with enough detail to scroll the reader." }
+        val body = "$paragraphs\n\n$tail"
+        val event =
+            NostrEvent(
+                id = NOTE_ID,
+                pubkey = AUTHOR_KEY,
+                createdAt = 1_765_000_000L,
+                kind = 1,
+                tags = emptyList(),
+                content = body,
+                sig = NOTE_SIG,
+            )
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                NostrEventReaderScreen(
+                    card = event.toCardModel(rawJson = event.toJson()),
+                    document = null,
+                    parsing = false,
+                    authorDisplayName = { "Alex" },
+                    mentionDisplayName = { null },
+                    onNostrProfileTap = {},
+                    onCopyReference = {},
+                    onOpenExternal = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG).performScrollToNode(hasText(tail, substring = true))
+        composeRule.onNodeWithText(tail, substring = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(NOSTR_EVENT_VIEW_DATA_TAG).performClick()
+        composeRule.onNodeWithText(string(R.string.nostr_event_data_title)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(string(R.string.back)).performClick()
+
+        composeRule.onNodeWithText(tail, substring = true).assertIsDisplayed()
+    }
+
     private fun renderedText(text: String): AnnotatedString {
         val layouts = mutableListOf<TextLayoutResult>()
         composeRule

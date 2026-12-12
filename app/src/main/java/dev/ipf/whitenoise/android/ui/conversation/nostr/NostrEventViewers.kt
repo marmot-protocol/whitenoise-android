@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -128,6 +129,7 @@ internal fun NostrEventReaderScreen(
 ) {
     val rawEventData = card.rawEventData
     val clipboard = rememberClipboardCopier()
+    val readerListState = remember(card.eventIdHex) { LazyListState() }
     var showingEventData by remember(card.eventIdHex, rawEventData) { mutableStateOf(false) }
     BackHandler(enabled = showingEventData) { showingEventData = false }
     Surface(
@@ -155,6 +157,7 @@ internal fun NostrEventReaderScreen(
                 NostrEventReaderBody(
                     card = card,
                     document = document,
+                    listState = readerListState,
                     parsing = parsing,
                     authorDisplayName = authorDisplayName,
                     mentionDisplayName = mentionDisplayName,
@@ -219,6 +222,7 @@ private fun NostrEventReaderHeader(
 private fun NostrEventReaderBody(
     card: NostrEventCardModel,
     document: MarkdownDocumentFfi?,
+    listState: LazyListState,
     parsing: Boolean,
     authorDisplayName: (String) -> String,
     mentionDisplayName: (String) -> String?,
@@ -250,6 +254,7 @@ private fun NostrEventReaderBody(
         }
     WhiteNoiseLazyColumn(
         modifier = Modifier.fillMaxSize().testTag(NOSTR_EVENT_READER_BODY_TAG),
+        state = listState,
         contentPadding =
             androidx.compose.foundation.layout
                 .PaddingValues(horizontal = 20.dp, vertical = 18.dp),

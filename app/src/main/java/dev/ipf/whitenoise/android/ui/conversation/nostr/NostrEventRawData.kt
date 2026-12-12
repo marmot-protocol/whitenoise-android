@@ -31,6 +31,8 @@ import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.nativePageHeader
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.Radii
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -114,7 +116,7 @@ private fun escapeJsonString(value: String): String =
         append('"')
     }
 
-/** Splits large accepted payloads into lazy-friendly chunks for smooth scrolling without truncating text. */
+/** Splits large accepted payloads into lazy-friendly chunks without truncating text or splitting surrogate pairs. */
 internal fun chunkRawEventText(
     text: String,
     chunkChars: Int = RAW_CONTENT_CHUNK_CHARS,
@@ -126,12 +128,20 @@ internal fun chunkRawEventText(
             buildList((text.length + chunkChars - 1) / chunkChars) {
                 var index = 0
                 while (index < text.length) {
-                    val end = (index + chunkChars).coerceAtMost(text.length)
+                    var end = (index + chunkChars).coerceAtMost(text.length)
+                    if (end < text.length && end > index + 1 && isSurrogateBoundary(text, end)) {
+                        end -= 1
+                    }
                     add(text.substring(index, end))
                     index = end
                 }
             }
     }
+
+private fun isSurrogateBoundary(
+    text: String,
+    index: Int,
+): Boolean = Character.isHighSurrogate(text[index - 1]) && Character.isLowSurrogate(text[index])
 
 /** Displays all verified Nostr event fields and tags as inert text with a Copy JSON action. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -168,8 +178,8 @@ private fun RawEventDataList(rawData: NostrEventRawData) {
     val emptyLabel = stringResource(R.string.nostr_event_data_empty)
     WhiteNoiseLazyColumn(
         modifier = Modifier.fillMaxSize().testTag(NOSTR_EVENT_DATA_BODY_TAG),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = Dimens.spaceLg),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
     ) {
         item("field-id") { RawEventFieldCard(stringResource(R.string.nostr_event_data_id), rawData.eventIdHex) }
         item("field-author") {
@@ -212,7 +222,7 @@ private fun RawEventFieldCard(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
     ) {
         RawEventSectionHeading(label)
         RawEventInertBlock(value)
@@ -237,12 +247,12 @@ private fun RawEventInertBlock(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(Radii.md),
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Text(
             text = text,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = Dimens.spaceMd, vertical = 10.dp),
             style =
                 MaterialTheme.typography.bodySmall.copy(
                     fontFamily = FontFamily.Monospace,
