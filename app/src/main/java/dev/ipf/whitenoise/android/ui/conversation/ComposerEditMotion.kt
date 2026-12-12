@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.CornerRadius
@@ -74,7 +75,7 @@ private const val EDIT_SOURCE_TEXT_FADE_INTERVAL = 0.34f
 private const val EDIT_TARGET_TEXT_FADE_START = 0.38f
 private const val EDIT_TARGET_TEXT_FADE_INTERVAL = 0.34f
 private const val MAX_SCALED_EDIT_MOTION_MILLIS = 10_000L
-private const val EDIT_MOTION_DEADLINE_BUFFER_MILLIS = 120L
+private const val EDIT_MOTION_DEADLINE_BUFFER_MILLIS = 320L
 
 internal val LocalComposerEditMotion = staticCompositionLocalOf<ComposerEditMotion?> { null }
 internal val LocalComposerEditPreviewCapture = staticCompositionLocalOf<ComposerEditPreviewCapture?> { null }
@@ -483,6 +484,8 @@ private suspend fun runEditFlight(progress: Animatable<Float, AnimationVector1D>
     val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val scaledMillis = COMPOSER_EDIT_MOTION_MILLIS.toDouble() * scale
     if (!scale.isFinite() || scale < 0f || scaledMillis > MAX_SCALED_EDIT_MOTION_MILLIS) return
+    // Let frame 0 (handoff overlay + prefilled composer) commit before starting the flight clock.
+    withFrameNanos {}
     val deadline = ceil(scaledMillis).toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS
     withTimeoutOrNull(deadline) {
         progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditFlightEasing))

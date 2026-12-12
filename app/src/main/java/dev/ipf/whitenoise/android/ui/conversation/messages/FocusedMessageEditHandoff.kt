@@ -195,8 +195,8 @@ internal fun editChromeAlpha(
         presence
     }
 
-private const val HANDOFF_CHROME_FADE_FLOOR = 0.65f
-private const val HANDOFF_CHROME_FADE_SPAN = 0.35f
+private const val HANDOFF_CHROME_FADE_FLOOR = 0.85f
+private const val HANDOFF_CHROME_FADE_SPAN = 0.15f
 
 /** Resolves optional origin-aware click handlers for message actions without inflating [MessageActionMenu]. */
 internal fun messageActionClickAt(
