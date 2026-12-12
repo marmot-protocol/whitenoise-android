@@ -124,7 +124,10 @@ class TtsController internal constructor(
                 } ?: TextToSpeech.ERROR
             },
             onTerminal = ::releaseTerminalAudioFocus,
-            onInterrupted = this.audioFocus::release,
+            onInterrupted = {
+                this.audioFocus.release()
+                syncPlaybackSpeed()
+            },
             onEnqueueBatch = { submit ->
                 batchSpeechRate = speechRate()
                 try {

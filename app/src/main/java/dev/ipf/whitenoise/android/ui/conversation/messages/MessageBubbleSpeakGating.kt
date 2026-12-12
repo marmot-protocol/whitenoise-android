@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.audio.tts.speakableProjectionFromDocument
@@ -22,6 +24,30 @@ internal fun messageBubbleCanSpeak(
             record,
             editedText = editedText,
         )
+
+/** Memoizes lazy literal-code eligibility while the action menu is open to avoid recomposition projections. */
+@Composable
+internal fun rememberCanSpeakCodeLiterally(
+    menuExpanded: Boolean,
+    deleted: Boolean,
+    inputs: MessageBubbleOverlayInputs,
+    focused: MessageBubbleFocusedContent,
+    record: AppMessageRecordFfi,
+): Boolean {
+    val tts = inputs.ttsPresentation
+    return remember(
+        menuExpanded,
+        deleted,
+        inputs.canSpeakAloud,
+        tts.speakableProjection,
+        tts.speakableSourceText,
+        focused.displayedMarkdownDocument,
+        tts.editedMarkdownDocument,
+        record.contentTokens,
+    ) {
+        menuExpanded && messageBubbleCanSpeakCodeLiterally(deleted, inputs, focused, record)
+    }
+}
 
 /**
  * Whether the long-press menu should offer Read code literally, evaluated lazily when the menu opens.

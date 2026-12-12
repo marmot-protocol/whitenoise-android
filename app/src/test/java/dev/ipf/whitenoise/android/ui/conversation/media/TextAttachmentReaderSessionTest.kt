@@ -188,6 +188,9 @@ class TextAttachmentReaderSessionTest {
         waitForBody()
         composeRule.onNodeWithContentDescription(context.getString(R.string.read_aloud)).performClick()
         composeRule.waitUntil(5_000) { appState.ttsController.state.value is TtsState.Speaking }
+        val live = requireNotNull(service).get()
+        live.onStartCommand(Intent(context, live::class.java), 0, 1)
+        shadowOf(Looper.getMainLooper()).idle()
         assertTrue(appState.ownsCurrentAccountSpeech())
     }
 
@@ -217,9 +220,6 @@ class TextAttachmentReaderSessionTest {
             }
         }
         service = Robolectric.buildService(TtsPlaybackForegroundService::class.java).create()
-        val live = requireNotNull(service).get()
-        live.onStartCommand(Intent(context, live::class.java), 0, 1)
-        shadowOf(Looper.getMainLooper()).idle()
     }
 
     /** Delivers the posted notification action intent (with its session token URI) and drains callbacks. */

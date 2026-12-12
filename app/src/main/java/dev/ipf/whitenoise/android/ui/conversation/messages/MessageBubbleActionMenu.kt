@@ -152,7 +152,7 @@ internal fun MessageBubbleActionMenuHost(
         },
         onTranscribe = audioTranscription?.takeUnless { deleted }?.menuAction(voiceTranscription),
         canSpeak = !deleted && canSpeakAloud,
-        canSpeakCodeLiterally = menuExpanded && messageBubbleCanSpeakCodeLiterally(deleted, inputs, focused, record),
+        canSpeakCodeLiterally = rememberCanSpeakCodeLiterally(menuExpanded, deleted, inputs, focused, record),
         canSelectText = !isPollRecord && !deleted && !bodyTextToRender.isNullOrBlank(),
         canKeepOnScreen =
             !isPollRecord &&

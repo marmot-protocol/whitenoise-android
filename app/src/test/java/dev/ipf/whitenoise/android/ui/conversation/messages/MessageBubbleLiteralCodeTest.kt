@@ -162,9 +162,14 @@ class MessageBubbleLiteralCodeTest {
             appModuleSource(
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleReadAloud.kt",
             )
+        val speakGating =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleSpeakGating.kt",
+            )
         assertTrue(
-            "canSpeakCodeLiterally must short-circuit on menuExpanded",
-            "menuExpanded && messageBubbleCanSpeakCodeLiterally(" in actionMenu,
+            "canSpeakCodeLiterally must memoize and gate on menuExpanded",
+            "rememberCanSpeakCodeLiterally(menuExpanded" in actionMenu &&
+                "menuExpanded && messageBubbleCanSpeakCodeLiterally(" in speakGating,
         )
         assertTrue(
             "onSpeakCodeLiterally must route through readAloud.speakFromHere(literalCode = true)",
