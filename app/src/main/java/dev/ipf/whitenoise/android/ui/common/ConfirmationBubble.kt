@@ -49,8 +49,10 @@ private const val BUBBLE_ENTER_MILLIS = 180
 private const val BUBBLE_EXIT_MILLIS = 140
 
 /** True when this notice renders inside [AnchoredConfirmationBubble] with zero measured height (#5094). */
-internal fun TransientNotice.rendersAsAnchoredOverlay(overlayInformation: Boolean): Boolean =
-    kind == TransientNoticeKind.Confirmation || (overlayInformation && kind == TransientNoticeKind.Information)
+internal fun TransientNotice.rendersAsAnchoredOverlay(overlayInformation: Boolean): Boolean {
+    return kind == TransientNoticeKind.Confirmation ||
+        (overlayInformation && kind == TransientNoticeKind.Information)
+}
 
 /** Anchors a visual-only bubble below the slot without giving its height to the content below it. */
 @Composable
