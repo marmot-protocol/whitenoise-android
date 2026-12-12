@@ -69,6 +69,7 @@ private class UnreadPullDragState {
     private var seedProgress = 0f
     private var originProgress = 0f
 
+    /** Advances an active unread-pull drag, seeding from any live return-spring offset on first touch. */
     fun step(
         distance: Float,
         currentOffset: Float,
@@ -90,6 +91,7 @@ private class UnreadPullDragState {
         return restOffset + unreadPullDisplacement(visualProgress, threshold)
     }
 
+    /** Finishes an active drag and advances [releaseGeneration] so the return spring restarts. */
     fun end() {
         if (!dragging) return
         dragging = false

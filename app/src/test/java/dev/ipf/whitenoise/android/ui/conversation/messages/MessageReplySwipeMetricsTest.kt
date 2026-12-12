@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import dev.ipf.whitenoise.android.core.ReplySwipeGesture
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -93,6 +96,31 @@ class MessageReplySwipeMetricsTest {
             assertEquals(displayed, resistedReplySwipeDistance(recovered, threshold, maximum), TOLERANCE)
         }
     }
+
+    /** Re-grabbing past the threshold mid-return keeps glyph progress below ready until fresh drag arms it. */
+    @Test
+    fun regrabSeededPastThresholdKeepsProgressBelowReadyUntilArmed() =
+        runTest {
+            val haptics =
+                object : HapticFeedback {
+                    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+                }
+            val state = MessageReplySwipeState(backgroundScope, haptics, threshold, maximum)
+            state.dragTo(128f)
+            assertEquals(1f, state.progress, TOLERANCE)
+            var replies = 0
+            state.release { replies++ }
+            assertEquals(1, replies)
+            assertTrue(
+                "displayedDistance should still exceed threshold before settle runs",
+                state.displayedDistance > threshold,
+            )
+            state.dragTo(16f)
+            assertTrue("unarmed seeded re-grab must not report ready progress: ${state.progress}", state.progress < 1f)
+            state.dragTo(threshold)
+            assertEquals(1f, state.progress, TOLERANCE)
+            state.cancel()
+        }
 
     private companion object {
         const val TOLERANCE = 0.001f

@@ -109,6 +109,7 @@ internal fun ImageViewerViewport(
     val zoomAnimator = remember(scope, sourceKey) { ImageViewerZoomAnimator(scope) }
     DisposableEffect(zoomAnimator) { onDispose { zoomAnimator.cancel() } }
 
+    /** Commits [next] through the hoisted scale and offset callbacks. */
     fun commitTransform(next: ViewerTransform) {
         latestOnScaleChange(next.scale)
         latestOnOffsetChange(next.offset)
@@ -245,11 +246,13 @@ private class ImageViewerZoomAnimator(
 ) {
     private var job: Job? = null
 
+    /** Cancels any in-flight double-tap zoom animation immediately. */
     fun cancel() {
         job?.cancel()
         job = null
     }
 
+    /** Animates smoothly from [start] to [target], snapping directly when reduced motion is active. */
     @Suppress("LongParameterList")
     fun animate(
         start: ViewerTransform,
@@ -325,6 +328,7 @@ internal fun interpolateViewerTransform(
     }
 }
 
+/** Builds the custom accessibility actions for toggling viewer chrome and adjusting zoom. */
 @Suppress("LongParameterList")
 private fun viewerAccessibilityActions(
     chromeLabel: String,

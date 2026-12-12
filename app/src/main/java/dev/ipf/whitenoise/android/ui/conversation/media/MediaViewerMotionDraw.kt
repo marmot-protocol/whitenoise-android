@@ -159,12 +159,14 @@ private fun DrawScope.drawMediaMotionThumbnail(
     }
 }
 
+/** True when a cropped still thumbnail has entered the landing window and should crossfade to the fitted body. */
 private fun shouldBlendStillImage(frame: MediaMotionDrawGeometry): Boolean {
     val layer = frame.thumbnail.thumbnail.layer
     return frame.progress >= MEDIA_CONTENT_BLEND_START &&
         mediaViewerAspectRatioDiffers(layer.size.toSize(), frame.aspectRatio)
 }
 
+/** Projects the live travel bounds and destination rect into viewport coordinates for the landing blend. */
 private fun MediaMotionDrawGeometry.toStillBodyBlend(canvasSize: Size): StillBodyBlend {
     val source = thumbnail.bounds.translate(-origin)
     val bounds = mediaViewerMotionBounds(source, canvasSize, progress, aspectRatio, viewport)
@@ -226,7 +228,8 @@ internal fun mediaViewerAspectRatioDiffers(
 
 /** Alpha applied to the travelling thumbnail over the fitted viewer body during the landing blend. */
 internal fun mediaViewerThumbnailBlendAlpha(progress: Float): Float {
-    return ((1f - progress) / MEDIA_CONTENT_BLEND_INTERVAL).coerceIn(0f, 1f)
+    val remaining = 1f - progress
+    return (remaining / MEDIA_CONTENT_BLEND_INTERVAL).coerceIn(0f, 1f)
 }
 
 private data class MediaMotionDrawGeometry(

@@ -86,16 +86,20 @@ internal class SearchCollapse {
 
     internal fun currentCloseProgress(): Float = (if (pendingClose) revealProgress else progress.value).coerceIn(0f, 1f)
 
+    /** Returns the rendered opacity for the closing pill, carrying over any partial open alpha. */
     internal fun currentCloseAlpha(): Float {
-        return searchCollapseAlpha(currentCloseProgress(), closeStartProgress, closeStartAlpha)
+        val current = currentCloseProgress()
+        return searchCollapseAlpha(current, closeStartProgress, closeStartAlpha)
     }
 
+    /** Captures the live open progress and alpha synchronously when search closes to avoid a 1-frame flash. */
     internal fun armPendingClose() {
         closeStartProgress = revealProgress.coerceIn(0f, 1f)
         closeStartAlpha = revealAlpha.coerceIn(0f, 1f)
         pendingClose = true
     }
 
+    /** Captures the live closing progress and alpha when search reopens before collapse finishes. */
     internal fun armReopenFromClose() {
         resumeFrom = currentCloseProgress()
         resumeFromAlpha = currentCloseAlpha()
@@ -104,6 +108,7 @@ internal class SearchCollapse {
 
     internal fun consumeResumeFrom(): Float? = resumeFrom.also { resumeFrom = null }
 
+    /** Consumes and returns the carried closing alpha once for the newly mounted search field. */
     internal fun consumeResumeFromAlpha(): Float? = resumeFromAlpha.also { resumeFromAlpha = null }
 
     internal fun beginCloseAnimation() {

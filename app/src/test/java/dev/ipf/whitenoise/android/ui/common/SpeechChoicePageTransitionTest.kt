@@ -9,8 +9,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isDialog
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,7 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Outgoing AnimatedContent pages in SpeechChoiceDialog must reject taps and expose no accessibility actions. */
+/** Outgoing AnimatedContent pages in SpeechChoiceDialog must reject taps, drop scroll actions, and keep visuals. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -44,12 +47,26 @@ class SpeechChoicePageTransitionTest {
         rule.onNodeWithTag("speech.choice.0").assertIsDisplayed()
         rule.onNode(hasScrollAction()).assertExists()
         val dialogBounds = rule.onNode(isDialog()).fetchSemanticsNode().boundsInRoot
-        val presetNode = rule.onNodeWithTag("speech.choice.0").fetchSemanticsNode()
-        val presetLocal = presetNode.boundsInRoot.center - dialogBounds.topLeft
+        val selectedRowBounds = rule.onNodeWithTag("speech.choice.0").fetchSemanticsNode().boundsInRoot
+        val unselectedRowBounds = rule.onNodeWithTag("speech.choice.1").fetchSemanticsNode().boundsInRoot
+        val presetLocal = selectedRowBounds.center - dialogBounds.topLeft
+        val sampleX = (selectedRowBounds.right - dialogBounds.left - 16f).toInt()
+        val selectedY = (selectedRowBounds.center.y - dialogBounds.top).toInt()
+        val unselectedY = (unselectedRowBounds.center.y - dialogBounds.top).toInt()
+        val restingPixels = rule.onNode(isDialog()).captureToImage().toPixelMap()
+        val selectedFill = restingPixels[sampleX, selectedY]
+        val unselectedFill = restingPixels[sampleX, unselectedY]
+        assertNotEquals("selected choice row must render a distinct selection fill", unselectedFill, selectedFill)
 
         rule.mainClock.autoAdvance = false
         try {
             rule.onNodeWithTag("speech.choice.1").performClick()
+            val firstTransitionPixels = rule.onNode(isDialog()).captureToImage().toPixelMap()
+            assertEquals(
+                "departing selected row must keep its selection fill at the first transition frame",
+                selectedFill,
+                firstTransitionPixels[sampleX, selectedY],
+            )
             rule.mainClock.advanceTimeBy(48)
             rule.onNodeWithTag("speech.choice.0").assertDoesNotExist()
             rule.onNodeWithTag("speech.choice.list").assertDoesNotExist()

@@ -28,6 +28,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -184,7 +186,7 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
                                 },
                                 modifier = Modifier.testTag("speech.choice.$index"),
                                 subtitle = choice.subtitle,
-                                enabled = choice.enabled && acceptsInput && isCurrentPage,
+                                enabled = choice.enabled && acceptsInput,
                                 accessibilityLabel = choice.accessibilityLabel,
                             )
                         }
@@ -195,14 +197,14 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
     }
 }
 
-/** Prevents an outgoing AnimatedContent page from handling pointers, keys, or accessibility actions. */
+/** Prevents an outgoing AnimatedContent page from handling pointers, activation/nav keys, or a11y actions. */
 internal fun Modifier.outgoingPageGuard(active: Boolean): Modifier =
     if (active) {
         this
     } else {
         this
             .clearAndSetSemantics {}
-            .onPreviewKeyEvent { true }
+            .onPreviewKeyEvent { event -> event.key != Key.Back && event.key != Key.Escape }
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -212,7 +214,7 @@ internal fun Modifier.outgoingPageGuard(active: Boolean): Modifier =
             }
     }
 
-// The box's parent is the list content, so its position is the row's place in the list.
+/** Records each row's content-space vertical bounds so overflowing lists can peek and reveal the selected row. */
 private fun Modifier.recordSpeechChoiceBounds(
     rows: SpeechChoiceRows,
     index: Int,
