@@ -145,6 +145,7 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalConversationSettingsMotio
 import dev.ipf.whitenoise.android.ui.conversation.composerPreImeBackAction
 import dev.ipf.whitenoise.android.ui.conversation.conversationSettingsGrip
 import dev.ipf.whitenoise.android.ui.conversation.conversationSettingsOutline
+import dev.ipf.whitenoise.android.ui.conversation.messages.rememberEditEditorViewportModifier
 import dev.ipf.whitenoise.android.ui.design.platformBackCallbacksEnabled
 import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.Send
 import dev.ipf.whitenoise.android.ui.icons.filled.Key
@@ -699,7 +700,7 @@ internal fun ComposerPill(
             animateIntAsState(
                 targetValue = renderedTextHeightTarget,
                 animationSpec =
-                    composerGeometrySpec(
+                    rememberComposerGeometrySpec(
                         collapsedBySend = collapsedBySend,
                         animatedSendCollapse = animatedSendCollapse,
                         durationMillis = COMPOSER_EXPANSION_ANIMATION_MILLIS,
@@ -776,7 +777,7 @@ internal fun ComposerPill(
             animateFloatAsState(
                 targetValue = if (editingLayout) 1f else 0f,
                 animationSpec =
-                    composerGeometrySpec(
+                    rememberComposerGeometrySpec(
                         collapsedBySend = collapsedBySend,
                         animatedSendCollapse = animatedSendCollapse,
                         durationMillis = COMPOSER_EXPANSION_ANIMATION_MILLIS,
@@ -806,7 +807,7 @@ internal fun ComposerPill(
             animateFloatAsState(
                 targetValue = if (expandedLayout) 1f else 0f,
                 animationSpec =
-                    composerGeometrySpec(
+                    rememberComposerGeometrySpec(
                         collapsedBySend = collapsedBySend,
                         animatedSendCollapse = animatedSendCollapse,
                         durationMillis = COMPOSER_EXPANSION_ANIMATION_MILLIS,
@@ -1354,16 +1355,11 @@ internal fun ComposerPill(
                                                     }
                                                     moved
                                                 }
-                                            }
-                                            // The automatic composer has a hard viewport ceiling.
-                                            // Measure the editor at its natural height and own the
-                                            // resulting scroll state here so programmatic bulk
-                                            // commits can follow the real selection, not merely
-                                            // the final text line or the conversation tail.
-                                            .scrollEdgeFade(
+                                            }.scrollEdgeFade(
                                                 composerScrollState,
                                                 fadeEnabled = !composerFocused && textFieldValue.selection.collapsed,
-                                            ).verticalScroll(composerScrollState)
+                                            ).then(rememberEditEditorViewportModifier())
+                                            .verticalScroll(composerScrollState)
                                             .onGloballyPositioned {
                                                 editorBounds = it.boundsInWindow()
                                                 sendMotion?.sourceEditor = it

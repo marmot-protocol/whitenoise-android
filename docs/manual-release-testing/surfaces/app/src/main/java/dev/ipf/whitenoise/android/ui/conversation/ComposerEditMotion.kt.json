@@ -18,6 +18,14 @@
         "test_ids": [
           "MSG-007"
         ]
+      },
+      {
+        "surface": "Smooth late IME edit-flight vertical blend: blendLateEditImeLiftPx",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
+        "anchor": "internal fun blendLateEditImeLiftPx(",
+        "test_ids": [
+          "MSG-007"
+        ]
       }
     ]
   },

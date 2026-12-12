@@ -32,6 +32,13 @@ private val FallbackBubbleCornerRadius = 16.dp
 private val FallbackBubbleHorizontalInset = 12.dp
 private val FallbackBubbleVerticalInset = 8.dp
 
+/** Returns a modifier recording the composer's pre-scroll editor viewport bounds for landing clip. */
+@Composable
+internal fun rememberEditEditorViewportModifier(): Modifier {
+    val editMotion = LocalComposerEditMotion.current ?: return Modifier
+    return Modifier.onGloballyPositioned { editMotion.editorViewport = it }
+}
+
 /** Remembers one non-reactive capture holder for the open focused action menu. */
 @Composable
 internal fun rememberComposerEditPreviewCapture() = remember { ComposerEditPreviewCapture() }
@@ -188,8 +195,8 @@ internal fun editChromeAlpha(
         presence
     }
 
-private const val HANDOFF_CHROME_FADE_FLOOR = 0.65f
-private const val HANDOFF_CHROME_FADE_SPAN = 0.35f
+private const val HANDOFF_CHROME_FADE_FLOOR = 0.85f
+private const val HANDOFF_CHROME_FADE_SPAN = 0.15f
 
 /** Resolves optional origin-aware click handlers for message actions without inflating [MessageActionMenu]. */
 internal fun messageActionClickAt(
