@@ -934,6 +934,75 @@ class AmberGroupedApprovalCoordinatorTest : AmberCoordinatorTestBase() {
             assertTrue("closing gate before main launch must not invoke launcher", launches.isEmpty())
         }
     }
+
+    /**
+     * When the host is backgrounded or locked while a serialized prompt is outstanding, new background requests
+     * must return [AmberActivityCoordinator.Outcome.NoForegroundActivity] immediately at `awaitApproval()` entry
+     * instead of queuing behind the active prompt and launching after foreground resumes (#5126).
+     */
+    @Test
+    fun backgroundRequestsFailImmediatelyWithoutQueuingBehindOutstandingSerializedPrompt() {
+        val interactiveAllowed = AtomicBoolean(true)
+        AmberActivityCoordinator.attach(context, coordinatorLauncher) { interactiveAllowed.get() }
+        val activeOutcome = AtomicReference<AmberActivityCoordinator.Outcome>()
+        val activeDone = CountDownLatch(1)
+        Thread {
+            activeOutcome.set(
+                AmberActivityCoordinator.awaitApproval(
+                    Nip55.buildGetPublicKeyIntent("active-serialized"),
+                    timeoutMs = 5_000,
+                    requestId = "active-serialized",
+                ),
+            )
+            activeDone.countDown()
+        }.start()
+        val activeLaunch = awaitRelayLaunch()
+        assertEquals("active-serialized", activeLaunch.getStringExtra(AmberSignerRelay.EXTRA_REQUEST_ID))
+
+        // Background/lock while active-serialized is still open.
+        interactiveAllowed.set(false)
+
+        val bgSerialized = AtomicReference<AmberActivityCoordinator.Outcome>()
+        val bgGrouped = AtomicReference<AmberActivityCoordinator.Outcome>()
+        val bgDone = CountDownLatch(2)
+        Thread {
+            bgSerialized.set(
+                AmberActivityCoordinator.awaitApproval(
+                    Nip55.buildGetPublicKeyIntent("bg-serialized"),
+                    timeoutMs = 5_000,
+                    requestId = "bg-serialized",
+                ),
+            )
+            bgDone.countDown()
+        }.start()
+        Thread {
+            bgGrouped.set(
+                AmberActivityCoordinator.awaitApproval(
+                    groupedCryptoIntent("bg-grouped", currentUser = "locked-account"),
+                    timeoutMs = 5_000,
+                    requestId = "bg-grouped",
+                    allowGrouping = true,
+                ),
+            )
+            bgDone.countDown()
+        }.start()
+
+        // Both must fail immediately while active-serialized is still pending.
+        assertTrue(bgDone.await(1, TimeUnit.SECONDS))
+        assertEquals(AmberActivityCoordinator.Outcome.NoForegroundActivity, bgSerialized.get())
+        assertEquals(AmberActivityCoordinator.Outcome.NoForegroundActivity, bgGrouped.get())
+        assertEquals("active serialized request must still be in flight", 1, activeDone.count)
+
+        // Returning to foreground and finishing active-serialized must not launch either rejected request.
+        interactiveAllowed.set(true)
+        AmberActivityCoordinator.deliverResult(
+            resultOk = false,
+            data = AmberSignerRelay.buildResultIntent("active-serialized", signerData = null),
+        )
+        assertTrue(activeDone.await(2, TimeUnit.SECONDS))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, launches.size)
+    }
 }
 
 private const val SLOW_LAUNCH_TIMEOUT_MS = 500L

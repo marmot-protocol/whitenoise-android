@@ -194,6 +194,7 @@ object AmberActivityCoordinator {
         require(requestId.isNotBlank() && requestId.length <= Nip55.MAX_REQUEST_ID_CHARS) {
             "NIP-55 request id is outside the supported bounds"
         }
+        if (activeInteractiveHost() == null) return Outcome.NoForegroundActivity
         val signerPackage = (intent.component?.packageName ?: intent.`package`).orEmpty()
         return if (allowGrouping && signerPackage.isNotBlank()) {
             awaitGroupedApproval(intent, timeoutMs, requestId, signerPackage, expectedCertificatePin)

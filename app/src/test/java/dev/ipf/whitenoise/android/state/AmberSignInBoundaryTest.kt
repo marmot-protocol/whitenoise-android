@@ -16,12 +16,17 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.amber.AMBER_CERT
+import dev.ipf.whitenoise.android.amber.AMBER_RECONNECT_CHALLENGE_KIND
 import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.SignerOp
 import dev.ipf.whitenoise.android.amber.installSigner
 import dev.ipf.whitenoise.android.amber.testProviderInfo
+import dev.ipf.whitenoise.android.core.nostr.NostrEvent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,9 +119,12 @@ class AmberSignInBoundaryTest {
             assertNull(Nip55.savedSignerPackage(context, OTHER_ACCOUNT_ID))
         }
 
-    /** Unpinned setup reconnect defers binding commit until cryptographic signEvent proof succeeds (#5126). */
+    /**
+     * Unpinned setup reconnect verifies a fresh signed kind-450 challenge and persists package + certificate pin
+     * BEFORE registering the signer / retrying onboarding, while rejecting forged or tampered challenge responses.
+     */
     @Test
-    fun setupReconnectCommitsUnpinnedBindingOnlyAfterSigningProofOfPossession() =
+    fun setupReconnectVerifiesFreshChallengeAndCommitsPinBeforeOnboardingRetry() =
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val signAuthority = "$SIGNER_B.${SignerOp.SignEvent.contentAuthoritySuffix}"
@@ -124,32 +132,79 @@ class AmberSignInBoundaryTest {
             context.installSigner(SIGNER_B, OTHER_CERT, providers = arrayOf(testProviderInfo(SIGNER_B, signAuthority)))
             context.registerSignerHandler(SIGNER_A)
             context.registerSignerHandler(SIGNER_B)
-            ShadowContentResolver.registerProviderInternal(
-                signAuthority,
-                StaticSignedEventProvider("""{"pubkey":"$ACCOUNT_ID","sig":"${"0".repeat(128)}"}"""),
-            )
+            val provider = EchoSigningChallengeProvider()
+            ShadowContentResolver.registerProviderInternal(signAuthority, provider)
             assertTrue(Nip55.saveSignerPackage(context, OTHER_ACCOUNT_ID, SIGNER_A))
             val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_B, installSigner = false)
 
-            val lease =
-                fixture.state.reconnectSetupSigner(
-                    runtime = fixture.state.marmot(),
-                    account = ACCOUNT_ID,
-                    isMountCurrent = { true },
-                )
+            // 1) Forged signature (verifier rejects) must fail before persisting pin or registering signer.
+            val badSigFailure =
+                runCatching {
+                    fixture.state.reconnectSetupSigner(
+                        runtime = fixture.state.marmot(),
+                        account = ACCOUNT_ID,
+                        isMountCurrent = { true },
+                        verifyChallengeEvent = { false },
+                    )
+                }.exceptionOrNull()
+            assertTrue(badSigFailure is MarmotKitException.Runtime)
+            assertEquals(listOf("accountIdHex"), fixture.calls.toList())
+            assertNull("forged challenge signature must not persist a pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
+
+            // 2) Tampered/replayed nonce must fail even if signature verifier would accept.
+            provider.tamperNonce = true
+            val tamperedNonceFailure =
+                runCatching {
+                    fixture.state.reconnectSetupSigner(
+                        runtime = fixture.state.marmot(),
+                        account = ACCOUNT_ID,
+                        isMountCurrent = { true },
+                        verifyChallengeEvent = { true },
+                    )
+                }.exceptionOrNull()
+            assertTrue(tamperedNonceFailure is MarmotKitException.Runtime)
+            assertNull("tampered challenge nonce must not persist a pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
+
+            // 3) Replaced setup mount during challenge wait cancels before committing pin or registering signer.
+            provider.tamperNonce = false
+            var mountCurrent = true
+            val cancelled =
+                runCatching {
+                    fixture.state.reconnectSetupSigner(
+                        runtime = fixture.state.marmot(),
+                        account = ACCOUNT_ID,
+                        isMountCurrent = { mountCurrent },
+                        verifyChallengeEvent = {
+                            mountCurrent = false
+                            true
+                        },
+                    )
+                }.exceptionOrNull()
+            assertTrue(cancelled is CancellationException)
+            assertNull("stale mount must not persist a pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
+
+            // 4) Verified fresh challenge persists package + certificate pin immediately before registering signer.
+            fixture.calls.clear()
+            var verifiedEvent: NostrEvent? = null
+            fixture.state.reconnectSetupSigner(
+                runtime = fixture.state.marmot(),
+                account = ACCOUNT_ID,
+                isMountCurrent = { true },
+                verifyChallengeEvent = { event ->
+                    verifiedEvent = event
+                    true
+                },
+            )
 
             assertEquals(listOf("accountIdHex", "registerExternalSigner"), fixture.calls.toList())
-            assertNull("get_public_key alone must not commit a pin", Nip55.savedSignerPackage(context, ACCOUNT_ID))
-            lease.commitIfVerified()
-            assertNull("commit before signEvent proof must be ignored", Nip55.savedSignerPackage(context, ACCOUNT_ID))
-
-            // Exercise cryptographic signing through the registered pending-binding signer, then commit.
-            val registered = checkNotNull(fixture.registeredSigner.get())
-            registered.signEvent("""{"pubkey":"$ACCOUNT_ID"}""")
-            lease.commitIfVerified()
-            lease.disarm()
-
+            assertEquals(AMBER_RECONNECT_CHALLENGE_KIND, verifiedEvent?.kind)
+            assertEquals(ACCOUNT_ID, verifiedEvent?.pubkey)
+            assertTrue(verifiedEvent?.firstTagValue("challenge").orEmpty().length == 64)
             assertEquals(SIGNER_B, Nip55.savedSignerPackage(context, ACCOUNT_ID))
+            assertEquals(
+                Nip55.readSignerCertificatePin(context, SIGNER_B),
+                Nip55.savedSignerCertificate(context, ACCOUNT_ID),
+            )
             assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, OTHER_ACCOUNT_ID))
         }
 
@@ -167,16 +222,15 @@ class AmberSignInBoundaryTest {
             val fixture = fixture(legacyFallback = false, signerPackage = SIGNER_A, installSigner = false)
             var capturedTarget: Pair<String?, String?>? = null
 
-            val lease =
-                fixture.state.reconnectSetupSigner(
-                    runtime = fixture.state.marmot(),
-                    account = ACCOUNT_ID,
-                    isMountCurrent = { true },
-                ) { target, pin ->
+            fixture.state.reconnectSetupSigner(
+                runtime = fixture.state.marmot(),
+                account = ACCOUNT_ID,
+                isMountCurrent = { true },
+                requestPublicKey = { target, pin ->
                     capturedTarget = target to pin
                     AmberPublicKeyResult(ACCOUNT_ID, SIGNER_A)
-                }
-            lease.disarm()
+                },
+            )
             assertEquals(SIGNER_A to savedPin, capturedTarget)
             assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
             assertEquals(savedPin, Nip55.savedSignerCertificate(context, ACCOUNT_ID))
@@ -188,7 +242,8 @@ class AmberSignInBoundaryTest {
                         runtime = fixture.state.marmot(),
                         account = ACCOUNT_ID,
                         isMountCurrent = { true },
-                    ) { _, _ -> AmberPublicKeyResult(ACCOUNT_ID, SIGNER_B) }
+                        requestPublicKey = { _, _ -> AmberPublicKeyResult(ACCOUNT_ID, SIGNER_B) },
+                    )
                 }.exceptionOrNull()
             assertTrue(crossPkgFailure is MarmotKitException.Runtime)
             assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
@@ -203,10 +258,11 @@ class AmberSignInBoundaryTest {
                         runtime = fixture.state.marmot(),
                         account = ACCOUNT_ID,
                         isMountCurrent = { true },
-                    ) { _, _ ->
-                        calledOnMismatch = true
-                        AmberPublicKeyResult(ACCOUNT_ID, SIGNER_A)
-                    }
+                        requestPublicKey = { _, _ ->
+                            calledOnMismatch = true
+                            AmberPublicKeyResult(ACCOUNT_ID, SIGNER_A)
+                        },
+                    )
                 }.exceptionOrNull()
             assertTrue(certFailure is MarmotKitException.Runtime)
             assertFalse(calledOnMismatch)
@@ -357,9 +413,9 @@ class AmberSignInBoundaryTest {
         val registeredSigner: AtomicReference<ExternalAccountSignerFfi?>,
     )
 
-    private class StaticSignedEventProvider(
-        private val signedEventJson: String,
-    ) : ContentProvider() {
+    private class EchoSigningChallengeProvider : ContentProvider() {
+        var tamperNonce: Boolean = false
+
         override fun onCreate(): Boolean = true
 
         override fun query(
@@ -368,7 +424,15 @@ class AmberSignInBoundaryTest {
             selection: String?,
             selectionArgs: Array<out String>?,
             sortOrder: String?,
-        ): Cursor = MatrixCursor(arrayOf(Nip55.COLUMN_EVENT)).apply { addRow(arrayOf(signedEventJson)) }
+        ): Cursor {
+            val unsigned = JSONObject(selectionArgs?.firstOrNull().orEmpty())
+            if (tamperNonce) {
+                unsigned.put("tags", JSONArray().put(JSONArray().put("challenge").put("0".repeat(64))))
+            }
+            unsigned.put("id", "1".repeat(64))
+            unsigned.put("sig", "2".repeat(128))
+            return MatrixCursor(arrayOf(Nip55.COLUMN_EVENT)).apply { addRow(arrayOf(unsigned.toString())) }
+        }
 
         override fun getType(uri: Uri): String? = null
 

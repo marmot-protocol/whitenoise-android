@@ -21,15 +21,8 @@ internal class PendingSignerBinding(
     val certificatePin: String?,
 ) {
     private val active = AtomicBoolean(true)
-    private val signedEvent = AtomicBoolean(false)
 
     fun isActive(): Boolean = active.get()
-
-    fun hasSignedEvent(): Boolean = signedEvent.get()
-
-    fun markSignedEvent() {
-        if (active.get()) signedEvent.set(true)
-    }
 
     fun disarm() {
         active.set(false)

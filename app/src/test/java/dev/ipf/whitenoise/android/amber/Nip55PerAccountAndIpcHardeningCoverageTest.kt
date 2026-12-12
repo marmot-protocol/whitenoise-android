@@ -391,24 +391,25 @@ class Nip55PerAccountAndIpcHardeningCoverageTest : AmberCoordinatorTestBase() {
         assertTrue("appLock.foregroundWorkAllowed" in launcherBody)
 
         val coordinator = appModuleSource("src/main/java/dev/ipf/whitenoise/android/amber/AmberActivityCoordinator.kt")
+        assertTrue("activeInteractiveHost()" in coordinator.functionBody("awaitApproval"))
         assertTrue("activeInteractiveHost()" in coordinator.functionBody("awaitSerializedApproval"))
         assertTrue("activeInteractiveHost()" in coordinator.functionBody("awaitGroupedSlot"))
         assertTrue("activeInteractiveHost()" in coordinator.functionBody("attemptGroupedLaunch"))
 
         val externalSigners =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateExternalSigners.kt")
-        assertFalse(
-            "setup reconnect must not commit signer binding immediately after unauthenticated get_public_key",
-            "commitSignerBinding(" in externalSigners.functionBody("registerReconnectedAmberSigner"),
+        assertTrue(
+            "unpinned setup reconnect must verify a fresh challenge before persisting the binding",
+            "verifyAndCommitUnpinnedAmberBinding(" in externalSigners.functionBody("reconnectAmberSetupSigner"),
         )
-        assertTrue("pendingBinding.hasSignedEvent()" in externalSigners.functionBody("amberReconnectLease"))
-
-        val setupClient =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupClient.kt")
-        val executeBody = setupClient.substringAfter("class MarmotAccountSetupClient").functionBody("execute")
-        assertTrue("OnboardingStatusFfi.PASSED" in executeBody)
-        assertTrue("reconnectLease.commitIfVerified()" in executeBody)
-        assertTrue("reconnectLease?.disarm()" in executeBody)
+        val verifyBody = externalSigners.functionBody("verifyAndCommitUnpinnedAmberBinding")
+        assertTrue("AmberReconnectChallenge.create(" in verifyBody)
+        assertTrue("challenge.verifySignedEvent(" in verifyBody)
+        assertTrue("commitVerifiedAmberPin(" in verifyBody)
+        val challenge = appModuleSource("src/main/java/dev/ipf/whitenoise/android/amber/AmberReconnectChallenge.kt")
+        assertTrue("NostrEventVerifier::verifies" in challenge)
+        val signer = appModuleSource("src/main/java/dev/ipf/whitenoise/android/amber/AmberExternalSigner.kt")
+        assertFalse("markSignedEvent(" in signer)
     }
 
     private fun parcelled(intent: Intent): Intent {
