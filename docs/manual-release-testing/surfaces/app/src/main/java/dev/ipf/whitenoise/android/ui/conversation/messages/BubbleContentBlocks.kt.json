@@ -61,6 +61,14 @@
         "test_ids": [
           "AXY-022"
         ]
+      },
+      {
+        "surface": "Location card tap delegates to user map app geo: intent with fallback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt",
+        "anchor": "openSharedLocation(shareContext, sharedLocation)",
+        "test_ids": [
+          "MED-012"
+        ]
       }
     ],
     "settings_controls": [
