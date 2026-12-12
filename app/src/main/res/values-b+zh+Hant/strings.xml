@@ -2882,7 +2882,6 @@
     <string name="first_run_search_people">依名稱或 npub 尋找使用者</string>
     <string name="first_run_connect_agent">連接你的代理</string>
     <string name="first_run_greeting">你好，%1$s！</string>
-    <string name="first_run_ready_detail">你的帳戶已準備好。不需要電話號碼，不需要電子郵件，不用等待。</string>
     <string name="first_run_change_name">修改名稱</string>
     <string name="first_run_change_name_detail">你分享聯絡方式或傳訊息給別人時，對方會看到這個名稱。</string>
     <string name="first_run_find_people">尋找聯絡人</string>

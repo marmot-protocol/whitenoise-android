@@ -1,9 +1,13 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -47,7 +51,14 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
     /** Welcome with retained profiles at 200% text and RTL. */
     @Test fun welcomeRtlLargeText() = render("welcome_retained_rtl_200", retained = true, rtl = true, scale = 2f)
 
-    @Test fun signInLight() = render("sign_in_light", signIn = true)
+    /** Both signers and the QR scanner are available before a key is entered. */
+    @Test fun signInLight() {
+        render("sign_in_light", signIn = true, amber = true)
+        composeRule.onNodeWithTag("onboarding.sign_in.private_key").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding.sign_in.scan").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("onboarding.sign_in.remote_signer").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("onboarding.sign_in.amber").assertIsDisplayed().assertIsEnabled()
+    }
 
     @Test fun signInAmberBusyDark() =
         render(
@@ -86,32 +97,23 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
     ) {
         composeRule.setContent {
             ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = scale, rtl = rtl) {
-                if (signIn) {
-                    SignInContent(
-                        identity = if (error) "invalid" else "",
-                        busy = busy,
-                        errorRes = if (error) R.string.identity_entry_error_invalid_key else null,
-                        onIdentityChange = {},
-                        onErrorChange = {},
-                        onBack = {},
-                        onSignIn = {},
-                        amberSignerAvailable = amber,
-                        loggingInWithAmber = amber && busy,
-                        amberSignInStage = 2,
-                    )
-                } else {
-                    OnboardingContent(
-                        "",
-                        false,
-                        false,
-                        {},
-                        {},
-                        {},
-                        offlineErrorVisible = offline,
-                        savedAccounts = if (retained) listOf(saved("Alice"), saved("Bob")) else emptyList(),
-                        reactivatingAccountLabel = if (busy) "Alice" else null,
-                    )
-                }
+                OnboardingContent(
+                    identity = if (error) "invalid" else "",
+                    creatingIdentity = false,
+                    signingInBusy = signIn && busy && !amber,
+                    onIdentityChange = {},
+                    onCreateIdentity = {},
+                    onImportIdentity = {},
+                    importErrorRes = if (error) R.string.identity_entry_error_invalid_key else null,
+                    offlineErrorVisible = offline,
+                    loggingInWithAmber = amber && busy,
+                    amberSignInStage = if (amber && busy) 2 else null,
+                    amberSignerAvailable = amber,
+                    savedAccounts = if (retained) listOf(saved("Alice"), saved("Bob")) else emptyList(),
+                    reactivatingAccountLabel = if (retained && busy) "Alice" else null,
+                    onUseRemoteSigner = {},
+                    signingInState = remember { mutableStateOf(signIn) },
+                )
             }
         }
         if (!signIn && !retained && !offline) composeRule.assertWelcomeActionsAtBottom()

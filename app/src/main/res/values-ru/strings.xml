@@ -3063,7 +3063,6 @@
     <string name="first_run_search_people">Найти людей по имени или npub</string>
     <string name="first_run_connect_agent">Подключить агента</string>
     <string name="first_run_greeting">Привет, %1$s!</string>
-    <string name="first_run_ready_detail">Ваш аккаунт готов. Без номера телефона, без почты, без ожидания.</string>
     <string name="first_run_change_name">Изменить имя</string>
     <string name="first_run_change_name_detail">Это имя видят другие, когда вы делитесь контактом или пишете им.</string>
     <string name="first_run_find_people">Найти людей</string>

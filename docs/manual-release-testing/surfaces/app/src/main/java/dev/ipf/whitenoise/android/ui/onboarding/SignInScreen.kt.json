@@ -8,7 +8,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
         "anchor": "fun SignInContent(",
         "test_ids": [
-          "ONB-001"
+          "ONB-001",
+          "ONB-004",
+          "ONB-032"
         ]
       }
     ],
@@ -80,7 +82,8 @@
           "ONB-008",
           "ONB-009",
           "ONB-011",
-          "ONB-024"
+          "ONB-024",
+          "ONB-032"
         ]
       },
       {
@@ -172,7 +175,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
         "anchor": "R.string.remote_signer_use",
         "test_ids": [
-          "ONB-027"
+          "ONB-004",
+          "ONB-027",
+          "ONB-032"
         ]
       }
     ],

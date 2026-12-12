@@ -106,25 +106,6 @@ internal fun SignInContent(
         title = stringResource(R.string.sign_in),
         onBack = { if (!busy) onBack() },
         actions = {
-            if (amberSignerAvailable) {
-                WhiteNoiseOutlinedButton(
-                    onClick = onLoginWithAmber,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().testTag("onboarding.sign_in.amber"),
-                ) {
-                    Text(
-                        stringResource(
-                            when {
-                                loggingInWithAmber && amberSignInStage == 1 ->
-                                    R.string.amber_signin_waiting_request
-                                loggingInWithAmber && amberSignInStage != null ->
-                                    R.string.amber_signin_waiting_proof
-                                else -> R.string.onboarding_login_with_amber
-                            },
-                        ),
-                    )
-                }
-            }
             WhiteNoiseButton(
                 onClick = ::submit,
                 enabled = canSignIn,
@@ -149,6 +130,25 @@ internal fun SignInContent(
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth().testTag("onboarding.sign_in.remote_signer"),
             ) { Text(stringResource(R.string.remote_signer_use)) }
+        }
+        if (amberSignerAvailable) {
+            WhiteNoiseOutlinedButton(
+                onClick = onLoginWithAmber,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().testTag("onboarding.sign_in.amber"),
+            ) {
+                Text(
+                    stringResource(
+                        when {
+                            loggingInWithAmber && amberSignInStage == 1 ->
+                                R.string.amber_signin_waiting_request
+                            loggingInWithAmber && amberSignInStage != null ->
+                                R.string.amber_signin_waiting_proof
+                            else -> R.string.onboarding_login_with_amber
+                        },
+                    ),
+                )
+            }
         }
         if (offlineErrorVisible) OnboardingOfflineNotice(onOfflineRetry)
     }

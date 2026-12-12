@@ -3029,7 +3029,6 @@
     <string name="first_run_search_people">Etsi ihmisiä nimellä tai npubilla</string>
     <string name="first_run_connect_agent">Yhdistä agenttisi</string>
     <string name="first_run_greeting">Hei, %1$s!</string>
-    <string name="first_run_ready_detail">Tilisi on valmis. Ei puhelinnumeroa, ei sähköpostia, ei odottelua.</string>
     <string name="first_run_change_name">Vaihda nimi</string>
     <string name="first_run_change_name_detail">Muut näkevät tämän nimen, kun jaat yhteystietosi tai lähetät heille viestin.</string>
     <string name="first_run_find_people">Etsi ihmisiä</string>

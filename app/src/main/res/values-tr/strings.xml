@@ -2937,7 +2937,6 @@
     <string name="first_run_search_people">Kişileri ada veya npub’a göre bul</string>
     <string name="first_run_connect_agent">Ajanını bağla</string>
     <string name="first_run_greeting">Merhaba, %1$s!</string>
-    <string name="first_run_ready_detail">Hesabınız hazır. Telefon numarası yok, e-posta yok, bekleme yok.</string>
     <string name="first_run_change_name">Adı değiştir</string>
     <string name="first_run_change_name_detail">Kişinizi paylaştığınızda veya mesaj gönderdiğinizde diğerleri bu adı görür.</string>
     <string name="first_run_find_people">Kişileri bul</string>

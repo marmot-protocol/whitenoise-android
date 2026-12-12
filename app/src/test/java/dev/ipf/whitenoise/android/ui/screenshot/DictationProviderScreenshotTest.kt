@@ -154,18 +154,23 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
             .captureRoboImage("src/test/snapshots/dictation_provider_capabilities_light.png")
     }
 
+    /** The loading message starts at the title’s right edge in RTL. */
     @Test fun loadingStatusAlignsWithTitleInRtl() = assertRtlStatus(null, "Finding speech providers…")
 
+    /** The empty message starts at the title’s right edge in RTL. */
     @Test fun emptyStatusAlignsWithTitleInRtl() = assertRtlStatus(emptyList(), "No speech provider found.")
 
+    /** The loading message stays aligned with the RTL title at 200% text size. */
     @Test
     @Config(fontScale = 2f)
     fun largeLoadingStatusAlignsWithTitleInRtl() = assertRtlStatus(null, "Finding speech providers…", 2f)
 
+    /** The empty message stays aligned with the RTL title at 200% text size. */
     @Test
     @Config(fontScale = 2f)
     fun largeEmptyStatusAlignsWithTitleInRtl() = assertRtlStatus(emptyList(), "No speech provider found.", 2f)
 
+    /** Scrolls the status into view in the RTL sheet before checking its position. */
     private fun assertRtlStatus(
         providers: List<ConversationDictationProvider>?,
         label: String,
@@ -180,6 +185,7 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
         assertAlignedWithTitle(label, rtl = true, expectedFontScale = expectedFontScale)
     }
 
+    /** Checks the sheet’s font scale, direction and shared 24 dp inset for the title and label. */
     private fun assertAlignedWithTitle(
         label: String,
         rtl: Boolean = false,

@@ -47,7 +47,6 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.ui.chats.WelcomeAction
-import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.RandomProfileNameButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
@@ -184,7 +183,7 @@ internal fun FirstRunChatsContent(
     }
 }
 
-/** The avatar, the greeting with the suggested name, what was set up, and Change name. */
+/** The White Noise mark and suggested name appear before the user creates or imports an account. */
 @Composable
 @Suppress("FunctionNaming")
 private fun FirstRunGreeting(
@@ -198,7 +197,11 @@ private fun FirstRunGreeting(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
     ) {
-        Avatar(title = nickname, seed = nickname, size = FIRST_RUN_AVATAR_SIZE)
+        Icon(
+            painterResource(R.drawable.ic_white_noise_mark),
+            contentDescription = stringResource(R.string.white_noise),
+            modifier = Modifier.size(FIRST_RUN_MARK_WIDTH, FIRST_RUN_MARK_HEIGHT),
+        )
         Text(
             stringResource(R.string.first_run_greeting, nickname),
             modifier = Modifier.fillMaxWidth().semantics { heading() },
@@ -206,7 +209,9 @@ private fun FirstRunGreeting(
             style = MaterialTheme.typography.headlineMedium,
         )
         Text(
-            stringResource(if (failed) R.string.first_run_account_failed else R.string.first_run_ready_detail),
+            stringResource(
+                if (failed) R.string.first_run_account_failed else R.string.first_run_change_name_detail,
+            ),
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -308,4 +313,5 @@ private fun FirstRunRenameDialog(
 
 private val ReadyActions = listOf(FirstRunAction.Find, FirstRunAction.Share, FirstRunAction.Team, FirstRunAction.SignIn)
 private val FailedActions = listOf(FirstRunAction.Retry, FirstRunAction.SignIn)
-private val FIRST_RUN_AVATAR_SIZE = 88.dp
+private val FIRST_RUN_MARK_WIDTH = 112.dp
+private val FIRST_RUN_MARK_HEIGHT = 88.dp

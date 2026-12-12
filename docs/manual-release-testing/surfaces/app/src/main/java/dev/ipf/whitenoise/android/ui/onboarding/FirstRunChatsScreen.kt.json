@@ -78,7 +78,7 @@
         ]
       },
       {
-        "surface": "First-run name dialog detail",
+        "surface": "First-run name visibility in the greeting and rename dialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
         "anchor": "R.string.first_run_change_name_detail",
         "test_ids": [
@@ -102,9 +102,9 @@
         ]
       },
       {
-        "surface": "First-run greeting detail",
+        "surface": "White Noise logo above the suggested name",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
-        "anchor": "R.string.first_run_ready_detail",
+        "anchor": "R.string.white_noise",
         "test_ids": [
           "ONB-032"
         ]

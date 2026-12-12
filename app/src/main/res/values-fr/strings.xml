@@ -2945,7 +2945,6 @@
     <string name="first_run_search_people">Trouver des personnes par nom ou npub</string>
     <string name="first_run_connect_agent">Connecter votre agent</string>
     <string name="first_run_greeting">Bonjour, %1$s !</string>
-    <string name="first_run_ready_detail">Votre compte est prêt. Sans numéro de téléphone, sans e-mail, sans attente.</string>
     <string name="first_run_change_name">Changer de nom</string>
     <string name="first_run_change_name_detail">Les autres voient ce nom quand vous partagez votre contact ou leur écrivez.</string>
     <string name="first_run_find_people">Trouver des personnes</string>

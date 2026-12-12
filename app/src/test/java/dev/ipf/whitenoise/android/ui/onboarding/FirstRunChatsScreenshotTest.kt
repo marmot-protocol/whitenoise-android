@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -19,7 +20,8 @@ import org.robolectric.annotation.Config
 class FirstRunChatsScreenshotTest : ShotsComposeTest() {
     @Test fun light() {
         renderChats("first_run_chats_light", failed = false)
-        composeRule.onNodeWithText("Your account is ready", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("People see this name", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Your account is ready", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Change name").assertIsEnabled()
         composeRule.onNodeWithText("Find people").assertIsEnabled()
         composeRule.onNodeWithText("Share your contact").assertIsEnabled()
@@ -81,6 +83,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
                 }
             }
         }
+        composeRule.onNodeWithContentDescription("White Noise").assertIsDisplayed()
         composeRule.onNodeWithText("Hi, Apricot Heron!").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }

@@ -3146,7 +3146,6 @@
     <string name="first_run_search_people">Find people by name or npub</string>
     <string name="first_run_connect_agent">Connect your agent</string>
     <string name="first_run_greeting">Hi, %1$s!</string>
-    <string name="first_run_ready_detail">Your account is ready. No phone number, no email, no waiting.</string>
     <string name="first_run_change_name">Change name</string>
     <string name="first_run_change_name_detail">People see this name when you share your contact or message them.</string>
     <string name="first_run_find_people">Find people</string>
