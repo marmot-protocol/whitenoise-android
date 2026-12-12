@@ -139,7 +139,7 @@ internal class ChatFolderSwipeState {
     internal fun bind(
         listIdle: Boolean,
         actionSheetChatId: String?,
-        actionMenuOwner: ChatListActionMenuOwner,
+        actionMenuOwner: ChatContextMenuOwner,
         onSelectFolder: (String?) -> Unit,
     ) {
         hostSwipeEnabled = listIdle && actionSheetChatId == null && !actionMenuOwner.pointerHeld
