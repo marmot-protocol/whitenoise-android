@@ -240,6 +240,7 @@ internal fun MarkdownMessageBody(
                     openMarkdownLink(context, url, currentOnWebLinkActivated)
                 }
             },
+            showWholeDestination = true,
         )
     }
 }

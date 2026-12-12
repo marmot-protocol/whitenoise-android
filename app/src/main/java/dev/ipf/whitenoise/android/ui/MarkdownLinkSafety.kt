@@ -11,6 +11,8 @@ private const val MONGOLIAN_FVS_END = 0x180D
 
 // Cap label inspection cost so oversized attacker-chosen labels always fail closed without scanning.
 private const val MAX_CLASSIFIED_LABEL_LENGTH = 512
+private const val ASCII_PRINTABLE_MIN = 0x20
+private const val ASCII_PRINTABLE_MAX = 0x7E
 
 /**
  * Whether a labeled markdown link must route through [WebLinkConfirmation] (#5074):
@@ -37,7 +39,7 @@ private fun labelIsExactAsciiHttpUrl(
     val bothHttp = parsedDest?.effectiveAuthority != null && parsedLabel?.effectiveAuthority != null
     val exactAsciiMatch =
         bothHttp &&
-            !markdownAutolinkHostIsNonAscii(trimmedLabel) &&
+            trimmedLabel.all { it.code in ASCII_PRINTABLE_MIN..ASCII_PRINTABLE_MAX } &&
             parsedLabel.destination == parsedDest.destination
     return exactAsciiMatch
 }

@@ -160,6 +160,25 @@ class MarkdownInlineTextTest {
         assertEquals(CONFIRM_LINK_TAG_PREFIX + "https://evil.example/phish", confirm.tag)
     }
 
+    @Test fun labeledUrlWithNonAsciiPathOnAsciiHostRoutesThroughConfirmation() {
+        for (url in listOf("https://example.com/a\u2800b", "https://example.com/caf\u00E9")) {
+            val annotated =
+                build(
+                    listOf(
+                        MarkdownInlineFfi.Link(
+                            dest = url,
+                            title = null,
+                            children = listOf(MarkdownInlineFfi.Text(url)),
+                            classification = MarkdownLinkDestinationKindFfi.WEB,
+                        ),
+                    ),
+                )
+            val link = annotated.getLinkAnnotations(0, annotated.length).single()
+            assertTrue("non-ASCII path on ASCII host must confirm: $url", link.item is LinkAnnotation.Clickable)
+            assertEquals(CONFIRM_LINK_TAG_PREFIX + url, (link.item as LinkAnnotation.Clickable).tag)
+        }
+    }
+
     @Test fun truthfulUrlLabelOpensDirectly() {
         val annotated =
             build(

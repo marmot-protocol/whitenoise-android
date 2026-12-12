@@ -20,10 +20,12 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -152,6 +154,32 @@ class MarkdownLinkCopyTest {
         composeRule.setUiOtherContent { MarkdownMessageBody(document = document, onCopyLink = {}) }
         composeRule.onNodeWithText("Verify your device").performClick()
         composeRule.onNodeWithText(destination).assertIsDisplayed()
+    }
+
+    @Test fun tappingPlainWordLinkToLongDestinationShowsAndScrollsWholeUrl() {
+        val tail = "tail-marker-end"
+        val destination = "https://phish.example/" + "segment/".repeat(120) + tail
+        val document =
+            paragraphDocument(
+                MarkdownInlineFfi.Link(
+                    dest = destination,
+                    title = null,
+                    children = listOf(MarkdownInlineFfi.Text("Read details")),
+                    classification = MarkdownLinkDestinationKindFfi.WEB,
+                ),
+            )
+        composeRule.setUiOtherContent { MarkdownMessageBody(document = document, onCopyLink = {}) }
+        composeRule.onNodeWithText("Read details").performClick()
+        val urlNode = composeRule.onNodeWithText(destination)
+        urlNode.assertIsDisplayed()
+        val before = urlNode.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertTrue("long destination must scroll instead of clipping", before.maxValue() > 0f)
+        urlNode.performSemanticsAction(SemanticsActions.ScrollBy) { action ->
+            assertTrue("destination scrolls to its end", action(0f, before.maxValue()))
+        }
+        composeRule.waitForIdle()
+        val after = urlNode.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertEquals(after.maxValue(), after.value(), 0.5f)
     }
 
     @Test fun webLinkOpensOnlyAfterConfirmationExitCompletes() {
