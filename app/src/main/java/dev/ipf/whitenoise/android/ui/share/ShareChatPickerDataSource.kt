@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.hasBlockListSource
 import dev.ipf.whitenoise.android.state.loadAccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.mergeForwardTargets
+import dev.ipf.whitenoise.android.state.missingRetainedForwardTargetMemberGroupIds
 import dev.ipf.whitenoise.android.state.openBlockListSubscription
 import dev.ipf.whitenoise.android.state.retryForwardTargets
 
@@ -254,6 +255,14 @@ private fun rememberAccountWideForwardTargets(
         }
     LaunchedEffect(snapshot, missingMembers, retryRevision) {
         snapshot?.resolveMembers(missingMembers)
+    }
+    val retainedOwner = sourceController?.takeIf { ownsSelectedAccount }
+    val missingRetainedMembers =
+        remember(retainedOwner, revision, targetRevision, membershipRevision) {
+            retainedOwner?.missingRetainedForwardTargetMemberGroupIds().orEmpty()
+        }
+    LaunchedEffect(retainedOwner, missingRetainedMembers, retryRevision) {
+        if (missingRetainedMembers.isNotEmpty()) retainedOwner?.requestMemberSnapshots(missingRetainedMembers)
     }
     return targets.value.copy(ownsSelectedAccount = ownsSelectedAccount)
 }

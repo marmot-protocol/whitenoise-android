@@ -217,6 +217,17 @@ internal data class ProfileAccountWideGroups(
 }
 
 /**
+ * Retained candidate forward targets whose roster is still uncached, evaluated before the block filter so
+ * an open picker still requests missing rosters for temporarily withheld DMs while the chat list is hidden (#5131).
+ */
+internal fun ChatsController.missingRetainedForwardTargetMemberGroupIds(): Set<String> {
+    val accountId = projectionAccountIdHex()
+    return currentProjectedItems(accountId)
+        .filter { it.memberSnapshot == null && isEligibleForwardTarget(it, accountId, dmPeerBlocked = false) }
+        .mapTo(hashSetOf()) { it.group.groupIdHex }
+}
+
+/**
  * [retained] targets first, then every [accountWide] target the window does not retain, in the chat
  * list's recent-first order. Retained rows win because they are live; an account-wide row is a one-time
  * read. A null [accountWide] (not yet loaded, or unavailable) leaves the retained targets untouched.

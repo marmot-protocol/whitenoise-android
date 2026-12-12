@@ -259,6 +259,66 @@ class DestinationPickerCompletenessTest {
         }
     }
 
+    /**
+     * When the chat list is hidden behind an open conversation and another contact is blocked, invalidating a
+     * retained unblocked DM's roster hides it until eligibility is rechecked, requests its missing roster, and
+     * restores it in the open picker once resolved (#5131).
+     */
+    @Test
+    fun invalidatedRetainedUnblockedDmRehydratesAndReappearsWhileChatListIsHidden() {
+        val state = emptyAppState().also(states::add)
+        val rosterGate = CompletableDeferred<Unit>().also(gates::add)
+        val reads = mutableListOf<String>()
+        state.liveSubscriptionOverrides.blockList = {
+            staticBlockListSubscription(
+                BlockListSnapshotFfi(1uL, listOf(BlockedUserFfi(PEER_A, isPrivate = false, createdAtMs = 1L))),
+            )
+        }
+        state.runtimeMirrors.blocks.bind(ACCOUNT_REF, state::openBlockListSubscription)
+        state.liveSubscriptionOverrides.chatList =
+            ChatListLiveSubscriptions(
+                openChatListWindow = { _, _ -> error("no live window") },
+                openChats = { _, _ -> error("no live feed") },
+                presentedChatList = { _, _ -> listOf(presentedDmRow(GROUP_A), presentedDmRow(GROUP_B)) },
+            )
+        val controller =
+            ChatsController(state, ACCOUNT_REF) { _, groupId ->
+                reads += groupId
+                rosterGate.await()
+                val peer = if (groupId == GROUP_B) PEER_B else PEER_A
+                listOf(member(ACCOUNT_HEX, true), member(peer, false))
+            }.also(controllers::add)
+        controller.applyLocalDirectChat(GROUP_A, ACCOUNT_HEX, PEER_A)
+        controller.applyLocalDirectChat(GROUP_B, ACCOUNT_HEX, PEER_B)
+        controller.setChatListVisible(false)
+        state.attachChatsController(controller)
+
+        var source: ShareChatPickerDataSource? = null
+        composeRule.setContent {
+            val current = rememberShareChatPickerDataSource(state, ACCOUNT_REF, { error("active") }, { _, _ -> })
+            SideEffect { source = current }
+        }
+        awaitPicker {
+            state.runtimeMirrors.blocks.revision == 1uL &&
+                source?.targetsComplete == true &&
+                source?.targets?.map { it.group.groupIdHex } == listOf(GROUP_B)
+        }
+        composeRule.runOnIdle {
+            assertTrue(controller.containsGroup(GROUP_B))
+            controller.applyLocalGroupUpdate(group(GROUP_B))
+        }
+        awaitPicker { GROUP_B in reads && source?.targets?.isEmpty() == true }
+        composeRule.runOnIdle {
+            assertTrue("unresolved retained DM stays hidden until roster resolves", source!!.targets.isEmpty())
+            rosterGate.complete(Unit)
+        }
+        awaitPicker { source?.targets?.map { it.group.groupIdHex } == listOf(GROUP_B) }
+        composeRule.runOnIdle {
+            assertEquals(listOf(GROUP_B), reads)
+            assertEquals(listOf(GROUP_B), source!!.targets.map { it.group.groupIdHex })
+        }
+    }
+
     private data class CrossAccountBlockListFixture(
         val state: WhiteNoiseAppState,
         val accountBRef: String,
