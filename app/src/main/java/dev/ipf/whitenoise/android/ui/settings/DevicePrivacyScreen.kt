@@ -225,7 +225,7 @@ internal fun DevicePrivacyScreen(
             }
         }
     }
-    DevicePrivacyDialogs(
+    DevicePrivacyChoices(
         appState,
         activeAccountRef,
         secure,
@@ -272,7 +272,7 @@ private fun rememberDevicePrivacyAppLockChallenge(
 /** Renders the auto-lock and default disappearing timer pickers for [DevicePrivacyScreen]. */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
-private fun DevicePrivacyDialogs(
+private fun DevicePrivacyChoices(
     appState: WhiteNoiseAppState,
     activeAccountRef: String?,
     secure: Boolean,
@@ -281,7 +281,7 @@ private fun DevicePrivacyDialogs(
     autoLockPicker: Boolean,
     onDismissAutoLock: () -> Unit,
     defaultDisappearingPicker: Boolean,
-    defaultDisappearingSeconds: ULong?,
+    defaultDisappearingSeconds: Long,
     onDismissDefaultDisappearing: () -> Unit,
 ) {
     if (autoLockPicker) {
