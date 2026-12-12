@@ -135,8 +135,8 @@ private suspend fun ConversationController.buildMarkdownTranscriptBytes(
     return withContext(Dispatchers.Default) {
         val markdown =
             ConversationMarkdownTranscript.render(
-                group = group,
-                messages = visible,
+                group,
+                visible,
                 senderNames = senderNames,
                 exportedAt = exportedAt,
                 zoneId = zoneId,

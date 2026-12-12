@@ -230,10 +230,12 @@ private fun defaultExpired(
     return !isSystem && expiresAt != null && expiresAt <= nowSeconds
 }
 
-private fun instantOf(timestampSeconds: ULong): Instant {
-    val clamped = timestampSeconds.coerceAtMost(Long.MAX_VALUE.toULong()).toLong()
-    return Instant.ofEpochSecond(clamped)
-}
+private fun instantOf(timestampSeconds: ULong): Instant =
+    requireNotNull(
+        IdentityFormatter.instant(
+            timestampSeconds.coerceAtMost(IdentityFormatter.MAX_DISPLAYABLE_EPOCH_SECONDS.toULong()),
+        ),
+    )
 
 private fun sanitizeSingleLine(raw: String): String =
     ProfileSanitizer.displayName(raw)

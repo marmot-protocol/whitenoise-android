@@ -249,7 +249,7 @@ private fun isMarkdownSaveOwnerCurrent(
         !appState.signOutInProgress &&
         !appState.wipeInProgress
 
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "MissingUseCall") // openOutputStream is closed inside saveConversationTranscript.
 private suspend fun settleMarkdownTranscriptResult(
     context: Context,
     appState: WhiteNoiseAppState,
