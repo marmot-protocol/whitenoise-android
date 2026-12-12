@@ -2630,6 +2630,7 @@
         <item quantity="other">%1$d chat relays</item>
     </plurals>
     <string name="profile_actions">Profile actions</string>
+    <string name="profile_groups_section">Groups</string>
     <string name="group_actions">Group actions</string>
     <string name="remove_from_group">Remove from group</string>
     <string name="make_admin_question">Make %1$s an admin?</string>
@@ -3167,5 +3168,36 @@
     <string name="low_data_mode_downloads_paused">Paused while low-data mode is on</string>
     <string name="low_data_mode_quality_capped">Capped to low quality while low-data mode is on</string>
     <string name="explanation_privacy_data_low_data_mode">Reduces data usage by pausing automatic media downloads, capping sent photo, voice, and camera video quality to low, disabling background avatar pre-loading, and deferring automatic app update checks. Your saved download and quality settings return when turned off.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Chat settings</string>
+    <string name="chat_reading_and_language">Reading &amp; language</string>
+    <string name="chat_reading_default">Default</string>
+    <string name="chat_reading_collapse_on">Long messages collapsed</string>
+    <string name="chat_reading_translate_on">Auto-translate: On</string>
+    <string name="chat_reading_translate_off">Auto-translate: Off</string>
+    <string name="group_management_title">Group management</string>
+    <string name="group_policy_section">Group policy</string>
+    <string name="group_policy_admin_only_hint">Only admins can change group policy.</string>
+    <!-- Summary on Group management hub row for an admin when disappearing messages is active; %1$s is the timer duration. -->
+    <!-- Summary on Group management hub row for a member when disappearing messages is active; %1$s is the timer duration. -->
+    <string name="group_reset_device_only_subtitle">Clears history and encryption state on this device only</string>
+    <string name="chat_abandon_device_only_subtitle">Removes this chat on this device only; nothing is sent</string>
+    <string name="profile_mute_in_group_subtitle">Hide notifications from them in this group</string>
+    <string name="profile_muted_in_group_subtitle">Notifications from them are hidden in this group</string>
+    <string name="profile_notes_saved">Notes saved</string>
+    <string name="chat_transcript_section">Transcript</string>
+    <!-- Summary on the Members hub row when a group also has pending invites; %1$s is the member count label, %2$d is the pending invite count. -->
+    <string name="group_members_pending_summary">%1$s, %2$d pending</string>
+    <!-- Member count shown on the Members hub row in Group Details. -->
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <!-- Shared group count shown on the Groups in common row on User Profile. -->
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d group</item>
+        <item quantity="other">%1$d groups</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Contact settings</string>
 </resources>
 

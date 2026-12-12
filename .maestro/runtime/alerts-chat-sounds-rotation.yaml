@@ -10,15 +10,21 @@ name: alerts-chat-sounds-rotation
     id: chat_info.list
 - scrollUntilVisible:
     element:
-      text: Sounds & notifications
+      text: Chat settings
     direction: DOWN
-- tapOn: Sounds & notifications
+- tapOn: Chat settings
+- scrollUntilVisible:
+    element:
+      text: Notifications
+    direction: DOWN
+- tapOn: Notifications
 - assertVisible:
     id: conversation-alert-messages_group
 - setOrientation: LANDSCAPE_LEFT
 - assertVisible:
     id: conversation-alert-messages_group
 - setOrientation: PORTRAIT
+- back
 - back
 - assertVisible:
     id: chat_info.list

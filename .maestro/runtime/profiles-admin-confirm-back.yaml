@@ -8,6 +8,8 @@ name: profiles-admin-confirm-back
 - tapOn: "Maestro group"
 - assertVisible:
     id: "chat_info.list"
+- tapOn:
+    id: "chat_info.all_members"
 - scrollUntilVisible:
     element:
       text: "Maestro Bob"

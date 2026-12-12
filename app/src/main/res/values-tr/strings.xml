@@ -2426,6 +2426,7 @@
         <item quantity="other">%1$d sohbet aktarıcısı</item>
     </plurals>
     <string name="profile_actions">Profil işlemleri</string>
+    <string name="profile_groups_section">Gruplar</string>
     <string name="group_actions">Grup işlemleri</string>
     <string name="remove_from_group">Gruptan çıkar</string>
     <string name="make_admin_question">%1$s yönetici yapılsın mı?</string>
@@ -2958,5 +2959,31 @@
     <string name="low_data_mode_downloads_paused">Düşük veri modu açıkken duraklatıldı</string>
     <string name="low_data_mode_quality_capped">Düşük veri modu açıkken Düşük ile sınırlı</string>
     <string name="explanation_privacy_data_low_data_mode">Otomatik medya indirmelerini duraklatarak, gönderilen fotoğraf, sesli mesaj ve kamera videosu kalitesini Düşük ile sınırlayarak, arka planda avatar ön yüklemeyi kapatarak ve otomatik güncelleme kontrollerini erteleyerek veri kullanımını azaltır. Kapatıldığında kayıtlı ayarlarınız geri döner.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Sohbet ayarları</string>
+    <string name="chat_reading_and_language">Okuma ve dil</string>
+    <string name="chat_reading_default">Varsayılan</string>
+    <string name="chat_reading_collapse_on">Uzun mesajlar daraltıldı</string>
+    <string name="chat_reading_translate_on">Otomatik çeviri: Açık</string>
+    <string name="chat_reading_translate_off">Otomatik çeviri: Kapalı</string>
+    <string name="group_management_title">Grup yönetimi</string>
+    <string name="group_policy_section">Grup politikası</string>
+    <string name="group_policy_admin_only_hint">Grup politikasını yalnızca yöneticiler değiştirebilir.</string>
+    <string name="group_reset_device_only_subtitle">Yalnızca bu cihazdaki geçmişi ve şifreleme durumunu temizler</string>
+    <string name="chat_abandon_device_only_subtitle">Bu sohbeti yalnızca bu cihazdan kaldırır; hiçbir şey gönderilmez</string>
+    <string name="profile_mute_in_group_subtitle">Bu grupta bu kişiden gelen bildirimleri gizle</string>
+    <string name="profile_muted_in_group_subtitle">Bu grupta bu kişiden gelen bildirimler gizlendi</string>
+    <string name="profile_notes_saved">Notlar kaydedildi</string>
+    <string name="chat_transcript_section">Döküm</string>
+    <string name="group_members_pending_summary">%1$s, %2$d bekliyor</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d üye</item>
+        <item quantity="other">%1$d üye</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d grup</item>
+        <item quantity="other">%1$d grup</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Kişi ayarları</string>
 </resources>
 

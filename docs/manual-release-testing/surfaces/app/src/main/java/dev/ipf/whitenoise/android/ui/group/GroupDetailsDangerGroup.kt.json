@@ -1,0 +1,139 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupDetailsDangerGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "fun GroupDetailsDangerGroup(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-009",
+          "GRP-010",
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "GroupDetailsDangerRowsCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "fun GroupDetailsDangerRowsCard(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-009",
+          "GRP-010",
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "LocalDeleteConfirmDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "fun LocalDeleteConfirmDialog(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-034"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:leave_chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "R.string.leave_chat",
+        "test_ids": [
+          "GRP-001",
+          "GRP-009"
+        ]
+      },
+      {
+        "surface": "string:leave_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "R.string.leave_group",
+        "test_ids": [
+          "GRP-001",
+          "GRP-009",
+          "GRP-010"
+        ]
+      },
+      {
+        "surface": "string:chat_row_action_delete_chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "R.string.chat_row_action_delete_chat",
+        "test_ids": [
+          "GRP-001",
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "string:chat_row_action_delete_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "R.string.chat_row_action_delete_group",
+        "test_ids": [
+          "GRP-001",
+          "GRP-034"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.chat_abandon_device_only_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "R.string.chat_abandon_device_only_subtitle",
+        "test_ids": [
+          "GRP-010",
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "R.string.group_reset_device_only_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "R.string.group_reset_device_only_subtitle",
+        "test_ids": [
+          "GRP-010",
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "R.string.delete_chat_dialog_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "R.string.delete_chat_dialog_title",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "R.string.delete_chat_dialog_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "R.string.delete_chat_dialog_message",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "R.string.delete_group_dialog_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "R.string.delete_group_dialog_title",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "R.string.delete_group_dialog_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "R.string.delete_group_dialog_message",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "R.string.delete_group_confirm",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+        "anchor": "R.string.delete_group_confirm",
+        "test_ids": [
+          "GRP-034"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

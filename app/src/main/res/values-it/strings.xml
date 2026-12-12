@@ -2434,6 +2434,7 @@
         <item quantity="other">%1$d relay della chat</item>
     </plurals>
     <string name="profile_actions">Azioni profilo</string>
+    <string name="profile_groups_section">Gruppi</string>
     <string name="group_actions">Azioni gruppo</string>
     <string name="remove_from_group">Rimuovi dal gruppo</string>
     <string name="make_admin_question">Rendere %1$s un admin?</string>
@@ -2966,5 +2967,31 @@
     <string name="low_data_mode_downloads_paused">In pausa mentre la modalità risparmio dati è attiva</string>
     <string name="low_data_mode_quality_capped">Limitata a Bassa mentre la modalità risparmio dati è attiva</string>
     <string name="explanation_privacy_data_low_data_mode">Riduce il consumo di dati mettendo in pausa i download automatici, limitando a Bassa la qualità di foto, messaggi vocali e video della fotocamera inviati, disattivando il precaricamento degli avatar in background e rimandando i controlli automatici degli aggiornamenti. Le impostazioni salvate tornano attive alla disattivazione.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Impostazioni chat</string>
+    <string name="chat_reading_and_language">Lettura e lingua</string>
+    <string name="chat_reading_default">Predefinito</string>
+    <string name="chat_reading_collapse_on">Messaggi lunghi compressi</string>
+    <string name="chat_reading_translate_on">Traduzione automatica: Attiva</string>
+    <string name="chat_reading_translate_off">Traduzione automatica: Disattivata</string>
+    <string name="group_management_title">Gestione del gruppo</string>
+    <string name="group_policy_section">Regole del gruppo</string>
+    <string name="group_policy_admin_only_hint">Solo gli amministratori possono modificare le regole del gruppo.</string>
+    <string name="group_reset_device_only_subtitle">Cancella la cronologia e lo stato di cifratura solo su questo dispositivo</string>
+    <string name="chat_abandon_device_only_subtitle">Rimuove questa chat solo su questo dispositivo; non viene inviato nulla</string>
+    <string name="profile_mute_in_group_subtitle">Nascondi le notifiche di questa persona in questo gruppo</string>
+    <string name="profile_muted_in_group_subtitle">Le notifiche di questa persona sono nascoste in questo gruppo</string>
+    <string name="profile_notes_saved">Note salvate</string>
+    <string name="chat_transcript_section">Trascrizione</string>
+    <string name="group_members_pending_summary">%1$s, %2$d in sospeso</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d membro</item>
+        <item quantity="other">%1$d membri</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d gruppo</item>
+        <item quantity="other">%1$d gruppi</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Impostazioni contatto</string>
 </resources>
 

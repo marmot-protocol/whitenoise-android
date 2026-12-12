@@ -1,0 +1,13 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-group-ui-dm-groups
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    text: Groups in common
+- assertVisible:
+    text: Add to a group
+- assertVisible:
+    text: Start group
+- tapOn: Back
+- assertVisible:
+    id: presentation.complete
