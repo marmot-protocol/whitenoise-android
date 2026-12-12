@@ -15,7 +15,6 @@ import dev.ipf.whitenoise.android.notifications.PinnedConversationCapability
 import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
 import dev.ipf.whitenoise.android.notifications.SignInAlertNavigation
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.PinnedShortcutLockDecision
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
@@ -120,7 +119,7 @@ class LaunchIntentReplayTest {
         val context = RuntimeEnvironment.getApplication()
         val tokens = NotificationTapTokens.create(context)
         val inbound = NotificationInboundState()
-        val appState = WhiteNoiseAppState(context = context, draftStore = DraftStore.forContext(context))
+        val appState = WhiteNoiseAppState(context = context)
         val tileRoute = NotificationProfileTileRoute()
         val dismissal = ForegroundConversationDismissalCoordinator()
         val pinGate =

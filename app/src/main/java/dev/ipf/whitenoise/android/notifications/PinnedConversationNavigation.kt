@@ -41,23 +41,29 @@ internal object PinnedConversationNavigation {
         context: Context? = null,
     ): PinnedConversationCapability? =
         runCatching {
-            val data = intent?.data ?: return@runCatching null
-            val expectedLocation = data.scheme == SCHEME && data.host == "conversation" && data.fragment.isNullOrEmpty()
-            if (!expectedLocation) return@runCatching null
+            val data = intent?.data?.takeIf(::hasExpectedLocation) ?: return@runCatching null
             val account = data.getQueryParameter("account") ?: return@runCatching null
             val group = data.getQueryParameter("group") ?: return@runCatching null
             val accountToken = data.getQueryParameter("account_token") ?: return@runCatching null
             val groupToken = data.getQueryParameter("group_token") ?: return@runCatching null
             val capability = PinnedConversationCapability(account, group, accountToken, groupToken)
-            val keyedPath = capability.keyedShortcutIdOrNull(context)?.let { "/$it" }
-            val isKeyed = keyedPath != null && data.path == keyedPath
-            val isValidLegacy =
-                !isKeyed &&
-                    context != null &&
-                    data.path == "/${capability.legacyShortcutId}" &&
-                    PinnedConversationTokens.create(context).isValid(capability)
-            capability.takeIf { isKeyed || isValidLegacy }
+            capability.takeIf { matchesAuthenticPath(data.path, it, context) }
         }.getOrNull()
+
+    private fun hasExpectedLocation(data: Uri): Boolean =
+        data.scheme == SCHEME && data.host == "conversation" && data.fragment.isNullOrEmpty()
+
+    private fun matchesAuthenticPath(
+        path: String?,
+        capability: PinnedConversationCapability,
+        context: Context?,
+    ): Boolean {
+        val keyedPath = capability.keyedShortcutIdOrNull(context)?.let { "/$it" }
+        if (keyedPath != null && path == keyedPath) return true
+        return context != null &&
+            path == "/${capability.legacyShortcutId}" &&
+            PinnedConversationTokens.create(context).isValid(capability)
+    }
 
     /**
      * Parses a pinned-shortcut tap. Bare, malformed, or forged intents without an authentic capability URI are
