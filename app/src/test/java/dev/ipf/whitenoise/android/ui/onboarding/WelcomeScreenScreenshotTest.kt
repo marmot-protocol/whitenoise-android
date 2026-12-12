@@ -62,7 +62,15 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
     }
 
     /** The first-run signer list keeps the key field and both signer actions aligned. */
-    @Test fun signInWithSignersAmoled() = render("sign_in_with_signers_amoled", dark = true, amoled = true, signIn = true, amber = true, remoteSigner = true)
+    @Test fun signInWithSignersAmoled() =
+        render(
+            "sign_in_with_signers_amoled",
+            dark = true,
+            amoled = true,
+            signIn = true,
+            amber = true,
+            remoteSigner = true,
+        )
 
     @Test fun signInAmberBusyDark() {
         render(
@@ -89,7 +97,15 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
         )
 
     /** Form wrapping at 200% with the optional signer action. */
-    @Test fun signInRtlLargeText() = render("sign_in_rtl_200", signIn = true, amber = true, remoteSigner = true, rtl = true, scale = 2f)
+    @Test fun signInRtlLargeText() =
+        render(
+            "sign_in_rtl_200",
+            signIn = true,
+            amber = true,
+            remoteSigner = true,
+            rtl = true,
+            scale = 2f,
+        )
 
     private fun render(
         name: String,

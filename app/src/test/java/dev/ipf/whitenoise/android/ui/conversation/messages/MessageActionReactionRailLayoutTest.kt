@@ -40,7 +40,8 @@ class MessageActionReactionRailLayoutTest {
     @Test
     fun everyQuickReactionIsDisplayedAtCompactWidth() {
         assertAllQuickReactionsVisible(fontScale = 1f, layoutDirection = LayoutDirection.Ltr)
-        assertEquals("six reactions and the picker fit on one row", 1, targetBounds(SIX_CHOICES).map { it.top }.distinct().size)
+        val rows = targetBounds(SIX_CHOICES).map { it.top }.distinct()
+        assertEquals("six reactions and the picker fit on one row", 1, rows.size)
     }
 
     @Test

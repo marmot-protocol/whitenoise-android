@@ -343,7 +343,8 @@ private fun LearnDemoMenu(
         mine = message.mine,
         selectedReactionEmojis = setOfNotNull(reaction),
         liftSource = source,
-        previewDescription = focusedMessagePreviewDescription(author, message.text, emptyList(), message.time, null, null),
+        previewDescription =
+            focusedMessagePreviewDescription(author, message.text, emptyList(), message.time, null, null),
         preview = { LearnDemoMessage(message) },
     )
 }
@@ -373,7 +374,8 @@ private fun PracticeActionDialog(
 ) {
     val dismiss = { message.dialog = null }
     when (action) {
-        PracticeDialog.Edit, PracticeDialog.SelectText -> PracticeTextDialog(message, action == PracticeDialog.Edit, dismiss)
+        PracticeDialog.Edit, PracticeDialog.SelectText ->
+            PracticeTextDialog(message, action == PracticeDialog.Edit, dismiss)
         PracticeDialog.Select -> PracticeSelectionDialog(message, messages.filterNot { it.deleted }, dismiss)
         PracticeDialog.Delete ->
             ConfirmDialog(
@@ -395,10 +397,16 @@ private fun PracticeActionDialog(
                 onDismissRequest = dismiss,
                 title = { Text(stringResource(if (forward) R.string.forward_to else R.string.message_details)) },
                 text = {
-                    Column(Modifier.fadingVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        Modifier.fadingVerticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         if (forward) {
                             // The practice chat has no other destinations. Never consult the user's chat list.
-                            WhiteNoiseEmptyState(stringResource(R.string.forward_no_chats), stringResource(R.string.learn_demo_label))
+                            WhiteNoiseEmptyState(
+                                stringResource(R.string.forward_no_chats),
+                                stringResource(R.string.learn_demo_label),
+                            )
                         } else {
                             Text(stringResource(if (message.mine) R.string.you else R.string.learn_demo_sender))
                             LearnDemoMessage(message)

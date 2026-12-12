@@ -59,10 +59,30 @@ private enum class LearnTopic(
     @StringRes val firstRunBody: Int = body,
 ) {
     Welcome(R.string.first_run_learn_title, R.string.first_run_learn_intro, R.drawable.ic_white_noise_mark),
-    Invite(R.string.learn_share_title, R.string.learn_share_body, R.drawable.learn_share, R.string.first_run_learn_share),
-    Connect(R.string.learn_find_title, R.string.learn_find_body, R.drawable.learn_connect, R.string.first_run_learn_find),
-    Groups(R.string.learn_group_title, R.string.learn_group_body, R.drawable.learn_groups, R.string.first_run_learn_groups),
-    Actions(R.string.learn_actions_title, R.string.learn_actions_body, R.drawable.learn_actions, R.string.first_run_learn_actions),
+    Invite(
+        R.string.learn_share_title,
+        R.string.learn_share_body,
+        R.drawable.learn_share,
+        R.string.first_run_learn_share,
+    ),
+    Connect(
+        R.string.learn_find_title,
+        R.string.learn_find_body,
+        R.drawable.learn_connect,
+        R.string.first_run_learn_find,
+    ),
+    Groups(
+        R.string.learn_group_title,
+        R.string.learn_group_body,
+        R.drawable.learn_groups,
+        R.string.first_run_learn_groups,
+    ),
+    Actions(
+        R.string.learn_actions_title,
+        R.string.learn_actions_body,
+        R.drawable.learn_actions,
+        R.string.first_run_learn_actions,
+    ),
     Interop(R.string.learn_marmot_title, R.string.learn_marmot_body, R.drawable.learn_marmot),
 }
 
@@ -162,13 +182,14 @@ private fun LearnTopicPage(
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.headlineMedium.copy(lineBreak = LineBreak.Heading),
         )
+        val body = if (onShareProfile == null) topic.firstRunBody else topic.body
         Text(
             if (topic == LearnTopic.Actions) {
                 val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 val swipe = stringResource(if (rtl) R.string.gestures_left else R.string.gestures_right)
-                stringResource(if (onShareProfile == null) topic.firstRunBody else topic.body, swipe)
+                stringResource(body, swipe)
             } else {
-                stringResource(if (onShareProfile == null) topic.firstRunBody else topic.body)
+                stringResource(body)
             },
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),

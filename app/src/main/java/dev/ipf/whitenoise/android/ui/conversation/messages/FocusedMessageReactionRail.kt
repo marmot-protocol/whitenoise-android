@@ -89,7 +89,8 @@ private fun focusedReactionGap(
 ): Dp {
     if (itemCount != STANDARD_REACTION_TARGETS) return FocusedReactionItemSpacing
     val spare = availableWidth - targetSize * itemCount
-    return if (spare >= 0.dp && spare < FocusedReactionItemSpacing * (itemCount - 1)) 0.dp else FocusedReactionItemSpacing
+    val gaps = FocusedReactionItemSpacing * (itemCount - 1)
+    return if (spare >= 0.dp && spare < gaps) 0.dp else FocusedReactionItemSpacing
 }
 
 /**

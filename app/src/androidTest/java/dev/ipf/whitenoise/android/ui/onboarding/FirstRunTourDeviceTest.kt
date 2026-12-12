@@ -66,7 +66,9 @@ class FirstRunTourDeviceTest {
                 .performTouchInput { longClick() }
             rule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).assertIsDisplayed()
             device.pressBack()
-            rule.waitUntil(5_000) { rule.onAllNodesWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).fetchSemanticsNodes().isEmpty() }
+            rule.waitUntil(5_000) {
+                rule.onAllNodesWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).fetchSemanticsNodes().isEmpty()
+            }
             rule.onNodeWithText(context.getString(R.string.learn_example_message)).assertIsDisplayed()
             device.pressBack()
             rule.waitUntil(5_000) { rule.onAllNodesWithTag("first_run.learn").fetchSemanticsNodes().isNotEmpty() }

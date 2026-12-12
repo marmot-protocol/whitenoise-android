@@ -138,15 +138,12 @@ internal fun FirstRunChatsScreen(
                 onRename = setup::updateNickname,
             ) { action ->
                 if (setup.connecting) return@FirstRunChatsContent
-                when (action) {
-                    FirstRunAction.Find -> page = FirstRunPage.Find
-                    FirstRunAction.Share -> commit(WelcomeAction.ShareProfile)
-                    FirstRunAction.Group -> commit(WelcomeAction.CreateGroup)
-                    FirstRunAction.Learn -> page = FirstRunPage.Learn
-                    FirstRunAction.Team -> commit(WelcomeAction.Support)
-                    FirstRunAction.SignIn -> page = FirstRunPage.SignIn
-                    FirstRunAction.Retry -> appState.startFirstRunSetup()
-                }
+                routeFirstRunAction(
+                    action,
+                    navigate = { page = it },
+                    commit = { commit(it) },
+                    retry = { appState.startFirstRunSetup() },
+                )
             }
         FirstRunPage.Learn ->
             LearnWhiteNoiseScreen(
@@ -162,6 +159,23 @@ internal fun FirstRunChatsScreen(
                 onSearchByName = { commit(WelcomeAction.Search) },
             )
         FirstRunPage.SignIn -> OnboardingScreen(appState, onBackFromSignIn = { page = FirstRunPage.Chats })
+    }
+}
+
+private fun routeFirstRunAction(
+    action: FirstRunAction,
+    navigate: (FirstRunPage) -> Unit,
+    commit: (WelcomeAction) -> Unit,
+    retry: () -> Unit,
+) {
+    when (action) {
+        FirstRunAction.Find -> navigate(FirstRunPage.Find)
+        FirstRunAction.Share -> commit(WelcomeAction.ShareProfile)
+        FirstRunAction.Group -> commit(WelcomeAction.CreateGroup)
+        FirstRunAction.Learn -> navigate(FirstRunPage.Learn)
+        FirstRunAction.Team -> commit(WelcomeAction.Support)
+        FirstRunAction.SignIn -> navigate(FirstRunPage.SignIn)
+        FirstRunAction.Retry -> retry()
     }
 }
 
@@ -197,32 +211,8 @@ internal fun FirstRunChatsContent(
     val title = stringResource(R.string.white_noise)
     WhiteNoiseScaffold(modifier = Modifier.fillMaxSize().semantics { paneTitle = title }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            // Align the 48 dp Settings target with the leading icons in the action groups.
             val compact = LocalDensity.current.fontScale >= 1.5f || LocalConfiguration.current.screenHeightDp < 600
-            val gearInset = WhiteNoiseSpacing.CompactScreenMargin + Dimens.spaceXs
-            Box(
-                Modifier
-                    .widthIn(max = WhiteNoiseSizes.StatePageMaxWidth)
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = gearInset),
-            ) {
-                if (compact) {
-                    Icon(
-                        painterResource(R.drawable.ic_white_noise_mark),
-                        contentDescription = null,
-                        modifier = Modifier.align(Alignment.Center).size(48.dp, 37.dp).testTag("first_run.brand"),
-                    )
-                }
-                if (!connecting) {
-                    IconButton(
-                        onClick = onSettings,
-                        modifier = Modifier.align(Alignment.CenterStart).testTag("first_run.settings"),
-                    ) {
-                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.open_settings))
-                    }
-                }
-            }
+            FirstRunHeader(compact, connecting, onSettings)
             val spacing = if (compact) WhiteNoiseSpacing.Related else WhiteNoiseSpacing.Section
             val groupGap = if (compact) WhiteNoiseSpacing.Related else WhiteNoiseSpacing.FormField
             Column(
@@ -233,7 +223,8 @@ internal fun FirstRunChatsContent(
                         .whiteNoiseVerticalScroll(rememberScrollState())
                         .padding(vertical = if (compact) 0.dp else spacing),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compact) groupGap else spacing, Alignment.CenterVertically),
+                verticalArrangement =
+                    Arrangement.spacedBy(if (compact) groupGap else spacing, Alignment.CenterVertically),
             ) {
                 FirstRunGreeting(nickname, failed, connecting, compact) { renaming = true }
                 if (connecting) {
@@ -252,6 +243,40 @@ internal fun FirstRunChatsContent(
         ) { name ->
             renaming = false
             onRename(name)
+        }
+    }
+}
+
+/** Align the 48 dp Settings target with the leading icons in the action groups. */
+@Composable
+@Suppress("FunctionNaming")
+private fun FirstRunHeader(
+    compact: Boolean,
+    connecting: Boolean,
+    onSettings: () -> Unit,
+) {
+    val gearInset = WhiteNoiseSpacing.CompactScreenMargin + Dimens.spaceXs
+    Box(
+        Modifier
+            .widthIn(max = WhiteNoiseSizes.StatePageMaxWidth)
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(horizontal = gearInset),
+    ) {
+        if (compact) {
+            Icon(
+                painterResource(R.drawable.ic_white_noise_mark),
+                contentDescription = null,
+                modifier = Modifier.align(Alignment.Center).size(48.dp, 37.dp).testTag("first_run.brand"),
+            )
+        }
+        if (!connecting) {
+            IconButton(
+                onClick = onSettings,
+                modifier = Modifier.align(Alignment.CenterStart).testTag("first_run.settings"),
+            ) {
+                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.open_settings))
+            }
         }
     }
 }
@@ -366,7 +391,11 @@ private fun FirstRunName(
             Modifier
         }
     Row(
-        modifier = edit.heightIn(min = 48.dp).padding(vertical = Dimens.spaceXs).semantics(mergeDescendants = true) { heading() },
+        modifier =
+            edit
+                .heightIn(min = 48.dp)
+                .padding(vertical = Dimens.spaceXs)
+                .semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {

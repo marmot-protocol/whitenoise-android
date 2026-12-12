@@ -179,7 +179,9 @@ private fun FirstRunContactField(
 
     val error = if (rejectedDraft) stringResource(R.string.first_run_contact_invalid) else null
     val message = if (notice == R.string.first_run_contact_blocked) stringResource(notice) else error
-    Column(Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin).padding(top = WhiteNoiseSpacing.Related)) {
+    Column(
+        Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin).padding(top = WhiteNoiseSpacing.Related),
+    ) {
         ContactInput(state, focus, error, onBlocked, ::submit)
         ContactNotice(message, Modifier.padding(start = WhiteNoiseSpacing.CompactScreenMargin))
     }

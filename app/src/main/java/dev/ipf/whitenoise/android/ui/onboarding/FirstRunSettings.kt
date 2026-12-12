@@ -38,7 +38,9 @@ internal fun FirstRunSettings(
 ) {
     val access = FirstRunSettingsAccess(runtimeReady = appState.marmotOrNull() != null)
     var stack by rememberSaveable(stateSaver = firstRunStackSaver) { mutableStateOf(settingsChain(null)) }
-    var viewport by rememberSaveable(stateSaver = SettingsHomeViewport.Saver) { mutableStateOf(SettingsHomeViewport.Top) }
+    var viewport by rememberSaveable(stateSaver = SettingsHomeViewport.Saver) {
+        mutableStateOf(SettingsHomeViewport.Top)
+    }
     var diagnostics by rememberSaveable { mutableStateOf(false) }
     CompositionLocalProvider(LocalFirstRunSettings provides access) {
         if (diagnostics && access.runtimeReady) {
