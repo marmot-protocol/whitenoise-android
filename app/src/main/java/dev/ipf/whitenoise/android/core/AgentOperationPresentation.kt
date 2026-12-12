@@ -30,16 +30,15 @@ private const val MAX_AGENT_OPERATION_NAME_LENGTH = 128
 private const val MAX_AGENT_OPERATION_STATUS_LENGTH = 64
 private const val MAX_AGENT_OPERATION_PREVIEW_LENGTH = 280
 private const val MAX_AGENT_OPERATION_TEXT_LENGTH = 4_096
-private const val MAX_AGENT_OPERATION_ARGUMENTS_LENGTH = 8_192
+private const val LEGACY_ARGS_MAX = 8_192
 
 /** Formats legacy kind-1202 tool arguments with the legacy 8,192-character display cap. */
-internal fun formatAgentOperationArguments(argumentsJson: String): String =
-    formatBoundedAgentJson(argumentsJson, MAX_AGENT_OPERATION_ARGUMENTS_LENGTH)
+internal fun formatAgentOperationArguments(argumentsJson: String): String = formatJson(argumentsJson, LEGACY_ARGS_MAX)
 
 /** Formats current kind-1201 tool input JSON (already bounded by [AgentItemBodyParser]) without legacy truncation. */
-internal fun formatAgentToolInputJson(inputJson: String): String = formatBoundedAgentJson(inputJson, maxLength = null)
+internal fun formatAgentToolInputJson(inputJson: String): String = formatJson(inputJson, maxLength = null)
 
-private fun formatBoundedAgentJson(
+private fun formatJson(
     rawJson: String,
     maxLength: Int?,
 ): String {
@@ -105,7 +104,7 @@ object AgentOperationProjector {
                 ?.optJSONObject("details")
                 ?.jsonValueOrNull("args")
                 ?.toString()
-                ?.let { sanitizeAgentOperationField(it, MAX_AGENT_OPERATION_ARGUMENTS_LENGTH) }
+                ?.let { sanitizeAgentOperationField(it, LEGACY_ARGS_MAX) }
                 ?.takeIf(String::isNotEmpty)
         val ok = payload?.jsonValueOrNull("ok") as? Boolean
         val durationMs = payload?.jsonValueOrNull("duration_ms")?.nonNegativeLongOrNull()

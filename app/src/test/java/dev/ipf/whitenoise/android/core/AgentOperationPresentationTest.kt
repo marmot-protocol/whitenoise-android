@@ -115,13 +115,15 @@ class AgentOperationPresentationTest {
     @Test
     fun legacyArgumentsRespectCapWhileCurrentToolInputPreservesLargeJson() {
         val largePayload = "j".repeat(20_000)
-        val largeInput = JSONObject().put("payload", largePayload).toString()
+        val largeInput = JSONObject().put("payload", largePayload).put("complete", true).toString()
 
         assertEquals(8_192, formatAgentOperationArguments(largeInput).length)
 
         val formatted = formatAgentToolInputJson(largeInput)
         assertTrue(formatted.contains('\n'))
-        assertEquals(largePayload, JSONObject(formatted).getString("payload"))
+        val parsed = JSONObject(formatted)
+        assertEquals(largePayload, parsed.getString("payload"))
+        assertTrue(parsed.getBoolean("complete"))
     }
 
     @Test

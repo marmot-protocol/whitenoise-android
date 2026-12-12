@@ -217,7 +217,8 @@ class ConversationWidgetRefreshTest {
         idleMainUntil { emitted.size > beforeCount }
         collector.cancel()
         assertEquals(emitted.first().privacy, emitted.last().privacy)
-        assertTrue(emitted.last().content.toString().contains("Bobby"))
+        val latestContent = emitted.last().content.toString()
+        assertTrue(latestContent.contains("Bobby"))
     }
 
     /**
