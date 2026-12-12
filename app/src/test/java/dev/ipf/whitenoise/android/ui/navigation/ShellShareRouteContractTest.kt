@@ -285,8 +285,6 @@ class ShellShareRouteContractTest {
                 val offWindowRow =
                     fixture.target.copy(
                         groupIdHex = OFF_WINDOW_GROUP_ID,
-                        isDm = false,
-                        dmPeerPubkeyHex = null,
                         title = OFF_WINDOW_TITLE,
                         groupName = OFF_WINDOW_TITLE,
                     )
@@ -336,8 +334,6 @@ class ShellShareRouteContractTest {
                             val offWindowRow =
                                 fixture.target.copy(
                                     groupIdHex = OFF_WINDOW_GROUP_ID,
-                                    isDm = false,
-                                    dmPeerPubkeyHex = null,
                                     title = OFF_WINDOW_TITLE,
                                     groupName = OFF_WINDOW_TITLE,
                                     selfMembership =
