@@ -7,12 +7,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
+import dev.ipf.whitenoise.android.notifications.setAppLockScreenVisibleForTest
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.WipeFailureItem
 import dev.ipf.whitenoise.android.state.WipeReport
 import dev.ipf.whitenoise.android.state.WipeStage
 import dev.ipf.whitenoise.android.state.WipeStageReport
 import dev.ipf.whitenoise.android.ui.InboundLinkEffect
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -92,38 +94,43 @@ class ShellAppLockPrivacyContractTest {
 
     /** Profile and unsupported deep links remain deferred behind App Lock until the lock clears (#5130). */
     @Test fun profileAndUnsupportedDeepLinksRemainDeferredBehindAppLock() {
-        val fixture = ShellContractFixture(composeRule.activity.applicationContext)
+        val fixture = ReturnFixture()
         val appState = fixture.appState
+        val seededBootstrap = CompletableDeferred<Unit>()
+        seedReadyStartup(appState, seededBootstrap)
         var inboundPayload by mutableStateOf<String?>("https://example.invalid/unsupported-link")
         val handled = mutableListOf<String>()
-        composeRule.runOnIdle { appState.setAppLockScreenVisibleForTest(true) }
-        composeRule.setContent {
-            InboundLinkEffect(
-                inboundProfilePayload = inboundPayload,
-                appState = appState,
-                profileEntryTicket = null,
-                onProfilePayloadHandled = { handled += it },
-                onChatLinkResolved = { _, _ -> },
-                showChatLinkOutcome = {},
-            )
-        }
+        try {
+            composeRule.runOnIdle { appState.setAppLockScreenVisibleForTest(true) }
+            composeRule.setContent {
+                InboundLinkEffect(
+                    inboundProfilePayload = inboundPayload,
+                    appState = appState,
+                    profileEntryTicket = null,
+                    onProfilePayloadHandled = { handled += it },
+                    onChatLinkResolved = { _, _ -> },
+                    showChatLinkOutcome = {},
+                )
+            }
 
-        composeRule.runOnIdle {
-            assertTrue("unsupported link must stay deferred while App Lock is visible", handled.isEmpty())
-            assertNull("no unseen error toast may fire behind App Lock", appState.transientNotice)
-        }
+            composeRule.runOnIdle {
+                assertTrue("unsupported link must stay deferred while App Lock is visible", handled.isEmpty())
+                assertNull("no unseen error toast may fire behind App Lock", appState.transientNotice)
+            }
 
-        inboundPayload = "marmot://profile/npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsut4260"
-        composeRule.runOnIdle {
-            assertTrue("profile link must stay deferred while App Lock is visible", handled.isEmpty())
-            assertNull("pendingProfileNpub must not mutate behind App Lock", appState.pendingProfileNpub)
-        }
+            inboundPayload = "marmot://profile/npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsut4260"
+            composeRule.runOnIdle {
+                assertTrue("profile link must stay deferred while App Lock is visible", handled.isEmpty())
+                assertNull("pendingProfileNpub must not mutate behind App Lock", appState.pendingProfileNpub)
+            }
 
-        composeRule.runOnIdle { appState.setAppLockScreenVisibleForTest(false) }
-        composeRule.runOnIdle {
-            assertEquals(listOf(inboundPayload), handled)
+            composeRule.runOnIdle { appState.setAppLockScreenVisibleForTest(false) }
+            composeRule.runOnIdle {
+                assertEquals(listOf(inboundPayload), handled)
+            }
+        } finally {
+            seededBootstrap.complete(Unit)
         }
-        fixture.close()
     }
 
     /** Publishes a ready voice session owned by the fixture's account, without any platform codec work. */
