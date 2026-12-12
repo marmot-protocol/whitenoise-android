@@ -77,8 +77,8 @@ internal class MarmotAccountSetupClient(
     private val withLifetime: suspend (suspend () -> OnboardingSnapshotFfi?) -> OnboardingSnapshotFfi? = { it() },
     private val withOwnedPreviewCleanup:
         suspend (suspend () -> OnboardingSnapshotFfi?) -> OnboardingSnapshotFfi? = withLifetime,
-    private val reconnectSigner: suspend () -> Unit = {},
     private val reconnectSignerWithLease: (suspend () -> SetupSignerReconnectLease)? = null,
+    private val reconnectSigner: suspend () -> Unit = {},
 ) : AccountSetupClient {
     private val defaults = AccountSetupDefaults(marmot, account)
 
@@ -152,11 +152,10 @@ internal class MarmotAccountSetupClient(
             withLifetime {
                 withContext(Dispatchers.IO) {
                     val result = dispatch(request)
-                    if (
-                        result != null &&
-                        reconnectLease != null &&
-                        result.steps.any { it.step == request.step && it.status == OnboardingStatusFfi.PASSED }
-                    ) {
+                    val stepPassed =
+                        result?.steps?.any { it.step == request.step && it.status == OnboardingStatusFfi.PASSED } ==
+                            true
+                    if (reconnectLease != null && stepPassed) {
                         reconnectLease.commitIfVerified()
                     }
                     val cancelledRelayDraft =

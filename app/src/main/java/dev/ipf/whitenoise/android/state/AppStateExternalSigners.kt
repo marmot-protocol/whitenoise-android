@@ -126,18 +126,7 @@ private suspend fun WhiteNoiseAppState.reconnectAmberSetupSigner(
     requireMount: () -> Unit,
     requestPublicKey: (targetPackage: String?, expectedCertificatePin: String?) -> AmberPublicKeyResult,
 ): SetupSignerReconnectLease {
-    val (savedPackage, savedCertPin) =
-        withContext(Dispatchers.IO) {
-            val pkg = Nip55.savedSignerPackage(appContext, account)
-            val pin = Nip55.savedSignerCertificate(appContext, account)
-            if (pkg != null && !Nip55.isSignerPackageAvailable(appContext, pkg)) {
-                throw MarmotKitException.ExternalSignerUnavailable(account)
-            }
-            if (pkg != null && pin != null && !Nip55.verifyExpectedSignerCertificate(appContext, pkg, pin)) {
-                throw MarmotKitException.Runtime("could not verify the signer app")
-            }
-            pkg to pin
-        }
+    val (savedPackage, savedCertPin) = withContext(Dispatchers.IO) { readVerifiedAmberPin(account) }
     val reported = withContext(Dispatchers.IO) { requestPublicKey(savedPackage, savedCertPin) }
     if (savedPackage != null && reported.signerPackage != savedPackage) {
         throw MarmotKitException.Runtime("signer package does not match pinned signer")
@@ -159,6 +148,18 @@ private suspend fun WhiteNoiseAppState.reconnectAmberSetupSigner(
         savedCertPin = savedCertPin,
         requireMount = requireMount,
     )
+}
+
+private fun WhiteNoiseAppState.readVerifiedAmberPin(account: String): Pair<String?, String?> {
+    val pkg = Nip55.savedSignerPackage(appContext, account)
+    val pin = Nip55.savedSignerCertificate(appContext, account)
+    if (pkg != null && !Nip55.isSignerPackageAvailable(appContext, pkg)) {
+        throw MarmotKitException.ExternalSignerUnavailable(account)
+    }
+    if (pkg != null && pin != null && !Nip55.verifyExpectedSignerCertificate(appContext, pkg, pin)) {
+        throw MarmotKitException.Runtime("could not verify the signer app")
+    }
+    return pkg to pin
 }
 
 @Suppress("LongParameterList")
