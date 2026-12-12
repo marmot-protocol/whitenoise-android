@@ -10,9 +10,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -87,7 +85,7 @@ internal fun Modifier.captureFocusedEditFrame(
     return onGloballyPositioned { coords ->
         val origin = coords.positionOnScreen()
         val size = coords.size.toSize()
-        if (isValidScreenRect(origin, size)) {
+        if (!size.isEmpty() && origin.x.isFinite() && origin.y.isFinite()) {
             capture.frameBoundsOnScreen = Rect(origin, size)
             capture.cornerRadiusPx =
                 (shape as? CornerBasedShape)?.topStart?.toPx(size, density) ?: fallbackRadiusPx
@@ -105,19 +103,10 @@ internal fun Modifier.captureFocusedEditText(layout: TextLayoutResult?): Modifie
     return onGloballyPositioned { coords ->
         val origin = coords.positionOnScreen()
         val size = coords.size.toSize()
-        if (isValidScreenRect(origin, size)) {
+        if (!size.isEmpty() && origin.x.isFinite() && origin.y.isFinite()) {
             capture.textBoundsOnScreen = Rect(origin, size)
         }
     }
-}
-
-private fun isValidScreenRect(
-    origin: Offset,
-    size: Size,
-): Boolean {
-    val positiveSize = size.width > 0f && size.height > 0f
-    val finiteOrigin = origin.x.isFinite() && origin.y.isFinite()
-    return positiveSize && finiteOrigin
 }
 
 /** Records reaction rail or action menu into host-owned layers so popup teardown never interrupts edit motion. */
@@ -133,12 +122,13 @@ internal fun Modifier.captureFocusedEditChrome(
         if (!active) return@onGloballyPositioned
         val origin = coords.positionOnScreen()
         val size = coords.size.toSize()
-        if (isValidScreenRect(origin, size)) {
+        if (!size.isEmpty() && origin.x.isFinite() && origin.y.isFinite()) {
             val rect = Rect(origin, size)
             if (isReaction) editMotion.reactionChromeBounds = rect else editMotion.menuChromeBounds = rect
         }
     }.drawWithContent {
-        if (!active || layer.isReleased || size.width <= 0f || size.height <= 0f) {
+        val canRecord = active && !layer.isReleased
+        if (!canRecord || size.isEmpty()) {
             drawContent()
         } else {
             layer.alpha = 1f
