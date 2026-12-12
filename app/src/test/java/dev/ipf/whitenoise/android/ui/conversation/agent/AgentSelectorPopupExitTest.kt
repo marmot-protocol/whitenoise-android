@@ -208,7 +208,7 @@ class AgentSelectorPopupExitTest {
             rule.onNodeWithText("Atlas · Model").performClick()
             rule.mainClock.advanceTimeBy(48)
             rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
-            rule.onNodeWithText("fast").assertDoesNotExist()
+            rule.onNodeWithText("deep").assertDoesNotExist()
             rule.mainClock.advanceTimeBy(320)
             rule.waitForIdle()
             rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true).assertIsDisplayed()
@@ -302,7 +302,12 @@ class AgentSelectorPopupExitTest {
             val atlasSettings =
                 listOf(
                     AgentSelectorSetting(
-                        AgentSessionSetting(id = "model", label = "Model", value = "fast", options = listOf("fast")),
+                        AgentSessionSetting(
+                            id = "model",
+                            label = "Model",
+                            value = "fast",
+                            options = listOf("fast", "deep"),
+                        ),
                         enabled = true,
                     ),
                     AgentSelectorSetting(
