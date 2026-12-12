@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import android.os.Looper
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
@@ -25,6 +26,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companio
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar

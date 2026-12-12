@@ -178,9 +178,8 @@ class PrivateContactAvatarSurfaceTest {
                 OWNER,
                 accounts = listOf(UiOtherFixtures.account(OWNER, SELF)),
                 accountIdHexResolver = { SELF },
-            ).also {
-                it.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = OWNER)
-            }
+            )
+        state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = OWNER)
         val store = state.contactPictureStore
         store.save(OWNER, PEER, "", "", ContactPictureChange.Replace(contactPicturePng(Color.RED))) { true }
         val reference = checkNotNull(store.reference(OWNER, PEER))

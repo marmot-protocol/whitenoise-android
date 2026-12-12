@@ -390,32 +390,17 @@ private fun ReactionParticipantRow(
 }
 
 /** Renders secondary reactor context without competing with the display name. */
-private fun reactionParticipantSupporting(
-    mine: Boolean,
-    subtitle: String?,
-    npub: String,
-): (@Composable () -> Unit)? =
-    subtitle?.let { text ->
-        {
-            if (!mine && abbreviatesPublicKey(text, npub)) {
-                PublicKeyCopyText(
-                    text,
-                    npub,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    keyboardFocusable = true,
-                )
-            } else {
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
+@Composable
+@Suppress("FunctionNaming")
+internal fun ReactionParticipantSupportingText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
 
 private val REACTION_BUBBLE_EDGE_INSET = 12.dp
 
