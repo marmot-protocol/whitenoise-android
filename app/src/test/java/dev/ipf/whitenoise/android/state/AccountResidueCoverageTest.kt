@@ -186,6 +186,7 @@ class AccountResidueCoverageTest {
             "tap_time_" to Decision.OwnFile("notification_tap_tokens"),
             "touched_at_" to Decision.OwnFile("whitenoise.notification_action_retries"),
             "voice." to Decision.OwnFile("whitenoise.tts_voice"),
+            "wide_group_messages_chat:" to Decision.MainKey,
         )
 
     /** `base/name` of an app-private file or directory -> decision. */

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wide_group_messages">Mensagens de grupo largas</string>
+    <string name="wide_group_messages_subtitle">Oculta fotos do remetente ao lado das mensagens de grupo para mais largura.</string>
+    <string name="wide_group_messages_explanation">Oculta as fotos de perfil ao lado das mensagens recebidas do grupo para que os balões se alinhem à borda com mais largura. O nome do remetente continua na mensagem.</string>
+    <string name="wide_group_messages_use_default_off">Usar padrão (Desativado)</string>
+    <string name="wide_group_messages_use_default_on">Usar padrão (Ativado)</string>
+    <string name="wide_group_messages_on">Ativado</string>
+    <string name="wide_group_messages_off">Desativado</string>
+    <string name="settings_search_alias_wide_group_messages">visão larga largura total balão avatar foto grupo layout</string>
+</resources>

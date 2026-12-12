@@ -113,6 +113,33 @@ fun WhiteNoiseAppState.updateCollapseLongMessagesInGroup(
     longMessageCollapseState.updateCollapseLongMessages(activeAccountRef, groupIdHex, enabled)
 }
 
+/** Device-wide default for omitting sender photos beside incoming group messages for wider bubbles. */
+val WhiteNoiseAppState.wideGroupMessagesGlobalDefault: Boolean
+    get() = wideGroupMessagesState.globalDefaultEnabled
+
+/** Updates the device-wide default for wide group messages. */
+fun WhiteNoiseAppState.updateWideGroupMessagesGlobalDefault(enabled: Boolean) {
+    wideGroupMessagesState.updateGlobalDefault(enabled)
+}
+
+/** Explicit per-group wide-message override for the active account, or null to inherit the global default. */
+fun WhiteNoiseAppState.wideGroupMessagesOverrideInGroup(groupIdHex: String): WideGroupMessagesOverride? =
+    wideGroupMessagesState.overrideFor(activeAccountRef, groupIdHex)
+
+/** Updates the per-group wide-message override for the active account; null clears it to follow the global default. */
+fun WhiteNoiseAppState.updateWideGroupMessagesOverrideInGroup(
+    groupIdHex: String,
+    override: WideGroupMessagesOverride?,
+) {
+    wideGroupMessagesState.updateOverride(activeAccountRef, groupIdHex, override)
+}
+
+/** Whether incoming messages in [groupIdHex] use the wide group layout for the active account. */
+fun WhiteNoiseAppState.wideGroupMessagesInGroup(groupIdHex: String): Boolean {
+    val account = activeAccountRef
+    return wideGroupMessagesState.isWideGroupMessages(account, groupIdHex)
+}
+
 /** Creates the immutable target channel before making it the persisted active choice. */
 fun WhiteNoiseAppState.setConversationVibrationPattern(
     groupIdHex: String,

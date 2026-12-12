@@ -66,7 +66,6 @@ import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
-import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.TimelineInvalidationPresentation
@@ -87,8 +86,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.effectiveBubbleColorArgb
 import dev.ipf.whitenoise.android.state.isDurableFailedSend
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
+import dev.ipf.whitenoise.android.state.reservesTranscriptSenderAvatarSlot
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.translation.MessageSideDiscSpacing
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
@@ -603,11 +602,7 @@ internal fun MessageBubble(
             onActionMenuOpenChange(false)
         }
     }
-    val reserveSenderAvatarSlot =
-        GroupProjector.shouldShowTranscriptSenderAvatar(
-            isDm = controller.usesDirectTranscriptChrome,
-            mine = mine,
-        )
+    val reserveSenderAvatarSlot = controller.reservesTranscriptSenderAvatarSlot(appState, mine)
     val tallies = controller.reactions[record.messageIdHex].orEmpty()
     val reactionTallies = if (deleted) emptyList() else tallies
     val showReactionSummary = reactionTallies.isNotEmpty()

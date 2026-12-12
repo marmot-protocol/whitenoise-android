@@ -212,9 +212,9 @@ class GroupAdvancedSettingsIconsTest {
         const val ADVANCED_GROUP_TAG = "chat_info.actions"
 
         /**
-         * Sounds & notifications, Chat bubble colors, Reading & language, and Folders expose four
-         * distinct preference links inside Chat settings.
+         * Sounds & notifications, Chat bubble colors, Wide group messages, Reading & language, and
+         * Folders expose five distinct preference links inside Chat settings.
          */
-        const val EXPECTED_BUTTON_ROWS = 4
+        const val EXPECTED_BUTTON_ROWS = 5
     }
 }
