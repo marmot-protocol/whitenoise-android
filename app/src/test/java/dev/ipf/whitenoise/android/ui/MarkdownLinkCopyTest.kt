@@ -29,7 +29,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -44,9 +43,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
-@RunWith(AndroidJUnit4::class)
+@RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class MarkdownLinkCopyTest {
     @get:Rule
@@ -156,7 +157,10 @@ class MarkdownLinkCopyTest {
         composeRule.onNodeWithText(destination).assertIsDisplayed()
     }
 
-    @Test fun tappingPlainWordLinkToLongDestinationShowsAndScrollsWholeUrl() {
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-w360dp-h780dp-mdpi")
+    fun tappingPlainWordLinkToLongDestinationShowsAndScrollsWholeUrl() {
         val tail = "tail-marker-end"
         val destination = "https://phish.example/" + "segment/".repeat(120) + tail
         val document =
