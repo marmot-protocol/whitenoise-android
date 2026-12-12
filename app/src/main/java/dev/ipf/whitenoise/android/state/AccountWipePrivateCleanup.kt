@@ -4,6 +4,7 @@ import android.util.AtomicFile
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
+import dev.ipf.whitenoise.android.notifications.recordPendingFcmTokenDelete
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -25,6 +26,8 @@ internal data class AccountWipeCleanup(
     val voiceOnly: Boolean = false,
     /** Wiped photo-editor sessions and source leases still require removal and reconciliation. */
     val editorPending: Boolean = false,
+    /** Last-signer wipe still owes durable FCM token invalidation once native removal commits (#5129). */
+    val fcmTokenDelete: Boolean = false,
 )
 
 /** Persists unfinished wipe cleanup so a failed delete is retried after the process restarts. */
@@ -43,6 +46,7 @@ internal class AccountWipeCleanupJournal(
                     .put("removed", cleanup.removed)
                     .put("voiceOnly", cleanup.voiceOnly)
                     .put("editorPending", cleanup.editorPending)
+                    .put("fcmTokenDelete", cleanup.fcmTokenDelete)
                     .toString()
                     .toByteArray(Charsets.UTF_8)
             val file = fileFor(cleanup.account)
@@ -118,6 +122,7 @@ internal class AccountWipeCleanupJournal(
                     removed = value.optBoolean("removed", false),
                     voiceOnly = value.optBoolean("voiceOnly", false),
                     editorPending = value.optBoolean("editorPending", false),
+                    fcmTokenDelete = value.optBoolean("fcmTokenDelete", false),
                 )
             check(fileFor(cleanup.account).baseFile.name == name)
             cleanup
@@ -130,7 +135,7 @@ internal class AccountWipeCleanupJournal(
 }
 
 /** Serializes the wipe's own cleanup with the account-list retry so neither deletes under the other. */
-private val accountWipeCleanupMutex = Mutex()
+internal val accountWipeCleanupMutex = Mutex()
 
 /** Confirmed removals whose journal update failed, still treated as removed by this process. Guarded by the lock. */
 private val unrecordedAccountWipeRemovals = mutableSetOf<String>()
@@ -170,12 +175,16 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                 // An earlier confirmed removal's cleanup stays owed through this wipe, whatever its outcome.
                 val owed = journal.owesConfirmedCleanup(accountRef)
                 val editorPending = existing?.editorPending == true || accountRef in unrecordedWipedEditorCleanups
+                val fcmTokenDelete =
+                    (owed && existing?.fcmTokenDelete == true) ||
+                        (retireSession && accounts.none { it.label != accountRef && it.isSignedInSigningAccount() })
                 val record =
                     AccountWipeCleanup(
                         accountRef,
                         shareAccount,
                         removed = owed,
                         editorPending = editorPending,
+                        fcmTokenDelete = fcmTokenDelete,
                     )
                 journal.record(record).also { recorded ->
                     if (recorded) unrecordedAccountWipeRemovals -= accountRef
@@ -284,8 +293,14 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
                     } ?: true
             val needsEditor = pending.editorPending || cleanup.account in unrecordedWipedEditorCleanups
             val editor = !needsEditor || purgeWipedAccountEditorState(cleanup.account).complete
+            val fcmDeleteHandedOff =
+                !pending.fcmTokenDelete ||
+                    withContext(notificationDelivery.pushWakeStorageDispatcher) {
+                        runCatching { notificationDelivery.pushTokenStore.recordPendingFcmTokenDelete() }
+                            .getOrDefault(false)
+                    }
             val finished =
-                if (editor) {
+                if (editor && fcmDeleteHandedOff) {
                     voice && shares && journal.finish(cleanup.account)
                 } else {
                     false

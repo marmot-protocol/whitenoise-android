@@ -383,14 +383,16 @@ internal suspend fun NotificationDeliveryController.fetchFcmTokenForOwner(owner:
     )
 
 /**
- * Completes any pending last-account FCM token deletion before a new account can enable auto-init or read
- * a token (#5129). Returns true only when no deletion is pending or deletion and flag cleanup both confirm.
+ * Reconciles wipe-journal deletion intents against the authoritative account list and completes any
+ * pending last-account FCM token deletion before a new account can enable auto-init or read a token (#5129).
+ * Returns true only when reconciliation, deletion, and flag cleanup all confirm.
  */
 @Suppress("ReturnCount")
 private suspend fun NotificationDeliveryController.drainPendingFcmTokenDelete(
     fence: Mutex?,
     ownerIsCurrent: () -> Boolean,
 ): Boolean {
+    if (!reconcileWipeJournalFcmDeletes(fence, ownerIsCurrent)) return false
     val pending =
         fence.withFence {
             if (!ownerIsCurrent()) return false
@@ -401,6 +403,26 @@ private suspend fun NotificationDeliveryController.drainPendingFcmTokenDelete(
     if (!deleted) return false
     return fence.withFence {
         ownerIsCurrent() && withContext(pushWakeStorageDispatcher) { pushTokenStore.clearPendingFcmTokenDelete() }
+    }
+}
+
+@Suppress("ReturnCount")
+private suspend fun NotificationDeliveryController.reconcileWipeJournalFcmDeletes(
+    fence: Mutex?,
+    ownerIsCurrent: () -> Boolean,
+): Boolean {
+    val entries = pendingFcmDeleteJournalEntries(appContext) ?: return false
+    if (entries.isEmpty()) return true
+    val listed = runCatchingCancellable { host.marmotIo { listAccounts() } }.getOrNull() ?: return false
+    return fence.withFence {
+        ownerIsCurrent() &&
+            reconcilePendingFcmDeleteJournal(
+                appContext = appContext,
+                pushTokenStore = pushTokenStore,
+                storageDispatcher = pushWakeStorageDispatcher,
+                authoritativeAccounts = listed,
+                wipeInProgress = host.wipeInProgress,
+            )
     }
 }
 

@@ -179,6 +179,32 @@ class FcmAutoInitCoverageTest {
         )
     }
 
+    /** Wipe journal records FCM deletion intent pre-wipe, reconciles before token reads, and single-flights deletes. */
+    @Test
+    fun fcmDeleteJournalAndSingleFlightGuardsStayWired() {
+        val cleanup = appModuleSource("$STATE/AccountWipePrivateCleanup.kt")
+        assertTrue(
+            "prepareAccountWipeCleanup must persist fcmTokenDelete before native removal",
+            "fcmTokenDelete = fcmTokenDelete" in cleanup.functionBody("prepareAccountWipeCleanup"),
+        )
+        val finishCleanup = cleanup.functionBody("finishAccountWipeCleanup")
+        assertTrue(
+            "finishAccountWipeCleanup must hand off pending fcmTokenDelete before finishing journal",
+            "pending.fcmTokenDelete" in finishCleanup && "recordPendingFcmTokenDelete()" in finishCleanup,
+        )
+        val drain = appModuleSource(SYNC).functionBody("drainPendingFcmTokenDelete")
+        assertTrue(
+            "drainPendingFcmTokenDelete must reconcile wipe journal before checking pending delete",
+            drain.indexOf("reconcileWipeJournalFcmDeletes(") in 0 until drain.indexOf("pendingFcmTokenDelete()"),
+        )
+        val runtime = appModuleSource("$STATE/NativePushFallbackRuntime.kt")
+        assertTrue(
+            "deleteFcmToken must share one in-flight Firebase deletion task per app instance",
+            "processFcmTokenDeleter.delete()" in runtime.functionBody("deleteFcmToken") &&
+                "SingleFlightFcmTokenDeleter" in runtime,
+        )
+    }
+
     /** Reads every `firebase_messaging_auto_init_enabled` value declared under `<application>`. */
     private fun autoInitMetaDataValues(manifest: File): List<String> {
         val document =

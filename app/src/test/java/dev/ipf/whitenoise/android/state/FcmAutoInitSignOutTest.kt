@@ -4,7 +4,10 @@ import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.notifications.pendingFcmTokenDelete
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -137,12 +140,14 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
             assertFalse("a remaining Push account must keep auto-init: $writes", false in writes)
         }
 
-    /** A wipe cancelled right after its native commit still turns auto-init off once no signer is left. */
+    /** A wipe cancelled right after its native commit still turns auto-init off and owes FCM token deletion. */
     @Test
     fun wipeCancelledAfterItsNativeCommitTurnsAutoInitOff() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val state = appState(nativePushFallbackPlatform = platform)
+            val store = PushTokenStore.create(context)
+            store.setToken("cancelled-wipe-token")
+            val state = appState(pushTokenStore = store, nativePushFallbackPlatform = platform)
             lateinit var wipe: Job
             beforeWipeReply = { wipe.cancel() }
             wipe = launch { state.signOutAndWipeActiveAccount() }
@@ -150,6 +155,8 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
             assertTrue("the native wipe must commit before the cancellation", engineWiped)
             assertTrue("the wipe must end cancelled", wipe.isCancelled)
             assertEquals(false, platform.autoInitWrites.lastOrNull())
+            assertTrue("FCM deletion must stay owed after cancellation at commit", store.pendingFcmTokenDelete())
+            assertNull("cached token must be dropped once deletion is owed", store.lastToken())
         }
 
     /** Wiping the only Push account turns auto-init off even while a signer on local delivery remains. */
@@ -280,6 +287,101 @@ internal class FcmAutoInitSignOutTest : ExternalSignerSignOutFixture() {
             assertFalse(restartedStore.pendingFcmTokenDelete())
             assertEquals("fresh-account-token", restartedStore.lastToken())
             assertEquals(listOf("deleteToken:true", "readToken"), restartedPlatform.fcmLifecycleEvents)
+        }
+
+    /** Process stop right after native wipe reconciles the wipe journal before admitting any token read (#5129). */
+    @Test
+    fun processStopAfterNativeCommitReconcilesWipeJournalBeforeTokenRead() =
+        runBlocking {
+            val store = PushTokenStore.create(context)
+            store.setToken("old-wiped-token")
+            val platform = RecordingNativePushFallbackPlatform(context)
+            val tokenReads = AtomicInteger()
+            val state =
+                appState(
+                    pushTokenStore = store,
+                    nativePushFallbackPlatform = platform,
+                    pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
+                    fcmTokenReader = {
+                        platform.fcmLifecycleEvents += "readToken"
+                        tokenReads.incrementAndGet()
+                        "fresh-after-crash-token"
+                    },
+                    nativePushCapabilityResolver = { NativePushCapability.Available },
+                )
+            val journal = state.accountWipeCleanupJournal()
+            assertTrue(journal.record(AccountWipeCleanup("wiped-account", null, fcmTokenDelete = true)))
+            assertFalse(store.pendingFcmTokenDelete())
+            val delivery = state.notificationDelivery
+            val owner =
+                checkNotNull(
+                    delivery.captureNotificationDeliveryModeOwner(delivery.notificationDeliveryModeIntent.capture()),
+                )
+
+            // Unreadable authoritative account list must fail closed and refuse token reads.
+            listAccountsFailure = java.io.IOException("account list unavailable")
+            assertNull(delivery.fetchFcmTokenForOwner(owner))
+            assertEquals(0, tokenReads.get())
+
+            // Once authoritative list confirms wiped-account is absent, deletion drains before reading.
+            listAccountsFailure = null
+            assertEquals("fresh-after-crash-token", delivery.fetchFcmTokenForOwner(owner))
+            assertEquals(1, tokenReads.get())
+            assertFalse(store.pendingFcmTokenDelete())
+            assertEquals(false, state.readAccountWipeCleanup { pendingFor("wiped-account") }?.fcmTokenDelete)
+            assertEquals(listOf("deleteToken:true", "readToken"), platform.fcmLifecycleEvents)
+        }
+
+    /** Unconfirmed wipe journal for a still-present account disarms without deleting its live FCM token (#5129). */
+    @Test
+    fun processStopBeforeNativeCommitDisarmsJournalWithoutDeletingLiveToken() =
+        runBlocking {
+            val store = PushTokenStore.create(context)
+            val platform = RecordingNativePushFallbackPlatform(context)
+            val state =
+                appState(
+                    pushTokenStore = store,
+                    nativePushFallbackPlatform = platform,
+                    pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
+                    fcmTokenReader = { "live-account-token" },
+                    nativePushCapabilityResolver = { NativePushCapability.Available },
+                )
+            val journal = state.accountWipeCleanupJournal()
+            assertTrue(journal.record(AccountWipeCleanup(accountRef, null, fcmTokenDelete = true)))
+            val delivery = state.notificationDelivery
+            val owner =
+                checkNotNull(
+                    delivery.captureNotificationDeliveryModeOwner(delivery.notificationDeliveryModeIntent.capture()),
+                )
+            assertEquals("live-account-token", delivery.fetchFcmTokenForOwner(owner))
+            assertEquals(0, platform.fcmTokenDeletes.get())
+            assertEquals(false, state.readAccountWipeCleanup { pendingFor(accountRef) }?.fcmTokenDelete)
+        }
+
+    /** A retry after delete timeout awaits the same in-flight Firebase deletion instead of starting a second one. */
+    @Test
+    fun singleFlightFcmTokenDeleteTimeoutRetryAwaitsSameInFlightTask() =
+        runBlocking {
+            val starts = AtomicInteger()
+            val firstCallback = CompletableDeferred<(Boolean) -> Unit>()
+            val deleter =
+                SingleFlightFcmTokenDeleter(timeoutMs = 50L) { onComplete ->
+                    if (starts.incrementAndGet() == 1) {
+                        firstCallback.complete(onComplete)
+                    } else {
+                        onComplete(true)
+                    }
+                }
+            assertFalse("first call must time out while Firebase task is still running", deleter.delete())
+            assertEquals(1, starts.get())
+            val retry = async { deleter.delete() }
+            delay(15L)
+            assertEquals("retry must await the existing in-flight task", 1, starts.get())
+            firstCallback.await().invoke(true)
+            assertTrue("retry must succeed once the single in-flight deletion completes", retry.await())
+            assertEquals(1, starts.get())
+            assertTrue("a later delete after completion may start a fresh task", deleter.delete())
+            assertEquals(2, starts.get())
         }
 
     private companion object {

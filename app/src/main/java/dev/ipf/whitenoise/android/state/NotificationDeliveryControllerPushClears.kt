@@ -110,6 +110,15 @@ internal suspend fun NotificationDeliveryController.wipeSettlingFcmAutoInit(wipe
  */
 private suspend fun NotificationDeliveryController.disableFcmAutoInitWithoutNativeAccountDemand() {
     val listed = runCatchingCancellable { host.marmotIo { listAccounts() } }.getOrNull()
+    if (listed != null) {
+        reconcilePendingFcmDeleteJournal(
+            appContext = appContext,
+            pushTokenStore = pushTokenStore,
+            storageDispatcher = pushWakeStorageDispatcher,
+            authoritativeAccounts = listed,
+            wipeInProgress = true,
+        )
+    }
     val signerRefs = listed?.filter { it.isSignedInSigningAccount() }?.map { it.label }
     val demand =
         when {

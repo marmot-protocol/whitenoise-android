@@ -118,7 +118,11 @@ internal suspend fun NotificationDeliveryController.forgetFcmTokenAfterLastAccou
         withContext(pushWakeStorageDispatcher) {
             runCatching { pushTokenStore.recordPendingFcmTokenDelete() }.getOrDefault(false)
         }
-    if (!recorded) runCatching { pushTokenStore.clear() }
+    if (recorded) {
+        clearJournalFcmTokenDeleteIntents(appContext)
+    } else {
+        runCatching { pushTokenStore.clear() }
+    }
     applyFcmAutoInit(enabled = false)
     if (!fcmAutoInitWriteFailed.get()) {
         val deleted = runCatchingCancellable { nativePushFallbackPlatform.deleteFcmToken() }.getOrDefault(false)

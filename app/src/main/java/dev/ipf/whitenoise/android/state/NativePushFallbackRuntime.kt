@@ -11,12 +11,59 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
 
 private const val FCM_TOKEN_DELETE_TIMEOUT_MS = 5_000L
+
+/**
+ * Serializes Firebase `deleteToken()` calls to one in-flight task per app instance (#5129).
+ *
+ * A timed-out caller stops waiting without cancelling the underlying Firebase task; subsequent
+ * retries await that same in-flight task instead of starting a second delete that could finish
+ * out of order and invalidate a newly issued token.
+ */
+internal class SingleFlightFcmTokenDeleter(
+    private val timeoutMs: Long = FCM_TOKEN_DELETE_TIMEOUT_MS,
+    private val startDelete: (onComplete: (Boolean) -> Unit) -> Unit,
+) {
+    private val lock = Any()
+    private var inFlight: CompletableDeferred<Boolean>? = null
+
+    suspend fun delete(): Boolean {
+        val current =
+            synchronized(lock) {
+                inFlight ?: startLocked()
+            }
+        return withTimeoutOrNull(timeoutMs) {
+            runCatchingCancellable { current.await() }.getOrDefault(false)
+        } ?: false
+    }
+
+    private fun startLocked(): CompletableDeferred<Boolean> {
+        val deferred = CompletableDeferred<Boolean>()
+        inFlight = deferred
+        val finish: (Boolean) -> Unit = { succeeded ->
+            synchronized(lock) {
+                if (inFlight === deferred) inFlight = null
+            }
+            deferred.complete(succeeded)
+        }
+        runCatching { startDelete(finish) }.onFailure { failure ->
+            finish(false)
+            rethrowIfCancellation(failure)
+        }
+        return deferred
+    }
+}
+
+private val processFcmTokenDeleter =
+    SingleFlightFcmTokenDeleter { onComplete ->
+        FirebaseMessaging
+            .getInstance()
+            .deleteToken()
+            .addOnCompleteListener { task -> onComplete(task.isSuccessful) }
+    }
 
 /** Android boundary used to establish a restartable persistent-delivery fallback. */
 internal interface NativePushFallbackPlatform {
@@ -83,18 +130,7 @@ internal class AndroidNativePushFallbackPlatform(
     override suspend fun deleteFcmToken(): Boolean =
         withContext(Dispatchers.IO) {
             if (FirebaseApp.getApps(appContext).isEmpty()) return@withContext true
-            withTimeoutOrNull(FCM_TOKEN_DELETE_TIMEOUT_MS) {
-                runCatchingCancellable {
-                    suspendCancellableCoroutine<Boolean> { continuation ->
-                        FirebaseMessaging
-                            .getInstance()
-                            .deleteToken()
-                            .addOnCompleteListener { task ->
-                                if (continuation.isActive) continuation.resume(task.isSuccessful)
-                            }
-                    }
-                }.getOrDefault(false)
-            } ?: false
+            processFcmTokenDeleter.delete()
         }
 }
 
