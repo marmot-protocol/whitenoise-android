@@ -222,7 +222,6 @@
     <string name="link_consent_did_not_start">Non ho avviato io la richiesta</string>
     <string name="link_consent_someone_asked">Qualcuno mi ha chiesto di farlo</string>
     <string name="link_consent_unlock">Sblocca questo telefono per confrontare le emoji</string>
-    <string name="link_consent_lock_required">Imposta un blocco schermo su questo telefono per collegare un dispositivo.</string>
     <string name="link_device_auth_title">Conferma la tua identità per collegare questo dispositivo</string>
     <string name="device_move_auth_title">Conferma la tua identità per spostare questo dispositivo</string>
     <string name="device_detail_remove_auth_title">Conferma la tua identità per rimuovere questo dispositivo</string>
