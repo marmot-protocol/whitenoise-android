@@ -1257,6 +1257,7 @@ internal fun ComposerBar(
                         onShareContact,
                         onCreatePoll,
                         onOpenStickers,
+                        onSearchGifs,
                     ).withUnpinnedVoiceNote(voiceRecordingController, showMicButton, settings, textState)
                 val transactionActive =
                     voicePhase != VoiceComposerPhase.Idle ||
@@ -1357,8 +1358,7 @@ internal fun ComposerBar(
                     )
                 val commandsActive = remember(agentCommandState) { { agentCommandState.listOpen } }
                 val plusOffers =
-                    onSearchGifs != null ||
-                        dictationController.plusMenu(hiddenMenuShortcuts, dictationAccountRef, dictationGroupIdHex)
+                    dictationController.plusMenu(hiddenMenuShortcuts, dictationAccountRef, dictationGroupIdHex)
                 val toolbarBindings =
                     rememberComposerToolbarBindings(
                         onRouteOrigin = onAttachmentRouteOrigin,
@@ -1526,7 +1526,7 @@ internal fun ComposerBar(
                                     onCustomize = beginCustomization?.takeUnless { transactionActive },
                                     onCamera = plus.hidden(ComposerShortcut.Camera),
                                     onGallery = plus.hidden(ComposerShortcut.Gallery),
-                                    onSearchGifs = plus.dictationSafe(onSearchGifs),
+                                    onSearchGifs = plus.hidden(ComposerShortcut.Gif),
                                     onFiles = plus.hidden(ComposerShortcut.Files),
                                     onLocation = plus.hidden(ComposerShortcut.Location),
                                     onUser = plus.hidden(ComposerShortcut.Person),

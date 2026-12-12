@@ -120,6 +120,12 @@ class OpenedInviteBlockedZeroFetchGuardTest {
             .edit()
             .clear()
             .commit()
+        ApplicationProvider
+            .getApplicationContext<Context>()
+            .getSharedPreferences("whitenoise.remote_giphy_auto_load", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
     }
 
     /** Clears controllers, fixtures, and avatar caches after every test. */
@@ -588,6 +594,44 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         assertTrue(groupController.automaticAttachmentDownloadsPaused(SENDER_HEX))
         assertFalse(groupController.automaticAttachmentDownloadsPaused(SECOND_MEMBER_HEX))
         assertTrue(blockedDmController.automaticAttachmentDownloadsPaused(SECOND_MEMBER_HEX))
+        assertFalse(
+            remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX),
+        )
+        val approvedUrl = "https://media.giphy.com/media/blockedcheck/giphy.gif"
+        dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession.approve(
+            groupController.boundAccountRef,
+            groupController.group.groupIdHex,
+            approvedUrl,
+        )
+        assertFalse(
+            remoteGiphyNetworkAllowed(
+                groupController,
+                manualRequest = false,
+                senderPubkeyHex = SENDER_HEX,
+                mediaUrl = approvedUrl,
+            ),
+        )
+        assertTrue(
+            remoteGiphyNetworkAllowed(
+                groupController,
+                manualRequest = false,
+                senderPubkeyHex = SECOND_MEMBER_HEX,
+                mediaUrl = approvedUrl,
+            ),
+        )
+        dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
+            .clear()
+        val accountId =
+            requireNotNull(
+                groupController.appState.accounts
+                    .firstOrNull { it.label == groupController.boundAccountRef }
+                    ?.accountIdHex,
+            )
+        assertTrue(
+            kotlinx.coroutines.runBlocking {
+                groupController.appState.remoteGiphyAutoLoadPreferences.setEnabled(accountId, true)
+            },
+        )
         assertFalse(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SENDER_HEX))
         assertTrue(remoteGiphyNetworkAllowed(groupController, manualRequest = true, senderPubkeyHex = SENDER_HEX))
         assertTrue(

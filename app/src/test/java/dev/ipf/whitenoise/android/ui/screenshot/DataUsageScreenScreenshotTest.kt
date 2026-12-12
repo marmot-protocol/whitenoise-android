@@ -89,6 +89,11 @@ class DataUsageScreenScreenshotTest : ShotsComposeTest() {
             .edit()
             .clear()
             .commit()
+        context
+            .getSharedPreferences("whitenoise.remote_giphy_auto_load", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
         val preferences = context.getSharedPreferences("data-usage-screenshot-$name", Context.MODE_PRIVATE)
         preferences.edit().clear().commit()
         return WhiteNoiseAppState(

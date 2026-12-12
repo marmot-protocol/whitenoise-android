@@ -93,12 +93,6 @@ internal fun DataUsageScreen(
     var qualityPicker by rememberSaveable { mutableStateOf(false) }
     var stopConfirmation by rememberSaveable { mutableStateOf(false) }
     val eraseAll = remember { EraseAllAppDataUiState() }
-    val previewPreferences = appState.publicJpegPreviewPreferences
-    val previewChoices by previewPreferences.state.collectAsStateWithLifecycle()
-    val previewAccount = appState.activeAccountRef
-    val previewAccountId = appState.accounts.firstOrNull { it.label == previewAccount }?.accountIdHex
-    val scope = rememberCoroutineScope()
-    var savingPreview by remember(previewAccount) { mutableStateOf(false) }
     val matrix = appState.mediaAutoDownloadMatrix
     val lowDataMode = appState.lowDataMode
     val paused = appState.automaticAttachmentDownloadsPaused()
@@ -199,39 +193,7 @@ internal fun DataUsageScreen(
                 }
             }
             item(key = "search.DataUsage.9") {
-                SettingsGroup {
-                    row("public_jpeg_previews") { context ->
-                        SettingsSwitch(
-                            context = context,
-                            title = stringResource(R.string.public_jpeg_previews_title),
-                            subtitle = stringResource(R.string.public_jpeg_previews_privacy),
-                            checked = previewChoices[previewAccountId] == true,
-                            enabled = previewAccountId != null && !savingPreview,
-                            modifier = Modifier.testTag("data_usage.public_jpeg_previews"),
-                            explanation = stringResource(R.string.explanation_privacy_data_jpeg_previews),
-                            onCheckedChange = { enabled ->
-                                if (previewAccountId != null && !savingPreview) {
-                                    if (!enabled) {
-                                        previewPreferences.revoke(previewAccountId)
-                                        appState.publicJpegPreviewLoader.clearPixels(previewAccountId)
-                                    }
-                                    savingPreview = true
-                                    scope.launch {
-                                        try {
-                                            val saved = previewPreferences.setEnabled(previewAccountId, enabled)
-                                            if (!saved && appState.activeAccountRef == previewAccount) {
-                                                appState.present(R.string.public_jpeg_preview_save_failed)
-                                            }
-                                        } finally {
-                                            savingPreview = false
-                                        }
-                                    }
-                                }
-                            },
-                            leading = { SettingsLeadingIcon(R.drawable.ic_imagesmode) },
-                        )
-                    }
-                }
+                DataUsageRemoteMediaPreviewsGroup(appState = appState)
             }
             item(key = "search.DataUsage.12") {
                 DataUsageLowDataModeGroup(lowDataMode = lowDataMode, onToggle = appState::updateLowDataMode)
@@ -431,6 +393,107 @@ private fun DataUsageQualityRow(
                 stringResource(R.string.media_quality_footer) + "\n\n" +
                 stringResource(R.string.download_quality_help),
         leading = { SettingsLeadingIcon(R.drawable.ic_high_quality) },
+    )
+}
+
+/** Per-account opt-in toggles for remote inline previews and remote GIPHY loading. */
+@Composable
+private fun DataUsageRemoteMediaPreviewsGroup(appState: WhiteNoiseAppState) {
+    val previewPreferences = appState.publicJpegPreviewPreferences
+    val previewChoices by previewPreferences.state.collectAsStateWithLifecycle()
+    val remoteGiphyPreferences = appState.remoteGiphyAutoLoadPreferences
+    val remoteGiphyChoices by remoteGiphyPreferences.state.collectAsStateWithLifecycle()
+    val previewAccount = appState.activeAccountRef
+    val previewAccountId = appState.accounts.firstOrNull { it.label == previewAccount }?.accountIdHex
+    val scope = rememberCoroutineScope()
+    var savingPreview by remember(previewAccount) { mutableStateOf(false) }
+    var savingRemoteGiphy by remember(previewAccount) { mutableStateOf(false) }
+    SettingsGroup {
+        row("public_jpeg_previews") { context ->
+            DataUsageRemoteToggleRow(
+                context = context,
+                title = stringResource(R.string.public_jpeg_previews_title),
+                subtitle = stringResource(R.string.public_jpeg_previews_privacy),
+                explanation = stringResource(R.string.explanation_privacy_data_jpeg_previews),
+                iconRes = R.drawable.ic_imagesmode,
+                testTag = "data_usage.public_jpeg_previews",
+                checked = previewChoices[previewAccountId] == true,
+                enabled = previewAccountId != null && !savingPreview,
+                onToggle = { enabled ->
+                    if (previewAccountId != null && !savingPreview) {
+                        if (!enabled) {
+                            previewPreferences.revoke(previewAccountId)
+                            appState.publicJpegPreviewLoader.clearPixels(previewAccountId)
+                        }
+                        savingPreview = true
+                        scope.launch {
+                            try {
+                                val saved = previewPreferences.setEnabled(previewAccountId, enabled)
+                                if (!saved && appState.activeAccountRef == previewAccount) {
+                                    appState.present(R.string.public_jpeg_preview_save_failed)
+                                }
+                            } finally {
+                                savingPreview = false
+                            }
+                        }
+                    }
+                },
+            )
+        }
+        row("remote_giphy_auto_load") { context ->
+            DataUsageRemoteToggleRow(
+                context = context,
+                title = stringResource(R.string.remote_giphy_auto_load_title),
+                subtitle = stringResource(R.string.remote_giphy_auto_load_privacy),
+                explanation = stringResource(R.string.explanation_privacy_data_remote_giphy),
+                iconRes = R.drawable.ic_gif,
+                testTag = "data_usage.remote_giphy_auto_load",
+                checked = remoteGiphyChoices[previewAccountId] == true,
+                enabled = previewAccountId != null && !savingRemoteGiphy,
+                onToggle = { enabled ->
+                    if (previewAccountId != null && !savingRemoteGiphy) {
+                        if (!enabled) remoteGiphyPreferences.revoke(previewAccountId)
+                        savingRemoteGiphy = true
+                        scope.launch {
+                            try {
+                                val saved = remoteGiphyPreferences.setEnabled(previewAccountId, enabled)
+                                if (!saved && appState.activeAccountRef == previewAccount) {
+                                    appState.present(R.string.public_jpeg_preview_save_failed)
+                                }
+                            } finally {
+                                savingRemoteGiphy = false
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun DataUsageRemoteToggleRow(
+    context: SettingsRowContext,
+    title: String,
+    subtitle: String,
+    explanation: String,
+    @DrawableRes iconRes: Int,
+    testTag: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    SettingsSwitch(
+        context = context,
+        title = title,
+        subtitle = subtitle,
+        checked = checked,
+        enabled = enabled,
+        modifier = Modifier.testTag(testTag),
+        explanation = explanation,
+        onCheckedChange = onToggle,
+        leading = { SettingsLeadingIcon(iconRes) },
     )
 }
 

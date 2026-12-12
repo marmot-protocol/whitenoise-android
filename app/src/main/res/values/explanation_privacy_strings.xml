@@ -29,6 +29,7 @@
     <string name="explanation_privacy_data_queue_restart">Turns automatic downloads back on so they follow your network rules again.</string>
     <string name="explanation_privacy_data_quality">Chooses the size of photos and voice messages you send from now on. Videos and audio files are never re-encoded, and messages you already sent do not change.</string>
     <string name="explanation_privacy_data_jpeg_previews">Shows previews of public JPEG image links inside chats. It is off by default because a Blossom link may reveal your IP address to its host. Turning it off clears the previews already loaded, and links still open.</string>
+    <string name="explanation_privacy_data_remote_giphy">Automatically fetches received GIPHY links inside chats. It is off by default because loading a GIF shares your IP address and the requested GIF with GIPHY. When off, tap any GIF card to load it on demand.</string>
     <string name="explanation_privacy_data_manage_storage">Opens a view of what White Noise stores on this device, with tools to free up space.</string>
     <string name="explanation_privacy_storage_retry">Tries to load your storage information again.</string>
     <string name="explanation_privacy_storage_largest">Opens a list of the largest attachments on this device, biggest first. You can select some and remove them. Messages stay, and you can download attachments again while the sender\'s copy is still available.</string>

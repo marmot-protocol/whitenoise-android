@@ -24,20 +24,25 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -61,8 +67,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.GIPHY_MAX_PAGES
+import dev.ipf.whitenoise.android.media.GIPHY_MAX_TOTAL_RESULTS
 import dev.ipf.whitenoise.android.media.GIPHY_QUERY_MAX_LENGTH
 import dev.ipf.whitenoise.android.media.GiphySearchClient
+import dev.ipf.whitenoise.android.media.GiphySearchPage
 import dev.ipf.whitenoise.android.media.GiphySearchResult
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
@@ -70,10 +79,13 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 internal const val GIPHY_SEARCH_DEBOUNCE_MS = 300L
 private const val PREVIEW_VISIBLE_FRACTION = 0.05f
@@ -91,10 +103,24 @@ internal sealed interface GiphySearchState {
 
     data class Results(
         val items: List<GiphySearchResult>,
+        val hasMore: Boolean = false,
+        val loadingMore: Boolean = false,
+        val loadMoreFailed: Boolean = false,
     ) : GiphySearchState
 }
 
-/** Presents debounced GIPHY search and sends only the rendition validated by the picker. */
+/** Identifies the active feed source: idle (zero network), explicit trending, or debounced search. */
+internal sealed interface GiphyFeedSource {
+    data object Idle : GiphyFeedSource
+
+    data object Trending : GiphyFeedSource
+
+    data class Search(
+        val query: String,
+    ) : GiphyFeedSource
+}
+
+/** Presents debounced GIPHY search, opt-in trending, and bounded pagination. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GiphySearchSheet(
@@ -108,19 +134,46 @@ internal fun GiphySearchSheet(
     val language = ConfigurationCompat.getLocales(configuration)[0]?.language.orEmpty()
     val searchField = remember { TextFieldState() }
     val query = searchField.text.toString().trim()
-    var retryAttempt by remember(query) { mutableIntStateOf(0) }
-    val search: suspend (String) -> List<GiphySearchResult>? =
-        remember(client, language) { { text -> client.search(text, language) } }
-    val state = rememberGiphySearchState(query, retryAttempt, search)
+    var browsingTrending by remember { mutableStateOf(false) }
+    LaunchedEffect(query) {
+        if (query.isNotEmpty()) browsingTrending = false
+    }
+    val source =
+        when {
+            query.isNotEmpty() -> GiphyFeedSource.Search(query)
+            browsingTrending -> GiphyFeedSource.Trending
+            else -> GiphyFeedSource.Idle
+        }
+    var retryAttempt by remember(source) { mutableIntStateOf(0) }
+    val fetchPage: suspend (GiphyFeedSource, Int) -> GiphySearchPage? =
+        remember(client, language) {
+            { target, offset ->
+                when (target) {
+                    GiphyFeedSource.Idle -> null
+                    GiphyFeedSource.Trending -> client.trendingPage(offset)
+                    is GiphyFeedSource.Search -> client.searchPage(target.query, language, offset)
+                }
+            }
+        }
+    val feed = rememberGiphyPagedFeed(source, retryAttempt, fetchPage)
 
     WhiteNoiseModalBottomSheet(onDismissRequest = onDismiss) {
         WhiteNoiseSheetHeader(stringResource(R.string.giphy_search_title), onClose = onDismiss)
         GiphySearchContent(
             searchField = searchField,
-            state = state,
+            state = feed.state,
             onRetry = { retryAttempt++ },
+            onBrowseTrending = { browsingTrending = true },
+            onLoadMore = feed::loadMore,
             onSend = { result ->
-                if (searchField.text.toString().trim() == query) onSend(result.media.wireText())
+                val currentQuery = searchField.text.toString().trim()
+                val matchesSource =
+                    when (source) {
+                        GiphyFeedSource.Idle -> false
+                        GiphyFeedSource.Trending -> currentQuery.isEmpty() && browsingTrending
+                        is GiphyFeedSource.Search -> currentQuery == source.query
+                    }
+                if (matchesSource) onSend(result.media.wireText())
             },
             preview = { result, visible -> rememberGiphySearchPreview(result, loader, visible) },
             modifier = Modifier.heightIn(max = configuration.screenHeightDp.dp * SHEET_HEIGHT_SHARE),
@@ -150,6 +203,108 @@ internal fun rememberGiphySearchState(
     return state.value
 }
 
+/**
+ * Owns one feed's debounced initial load and single-flight bounded pagination (at most
+ * [GIPHY_MAX_PAGES] pages and [GIPHY_MAX_TOTAL_RESULTS] unique items). Duplicate [loadMore]
+ * taps while a page is in flight are ignored instead of cancelling the active append.
+ */
+internal class GiphyPagedFeed(
+    private val source: GiphyFeedSource,
+    private val scope: CoroutineScope,
+    private val fetchPage: suspend (GiphyFeedSource, Int) -> GiphySearchPage?,
+) {
+    private val stateHolder =
+        mutableStateOf<GiphySearchState>(
+            if (source == GiphyFeedSource.Idle) GiphySearchState.Idle else GiphySearchState.Loading,
+        )
+    val state: GiphySearchState get() = stateHolder.value
+
+    private var nextOffset: Int? = null
+    private var pagesFetched = 0
+    private var appendJob: Job? = null
+    private var disposed = false
+
+    suspend fun loadInitial() {
+        if (source == GiphyFeedSource.Idle || disposed) return
+        if (source is GiphyFeedSource.Search) delay(GIPHY_SEARCH_DEBOUNCE_MS)
+        val page = fetchPage(source, 0)
+        currentCoroutineContext().ensureActive()
+        if (disposed) return
+        if (page == null) {
+            nextOffset = null
+            pagesFetched = 0
+            stateHolder.value = GiphySearchState.Failed
+        } else {
+            pagesFetched = 1
+            val items = page.results.take(GIPHY_MAX_TOTAL_RESULTS)
+            val canContinue =
+                page.hasMore &&
+                    page.nextOffset != null &&
+                    pagesFetched < GIPHY_MAX_PAGES &&
+                    items.size < GIPHY_MAX_TOTAL_RESULTS
+            nextOffset = if (canContinue) page.nextOffset else null
+            stateHolder.value = GiphySearchState.Results(items = items, hasMore = canContinue)
+        }
+    }
+
+    fun loadMore() {
+        if (disposed || source == GiphyFeedSource.Idle || appendJob?.isActive == true) return
+        val current = stateHolder.value as? GiphySearchState.Results ?: return
+        val offset = nextOffset ?: return
+        if (!current.hasMore || pagesFetched >= GIPHY_MAX_PAGES || current.items.size >= GIPHY_MAX_TOTAL_RESULTS) {
+            return
+        }
+        stateHolder.value = current.copy(loadingMore = true, loadMoreFailed = false)
+        appendJob =
+            scope.launch {
+                val page = fetchPage(source, offset)
+                currentCoroutineContext().ensureActive()
+                if (disposed) return@launch
+                if (page == null) {
+                    stateHolder.value = current.copy(loadingMore = false, loadMoreFailed = true)
+                    return@launch
+                }
+                pagesFetched += 1
+                val seen = current.items.mapTo(HashSet()) { it.media.url }
+                val uniqueNew = page.results.filter { seen.add(it.media.url) }
+                val merged = (current.items + uniqueNew).take(GIPHY_MAX_TOTAL_RESULTS)
+                val canContinue =
+                    page.hasMore &&
+                        page.nextOffset != null &&
+                        pagesFetched < GIPHY_MAX_PAGES &&
+                        merged.size < GIPHY_MAX_TOTAL_RESULTS
+                nextOffset = if (canContinue) page.nextOffset else null
+                stateHolder.value =
+                    GiphySearchState.Results(
+                        items = merged,
+                        hasMore = canContinue,
+                        loadingMore = false,
+                        loadMoreFailed = false,
+                    )
+            }
+    }
+
+    fun dispose() {
+        disposed = true
+        appendJob?.cancel()
+        appendJob = null
+    }
+}
+
+/** Remembers one [GiphyPagedFeed] per ([source], [retryAttempt]) and cancels its work on change or dispose. */
+@Composable
+internal fun rememberGiphyPagedFeed(
+    source: GiphyFeedSource,
+    retryAttempt: Int,
+    fetchPage: suspend (GiphyFeedSource, Int) -> GiphySearchPage?,
+): GiphyPagedFeed {
+    val scope = rememberCoroutineScope()
+    val feed = remember(source, retryAttempt, fetchPage) { GiphyPagedFeed(source, scope, fetchPage) }
+    DisposableEffect(feed) { onDispose { feed.dispose() } }
+    LaunchedEffect(feed) { feed.loadInitial() }
+    return feed
+}
+
 internal sealed interface GiphyPreviewState {
     data object Loading : GiphyPreviewState
 
@@ -160,7 +315,7 @@ internal sealed interface GiphyPreviewState {
     ) : GiphyPreviewState
 }
 
-/** Renders the disclosure, search field and results in one scrollable area for compact and large-text windows. */
+/** Renders the disclosure, search field, results, and pagination footer in one scrollable area. */
 @Suppress("LongParameterList") // State, actions and reusable preview slot are independent.
 @Composable
 internal fun GiphySearchContent(
@@ -170,6 +325,8 @@ internal fun GiphySearchContent(
     onSend: (GiphySearchResult) -> Unit,
     preview: @Composable (GiphySearchResult, Boolean) -> GiphyPreviewState,
     modifier: Modifier = Modifier,
+    onBrowseTrending: () -> Unit = {},
+    onLoadMore: () -> Unit = {},
 ) {
     val motionEnabled = rememberSystemAnimationsEnabled()
     WhiteNoiseLazyVerticalGrid(
@@ -186,10 +343,14 @@ internal fun GiphySearchContent(
         item(span = { GridItemSpan(maxLineSpan) }) {
             GiphySearchControls(searchField)
         }
-        val results = (state as? GiphySearchState.Results)?.items.orEmpty()
-        if (results.isEmpty()) {
+        val resultsState = state as? GiphySearchState.Results
+        val results = resultsState?.items.orEmpty()
+        val hasFooter =
+            resultsState != null &&
+                (resultsState.hasMore || resultsState.loadingMore || resultsState.loadMoreFailed)
+        if (results.isEmpty() && !hasFooter) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                GiphySearchStatus(state, onRetry)
+                GiphySearchStatus(state, onRetry, onBrowseTrending)
             }
         }
         items(results, key = { it.media.url }) { result ->
@@ -203,10 +364,15 @@ internal fun GiphySearchContent(
                 onSend = { onSend(result) },
             )
         }
+        if (hasFooter) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                GiphyLoadMoreFooter(checkNotNull(resultsState), onLoadMore)
+            }
+        }
     }
 }
 
-/** Places the provider disclosure above the field before typing can trigger a request. */
+/** Places the provider disclosure above the field before typing or tapping trending can trigger a request. */
 @Composable
 private fun GiphySearchControls(searchField: TextFieldState) {
     Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
@@ -243,6 +409,22 @@ private fun GiphySearchControls(searchField: TextFieldState) {
             modifier = Modifier.fillMaxWidth(),
             label = { Text(label) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+            trailingIcon =
+                if (searchField.text.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { searchField.clearText() },
+                            modifier = Modifier.testTag("giphy.search.clear"),
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_close),
+                                contentDescription = stringResource(R.string.giphy_clear_search),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
             inputTransformation = InputTransformation.maxLengthReject(GIPHY_QUERY_MAX_LENGTH),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             lineLimits = TextFieldLineLimits.SingleLine,
@@ -250,18 +432,25 @@ private fun GiphySearchControls(searchField: TextFieldState) {
     }
 }
 
-/** Keeps loading, empty results and request failure visible and makes failed requests retryable. */
+/** Keeps idle opt-in trending, loading, empty results, and request failure readable and actionable. */
 @Composable
 private fun GiphySearchStatus(
     state: GiphySearchState,
     onRetry: () -> Unit,
+    onBrowseTrending: () -> Unit,
 ) {
     Box(
         Modifier.fillMaxWidth().padding(vertical = WhiteNoiseSpacing.Related),
         contentAlignment = Alignment.Center,
     ) {
         when (state) {
-            GiphySearchState.Idle -> Unit
+            GiphySearchState.Idle ->
+                OutlinedButton(
+                    onClick = onBrowseTrending,
+                    modifier = Modifier.testTag("giphy.browse_trending"),
+                ) {
+                    Text(stringResource(R.string.giphy_browse_trending))
+                }
             GiphySearchState.Loading -> CircularProgressIndicator()
             GiphySearchState.Failed ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -269,6 +458,35 @@ private fun GiphySearchStatus(
                     TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                 }
             is GiphySearchState.Results -> Text(stringResource(R.string.giphy_search_empty))
+        }
+    }
+}
+
+/** Shows bounded pagination controls below loaded results without hiding existing tiles on failure. */
+@Composable
+private fun GiphyLoadMoreFooter(
+    state: GiphySearchState.Results,
+    onLoadMore: () -> Unit,
+) {
+    Box(
+        Modifier.fillMaxWidth().padding(vertical = WhiteNoiseSpacing.Related),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            state.loadingMore -> CircularProgressIndicator(Modifier.size(PreviewIndicatorSize))
+            state.loadMoreFailed ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.giphy_load_more_failed), textAlign = TextAlign.Center)
+                    TextButton(
+                        onClick = onLoadMore,
+                        modifier = Modifier.testTag("giphy.load_more.retry"),
+                    ) { Text(stringResource(R.string.retry)) }
+                }
+            state.hasMore ->
+                OutlinedButton(
+                    onClick = onLoadMore,
+                    modifier = Modifier.testTag("giphy.load_more"),
+                ) { Text(stringResource(R.string.giphy_load_more)) }
         }
     }
 }

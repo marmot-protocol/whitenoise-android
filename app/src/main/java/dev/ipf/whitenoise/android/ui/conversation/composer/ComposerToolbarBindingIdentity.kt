@@ -154,6 +154,7 @@ internal fun composerAttachmentActions(
     onShareContact: (() -> Unit)?,
     onCreatePoll: (() -> Unit)?,
     onOpenStickers: (() -> Unit)?,
+    onSearchGifs: (() -> Unit)? = null,
 ): Map<ComposerShortcut, () -> Unit> =
     buildMap {
         onCaptureFromCamera?.let { put(ComposerShortcut.Camera, it) }
@@ -164,6 +165,7 @@ internal fun composerAttachmentActions(
         onShareContact?.let { put(ComposerShortcut.Contact, it) }
         onCreatePoll?.let { put(ComposerShortcut.Poll, it) }
         onOpenStickers?.let { put(ComposerShortcut.Sticker, it) }
+        onSearchGifs?.let { put(ComposerShortcut.Gif, it) }
     }
 
 /** Resolved visible toolbar shortcuts and Plus-menu hidden actions for one composer frame. */
@@ -211,7 +213,9 @@ internal fun resolveComposerToolbarInventory(
     val hiddenAttachments = attachmentShortcuts - selectedSet
     // Unpinned text actions stay reachable from the Plus menu.
     val hiddenMenuShortcuts = hiddenAttachments + (composerMenuTextShortcuts intersect available) - selectedSet
-    val hasMoreActions = hiddenMenuShortcuts.isNotEmpty() || capabilities.hasGifSearch
+    val hasMoreActions =
+        hiddenMenuShortcuts.isNotEmpty() ||
+            (capabilities.hasGifSearch && ComposerShortcut.Gif !in selectedSet)
     val liveShortcuts = selectedShortcuts.filter { it != ComposerShortcut.More || hasMoreActions }
     return ComposerToolbarInventory(liveShortcuts, hiddenAttachments, hiddenMenuShortcuts)
 }

@@ -100,6 +100,15 @@
         ]
       },
       {
+        "surface": "R.string.giphy_search_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerShortcutCatalog.kt",
+        "anchor": "R.string.giphy_search_title",
+        "test_ids": [
+          "MED-057",
+          "CON-041"
+        ]
+      },
+      {
         "surface": "R.string.share_sending_as",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerShortcutCatalog.kt",
         "anchor": "R.string.share_sending_as",
@@ -334,6 +343,15 @@
         "surface": "Sticker composer shortcut explanation",
         "anchor": "R.string.explanation_composer_sticker",
         "test_ids": [
+          "CON-048"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerShortcutCatalog.kt",
+        "surface": "GIF search composer shortcut explanation",
+        "anchor": "R.string.giphy_search_privacy",
+        "test_ids": [
+          "MED-057",
           "CON-048"
         ]
       },

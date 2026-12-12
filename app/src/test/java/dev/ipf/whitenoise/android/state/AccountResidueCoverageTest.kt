@@ -106,6 +106,7 @@ class AccountResidueCoverageTest {
             "whitenoise.photo_editor_source_records" to Decision.Own("editorSourceStore::reconcile"),
             "whitenoise.profile_notification_overrides" to Decision.Own("profileNotificationOverrides.clearAccount("),
             "whitenoise.public_jpeg_previews" to Decision.Own("publicJpegPreviewPreferences.removeAccount(id)"),
+            "whitenoise.remote_giphy_auto_load" to Decision.Own("remoteGiphyAutoLoadPreferences.removeAccount(id)"),
             "whitenoise.push.safety" to Decision.Device("import and quarantine flags of the legacy push stores"),
             "whitenoise.push.tokens.keystore" to Decision.Own("pushTokenStore.clearPendingDisable(wipedRef)"),
             "whitenoise.tts_auto_read" to Decision.Registry("ttsAutoReadPreferences.removeAccounts("),

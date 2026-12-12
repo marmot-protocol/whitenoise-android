@@ -508,6 +508,33 @@ class ComposerToolbarProductionTest {
         assertEquals(mapOf("location" to 1, "person" to 1, "contact" to 1, "poll" to 1, "sticker" to 1), extraCalls)
     }
 
+    /** Pinning the GIF shortcut places it on the toolbar and removes it from the Plus menu. */
+    @Test
+    fun pinnedGifShortcutInvokesCallbackAndLeavesPlusMenu() {
+        extraInventory = true
+        render(ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Gif)))
+        composeRule.onNodeWithTag("composer.shortcut.gif").performTouchInput { click() }
+        assertEquals(1, extraCalls["gif"])
+        composeRule.onNodeWithTag("composer.shortcut.more").performTouchInput { click() }
+        val gifInMenu = hasText(context.getString(R.string.giphy_search_title)) and hasAnyAncestor(isPopup())
+        composeRule.onNode(gifInMenu).assertDoesNotExist()
+    }
+
+    /** A saved GIF pin stays hidden in the composer preview when the build omits the GIPHY key. */
+    @Test
+    fun keylessComposerPreviewHidesSavedGifPin() {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ComposerToolbarPreview(
+                    settings = ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Gif)),
+                    gifSearchAvailable = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("composer.shortcut.gif").assertDoesNotExist()
+    }
+
     @Test
     fun pollOnlyCapabilityStillExposesTheOrdinaryMoreInventory() {
         attachments = false
@@ -773,6 +800,7 @@ class ComposerToolbarProductionTest {
                                     onShareContact = if (extraInventory) ({ recordExtra("contact") }) else null,
                                     onCreatePoll = if (extraInventory || pollOnly) ({ recordExtra("poll") }) else null,
                                     onOpenStickers = if (extraInventory) ({ recordExtra("sticker") }) else null,
+                                    onSearchGifs = if (extraInventory) ({ recordExtra("gif") }) else null,
                                     textState = text,
                                     voiceRecordingController = voiceController,
                                     modifier = Modifier.testTag("composer.toolbar.production"),

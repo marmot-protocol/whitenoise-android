@@ -53,6 +53,23 @@ class DataUsageScreenBehaviorTest {
         togglePublicLinkPreviews(enabled = true)
     }
 
+    /** Remote GIF auto-loading starts off and persists only for the active account. */
+    @Test fun remoteGiphyAutoLoadStartsOffAndPersistsForOnlyTheActiveAccount() {
+        assertFalse(appState.remoteGiphyAutoLoadPreferences.enabled("ab".repeat(32)))
+        toggleRemoteGiphyAutoLoad(enabled = true)
+        assertFalse(appState.remoteGiphyAutoLoadPreferences.enabled("another-account"))
+        toggleRemoteGiphyAutoLoad(enabled = false)
+    }
+
+    private fun toggleRemoteGiphyAutoLoad(enabled: Boolean) {
+        val tag = "data_usage.remote_giphy_auto_load"
+        composeRule.onNodeWithTag(tag).assertIsEnabled().performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty() &&
+                appState.remoteGiphyAutoLoadPreferences.enabled("ab".repeat(32)) == enabled
+        }
+    }
+
     private fun togglePublicLinkPreviews(enabled: Boolean) {
         val tag = "data_usage.public_jpeg_previews"
         composeRule.onNodeWithTag(tag).assertIsEnabled().performClick()
@@ -69,6 +86,11 @@ class DataUsageScreenBehaviorTest {
         preferences.edit().clear().commit()
         context
             .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        context
+            .getSharedPreferences("whitenoise.remote_giphy_auto_load", Context.MODE_PRIVATE)
             .edit()
             .clear()
             .commit()

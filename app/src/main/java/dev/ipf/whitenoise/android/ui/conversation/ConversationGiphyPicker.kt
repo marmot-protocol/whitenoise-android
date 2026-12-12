@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
+import dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.GiphySearchSheet
@@ -37,6 +39,13 @@ internal fun rememberConversationGiphyPicker(
             onSend = { wireText ->
                 if (open) {
                     open = false
+                    RemoteGiphyMedia.parse(wireText)?.let {
+                        RemoteGiphyAutoLoadSession.approve(
+                            controller.boundAccountRef,
+                            controller.group.groupIdHex,
+                            it.url,
+                        )
+                    }
                     controller.appState.launchMutation {
                         if (controller.ownsRetainedForegroundPresentation &&
                             controller.canSendMessages &&

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.SafeHttpsGet
@@ -52,10 +53,12 @@ import dev.ipf.whitenoise.android.media.ByteSizeLruCache
 import dev.ipf.whitenoise.android.media.GIPHY_MAX_MEDIA_BYTES
 import dev.ipf.whitenoise.android.media.GIPHY_USER_AGENT
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.shouldAutoDownloadRemoteGiphy
 import dev.ipf.whitenoise.android.ui.common.rememberTransientNoticeOf
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
@@ -149,20 +152,48 @@ internal fun shouldLoadRemoteGiphyMedia(
     ownerEligible: Boolean = true,
 ): Boolean = ownerEligible && (cachedAvailable || manualRequest || (!automaticDownloadsPaused && automaticAllowed))
 
-/** Reads live consent at slot admission, even before a policy change has recomposed its row. */
+/** Reads live consent at slot admission, keeping direct taps separate from passive session reuse. */
 internal fun remoteGiphyNetworkAllowed(
     controller: ConversationController,
     manualRequest: Boolean,
     senderPubkeyHex: String? = null,
-): Boolean =
-    shouldLoadRemoteGiphyMedia(
+    mediaUrl: String? = null,
+): Boolean {
+    val sessionApproved =
+        mediaUrl != null &&
+            RemoteGiphyAutoLoadSession.isApproved(controller.boundAccountRef, controller.group.groupIdHex, mediaUrl)
+    return shouldLoadRemoteGiphyMedia(
         automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(senderPubkeyHex),
-        automaticAllowed = controller.appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image),
+        automaticAllowed =
+            controller.appState.shouldAutoDownloadRemoteGiphy(controller.boundAccountRef) || sessionApproved,
         manualRequest = manualRequest,
         ownerEligible = controller.ownsRetainedForegroundPresentation,
     )
+}
 
-/** Loads and renders one iOS-originated GIPHY envelope through Android's media policy. */
+/** Observes per-account remote GIPHY consent and session approvals so retained rows react to changes. */
+@Composable
+private fun rememberRemoteGiphyAutoLoadAllowed(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    mediaUrl: String,
+): Boolean {
+    val choices by appState.remoteGiphyAutoLoadPreferences.state.collectAsStateWithLifecycle()
+    val sessionRevision by RemoteGiphyAutoLoadSession.revision.collectAsStateWithLifecycle()
+    return choices.let {
+        sessionRevision.let {
+            appState.shouldAutoDownloadRemoteGiphy(controller.boundAccountRef) ||
+                RemoteGiphyAutoLoadSession.isApproved(controller.boundAccountRef, controller.group.groupIdHex, mediaUrl)
+        }
+    }
+}
+
+private fun approveSessionGiphy(
+    controller: ConversationController,
+    url: String,
+) = RemoteGiphyAutoLoadSession.approve(controller.boundAccountRef, controller.group.groupIdHex, url)
+
+/** Loads and renders one GIPHY envelope through Android's remote-GIF consent and media policy. */
 @Composable
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList") // One row owns decoding and playback policy.
 internal fun RemoteGiphyMediaBubble(
@@ -184,17 +215,15 @@ internal fun RemoteGiphyMediaBubble(
     var viewerOpen by remember(identity) { mutableStateOf(false) }
     val imageRequest = remember(identity) { media.imageRequest() }
     val cachedBytes = remember(imageRequest?.url, retryToken) { imageRequest?.url?.let(giphyByteCache::get) }
-    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(senderPubkeyHex)
-    val automaticAllowed = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
-    val ownerEligible = controller.ownsRetainedForegroundPresentation
-    val networkAllowed = remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex)
+    val automaticAllowed = rememberRemoteGiphyAutoLoadAllowed(appState, controller, media.url)
+    val networkAllowed = remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url)
     val shouldLoad =
         shouldLoadRemoteGiphyMedia(
-            automaticDownloadsPaused = automaticDownloadsPaused,
-            automaticAllowed = automaticAllowed,
-            manualRequest = manualRequest,
+            controller.automaticAttachmentDownloadsPaused(senderPubkeyHex),
+            automaticAllowed,
+            manualRequest,
             cachedAvailable = cachedBytes != null,
-            ownerEligible = ownerEligible,
+            ownerEligible = controller.ownsRetainedForegroundPresentation,
         )
     val animationSource =
         rememberInlineAnimationSource(identity, appState, controller.boundAccountRef, controller.group.groupIdHex) {
@@ -210,7 +239,7 @@ internal fun RemoteGiphyMediaBubble(
                 giphyAcquisition.useBytes(
                     controller,
                     request,
-                    mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex) },
+                    mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url) },
                 ) { bytes ->
                     decodeOwnedGiphyPresentation(controller, request, bytes)
                 }
@@ -240,6 +269,7 @@ internal fun RemoteGiphyMediaBubble(
         loading = shouldLoad && presentation == null && !failed,
         failed = failed,
         onLoad = {
+            approveSessionGiphy(controller, media.url)
             manualRequest = true
             failed = false
             retryToken++
