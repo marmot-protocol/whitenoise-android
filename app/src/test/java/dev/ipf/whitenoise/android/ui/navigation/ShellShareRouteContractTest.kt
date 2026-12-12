@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,6 +42,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Who answers an inbound share, and how often. */
 @RunWith(RobolectricTestRunner::class)
@@ -279,6 +281,7 @@ class ShellShareRouteContractTest {
     /** An off-window chat chosen in the mounted shell's picker stages through MainShell's real stageShareToChats. */
     @Test fun explicitPickerStagesOffWindowConversationThroughRealShellWiring() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val presentedReads = AtomicInteger(0)
         withShareRoutedShell(
             configureFixture = { fixture ->
                 val base = requireNotNull(fixture.appState.liveSubscriptionOverrides.chatList)
@@ -294,6 +297,7 @@ class ShellShareRouteContractTest {
                         openChatListWindow = base.openChatListWindow,
                         openChats = base.openChats,
                         presentedChatList = { _, _ ->
+                            presentedReads.incrementAndGet()
                             MarmotWindowTestFakes
                                 .windowSnapshot(ChatListViewFfi.CHATS, fixture.rows + offWindowRow)
                                 .rows
@@ -303,11 +307,7 @@ class ShellShareRouteContractTest {
         ) { fixture, holder ->
             val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcutId = null)) }
-            shell.awaitCondition { holder.pendingShareRequest.value?.requestId == REQUEST_ID }
-            shell.settle()
-            shell.awaitCondition {
-                composeRule.onAllNodesWithText(OFF_WINDOW_TITLE).fetchSemanticsNodes().isNotEmpty()
-            }
+            awaitOffWindowPickerRow(holder, presentedReads)
             composeRule.onNodeWithText(OFF_WINDOW_TITLE).performClick()
             composeRule
                 .onNodeWithText(context.resources.getQuantityString(R.plurals.share_to_chats_count, 1, 1))
@@ -324,6 +324,7 @@ class ShellShareRouteContractTest {
      */
     @Test fun ineligibleExplicitPickerSelectionShowsConversationUnavailableAndKeepsPickerOpen() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val presentedReads = AtomicInteger(0)
         var offWindowRemoved = false
         withShareRoutedShell(
             configureFixture = { fixture ->
@@ -333,6 +334,7 @@ class ShellShareRouteContractTest {
                         openChatListWindow = base.openChatListWindow,
                         openChats = base.openChats,
                         presentedChatList = { _, _ ->
+                            presentedReads.incrementAndGet()
                             val offWindowRow =
                                 fixture.target.copy(
                                     groupIdHex = OFF_WINDOW_GROUP_ID,
@@ -351,11 +353,7 @@ class ShellShareRouteContractTest {
         ) { fixture, holder ->
             val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcutId = null)) }
-            shell.awaitCondition { holder.pendingShareRequest.value?.requestId == REQUEST_ID }
-            shell.settle()
-            shell.awaitCondition {
-                composeRule.onAllNodesWithText(OFF_WINDOW_TITLE).fetchSemanticsNodes().isNotEmpty()
-            }
+            awaitOffWindowPickerRow(holder, presentedReads)
             composeRule.onNodeWithText(OFF_WINDOW_TITLE).performClick()
             offWindowRemoved = true
             composeRule
@@ -371,6 +369,30 @@ class ShellShareRouteContractTest {
                 fixture.appState.shareStaging.consume(ConversationTimelineTestIds.ACCOUNT_ID, OFF_WINDOW_GROUP_ID),
             )
         }
+    }
+
+    /** Waits for the mounted picker, its account-wide read, and the off-window row, reporting which stage missed. */
+    private fun awaitOffWindowPickerRow(
+        holder: MainShellStateHolder,
+        presentedReads: AtomicInteger,
+    ) {
+        shell.awaitCondition { holder.pendingShareRequest.value?.requestId == REQUEST_ID }
+        shell.settle()
+        shell.awaitCondition {
+            composeRule.onAllNodesWithTag("share.destinations").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(
+            "expected mounted share picker to trigger account-wide presentedChatList read",
+            runCatching { shell.awaitCondition { presentedReads.get() > 0 } }.isSuccess,
+        )
+        assertTrue(
+            "expected off-window row '$OFF_WINDOW_TITLE' to be composed after ${presentedReads.get()} reads",
+            runCatching {
+                shell.awaitCondition {
+                    composeRule.onAllNodesWithText(OFF_WINDOW_TITLE).fetchSemanticsNodes().isNotEmpty()
+                }
+            }.isSuccess,
+        )
     }
 
     /**

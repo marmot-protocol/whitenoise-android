@@ -279,8 +279,9 @@ gh run list --workflow android-repro-verify.yml --commit "$source_sha" --limit 1
 ```
 
 - If the `push` or `workflow_dispatch` run for `$source_sha` failed transiently or was
-  cancelled, restart that exact run with `gh run rerun <repro-run-id>` (it stays pinned to
-  `$source_sha` even if `master` has moved).
+  cancelled, wait until no `push` repro run for `master` is in progress before re-running
+  (or the re-run cancels it), then restart that exact run with `gh run rerun <repro-run-id>`
+  (it stays pinned to `$source_sha` even if `master` has moved).
 - If no qualifying run exists yet and `$source_sha` is still `origin/master` (or already
   tagged `v<version>`), dispatch a fresh manual run on that ref:
   `gh workflow run android-repro-verify.yml --ref master` (or `--ref "v$release_version"`).
