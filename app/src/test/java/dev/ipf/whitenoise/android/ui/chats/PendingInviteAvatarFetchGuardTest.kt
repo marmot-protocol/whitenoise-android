@@ -6,12 +6,14 @@ import android.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
@@ -21,15 +23,22 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ContactPictureStore
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.common.allowedGroupAvatarFallback
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
@@ -218,6 +227,91 @@ class PendingInviteAvatarFetchGuardTest {
                 controller.onCleared()
             }
         }
+
+    /**
+     * An optimistic in-flight or awaiting-authority Join projects `pendingConfirmation = false` into the chat list
+     * before native confirmation settles; both [preWarmNotificationAvatars] and [ChatListItemAvatar] withhold remote
+     * fetches until positive confirmation lands, and resume fetching once confirmed.
+     */
+    @Test
+    fun optimisticAndAwaitingAuthorityJoinWithholdChatListFetchesUntilConfirmed() {
+        val state = runBlocking { warmedAppStateWithInviterProfile() }
+        val chatsController = ChatsController(state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
+        state.attachChatsController(chatsController)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<AppGroupRecordFfi>()
+        val conversationController = gatedInviteConversationController(state, started, release)
+        val acceptScope = CoroutineScope(Dispatchers.Main.immediate + Job())
+        try {
+            val acceptJob = acceptScope.launch { conversationController.acceptInvite(notify = false) }
+            assertTrue(started.isCompleted)
+            val optimisticItem = optimisticJoinChatItem()
+            chatsController.preWarmNotificationAvatars(optimisticItem)
+            composeRule.setContent {
+                ChatListItemAvatar(optimisticItem, state, ACCOUNT_REF, title = "Invited Group", size = 48.dp)
+            }
+            settleComposeEffects()
+            assertEquals(emptyList<String>(), fetchedUrls.toList())
+
+            // Transition to awaiting-authority via GroupInviteNotPending: fetches must stay withheld.
+            release.completeExceptionally(MarmotKitException.GroupInviteNotPending())
+            settleComposeEffects()
+            assertTrue(acceptJob.isCompleted)
+            chatsController.preWarmNotificationAvatars(optimisticItem)
+            settleComposeEffects()
+            assertEquals(emptyList<String>(), fetchedUrls.toList())
+
+            // Positive confirmation settles the Join: row rendering and prewarming both resume.
+            state.attachedChatList.applyLocalGroupUpdate(
+                optimisticItem.group,
+                ACCOUNT_REF,
+                unconfirmedInviteJoin = false,
+            )
+            awaitComposeUrl(GROUP_AVATAR_URL)
+
+            AvatarImageLoader.clear()
+            fetchedUrls.clear()
+            chatsController.preWarmNotificationAvatars(optimisticItem)
+            assertTrue(
+                "expected pre-warm to fetch group avatar URL after confirmation; got $fetchedUrls",
+                runBlocking { awaitUrl(GROUP_AVATAR_URL) },
+            )
+        } finally {
+            release.cancel()
+            acceptScope.cancel()
+            conversationController.onCleared()
+            state.attachChatsController(null)
+            chatsController.onCleared()
+        }
+    }
+
+    private fun gatedInviteConversationController(
+        state: WhiteNoiseAppState,
+        started: CompletableDeferred<Unit>,
+        release: CompletableDeferred<AppGroupRecordFfi>,
+    ): ConversationController =
+        ConversationController(
+            appState = state,
+            initialGroup =
+                ShotsFixtures
+                    .group(GROUP_ID, name = "Invited Group", admins = emptyList(), nostrGroupIdHex = "22".repeat(32))
+                    .copy(avatarUrl = GROUP_AVATAR_URL, pendingConfirmation = true, viaWelcomeMessageIdHex = "w-1"),
+            accountRefOverride = ACCOUNT_REF,
+            startOnConstruction = false,
+            groupRosterReader = { _, _ -> throw java.io.IOException("awaiting authority") },
+            inviteAcceptor = { _, _ ->
+                started.complete(Unit)
+                release.await()
+            },
+        )
+
+    private fun optimisticJoinChatItem(): ChatListItem =
+        chatItem(
+            pendingConfirmation = false,
+            groupAvatarUrl = GROUP_AVATAR_URL,
+            otherMemberAccount = INVITER_HEX,
+            latestSender = INVITER_HEX,
+        )
 
     /** Pending invite rows in [ChatListItemAvatar] never fetch inviter picture URLs or legacy group URLs. */
     @Test

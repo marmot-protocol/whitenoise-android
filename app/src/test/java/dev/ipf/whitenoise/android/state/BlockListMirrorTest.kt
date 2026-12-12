@@ -21,6 +21,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BlockListMirrorTest {
@@ -185,6 +188,48 @@ class BlockListMirrorTest {
             )
             assertEquals(2, reads)
             mirror.stop().drain()
+        }
+
+    /**
+     * Recovering after [BlockListMirror.markUnavailable] publishes availability, revision, and blocked ids
+     * atomically so off-main readers never observe `available = true` paired with stale empty `blockedIds`.
+     */
+    @Test
+    fun recoveryAfterUnavailableNeverExposesAvailableWithStaleBlockedIds() =
+        runBlocking {
+            val done = AtomicBoolean(false)
+            val activeMirror = AtomicReference<BlockListMirror?>(null)
+            val observedFailOpen = AtomicReference<String?>(null)
+            val reader =
+                thread(name = "blocklist-atomic-reader") {
+                    while (!done.get() && observedFailOpen.get() == null) {
+                        val mirror = activeMirror.get() ?: continue
+                        if (mirror.blockedOrNull("acct", "aa") == false) {
+                            observedFailOpen.compareAndSet(null, "blockedOrNull observed false during recovery")
+                        }
+                        if (mirror.automaticHoldFor("acct", "aa") == null) {
+                            observedFailOpen.compareAndSet(null, "automaticHoldFor observed null during recovery")
+                        }
+                    }
+                }
+            try {
+                repeat(50) {
+                    val mirror = BlockListMirror()
+                    mirror.bind("acct") { FakeBlockList(initial = snapshot(1uL), endAfterSnapshot = true) }
+                    awaitUntil { mirror.revision == 1uL }
+                    mirror.markUnavailable()
+                    activeMirror.set(mirror)
+                    mirror.install(snapshot(2uL, "aa"))
+                    assertEquals(true, mirror.blockedOrNull("acct", "aa"))
+                    assertEquals(AutomaticAttachmentHold.BlockedSender, mirror.automaticHoldFor("acct", "aa"))
+                    activeMirror.set(null)
+                    mirror.stop().drain()
+                }
+            } finally {
+                done.set(true)
+                reader.join(5_000L)
+            }
+            assertNull(observedFailOpen.get())
         }
 }
 
