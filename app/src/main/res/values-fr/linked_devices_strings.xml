@@ -216,7 +216,6 @@
     <string name="link_request_expired_attempt">Un appareil a tenté de se lier le %1$s.</string>
     <string name="link_consent_requested_at">Demande à %1$s</string>
     <string name="link_consent_access">Un appareil associé peut lire vos discussions, recevoir leur historique et envoyer des messages en votre nom.</string>
-    <string name="link_consent_have_device">Continuez uniquement si vous avez commencé à configurer White Noise sur un appareil que vous avez devant vous.</string>
     <string name="link_consent_scam">White Noise ne vous contactera jamais pour vous demander d’associer un appareil ou de vérifier des émojis. Si quelqu’un vous l’a demandé, c’est une arnaque.</string>
     <string name="link_consent_on_call">Vous êtes en communication. Les escrocs guident souvent les victimes par téléphone pour associer un appareil.</string>
     <string name="link_consent_with_me">Le nouvel appareil est avec moi</string>
@@ -224,6 +223,10 @@
     <string name="link_consent_someone_asked">Quelqu’un m’a demandé de le faire</string>
     <string name="link_consent_unlock">Déverrouillez ce téléphone pour comparer les émojis</string>
     <string name="link_consent_lock_required">Configurez un verrouillage de l’écran sur ce téléphone pour associer un appareil.</string>
+    <string name="link_device_auth_title">Confirmez votre identité pour associer cet appareil</string>
+    <string name="device_move_auth_title">Confirmez votre identité pour déplacer cet appareil</string>
+    <string name="device_detail_remove_auth_title">Confirmez votre identité pour supprimer cet appareil</string>
+    <string name="devices_repair_auth_title">Confirmez votre identité pour réparer l’association de cet appareil</string>
     <string name="link_consent_report_guidance">Association refusée. Ouvrez la connexion dans Appareils pour la signaler.</string>
     <string name="link_touch_blocked">Une autre application recouvre White Noise. Fermez sa fenêtre et réessayez.</string>
 </resources>

@@ -1,0 +1,63 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Device linking consent: R.string.link_consent_unlock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
+        "anchor": "R.string.link_consent_unlock",
+        "test_ids": [
+          "SET-079"
+        ]
+      },
+      {
+        "surface": "rememberDeviceLinkActionAuth",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
+        "anchor": "fun rememberDeviceLinkActionAuth(",
+        "test_ids": [
+          "SET-064",
+          "SET-065",
+          "SET-079"
+        ]
+      },
+      {
+        "surface": "rememberLinkedDevicesAuth",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
+        "anchor": "fun rememberLinkedDevicesAuth(",
+        "test_ids": [
+          "SET-064",
+          "SET-065",
+          "SET-079"
+        ]
+      },
+      {
+        "surface": "Linked devices auth: R.string.device_move_auth_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
+        "anchor": "R.string.device_move_auth_title",
+        "test_ids": [
+          "SET-079"
+        ]
+      },
+      {
+        "surface": "Linked devices auth: R.string.link_device_action_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
+        "anchor": "R.string.link_device_action_failed",
+        "test_ids": [
+          "SET-064",
+          "SET-065",
+          "SET-079"
+        ]
+      },
+      {
+        "surface": "Linked devices auth: R.string.link_device_auth_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
+        "anchor": "R.string.link_device_auth_title",
+        "test_ids": [
+          "SET-079"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

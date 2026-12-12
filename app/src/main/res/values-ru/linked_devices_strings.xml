@@ -217,7 +217,6 @@
     <string name="link_request_expired_attempt">Устройство пыталось привязаться: %1$s.</string>
     <string name="link_consent_requested_at">Запрос в %1$s</string>
     <string name="link_consent_access">Связанное устройство сможет читать ваши чаты, получать их историю и отправлять сообщения от вашего имени.</string>
-    <string name="link_consent_have_device">Продолжайте, только если вы сами начали настраивать White Noise на устройстве, которое сейчас перед вами.</string>
     <string name="link_consent_scam">White Noise никогда не свяжется с вами с просьбой связать устройство или проверить эмодзи. Если кто-то попросил об этом, это мошенничество.</string>
     <string name="link_consent_on_call">Вы разговариваете по телефону. Мошенники часто подсказывают жертвам по телефону, как связать устройство.</string>
     <string name="link_consent_with_me">Новое устройство у меня</string>
@@ -225,6 +224,10 @@
     <string name="link_consent_someone_asked">Меня попросили это сделать</string>
     <string name="link_consent_unlock">Разблокируйте этот телефон, чтобы сравнить эмодзи</string>
     <string name="link_consent_lock_required">Чтобы связать устройство, настройте блокировку экрана на этом телефоне.</string>
+    <string name="link_device_auth_title">Подтвердите личность, чтобы связать это устройство</string>
+    <string name="device_move_auth_title">Подтвердите личность, чтобы переместить это устройство</string>
+    <string name="device_detail_remove_auth_title">Подтвердите личность, чтобы удалить это устройство</string>
+    <string name="devices_repair_auth_title">Подтвердите личность, чтобы восстановить связь этого устройства</string>
     <string name="link_consent_report_guidance">Привязка отклонена. Откройте этот вход в разделе «Устройства», чтобы сообщить о нём.</string>
     <string name="link_touch_blocked">Другое приложение перекрывает White Noise. Закройте его окно и повторите попытку.</string>
 </resources>
