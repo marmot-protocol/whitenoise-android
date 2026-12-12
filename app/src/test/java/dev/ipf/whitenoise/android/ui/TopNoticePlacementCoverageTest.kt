@@ -204,8 +204,10 @@ class TopNoticePlacementCoverageTest {
                 .substringAfter("fun TransientNotice.rendersAsAnchoredOverlay(")
                 .substringBefore("\n\n")
         assertTrue(
-            "Information notices opt into the overlay only when overlayInformation is enabled",
-            "overlayInformation && kind == TransientNoticeKind.Information" in overlayPredicate,
+            "Information notices opt into the overlay only when overlayInformation is enabled and text is compact",
+            "!overlayInformation || kind != TransientNoticeKind.Information || detail != null -> false" in
+                overlayPredicate &&
+                "COMPACT_INFORMATION_OVERLAY_MAX_CHARS" in overlayPredicate,
         )
         val noticeSource = mainSource("ui/common/TopNotice.kt")
         val region = noticeSource.functionBody("TopNoticeRegion")
@@ -222,7 +224,7 @@ class TopNoticePlacementCoverageTest {
         val presents = noticeSource.functionBody("presents")
         assertTrue(
             "measured inset ownership excludes notices presented as zero-height overlays",
-            "rendersAsAnchoredOverlay(overlayInformation) == false" in presents,
+            "rendersAsAnchoredOverlay(overlayInformation, context) == false" in presents,
         )
     }
 

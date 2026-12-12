@@ -176,7 +176,12 @@ class ChatListBodyFrameInsetTest {
         val layout = layouts.single()
         val lastLine = layout.lineCount - 1
         assertFalse("recovery notice must not ellipsize", layout.isLineEllipsized(lastLine))
-        assertFalse("recovery notice must not overflow", layout.hasVisualOverflow)
+        assertFalse("recovery notice must not overflow vertically", layout.didOverflowHeight)
+        assertEquals(
+            "recovery notice must lay out its complete localized text",
+            recoveryMessage.length,
+            layout.getLineEnd(lastLine, visibleEnd = true),
+        )
 
         // Scroll the bounded top-notice region to its bottom so the final line is within the visible viewport.
         repeat(3) {
