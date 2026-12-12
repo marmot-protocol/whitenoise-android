@@ -145,25 +145,27 @@ private fun AppReadAloud.isStalledRecoveryStillValid(
     allowClaimedPreparing: Boolean,
 ): Boolean {
     val freshEngine = ttsController.currentEngine
+    val usableEngine = freshEngine != null && freshEngine !== snapshot.stalledEngine && !freshEngine.isQuarantined
+    val allowedState =
+        when (val state = ttsController.state.value) {
+            is TtsState.Idle -> state.sessionId == readyIdleSessionId
+            is TtsState.Preparing -> allowClaimedPreparing && state.sessionId == readyIdleSessionId + 1L
+            else -> false
+        }
+    return isStalledRecoveryOwnerValid(snapshot) && allowedState && usableEngine
+}
+
+private fun AppReadAloud.isStalledRecoveryOwnerValid(snapshot: StalledPlaybackSnapshot): Boolean {
     val sameOwner = snapshot.ownerAccount == null || host.activeAccountRef == snapshot.ownerAccount
     val activeOwner =
         !host.appLockScreenVisible &&
             host.accountSwitchHandoff.isCurrent(snapshot.ownerGeneration) &&
             stalledRecoveryGuard.isCurrent(snapshot.recoveryGeneration)
-    val usableEngine = freshEngine != null && freshEngine !== snapshot.stalledEngine && !freshEngine.isQuarantined
-    val state = ttsController.state.value
-    val allowedState =
-        when (state) {
-            is TtsState.Idle -> state.sessionId == readyIdleSessionId
-            is TtsState.Preparing -> allowClaimedPreparing && state.sessionId == readyIdleSessionId + 1L
-            else -> false
-        }
     val source = snapshot.conversationSource
     val autoReadAllowed =
         !snapshot.autoReadEnabledAtCapture ||
             (source != null && conversationAutoReadFor(source.accountRef, source.groupIdHex))
-    val ownerValid = activeOwner && sameOwner && autoReadAllowed
-    return ownerValid && allowedState && usableEngine
+    return activeOwner && sameOwner && autoReadAllowed
 }
 
 private fun AppReadAloud.revalidateRecoveredEntries(snapshot: StalledPlaybackSnapshot): List<TtsSpeakableEntry> =

@@ -49,8 +49,8 @@ internal interface ConversationTimelineSubscriptionHandle {
     /** Sidecar of the newest installed window replacement; null on seams without a window. */
     fun latestWindowFrame(): ConversationWindowFrame? = latestInstalledWindow()?.frame
 
-    /** Runs [block] serialized against replacement installation with the newest installed window. */
-    fun <T> withInstalledWindowLock(block: (InstalledConversationWindow?) -> T): T = block(latestInstalledWindow())
+    /** Monitor serializing live validation against replacement installation; defaults to this handle. */
+    val installedWindowLock: Any get() = this
 
     /** Page and sidecar of the newest installed replacement as one revision; null on seams without a window. */
     fun latestInstalledWindow(): InstalledConversationWindow? = null
@@ -67,6 +67,10 @@ internal interface ConversationTimelineSubscriptionHandle {
     /** Wakes pending window operations before [close]; a no-op on seams without a window. */
     suspend fun cancel() = Unit
 }
+
+/** Runs [block] serialized against replacement installation with the newest installed window. */
+internal inline fun <T> ConversationTimelineSubscriptionHandle.withInstalledWindowLock(block: (InstalledConversationWindow?) -> T): T =
+    synchronized(installedWindowLock) { block(latestInstalledWindow()) }
 
 /** Result of asking the active timeline seam to materialize one exact message. */
 internal sealed interface ConversationJumpOutcome {

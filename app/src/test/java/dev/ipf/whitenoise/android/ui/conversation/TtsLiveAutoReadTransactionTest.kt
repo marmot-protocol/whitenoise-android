@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.media.AudioManager
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -227,7 +228,15 @@ class TtsLiveAutoReadTransactionTest {
             .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
         val tts =
             object : TextToSpeech(context, null) {
+                @Volatile
+                private var progressListener: UtteranceProgressListener? = null
+
                 override fun setLanguage(loc: Locale?): Int = TextToSpeech.LANG_AVAILABLE
+
+                override fun setOnUtteranceProgressListener(listener: UtteranceProgressListener?): Int {
+                    progressListener = listener
+                    return TextToSpeech.SUCCESS
+                }
 
                 override fun speak(
                     text: CharSequence?,
@@ -236,6 +245,14 @@ class TtsLiveAutoReadTransactionTest {
                     utteranceId: String?,
                 ): Int {
                     spokenTexts += text?.toString().orEmpty()
+                    if (spokenTexts.size == 1 && utteranceId != null) {
+                        val activeListener = progressListener
+                        Thread {
+                            Thread.sleep(20)
+                            activeListener?.onStart(utteranceId)
+                            activeListener?.onDone(utteranceId)
+                        }.apply { isDaemon = true }.start()
+                    }
                     return TextToSpeech.SUCCESS
                 }
             }

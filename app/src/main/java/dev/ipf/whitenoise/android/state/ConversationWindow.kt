@@ -180,15 +180,12 @@ internal class ConversationWindowCursor(
  * outcomes into "keep what you have".
  */
 private class ConversationWindowInstaller {
-    private val lock = Any()
+    val lock = Any()
     private var cursor: ConversationWindowCursor? = null
     private var latest: InstalledConversationWindow? = null
 
     /** Page and sidecar of the newest installed replacement, captured under one lock. */
     val installed: InstalledConversationWindow? get() = synchronized(lock) { latest }
-
-    /** Serializes [block] against [install] so revision validation and commits observe one atomic revision. */
-    fun <T> withLock(block: (InstalledConversationWindow?) -> T): T = synchronized(lock) { block(latest) }
 
     /** Compatibility page of the newest installed replacement. */
     val page: TimelinePageFfi? get() = installed?.page
@@ -318,8 +315,8 @@ internal class FfiConversationWindowHandle(
     /** Page and sidecar of the newest installed replacement as one revision. */
     override fun latestInstalledWindow(): InstalledConversationWindow? = installer.installed
 
-    /** Serializes revision validation and live commits against [nextWindow] installation. */
-    override fun <T> withInstalledWindowLock(block: (InstalledConversationWindow?) -> T): T = installer.withLock(block)
+    /** Monitor serializing revision validation and live commits against [nextWindow] installation. */
+    override val installedWindowLock: Any get() = installer.lock
 
     /** Reports the visible row; null when nothing newer was installed. */
     override suspend fun setVisibleAnchor(messageIdHex: String): TimelinePageFfi? =

@@ -456,12 +456,12 @@ private class ParkedRevocationHandle(
             }
         }
 
-    override fun latestInstalledWindow(): InstalledConversationWindow? = synchronized(windowLock) { installed }
+    override val installedWindowLock: Any get() = windowLock
 
-    override fun <T> withInstalledWindowLock(block: (InstalledConversationWindow?) -> T): T =
+    override fun latestInstalledWindow(): InstalledConversationWindow? =
         synchronized(windowLock) {
             onEnterLock()
-            block(installed)
+            installed
         }
 
     override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = unchanged()

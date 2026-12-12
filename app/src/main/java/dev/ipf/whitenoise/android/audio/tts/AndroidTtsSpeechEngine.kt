@@ -154,13 +154,13 @@ internal class AndroidTtsSpeechEngine(
         isCurrent: () -> Boolean,
     ): Int =
         languageChanges.withLock {
-            if (retired.get()) return@withLock TextToSpeech.LANG_NOT_SUPPORTED
+            if (retired.get() || quarantined.get()) return@withLock TextToSpeech.LANG_NOT_SUPPORTED
             handOffs.beginVoiceChange { voiceChanges.incrementAndGet() }
             var change: LanguageChange? = null
             try {
                 // No sentence starts from here, so playback falls silent. A stop silences it at once and wakes this.
                 if (waitForSilence) playback.awaitSilent(isCurrent)
-                if (isCurrent()) {
+                if (isCurrent() && !quarantined.get()) {
                     val applied = connectionHealth.languageChange.measure { applyLanguage(locale) }
                     change = applied
                     applied.status
@@ -472,7 +472,10 @@ internal class AndroidTtsSpeechEngine(
             handOffs.tryStop(STOP_GATE_TIMEOUT_MS) {
                 if (playback.mayBeAudible()) {
                     when (runBoundedFrameworkStop(STOP_IPC_TIMEOUT_MS, textToSpeech::stop)) {
-                        null -> stopTimedOut = true
+                        null -> {
+                            stopTimedOut = true
+                            quarantined.set(true)
+                        }
                         TextToSpeech.SUCCESS -> Unit
                         else -> retire(TextToSpeech.ERROR)
                     }
@@ -512,6 +515,6 @@ internal class AndroidTtsSpeechEngine(
 
     private companion object {
         const val STOP_GATE_TIMEOUT_MS = 50L
-        const val STOP_IPC_TIMEOUT_MS = 50L
+        const val STOP_IPC_TIMEOUT_MS = 400L
     }
 }
