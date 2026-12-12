@@ -49,11 +49,17 @@ private data class StalledPlaybackSnapshot(
 
 /** Triggers async fresh-connection recovery when the user retries a quarantined stalled engine. */
 internal fun AppReadAloud.requestStalledPlaybackRecovery(): Boolean {
-    if (stalledRecoveryInFlight || host.appLockScreenVisible) return false
+    val snapshot =
+        if (stalledRecoveryInFlight || host.appLockScreenVisible) {
+            null
+        } else {
+            captureStalledPlaybackSnapshot()?.takeIf(::hasRecoveryAuthority)
+        }
+    if (snapshot == null) return false
     stalledRecoveryInFlight = true
     host.mutationsScope.launch {
         try {
-            recoverStalledPlayback()
+            recoverStalledPlayback(snapshot)
         } finally {
             stalledRecoveryInFlight = false
         }
@@ -61,8 +67,12 @@ internal fun AppReadAloud.requestStalledPlaybackRecovery(): Boolean {
     return true
 }
 
-private suspend fun AppReadAloud.recoverStalledPlayback() {
-    val snapshot = captureStalledPlaybackSnapshot() ?: return
+private fun AppReadAloud.hasRecoveryAuthority(snapshot: StalledPlaybackSnapshot): Boolean {
+    val source = snapshot.conversationSource ?: return true
+    return host.historyPager(source.accountRef, source.groupIdHex) != null
+}
+
+private suspend fun AppReadAloud.recoverStalledPlayback(snapshot: StalledPlaybackSnapshot) {
     refreshTtsAvailability()
     val readyIdleSessionId = (ttsController.state.value as? TtsState.Idle)?.sessionId ?: return
     val preClaimValid = {

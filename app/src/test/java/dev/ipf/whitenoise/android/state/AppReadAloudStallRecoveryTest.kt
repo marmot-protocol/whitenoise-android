@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -111,25 +112,39 @@ class AppReadAloudStallRecoveryTest {
         }
 
     @Test
-    fun stalledRecoveryFailsClosedWhenHistoryPagerIsUnavailable() =
+    fun stalledRecoveryStaysPausedUntilHistoryPagerRemountsThenResumesAtCursor() =
         runBlocking {
             val fixture = startWedgedAutoReadSession()
+            val savedPager = host.pager
             try {
                 readAloud.ttsController.pause()
+                val pausedCursor = readAloud.ttsController.state.value.sentenceIndexWithinMessage
                 host.pager = null
                 fixture.useReplacement.set(true)
 
+                // Retry while unmounted (e.g. from chat list notification) keeps the paused queue and cursor intact.
+                readAloud.ttsController.resume()
+                assertFalse(readAloud.stalledRecoveryInFlight)
+                assertTrue("unavailable pager must fail closed", fixture.replacementTts.spokenTexts.isEmpty())
+                val stillPaused = readAloud.ttsController.state.value as? TtsState.Paused
+                assertNotNull("paused queue must stay retryable when pager is unmounted", stillPaused)
+                assertEquals(pausedCursor, stillPaused?.sentenceIndexWithinMessage)
+                assertEquals(listOf("m1"), readAloud.ttsController.queuedMessageIds())
+                assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
+
+                // Reopening the chat remounts the pager; retrying now replaces the engine and resumes at the cursor.
+                host.pager = savedPager
                 readAloud.ttsController.resume()
                 awaitCondition("replacement handle prompts for consent") { readAloud.ttsPlaybackTrust.pending != null }
                 readAloud.ttsPlaybackTrust.pending?.respond(true)
-                awaitCondition("recovery finishes without starting playback") {
-                    !readAloud.stalledRecoveryInFlight && readAloud.attachedTtsHandle !== fixture.initialHandle
+                awaitCondition("resumed playback speaks on replacement engine") {
+                    readAloud.ttsController.state.value is TtsState.Speaking &&
+                        fixture.replacementTts.spokenTexts.isNotEmpty()
                 }
-
-                assertTrue("unavailable pager must fail closed", fixture.replacementTts.spokenTexts.isEmpty())
-                assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
-                assertFalse(readAloud.ownsTtsAutoReadSession(GROUP_A))
+                assertEquals(pausedCursor, readAloud.ttsController.state.value.sentenceIndexWithinMessage)
+                assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
             } finally {
+                host.pager = savedPager
                 fixture.releaseWedgedSpeak.countDown()
             }
         }
