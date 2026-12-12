@@ -136,54 +136,25 @@ class BlockedDmOutboundGateTest {
             installBlockedSender(fixture.state, SENDER_HEX, revision = 1uL)
             val chats = ChatsController(fixture.state)
             try {
-                val blockedDm =
-                    ChatListItem(
-                        group = group(pending = false, name = ""),
-                        latest = null,
-                        otherMemberAccount = SENDER_HEX,
-                        memberCount = 2,
-                        memberSnapshot = membersSnapshot(SENDER_HEX),
-                        ownerAccountIdHex = ACCOUNT_ID,
-                    )
+                val blockedDm = forwardTargetItem(peer = SENDER_HEX, members = membersSnapshot(SENDER_HEX))
                 val unblockedDm =
-                    ChatListItem(
-                        group = group(pending = false, name = ""),
-                        latest = null,
-                        otherMemberAccount = SECOND_MEMBER_HEX,
-                        memberCount = 2,
-                        memberSnapshot = membersSnapshot(SECOND_MEMBER_HEX),
-                        ownerAccountIdHex = ACCOUNT_ID,
-                    )
+                    forwardTargetItem(peer = SECOND_MEMBER_HEX, members = membersSnapshot(SECOND_MEMBER_HEX))
                 val sharedGroup =
-                    ChatListItem(
-                        group = group(pending = false, name = "Team"),
-                        latest = null,
-                        otherMemberAccount = SENDER_HEX,
+                    forwardTargetItem(
+                        name = "Team",
+                        peer = SENDER_HEX,
                         memberCount = 3,
-                        memberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
-                        ownerAccountIdHex = ACCOUNT_ID,
+                        members = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
                     )
-                val unresolvedDm =
-                    ChatListItem(
-                        group = group(pending = false, name = ""),
-                        latest = null,
-                        otherMemberAccount = null,
-                        memberCount = 2,
-                        memberSnapshot = null,
-                        ownerAccountIdHex = ACCOUNT_ID,
-                    )
-                val blockedDmBlocked = chats.isForwardTargetDmPeerBlocked(blockedDm)
-                val unblockedDmBlocked = chats.isForwardTargetDmPeerBlocked(unblockedDm)
-                val sharedGroupBlocked = chats.isForwardTargetDmPeerBlocked(sharedGroup)
-                val unresolvedDmBlocked = chats.isForwardTargetDmPeerBlocked(unresolvedDm)
-                assertTrue(blockedDmBlocked)
-                assertFalse(isEligibleForwardTarget(blockedDm, ACCOUNT_ID, blockedDmBlocked))
-                assertFalse(unblockedDmBlocked)
-                assertTrue(isEligibleForwardTarget(unblockedDm, ACCOUNT_ID, unblockedDmBlocked))
-                assertFalse(sharedGroupBlocked)
-                assertTrue(isEligibleForwardTarget(sharedGroup, ACCOUNT_ID, sharedGroupBlocked))
-                assertTrue(unresolvedDmBlocked)
-                assertFalse(isEligibleForwardTarget(unresolvedDm, ACCOUNT_ID, unresolvedDmBlocked))
+                val unresolvedDm = forwardTargetItem(peer = null, members = null)
+                assertTrue(chats.isForwardTargetDmPeerBlocked(blockedDm))
+                assertFalse(isEligibleForwardTarget(blockedDm, ACCOUNT_ID, dmPeerBlocked = true))
+                assertFalse(chats.isForwardTargetDmPeerBlocked(unblockedDm))
+                assertTrue(isEligibleForwardTarget(unblockedDm, ACCOUNT_ID, dmPeerBlocked = false))
+                assertFalse(chats.isForwardTargetDmPeerBlocked(sharedGroup))
+                assertTrue(isEligibleForwardTarget(sharedGroup, ACCOUNT_ID, dmPeerBlocked = false))
+                assertTrue(chats.isForwardTargetDmPeerBlocked(unresolvedDm))
+                assertFalse(isEligibleForwardTarget(unresolvedDm, ACCOUNT_ID, dmPeerBlocked = true))
             } finally {
                 chats.onCleared()
             }
@@ -191,6 +162,21 @@ class BlockedDmOutboundGateTest {
             fixture.close()
         }
     }
+
+    private fun forwardTargetItem(
+        name: String = "",
+        peer: String?,
+        memberCount: Int = 2,
+        members: dev.ipf.marmotkit.GroupMembersSnapshotFfi?,
+    ): ChatListItem =
+        ChatListItem(
+            group = group(pending = false, name = name),
+            latest = null,
+            otherMemberAccount = peer,
+            memberCount = memberCount,
+            memberSnapshot = members,
+            ownerAccountIdHex = ACCOUNT_ID,
+        )
 
     /** Leaving ComposerGate.COMPOSER dismisses every open attachment picker and clears share selections. */
     @Test
