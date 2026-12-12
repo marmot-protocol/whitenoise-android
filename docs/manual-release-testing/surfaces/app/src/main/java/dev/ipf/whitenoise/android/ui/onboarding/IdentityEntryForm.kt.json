@@ -1,0 +1,134 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt",
+  "legacy_sha256": "6e2469daea7d430d2d64a29f2a03ab91c019ac1f96218c57dc94404816d56daf",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "IdentityEntryForm",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt",
+        "anchor": "fun IdentityEntryForm(",
+        "test_ids": [
+          "ONB-001"
+        ]
+      },
+      {
+        "surface": "IdentityQrScanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt",
+        "anchor": "fun IdentityQrScanner(",
+        "test_ids": [
+          "ONB-001",
+          "SEC-022"
+        ]
+      },
+      {
+        "surface": "PublicIdentifierFieldTrailingAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt",
+        "anchor": "fun PublicIdentifierFieldTrailingAction(",
+        "test_ids": [
+          "ONB-001"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.clear",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt",
+        "anchor": "R.string.clear",
+        "test_ids": [
+          "ONB-001",
+          "ONB-004",
+          "ONB-005",
+          "ONB-008",
+          "ONB-009",
+          "ONB-011",
+          "ONB-024"
+        ]
+      },
+      {
+        "surface": "R.string.identity_entry_error_invalid_key",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt",
+        "anchor": "R.string.identity_entry_error_invalid_key",
+        "test_ids": [
+          "ONB-001",
+          "ONB-004",
+          "ONB-005",
+          "ONB-008",
+          "ONB-009",
+          "ONB-011",
+          "ONB-024"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_nsec",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt",
+        "anchor": "R.string.nostr_nsec",
+        "test_ids": [
+          "ONB-001",
+          "ONB-004",
+          "ONB-005",
+          "ONB-008",
+          "ONB-009",
+          "ONB-011",
+          "ONB-024"
+        ]
+      },
+      {
+        "surface": "R.string.nsec_or_npub",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt",
+        "anchor": "R.string.nsec_or_npub",
+        "test_ids": [
+          "ONB-001",
+          "ONB-004",
+          "ONB-005",
+          "ONB-008",
+          "ONB-009",
+          "ONB-011",
+          "ONB-024"
+        ]
+      },
+      {
+        "surface": "R.string.paste",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt",
+        "anchor": "R.string.paste",
+        "test_ids": [
+          "ONB-001",
+          "ONB-004",
+          "ONB-005",
+          "ONB-008",
+          "ONB-009",
+          "ONB-011",
+          "ONB-024"
+        ]
+      },
+      {
+        "surface": "R.string.scan_qr_code",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt",
+        "anchor": "R.string.scan_qr_code",
+        "test_ids": [
+          "ONB-001",
+          "ONB-004",
+          "ONB-005",
+          "ONB-008",
+          "ONB-009",
+          "ONB-011",
+          "ONB-024"
+        ]
+      },
+      {
+        "surface": "R.string.sign_in_error_public_key",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt",
+        "anchor": "R.string.sign_in_error_public_key",
+        "test_ids": [
+          "ONB-001",
+          "ONB-004",
+          "ONB-005",
+          "ONB-008",
+          "ONB-009",
+          "ONB-011",
+          "ONB-024"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

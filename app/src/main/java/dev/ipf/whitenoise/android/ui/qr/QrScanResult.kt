@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.qr
 
 import dev.ipf.whitenoise.android.core.ProfileLink
+import dev.ipf.whitenoise.android.core.SensitiveQrKind
+import dev.ipf.whitenoise.android.core.SensitiveQrUriGuard
 
 /**
  * Pure scan-result parsing for [QrScannerDialog] callers. Each [QrScanUseCase]
@@ -30,6 +32,10 @@ sealed interface QrScanOutcome {
         val reference: String,
     ) : QrScanOutcome
 
+    data class BlockedSensitivePayload(
+        val kind: SensitiveQrKind,
+    ) : QrScanOutcome
+
     data object Invalid : QrScanOutcome
 }
 
@@ -44,11 +50,13 @@ object QrScanResult {
         raw: String,
         useCase: QrScanUseCase,
         accountIdHex: AccountIdHexResolver,
-    ): QrScanOutcome =
-        when (useCase) {
+    ): QrScanOutcome {
+        SensitiveQrUriGuard.classify(raw)?.let { return QrScanOutcome.BlockedSensitivePayload(it) }
+        return when (useCase) {
             QrScanUseCase.ViewProfile -> resolveViewProfile(raw, accountIdHex)
             QrScanUseCase.PickRecipient -> resolvePickRecipient(raw, accountIdHex)
         }
+    }
 
     private fun resolveViewProfile(
         raw: String,

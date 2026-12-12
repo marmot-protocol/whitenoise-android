@@ -39,6 +39,7 @@ import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ClipboardPasteAffordance
 import dev.ipf.whitenoise.android.core.IdentityEntryInput
+import dev.ipf.whitenoise.android.core.SensitiveQrKind
 import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
 import dev.ipf.whitenoise.android.ui.common.plainText
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCanOfferPaste
@@ -173,29 +174,50 @@ internal fun IdentityEntryForm(
         }
     }
     if (showScanner) {
-        QrScannerDialog(
+        IdentityQrScanner(
+            secretKeyOnly = secretKeyOnly,
             onDismiss = { showScanner = false },
-            onScan = { raw ->
+            onIdentityChange = {
                 showScanner = false
-                val scanned = IdentityEntryInput.scannedValue(raw)
-                val secretRejected =
-                    secretKeyOnly &&
-                        scanned != null &&
-                        IdentityEntryInput.classify(scanned) == IdentityEntryInput.Kind.PublicKey
-                when {
-                    scanned == null -> onErrorChange(R.string.identity_entry_error_invalid_key)
-                    // A secret-only field must reject a public identifier at
-                    // scan time: filled into a masked field, an npub reads as
-                    // an accepted key until submit fails much later.
-                    secretRejected -> onErrorChange(R.string.sign_in_error_public_key)
-                    else -> {
-                        // Fill only; the user reviews and taps sign in / import.
-                        onIdentityChange(scanned)
-                    }
-                }
+                onIdentityChange(it)
+            },
+            onErrorChange = {
+                showScanner = false
+                onErrorChange(it)
             },
         )
     }
+}
+
+@Composable
+private fun IdentityQrScanner(
+    secretKeyOnly: Boolean,
+    onDismiss: () -> Unit,
+    onIdentityChange: (String) -> Unit,
+    onErrorChange: (Int?) -> Unit,
+) {
+    QrScannerDialog(
+        onDismiss = onDismiss,
+        onScan = { raw ->
+            val scanned = IdentityEntryInput.scannedValue(raw)
+            val secretRejected =
+                secretKeyOnly &&
+                    scanned != null &&
+                    IdentityEntryInput.classify(scanned) == IdentityEntryInput.Kind.PublicKey
+            when {
+                scanned == null -> onErrorChange(R.string.identity_entry_error_invalid_key)
+                // A secret-only field must reject a public identifier at
+                // scan time: filled into a masked field, an npub reads as
+                // an accepted key until submit fails much later.
+                secretRejected -> onErrorChange(R.string.sign_in_error_public_key)
+                else -> {
+                    // Fill only; the user reviews and taps sign in / import.
+                    onIdentityChange(scanned)
+                }
+            }
+        },
+        allowedSensitivePayloads = setOf(SensitiveQrKind.PrivateKey),
+    )
 }
 
 /** Trailing paste / scan action of the public identifier field. */

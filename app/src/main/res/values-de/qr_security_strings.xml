@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_blocked_private_key_title">QR-Code mit privatem Schlüssel blockiert</string>
+    <string name="qr_blocked_private_key_body">Dieser QR-Code enthält einen privaten Schlüssel, keinen Kontakt. Scanne oder teile ihn niemals auf Wunsch anderer.</string>
+    <string name="qr_blocked_account_access_title">QR-Code für Kontozugriff blockiert</string>
+    <string name="qr_blocked_remote_signer_body">Dieser QR-Code gewährt Zugriff auf eine externe Signier-App, keinen Kontaktlink. Scanne ihn niemals, wenn dich jemand dazu auffordert.</string>
+    <string name="qr_blocked_privileged_uri_body">Dieser QR-Code fordert Geräte- oder Kontozugriff an, keinen Kontaktlink. Scanne ihn niemals, wenn dich jemand dazu auffordert.</string>
+    <string name="qr_scan_again">Erneut scannen</string>
+    <string name="toast_blocked_private_key_qr">QR-Code mit privatem Schlüssel blockiert. Scanne oder teile ihn niemals auf Wunsch anderer.</string>
+    <string name="toast_blocked_account_access_qr">QR-Code für Kontozugriff blockiert. Scanne ihn niemals, wenn dich jemand dazu auffordert.</string>
+    <string name="toast_blocked_privileged_link">Link für Kontozugriff blockiert. Öffne niemals einen Geräte- oder Signier-Link, wenn dich jemand dazu auffordert.</string>
+</resources>
