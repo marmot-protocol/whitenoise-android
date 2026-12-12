@@ -273,12 +273,12 @@ class TtsControllerTest {
         val h = ControllerHarness(focus = FakeSessionFocus(ArrayDeque(listOf(true, false))))
         h.controller.speak(listOf(aliceEntry(text = "First. Second.", id = "m1")), Locale.US)
         h.controller.pause()
-        val pausedBeforeSeek = h.state
+        val pausedBeforeSeek = h.state as TtsState.Paused
         val spokenBeforeSeek = h.engine.spoken.size
 
         assertEquals(TtsSeekResult.SessionInactive, h.controller.seekToSentence("m1", 1))
 
-        assertEquals(pausedBeforeSeek, h.state)
+        assertEquals(pausedBeforeSeek.copy(error = TtsError.AudioFocusDenied), h.state)
         assertEquals(spokenBeforeSeek, h.engine.spoken.size)
     }
 

@@ -20,6 +20,7 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.tts.TTS_AUTO_READ_MAX_MESSAGES
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
+import dev.ipf.whitenoise.android.audio.tts.boundedSpeakableEntries
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -29,7 +30,9 @@ import dev.ipf.whitenoise.android.state.captureTtsAccountOwner
 import dev.ipf.whitenoise.android.state.captureTtsAutoReadPolicy
 import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
 import dev.ipf.whitenoise.android.state.currentTtsConversationDestination
+import dev.ipf.whitenoise.android.state.isMessageDeleted
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
+import dev.ipf.whitenoise.android.state.speakAloudAutoRead
 import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -164,29 +167,42 @@ internal fun ConversationTtsAutoReadEffects(
 
     suspend fun projectEntry(record: AppMessageRecordFfi) = projectConversationTtsEntry(appState, controller, record)
 
-    suspend fun autoReadBacklogEntries(): List<TtsSpeakableEntry> {
+    suspend fun autoReadBacklogEntries(): Pair<List<TtsSpeakableEntry>, Boolean> {
         val ready =
             appState.ttsCanOfferPlayback &&
                 appState.isConversationAutoRead(controller.group.groupIdHex) &&
                 entryUnreadCount > 0
+        val snapshot = controller.timeline
+        val hasMoreAfter = controller.hasMoreAfterTimeline
         val start =
             if (ready) {
                 entryFirstUnreadMessageId
-                    ?.let { id -> controller.timeline.indexOfFirst { it.record.messageIdHex == id } }
+                    ?.let { id -> snapshot.indexOfFirst { it.record.messageIdHex == id } }
                     ?.takeIf { it >= 0 }
                     ?: controller.firstUnreadTimelineIndex(entryUnreadCount)
             } else {
                 -1
             }
         return if (start < 0) {
-            emptyList()
+            emptyList<TtsSpeakableEntry>() to false
         } else {
-            controller.timeline
-                .drop(start)
-                // Bound BEFORE mapping so the cost scales with the speak cap,
-                // not the unread count; 2x slack absorbs filtered-out entries.
-                .take(TTS_AUTO_READ_MAX_MESSAGES * 2)
-                .mapNotNull { message -> projectEntry(message.record) }
+            val window = snapshot.drop(start)
+            val projected =
+                window
+                    // Bound BEFORE mapping so the cost scales with the speak cap,
+                    // not the unread count; 2x slack absorbs filtered-out entries.
+                    .take(TTS_AUTO_READ_MAX_MESSAGES * 2)
+                    .filter { message ->
+                        !controller.isMessageDeleted(message.record.messageIdHex) &&
+                            !message.record.invalidated &&
+                            message.projected?.invalidationStatus == null
+                    }.mapNotNull { message -> projectEntry(message.record) }
+            val bounded = boundedSpeakableEntries(projected)
+            val uncappedAtLiveTail =
+                !hasMoreAfter &&
+                    window.size <= TTS_AUTO_READ_MAX_MESSAGES * 2 &&
+                    projected.count { it.text.isNotBlank() } <= bounded.size
+            bounded to uncappedAtLiveTail
         }
     }
 
@@ -203,9 +219,19 @@ internal fun ConversationTtsAutoReadEffects(
             }
         // An owned queue already covers the backlog; a finished queue's stale owner key does not.
         val backlogFree = !appState.ownsActiveTtsAutoReadSession(controller.group.groupIdHex)
-        val canCommit = captureAutoReadOwner()
-        val entries = if (backlogFree && canCommit()) autoReadBacklogEntries() else emptyList()
-        if (entries.isNotEmpty()) appState.startAutoReadAfterConsent(controller.group.groupIdHex, entries, canCommit)
+        val ownerCanCommit = captureAutoReadOwner()
+        val (entries, uncappedAtLiveTail) =
+            if (backlogFree && ownerCanCommit()) {
+                autoReadBacklogEntries()
+            } else {
+                emptyList<TtsSpeakableEntry>() to false
+            }
+        if (entries.isNotEmpty()) {
+            val capturedTail =
+                if (uncappedAtLiveTail) entries.last().messageIdHex.takeIf(String::isNotEmpty) else null
+            val canCommit = { ownerCanCommit() && controller.areCapturedTtsEntriesCurrent(entries) }
+            appState.startAutoReadAfterConsent(controller.group.groupIdHex, entries, canCommit, capturedTail)
+        }
         live?.listen()
     }
 
@@ -223,10 +249,18 @@ private suspend fun WhiteNoiseAppState.startAutoReadAfterConsent(
     groupIdHex: String,
     entries: List<TtsSpeakableEntry>,
     canCommit: () -> Boolean,
+    capturedLiveTailId: String? = null,
 ) {
     val locale = Locale.getDefault()
     if (!confirmTtsPlaybackTrust(locale, canCommit)) return
-    speakAloudAutoRead(groupIdHex, entries, locale, backgroundPreparation = true, canCommit = canCommit)
+    speakAloudAutoRead(
+        groupIdHex,
+        entries,
+        locale,
+        backgroundPreparation = true,
+        capturedLiveTailId = capturedLiveTailId,
+        canCommit = canCommit,
+    )
 }
 
 /**

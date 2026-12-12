@@ -134,6 +134,7 @@ private data class TtsAutoReadRun(
     val tail: TtsAutoReadTail,
     val locale: Locale,
     var detached: Boolean = false,
+    var latestPage: TimelinePageFfi? = null,
 )
 
 private data class TtsAutoReadUpdate(
@@ -145,6 +146,7 @@ private enum class TtsLiveAppendResult {
     Accepted,
     Deferred,
     Detached,
+    Superseded,
     Stopped,
 }
 
@@ -197,7 +199,7 @@ internal class TtsAutoReadContinuation(
     ): Boolean =
         host.owns(run.account, run.group, run.session) &&
             state.sessionId == run.session &&
-            (state is TtsState.Speaking || state is TtsState.Paused)
+            state.retainsNavigableSpeech()
 
     @Suppress("TooGenericExceptionCaught") // Native authority loss must revoke captured speech.
     private suspend fun consume(run: TtsAutoReadRun) {
@@ -209,14 +211,16 @@ internal class TtsAutoReadContinuation(
             subscription = active
             currentCoroutineContext().ensureActive()
             val initial = withContext(io) { active.snapshot() }
-            var reading = initial == null || appendPage(active, initial, run)
+            run.latestPage = initial
             coroutineScope {
                 var nextWindow = async(io) { active.nextWindow() }
                 try {
+                    var reading = initial == null || appendPage(active, initial, run, nextWindow)
                     while (reading && owns(run, host.controller.state.value)) {
-                        val update = awaitTtsAutoReadUpdate(host, io, active, nextWindow, run.detached)
-                        reading = update.page?.let { appendPage(active, it, run) } == true
-                        if (reading && update.nativeWindowConsumed) nextWindow = async(io) { active.nextWindow() }
+                        val update = awaitTtsAutoReadUpdate(host, io, active, nextWindow, run)
+                        if (update.nativeWindowConsumed) nextWindow = async(io) { active.nextWindow() }
+                        update.page?.let { run.latestPage = it }
+                        reading = update.page?.let { appendPage(active, it, run, nextWindow) } == true
                     }
                 } finally {
                     nextWindow.cancelAndJoin()
@@ -249,6 +253,7 @@ internal class TtsAutoReadContinuation(
         subscription: ConversationTimelineSubscriptionHandle,
         initial: TimelinePageFfi,
         run: TtsAutoReadRun,
+        pendingNextWindow: Deferred<TimelinePageFfi?>,
     ): Boolean {
         var page = reconcileAnchor(subscription, initial, run) ?: return stopForGap(run)
         var complete = false
@@ -258,26 +263,19 @@ internal class TtsAutoReadContinuation(
                 host.controller.stop()
                 healthy = false
             } else {
-                when (appendFollowing(page, run)) {
-                    TtsLiveAppendResult.Deferred -> {
-                        val fresh = retryDeferredPage(subscription, run)
-                        healthy = fresh != null
-                        page = fresh ?: page
-                    }
-                    TtsLiveAppendResult.Detached -> {
-                        run.detached = true
-                        complete = true
-                    }
-                    TtsLiveAppendResult.Stopped -> healthy = false
-                    TtsLiveAppendResult.Accepted ->
-                        if (page.hasMoreAfter) {
-                            val advanced = advanceNativePage(subscription, run)
-                            healthy = advanced != null
-                            page = advanced ?: page
-                        } else {
-                            complete = true
-                        }
-                }
+                val result = appendFollowing(page, run, subscription, pendingNextWindow)
+                val step =
+                    resolveAppendPageStep(
+                        result = result,
+                        page = page,
+                        run = run,
+                        hasCompletedNextWindow = pendingNextWindow.isCompleted,
+                        loadFresh = { awaitReadiness -> retryDeferredPage(subscription, run, awaitReadiness) },
+                        loadNextPage = { advanceNativePage(subscription, run) },
+                    )
+                healthy = step.healthy
+                complete = step.complete
+                step.nextPage?.let { page = it }
             }
         }
         return complete
@@ -301,6 +299,8 @@ internal class TtsAutoReadContinuation(
     private suspend fun appendFollowing(
         page: TimelinePageFfi,
         run: TtsAutoReadRun,
+        subscription: ConversationTimelineSubscriptionHandle,
+        pendingNextWindow: Deferred<TimelinePageFfi?>,
     ): TtsLiveAppendResult {
         val following = run.tail.following(page) ?: return TtsLiveAppendResult.Stopped
         val records = following.iterator()
@@ -308,7 +308,7 @@ internal class TtsAutoReadContinuation(
         while (records.hasNext() && result == TtsLiveAppendResult.Accepted && owns(run, host.controller.state.value)) {
             currentCoroutineContext().ensureActive()
             val record = records.next()
-            result = appendRecord(record, run)
+            result = appendRecord(record, run, subscription, pendingNextWindow)
             if (result == TtsLiveAppendResult.Accepted) run.tail.accepted(record.messageIdHex)
         }
         return if (owns(run, host.controller.state.value)) result else TtsLiveAppendResult.Stopped
@@ -317,9 +317,11 @@ internal class TtsAutoReadContinuation(
     private suspend fun appendRecord(
         record: TimelineMessageRecordFfi,
         run: TtsAutoReadRun,
-    ): TtsLiveAppendResult {
-        if (host.appendDeferred) return TtsLiveAppendResult.Deferred
-        return when {
+        subscription: ConversationTimelineSubscriptionHandle,
+        pendingNextWindow: Deferred<TimelinePageFfi?>,
+    ): TtsLiveAppendResult =
+        when {
+            host.appendDeferred -> TtsLiveAppendResult.Deferred
             !host.allowsAppend() -> TtsLiveAppendResult.Detached
             record.deleted || record.invalidationStatus != null -> TtsLiveAppendResult.Accepted
             record.plaintext.length > maxRetainedTextChars -> {
@@ -328,23 +330,20 @@ internal class TtsAutoReadContinuation(
             }
             else -> {
                 val (locale, prepared) = prepareLiveRecord(host, io, record, run.locale)
-                val entry = prepared?.first
-                when {
-                    host.appendDeferred -> TtsLiveAppendResult.Deferred
-                    !host.allowsAppend() -> TtsLiveAppendResult.Detached
-                    entry == null || !owns(run, host.controller.state.value) -> TtsLiveAppendResult.Accepted
-                    !canRetainSpeech(host.controller, entry, maxRetainedMessages, maxRetainedTextChars) -> {
-                        stopForGap(run)
-                        TtsLiveAppendResult.Stopped
-                    }
-                    else -> {
-                        host.controller.appendPreparedSpeech(entry, prepared.second, locale)
-                        TtsLiveAppendResult.Accepted
-                    }
-                }
+                commitPreparedLiveRecord(
+                    host = host,
+                    record = record,
+                    prepared = prepared,
+                    locale = locale,
+                    subscription = subscription,
+                    pendingNextWindow = pendingNextWindow,
+                    isOwned = { owns(run, host.controller.state.value) },
+                    isQueuedInvalidated = ::invalidatesQueuedSpeech,
+                    canRetain = { canRetainSpeech(host.controller, it, maxRetainedMessages, maxRetainedTextChars) },
+                    onOverflow = { stopForGap(run) },
+                )
             }
         }
-    }
 
     /**
      * MDK supplies the accepted edited body in plaintext (and parses its content tokens).
@@ -367,10 +366,12 @@ internal class TtsAutoReadContinuation(
     private suspend fun retryDeferredPage(
         subscription: ConversationTimelineSubscriptionHandle,
         run: TtsAutoReadRun,
+        awaitReadiness: Boolean = true,
     ): TimelinePageFfi? {
-        host.awaitAppendReadiness()
-        // Revalidate native edits/deletions rather than retrying captured rows.
-        val fresh = withContext(io) { subscription.snapshot() }
+        if (awaitReadiness) host.awaitAppendReadiness()
+        // Revalidate against the latest installed authoritative window rather than re-reading a one-shot snapshot.
+        val fresh = latestAuthoritativePage(io, subscription, run.latestPage)
+        fresh?.let { run.latestPage = it }
         val reconciled = fresh?.let { reconcileAnchor(subscription, it, run) }
         if (reconciled == null) stopForGap(run)
         return reconciled
@@ -417,16 +418,16 @@ private suspend fun awaitTtsAutoReadUpdate(
     io: CoroutineDispatcher,
     subscription: ConversationTimelineSubscriptionHandle,
     nextWindow: Deferred<TimelinePageFfi?>,
-    detached: Boolean,
+    run: TtsAutoReadRun,
 ): TtsAutoReadUpdate =
     coroutineScope {
-        if (!detached) return@coroutineScope TtsAutoReadUpdate(nextWindow.await(), true)
+        if (!run.detached) return@coroutineScope TtsAutoReadUpdate(nextWindow.await(), true)
         val readiness = async { host.awaitTailAttachment() }
         try {
             select {
                 nextWindow.onAwait { TtsAutoReadUpdate(it, true) }
                 readiness.onAwait {
-                    TtsAutoReadUpdate(withContext(io) { subscription.snapshot() }, false)
+                    TtsAutoReadUpdate(latestAuthoritativePage(io, subscription, run.latestPage), false)
                 }
             }
         } finally {
@@ -434,10 +435,28 @@ private suspend fun awaitTtsAutoReadUpdate(
         }
     }
 
+/** Prefers the newest installed window revision so one-shot native snapshots are never re-consumed. */
+private suspend fun latestAuthoritativePage(
+    io: CoroutineDispatcher,
+    subscription: ConversationTimelineSubscriptionHandle,
+    fallback: TimelinePageFfi?,
+): TimelinePageFfi? =
+    subscription.latestInstalledWindow()?.page
+        ?: withContext(io) { subscription.snapshot() }
+        ?: fallback
+
 private fun retainedTextChars(queued: List<TtsQueuedMessage>): Long =
     queued.sumOf { message ->
         message.presentationEntry?.let { maxOf(it.text.length, it.sourceText?.length ?: 0).toLong() }
             ?: message.chunks.sumOf { it.text.length.toLong() }
+    }
+
+/** Same-session preparation parked behind a target seek still retains navigable speech and revocation ownership. */
+private fun TtsState.retainsNavigableSpeech(): Boolean =
+    when (this) {
+        is TtsState.Speaking, is TtsState.Paused -> true
+        is TtsState.Preparing -> retained is TtsState.Speaking || retained is TtsState.Paused
+        is TtsState.Idle, is TtsState.Error -> false
     }
 
 private fun reattachAutoReadTail(
@@ -450,6 +469,102 @@ private fun reattachAutoReadTail(
         run.detached = false
     }
     return true
+}
+
+private data class AppendPageStep(
+    val healthy: Boolean,
+    val complete: Boolean,
+    val nextPage: TimelinePageFfi? = null,
+)
+
+@Suppress("LongParameterList")
+private suspend fun resolveAppendPageStep(
+    result: TtsLiveAppendResult,
+    page: TimelinePageFfi,
+    run: TtsAutoReadRun,
+    hasCompletedNextWindow: Boolean,
+    loadFresh: suspend (Boolean) -> TimelinePageFfi?,
+    loadNextPage: suspend () -> TimelinePageFfi?,
+): AppendPageStep =
+    when (result) {
+        TtsLiveAppendResult.Deferred -> {
+            val fresh = loadFresh(true)
+            AppendPageStep(healthy = fresh != null, complete = false, nextPage = fresh)
+        }
+        TtsLiveAppendResult.Detached -> {
+            run.detached = true
+            AppendPageStep(healthy = true, complete = true)
+        }
+        TtsLiveAppendResult.Superseded ->
+            if (hasCompletedNextWindow) {
+                AppendPageStep(healthy = true, complete = true)
+            } else {
+                val fresh = loadFresh(false)
+                AppendPageStep(healthy = fresh != null, complete = false, nextPage = fresh)
+            }
+        TtsLiveAppendResult.Stopped -> AppendPageStep(healthy = false, complete = false)
+        TtsLiveAppendResult.Accepted ->
+            if (page.hasMoreAfter) {
+                val advanced = loadNextPage()
+                AppendPageStep(healthy = advanced != null, complete = false, nextPage = advanced)
+            } else {
+                AppendPageStep(healthy = true, complete = true)
+            }
+    }
+
+/** Serializes window installation, authoritative revision validation, ownership, retention, and append. */
+@Suppress("LongParameterList")
+private fun commitPreparedLiveRecord(
+    host: TtsAutoReadContinuationHost,
+    record: TimelineMessageRecordFfi,
+    prepared: Pair<TtsSpeakableEntry, TtsQueuedMessage?>?,
+    locale: Locale,
+    subscription: ConversationTimelineSubscriptionHandle,
+    pendingNextWindow: Deferred<TimelinePageFfi?>,
+    isOwned: () -> Boolean,
+    isQueuedInvalidated: (TimelinePageFfi) -> Boolean,
+    canRetain: (TtsSpeakableEntry) -> Boolean,
+    onOverflow: () -> Unit,
+): TtsLiveAppendResult =
+    subscription.withInstalledWindowLock { installedWindow ->
+        synchronized(host.controller) {
+            val entry = prepared?.first
+            val revisionRejection =
+                installedWindow?.page?.let { installed ->
+                    installedWindowRejection(host.controller, installed, record, isQueuedInvalidated)
+                }
+            when {
+                pendingNextWindow.isCompleted -> TtsLiveAppendResult.Superseded
+                revisionRejection != null -> revisionRejection
+                host.appendDeferred -> TtsLiveAppendResult.Deferred
+                !host.allowsAppend() -> TtsLiveAppendResult.Detached
+                entry == null || !isOwned() -> TtsLiveAppendResult.Accepted
+                !canRetain(entry) -> {
+                    onOverflow()
+                    TtsLiveAppendResult.Stopped
+                }
+                else -> {
+                    host.controller.appendPreparedSpeech(entry, prepared.second, locale)
+                    TtsLiveAppendResult.Accepted
+                }
+            }
+        }
+    }
+
+/** Validates [record] against the newest installed authoritative window, rejecting missing, edited, or deleted rows. */
+private fun installedWindowRejection(
+    controller: TtsController,
+    installed: TimelinePageFfi,
+    record: TimelineMessageRecordFfi,
+    isQueuedInvalidated: (TimelinePageFfi) -> Boolean,
+): TtsLiveAppendResult? {
+    if (isQueuedInvalidated(installed)) {
+        controller.stop()
+        return TtsLiveAppendResult.Stopped
+    }
+    val live = installed.messages.firstOrNull { it.messageIdHex == record.messageIdHex }
+    val active = live != null && !live.deleted && live.invalidationStatus == null
+    return if (active && live?.plaintext == record.plaintext) null else TtsLiveAppendResult.Superseded
 }
 
 /** Bound transient speech retention while an unattended session is paused. */

@@ -134,6 +134,76 @@ internal fun renderedSeekOrdinal(
         }
     }
 
+/** Captures ownership, route, and any existing queued copy of a rendered seek target under lock. */
+internal data class RenderedSeekTicket(
+    val ownerEngine: TtsSpeechEngine,
+    val locale: Locale,
+    val seekRoute: Long,
+    val queuedTarget: TtsQueuedMessage?,
+)
+
+/**
+ * Resolves a rendered seek against the exact queued message when already present in the window
+ * (preserving its prepared representation and [dev.ipf.whitenoise.android.audio.tts.speech.SpeechMode]),
+ * or against [preparedTarget] when introducing an out-of-window message.
+ */
+internal fun resolveRenderedSeekTarget(
+    queuedNow: TtsQueuedMessage?,
+    preparedTarget: TtsQueuedMessage,
+    request: TtsRenderedSeekRequest,
+): Pair<TtsQueuedMessage, Int>? {
+    if (queuedNow != null && queuedNow.projectionId != request.entry.projectionId) return null
+    val effectiveTarget = queuedNow?.takeIf { it.prepared != null } ?: preparedTarget
+    return renderedSeekOrdinal(request, effectiveTarget)?.let { effectiveTarget to it }
+}
+
+/** Outcome of handling one `onDone` callback in [TtsPlaybackQueue]. */
+internal sealed interface TtsDoneOutcome {
+    /** Stale, duplicate, or out-of-range callback: must remain completely inert. */
+    data object Ignored : TtsDoneOutcome
+
+    /** Future submitted chunk finished ahead of [currentIndex]; recorded for ordered drain. */
+    data object Buffered : TtsDoneOutcome
+
+    /** Playback advanced to [chunkIndex] after retiring [completedIndices]. */
+    data class Advanced(
+        val chunkIndex: Int,
+        val completedIndices: IntRange,
+    ) : TtsDoneOutcome
+
+    /** Final chunk parked behind a pending edge/target-seek request after retiring [completedIndices]. */
+    data class Parked(
+        val completedIndices: IntRange,
+    ) : TtsDoneOutcome
+
+    /** Queue finished naturally after retiring [completedIndices]. */
+    data class Completed(
+        val completedIndices: IntRange,
+    ) : TtsDoneOutcome
+}
+
+/** Prevalidated target commit inputs for [TtsController.installSeekTargetAndObserveTail]. */
+internal data class TtsSeekTargetCommit(
+    val entry: TtsSpeakableEntry,
+    val sentenceOrdinal: Int,
+    val sessionId: Long,
+    val projectionId: String,
+    val prepared: PreparedTtsMessage? = null,
+)
+
+/** Resolves the published playback speed for an active utterance, honoring framework-confirmed rates when reported. */
+internal fun resolvePublishedPlaybackSpeed(
+    engine: TtsSpeechEngine?,
+    activeId: String,
+    explicitRate: Float?,
+    fallbackRate: Float,
+): Float =
+    if (engine?.reportsConfirmedSpeechRate == true) {
+        explicitRate ?: engine.confirmedSpeechRateFor(activeId) ?: 0f
+    } else {
+        explicitRate ?: fallbackRate
+    }
+
 /** Determines whether [timelineAt] sits before or after the head of the active queue window. */
 internal fun TtsController.seekDirectionFor(timelineAt: ULong): TtsHistoryDirection =
     if (timelineAt < (queuedMessagesSnapshot().firstOrNull()?.timelineAt ?: 0uL)) {

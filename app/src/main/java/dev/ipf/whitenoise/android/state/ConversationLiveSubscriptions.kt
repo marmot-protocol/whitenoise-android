@@ -49,6 +49,9 @@ internal interface ConversationTimelineSubscriptionHandle {
     /** Sidecar of the newest installed window replacement; null on seams without a window. */
     fun latestWindowFrame(): ConversationWindowFrame? = latestInstalledWindow()?.frame
 
+    /** Runs [block] serialized against replacement installation with the newest installed window. */
+    fun <T> withInstalledWindowLock(block: (InstalledConversationWindow?) -> T): T = block(latestInstalledWindow())
+
     /** Page and sidecar of the newest installed replacement as one revision; null on seams without a window. */
     fun latestInstalledWindow(): InstalledConversationWindow? = null
 

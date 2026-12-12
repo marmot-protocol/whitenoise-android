@@ -49,9 +49,21 @@ data class TtsEngineHandle(
     private val openVoiceCatalogue: (() -> ConnectedTtsVoiceCatalogue)? = null,
     private val shutdownOn: Executor = playbackShutdownExecutor,
     internal val providerRouteIsCurrent: () -> Boolean = { true },
+    internal val reportedVoiceCatalogue: Boolean = false,
 ) {
-    private val catalogue = lazy { openVoiceCatalogue?.invoke() }
     internal val connectionHealth = TtsConnectionHealth()
+    private val catalogue =
+        lazy {
+            openVoiceCatalogue?.invoke()?.also { opened ->
+                connectionHealth.observeCatalogueAbandoned { opened.hasAbandonedOpen }
+            }
+        }
+
+    /** True when discovery saw an offline voice, same-language options, or any non-empty catalogue. */
+    internal fun requiresOfflineVoice(): Boolean {
+        val resolved = voiceResolution.effectiveKey != null || voiceResolution.options.isNotEmpty()
+        return resolved || reportedVoiceCatalogue
+    }
 
     /**
      * A second connection to this engine for per-sentence voice checks, opened on first use. Null when the playback
@@ -313,10 +325,12 @@ class TtsEngineResolver(
         val activePackage = verifiedPackage ?: requestedEnginePackage ?: defaultEnginePackage
         // Every read-aloud start reads in this language, so discovery checks the one a start will set.
         val locale = Locale.getDefault()
-        val voiceResolution =
+        val configured =
             activePackage
                 ?.takeIf { active -> engines.any { it.packageName == active } }
                 ?.let { active -> configureResolvedEngine(tts, locale, active, selectedVoice(active)) }
+        val voiceResolution = configured?.first
+        val reportedCatalogue = configured?.second == true
         if (activePackage == null || voiceResolution == null) {
             tts.shutdown()
             return TtsResolutionResult(status, engines, defaultEnginePackage, handle = null)
@@ -351,6 +365,7 @@ class TtsEngineResolver(
                     connectedPackageVerified = verifiedPackage != null,
                     providerRouteIsCurrent = providerRoute::isCurrent,
                     openVoiceCatalogue = catalogueOpener,
+                    reportedVoiceCatalogue = reportedCatalogue,
                 ),
         )
     }
@@ -361,10 +376,11 @@ class TtsEngineResolver(
         locale: Locale,
         enginePackage: String,
         requestedVoice: TtsVoiceKey?,
-    ): TtsVoiceResolution? {
+    ): Pair<TtsVoiceResolution, Boolean>? {
         if (tts.setAudioAttributes(speechAudioAttributes) != TextToSpeech.SUCCESS) return null
         return tts.voices?.let { voices ->
-            applyResolvedVoice(enginePackage, locale, voices, requestedVoice, tts::setVoice) { tts.voice }
+            applyResolvedVoice(enginePackage, locale, voices, requestedVoice, tts::setVoice) { tts.voice } to
+                voices.isNotEmpty()
         }
     }
 
@@ -388,18 +404,21 @@ class TtsEngineResolver(
     }
 
     internal companion object {
-        /** Orders installed offline candidates deterministically for an utterance locale. */
+        /** Orders unambiguous installed offline candidates deterministically for an utterance locale. */
         internal fun offlineVoiceCandidates(
             locale: Locale,
             voices: Collection<Voice>,
-        ): List<Voice> =
-            voices
-                .filter { it.isOfflineFor(locale) }
+        ): List<Voice> {
+            val sameLanguage = voices.filter { it.locale.matchesLanguage(locale) }
+            val identityCounts = sameLanguage.groupingBy { it.name to it.locale.toLanguageTag() }.eachCount()
+            return sameLanguage
+                .filter { it.isInstalledOffline() && identityCounts[it.name to it.locale.toLanguageTag()] == 1 }
                 .sortedWith(
                     compareByDescending<Voice> { it.quality }
                         .thenBy { it.name }
                         .thenBy { it.locale.toLanguageTag() },
                 )
+        }
 
         /** Resolves only an exact, unique, installed offline key for this engine and language. */
         internal fun resolveVoiceSelection(
@@ -466,8 +485,10 @@ class TtsEngineResolver(
                         .filterNot { it == preferred }
                         .firstOrNull { setVoice(it) == TextToSpeech.SUCCESS }
             val effective =
-                (appliedVoice ?: currentVoice()?.takeIf { it.isOfflineFor(locale) })
-                    ?.toVoiceKey(enginePackage)
+                (
+                    appliedVoice
+                        ?: currentVoice()?.takeIf { it.isOfflineFor(locale) && voices.confirmsUniqueOffline(it) }
+                )?.toVoiceKey(enginePackage)
             return resolution.copy(effectiveKey = effective)
         }
 
@@ -507,6 +528,31 @@ internal fun Voice.isInstalledOffline(): Boolean =
     name.isNotBlank() &&
         !isNetworkConnectionRequired &&
         !features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+
+/** Returns the sole matching voice for [key] when its identity is unique in this catalogue and installed offline. */
+internal fun Collection<Voice>.uniqueInstalledOfflineWithKey(key: TtsVoiceKey?): Voice? {
+    if (key == null) return null
+    val matching = filter { it.name == key.voiceName && it.locale.toLanguageTag() == key.localeTag }
+    return matching.singleOrNull()?.takeIf(Voice::isInstalledOffline)
+}
+
+/** True when this catalogue has exactly one voice matching [applied]'s identity and it is installed offline. */
+internal fun Collection<Voice>.confirmsUniqueOffline(applied: Voice?): Boolean {
+    if (applied == null) return false
+    val targetTag = applied.locale.toLanguageTag()
+    val matching = filter { it.name == applied.name && it.locale.toLanguageTag() == targetTag }
+    return matching.size == 1 && matching.single().isInstalledOffline()
+}
+
+/** True when [other] shares this voice's name and BCP-47 locale tag. */
+internal fun Voice.matchesVoiceIdentity(other: Voice): Boolean =
+    name == other.name &&
+        locale.toLanguageTag() == other.locale.toLanguageTag()
+
+/** True when this voice matches the saved three-part [key]'s voice name and locale tag. */
+internal fun Voice.matchesVoiceKey(key: TtsVoiceKey): Boolean =
+    name == key.voiceName &&
+        locale.toLanguageTag() == key.localeTag
 
 /** Matches equivalent ISO-639-1 and ISO-639-2 language codes without trusting malformed locale data. */
 private fun Locale.matchesLanguage(other: Locale): Boolean =

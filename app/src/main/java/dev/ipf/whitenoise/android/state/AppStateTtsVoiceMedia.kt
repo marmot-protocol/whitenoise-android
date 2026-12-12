@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.audio.tts.TtsStartFailure
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceKey
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.notifications.isNotificationDeviceLocked
+import dev.ipf.whitenoise.android.ui.conversation.isCapturedTtsEntryCurrent
 import dev.ipf.whitenoise.android.ui.settings.needsSpeechEngineChoice
 import java.util.Locale
 
@@ -91,12 +92,16 @@ internal fun WhiteNoiseAppState.createGatedTtsHistoryPager(controller: Conversat
             timelineAt: ULong,
         ): Boolean = canPageTtsHistory() && controller.loadTimelineMessageAvailable(messageIdHex, timelineAt)
 
-        override suspend fun projectSpeakable(record: AppMessageRecordFfi): TtsSpeakableEntry? =
-            if (!canPageTtsHistory()) {
+        override suspend fun projectSpeakable(record: AppMessageRecordFfi): TtsSpeakableEntry? {
+            if (!canPageTtsHistory() || record.invalidated || controller.isMessageDeleted(record.messageIdHex)) {
+                return null
+            }
+            val live = controller.timeline.firstOrNull { it.record.messageIdHex == record.messageIdHex }
+            return if (live?.projected?.invalidationStatus != null) {
                 null
             } else {
                 projectTtsSpeakableEntry(
-                    message = record,
+                    message = live?.record ?: record,
                     editedText = controller.editsByTarget[record.messageIdHex]?.latestText,
                     senderDisplayName = displayName(record.sender),
                     conversationMemberCount = controller.memberCount.takeIf { controller.membersLoaded },
@@ -104,4 +109,9 @@ internal fun WhiteNoiseAppState.createGatedTtsHistoryPager(controller: Conversat
                     mentionDisplayName = ::mentionSpeechName,
                 )
             }
+        }
+
+        override fun isEntryCurrent(entry: TtsSpeakableEntry): Boolean =
+            canPageTtsHistory() &&
+                controller.isCapturedTtsEntryCurrent(entry)
     }

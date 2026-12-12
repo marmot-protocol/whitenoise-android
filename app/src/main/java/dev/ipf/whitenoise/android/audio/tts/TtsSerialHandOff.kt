@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.audio.tts
 import android.speech.tts.TextToSpeech
 import java.util.concurrent.Executor
 import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -81,14 +82,49 @@ internal class TtsSerialHandOff(
      * speak call is in flight. It never waits for a language change itself.
      */
     fun stop(halt: () -> Unit) {
+        dropQueuedHandOffs()
+        gate.withLock {
+            halt()
+            voiceSettled.signalAll()
+        }
+    }
+
+    /**
+     * Drops every hand-off not yet handed over, then tries to acquire [gate] within [timeoutMs] to run [halt].
+     * Returns false without blocking further when a wedged framework call permanently holds [gate].
+     */
+    fun tryStop(
+        timeoutMs: Long,
+        halt: () -> Unit,
+    ): Boolean {
+        dropQueuedHandOffs()
+        val acquired =
+            try {
+                gate.tryLock(timeoutMs, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+        if (!acquired) return false
+        try {
+            halt()
+            voiceSettled.signalAll()
+        } finally {
+            gate.unlock()
+        }
+        return true
+    }
+
+    /** Invalidates pending hand-offs without blocking on a wedged in-flight gate holder. */
+    fun quarantine() {
+        dropQueuedHandOffs()
+    }
+
+    private fun dropQueuedHandOffs() {
         synchronized(waiting) {
             queue.incrementAndGet()
             if (executor is ThreadPoolExecutor) waiting.keys.forEach(executor::remove)
             waiting.clear()
-        }
-        gate.withLock {
-            halt()
-            voiceSettled.signalAll()
         }
     }
 

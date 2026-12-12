@@ -355,13 +355,20 @@ class TtsPlaybackQueueTest {
 
     @Test
     fun outOfOrderCompletionCannotSkipTheCurrentChunk() {
-        val harness = startedQueue(anonymousMessage("One.", "Two."))
+        val harness = startedQueue(anonymousMessage("One.", "Two.", "Three."))
 
-        harness.complete(1)
-        assertEquals(speakingTts(0, 2, 0, 1, "One. Two.", sentenceIndex = 0, sentenceCount = 2), harness.state)
+        // Future chunk 1 finishes before chunk 0: stay on chunk 0 and record buffered completion.
+        assertEquals(TtsDoneOutcome.Buffered, harness.queue.onDone(harness.utteranceId(1)))
+        assertEquals(speakingTts(0, 3, 0, 1, "One. Two. Three.", sentenceIndex = 0, sentenceCount = 3), harness.state)
+        // Duplicate out-of-order completion is inert.
+        assertEquals(TtsDoneOutcome.Ignored, harness.queue.onDone(harness.utteranceId(1)))
 
-        harness.complete(0)
-        assertEquals(speakingTts(1, 2, 0, 1, "One. Two.", sentenceIndex = 1, sentenceCount = 2), harness.state)
+        // Completing chunk 0 drains buffered chunk 1 in order and lands on chunk 2.
+        assertEquals(TtsDoneOutcome.Advanced(2, 0..1), harness.queue.onDone(harness.utteranceId(0)))
+        assertEquals(speakingTts(2, 3, 0, 1, "One. Two. Three.", sentenceIndex = 2, sentenceCount = 3), harness.state)
+        // Stale callbacks for retired chunks remain inert.
+        assertEquals(TtsDoneOutcome.Ignored, harness.queue.onDone(harness.utteranceId(0)))
+        assertEquals(TtsDoneOutcome.Ignored, harness.queue.onDone(harness.utteranceId(1)))
     }
 
     @Test
