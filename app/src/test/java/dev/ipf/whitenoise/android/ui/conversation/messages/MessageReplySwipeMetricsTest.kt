@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import dev.ipf.whitenoise.android.core.ReplySwipeGesture
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,6 +85,42 @@ class MessageReplySwipeMetricsTest {
         assertEquals(0f, ReplySwipeGesture(totalX = -240f, totalY = 0f).forwardReplySwipeDistance(), TOLERANCE)
         assertEquals(0f, ReplySwipeGesture(totalX = 40f, totalY = 90f).forwardReplySwipeDistance(), TOLERANCE)
     }
+
+    /** Inverse resistance round-trips linear and overdragged offsets so mid-spring re-grab never jumps. */
+    @Test
+    fun inverseResistedDistanceRoundTripsLinearAndOverdraggedOffsets() {
+        for (raw in listOf(0f, 18f, 42f, 64f, 96f, 128f, 256f)) {
+            val displayed = resistedReplySwipeDistance(raw, threshold, maximum)
+            val recovered = inverseResistedReplySwipeDistance(displayed, threshold, maximum)
+            assertEquals("raw=$raw displayed=$displayed", raw, recovered, 0.05f)
+            assertEquals(displayed, resistedReplySwipeDistance(recovered, threshold, maximum), TOLERANCE)
+        }
+    }
+
+    /** Re-grabbing past the threshold mid-return keeps glyph progress below ready until fresh drag arms it. */
+    @Test
+    fun regrabSeededPastThresholdKeepsProgressBelowReadyUntilArmed() =
+        runTest {
+            val haptics =
+                object : HapticFeedback {
+                    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+                }
+            val state = MessageReplySwipeState(backgroundScope, haptics, threshold, maximum)
+            state.dragTo(128f)
+            assertEquals(1f, state.progress, TOLERANCE)
+            var replies = 0
+            state.release { replies++ }
+            assertEquals(1, replies)
+            assertTrue(
+                "displayedDistance should still exceed threshold before settle runs",
+                state.displayedDistance > threshold,
+            )
+            state.dragTo(16f)
+            assertTrue("unarmed seeded re-grab must not report ready progress: ${state.progress}", state.progress < 1f)
+            state.dragTo(threshold)
+            assertEquals(1f, state.progress, TOLERANCE)
+            state.cancel()
+        }
 
     private companion object {
         const val TOLERANCE = 0.001f

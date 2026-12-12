@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.net.Uri
-import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
@@ -151,7 +150,7 @@ internal data class ConversationComposerRoutes(
     val cameraPermission: OriginGuardedResultLauncher<String>,
     val documentPicker: OriginGuardedResultLauncher<Array<String>>,
     val contactPicker: OriginGuardedResultLauncher<Unit>,
-    val locationPermission: ManagedActivityResultLauncher<Array<String>, Map<String, Boolean>>,
+    val locationPermission: OriginGuardedResultLauncher<Array<String>>,
     private val originState: MutableState<Rect?>,
     private val states: ConversationAttachmentRouteStates,
 ) {
@@ -186,10 +185,10 @@ internal class ConversationAttachmentRouteStates {
 /** Remembers per-chat attachment picker states and dismisses them whenever [composerGate] blocks sends (#5131). */
 @Composable
 internal fun rememberAttachmentRouteStates(
-    chatId: String,
+    key: Any?,
     composerGate: ComposerGate,
 ): ConversationAttachmentRouteStates {
-    val states = remember(chatId) { ConversationAttachmentRouteStates() }
+    val states = remember(key) { ConversationAttachmentRouteStates() }
     DismissAttachmentPickersWhenComposerBlocked(composerGate, states)
     return states
 }

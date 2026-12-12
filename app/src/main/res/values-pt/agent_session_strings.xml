@@ -94,6 +94,8 @@
     <string name="agent_needs_you_review">Revisar</string>
     <string name="agent_needs_you_review_description">Revisar o pedido de %1$s</string>
     <string name="agent_selector_description_several">%1$d agentes nesta conversa. Opções do agente</string>
+    <string name="agent_selector_description_several_waiting_for_you">%1$d agentes nesta conversa, %2$s aguardando você. Opções do agente</string>
+    <string name="agent_selector_description_several_waiting">%1$d agentes nesta conversa, %2$s aguardando uma resposta. Opções do agente</string>
     <string name="agent_overview_no_session_status">Nenhuma sessão ativa</string>
     <string name="agent_overview_no_session_message">Os controles de sessão ainda não estão disponíveis para este agente. Abra Atividade abaixo para ver a atividade da conversa.</string>
 </resources>

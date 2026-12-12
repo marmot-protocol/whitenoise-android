@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
@@ -12,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -51,6 +51,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.outgoingPageGuard
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentMenuPositionProvider
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
@@ -133,51 +134,102 @@ private fun AgentSelectorPopupBody(
     val retained = remember { arrayOf(shown) }
     val effectiveShown = if (popup.acceptsInput) shown else retained[0]
     SideEffect { if (popup.acceptsInput) retained[0] = shown }
-    val go: (AgentSelectorPage) -> Unit = { next -> if (popup.acceptsInput) onNavigate(next) }
-    val openOptions: (AgentSelectorEntry, AgentSessionSetting) -> Unit = { e, s ->
-        go(AgentSelectorPage.Options(e.pubkeyHex, e.session, s.id))
-    }
+    val currentShownKey by rememberUpdatedState(effectiveShown.key)
+    val currentPopup by rememberUpdatedState(popup)
+    val pageOrder = remember { IntArray(1) }
     AnimatedContent(
         targetState = effectiveShown,
         contentKey = { it.key },
-        transitionSpec = { agentSelectorPageTransition(motion, targetState.key.depth >= initialState.key.depth) },
+        transitionSpec = {
+            agentSelectorPageTransition(
+                motion = motion,
+                enteringForward = targetState.key.depth >= initialState.key.depth,
+                targetZIndex = (++pageOrder[0]).toFloat(),
+            )
+        },
         label = "agent-selector-page",
     ) { target ->
-        when (target) {
-            ResolvedAgentPage.Root ->
-                AgentSelectorMenuContent(
-                    entries = entries,
-                    onSetting = openOptions,
-                    onOpenAgent = { e -> go(AgentSelectorPage.Agent(e.pubkeyHex)) },
-                    onDetails = { popup.closeIfAccepting(onDismiss) { onDetails(entries.singleOrNull()?.pubkeyHex) } },
-                    modifier = scrollModifier,
-                    onTarget = popup.closingTarget(onDismiss, onTarget),
-                )
-            is ResolvedAgentPage.Agent ->
-                AgentSelectorAgentPageContent(
-                    entry = target.entry,
-                    onBack = { go(AgentSelectorPage.Root) },
-                    onSetting = { s -> openOptions(target.entry, s) },
-                    onDetails = { popup.closeIfAccepting(onDismiss) { onDetails(target.entry.pubkeyHex) } },
-                    modifier = scrollModifier,
-                    onTarget = popup.closingTarget(onDismiss, onTarget)?.let { run -> { run(target.entry) } },
-                )
-            is ResolvedAgentPage.Options -> {
-                val parent = parentPageFor(entries, target.entry.pubkeyHex)
-                val active = effectiveShown.key == target.key
-                AgentSelectorOptionsContent(
-                    agentName = target.entry.name,
-                    setting = target.setting,
-                    onBack = { if (popup.acceptsInput && active) onNavigate(parent) },
-                    onChoose = { value ->
-                        if (popup.acceptsInput && active) {
-                            val latest = resolveSetting(target.key)
-                            chooseAgentOption(popup, value, latest, parent, onNavigate, onDismiss, onSet)
-                        }
+        agentSelectorPageContent(
+            entries = entries,
+            target = target,
+            isCurrentPage = target.key == effectiveShown.key,
+            scrollModifier = scrollModifier,
+            currentPopup = { currentPopup },
+            isPageLive = { currentShownKey == target.key },
+            onDismiss = onDismiss,
+            onNavigate = onNavigate,
+            resolveSetting = resolveSetting,
+            onSet = onSet,
+            onDetails = onDetails,
+            onTarget = onTarget,
+        )
+    }
+}
+
+/** Renders one page inside [AgentSelectorPopupBody], guarding outgoing pages against late input and a11y focus. */
+@Composable
+@Suppress("LongParameterList")
+private fun agentSelectorPageContent(
+    entries: List<AgentSelectorEntry>,
+    target: ResolvedAgentPage,
+    isCurrentPage: Boolean,
+    scrollModifier: Modifier,
+    currentPopup: () -> PopupSurfaceMotion,
+    isPageLive: () -> Boolean,
+    onDismiss: () -> Unit,
+    onNavigate: (AgentSelectorPage) -> Unit,
+    resolveSetting: (AgentSelectorPage.Options) -> Pair<AgentSelectorEntry, AgentSessionSetting>?,
+    onSet: (AgentSelectorEntry, AgentSessionSetting, String) -> Unit,
+    onDetails: (String?) -> Unit,
+    onTarget: ((AgentSelectorEntry) -> Unit)?,
+) {
+    val pageModifier = scrollModifier.outgoingPageGuard(isCurrentPage)
+    val goFromPage: (AgentSelectorPage) -> Unit = { next ->
+        if (currentPopup().acceptsInput && isPageLive()) onNavigate(next)
+    }
+    val openOptionsFromPage: (AgentSelectorEntry, AgentSessionSetting) -> Unit = { entry, setting ->
+        goFromPage(AgentSelectorPage.Options(entry.pubkeyHex, entry.session, setting.id))
+    }
+    val closeDetailsFromPage: (String?) -> Unit = { agent ->
+        if (isPageLive()) currentPopup().closeIfAccepting(onDismiss) { onDetails(agent) }
+    }
+    when (target) {
+        ResolvedAgentPage.Root ->
+            AgentSelectorMenuContent(
+                entries = entries,
+                onSetting = openOptionsFromPage,
+                onOpenAgent = { entry -> goFromPage(AgentSelectorPage.Agent(entry.pubkeyHex)) },
+                onDetails = { closeDetailsFromPage(entries.singleOrNull()?.pubkeyHex) },
+                modifier = pageModifier,
+                onTarget = currentPopup().closingTarget(onDismiss, onTarget, isPageLive),
+            )
+        is ResolvedAgentPage.Agent ->
+            AgentSelectorAgentPageContent(
+                entry = target.entry,
+                onBack = { goFromPage(AgentSelectorPage.Root) },
+                onSetting = { setting -> openOptionsFromPage(target.entry, setting) },
+                onDetails = { closeDetailsFromPage(target.entry.pubkeyHex) },
+                modifier = pageModifier,
+                onTarget =
+                    currentPopup().closingTarget(onDismiss, onTarget, isPageLive)?.let { run ->
+                        { run(target.entry) }
                     },
-                    modifier = scrollModifier,
-                )
-            }
+            )
+        is ResolvedAgentPage.Options -> {
+            val parent = parentPageFor(entries, target.entry.pubkeyHex)
+            AgentSelectorOptionsContent(
+                agentName = target.entry.name,
+                setting = target.setting,
+                onBack = { goFromPage(parent) },
+                onChoose = { value ->
+                    val livePopup = currentPopup()
+                    if (livePopup.acceptsInput && isPageLive()) {
+                        val latest = resolveSetting(target.key)
+                        chooseAgentOption(livePopup, value, latest, parent, onNavigate, onDismiss, onSet)
+                    }
+                },
+                modifier = pageModifier,
+            )
         }
     }
 }
@@ -205,19 +257,30 @@ private fun chooseAgentOption(
 private fun AnimatedContentTransitionScope<*>.agentSelectorPageTransition(
     motion: Boolean,
     enteringForward: Boolean,
-) = if (!motion) {
-    (EnterTransition.None togetherWith ExitTransition.None)
-        .using(SizeTransform(clip = true) { _, _ -> snap() })
-} else {
-    val sign = if (enteringForward) 1 else -1
-    val enter =
-        slideInHorizontally(SurfaceMotion.Open.spec()) { width -> sign * width / AGENT_PAGE_SLIDE_DIVISOR } +
-            fadeIn(SurfaceMotion.Open.spec())
-    val exit =
-        slideOutHorizontally(SurfaceMotion.Close.spec()) { width -> -sign * width / AGENT_PAGE_SLIDE_DIVISOR } +
-            fadeOut(SurfaceMotion.Close.spec())
-    (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
-}
+    targetZIndex: Float,
+): ContentTransform =
+    if (!motion) {
+        ContentTransform(
+            EnterTransition.None,
+            ExitTransition.None,
+            targetContentZIndex = targetZIndex,
+            sizeTransform = SizeTransform(clip = true) { _, _ -> snap() },
+        )
+    } else {
+        val sign = if (enteringForward) 1 else -1
+        val enter =
+            slideInHorizontally(SurfaceMotion.Open.spec()) { width -> sign * width / AGENT_PAGE_SLIDE_DIVISOR } +
+                fadeIn(SurfaceMotion.Open.spec())
+        val exit =
+            slideOutHorizontally(SurfaceMotion.Close.spec()) { width -> -sign * width / AGENT_PAGE_SLIDE_DIVISOR } +
+                fadeOut(SurfaceMotion.Close.spec())
+        ContentTransform(
+            enter,
+            exit,
+            targetContentZIndex = targetZIndex,
+            sizeTransform = SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() },
+        )
+    }
 
 private fun PopupSurfaceMotion.closeIfAccepting(
     onDismiss: () -> Unit,
@@ -233,9 +296,10 @@ private fun PopupSurfaceMotion.closeIfAccepting(
 private fun PopupSurfaceMotion.closingTarget(
     onDismiss: () -> Unit,
     onTarget: ((AgentSelectorEntry) -> Unit)?,
+    isCurrentPage: () -> Boolean,
 ): ((AgentSelectorEntry) -> Unit)? {
     val target = onTarget ?: return null
-    return { entry -> closeIfAccepting(onDismiss) { target(entry) } }
+    return { entry -> if (isCurrentPage()) closeIfAccepting(onDismiss) { target(entry) } }
 }
 
 /**

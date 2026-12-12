@@ -59,6 +59,16 @@
         ]
       },
       {
+        "surface": "ChatRowTitleMetadata",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
+        "anchor": "fun ChatRowTitleMetadata(",
+        "test_ids": [
+          "CHL-002",
+          "GRP-052",
+          "PRO-014"
+        ]
+      },
+      {
         "surface": "ChatRowTitleStatus",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
         "anchor": "fun ChatRowTitleStatus(",

@@ -4,49 +4,9 @@
   "categories": {
     "settings_controls": [
       {
-        "surface": "string:add_member",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
-        "anchor": "R.string.add_member",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "string:edit",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
-        "anchor": "R.string.edit",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "string:edit_group_info_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
-        "anchor": "R.string.edit_group_info_title",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
         "surface": "plurals:group_details_subtitle",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
         "anchor": "R.plurals.group_details_subtitle",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "string:member",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
-        "anchor": "R.string.member",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "string:members",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
-        "anchor": "R.string.members",
         "test_ids": [
           "GRP-001"
         ]
@@ -58,45 +18,22 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "string:profile_groups_section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
+        "anchor": "R.string.profile_groups_section",
+        "test_ids": [
+          "ACC-008",
+          "ACC-022"
+        ]
       }
     ],
     "source_coverage": [
       {
-        "surface": "R.string.add_member",
+        "surface": "R.string.profile_groups_section",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
-        "anchor": "R.string.add_member",
-        "test_ids": [
-          "GRP-005"
-        ]
-      },
-      {
-        "surface": "R.string.edit_group_info_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
-        "anchor": "R.string.edit_group_info_title",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "R.string.person_add_to_group",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
-        "anchor": "R.string.person_add_to_group",
-        "test_ids": [
-          "ACC-008"
-        ]
-      },
-      {
-        "surface": "R.string.person_start_group",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
-        "anchor": "R.string.person_start_group",
-        "test_ids": [
-          "ACC-008"
-        ]
-      },
-      {
-        "surface": "R.string.profile_actions",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
-        "anchor": "R.string.profile_actions",
+        "anchor": "R.string.profile_groups_section",
         "test_ids": [
           "ACC-008"
         ]
@@ -113,17 +50,17 @@
         ]
       },
       {
-        "surface": "R.string.person_groups_in_common",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
-        "anchor": "R.string.person_groups_in_common",
-        "test_ids": [
-          "ACC-022"
-        ]
-      },
-      {
         "surface": "Shared group details top bar and collapsed identity",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
         "anchor": "WhiteNoiseTopBar(",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "Disband blockers use the viewing account's names",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
+        "anchor": "GroupDisbandOverviewStatus(controller, inputs.sheets.appState, actions)",
         "test_ids": [
           "GRP-001"
         ]
@@ -136,6 +73,54 @@
         "anchor": "fun GroupDetailsOverview(",
         "test_ids": [
           "GRP-001"
+        ]
+      },
+      {
+        "surface": "GroupDetailsTopBar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
+        "anchor": "fun GroupDetailsTopBar(",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "GroupDetailsHeroSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
+        "anchor": "fun GroupDetailsHeroSection(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-005",
+          "GRP-015",
+          "GRP-017"
+        ]
+      },
+      {
+        "surface": "GroupDetailsNoticesSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
+        "anchor": "fun GroupDetailsNoticesSection(",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "GroupPeopleAndContentGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
+        "anchor": "fun GroupPeopleAndContentGroup(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-018",
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "DmContentAndGroupsHub",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
+        "anchor": "fun DmContentAndGroupsHub(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-018",
+          "ACC-008",
+          "ACC-022"
         ]
       },
       {

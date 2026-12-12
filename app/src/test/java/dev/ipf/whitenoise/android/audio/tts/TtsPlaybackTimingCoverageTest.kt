@@ -687,7 +687,7 @@ class TtsPlaybackTimingCoverageTest {
             runCurrent()
 
             assertTrue(harness.controller.state.value is TtsState.Paused)
-            assertEquals(null, harness.controller.state.value.passage)
+            assertEquals(TtsPassage("m1", 0, "projection-m1"), harness.controller.state.value.passage)
         }
 
     @Test

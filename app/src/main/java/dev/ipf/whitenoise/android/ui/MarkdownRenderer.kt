@@ -1595,7 +1595,7 @@ internal fun resolveMentionsInPlaintext(
     text: String,
     resolver: ((String) -> String?)?,
 ): String =
-    PLAINTEXT_PROFILE_MENTION.replace(ProfileSanitizer.stripUnsafe(text)) { match ->
+    PLAINTEXT_PROFILE_MENTION.replace(ProfileSanitizer.stripUnsafeDisplayText(text)) { match ->
         val bech32 = match.groupValues[2]
         val relayHintSuffix = match.value.removePrefix(match.groupValues[1] + bech32)
         val trailingPunctuation =

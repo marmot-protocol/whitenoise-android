@@ -1825,6 +1825,7 @@
     <string name="tts_bar_preparing">Preparando a leitura…</string>
     <string name="tts_bar_pause">Pausar leitura</string>
     <string name="tts_bar_play">Retomar leitura</string>
+    <string name="tts_bar_retry">Tentar ler de novo</string>
     <string name="tts_bar_skip_previous">Frase anterior</string>
     <string name="tts_bar_skip_next">Próxima frase</string>
     <string name="tts_bar_previous_message">Mensagem anterior</string>
@@ -1858,6 +1859,9 @@
     <string name="tts_returning_to_passage">Voltando ao trecho lido…</string>
     <string name="tts_resume_follow">Retomar o acompanhamento da leitura em voz alta</string>
     <string name="tts_bar_error">Não foi possível ler em voz alta</string>
+    <string name="tts_bar_error_retry">Não foi possível ler em voz alta. Toque para tentar de novo.</string>
+    <string name="tts_bar_network_error_retry">Voz de rede indisponível. Toque para tentar de novo.</string>
+    <string name="tts_bar_focus_error_retry">Outra aplicação está a usar o áudio. Toque para tentar de novo.</string>
     <string name="tts_bar_history_loading">Carregando mais mensagens…</string>
     <string name="tts_bar_history_error">Não foi possível carregar mais mensagens. Toque novamente para tentar de novo.</string>
     <string name="tts_auto_read_title">Ler mensagens em voz alta</string>
@@ -2430,6 +2434,7 @@
         <item quantity="other">%1$d relays do chat</item>
     </plurals>
     <string name="profile_actions">Ações do perfil</string>
+    <string name="profile_groups_section">Grupos</string>
     <string name="group_actions">Ações do grupo</string>
     <string name="remove_from_group">Remover do grupo</string>
     <string name="make_admin_question">Tornar %1$s admin?</string>
@@ -2962,5 +2967,31 @@
     <string name="low_data_mode_downloads_paused">Pausado enquanto o modo de economia de dados está ativado</string>
     <string name="low_data_mode_quality_capped">Limitado a Baixa enquanto o modo de economia de dados está ativado</string>
     <string name="explanation_privacy_data_low_data_mode">Reduz o uso de dados pausando downloads automáticos de mídia, limitando a qualidade de fotos, áudios e vídeos da câmera enviados para Baixa, desativando o pré-carregamento de avatares em segundo plano e adiando verificações automáticas de atualização. Suas configurações salvas retornam ao desativar.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Configurações da conversa</string>
+    <string name="chat_reading_and_language">Leitura e idioma</string>
+    <string name="chat_reading_default">Padrão</string>
+    <string name="chat_reading_collapse_on">Mensagens longas recolhidas</string>
+    <string name="chat_reading_translate_on">Tradução automática: Ativada</string>
+    <string name="chat_reading_translate_off">Tradução automática: Desativada</string>
+    <string name="group_management_title">Gerenciamento do grupo</string>
+    <string name="group_policy_section">Política do grupo</string>
+    <string name="group_policy_admin_only_hint">Somente administradores podem alterar a política do grupo.</string>
+    <string name="group_reset_device_only_subtitle">Limpa o histórico e o estado de criptografia somente neste dispositivo</string>
+    <string name="chat_abandon_device_only_subtitle">Remove esta conversa somente neste dispositivo; nada é enviado</string>
+    <string name="profile_mute_in_group_subtitle">Ocultar notificações desta pessoa neste grupo</string>
+    <string name="profile_muted_in_group_subtitle">As notificações desta pessoa estão ocultas neste grupo</string>
+    <string name="profile_notes_saved">Notas salvas</string>
+    <string name="chat_transcript_section">Transcrição</string>
+    <string name="group_members_pending_summary">%1$s, %2$d em espera</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d membro</item>
+        <item quantity="other">%1$d membros</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d grupo</item>
+        <item quantity="other">%1$d grupos</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Configurações do contato</string>
 </resources>
 

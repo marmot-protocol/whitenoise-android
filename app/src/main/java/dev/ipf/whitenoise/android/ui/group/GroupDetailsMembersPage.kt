@@ -1,12 +1,14 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
@@ -14,19 +16,26 @@ import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
-import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import java.text.NumberFormat
 
 // The members roster reads the details screen's state through this holder where it uses it. Mutable state stays a
 // State handle so each read and write still happens where the value is used.
@@ -51,14 +60,15 @@ internal data class GroupDetailsMembersInputs(
     val rosterLoadStatus: @Composable () -> Unit,
 )
 
-/** The roster pieces the overview's members section and the members page compose from the same state. */
+/** The roster pieces the overview's members hub row and the full members page compose from the same state. */
 @Stable
 internal class GroupDetailsMemberSections(
     val roster: @Composable () -> GroupMemberRosterLists,
     val header: @Composable (List<AppGroupMemberRecordFfi>) -> Unit,
     val row: @Composable (Int, AppGroupMemberRecordFfi, Int, GroupMemberRosterSurface) -> Unit,
     val pendingInvite: @Composable (GroupPendingInvite) -> Unit,
-    val content: @Composable () -> Unit,
+    val openMembers: () -> Unit,
+    val rosterLoadError: @Composable () -> Unit,
     val inviteDeliveries: GroupInviteDeliveries?,
 )
 
@@ -111,54 +121,19 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
     val pendingInviteRow: @Composable (GroupPendingInvite) -> Unit = { invite ->
         GroupPendingInviteRow(appState, invite) { clipboard.copy(it) }
     }
-    val memberContent: @Composable () -> Unit = {
-        if (!isDm) {
-            // Keep the member header, identities, pending invitations and the
-            // full-roster action in one contiguous primary section. PersonRow
-            // already provides Material touch heights and internal padding.
-            Column(Modifier.testTag("chat_info.members")) {
-                if (!rosterReady) {
-                    rosterLoadStatus()
-                } else {
-                    val (displayedMembers, visibleMembers) = memberRoster()
-                    memberHeader(visibleMembers)
-                    val memberNeedle = memberQuery.trim()
-                    val roster = rememberGroupMemberRosterSurface(detailsMorph, membersExpanded)
-                    Column(Modifier.fillMaxWidth().then(roster.modifier)) {
-                        GroupMemberIdentityRows(visibleMembers) { index, member ->
-                            memberRow(index, member, visibleMembers.size, roster)
-                        }
-                    }
-                    val canExpandMembers =
-                        memberNeedle.isEmpty() &&
-                            !membersExpanded &&
-                            displayedMembers.size > GROUP_MEMBERS_PREVIEW_COUNT
-                    if (canExpandMembers) {
-                        SettingsGroup(
-                            modifier =
-                                Modifier
-                                    .padding(top = WhiteNoiseSpacing.Related)
-                                    .testTag("chat_info.all_members"),
-                        ) {
-                            row("all_members") { rowContext ->
-                                SettingsLink(
-                                    context = rowContext,
-                                    title = stringResource(R.string.see_all_members),
-                                    routeKey = "members",
-                                    onClick = {
-                                        membersAutoOpened = false
-                                        membersExpanded = true
-                                    },
-                                    leading = {
-                                        SettingsLeadingIcon(R.drawable.ic_group)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    groupPendingInvites(controller, inviteDeliveries).forEach { pendingInviteRow(it) }
-                }
-            }
+    val openMembers = {
+        membersAutoOpened = false
+        membersExpanded = true
+    }
+    val rosterLoadError: @Composable () -> Unit = {
+        val state = controller.memberRosterState
+        if (!isDm &&
+            (
+                state == dev.ipf.whitenoise.android.state.GroupRosterLoadState.FAILED ||
+                    state == dev.ipf.whitenoise.android.state.GroupRosterLoadState.INCONSISTENT
+            )
+        ) {
+            rosterLoadStatus()
         }
     }
     return GroupDetailsMemberSections(
@@ -166,9 +141,65 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
         header = memberHeader,
         row = memberRow,
         pendingInvite = pendingInviteRow,
-        content = memberContent,
+        openMembers = openMembers,
+        rosterLoadError = rosterLoadError,
         inviteDeliveries = inviteDeliveries,
     )
+}
+
+/** Single 1-line hub row for Group Details linking to the full searchable, filterable Members page. */
+internal fun SettingsGroupScope.groupMembersHubRow(
+    rosterState: dev.ipf.whitenoise.android.state.GroupRosterLoadState,
+    memberCount: Int,
+    pendingCount: Int,
+    onOpen: () -> Unit,
+) {
+    row("members") { rowContext ->
+        val showCount = memberCount > 0
+        val countLabel = pluralStringResource(R.plurals.group_member_count, memberCount, memberCount)
+        val isInitialLoad =
+            !showCount && rosterState == dev.ipf.whitenoise.android.state.GroupRosterLoadState.LOADING
+        val pendingSubtitle =
+            if (showCount && pendingCount > 0) {
+                stringResource(R.string.group_members_pending_summary, countLabel, pendingCount)
+            } else {
+                null
+            }
+        SettingsLink(
+            context = rowContext,
+            title = stringResource(R.string.members),
+            subtitle = pendingSubtitle,
+            busy = isInitialLoad,
+            routeKey = "members",
+            onClick = onOpen,
+            modifier = Modifier.testTag("chat_info.all_members"),
+            leading = { SettingsLeadingIcon(R.drawable.ic_group) },
+            trailing =
+                if (showCount && pendingSubtitle == null) {
+                    {
+                        val locale = LocalConfiguration.current.locales[0]
+                        val localizedCount = NumberFormat.getIntegerInstance(locale).format(memberCount)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = localizedCount,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.semantics { contentDescription = countLabel },
+                            )
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right),
+                                contentDescription = null,
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+        )
+    }
 }
 
 /** The members page: the full roster as a lazy list under its own route. */

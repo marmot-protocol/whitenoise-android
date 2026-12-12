@@ -16,6 +16,7 @@ name: preferences-chat-bubble-colors-amoled
     id: bubble_colors.save
     enabled: false
 - back
+- back
 - assertVisible:
     id: chat_info.list
 - back

@@ -157,6 +157,7 @@ class ShellBoundaryFrameSampleContractTest {
     /** Opens chat details and then its relays screen, and checks the relays screen is on screen. */
     private fun openRelays(await: (() -> Boolean) -> Unit) {
         openDetails(await)
+        composeRule.onNode(hasTestTag("chat_info.group_management")).performScrollTo().performClick()
         composeRule.onNode(hasTestTag(RELAYS_ENTRY_TAG)).performScrollTo().performClick()
         await { relaysComposed() }
     }

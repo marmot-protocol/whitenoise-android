@@ -248,9 +248,3 @@ internal fun WhiteNoiseAppState.updateAccountUnreadProjection(
  */
 internal val WhiteNoiseAppState.accountManualUnreadRefs: Set<String>
     get() = accountUnreadStore.manualUnreadRefs
-
-/** Adds or removes [accountRef] from [accountManualUnreadRefs]. */
-internal fun WhiteNoiseAppState.updateAccountManualUnread(
-    accountRef: String?,
-    hasManualUnread: Boolean,
-) = accountUnreadStore.updateManualUnread(accountRef, hasManualUnread)

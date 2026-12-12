@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -55,7 +56,50 @@ private const val UNREAD_PULL_TRACKING_RESISTANCE = 0.8f
 private const val UNREAD_PULL_EXTRA_RESISTANCE = 0.7f
 private const val UNREAD_PULL_RETURN_STIFFNESS = 500f
 private const val UNREAD_PILL_DISMISS_EPSILON = 0.5f
+private const val UNREAD_PULL_INVERSE_MARGIN = 0.01f
 private val DEFAULT_UNREAD_PILL_HEIGHT = 48.dp
+
+/** Tracks an active unread-pull drag and seeds visual offset from a mid-spring re-grab. */
+@Stable
+private class UnreadPullDragState {
+    var dragging by mutableStateOf(false)
+        private set
+    var releaseGeneration by mutableIntStateOf(0)
+        private set
+    private var seedProgress = 0f
+    private var originProgress = 0f
+
+    /** Advances an active unread-pull drag, seeding from any live return-spring offset on first touch. */
+    fun step(
+        distance: Float,
+        currentOffset: Float,
+        restOffset: Float,
+        threshold: Float,
+    ): Float {
+        if (!dragging) {
+            dragging = true
+            val liveDisplacement = (currentOffset - restOffset).coerceAtLeast(0f)
+            if (liveDisplacement > 0f) {
+                seedProgress = inverseUnreadPullDisplacement(liveDisplacement, threshold)
+                originProgress = distance
+            } else {
+                seedProgress = 0f
+                originProgress = 0f
+            }
+        }
+        val visualProgress = (seedProgress + (distance - originProgress)).coerceAtLeast(0f)
+        return restOffset + unreadPullDisplacement(visualProgress, threshold)
+    }
+
+    /** Finishes an active drag and advances [releaseGeneration] so the return spring restarts. */
+    fun end() {
+        if (!dragging) return
+        dragging = false
+        seedProgress = 0f
+        originProgress = 0f
+        releaseGeneration++
+    }
+}
 
 /** The pointer viewport stays stationary while the body follows the resisted pull. */
 @Composable
@@ -78,11 +122,10 @@ internal fun ChatListUnreadPullSurface(
     var measuredPillHeight by remember { mutableFloatStateOf(0f) }
     val effectivePillHeight = if (measuredPillHeight > 0f) measuredPillHeight else defaultPillHeight
     val restOffset = if (active) effectivePillHeight else 0f
-    var dragging by remember { mutableStateOf(false) }
-    var releaseGeneration by remember { mutableIntStateOf(0) }
+    val drag = remember { UnreadPullDragState() }
     val offset = remember { Animatable(restOffset) }
-    LaunchedEffect(dragging, restOffset, releaseGeneration) {
-        if (!dragging) {
+    LaunchedEffect(drag.dragging, restOffset, drag.releaseGeneration) {
+        if (!drag.dragging) {
             offset.animateTo(restOffset, spring(dampingRatio = 1f, stiffness = UNREAD_PULL_RETURN_STIFFNESS))
         }
     }
@@ -116,12 +159,10 @@ internal fun ChatListUnreadPullSurface(
                 scopeKey = unreadOnly,
                 onDistance = { distance ->
                     if (distance > 0f) {
-                        if (!dragging) dragging = true
-                        val target = restOffset + unreadPullDisplacement(distance, threshold)
+                        val target = drag.step(distance, offset.value, restOffset, threshold)
                         scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(target) }
-                    } else if (dragging) {
-                        dragging = false
-                        releaseGeneration++
+                    } else {
+                        drag.end()
                     }
                 },
                 onThreshold = { haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
@@ -233,4 +274,23 @@ internal fun unreadPullDisplacement(
     val extra = distance - threshold
     return threshold * UNREAD_PULL_TRACKING_RESISTANCE +
         threshold * UNREAD_PULL_EXTRA_RESISTANCE * extra / (threshold + extra)
+}
+
+/** Inverse of [unreadPullDisplacement] so re-grabbing mid-return-spring preserves live displacement. */
+internal fun inverseUnreadPullDisplacement(
+    displacement: Float,
+    threshold: Float,
+): Float {
+    val linearCap = threshold * UNREAD_PULL_TRACKING_RESISTANCE
+    return when {
+        displacement <= 0f || threshold <= 0f -> 0f
+        displacement <= linearCap -> displacement / linearCap
+        else -> {
+            val extraCap = threshold * UNREAD_PULL_EXTRA_RESISTANCE
+            val maxExcess = (extraCap - UNREAD_PULL_INVERSE_MARGIN).coerceAtLeast(0f)
+            val excess = (displacement - linearCap).coerceAtMost(maxExcess)
+            val remaining = (extraCap - excess).coerceAtLeast(UNREAD_PULL_INVERSE_MARGIN)
+            1f + excess / remaining
+        }
+    }
 }

@@ -42,6 +42,7 @@ internal fun Context.installWidgetTestKey(onKey: () -> Unit = {}) {
 internal fun Context.widgetTestState(
     accounts: () -> List<AccountSummaryFfi>,
     groupDetails: (account: String, group: String) -> Any = { _, _ -> error("no group details") },
+    profileDisplayNameReader: (suspend (String) -> String?)? = null,
 ): WhiteNoiseAppState {
     val interfaces = arrayOf(MarmotInterface::class.java)
     val marmot =
@@ -50,6 +51,7 @@ internal fun Context.widgetTestState(
             when (method.name) {
                 "listAccounts" -> accounts()
                 "groupDetails" -> groupDetails(args[0] as String, args[1] as String)
+                "userProfile" -> null
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args.firstOrNull()
                 "toString" -> "WidgetTestMarmot"
@@ -61,6 +63,7 @@ internal fun Context.widgetTestState(
         context = this,
         draftStore = DraftStore.forContext(this),
         accountIdHexResolver = { null },
+        profileDisplayNameReader = profileDisplayNameReader,
         accounts = published,
         activeAccountRef = published.firstOrNull()?.label,
         initialMarmotRuntime = AppMarmotRuntime("widget-test", marmot),

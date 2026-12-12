@@ -17,8 +17,8 @@ import sys
 import tempfile
 import zipfile
 
-from release_bundle import (ROOT, check_tag, command, properties, require,
-                            verify_bundle, verify_source_metadata)
+from release_bundle import (REPRO_WORKFLOW, ROOT, check_tag, command, properties, require,
+                            verify_bundle, verify_repro_passed, verify_source_metadata)
 
 WORKFLOW = "Android Zapstore - PUBLIC Publication"
 STATE = ROOT / "build/zapstore-publication"
@@ -165,6 +165,22 @@ def readback(binary, manifest, apk, policy, expected_id=None):
     return None
 
 
+def validate_recorded_repro(state, manifest):
+    """Validate that submission intent state records a qualifying repro verify run matching manifest."""
+    repro_run_id = state.get("repro_run_id")
+    evidence = state.get("repro")
+    require(isinstance(repro_run_id, str) and re.fullmatch(r"[1-9][0-9]*", repro_run_id),
+            "Missing qualifying Reproducible Release Verify run in submission intent")
+    require(isinstance(evidence, dict)
+            and evidence.get("run_id") == repro_run_id
+            and evidence.get("source_commit") == manifest["sourceCommit"]
+            and evidence.get("workflow") == REPRO_WORKFLOW
+            and evidence.get("event") in ("push", "workflow_dispatch")
+            and evidence.get("conclusion") == "success",
+            "Recorded Reproducible Release Verify evidence does not match candidate")
+    return repro_run_id
+
+
 def main():
     require(os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_REF") == "refs/heads/master"
             and os.environ.get("GITHUB_WORKFLOW") == WORKFLOW, "Use the dedicated protected master workflow")
@@ -187,6 +203,7 @@ def main():
                     zsp_version=policy["ZSP_VERSION"], run_id=os.environ.get("GITHUB_RUN_ID"),
                     run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
     receipt_path = STATE / "receipt.json"
+    state = None
     if phase == "publish":
         state = json.loads((STATE / "intent.json").read_text())
         require(state["candidate"] == identity, "Submission intent does not match candidate/run")
@@ -208,6 +225,10 @@ def main():
         write_json(receipt_path, receipt)
         require(got, "Prior/pending submission unresolved: retain receipts and use verification only; do not republish")
     else:
+        if phase == "publish":
+            repro_run_id = validate_recorded_repro(state, manifest)
+            receipt["repro_run_id"] = repro_run_id
+            write_json(receipt_path, receipt)
         connection, key = os.environ.get("SIGN_WITH", ""), os.environ.get("BUNKER_CLIENT_KEY", "")
         transport = re.fullmatch(r"bunker://([0-9a-fA-F]{64})(?:\?.*)?", connection)
         require(transport and re.fullmatch(r"[0-9a-fA-F]{64}", key), "Valid scoped bunker connection and stable client key required")
@@ -240,15 +261,32 @@ def main():
                                        timeout("ZSP_PREFLIGHT_TIMEOUT_SECONDS", 120))
                 require(status == 0, "ZSP read-only preflight failed: " + error_code(document))
                 published = validate_check(document, manifest, apk, policy)
+                intent_document = {"candidate": identity, "submit": submit}
                 if published == manifest["versionCode"]:
                     submit = False  # Independent readback must still prove an exact match.
+                    intent_document["submit"] = False
                 else:
                     result = subprocess.run([reader, "absent", "-relay", policy["ZAPSTORE_RELAY"], "-publisher",
                                              policy["ZAPSTORE_PUBLISHER_PUBKEY"], "-app", policy["ZAPSTORE_APP_ID"],
                                              "-version", version, "-apk-sha256", identity["apk_sha256"]],
                                             capture_output=True, timeout=120)
                     require(result.returncode == 0, "Existing/partial release or unknown relay state; verify before any submission")
-                write_json(STATE / "intent.json", {"candidate": identity, "submit": submit})
+                    # Verify reproduction only once read-only checks confirm a new submission is
+                    # needed, and before writing submission intent so a lookup failure never strands
+                    # an uploaded intent artifact.
+                    repro = verify_repro_passed(manifest["sourceCommit"])
+                    repro_run_id = str(repro["id"])
+                    repro_evidence = {
+                        "run_id": repro_run_id,
+                        "source_commit": repro["head_sha"],
+                        "workflow": repro["path"],
+                        "event": repro["event"],
+                        "conclusion": repro["conclusion"],
+                    }
+                    receipt["repro_run_id"] = repro_run_id
+                    write_json(receipt_path, receipt)
+                    intent_document.update(repro_run_id=repro_run_id, repro=repro_evidence)
+                write_json(STATE / "intent.json", intent_document)
                 if os.environ.get("GITHUB_OUTPUT"):
                     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
                         out.write(f"submit={str(submit).lower()}\n")
@@ -280,8 +318,9 @@ def main():
             require(got, "Publication pending, rejected or unknown; keep the receipt and run verification only. No automatic resubmission.")
     print(f"Zapstore {version} verified public: signed events and reviewed CDN bytes match.")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
+        repro_note = f" Repro run `{receipt['repro_run_id']}`." if receipt.get("repro_run_id") else ""
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
-            out.write(f"Zapstore `{version}` verified public. APK `{identity['apk_sha256']}`. See sanitized publication receipt.\n")
+            out.write(f"Zapstore `{version}` verified public. APK `{identity['apk_sha256']}`.{repro_note} See sanitized publication receipt.\n")
 
 
 if __name__ == "__main__":

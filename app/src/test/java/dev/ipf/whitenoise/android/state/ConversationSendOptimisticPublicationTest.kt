@@ -1,17 +1,22 @@
 package dev.ipf.whitenoise.android.state
 
-import android.content.Context
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelfMembershipFfi
-import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.state.SendScenarioFixtures.ACCOUNT_REF
+import dev.ipf.whitenoise.android.state.SendScenarioFixtures.CONFIRMED_MESSAGE_ID
+import dev.ipf.whitenoise.android.state.SendScenarioFixtures.GROUP_ID
+import dev.ipf.whitenoise.android.state.SendScenarioFixtures.appState
+import dev.ipf.whitenoise.android.state.SendScenarioFixtures.attachedChats
+import dev.ipf.whitenoise.android.state.SendScenarioFixtures.group
+import dev.ipf.whitenoise.android.state.SendScenarioFixtures.parsedTextController
+import dev.ipf.whitenoise.android.state.SendScenarioFixtures.replaceChats
+import dev.ipf.whitenoise.android.state.SendScenarioFixtures.sentSummary
+import dev.ipf.whitenoise.android.state.SendScenarioFixtures.styledMarkdown
+import dev.ipf.whitenoise.android.state.SendScenarioFixtures.textController
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScrollCoordinator
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScrollMode
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScrollWriter
@@ -50,22 +55,16 @@ class ConversationSendAdmissionTest {
     @Test
     fun bubblePublishesAndAcceptsBeforeTheMarkdownParseHopCompletes() =
         runTest {
-            val releaseParse = CompletableDeferred<MarkdownDocumentFfi>()
+            val parseGate = ParseGate()
             val publishCompleted = CompletableDeferred<Unit>()
             val durablyAccepted = CompletableDeferred<Unit>()
-            val styled = styledDocument()
+            val styled = styledMarkdown()
             var accepted = 0
             var durableCallbacks = 0
             val controller =
-                ConversationController(
-                    appState = testAppState(),
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    markdownParser = { releaseParse.await() },
-                    textPublisher = { _, _, _, _ ->
-                        sentSummary().also { publishCompleted.complete(Unit) }
-                    },
-                )
+                parsedTextController(markdownParser = { parseGate.awaitDocument() }) { _, _, _, _ ->
+                    sentSummary().also { publishCompleted.complete(Unit) }
+                }
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.send(
@@ -82,7 +81,7 @@ class ConversationSendAdmissionTest {
                     publishCompleted.await()
                     durablyAccepted.await()
                 }
-                assertFalse("native acceptance must not release the Markdown barrier", releaseParse.isCompleted)
+                assertFalse("native acceptance must not release the Markdown barrier", parseGate.release.isCompleted)
                 assertFalse("final reconciliation must still await the presentation", send.isCompleted)
                 val pending = controller.timeline.single()
                 assertEquals(MessageStatus.Pending, pending.status)
@@ -92,7 +91,7 @@ class ConversationSendAdmissionTest {
                     pending.record.contentTokens.blocks
                         .isEmpty(),
                 )
-                releaseParse.complete(styled)
+                parseGate.complete(styled)
                 send.await()
                 val sent = controller.timeline.single()
                 assertSame("hydration must survive reconciliation", styled, sent.record.contentTokens)
@@ -100,7 +99,7 @@ class ConversationSendAdmissionTest {
                 assertEquals(CONFIRMED_MESSAGE_ID, sent.record.messageIdHex)
                 assertEquals("durable acceptance must run exactly once", 1, durableCallbacks)
             } finally {
-                releaseParse.complete(styled)
+                parseGate.complete(styled)
                 send.cancelAndJoin()
                 controller.onCleared()
             }
@@ -110,27 +109,17 @@ class ConversationSendAdmissionTest {
     @Test
     fun ambiguousAdmissionDuringParseCannotBeCancelledAndRemainsPending() =
         runTest {
-            val parseStarted = CompletableDeferred<Unit>()
-            val releaseParse = CompletableDeferred<MarkdownDocumentFfi>()
+            val parseGate = ParseGate()
             val publishFailed = CompletableDeferred<Unit>()
-            val styled = styledDocument()
+            val styled = styledMarkdown()
             var publishCalls = 0
             var durableCallbacks = 0
             val controller =
-                ConversationController(
-                    appState = testAppState(),
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    markdownParser = {
-                        parseStarted.complete(Unit)
-                        releaseParse.await()
-                    },
-                    textPublisher = { _, _, _, _ ->
-                        publishCalls += 1
-                        publishFailed.complete(Unit)
-                        throw MarmotKitException.Publish("send event timed out")
-                    },
-                )
+                parsedTextController(markdownParser = { parseGate.awaitDocument() }) { _, _, _, _ ->
+                    publishCalls += 1
+                    publishFailed.complete(Unit)
+                    throw MarmotKitException.Publish("send event timed out")
+                }
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.send("possibly published *message*", onDurablyAccepted = { durableCallbacks += 1 })
@@ -138,28 +127,23 @@ class ConversationSendAdmissionTest {
             try {
                 withTimeout(5_000) {
                     publishFailed.await()
-                    parseStarted.await()
+                    parseGate.started.await()
                 }
                 assertFalse("an ambiguous result must not abort the blocked parser", send.isCompleted)
-                assertFalse(releaseParse.isCompleted)
+                assertFalse(parseGate.release.isCompleted)
                 assertFalse(
                     "host cancellation must not discard a message native may already own",
-                    controller.deleteMessage(controller.timeline.single().record, presentFailure = false),
+                    controller.deleteMessage(controller.soleTimelineRecord, presentFailure = false),
                 )
                 assertEquals(MessageStatus.Pending, controller.timeline.single().status)
-                releaseParse.complete(styled)
+                parseGate.complete(styled)
                 send.await()
                 assertEquals(1, publishCalls)
                 assertEquals(0, durableCallbacks)
                 assertEquals(MessageStatus.Pending, controller.timeline.single().status)
-                assertSame(
-                    styled,
-                    controller.timeline
-                        .single()
-                        .record.contentTokens,
-                )
+                assertSame(styled, controller.soleTimelineRecord.contentTokens)
             } finally {
-                releaseParse.complete(styled)
+                parseGate.complete(styled)
                 send.cancelAndJoin()
                 controller.onCleared()
             }
@@ -171,23 +155,18 @@ class ConversationSendAdmissionTest {
         runTest {
             var publishCalls = 0
             var accepted = 0
-            val appState = testAppState()
+            val state = appState()
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        publishCalls += 1
-                        sentSummary()
-                    },
-                )
+                textController(state) { _, _, _, _ ->
+                    publishCalls += 1
+                    sentSummary()
+                }
             try {
                 controller.send("a".repeat(8_001), onAccepted = { accepted += 1 })
                 assertEquals(0, publishCalls)
                 assertEquals(0, accepted)
                 assertTrue(controller.timeline.isEmpty())
-                assertEquals(AppText.Resource(R.string.toast_message_too_long), appState.toast?.title)
+                assertEquals(AppText.Resource(R.string.toast_message_too_long), state.toast?.title)
             } finally {
                 controller.onCleared()
             }
@@ -198,23 +177,18 @@ class ConversationSendAdmissionTest {
     fun overLimitEditKeepsTheEditorOpen() =
         runTest {
             var editCalls = 0
-            val appState = testAppState()
+            val state = appState()
             val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = group(),
-                    initialMemberSnapshot = memberSnapshot(),
-                    textPublisher = { _, _, _, _ ->
-                        editCalls += 1
-                        sentSummary()
-                    },
-                )
+                textController(state) { _, _, _, _ ->
+                    editCalls += 1
+                    sentSummary()
+                }
             try {
                 controller.editingMessageId = CONFIRMED_MESSAGE_ID
                 controller.send("a".repeat(8_001))
                 assertEquals(0, editCalls)
                 assertEquals(CONFIRMED_MESSAGE_ID, controller.editingMessageId)
-                assertEquals(AppText.Resource(R.string.toast_message_too_long), appState.toast?.title)
+                assertEquals(AppText.Resource(R.string.toast_message_too_long), state.toast?.title)
             } finally {
                 controller.onCleared()
             }
@@ -235,12 +209,10 @@ class ConversationSendOptimisticPublicationTest {
             val scrollCoordinator = ConversationScrollCoordinator(writer)
             var revealJob: Job? = null
             val controller =
-                controller(
-                    textPublisher = { _, _, _, _ ->
-                        releasePublish.await()
-                        sentSummary()
-                    },
-                )
+                parsedTextController { _, _, _, _ ->
+                    releasePublish.await()
+                    sentSummary()
+                }
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.send(
@@ -302,7 +274,7 @@ class ConversationSendOptimisticPublicationTest {
                     writer = writer,
                     initialMode = ConversationScrollMode.ReadingHistory("older-row", 0),
                 )
-            val controller = controller(textPublisher = { _, _, _, _ -> sentSummary() })
+            val controller = parsedTextController { _, _, _, _ -> sentSummary() }
             var awaitedFrames = 0
             try {
                 controller.send("sent from history")
@@ -324,21 +296,17 @@ class ConversationSendOptimisticPublicationTest {
     @Test
     fun chatListKeepsItsPriorPreviewUntilTheOptimisticMarkdownDocumentIsReady() =
         runTest {
-            val appState = testAppState()
-            val chats = attachedChats(appState)
-            val releaseParse = CompletableDeferred<MarkdownDocumentFfi>()
+            val state = appState()
+            val chats = attachedVisibleChats(state)
+            val parseGate = ParseGate()
             val publishStarted = CompletableDeferred<Unit>()
             val durablyAccepted = CompletableDeferred<Unit>()
-            val styled = styledDocument()
+            val styled = styledMarkdown()
             val controller =
-                controller(
-                    appState = appState,
-                    markdownParser = { releaseParse.await() },
-                    textPublisher = { _, _, _, _ ->
-                        publishStarted.complete(Unit)
-                        sentSummary()
-                    },
-                )
+                parsedTextController(appState = state, markdownParser = { parseGate.awaitDocument() }) { _, _, _, _ ->
+                    publishStarted.complete(Unit)
+                    sentSummary()
+                }
             try {
                 val send =
                     async(start = CoroutineStart.UNDISPATCHED) {
@@ -348,37 +316,27 @@ class ConversationSendOptimisticPublicationTest {
                     publishStarted.await()
                     durablyAccepted.await()
                 }
-                assertFalse("the parser must remain blocked after native acceptance", releaseParse.isCompleted)
+                assertFalse("the parser must remain blocked after native acceptance", parseGate.release.isCompleted)
                 assertFalse(send.isCompleted)
-                chats.setChatListVisible(false)
-                chats.setChatListVisible(true)
-                val beforeParse =
-                    chats.items
-                        .single()
-                        .projection
-                        ?.lastMessage
+                chats.reopen()
                 assertEquals(
                     "a parser stall must not expose raw optimistic Markdown in the chat list",
                     "notified body",
-                    beforeParse?.plaintext,
+                    chats.soleLastMessage?.plaintext,
                 )
-                releaseParse.complete(styled)
+                parseGate.complete(styled)
                 send.await()
                 // The real list is hidden behind the conversation while a send
                 // starts. Returning flushes the completed styled preview into
                 // its very first frame, even if native admission finished first.
-                chats.setChatListVisible(false)
-                chats.setChatListVisible(true)
-                val afterParse = chats.items.single()
-                assertEquals("hello *world*", afterParse.projection?.lastMessage?.plaintext)
+                chats.reopen()
+                assertEquals("hello *world*", chats.soleLastMessage?.plaintext)
                 assertSame(styled, chats.items.single().previewTokens)
-                val sent = controller.timeline.single().record
-                assertSame(styled, sent.contentTokens)
+                assertSame(styled, controller.soleTimelineRecord.contentTokens)
             } finally {
-                releaseParse.complete(styled)
+                parseGate.complete(styled)
                 controller.onCleared()
-                appState.attachChatsController(null)
-                chats.onCleared()
+                chats.detachFrom(state)
             }
         }
 
@@ -386,43 +344,22 @@ class ConversationSendOptimisticPublicationTest {
     @Test
     fun emptyMarkdownParsePublishesOnePlaintextFallbackOnlyAfterTheAttemptCompletes() =
         runBlocking {
-            val appState = testAppState()
-            val chats = attachedChats(appState)
-            val releaseParse = CompletableDeferred<MarkdownDocumentFfi>()
+            val state = appState()
+            val chats = attachedVisibleChats(state)
+            val parseGate = ParseGate()
             val controller =
-                controller(
-                    appState = appState,
-                    markdownParser = { releaseParse.await() },
-                    textPublisher = { _, _, _, _ -> sentSummary() },
-                )
+                parsedTextController(appState = state, markdownParser = { parseGate.awaitDocument() }) { _, _, _, _ ->
+                    sentSummary()
+                }
             try {
-                val send =
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        controller.send("**stable fallback**")
-                    }
-                assertEquals(
-                    "notified body",
-                    chats.items
-                        .single()
-                        .projection
-                        ?.lastMessage
-                        ?.plaintext,
-                )
-                releaseParse.complete(emptyMarkdownDocument())
+                val send = async(start = CoroutineStart.UNDISPATCHED) { controller.send("**stable fallback**") }
+                assertEquals("notified body", chats.soleLastMessage?.plaintext)
+                parseGate.complete()
                 send.await()
-                chats.setChatListVisible(false)
-                chats.setChatListVisible(true)
-                assertEquals(
-                    "**stable fallback**",
-                    chats.items
-                        .single()
-                        .projection
-                        ?.lastMessage
-                        ?.plaintext,
-                )
+                chats.reopen()
+                assertEquals("**stable fallback**", chats.soleLastMessage?.plaintext)
             } finally {
-                appState.attachChatsController(null)
-                chats.onCleared()
+                chats.detachFrom(state)
             }
         }
 
@@ -430,36 +367,22 @@ class ConversationSendOptimisticPublicationTest {
     @Test
     fun incomingActivityDuringParseKeepsTheNewerChatListPreview() =
         runBlocking {
-            val appState = testAppState()
-            val chats = attachedChats(appState)
-            val releaseParse = CompletableDeferred<MarkdownDocumentFfi>()
+            val state = appState()
+            val chats = attachedVisibleChats(state)
+            val parseGate = ParseGate()
             val controller =
-                controller(
-                    appState = appState,
-                    markdownParser = { releaseParse.await() },
-                    textPublisher = { _, _, _, _ -> sentSummary() },
-                )
+                parsedTextController(appState = state, markdownParser = { parseGate.awaitDocument() }) { _, _, _, _ ->
+                    sentSummary()
+                }
             try {
-                val send =
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        controller.send("older local send")
-                    }
+                val send = async(start = CoroutineStart.UNDISPATCHED) { controller.send("older local send") }
                 chats.applyChatListRow(incomingRow("newer incoming", "22".repeat(32), 50uL))
-                releaseParse.complete(styledDocument())
+                parseGate.complete(styledMarkdown())
                 send.await()
-                chats.setChatListVisible(false)
-                chats.setChatListVisible(true)
-                assertEquals(
-                    "newer incoming",
-                    chats.items
-                        .single()
-                        .projection
-                        ?.lastMessage
-                        ?.plaintext,
-                )
+                chats.reopen()
+                assertEquals("newer incoming", chats.soleLastMessage?.plaintext)
             } finally {
-                appState.attachChatsController(null)
-                chats.onCleared()
+                chats.detachFrom(state)
             }
         }
 
@@ -467,51 +390,39 @@ class ConversationSendOptimisticPublicationTest {
     @Test
     fun reverseParseCompletionKeepsTheLaterAcceptedSendOnTheChatList() =
         runTest {
-            val appState = testAppState()
-            val chats = attachedChats(appState)
+            val state = appState()
+            val chats = attachedVisibleChats(state)
             val firstParse = CompletableDeferred<MarkdownDocumentFfi>()
             val secondParse = CompletableDeferred<MarkdownDocumentFfi>()
             val published = mutableListOf<String>()
             val controller =
-                controller(
-                    appState = appState,
-                    markdownParser = { text ->
-                        if (text == "first") firstParse.await() else secondParse.await()
-                    },
-                    textPublisher = { _, _, _, text ->
-                        published += text
-                        sentSummary(if (text == "first") "33".repeat(32) else "44".repeat(32))
-                    },
-                )
+                parsedTextController(
+                    appState = state,
+                    markdownParser = { text -> if (text == "first") firstParse.await() else secondParse.await() },
+                ) { _, _, _, text ->
+                    published += text
+                    sentSummary(if (text == "first") "33".repeat(32) else "44".repeat(32))
+                }
             try {
                 val first = async(start = CoroutineStart.UNDISPATCHED) { controller.send("first") }
                 val second = async(start = CoroutineStart.UNDISPATCHED) { controller.send("second") }
                 assertEquals("admission must precede parsing", listOf("first", "second"), published)
-                secondParse.complete(styledDocument())
+                secondParse.complete(styledMarkdown())
                 second.await()
-                firstParse.complete(styledDocument())
+                firstParse.complete(styledMarkdown())
                 first.await()
                 assertEquals("parsing must not reorder admission", listOf("first", "second"), published)
-                chats.setChatListVisible(false)
-                chats.setChatListVisible(true)
-                assertEquals(
-                    "second",
-                    chats.items
-                        .single()
-                        .projection
-                        ?.lastMessage
-                        ?.plaintext,
-                )
+                chats.reopen()
+                assertEquals("second", chats.soleLastMessage?.plaintext)
                 assertEquals(
                     setOf("33".repeat(32), "44".repeat(32)),
                     controller.timeline.map { it.record.messageIdHex }.toSet(),
                 )
             } finally {
-                firstParse.complete(emptyMarkdownDocument())
-                secondParse.complete(emptyMarkdownDocument())
+                firstParse.complete(StateRecords.markdown())
+                secondParse.complete(StateRecords.markdown())
                 controller.onCleared()
-                appState.attachChatsController(null)
-                chats.onCleared()
+                chats.detachFrom(state)
             }
         }
 
@@ -519,59 +430,34 @@ class ConversationSendOptimisticPublicationTest {
     @Test
     fun controllerReplacementDuringParseRetainsTerminalFailurePreview() =
         runTest {
-            val appState = testAppState()
-            val original = attachedChats(appState)
-            val releaseParse = CompletableDeferred<MarkdownDocumentFfi>()
+            val state = appState()
+            val original = attachedVisibleChats(state)
+            val parseGate = ParseGate()
             val publishFailed = CompletableDeferred<Unit>()
-            val styled = styledDocument()
+            val styled = styledMarkdown()
             val controller =
-                controller(
-                    appState = appState,
-                    markdownParser = { releaseParse.await() },
-                    textPublisher = { _, _, _, _ ->
-                        publishFailed.complete(Unit)
-                        throw MarmotKitException.Publish("relay rejected event")
-                    },
-                )
+                parsedTextController(appState = state, markdownParser = { parseGate.awaitDocument() }) { _, _, _, _ ->
+                    publishFailed.complete(Unit)
+                    throw MarmotKitException.Publish("relay rejected event")
+                }
             val send = async(start = CoroutineStart.UNDISPATCHED) { controller.send("failed after replacement") }
-            val replacement = replaceChats(appState, original)
+            val replacement = replaceChats(state, original)
             try {
                 withTimeout(5_000) { publishFailed.await() }
                 assertFalse("definite admission failure must not abort Markdown hydration", send.isCompleted)
-                assertFalse(releaseParse.isCompleted)
-                releaseParse.complete(styled)
+                assertFalse(parseGate.release.isCompleted)
+                parseGate.complete(styled)
                 send.await()
-                replacement.setChatListVisible(false)
-                replacement.setChatListVisible(true)
-                assertEquals(
-                    "failed after replacement",
-                    replacement.items
-                        .single()
-                        .projection
-                        ?.lastMessage
-                        ?.plaintext,
-                )
-                assertEquals(
-                    ChatListMessageDeliveryStateFfi.FAILED,
-                    replacement.items
-                        .single()
-                        .projection
-                        ?.lastMessage
-                        ?.deliveryState,
-                )
+                replacement.reopen()
+                assertEquals("failed after replacement", replacement.soleLastMessage?.plaintext)
+                assertEquals(ChatListMessageDeliveryStateFfi.FAILED, replacement.soleLastMessage?.deliveryState)
                 assertSame(styled, replacement.items.single().previewTokens)
-                assertSame(
-                    styled,
-                    controller.timeline
-                        .single()
-                        .record.contentTokens,
-                )
+                assertSame(styled, controller.soleTimelineRecord.contentTokens)
             } finally {
-                releaseParse.complete(styled)
+                parseGate.complete(styled)
                 send.cancelAndJoin()
                 controller.onCleared()
-                appState.attachChatsController(null)
-                replacement.onCleared()
+                replacement.detachFrom(state)
             }
         }
 
@@ -579,43 +465,23 @@ class ConversationSendOptimisticPublicationTest {
     @Test
     fun controllerReplacementDuringParseRetainsAmbiguousPendingPreview() =
         runBlocking {
-            val appState = testAppState()
-            val original = attachedChats(appState)
-            val releaseParse = CompletableDeferred<MarkdownDocumentFfi>()
+            val state = appState()
+            val original = attachedVisibleChats(state)
+            val parseGate = ParseGate()
             val controller =
-                controller(
-                    appState = appState,
-                    markdownParser = { releaseParse.await() },
-                    textPublisher = { _, _, _, _ ->
-                        throw MarmotKitException.Publish("send event timed out")
-                    },
-                )
+                parsedTextController(appState = state, markdownParser = { parseGate.awaitDocument() }) { _, _, _, _ ->
+                    throw MarmotKitException.Publish("send event timed out")
+                }
             val send = async(start = CoroutineStart.UNDISPATCHED) { controller.send("pending after replacement") }
-            val replacement = replaceChats(appState, original)
+            val replacement = replaceChats(state, original)
             try {
-                releaseParse.complete(styledDocument())
+                parseGate.complete(styledMarkdown())
                 send.await()
-                replacement.setChatListVisible(false)
-                replacement.setChatListVisible(true)
-                assertEquals(
-                    "pending after replacement",
-                    replacement.items
-                        .single()
-                        .projection
-                        ?.lastMessage
-                        ?.plaintext,
-                )
-                assertEquals(
-                    ChatListMessageDeliveryStateFfi.PENDING,
-                    replacement.items
-                        .single()
-                        .projection
-                        ?.lastMessage
-                        ?.deliveryState,
-                )
+                replacement.reopen()
+                assertEquals("pending after replacement", replacement.soleLastMessage?.plaintext)
+                assertEquals(ChatListMessageDeliveryStateFfi.PENDING, replacement.soleLastMessage?.deliveryState)
             } finally {
-                appState.attachChatsController(null)
-                replacement.onCleared()
+                replacement.detachFrom(state)
             }
         }
 
@@ -623,33 +489,27 @@ class ConversationSendOptimisticPublicationTest {
     @Test
     fun permanentDetachDuringParseDoesNotTransferPrivateRows() =
         runBlocking {
-            val appState = testAppState()
-            val original = attachedChats(appState)
-            val releaseParse = CompletableDeferred<MarkdownDocumentFfi>()
+            val state = appState()
+            val original = attachedVisibleChats(state)
+            val parseGate = ParseGate()
             val controller =
-                controller(
-                    appState = appState,
-                    markdownParser = { releaseParse.await() },
-                    textPublisher = { _, _, _, _ ->
-                        throw MarmotKitException.Publish("send event timed out")
-                    },
-                )
+                parsedTextController(appState = state, markdownParser = { parseGate.awaitDocument() }) { _, _, _, _ ->
+                    throw MarmotKitException.Publish("send event timed out")
+                }
             val send = async(start = CoroutineStart.UNDISPATCHED) { controller.send("must not survive detach") }
-            appState.attachChatsController(null)
-            original.onCleared()
+            original.detachFrom(state)
             val replacement =
                 ChatsController(
-                    appState = appState,
+                    appState = state,
                     initialAccountRef = ACCOUNT_REF,
                     memberSnapshotLoader = { _, _ -> emptyList() },
-                ).also(appState::attachChatsController)
+                ).also(state::attachChatsController)
             try {
-                releaseParse.complete(styledDocument())
+                parseGate.complete(styledMarkdown())
                 send.await()
                 assertTrue("permanent detach must not retain or restore private rows", replacement.items.isEmpty())
             } finally {
-                appState.attachChatsController(null)
-                replacement.onCleared()
+                replacement.detachFrom(state)
             }
         }
 
@@ -657,52 +517,35 @@ class ConversationSendOptimisticPublicationTest {
     @Test
     fun cancellingDuringParseDoesNotLeaveAnAdmissionChildBehind() =
         runTest {
-            val appState = testAppState()
-            val releaseSendOrder = CompletableDeferred<Unit>()
-            val parseStarted = CompletableDeferred<Unit>()
-            val parseStopped = CompletableDeferred<Unit>()
-            val releaseParse = CompletableDeferred<MarkdownDocumentFfi>()
+            val state = appState()
+            val sendOrderGate = SendGate()
+            val parseGate = ParseGate()
             val published = mutableListOf<String>()
             val controller =
-                controller(
-                    appState = appState,
+                parsedTextController(
+                    appState = state,
                     markdownParser = { text ->
-                        if (text == "cancelled") {
-                            parseStarted.complete(Unit)
-                            try {
-                                releaseParse.await()
-                            } finally {
-                                parseStopped.complete(Unit)
-                            }
-                        } else {
-                            styledDocument()
-                        }
+                        if (text == "cancelled") parseGate.awaitDocument() else styledMarkdown()
                     },
-                    textPublisher = { _, _, _, text ->
-                        published += text
-                        sentSummary()
-                    },
-                )
-            val holder =
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    appState.withConversationTextSendOrder(ACCOUNT_REF, GROUP_ID) {
-                        releaseSendOrder.await()
-                    }
+                ) { _, _, _, text ->
+                    published += text
+                    sentSummary()
                 }
+            val holder = holdTextSendOrder(state, sendOrderGate)
             val send = async(start = CoroutineStart.UNDISPATCHED) { controller.send("cancelled") }
             try {
-                withTimeout(5_000) { parseStarted.await() }
+                withTimeout(5_000) { parseGate.started.await() }
                 send.cancelAndJoin()
-                assertTrue("structured cancellation must stop the parser", parseStopped.isCompleted)
-                assertFalse(releaseParse.isCompleted)
+                assertTrue("structured cancellation must stop the parser", parseGate.stopped.isCompleted)
+                assertFalse(parseGate.release.isCompleted)
                 assertTrue(published.isEmpty())
-                releaseSendOrder.complete(Unit)
+                sendOrderGate.open()
                 holder.join()
                 controller.send("next")
                 assertEquals("the cancelled child must never reach native publication", listOf("next"), published)
             } finally {
-                releaseParse.complete(emptyMarkdownDocument())
-                releaseSendOrder.complete(Unit)
+                parseGate.complete()
+                sendOrderGate.open()
                 send.cancelAndJoin()
                 holder.cancelAndJoin()
                 controller.onCleared()
@@ -714,13 +557,12 @@ class ConversationSendOptimisticPublicationTest {
     fun bubbleIsPublishedBeforeTheNetworkPublishRuns() =
         runBlocking {
             var bubbleVisibleAtPublish = false
-            val controller =
-                controller(
-                    textPublisher = { _, _, _, _ ->
-                        bubbleVisibleAtPublish = controller().timeline.singleOrNull()?.status == MessageStatus.Pending
-                        sentSummary()
-                    },
-                )
+            lateinit var controller: ConversationController
+            controller =
+                parsedTextController { _, _, _, _ ->
+                    bubbleVisibleAtPublish = controller.timeline.singleOrNull()?.status == MessageStatus.Pending
+                    sentSummary()
+                }
             controller.send("hello")
             assertTrue("the optimistic bubble must precede the first publish attempt", bubbleVisibleAtPublish)
             assertEquals(MessageStatus.Sent, controller.timeline.single().status)
@@ -730,19 +572,15 @@ class ConversationSendOptimisticPublicationTest {
     @Test
     fun bubblePublishesWhileTheGroupCommitLockIsHeldElsewhere() =
         runBlocking {
-            val appState = testAppState()
-            val releaseLock = CompletableDeferred<Unit>()
-            val lockHeld = CompletableDeferred<Unit>()
+            val state = appState()
+            val lockGate = SendGate()
             var accepted = 0
-            val controller = controller(appState = appState, textPublisher = { _, _, _, _ -> sentSummary() })
+            val controller = parsedTextController(appState = state) { _, _, _, _ -> sentSummary() }
             val holder =
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    appState.withGroupCommitLock(ACCOUNT_REF, GROUP_ID) {
-                        lockHeld.complete(Unit)
-                        releaseLock.await()
-                    }
+                    state.withGroupCommitLock(ACCOUNT_REF, GROUP_ID) { lockGate.pause() }
                 }
-            lockHeld.await()
+            lockGate.entered.await()
             val send =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.send("hello", onAccepted = { accepted += 1 })
@@ -750,7 +588,7 @@ class ConversationSendOptimisticPublicationTest {
             assertEquals("a held commit lock must not delay the bubble", 1, controller.timeline.size)
             assertEquals(MessageStatus.Pending, controller.timeline.single().status)
             assertEquals(1, accepted)
-            releaseLock.complete(Unit)
+            lockGate.open()
             holder.join()
             send.await()
             assertEquals(MessageStatus.Sent, controller.timeline.single().status)
@@ -763,21 +601,13 @@ class ConversationSendOptimisticPublicationTest {
             val releaseFirstPublish = CompletableDeferred<Unit>()
             var publishes = 0
             val controller =
-                controller(
-                    textPublisher = { _, _, _, _ ->
-                        publishes += 1
-                        if (publishes == 1) releaseFirstPublish.await()
-                        sentSummary("c$publishes".padEnd(2, '0').repeat(32).take(64))
-                    },
-                )
-            val first =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    controller.send("first")
+                parsedTextController { _, _, _, _ ->
+                    publishes += 1
+                    if (publishes == 1) releaseFirstPublish.await()
+                    sentSummary("c$publishes".padEnd(2, '0').repeat(32).take(64))
                 }
-            val second =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    controller.send("second")
-                }
+            val first = async(start = CoroutineStart.UNDISPATCHED) { controller.send("first") }
+            val second = async(start = CoroutineStart.UNDISPATCHED) { controller.send("second") }
             assertEquals(
                 "the second bubble must not wait for the first send's round-trip",
                 listOf("first", "second"),
@@ -794,43 +624,22 @@ class ConversationSendOptimisticPublicationTest {
     @Test
     fun rejectedHandoffKeepsTheDraftAndPublishesNothing() =
         runBlocking {
-            val appState = testAppState()
-            appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("kept draft"))
+            val state = appState()
+            state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("kept draft"))
             var accepted = 0
             // A projected non-member cannot hand a send off; the guard must
             // fake nothing and leave the draft in place.
             val controller =
                 ConversationController(
-                    appState = appState,
+                    appState = state,
                     initialGroup = group(selfMembership = SelfMembershipFfi.REMOVED),
                     textPublisher = { _, _, _, _ -> error("must not publish") },
                 )
-            appState.sendConversationText(controller, "kept draft") { accepted += 1 }
+            state.sendConversationText(controller, "kept draft") { accepted += 1 }
             assertEquals(0, accepted)
             assertTrue(controller.timeline.isEmpty())
-            assertEquals("kept draft", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals("kept draft", state.draftFor(ACCOUNT_REF, GROUP_ID))
         }
-
-    private var builtController: ConversationController? = null
-
-    /** Returns the controller exposed to a publisher assertion during construction. */
-    private fun controller(): ConversationController = requireNotNull(builtController)
-
-    /** Builds one member-verified controller with injectable parse and publish boundaries. */
-    private fun controller(
-        appState: WhiteNoiseAppState = testAppState(),
-        markdownParser: suspend (String) -> MarkdownDocumentFfi = {
-            StateRecords.markdown()
-        },
-        textPublisher: suspend (String?, String, String, String) -> SendSummaryFfi,
-    ): ConversationController =
-        ConversationController(
-            appState = appState,
-            initialGroup = group(),
-            initialMemberSnapshot = memberSnapshot(),
-            textPublisher = textPublisher,
-            markdownParser = markdownParser,
-        ).also { builtController = it }
 }
 
 /** Mounted reply and dictation use the same accepted-send reveal as plain text. */
@@ -842,21 +651,21 @@ class ConversationSendVariantsRevealTest {
     fun pickerSendRetainsThePendingReplyForTheDraft() =
         runBlocking {
             val replies = mutableListOf<String?>()
-            val appState = testAppState()
+            val state = appState()
             val controller =
-                controller(appState, textPublisher = { reply, _, _, _ ->
+                parsedTextController(appState = state) { reply, _, _, _ ->
                     replies += reply
                     sentSummary(replies.size.toString().padStart(64, '0'))
-                })
+                }
             try {
                 controller.send("original")
-                val target = controller.timeline.single().record
+                val target = controller.soleTimelineRecord
                 controller.replyingTo = target
-                appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("kept draft"), textChanged = true)
+                state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("kept draft"), textChanged = true)
                 controller.send("https://media.giphy.com/media/cat/giphy.gif\nvia GIPHY", consumeReply = false)
                 assertEquals(listOf<String?>(null, null), replies)
                 assertEquals(target, controller.replyingTo)
-                assertEquals("kept draft", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+                assertEquals("kept draft", state.draftFor(ACCOUNT_REF, GROUP_ID))
                 controller.send("the reply")
                 assertEquals(target.messageIdHex, replies.last())
                 assertEquals(null, controller.replyingTo)
@@ -871,13 +680,13 @@ class ConversationSendVariantsRevealTest {
         runBlocking {
             var expectedReply: String? = null
             val controller =
-                controller(textPublisher = { reply, _, _, _ ->
+                parsedTextController { reply, _, _, _ ->
                     assertEquals(expectedReply, reply)
                     sentSummary(if (expectedReply == null) CONFIRMED_MESSAGE_ID else "reply-confirmed")
-                })
+                }
             try {
                 controller.send("original")
-                controller.replyingTo = controller.timeline.single().record
+                controller.replyingTo = controller.soleTimelineRecord
                 expectedReply = CONFIRMED_MESSAGE_ID
                 controller.send("a reply")
                 assertAcceptedHistoryReveal(controller)
@@ -891,28 +700,16 @@ class ConversationSendVariantsRevealTest {
     @Test
     fun acceptedDictationFromHistorySnapsToItsPublishedTail() =
         runBlocking {
-            val appState = testAppState()
-            val controller = controller(appState = appState, textPublisher = { _, _, _, _ -> sentSummary() })
-            appState.attachConversationController(controller)
-            val request =
-                ConversationDictationSendRequest(
-                    accountRef = ACCOUNT_REF,
-                    groupIdHex = GROUP_ID,
-                    expectedDraftRevision = appState.composerDraftGeneration(ACCOUNT_REF, GROUP_ID),
-                    expectedDraftText = "",
-                    payload = "dictated from history",
-                )
+            val state = appState()
+            val controller = parsedTextController(appState = state) { _, _, _, _ -> sentSummary() }
+            state.attachConversationController(controller)
+            val request = state.dictationSendRequest(payload = "dictated from history")
             try {
-                assertTrue(appState.sendDictationTranscriptIfOriginUnchanged(request))
+                assertTrue(state.sendDictationTranscriptIfOriginUnchanged(request))
                 assertAcceptedHistoryReveal(controller)
-                assertEquals(
-                    "dictated from history",
-                    controller.timeline
-                        .single()
-                        .record.plaintext,
-                )
+                assertEquals("dictated from history", controller.soleTimelineRecord.plaintext)
             } finally {
-                appState.detachConversationController(controller)
+                state.detachConversationController(controller)
                 controller.onCleared()
             }
         }
@@ -926,47 +723,14 @@ class ConversationSendVariantsRevealTest {
         assertTrue(writer.animatedIndexes.isEmpty())
         assertTrue(coordinator.isFollowingTail)
     }
-
-    /** Creates a member-verified controller without network or protocol fixtures. */
-    private fun controller(
-        appState: WhiteNoiseAppState = testAppState(),
-        textPublisher: suspend (String?, String, String, String) -> SendSummaryFfi,
-    ): ConversationController =
-        ConversationController(
-            appState = appState,
-            initialGroup = group(),
-            initialMemberSnapshot = memberSnapshot(),
-            textPublisher = textPublisher,
-            markdownParser = { emptyMarkdownDocument() },
-        )
 }
 
-/** Attaches a one-row chat list so optimistic bridge behavior is observable. */
-private fun attachedChats(appState: WhiteNoiseAppState): ChatsController =
-    ChatsController(
-        appState = appState,
-        initialAccountRef = ACCOUNT_REF,
-        memberSnapshotLoader = { _, _ -> emptyList() },
-    ).also { chats ->
-        chats.setChatListVisible(false)
-        chats.applyChatListRow(notificationChatListRow().copy(groupIdHex = GROUP_ID))
-        chats.setChatListVisible(true)
-        appState.attachChatsController(chats)
-    }
-
-/** Replaces the mounted controller through the production handoff path. */
-private fun replaceChats(
-    appState: WhiteNoiseAppState,
-    original: ChatsController,
-): ChatsController =
-    ChatsController(
-        appState = appState,
-        initialAccountRef = ACCOUNT_REF,
-        memberSnapshotLoader = { _, _ -> emptyList() },
-    ).also { replacement ->
-        appState.replaceChatsController(original, replacement)
-        original.onCleared()
-    }
+private fun attachedVisibleChats(state: WhiteNoiseAppState): ChatsController =
+    attachedChats(
+        appState = state,
+        row = notificationChatListRow().copy(groupIdHex = GROUP_ID),
+        visible = true,
+    )
 
 /** Creates a newer authoritative row for parse-versus-incoming ordering races. */
 private fun incomingRow(
@@ -980,53 +744,6 @@ private fun incomingRow(
     activitySortAt = timelineAt,
     updatedAt = timelineAt,
 )
-
-/** Supplies a non-empty document so the delayed hydration rebind is observable. */
-private fun styledDocument() =
-    StateRecords.markdown(
-        blocks = listOf(MarkdownBlockFfi.Paragraph(inlines = emptyList())),
-        blankLinesBefore = ByteArray(1),
-    )
-
-/** Represents a completed parser attempt that produced no structured blocks. */
-private fun emptyMarkdownDocument(): MarkdownDocumentFfi {
-    val emptyBlocks = emptyList<MarkdownBlockFfi>()
-    return StateRecords.markdown(blocks = emptyBlocks)
-}
-
-/** Returns a successful typed disposition for the requested confirmed message id. */
-private fun sentSummary(messageId: String = CONFIRMED_MESSAGE_ID) =
-    StateRecords.sendSummary(
-        messageIds = listOf(messageId),
-    )
-
-/** Provides the account-pinned state required by optimistic conversation sends. */
-private fun testAppState(): WhiteNoiseAppState =
-    WhiteNoiseAppState(
-        context = ApplicationProvider.getApplicationContext<Context>(),
-        draftStore = DraftStore(sendTestDraftPersistence()),
-        accountIdHexResolver = { ACCOUNT_ID },
-        accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
-        activeAccountRef = ACCOUNT_REF,
-    )
-
-/** Seeds verified local membership so send guards admit the fixture account. */
-private fun memberSnapshot() =
-    GroupMemberSnapshot(
-        listOf(AppGroupMemberRecordFfi(memberIdHex = ACCOUNT_ID, account = ACCOUNT_REF, local = true)),
-    )
-
-/** Creates the stable group generation shared by the controller and member fixture. */
-private fun group(selfMembership: SelfMembershipFfi = SelfMembershipFfi.MEMBER) =
-    StateRecords.groupRecord(
-        groupIdHex = GROUP_ID,
-        profilePresent = true,
-        name = "Send group",
-        admins = listOf(ACCOUNT_ID),
-        relays = listOf("wss://relay.example"),
-        nostrGroupIdHex = "04".repeat(32),
-        selfMembership = selfMembership,
-    )
 
 /** Records the logical list row selected by the production Send reveal command. */
 private class RecordingSendRevealWriter : ConversationScrollWriter {
@@ -1051,21 +768,3 @@ private class RecordingSendRevealWriter : ConversationScrollWriter {
         animatedIndexes += index
     }
 }
-
-private const val ACCOUNT_REF = "alice"
-private val ACCOUNT_ID = "a1".repeat(32)
-private val GROUP_ID = "b2".repeat(32)
-private val CONFIRMED_MESSAGE_ID = "c3".repeat(32)
-
-/** Keeps send-test drafts process-local while honoring the production persistence boundary. */
-private fun sendTestDraftPersistence(): DraftPersistence =
-    object : DraftPersistence {
-        /** Starts every fixture without persisted composer text. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Accepts fixture writes without touching disk. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }

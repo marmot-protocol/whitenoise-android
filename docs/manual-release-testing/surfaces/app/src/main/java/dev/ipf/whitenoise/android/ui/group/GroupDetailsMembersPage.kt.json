@@ -14,11 +14,20 @@
     ],
     "settings_controls": [
       {
-        "surface": "string:see_all_members",
+        "surface": "string:members",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
-        "anchor": "R.string.see_all_members",
+        "anchor": "R.string.members",
         "test_ids": [
           "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:group_members_pending_summary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
+        "anchor": "R.string.group_members_pending_summary",
+        "test_ids": [
+          "GRP-001",
+          "GRP-051"
         ]
       }
     ],
@@ -42,11 +51,20 @@
         ]
       },
       {
-        "surface": "R.string.see_all_members",
+        "surface": "R.string.members",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
-        "anchor": "R.string.see_all_members",
+        "anchor": "R.string.members",
         "test_ids": [
           "GRP-001"
+        ]
+      },
+      {
+        "surface": "R.string.group_members_pending_summary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
+        "anchor": "R.string.group_members_pending_summary",
+        "test_ids": [
+          "GRP-001",
+          "GRP-051"
         ]
       }
     ]

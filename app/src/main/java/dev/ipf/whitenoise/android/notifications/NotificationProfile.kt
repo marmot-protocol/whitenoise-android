@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import java.time.DayOfWeek
 
 /** Most profiles one device keeps; the list screen hides its add action at this count. */
@@ -134,9 +135,5 @@ internal data class ActiveNotificationProfile(
 )
 
 /** Trims [name] and caps it at [MAX_NOTIFICATION_PROFILE_NAME_CODE_POINTS] code points. */
-internal fun normalizedNotificationProfileName(name: String): String {
-    val trimmed = name.trim()
-    val count = trimmed.codePointCount(0, trimmed.length)
-    if (count <= MAX_NOTIFICATION_PROFILE_NAME_CODE_POINTS) return trimmed
-    return trimmed.substring(0, trimmed.offsetByCodePoints(0, MAX_NOTIFICATION_PROFILE_NAME_CODE_POINTS)).trimEnd()
-}
+internal fun normalizedNotificationProfileName(name: String): String =
+    ProfileSanitizer.safeTake(name.trim(), MAX_NOTIFICATION_PROFILE_NAME_CODE_POINTS).trimEnd()

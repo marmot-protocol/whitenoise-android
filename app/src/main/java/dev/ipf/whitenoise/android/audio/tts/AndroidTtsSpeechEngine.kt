@@ -44,6 +44,7 @@ internal class AndroidTtsSpeechEngine(
     private val providerRouteIsCurrent: () -> Boolean = { true },
 ) : TtsSpeechEngine {
     private val retired = AtomicBoolean()
+    private val detached = AtomicBoolean()
 
     @Volatile
     private var enforceOfflineVoice = requireOfflineVoice
@@ -108,14 +109,18 @@ internal class AndroidTtsSpeechEngine(
             preparedLanguageChanges.withLock {
                 withContext(Dispatchers.IO) { setLanguageWhenSilent(locale, isCurrent) }
             }
-        val canWarm = status >= TextToSpeech.LANG_AVAILABLE && enforceOfflineVoice
-        if (canWarm && !retired.get() && isCurrent()) {
+        if (status >= TextToSpeech.LANG_AVAILABLE && canWarmCatalogue() && isCurrent()) {
             handOff.execute {
-                if (enforceOfflineVoice && !retired.get() && isCurrent()) voiceCatalogue?.warmUp()
+                // isCurrent() is scoped to the preflight lifetime and expires as soon as prepareLanguage()
+                // returns its ticket. Guard deferred warm-up on handle lifetime (retirement/detachment);
+                // ConnectedTtsVoiceCatalogue.warmUp() enforces catalogue release and sole-bindable-engine checks.
+                if (canWarmCatalogue()) voiceCatalogue?.warmUp()
             }
         }
         return status
     }
+
+    private fun canWarmCatalogue(): Boolean = enforceOfflineVoice && !retired.get() && !detached.get()
 
     /** Runs one language change, serialized with others; see [setLanguage] and [setLanguageWhenSilent]. */
     private fun changeLanguage(
@@ -237,6 +242,7 @@ internal class AndroidTtsSpeechEngine(
         onRangeStart: (String?, Int, Int, Int) -> Unit,
         onStop: (String?, Boolean) -> Unit,
     ) {
+        detached.set(false)
         handOffs.onRefused = onError
         textToSpeech.setOnUtteranceProgressListener(
             androidTtsProgressListener(
@@ -262,6 +268,7 @@ internal class AndroidTtsSpeechEngine(
 
     /** Detaches the queue listener before an engine is replaced or released. */
     override fun clearCallbacks() {
+        detached.set(true)
         handOffs.onRefused = null
         textToSpeech.setOnUtteranceProgressListener(null)
         playback.track(false)

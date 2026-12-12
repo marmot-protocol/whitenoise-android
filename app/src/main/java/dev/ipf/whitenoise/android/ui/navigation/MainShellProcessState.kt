@@ -87,7 +87,14 @@ internal class MainShellProcessState(
         val controller =
             ChatsController(
                 appState = appState,
-                initialConnectionAttemptClaim = ::claimInitialConnectionPresentation,
+                initialConnectionAttemptClaim = {
+                    if (!initialConnectionPresentationAvailable) {
+                        false
+                    } else {
+                        initialConnectionPresentationAvailable = false
+                        true
+                    }
+                },
             )
         chatListHosts.anyStarted?.let(controller::setChatListHostStarted)
         chatsEntry =
@@ -109,13 +116,6 @@ internal class MainShellProcessState(
 
     /** Pauses the retained chat list's visible publication while no shell Activity is started. */
     fun observeChatListHost(lifecycle: Lifecycle) = chatListHosts.observe(lifecycle)
-
-    /** Grants the cold-process connection presentation exactly once. */
-    private fun claimInitialConnectionPresentation(): Boolean {
-        if (!initialConnectionPresentationAvailable) return false
-        initialConnectionPresentationAvailable = false
-        return true
-    }
 
     /** Reuses a conversation only within its captured media session, retaining its route and scroll hints. */
     fun conversationController(
@@ -169,6 +169,19 @@ internal class MainShellProcessState(
             entry.runtimeGeneration == runtimeGeneration &&
             entry.controller.boundAccountRef == activeAccountRef &&
             entry.controller.hasLoadedLocalSnapshot
+    }
+
+    /** Returns the already-bound chats controller when its local snapshot is loaded; never rebinds. */
+    fun retainedChatsController(
+        accountRef: String?,
+        runtimeGeneration: Int,
+    ): ChatsController? {
+        val entry = chatsEntry ?: return null
+        val ownerMatches =
+            accountRef != null && entry.accountRef == accountRef && entry.runtimeGeneration == runtimeGeneration
+        return entry.controller.takeIf {
+            ownerMatches && it.boundAccountRef == accountRef && it.hasLoadedLocalSnapshot
+        }
     }
 
     /** Returns only the current account/runtime's unfinished projection owner for startup recovery. */

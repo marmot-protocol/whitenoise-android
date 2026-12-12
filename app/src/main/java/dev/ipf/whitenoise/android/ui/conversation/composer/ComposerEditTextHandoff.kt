@@ -34,9 +34,10 @@ internal fun editTextChange(
     return remember(editMotion, imeSelection, highlightMentionChips) {
         { incoming ->
             val previous = imeSelection.readAcceptedValue().text
-            val projected = imeSelection.project(incoming, highlightMentionChips)
-            if (projected.text != previous) editMotion?.onUserDraftChanged()
-            latestOnValueChange.value(projected)
+            imeSelection.applyValueChange(incoming, highlightMentionChips) { resolved ->
+                if (resolved.text != previous) editMotion?.onUserDraftChanged()
+                latestOnValueChange.value(resolved)
+            }
         }
     }
 }

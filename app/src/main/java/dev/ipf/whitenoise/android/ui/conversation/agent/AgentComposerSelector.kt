@@ -164,6 +164,9 @@ internal fun AgentComposerSelector(
 ) {
     val shown = entries.firstOrNull { it.targeted } ?: entries.firstOrNull() ?: return
     val anyWorking = entries.any { it.status == AgentStatus.Working }
+    val waitingEntry =
+        entries.firstOrNull { it.status == AgentStatus.WaitingForYou }
+            ?: entries.firstOrNull { it.status == AgentStatus.Waiting }
     var expanded by remember { mutableStateOf(false) }
     var order by remember { mutableStateOf(emptyList<String>()) }
     var anchor by remember { mutableStateOf(IntRect.Zero) }
@@ -175,6 +178,7 @@ internal fun AgentComposerSelector(
             enabled = enabled,
             agentCount = entries.size,
             anyWorking = anyWorking,
+            waitingEntry = waitingEntry,
             onClick = {
                 if (expanded) {
                     expanded = false
@@ -222,19 +226,11 @@ internal fun AgentSelectorButton(
     enabled: Boolean = true,
     agentCount: Int = 1,
     anyWorking: Boolean = entry.status == AgentStatus.Working,
+    waitingEntry: AgentSelectorEntry? =
+        entry.takeIf { it.status == AgentStatus.WaitingForYou || it.status == AgentStatus.Waiting },
 ) {
     val multiUntargeted = agentCount > 1 && !entry.targeted
-    val description =
-        if (multiUntargeted) {
-            stringResource(R.string.agent_selector_description_several, agentCount)
-        } else {
-            val status = stringResource(entry.status.selectorDescription, entry.name)
-            if (entry.targeted) {
-                stringResource(R.string.agent_selector_description_with_target, status, entry.name)
-            } else {
-                status
-            }
-        }
+    val description = agentSelectorDescription(entry, agentCount, multiUntargeted, waitingEntry)
     val press = remember { MutableInteractionSource() }
     Box(
         modifier
@@ -282,6 +278,39 @@ internal fun AgentSelectorButton(
         }
     }
 }
+
+/** Builds the collapsed button's TalkBack label, preserving waiting-agent cues across untargeted multi-agent slots. */
+@Composable
+private fun agentSelectorDescription(
+    entry: AgentSelectorEntry,
+    agentCount: Int,
+    multiUntargeted: Boolean,
+    waitingEntry: AgentSelectorEntry?,
+): String =
+    if (multiUntargeted) {
+        when (waitingEntry?.status) {
+            AgentStatus.WaitingForYou ->
+                stringResource(
+                    R.string.agent_selector_description_several_waiting_for_you,
+                    agentCount,
+                    waitingEntry.name,
+                )
+            AgentStatus.Waiting ->
+                stringResource(
+                    R.string.agent_selector_description_several_waiting,
+                    agentCount,
+                    waitingEntry.name,
+                )
+            else -> stringResource(R.string.agent_selector_description_several, agentCount)
+        }
+    } else {
+        val status = stringResource(entry.status.selectorDescription, entry.name)
+        if (entry.targeted) {
+            stringResource(R.string.agent_selector_description_with_target, status, entry.name)
+        } else {
+            status
+        }
+    }
 
 /** Neutral Agents glyph on the shared 28 dp circle when several untargeted agents share the chat. */
 @Composable

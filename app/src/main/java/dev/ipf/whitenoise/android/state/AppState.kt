@@ -4605,12 +4605,6 @@ class WhiteNoiseAppState private constructor(
 
     internal val profilePresentationEpochForCompose: Int get() = profiles.profilePresentationEpochForCompose
 
-    internal fun preWarmProfileAvatar(
-        accountIdHex: String,
-        domain: dev.ipf.whitenoise.android.media.MediaTrustDomain = AvatarImageLoader.publicProfiles(),
-        isEligible: () -> Boolean = { true },
-    ) = profiles.preWarmProfileAvatar(accountIdHex, domain, isEligible)
-
     fun requestProfile(accountIdHex: String) = profiles.requestProfile(accountIdHex)
 
     fun requestProfiles(accountIdHexes: Iterable<String>) = profiles.requestProfiles(accountIdHexes)

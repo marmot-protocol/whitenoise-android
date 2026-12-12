@@ -34,6 +34,7 @@ name: preferences-chat-bubble-colors-reset
     enabled: true
 - tapOn:
     id: bubble_colors.save
+- back
 - runFlow: ../fixtures/reopen-chat-bubble-colors.yaml
 - scrollUntilVisible:
     element:
@@ -72,6 +73,7 @@ name: preferences-chat-bubble-colors-reset
     enabled: true
 - tapOn:
     id: bubble_colors.save
+- back
 - runFlow: ../fixtures/reopen-chat-bubble-colors.yaml
 - scrollUntilVisible:
     element:
@@ -101,6 +103,7 @@ name: preferences-chat-bubble-colors-reset
 - assertVisible:
     id: bubble_colors.save
     enabled: false
+- back
 - back
 - assertVisible:
     id: chat_info.list

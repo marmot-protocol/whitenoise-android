@@ -20,7 +20,7 @@ internal fun auditLogExportMimeType(file: File): String {
 /** Lists nonempty Marmot forensics files newest first. Key-reveal records have a separate purpose. */
 internal fun auditLogExportCandidates(files: List<AuditLogFileFfi>): List<AuditLogFileFfi> =
     files
-        .filter { it.sizeBytes > 0uL && it.fileName.endsWith(".jsonl") && it.fileName != "audit-key-reveal.jsonl" }
+        .filter { it.sizeBytes > 0uL && it.fileName.endsWith(".jsonl") && it.fileName != KEY_REVEAL_AUDIT_FILE }
         .sortedWith(compareByDescending<AuditLogFileFfi> { it.modifiedAtMs }.thenBy { it.path })
 
 /** Fetches the current on-device file inventory from MarmotKit. */
