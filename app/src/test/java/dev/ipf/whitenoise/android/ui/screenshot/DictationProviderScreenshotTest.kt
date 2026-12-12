@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.audio.ConversationDictationCallerAudioRequirement
 import dev.ipf.whitenoise.android.audio.ConversationDictationProvider
@@ -37,6 +38,7 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
             }
         }
         composeRule.onNodeWithTag("dictation_provider_choices").performScrollToNode(hasText("Engine"))
+        assertAlignedWithTitle("Example")
         composeRule.onNodeWithText("Engine").assertIsSelected()
         composeRule.onNodeWithText("In-app support not verified").assertIsDisplayed()
         composeRule.onNodeWithText("Works inside White Noise").assertDoesNotExist()
@@ -61,6 +63,7 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
         }
         composeRule.onNodeWithTag("dictation_provider_choices").performScrollToNode(hasText("Opens provider window"))
         composeRule.onNodeWithText("Opens provider window").assertIsDisplayed()
+        assertAlignedWithTitle("Example", rtl = true)
         val choices = composeRule.onNodeWithTag("dictation_provider_choices").getUnclippedBoundsInRoot()
         val engine = composeRule.onNodeWithText("Engine").assertIsSelected().getUnclippedBoundsInRoot()
         assertTrue(
@@ -80,6 +83,7 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
             .onNodeWithTag("dictation_provider_choices")
             .performScrollToNode(hasText("No speech provider found.", substring = true))
         composeRule.onNodeWithText("No speech provider found.", substring = true).assertIsDisplayed()
+        assertAlignedWithTitle("No speech provider found.")
         composeRule.onNodeWithText("Works inside White Noise").assertDoesNotExist()
         composeRule
             .onNodeWithTag("dictation_provider_choices")
@@ -94,6 +98,7 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
             .onNodeWithTag("dictation_provider_choices")
             .performScrollToNode(hasText("Finding speech providers…"))
         composeRule.onNodeWithText("Finding speech providers…").assertIsDisplayed()
+        assertAlignedWithTitle("Finding speech providers…")
         composeRule.onNodeWithText("No speech provider found.", substring = true).assertDoesNotExist()
         composeRule
             .onNodeWithTag("dictation_provider_choices")
@@ -143,6 +148,34 @@ class DictationProviderScreenshotTest : ShotsComposeTest() {
         composeRule
             .onNodeWithTag("dictation_provider_choices")
             .captureRoboImage("src/test/snapshots/dictation_provider_capabilities_light.png")
+    }
+
+    @Test fun loadingStatusAlignsWithTitleInRtl() = assertRtlStatus(null, "Finding speech providers…")
+
+    @Test fun emptyStatusAlignsWithTitleInRtl() = assertRtlStatus(emptyList(), "No speech provider found.")
+
+    private fun assertRtlStatus(
+        providers: List<ConversationDictationProvider>?,
+        label: String,
+    ) {
+        composeRule.setContent {
+            ShotsScaledTheme(darkTheme = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
+                DictationProviderSheet(providers, null, {}, {})
+            }
+        }
+        composeRule.onNodeWithTag("dictation_provider_choices").performScrollToNode(hasText(label, substring = true))
+        assertAlignedWithTitle(label, rtl = true)
+    }
+
+    private fun assertAlignedWithTitle(
+        label: String,
+        rtl: Boolean = false,
+    ) {
+        val sheet = composeRule.onNodeWithTag("dictation_provider_choices").getUnclippedBoundsInRoot()
+        val title = composeRule.onNodeWithText("Speech provider").getUnclippedBoundsInRoot()
+        val text = composeRule.onNodeWithText(label, substring = true).getUnclippedBoundsInRoot()
+        assertEquals("Title inset", 24.dp, if (rtl) sheet.right - title.right else title.left - sheet.left)
+        assertEquals("Start edge of $label", if (rtl) title.right else title.left, if (rtl) text.right else text.left)
     }
 
     private fun choice() =
