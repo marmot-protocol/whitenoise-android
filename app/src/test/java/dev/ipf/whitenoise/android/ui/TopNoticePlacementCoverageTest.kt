@@ -199,9 +199,10 @@ class TopNoticePlacementCoverageTest {
             "ConfirmationBubble must define TransientNotice.rendersAsAnchoredOverlay",
             "fun TransientNotice.rendersAsAnchoredOverlay(" in bubbleSource,
         )
-        val overlayPredicate = bubbleSource
-            .substringAfter("fun TransientNotice.rendersAsAnchoredOverlay(")
-            .substringBefore("\n}")
+        val overlayPredicate =
+            bubbleSource
+                .substringAfter("fun TransientNotice.rendersAsAnchoredOverlay(")
+                .substringBefore("\n\n")
         assertTrue(
             "Information notices opt into the overlay only when overlayInformation is enabled",
             "overlayInformation && kind == TransientNoticeKind.Information" in overlayPredicate,
