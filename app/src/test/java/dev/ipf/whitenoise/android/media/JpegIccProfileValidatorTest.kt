@@ -1,5 +1,10 @@
+@file:Suppress("MagicNumber") // Synthetic ICC/JPEG/PDF container fixtures follow their wire specs.
+
 package dev.ipf.whitenoise.android.media
 
+import dev.ipf.whitenoise.android.media.pdf.PdfMetadataField
+import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
+import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
