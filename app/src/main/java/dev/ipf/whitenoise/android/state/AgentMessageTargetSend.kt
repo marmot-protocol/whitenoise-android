@@ -104,8 +104,8 @@ internal fun eligibleControllerTargetHex(
     if (invalidState || storedHex == null) return null
     val isSelf = storedHex.equals(controller.conversationAccountIdHex, ignoreCase = true)
     val account = controller.conversationAccountRef
-    val blockedOrUnresolved =
-        account == null || controller.appState.runtimeMirrors.blocks.isBlockedOrUnresolved(account, storedHex)
+    val blocks = controller.appState.runtimeMirrors.blocks
+    val blockedOrUnresolved = account == null || blocks.isBlockedOrUnresolved(account, storedHex)
     val validMember =
         isGroupMemberTarget(
             targetHex = storedHex,
