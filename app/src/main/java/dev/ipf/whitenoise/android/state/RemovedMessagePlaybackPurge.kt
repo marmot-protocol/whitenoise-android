@@ -6,8 +6,12 @@ import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.PlaybackPlaintextName
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
+import dev.ipf.whitenoise.android.media.purgeMessageSharedPlaintext
+import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
+import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Whether the voice clip playing from [source] is one of [messageIdsHex] in this account and group. */
@@ -42,9 +46,11 @@ internal suspend fun WhiteNoiseAppState.purgeRemovedMessagePlayback(
             withContext(Dispatchers.IO) {
                 purgeMessagePlaybackPlaintext(appContext.cacheDir, messageIdsHex, ciphertextSha256)
             }
+        val removed = messageIdsHex + purged.map { it.messageIdHex }
+        val removedHashes = ciphertextSha256 + purged.mapNotNull { it.ciphertextSha256 }
+        purgeMessageSharedPlaintext(appContext, removed, removedHashes)
         withContext(Dispatchers.Main.immediate) {
             val source = VoicePlaybackController.state.value.source
-            val removed = messageIdsHex + purged.map { it.messageIdHex }
             if (shouldStopVoicePlaybackOnRemoval(source, accountRef, groupIdHex, removed)) {
                 VoicePlaybackController.stop()
             }
@@ -126,6 +132,14 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
             }
         }
         removeMessageDisplayThumbnails(account, groupIdHex, messageIdHex)
+    }
+}
+
+/** Flushes pending drafts and reaps aged `shared_media/` copies when the app leaves the foreground. */
+internal fun WhiteNoiseAppState.scheduleBackgroundDraftFlushAndSharedMediaSweep() {
+    mutationsScope.launch {
+        draftWriter.flush()
+        withContext(Dispatchers.IO) { sweepAgedSharedMedia(appContext, SHARED_MEDIA_MAX_AGE_MS) }
     }
 }
 

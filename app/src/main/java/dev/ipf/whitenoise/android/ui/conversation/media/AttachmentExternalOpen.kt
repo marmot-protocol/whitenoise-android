@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import kotlinx.coroutines.Dispatchers
@@ -126,13 +127,14 @@ internal suspend fun materializeDocumentAttachmentSource(
         withContext(Dispatchers.IO) {
             validatedAttachmentCacheFile(file) ?: run {
                 val permit =
-                    AttachmentCachePublication.capturePermit(attachmentKey)
+                    AttachmentCachePublication.capturePermit(attachmentKey, reference.ciphertextSha256)
                         ?: throw java.io.IOException("attachment cache publication unavailable")
                 resolveSource().use { source ->
                     withSharedPlaintextWrite(writeGeneration) {
                         if (!AttachmentCachePublication.publishSourceWithPermit(attachmentKey, file, source, permit)) {
                             throw java.io.IOException("attachment cache publication aborted")
                         }
+                        recordSharedMediaMessageFile(context, file, messageIdHex, reference.ciphertextSha256)
                         file
                     }
                 }

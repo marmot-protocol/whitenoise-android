@@ -150,6 +150,7 @@ internal fun rememberTextAttachmentNativeActions(
                                 reference = reference,
                                 chooserTitle = shareTitle,
                                 isCurrent = owned::isCurrent,
+                                messageIdHex = messageIdHex,
                             ) { attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) }
                         }.onFailure { failure ->
                             if (owned.isCurrent()) appState.presentOutboundShareFailure("TEXT_READER_SHARE", failure)

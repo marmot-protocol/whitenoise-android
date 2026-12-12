@@ -170,7 +170,10 @@ internal suspend fun shareSelectedPhotos(
         shareAttachmentsExternally(
             context = context,
             accountRef = accountRef,
-            attachments = photos.map { photo -> OutboundShareAttachment(photo.reference) { readPhoto(photo, source) } },
+            attachments =
+                photos.map { photo ->
+                    OutboundShareAttachment(photo.reference, photo.messageIdHex) { readPhoto(photo, source) }
+                },
             chooserTitle = chooserTitle,
             beforeLaunch = { requireSharedPhotosAvailable(unavailable()) },
         )

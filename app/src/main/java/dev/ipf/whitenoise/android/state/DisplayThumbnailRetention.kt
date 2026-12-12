@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.os.SystemClock
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.media.DisplayThumbnailSource
+import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
+import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -31,6 +33,7 @@ internal fun WhiteNoiseAppState.scheduleDisplayThumbnailReconciliation(): Job {
 
 /** A foreground return reuses a recent completed pass, because each pass reads native state for every source. */
 internal fun WhiteNoiseAppState.scheduleForegroundDisplayThumbnailReconciliation(): Job? {
+    mutationsScope.launch(Dispatchers.IO) { sweepAgedSharedMedia(appContext, SHARED_MEDIA_MAX_AGE_MS) }
     val completedAt = displayThumbnails.reconciledAtElapsedMillis
     val recent =
         completedAt != null &&

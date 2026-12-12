@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
  * [isCurrent] is checked again once the file is staged, so a reader closed or switched meanwhile opens no share sheet
  * and its staged plaintext is deleted.
  */
+@Suppress("LongParameterList")
 internal suspend fun shareAttachmentExternally(
     context: Context,
     accountRef: String,
@@ -25,11 +26,12 @@ internal suspend fun shareAttachmentExternally(
     reference: MediaAttachmentReferenceFfi,
     chooserTitle: String,
     isCurrent: suspend () -> Boolean,
+    messageIdHex: String? = null,
     plaintext: suspend () -> AttachmentPlaintext,
 ) = shareStagedAttachments(
     context = context,
     accountRef = accountRef,
-    sources = listOf(MessageShareAttachmentSource.Confirmed(attachmentIndex, reference)),
+    sources = listOf(MessageShareAttachmentSource.Confirmed(attachmentIndex, reference, messageIdHex)),
     chooserTitle = chooserTitle,
     beforeLaunch = { if (!isCurrent()) throw CancellationException("shared attachment owner changed") },
 ) { plaintext() }
@@ -37,6 +39,7 @@ internal suspend fun shareAttachmentExternally(
 /** One verified attachment of a multi-attachment share, read through [plaintext] only while it is staged. */
 internal class OutboundShareAttachment(
     val reference: MediaAttachmentReferenceFfi,
+    val messageIdHex: String? = null,
     val plaintext: suspend () -> AttachmentPlaintext,
 )
 
@@ -57,7 +60,7 @@ internal suspend fun shareAttachmentsExternally(
     // A source's index is its position here, so the same file attached to two messages is still staged twice.
     sources =
         attachments.mapIndexed { position, attachment ->
-            MessageShareAttachmentSource.Confirmed(position, attachment.reference)
+            MessageShareAttachmentSource.Confirmed(position, attachment.reference, attachment.messageIdHex)
         },
     chooserTitle = chooserTitle,
     beforeLaunch = beforeLaunch,

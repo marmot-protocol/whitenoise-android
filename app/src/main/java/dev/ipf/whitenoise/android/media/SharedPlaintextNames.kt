@@ -7,6 +7,7 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -21,6 +22,7 @@ internal fun isUnownedPrivateShare(name: String): Boolean {
 
 private const val SHARE_KEY_NAME = "shared_plaintext_filename_key"
 private const val SHARE_KEY_BYTES = 32
+private const val IDENTIFIER_TAG_BYTES = 16
 private const val UNSIGNED_BYTE_MASK = 0xff
 private const val SHARE_MAC = "HmacSHA256"
 private val keyLock = Any()
@@ -36,6 +38,29 @@ internal fun sharedPlaintextPrefix(
     return formatSharePrefix(mac.doFinal(accountRef.encodeToByteArray()))
 }
 
+/**
+ * Computes a domain-separated, install-local HMAC tag for a tracked shared-media identifier, or null when
+ * [createKeyIfMissing] is false and no install key exists yet. Call from disk IO.
+ */
+internal fun sharedPlaintextIdentifierTag(
+    context: Context,
+    domain: String,
+    value: String,
+    createKeyIfMissing: Boolean = true,
+): String? {
+    val normalized = value.trim().lowercase(Locale.ROOT)
+    if (normalized.isEmpty()) return null
+    val key =
+        if (createKeyIfMissing) {
+            sharedPlaintextKey(context.noBackupFilesDir)
+        } else {
+            existingSharedPlaintextKeyOrNull(context.noBackupFilesDir) ?: return null
+        }
+    val mac = Mac.getInstance(SHARE_MAC).apply { init(SecretKeySpec(key, SHARE_MAC)) }
+    val digest = mac.doFinal("$domain\u0000$normalized".encodeToByteArray())
+    return digest.take(IDENTIFIER_TAG_BYTES).joinToString("") { "%02x".format(it.toInt() and UNSIGNED_BYTE_MASK) }
+}
+
 /** Identifies older staged names for cleanup and new transcript staging outside the FileProvider roots. */
 internal fun legacySharedPlaintextPrefix(accountRef: String): String =
     formatSharePrefix(MessageDigest.getInstance("SHA-256").digest(accountRef.encodeToByteArray()))
@@ -44,6 +69,19 @@ private fun formatSharePrefix(bytes: ByteArray): String {
     val owner = bytes.joinToString("") { "%02x".format(it.toInt() and UNSIGNED_BYTE_MASK) }
     return "$ACCOUNT_SHARE_PREFIX${owner}_"
 }
+
+/** Reads the installation key when already persisted without creating one on a pure purge path. */
+private fun existingSharedPlaintextKeyOrNull(directory: File): ByteArray? =
+    synchronized(keyLock) {
+        val keyFile = AtomicFile(File(directory, SHARE_KEY_NAME))
+        val key =
+            try {
+                keyFile.readFully()
+            } catch (_: FileNotFoundException) {
+                return@synchronized null
+            }
+        key.takeIf { it.size == SHARE_KEY_BYTES }
+    }
 
 /** Atomically creates the installation key and verifies it is readable before staging any files. */
 private fun sharedPlaintextKey(directory: File): ByteArray =

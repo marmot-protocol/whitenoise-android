@@ -131,5 +131,6 @@ internal suspend fun shareLibraryFile(
     reference = row.reference,
     chooserTitle = chooserTitle,
     isCurrent = { currentRow()?.attachmentKey() == row.attachmentKey() },
+    messageIdHex = row.messageIdHex,
     plaintext = source,
 )

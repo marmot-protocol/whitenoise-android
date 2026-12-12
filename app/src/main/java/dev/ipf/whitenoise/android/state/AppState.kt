@@ -4249,7 +4249,7 @@ class WhiteNoiseAppState private constructor(
             appLock.onAppBackgrounded()
             conversationDictation.onAppBackgrounded()
             voiceNotes.onAppBackgrounded()
-            mutationsScope.launch { draftWriter.flush() }
+            scheduleBackgroundDraftFlushAndSharedMediaSweep()
             appLock.scheduleTtsStopAtLockBoundary()
         }
         if (foreground) {

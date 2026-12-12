@@ -3,19 +3,24 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.annotation.StringRes
+import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
+import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.share.OutboundShareStream
 import dev.ipf.whitenoise.android.share.launchOutboundShare
 import dev.ipf.whitenoise.android.share.outboundShareIntent
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import kotlinx.coroutines.CancellationException
 
 /**
  * Stream an already-materialized video into a share-safe FileProvider temp and
@@ -24,7 +29,7 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
  * keeps the `video/mp4` fallback; other types are normalized by the outbound
  * contract.
  */
-@Suppress("TooGenericExceptionCaught")
+@Suppress("LongParameterList", "TooGenericExceptionCaught")
 internal suspend fun shareVideo(
     context: android.content.Context,
     source: java.io.File,
@@ -32,28 +37,23 @@ internal suspend fun shareVideo(
     mediaType: String,
     chooserTitle: String,
     accountRef: String,
+    messageIdHex: String? = null,
+    ciphertextSha256: String? = null,
     beforeLaunch: () -> Unit = {},
 ): Result<Unit> =
     runCatchingCancellable {
+        val messageFence = AttachmentCachePublication.captureMessageFence()
         var stagedFile: java.io.File? = null
         try {
             val uri =
                 withSharedPlaintextWrite(captureSharedPlaintextWrite(accountRef)) {
-                    val dir = java.io.File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
-                    val file =
-                        java.io.File.createTempFile(
-                            "${sharedPlaintextPrefix(context, accountRef)}share_",
-                            sharedPlaintextSuffix(MediaPipeline.safeDisplayName(fileName)),
-                            dir,
-                        )
+                    val fenceCurrent =
+                        AttachmentCachePublication.isMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
+                    if (!fenceCurrent) throw CancellationException("shared video was removed")
+                    val (file, providerUri) =
+                        stageSharedVideoFile(context, source, fileName, accountRef, messageIdHex, ciphertextSha256)
                     stagedFile = file
-                    writeSharedMediaFile(file, source)
-                    androidx.core.content.FileProvider.getUriForFile(
-                        context,
-                        "${context.packageName}.fileprovider",
-                        file,
-                        MediaPipeline.safeDisplayName(fileName),
-                    )
+                    providerUri
                 }
             beforeLaunch()
             launchOutboundShare(
@@ -62,10 +62,42 @@ internal suspend fun shareVideo(
                 chooserTitle,
             ).getOrThrow()
         } catch (failure: Throwable) {
-            runCatching { stagedFile?.delete() }
+            stagedFile?.let { file ->
+                runCatching { file.delete() }
+                runCatching { forgetSharedMediaMessageFiles(context, listOf(file)) }
+            }
             throw failure
         }
     }
+
+@Suppress("LongParameterList")
+private fun stageSharedVideoFile(
+    context: android.content.Context,
+    source: java.io.File,
+    fileName: String,
+    accountRef: String,
+    messageIdHex: String?,
+    ciphertextSha256: String?,
+): Pair<java.io.File, Uri> {
+    val dir = java.io.File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
+    val safeName = MediaPipeline.safeDisplayName(fileName)
+    val file =
+        java.io.File.createTempFile(
+            "${sharedPlaintextPrefix(context, accountRef)}share_",
+            sharedPlaintextSuffix(safeName),
+            dir,
+        )
+    writeSharedMediaFile(file, source)
+    recordSharedMediaMessageFile(context, file, messageIdHex, ciphertextSha256)
+    val uri =
+        androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file,
+            safeName,
+        )
+    return file to uri
+}
 
 internal fun launchImageShare(
     context: android.content.Context,
@@ -85,6 +117,59 @@ internal fun launchImageShare(
             },
         )
     }
+
+/** Stages and launches an outbound share for one viewer page, binding the shared file to its message identity. */
+@Suppress("LongParameterList")
+internal suspend fun shareMediaViewerAttachment(
+    context: android.content.Context,
+    controller: ConversationController,
+    request: MediaViewerShareRequest,
+    chooserTitle: String,
+    isCurrent: suspend () -> Boolean,
+    requireOwner: () -> Unit,
+) {
+    val accountRef = checkNotNull(controller.conversationAccountRef)
+    if (dev.ipf.whitenoise.android.media.MediaReferenceSupport.isVideoMedia(request.reference)) {
+        withMaterializedVideoFile(
+            context,
+            controller,
+            request.messageIdHex,
+            request.attachmentIndex,
+            request.reference,
+            request.mine,
+        ) { file ->
+            shareVideo(
+                context = context,
+                source = file,
+                fileName = request.reference.fileName,
+                mediaType = request.reference.mediaType,
+                chooserTitle = chooserTitle,
+                accountRef = accountRef,
+                messageIdHex = request.messageIdHex,
+                ciphertextSha256 = request.reference.ciphertextSha256,
+                beforeLaunch = requireOwner,
+            ).getOrThrow()
+        }
+    } else {
+        shareAttachmentExternally(
+            context = context,
+            accountRef = accountRef,
+            attachmentIndex = request.attachmentIndex,
+            reference = request.reference,
+            chooserTitle = chooserTitle,
+            isCurrent = isCurrent,
+            messageIdHex = request.messageIdHex,
+        ) {
+            attachmentSource(
+                controller,
+                request.messageIdHex,
+                request.attachmentIndex,
+                request.reference,
+                request.mine,
+            )
+        }
+    }
+}
 
 /** Expected missing-handler outcomes stay non-diagnostic; operational failures retain their cause. */
 internal fun WhiteNoiseAppState.presentMediaLaunchFailure(

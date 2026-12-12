@@ -43,6 +43,12 @@ internal fun captureSharedPlaintextWrite(accountRef: String): SharedPlaintextWri
     return SharedPlaintextWrite(owner, sessionGeneration.get(), accountGenerations[owner]?.get() ?: 0L)
 }
 
+/** Runs [block] off the main thread under the shared-plaintext mutex so cleanup and writers stay serialized. */
+internal suspend fun <T> withSharedPlaintextLock(block: suspend () -> T): T =
+    withContext(Dispatchers.IO) {
+        sharedPlaintextMutex.withLock { block() }
+    }
+
 /** Serializes publication with cleanup and rejects a writer retired by either its account wipe or session teardown. */
 internal suspend fun <T> withSharedPlaintextWrite(
     permit: SharedPlaintextWrite,
@@ -151,6 +157,7 @@ private fun finishSharedPlaintextWipe(
         onFailure(area, error)
     }
     deleteSharedPlaintext(context, owners, includeUnscoped, reportFailure)
+    pruneMissingSharedMediaIndexEntries(context)
     wipeTranscriptSaveStaging(context.cacheDir, owners, reportFailure)
     if (!failed && !removePendingWipe(context, prefixes)) {
         onFailure(WIPE_PREFERENCES, IOException("could not record shared plaintext cleanup"))

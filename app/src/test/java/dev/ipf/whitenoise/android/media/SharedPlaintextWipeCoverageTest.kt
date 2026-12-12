@@ -5,9 +5,16 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.core.ConversationTranscriptExport
+import dev.ipf.whitenoise.android.ui.conversation.media.MessageShareAttachmentSource
+import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.stageMessageShareStreams
+import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepStaleSharedMedia
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -21,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
 // Drive recovery explicitly so Application.onCreate cannot consume the journal before the assertion.
@@ -195,6 +203,103 @@ class SharedPlaintextWipeCoverageTest {
             assertTrue(file.exists())
             assertTrue(context.revoked.isEmpty())
         }
+
+    /** Disappearing-message expiry and delete-for-everyone revoke grants and delete tracked shared_media copies. */
+    @Test
+    fun expiryAndDeletionRevokeGrantsAndDeleteTrackedSharedMediaCopies() =
+        runBlocking {
+            val context = RecordingRevocations(application)
+            val expiringDocRef = sharedMediaFixtureRef("expiring.pdf", "application/pdf", "11".repeat(32))
+            val deletedShareRef = sharedMediaFixtureRef("deleted.png", "image/png", "22".repeat(32))
+            val retainedRef = sharedMediaFixtureRef("retained.pdf", "application/pdf", "33".repeat(32))
+            val docFile =
+                materializeDocumentAttachment(context, "alice", "msg-doc-expire", 0, expiringDocRef) {
+                    "doc plaintext".encodeToByteArray()
+                }
+            val retainedFile =
+                materializeDocumentAttachment(context, "alice", "msg-keep", 0, retainedRef) {
+                    "keep plaintext".encodeToByteArray()
+                }
+            val sharedDir = File(context.cacheDir, MediaCacheDirs.SHARED)
+            val beforeShare = sharedDir.listFiles().orEmpty().mapTo(HashSet()) { it.name }
+            stageMessageShareStreams(
+                context,
+                "alice",
+                listOf(MessageShareAttachmentSource.Confirmed(0, deletedShareRef, "msg-share-delete")),
+            ) { AttachmentPlaintext.Bytes("share plaintext".encodeToByteArray()) }
+            val shareFile = sharedDir.listFiles().orEmpty().single { it.name !in beforeShare }
+
+            val expired =
+                purgeMessageSharedPlaintext(
+                    context = context,
+                    messageIdsHex = emptySet(),
+                    ciphertextSha256 = setOf(expiringDocRef.ciphertextSha256),
+                ) { _, error -> throw AssertionError(error) }
+            assertEquals(setOf(docFile.name), expired)
+            assertFalse(docFile.exists())
+            assertTrue(docFile.name in context.revoked)
+            assertTrue(shareFile.exists())
+            assertTrue(retainedFile.exists())
+
+            val deleted =
+                purgeMessageSharedPlaintext(
+                    context = context,
+                    messageIdsHex = setOf("msg-share-delete"),
+                ) { _, error -> throw AssertionError(error) }
+            assertEquals(setOf(shareFile.name), deleted)
+            assertFalse(shareFile.exists())
+            assertTrue(shareFile.name in context.revoked)
+            assertTrue(retainedFile.exists())
+        }
+
+    /** Age-based shared_media sweep revokes grants and deletes only files older than the threshold. */
+    @Test
+    fun agedSharedMediaSweepRevokesGrantsAndDeletesExpiredFilesOnly() {
+        val context = RecordingRevocations(application)
+        val prefix = sharedPlaintextPrefix(context, "alice")
+        val stale = share(MediaCacheDirs.SHARED, prefix + "document_stale.pdf")
+        val fresh = share(MediaCacheDirs.SHARED, prefix + "document_fresh.pdf")
+        val now = System.currentTimeMillis()
+        assertTrue(stale.setLastModified(now - 60_000L))
+        assertTrue(fresh.setLastModified(now))
+
+        sweepAgedSharedMedia(context, maxAgeMillis = 10_000L)
+
+        assertFalse(stale.exists())
+        assertTrue(fresh.exists())
+        assertEquals(listOf(stale.name), context.revoked)
+    }
+
+    /** FileProvider XML must not export the unused video_attachments cache directory. */
+    @Test
+    fun filePathsXmlOmitsVideoAttachments() {
+        val document =
+            DocumentBuilderFactory
+                .newInstance()
+                .newDocumentBuilder()
+                .parse(appModuleFile("src/main/res/xml/file_paths.xml"))
+        val nodes = document.documentElement.childNodes
+        for (index in 0 until nodes.length) {
+            val attrs = nodes.item(index).attributes ?: continue
+            val name = attrs.getNamedItem("name")?.nodeValue.orEmpty()
+            val path = attrs.getNamedItem("path")?.nodeValue.orEmpty()
+            assertFalse("file_paths.xml must not declare name=video_attachments", name == "video_attachments")
+            assertFalse("file_paths.xml must not expose video_attachments", "video_attachments" in path)
+        }
+    }
+
+    private fun sharedMediaFixtureRef(
+        fileName: String,
+        mediaType: String,
+        ciphertextSha256: String,
+    ) = attachmentReference(
+        locators = listOf(MediaLocatorFfi("blossom-v1", "https://media.example/$fileName")),
+        ciphertextSha256 = ciphertextSha256,
+        plaintextSha256 = "bb".repeat(32),
+        nonceHex = "cc".repeat(12),
+        fileName = fileName,
+        mediaType = mediaType,
+    )
 
     private fun share(
         directory: String,
