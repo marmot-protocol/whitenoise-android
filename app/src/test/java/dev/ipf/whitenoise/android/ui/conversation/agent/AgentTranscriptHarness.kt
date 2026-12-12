@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
@@ -44,6 +45,7 @@ internal class AgentTranscriptHarness {
                 activeAccountRef = ACCOUNT_REF,
                 profileDisplayNameReader = { id -> names[id] },
             )
+        state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)
         runBlocking { state.warmProfilePresentationsBlocking(names.keys.toList()) }
         return state
     }

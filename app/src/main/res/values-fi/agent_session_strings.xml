@@ -92,6 +92,10 @@
     <string name="agent_needs_you_review">Tarkista</string>
     <string name="agent_needs_you_review_description">Tarkista agentin %1$s pyyntö</string>
     <string name="agent_selector_description_several">%1$d agenttia tässä keskustelussa. Agentin valinnat</string>
+    <string name="agent_selector_description_several_waiting_for_you">%1$d agenttia tässä keskustelussa, %2$s odottaa sinua. Agentin valinnat</string>
+    <string name="agent_selector_description_several_waiting">%1$d agenttia tässä keskustelussa, %2$s odottaa vastausta. Agentin valinnat</string>
     <string name="agent_overview_no_session_status">Ei aktiivista istuntoa</string>
     <string name="agent_overview_no_session_message">Istunnon ohjaimet eivät ole vielä saatavilla tälle agentille. Avaa Toiminta alta nähdäksesi keskustelun tapahtumat.</string>
+    <string name="agent_account_badge_label">Agentti</string>
+    <string name="agent_account_badge_description">Tekoälyagentti</string>
 </resources>

@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +51,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -96,7 +94,6 @@ import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
 import dev.ipf.whitenoise.android.translation.translateMessage
 import dev.ipf.whitenoise.android.translation.translationSourceRevision
-import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.LocalReceivedEmoji
@@ -1135,7 +1132,7 @@ internal fun MessageBubble(
                             right = rightSwipe != SwipeAction.Off,
                             onDistance = { distance, direction ->
                                 swipeDirection = direction
-                                replySwipe.dragTo(distance)
+                                replySwipe.dragTo(distance, direction)
                             },
                             onRelease = { direction -> replySwipe.release { commitSwipe(direction) } },
                             onCancel = replySwipe::cancel,
@@ -1676,31 +1673,22 @@ internal fun MessageBubble(
                  */
                 val senderNameLabel: @Composable (insideBubble: Boolean) -> Unit = { insideBubble ->
                     if (showSenderName) {
-                        EmojiLabel(
-                            appState.displayName(record.sender),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color =
-                                if (insideBubble) {
-                                    bubbleContentColor
-                                } else {
-                                    groupAuthorColor(record.sender)
-                                },
-                            modifier =
-                                Modifier
-                                    .messageRowChrome(rowMerged, appState.displayName(record.sender))
-                                    .combinedClickable(
-                                        enabled = !textSelectionMode,
-                                        onClick = { appState.presentProfile(appState.npub(record.sender)) },
-                                        onLongClick = {
-                                            if (!deleted && !selectionMode && !textSelectionMode) {
-                                                pressState.longPressWindowPosition = null
-                                                pressState.selectionSeedVisibleOffset = null
-                                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
-                                                onActionMenuOpenChange(true)
-                                            }
-                                        },
-                                    ),
+                        MessageSenderNameHeader(
+                            displayName = appState.displayName(record.sender),
+                            senderAccountIdHex = record.sender,
+                            insideBubble = insideBubble,
+                            bubbleContentColor = bubbleContentColor,
+                            rowMerged = rowMerged,
+                            clickableEnabled = !textSelectionMode,
+                            onClick = { appState.presentProfile(appState.npub(record.sender)) },
+                            onLongClick = {
+                                if (!deleted && !selectionMode && !textSelectionMode) {
+                                    pressState.longPressWindowPosition = null
+                                    pressState.selectionSeedVisibleOffset = null
+                                    pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
+                                    onActionMenuOpenChange(true)
+                                }
+                            },
                         )
                     }
                 }

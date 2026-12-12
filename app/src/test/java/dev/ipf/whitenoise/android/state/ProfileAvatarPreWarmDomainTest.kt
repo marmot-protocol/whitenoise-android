@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
@@ -27,6 +28,7 @@ class ProfileAvatarPreWarmDomainTest {
     fun aWarmNamedForItsOwnAccountDecodesInThatAccountsWorker() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val app = WhiteNoiseAppState(context, DraftStore(StateBNoDrafts), { null }, emptyList(), ACTIVE_ACCOUNT)
+        app.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = OWNER_ACCOUNT)
         app.profiles.seedPresentationForTest(
             PROFILE_ID,
             ProfilePresentation(displayName = null, avatarUrl = PICTURE_URL),

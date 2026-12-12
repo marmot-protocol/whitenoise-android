@@ -144,4 +144,35 @@ class EmojiShortcodesTest {
         val rendered = EmojiShortcodes.annotate(AnnotatedString(text))
         assertEquals(8_001, rendered.getStringAnnotations(0, rendered.length).size)
     }
+
+    /** Identity-only annotation scopes shortcodes, isolates unclosed colons/backticks, and stays idempotent. */
+    @Test fun identityOnlyAnnotateScopesShortcodesIsolatesBoundariesAndStaysIdempotent() {
+        val plain = AnnotatedString("@Alice")
+        assertSame(plain, EmojiShortcodes.annotate(plain, identityOnly = true))
+
+        val marmot = EmojiShortcodes.annotate(AnnotatedString("@:marmot:"), identityOnly = true)
+        assertEquals(
+            listOf(identityEmojiInlineId(":marmot:")),
+            marmot.getStringAnnotations(EmojiShortcodes.inlineContentTag, 0, marmot.length).map { it.item },
+        )
+        assertTrue(marmot.hasStringAnnotations(EmojiShortcodes.LITERAL_TAG, 0, marmot.length))
+        assertSame(marmot, EmojiShortcodes.annotate(marmot, identityOnly = true))
+
+        val unclosed = EmojiShortcodes.annotate(AnnotatedString("@Alice:party"), identityOnly = true)
+        val combined =
+            EmojiShortcodes.annotate(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    append(unclosed)
+                    append(": hi :wn:")
+                },
+            )
+        assertEquals(
+            listOf(":wn:"),
+            combined.getStringAnnotations(EmojiShortcodes.inlineContentTag, 0, combined.length).map { it.item },
+        )
+
+        val codeName = EmojiShortcodes.annotate(AnnotatedString("@`:marmot:`"), identityOnly = true)
+        assertTrue(codeName.getStringAnnotations(EmojiShortcodes.inlineContentTag, 0, codeName.length).isEmpty())
+        assertTrue(codeName.hasStringAnnotations(EmojiShortcodes.LITERAL_TAG, 0, codeName.length))
+    }
 }

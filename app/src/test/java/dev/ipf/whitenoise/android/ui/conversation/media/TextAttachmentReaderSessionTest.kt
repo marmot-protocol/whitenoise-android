@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
@@ -187,6 +188,9 @@ class TextAttachmentReaderSessionTest {
         waitForBody()
         composeRule.onNodeWithContentDescription(context.getString(R.string.read_aloud)).performClick()
         composeRule.waitUntil(5_000) { appState.ttsController.state.value is TtsState.Speaking }
+        val live = requireNotNull(service).get()
+        live.onStartCommand(Intent(context, live::class.java), 0, 1)
+        shadowOf(Looper.getMainLooper()).idle()
         assertTrue(appState.ownsCurrentAccountSpeech())
     }
 
@@ -218,10 +222,20 @@ class TextAttachmentReaderSessionTest {
         service = Robolectric.buildService(TtsPlaybackForegroundService::class.java).create()
     }
 
-    /** Delivers a real service intent and drains callbacks before inspecting the reader state. */
+    /** Delivers the posted notification action intent (with its session token URI) and drains callbacks. */
     private fun notificationAction(action: String) {
         val live = requireNotNull(service).get()
-        live.onStartCommand(Intent(context, live::class.java).setAction(action), 0, 1)
+        val posted =
+            requireNotNull(
+                shadowOf(context.getSystemService(NotificationManager::class.java))
+                    .getNotification(TtsPlaybackForegroundService.NOTIFICATION_ID)
+                    ?: shadowOf(live as android.app.Service).lastForegroundNotification,
+            )
+        val actionIntent =
+            posted.actions
+                .map { shadowOf(it.actionIntent).savedIntent }
+                .first { it.action == action }
+        live.onStartCommand(actionIntent, 0, 2)
         shadowOf(Looper.getMainLooper()).idle()
         composeRule.waitForIdle()
     }

@@ -41,6 +41,7 @@ internal fun AgentLabAvatar(
                 size = size,
                 pictureUrl = entry.pictureUrl,
                 pictureDomain = AvatarImageLoader.publicProfiles(),
+                allowRemoteFetch = entry.allowRemoteAvatarFetch,
             )
         }
         return

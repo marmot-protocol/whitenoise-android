@@ -408,52 +408,70 @@ private fun SignOutAndWipeSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
-    WhiteNoiseModalBottomSheet(
-        onDismissRequest = { terminal.close(onDismiss) },
-        sheetState = sheetState,
-    ) {
+    WhiteNoiseModalBottomSheet(onDismissRequest = { terminal.close(onDismiss) }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
-            WhiteNoiseSheetHeader(stringResource(R.string.sign_out_and_wipe))
-            Column(
-                Modifier.padding(horizontal = WhiteNoiseSheetInset).padding(bottom = WhiteNoiseSheetInset),
-                verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
-            ) {
-                Text(stringResource(R.string.sign_out_and_wipe_sheet_intro))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        stringResource(R.string.sign_out_and_wipe_sheet_destroyed_heading),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    WipeBullet(stringResource(R.string.sign_out_and_wipe_sheet_destroyed_db))
-                    WipeBullet(stringResource(R.string.sign_out_and_wipe_sheet_destroyed_keychain))
-                    WipeBullet(stringResource(R.string.sign_out_and_wipe_sheet_destroyed_relays))
-                }
-                Text(
-                    stringResource(R.string.sign_out_and_wipe_sheet_fresh_start),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedButton(
-                    onClick = { terminal.close(onConfirm) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors =
-                        ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                ) {
-                    Icon(painterResource(R.drawable.ic_delete), contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.sign_out_and_wipe))
-                }
-            }
+            DestructiveWipeBody(
+                copy =
+                    DestructiveWipeCopy(
+                        titleRes = R.string.sign_out_and_wipe,
+                        introRes = R.string.sign_out_and_wipe_sheet_intro,
+                        destroyedBullets =
+                            listOf(
+                                R.string.sign_out_and_wipe_sheet_destroyed_db,
+                                R.string.sign_out_and_wipe_sheet_destroyed_keychain,
+                                R.string.sign_out_and_wipe_sheet_destroyed_relays,
+                            ),
+                        footerRes = R.string.sign_out_and_wipe_sheet_fresh_start,
+                    ),
+                onConfirm = { terminal.close(onConfirm) },
+            )
         }
     }
 }
 
+/** Copy shown inside a destructive wipe explanation sheet before the typed confirmation gate. */
+internal data class DestructiveWipeCopy(
+    val titleRes: Int,
+    val introRes: Int,
+    val destroyedBullets: List<Int>,
+    val footerRes: Int,
+)
+
+/** Shared destructive explanation layout: header, intro, loss bullets, footer note and error-tinted button. */
 @Composable
-internal fun WipeBullet(text: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("\u2022", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun DestructiveWipeBody(
+    copy: DestructiveWipeCopy,
+    onConfirm: () -> Unit,
+    confirmModifier: Modifier = Modifier,
+) {
+    WhiteNoiseSheetHeader(stringResource(copy.titleRes))
+    Column(
+        Modifier.padding(horizontal = WhiteNoiseSheetInset).padding(bottom = WhiteNoiseSheetInset),
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
+    ) {
+        Text(stringResource(copy.introRes))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                stringResource(R.string.sign_out_and_wipe_sheet_destroyed_heading),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            copy.destroyedBullets.forEach { bulletRes ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("\u2022", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(bulletRes), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Text(stringResource(copy.footerRes), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(
+            onClick = onConfirm,
+            modifier = Modifier.fillMaxWidth().then(confirmModifier),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) {
+            Icon(painterResource(R.drawable.ic_delete), contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(copy.titleRes))
+        }
     }
 }
 

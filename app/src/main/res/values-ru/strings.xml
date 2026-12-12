@@ -1927,6 +1927,7 @@
     <string name="tts_bar_preparing">Подготовка озвучивания…</string>
     <string name="tts_bar_pause">Приостановить чтение</string>
     <string name="tts_bar_play">Продолжить чтение</string>
+    <string name="tts_bar_retry">Повторить чтение</string>
     <string name="tts_bar_skip_previous">Предыдущее предложение</string>
     <string name="tts_bar_skip_next">Следующее предложение</string>
     <string name="tts_bar_previous_message">Предыдущее сообщение</string>
@@ -1965,6 +1966,9 @@
     <string name="tts_returning_to_passage">Возврат к озвучиваемому фрагменту…</string>
     <string name="tts_resume_follow">Возобновить следование за озвучиванием</string>
     <string name="tts_bar_error">Не удалось прочитать вслух</string>
+    <string name="tts_bar_error_retry">Не удалось прочитать вслух. Нажмите, чтобы повторить.</string>
+    <string name="tts_bar_network_error_retry">Сетевой синтез речи недоступен. Нажмите, чтобы повторить.</string>
+    <string name="tts_bar_focus_error_retry">Другое приложение использует звук. Нажмите, чтобы повторить.</string>
     <string name="tts_bar_history_loading">Загрузка других сообщений…</string>
     <string name="tts_bar_history_error">Не удалось загрузить другие сообщения. Нажмите ещё раз, чтобы повторить.</string>
     <string name="tts_auto_read_title">Читать сообщения вслух</string>
@@ -2534,6 +2538,7 @@
         <item quantity="other">%1$d релея чата</item>
     </plurals>
     <string name="profile_actions">Действия с профилем</string>
+    <string name="profile_groups_section">Группы</string>
     <string name="group_actions">Действия с группой</string>
     <string name="remove_from_group">Удалить из группы</string>
     <string name="make_admin_question">Назначить %1$s администратором?</string>
@@ -3080,5 +3085,35 @@
     <string name="low_data_mode_downloads_paused">Приостановлено при включённой экономии трафика</string>
     <string name="low_data_mode_quality_capped">Ограничено до «Низкое» при экономии трафика</string>
     <string name="explanation_privacy_data_low_data_mode">Снижает расход трафика: приостанавливает автоматическую загрузку медиа, ограничивает качество отправляемых фото, голосовых и видео с камеры до низкого, отключает фоновую предзагрузку аватаров и откладывает автоматические проверки обновлений. Сохранённые настройки вернутся после отключения.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Настройки чата</string>
+    <string name="chat_reading_and_language">Чтение и язык</string>
+    <string name="chat_reading_default">По умолчанию</string>
+    <string name="chat_reading_collapse_on">Длинные сообщения свёрнуты</string>
+    <string name="chat_reading_translate_on">Автоперевод: Вкл.</string>
+    <string name="chat_reading_translate_off">Автоперевод: Выкл.</string>
+    <string name="group_management_title">Управление группой</string>
+    <string name="group_policy_section">Правила группы</string>
+    <string name="group_policy_admin_only_hint">Изменять правила группы могут только админы.</string>
+    <string name="group_reset_device_only_subtitle">Очищает историю и состояние шифрования только на этом устройстве</string>
+    <string name="chat_abandon_device_only_subtitle">Удаляет этот чат только на этом устройстве; ничего не отправляется</string>
+    <string name="profile_mute_in_group_subtitle">Скрыть уведомления от этого участника в этой группе</string>
+    <string name="profile_muted_in_group_subtitle">Уведомления от этого участника скрыты в этой группе</string>
+    <string name="profile_notes_saved">Заметки сохранены</string>
+    <string name="chat_transcript_section">Стенограмма</string>
+    <string name="group_members_pending_summary">%1$s, в ожидании: %2$d</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d участник</item>
+        <item quantity="few">%1$d участника</item>
+        <item quantity="many">%1$d участников</item>
+        <item quantity="other">%1$d участника</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d группа</item>
+        <item quantity="few">%1$d группы</item>
+        <item quantity="many">%1$d групп</item>
+        <item quantity="other">%1$d группы</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Настройки контакта</string>
 </resources>
 

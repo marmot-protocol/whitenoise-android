@@ -1,0 +1,182 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "PersonProfilePrimaryGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "fun PersonProfilePrimaryGroup(",
+        "test_ids": [
+          "ACC-001",
+          "PRO-003"
+        ]
+      },
+      {
+        "surface": "ProfileGroupsCountTrailing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "fun ProfileGroupsCountTrailing(",
+        "test_ids": [
+          "ACC-001",
+          "ACC-022"
+        ]
+      },
+      {
+        "surface": "PersonProfileContactSettingsScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "fun PersonProfileContactSettingsScreen(",
+        "test_ids": [
+          "ACC-001",
+          "ACC-007",
+          "PRO-004",
+          "NTF-033"
+        ]
+      },
+      {
+        "surface": "PersonProfileGroupsHubScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "fun PersonProfileGroupsHubScreen(",
+        "test_ids": [
+          "ACC-008",
+          "ACC-022",
+          "PRO-005",
+          "GRP-007"
+        ]
+      },
+      {
+        "surface": "PersonProfileSafetySection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "fun PersonProfileSafetySection(",
+        "test_ids": [
+          "ACC-002",
+          "SEC-014"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:profile_contact_settings_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.profile_contact_settings_title",
+        "test_ids": [
+          "ACC-001",
+          "PRO-004",
+          "NTF-033"
+        ]
+      },
+      {
+        "surface": "R.string.profile_follow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.profile_follow",
+        "test_ids": [
+          "PRO-003"
+        ]
+      },
+      {
+        "surface": "R.string.profile_unfollow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.profile_unfollow",
+        "test_ids": [
+          "PRO-003"
+        ]
+      },
+      {
+        "surface": "Profile notification overview entry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.notifications",
+        "test_ids": [
+          "NTF-033"
+        ]
+      },
+      {
+        "surface": "R.string.profile_nickname_and_notes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.profile_nickname_and_notes",
+        "test_ids": [
+          "PRO-004",
+          "ACC-007"
+        ]
+      },
+      {
+        "surface": "R.string.profile_notes_saved",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.profile_notes_saved",
+        "test_ids": [
+          "PRO-004",
+          "ACC-007"
+        ]
+      },
+      {
+        "surface": "string:profile_groups_section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.profile_groups_section",
+        "test_ids": [
+          "ACC-008",
+          "PRO-005"
+        ]
+      },
+      {
+        "surface": "R.string.person_groups_in_common",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.person_groups_in_common",
+        "test_ids": [
+          "ACC-008",
+          "ACC-022"
+        ]
+      },
+      {
+        "surface": "R.string.person_add_to_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.person_add_to_group",
+        "test_ids": [
+          "ACC-008",
+          "PRO-005"
+        ]
+      },
+      {
+        "surface": "R.string.person_start_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.person_start_group",
+        "test_ids": [
+          "PRO-005",
+          "NCH-002"
+        ]
+      },
+      {
+        "surface": "R.string.person_promote_groups",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.person_promote_groups",
+        "test_ids": [
+          "GRP-007",
+          "PRO-005"
+        ]
+      },
+      {
+        "surface": "Profile block action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.profile_block",
+        "test_ids": [
+          "ACC-002"
+        ]
+      },
+      {
+        "surface": "Profile unblock action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.profile_unblock",
+        "test_ids": [
+          "ACC-002",
+          "SEC-014"
+        ]
+      },
+      {
+        "surface": "Profile report to White Noise team action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+        "anchor": "R.string.report_team_action",
+        "test_ids": [
+          "ACC-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

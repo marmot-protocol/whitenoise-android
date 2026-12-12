@@ -30,6 +30,7 @@ internal data class AgentOverviewPeople(
     val viewerPubkeyHex: String?,
     val agentName: String,
     val agentPictureUrl: String?,
+    val allowRemoteAvatarFetch: Boolean = true,
     val nameOf: (String) -> String,
 )
 

@@ -431,6 +431,47 @@ class VoiceNoteForegroundServiceTest {
         fixture.release()
     }
 
+    /** App Lock and Recents dismissal cut an in-progress Stop tail immediately while preserving the draft (#5130). */
+    @Test
+    fun appLockAndTaskRemovalCutPendingStopTailImmediatelyWhilePreservingDraft() =
+        runTest {
+            val boundaries: List<Pair<String, (VoiceNoteSessionOwner) -> Unit>> =
+                listOf(
+                    "appLock" to VoiceNoteSessionOwner::interruptActiveCapture,
+                    "taskRemoved" to VoiceNoteSessionOwner::onTaskRemoved,
+                )
+            boundaries.forEachIndexed { index, (label, boundary) ->
+                val fixture = Fixture(this, root = folder.newFolder("tail-$label-$index"))
+                try {
+                    val recorder = fixture.owner.bind(chat) { true }
+                    runCurrent()
+                    assertTrue(recorder.start())
+                    runCurrent()
+                    val session = fixture.sessions.single()
+
+                    recorder.stop()
+                    runCurrent()
+                    assertFalse("stop() clears isRecording before the tail finishes ($label)", recorder.isRecording)
+                    assertTrue(
+                        "stop() keeps controller finalizing during the 400 ms tail ($label)",
+                        recorder.isFinalizing,
+                    )
+                    assertFalse("recorder session is still capturing during the tail ($label)", session.stopped)
+
+                    boundary(fixture.owner)
+                    runCurrent()
+                    assertTrue("boundary must cut the pending tail immediately ($label)", session.stopped)
+                    assertFalse("finalization completes after cutting the tail ($label)", recorder.isFinalizing)
+                    assertTrue(
+                        "cutting the tail must still preserve the finalized draft ($label)",
+                        fixture.owner.draft(chat) != null,
+                    )
+                } finally {
+                    fixture.release()
+                }
+            }
+        }
+
     /** Asserts the service accepted [expectedStartId], removed foreground, and cleared all notifications. */
     private fun assertStoppedCleanly(
         service: NotificationStreamForegroundService,
@@ -467,6 +508,7 @@ class VoiceNoteForegroundServiceTest {
         root: File = folder.root,
     ) {
         val startedTokens = mutableListOf<String>()
+        val sessions = mutableListOf<FakeSession>()
         private val coordinator = MicrophoneCaptureCoordinator()
         private val dispatcher = StandardTestDispatcher(scope.testScheduler)
         private val controllers = mutableListOf<VoiceRecordingController>()
@@ -482,7 +524,7 @@ class VoiceNoteForegroundServiceTest {
                         onRecordingComplete = hooks.onRecordingComplete,
                         onError = hooks.onError,
                         microphoneCaptures = coordinator,
-                        recorderFactory = { _, file, _ -> FakeSession(file) },
+                        recorderFactory = { _, file, _ -> FakeSession(file).also(sessions::add) },
                         mainDispatcher = dispatcher,
                         recorderDispatcher = StandardTestDispatcher(scope.testScheduler, name = "voice-io"),
                         elapsedRealtime = { scope.testScheduler.currentTime },
@@ -508,7 +550,8 @@ class VoiceNoteForegroundServiceTest {
     private class FakeSession(
         private val file: File,
     ) : VoiceRecordingSession {
-        private var stopped = false
+        var stopped = false
+            private set
 
         /** Writes placeholder audio so a later stop has a recording to return. */
         override fun start() = file.writeBytes(minimalCleanM4aBytes())

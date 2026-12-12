@@ -10,9 +10,7 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
-import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AttachmentCategoryFfi
-import dev.ipf.marmotkit.GroupPushDebugInfoFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatNotifyMode
@@ -83,13 +81,9 @@ internal data class GroupDetailsPickerInputs(
     val showFolderPickerState: MutableState<Boolean>,
 )
 
-/** What the developer-only transcript and diagnostics panels read. */
+/** What the developer-only transcript export inside Developer tools reads. */
 @Stable
 internal data class GroupDetailsDeveloperInputs(
     val transcriptSave: ConversationTranscriptSaveAction,
     val transcriptExportInFlightState: State<Boolean>,
-    val mlsStateState: State<AppGroupMlsStateFfi?>,
-    val mlsLoadingState: State<Boolean>,
-    val pushDebugInfoState: State<GroupPushDebugInfoFfi?>,
-    val pushDebugLoadingState: State<Boolean>,
 )

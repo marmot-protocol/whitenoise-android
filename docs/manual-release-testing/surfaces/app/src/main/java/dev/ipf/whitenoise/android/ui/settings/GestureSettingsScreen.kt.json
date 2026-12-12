@@ -4,14 +4,6 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "GestureSettingsPreview",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/GestureSettingsScreen.kt",
-        "anchor": "fun GestureSettingsPreview(",
-        "test_ids": [
-          "SET-032"
-        ]
-      },
-      {
         "surface": "GestureSettingsContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/GestureSettingsScreen.kt",
         "anchor": "fun GestureSettingsContent(",

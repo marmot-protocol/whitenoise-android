@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_blocked_private_key_title">QR-код закрытого ключа заблокирован</string>
+    <string name="qr_blocked_private_key_body">Этот QR-код содержит закрытый ключ, а не контакт. Никогда не сканируйте и не передавайте его по чьей-либо просьбе.</string>
+    <string name="qr_blocked_account_access_title">QR-код доступа к аккаунту заблокирован</string>
+    <string name="qr_blocked_remote_signer_body">Этот QR-код предоставляет доступ удалённому приложению для подписи, а не ведёт на контакт. Никогда не сканируйте его, если вас об этом попросили.</string>
+    <string name="qr_blocked_privileged_uri_body">Этот QR-код запрашивает доступ к устройству или аккаунту, а не ведёт на контакт. Никогда не сканируйте его, если вас об этом попросили.</string>
+    <string name="qr_scan_again">Сканировать снова</string>
+    <string name="toast_blocked_private_key_qr">QR-код закрытого ключа заблокирован. Никогда не сканируйте и не передавайте его по чьей-либо просьбе.</string>
+    <string name="toast_blocked_account_access_qr">QR-код доступа к аккаунту заблокирован. Никогда не сканируйте его, если вас об этом попросили.</string>
+    <string name="toast_blocked_privileged_link">Ссылка доступа к аккаунту заблокирована. Никогда не открывайте ссылку привязки устройства или подписи по чьей-либо просьбе.</string>
+</resources>

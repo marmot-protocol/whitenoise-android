@@ -37,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -57,7 +58,7 @@ class AutomaticAttachmentSourceGuardTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        fixture = MediaDownloadIntegrationFixture(accounts = listOf(account()))
+        fixture = MediaDownloadIntegrationFixture(accounts = listOf(account()), seedEmptyBlockList = false)
         setWifiNetwork()
     }
 
@@ -124,7 +125,9 @@ class AutomaticAttachmentSourceGuardTest {
                     override suspend fun next(): BlockListSnapshotFfi? = null
                 }
             }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5L)
             while (mirror.revision != 1uL) {
+                assertTrue("timed out waiting for block-list revision 1", System.nanoTime() < deadline)
                 advanceUntilIdle()
                 Thread.sleep(5L)
             }
@@ -330,9 +333,16 @@ class AutomaticAttachmentSourceGuardTest {
                 }
                 assertEquals(0, fixture.automaticDemands.get())
 
+                val peerSender = "22".repeat(32)
                 controller.group = pendingGroup.copy(pendingConfirmation = false)
                 assertFalse(controller.automaticMediaBlockedByPendingInvite)
-                assertFalse(controller.automaticAttachmentDownloadsPaused())
+                assertTrue(controller.automaticAttachmentDownloadsPaused(senderPubkeyHex = peerSender))
+
+                fixture.state.runtimeMirrors.blocks.install(
+                    BlockListSnapshotFfi(0uL, emptyList()),
+                    accountRef = ACCOUNT,
+                )
+                assertFalse(controller.automaticAttachmentDownloadsPaused(senderPubkeyHex = peerSender))
             } finally {
                 controller.onCleared()
             }

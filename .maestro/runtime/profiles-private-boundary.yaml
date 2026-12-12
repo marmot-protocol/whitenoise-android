@@ -22,7 +22,7 @@ name: profiles-private-boundary
     direction: DOWN
 - tapOn:
     id: person_profile.private_save
-- assertVisible: User profile
+- assertVisible: Contact settings
 - scrollUntilVisible:
     element:
       text: Nickname & notes

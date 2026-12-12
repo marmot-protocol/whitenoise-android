@@ -299,7 +299,9 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         settleComposeEffects()
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
 
-        composeRule.runOnIdle { state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(2uL, emptyList())) }
+        composeRule.runOnIdle {
+            state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(2uL, emptyList()), accountRef = ACCOUNT)
+        }
         assertFalse(controller.headerRemoteAvatarFetchBlocked())
         assertEquals(SENDER_PICTURE_URL, controller.avatarUrl)
         awaitAvatarUrl(SENDER_PICTURE_URL)
@@ -466,6 +468,26 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                     "messageDetailsSenderAvatarUrl(controller, appState, record.sender)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDetailsScreen.kt" to
                     "allowRemoteFetch = recipient.allowRemoteAvatarFetch",
+                "src/main/java/dev/ipf/whitenoise/android/state/BlockList.kt" to
+                    "snapshot.accountRef == null || accountRef == null || snapshot.accountRef != accountRef",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLabAvatar.kt" to
+                    "allowRemoteFetch = entry.allowRemoteAvatarFetch",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt" to
+                    "val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt" to
+                    "val allowRemoteAvatarOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewSwitcher.kt" to
+                    "allowRemoteAvatarFetch = allowRemoteAvatarFetchOf(hex)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt" to
+                    "allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt" to
+                    "allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt" to
+                    "allowRemoteFetch = appState.allowsRemoteMemberAvatar(member.memberIdHex)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/CompleteReactionDetailsSheet.kt" to
+                    "allowRemoteAvatarFetch = { sender -> !controller.automaticMediaBlockedFor(sender) }",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt" to
+                    "allowRemoteFetch = allowRemoteAvatarFetch",
             )
         expectations.forEach { (path, snippet) ->
             assertTrue("$path must contain $snippet", snippet in appModuleSource(path))

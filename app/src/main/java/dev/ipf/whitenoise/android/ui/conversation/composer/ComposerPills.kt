@@ -97,7 +97,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -113,7 +112,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -159,7 +157,6 @@ import dev.ipf.whitenoise.android.ui.navigation.dictationLauncherOrigin
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -362,20 +359,17 @@ internal fun ComposerPill(
                 }
             }
         }
-    val emojiCodes = emojiPainters.keys.toSet()
-    val emojiRanges = remember(textFieldValue, emojiCodes) { activeComposerEmojiRanges(textFieldValue, emojiCodes) }
-    val mentionVisualTransformation =
-        rememberComposerVisualTransformation(
+    val pillText =
+        rememberComposerPillText(
+            textFieldValue,
             highlightMentionChips,
             mentionCandidates,
             actionColors,
-            textFieldValue.composition,
-            emojiRanges,
+            emojiPainters,
+            imeSelection,
         )
-    val transformedText =
-        remember(textFieldValue.text, mentionVisualTransformation) {
-            mentionVisualTransformation.filter(AnnotatedString(textFieldValue.text))
-        }
+    val mentionVisualTransformation = pillText.visualTransformation
+    val transformedText = pillText.transformedText
     val composerScrollState = key(scrollOwnerKey) { rememberScrollState() }
     val editorScrollScope = rememberCoroutineScope()
     val editorFlingBehavior = ScrollableDefaults.flingBehavior()
@@ -1299,14 +1293,7 @@ internal fun ComposerPill(
                                     .then(if (inputContentVisible) Modifier else Modifier.clearAndSetSemantics {}),
                         ) {
                             val editorOverflowColor = composerOverflowIndicatorColor()
-                            InterceptPlatformTextInput(
-                                interceptor = { request, nextHandler ->
-                                    if (!allowKeyboardInput) awaitCancellation()
-                                    nextHandler.startInputMethod(
-                                        composerInputMethodRequest(request, imeSelection),
-                                    )
-                                },
-                            ) {
+                            ComposerEditorInputHost(allowKeyboardInput, imeSelection) {
                                 BasicTextField(
                                     value = textFieldValue,
                                     onValueChange = editTextChange(imeSelection, highlightMentionChips, onValueChange),
@@ -1500,7 +1487,9 @@ internal fun ComposerPill(
                                                 } else {
                                                     false
                                                 }
-                                            }.composerEmojiArtwork(emojiPainters) { textLayoutSnapshot?.result },
+                                            }.composerEmojiArtwork(pillText.drawnPainters) {
+                                                textLayoutSnapshot?.result
+                                            },
                                     textStyle = composerTextStyle,
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                     visualTransformation = mentionVisualTransformation,

@@ -4,7 +4,10 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.graphics.Bitmap
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -16,6 +19,7 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -24,8 +28,7 @@ import org.junit.Before
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 
-internal const val DEFAULT_NOTIFICATION_SENDER_ID =
-    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+internal const val DEFAULT_NOTIFICATION_SENDER_ID = NotificationFixtureDefaults.SENDER_ACCOUNT_ID_HEX
 
 /** Shared presenter fixture for the conversation-card integration tests. */
 abstract class LocalNotificationPresenterConversationHarness {
@@ -40,15 +43,11 @@ abstract class LocalNotificationPresenterConversationHarness {
     internal lateinit var presenter: LocalNotificationPresenter
 
     @Before
-    fun setUp() {
+    open fun setUp() {
         ConversationCardPostedRegistry.resetForTests()
         manager.cancelAll()
         ShortcutManagerCompat.removeAllDynamicShortcuts(context)
-        ConversationVibrationPreferences(context).setPattern(
-            "account-a",
-            "group-a",
-            ConversationVibrationPattern.SYSTEM_DEFAULT,
-        )
+        setVibrationPattern(ConversationVibrationPattern.SYSTEM_DEFAULT)
         publishedShortcut = null
         publishedShortcutCount = 0
         presenter =
@@ -62,6 +61,13 @@ abstract class LocalNotificationPresenterConversationHarness {
                 },
             )
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        presenter.ensureChannels()
+    }
+
+    @After
+    open fun tearDown() {
+        ConversationCardPostSynchronizer.testHook = null
+        manager.cancelAll()
     }
 
     /** Builds a presenter whose poster, clock and enrichment launcher are the probe's. */
@@ -73,6 +79,73 @@ abstract class LocalNotificationPresenterConversationHarness {
             nowMillis = probe.nowMillis,
             notificationPoster = probe.notificationPoster,
             enrichmentLauncher = probe.enrichmentLauncher,
+        )
+
+    /** Builds an unpaced presenter with a private contact-avatar override and captured shortcut output. */
+    internal fun avatarOverridePresenter(override: (String, String) -> Pair<Boolean, Bitmap?>) =
+        LocalNotificationPresenter(
+            context = context,
+            postPacer = unpacedPostPacer(),
+            groupReconciliation = {},
+            contactAvatarOverride = override,
+            shortcutPublisher = { publishedShortcut = it },
+        )
+
+    /** Builds an unpaced presenter that records every post and controls cached/resolved avatar enrichment. */
+    internal fun recordingPresenter(
+        onPost: (String, Int, Notification) -> Unit,
+        cachedAvatar: (String?) -> Bitmap? = { null },
+        resolveAvatar: suspend (String?) -> Bitmap? = { null },
+        launchEnrichment: (suspend () -> Unit) -> Unit = {},
+    ): LocalNotificationPresenter =
+        LocalNotificationPresenter(
+            context = context,
+            postPacer = unpacedPostPacer(),
+            groupReconciliation = {},
+            shortcutPublisher = { shortcut ->
+                publishedShortcut = shortcut
+                publishedShortcutCount += 1
+            },
+            notificationPoster = { notificationManager, tag, id, notification ->
+                onPost(tag, id, notification)
+                notificationManager.notify(tag, id, notification)
+            },
+            cachedAvatarBitmap = cachedAvatar,
+            avatarBitmapResolver = resolveAvatar,
+            enrichmentLauncher = launchEnrichment,
+        )
+
+    /** Builds a presenter with a custom platform poster and disabled group reconciliation. */
+    internal fun presenterWithPoster(poster: (NotificationManagerCompat, String, Int, Notification) -> Unit) =
+        LocalNotificationPresenter(
+            context = context,
+            groupReconciliation = {},
+            notificationPoster = poster,
+        )
+
+    internal fun activeNotification(): Notification = manager.activeNotifications.single().notification
+
+    internal fun solidBitmap(
+        color: Int,
+        sizePx: Int = 32,
+    ): Bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+
+    internal fun setVibrationPattern(
+        pattern: ConversationVibrationPattern,
+        accountRef: String = NotificationFixtureDefaults.ACCOUNT_REF,
+        groupIdHex: String = NotificationFixtureDefaults.GROUP_ID_HEX,
+    ) {
+        ConversationVibrationPreferences(context).setPattern(accountRef, groupIdHex, pattern)
+    }
+
+    internal fun groupConversationChannelId(
+        shortcutId: String,
+        pattern: ConversationVibrationPattern = ConversationVibrationPattern.SYSTEM_DEFAULT,
+    ): String =
+        ConversationNotificationChannels.conversationChannelId(
+            NotificationChannelSpec.GROUP_MESSAGES.id,
+            shortcutId,
+            pattern,
         )
 
     /** The lock-screen version carries only the app name and the hidden-content line, never the message. */
@@ -101,10 +174,9 @@ abstract class LocalNotificationPresenterConversationHarness {
         expectsShortcut: Boolean,
     ) {
         assertNull(notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
-        val style = checkNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification))
         assertEquals(
             listOf(context.getString(R.string.notification_hidden_content)),
-            style.messages.map { it.text.toString() },
+            notification.messagingTexts(),
         )
         val extras = notification.extras
         assertEquals(context.getString(R.string.app_name), extras.getCharSequence(Notification.EXTRA_TITLE))
@@ -121,16 +193,52 @@ abstract class LocalNotificationPresenterConversationHarness {
         assertGenericPublicVersion(notification, privateBody)
     }
 
-    internal fun carriedMessagingNotification(vararg lines: Pair<String, Long>): Notification {
+    /** Builds a MessagingStyle card carrying [lines], an optional sender key, and an optional message id extra. */
+    internal fun carriedMessagingNotification(
+        vararg lines: Pair<String, Long>,
+        messageIdHex: String? = null,
+        senderKey: String? = null,
+    ): Notification {
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("Me").build())
-        lines.forEach { (text, timestampMs) ->
-            style.addMessage(text, timestampMs, Person.Builder().setName("Alice").build())
-        }
+        val alice =
+            Person
+                .Builder()
+                .setName("Alice")
+                .apply { senderKey?.let(::setKey) }
+                .build()
+        lines.forEach { (text, timestampMs) -> style.addMessage(text, timestampMs, alice) }
         return NotificationCompat
             .Builder(context, NotificationChannelSpec.GROUP_MESSAGES.id)
             .setSmallIcon(R.drawable.ic_stat_whitenoise)
             .setStyle(style)
-            .build()
+            .apply {
+                messageIdHex?.let {
+                    addExtras(
+                        Bundle().apply {
+                            putString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX, it)
+                        },
+                    )
+                }
+            }.build()
+    }
+
+    /** Posts a carried conversation card for the default account/group and returns its dismissal key. */
+    internal fun seedCarriedCard(
+        vararg lines: Pair<String, Long>,
+        messageIdHex: String? = null,
+        senderKey: String? = null,
+    ): NotificationDismissalKey {
+        val conversation =
+            LocalNotificationFormatter.conversationDismissalKey(
+                NotificationFixtureDefaults.ACCOUNT_REF,
+                NotificationFixtureDefaults.GROUP_ID_HEX,
+            )
+        manager.notify(
+            conversation.tag,
+            conversation.id,
+            carriedMessagingNotification(*lines, messageIdHex = messageIdHex, senderKey = senderKey),
+        )
+        return conversation
     }
 
     internal fun chatListItem(
@@ -212,3 +320,8 @@ abstract class LocalNotificationPresenterConversationHarness {
         timestampMs = timestampMs,
     )
 }
+
+internal fun Notification.messagingStyle(): NotificationCompat.MessagingStyle =
+    checkNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(this))
+
+internal fun Notification.messagingTexts() = messagingStyle().messages.map { it.text?.toString().orEmpty() }

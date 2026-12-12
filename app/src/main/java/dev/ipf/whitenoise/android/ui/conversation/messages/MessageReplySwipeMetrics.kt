@@ -59,6 +59,25 @@ internal fun resistedReplySwipeDistance(
     }
 }
 
+private const val SWIPE_INVERSE_CEILING_MARGIN = 0.01f
+
+/**
+ * Inverse of [resistedReplySwipeDistance] so re-grabbing mid-return-spring can seed visual
+ * displacement smoothly from the live animated offset without snapping back toward zero.
+ */
+internal fun inverseResistedReplySwipeDistance(
+    displayedDistance: Float,
+    threshold: Float,
+    maximum: Float,
+): Float {
+    val displayed = displayedDistance.coerceAtLeast(0f)
+    if (displayed <= threshold || threshold <= 0f || maximum <= threshold) return displayed
+    val headroom = maximum - threshold
+    val excess = (displayed - threshold).coerceAtMost((headroom - SWIPE_INVERSE_CEILING_MARGIN).coerceAtLeast(0f))
+    val remaining = (headroom - excess).coerceAtLeast(SWIPE_INVERSE_CEILING_MARGIN)
+    return threshold + (excess * threshold / remaining)
+}
+
 /** Reveal progress of the glyph, saturating at 1 once the reply is armed. */
 internal fun replySwipeProgress(
     displayedDistance: Float,

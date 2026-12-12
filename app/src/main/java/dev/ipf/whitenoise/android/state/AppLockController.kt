@@ -42,6 +42,7 @@ internal class AppLockController(
     private val onUnlockSucceeded: (dismissRetainedVisibleConversation: Boolean) -> Unit,
     private val onScreenShown: () -> Unit,
     private val stopVoicePlayback: () -> Unit = {},
+    private val stopVoiceRecording: () -> Unit = {},
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) {
     var required by mutableStateOf(preferences.getBoolean(REQUIRE_APP_UNLOCK_KEY, false))
@@ -307,10 +308,11 @@ internal class AppLockController(
         stopPrivateAudio()
     }
 
-    /** Stops both read-aloud speech and voice-note playback whenever App Lock engages. */
+    /** Stops read-aloud speech, voice-note playback, and active voice capture whenever App Lock engages (#5130). */
     private fun stopPrivateAudio() {
         stopSpeaking()
         stopVoicePlayback()
+        stopVoiceRecording()
     }
 
     private fun shouldShowAt(

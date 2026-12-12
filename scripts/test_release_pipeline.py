@@ -712,6 +712,8 @@ class ProvenanceTests(unittest.TestCase):
             ('failed', [{**base, 'conclusion': 'failure'}]),
             ('wrong_commit', [{**base, 'head_sha': 'b' * 40}]),
             ('fork', [{**base, 'head_repository': {'full_name': 'someone/fork'}}]),
+            ('deleted_fork_null_head_repo', [{**base, 'head_repository': None}]),
+            ('null_repo', [{**base, 'repository': None}]),
             ('pull_request', [{**base, 'event': 'pull_request'}]),
             ('merge_group', [{**base, 'event': 'merge_group'}]),
             ('schedule', [{**base, 'event': 'schedule'}]),

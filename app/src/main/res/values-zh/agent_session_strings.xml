@@ -90,6 +90,10 @@
     <string name="agent_needs_you_review">查看</string>
     <string name="agent_needs_you_review_description">查看 %1$s 的请求</string>
     <string name="agent_selector_description_several">此聊天中有 %1$d 个代理。代理选项</string>
+    <string name="agent_selector_description_several_waiting_for_you">此聊天中有 %1$d 个代理，%2$s 等待你。代理选项</string>
+    <string name="agent_selector_description_several_waiting">此聊天中有 %1$d 个代理，%2$s 等待回复。代理选项</string>
     <string name="agent_overview_no_session_status">无活动会话</string>
     <string name="agent_overview_no_session_message">此代理暂未提供会话控制。你可以打开下方的“活动”查看聊天活动。</string>
+    <string name="agent_account_badge_label">代理</string>
+    <string name="agent_account_badge_description">AI 代理</string>
 </resources>

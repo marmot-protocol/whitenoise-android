@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
@@ -176,7 +177,9 @@ class ChatListFirstFrameCachedDmAvatarScreenshotTest : ShotsComposeV2Test() {
             profileReader = { peerProfile(profilePicture) },
             profileDisplayNameReader = { PEER_NAME },
             profileRefreshRequest = {},
-        )
+        ).also { state ->
+            state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)
+        }
     }
 
     private fun activeAccount() = ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)

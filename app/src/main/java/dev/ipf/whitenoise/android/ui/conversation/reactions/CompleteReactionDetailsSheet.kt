@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ReactionDetailsState
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 
 /**
  * Owns an exact-message read for a chat bubble's or group activity's details sheet, opened on [initialEmoji], clearing
@@ -56,6 +57,7 @@ internal fun CompleteReactionDetailsSheet(
                     hasSnapshot = details.participants != null,
                     onRetry = { retry++ },
                     viewerAccountId = controller.boundAccountIdHex,
+                    viewerAccountRef = controller.conversationAccountRef,
                     tallyArtworkIds =
                         remember(tallies) {
                             tallies.orEmpty().associate { it.emoji to it.reactionMessageIdHex }
@@ -65,6 +67,7 @@ internal fun CompleteReactionDetailsSheet(
             onDismissRequest = onDismissRequest,
             initialEmoji = initialEmoji,
             summaryClearance = summaryClearance,
+            allowRemoteAvatarFetch = { sender -> !controller.automaticMediaBlockedFor(sender) },
         )
     }
 }

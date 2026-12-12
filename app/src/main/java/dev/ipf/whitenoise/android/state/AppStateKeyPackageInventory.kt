@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageInventoryEntryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MarmotClient
@@ -30,8 +29,3 @@ internal suspend fun WhiteNoiseAppState.fetchKeyPackageInventory(
         throw failure
     }
 }
-
-/** Compatibility projection for callers that do not render typed provenance. */
-@Suppress("MaxLineLength") // Kept as an expression body by ktlint's formatter.
-internal suspend fun WhiteNoiseAppState.fetchKeyPackages(refreshFromNetwork: Boolean = false): List<AccountKeyPackageFfi> =
-    fetchKeyPackageInventory(refreshFromNetwork).map { it.record }

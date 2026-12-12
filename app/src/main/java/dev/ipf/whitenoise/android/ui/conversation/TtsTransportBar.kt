@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
@@ -10,7 +11,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +34,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.tts.TtsError
 import dev.ipf.whitenoise.android.audio.tts.TtsHistoryEdgeState
 import dev.ipf.whitenoise.android.audio.tts.TtsMessageCursor
 import dev.ipf.whitenoise.android.audio.tts.TtsState
@@ -61,7 +66,7 @@ internal fun TtsTransportBar(
     val displayState = rememberTtsTransportDisplayState(state) ?: return
     val rateOverride by appState.ttsRatePreferences.rateOverride.collectAsStateWithLifecycle()
     val historyEdge by appState.ttsHistorySession.edgeState.collectAsStateWithLifecycle()
-    val activeRate = rateOverride ?: appState.ttsRatePreferences.resolvedRate()
+    val activeRate = rememberActiveTtsRate(appState, rateOverride)
     // The estimate takes the controller lock, which the speech callback thread
     // also holds during playback, so it must not run on every recomposition.
     // Its only inputs are the playback state and the active rate — recompute
@@ -153,12 +158,7 @@ internal fun TtsTransportBarContent(
         onBodyClick = onBodyClick.takeUnless { isError },
         // The remaining-time label already speaks the position; the bar would repeat it as a percentage.
         announceProgress = false,
-        status =
-            if (historyEdge != null) {
-                { HistoryEdgeStatus(historyEdge) }
-            } else {
-                null
-            },
+        status = ttsTransportStatusSlot(historyEdge, (state as? TtsState.Paused)?.error, onResume),
         leading = { TtsLeadingControl(state, onPause, onResume) },
         info = { PlaybackStripInfo(title = null) { TtsStatusText(isError, isPreparing, remainingSeconds) } },
         actions = {
@@ -204,9 +204,15 @@ private fun TtsLeadingControl(
     when (state) {
         is TtsState.Speaking, is TtsState.Paused -> {
             val playing = state is TtsState.Speaking
+            val descriptionRes =
+                when {
+                    playing -> R.string.tts_bar_pause
+                    (state as? TtsState.Paused)?.error != null -> R.string.tts_bar_retry
+                    else -> R.string.tts_bar_play
+                }
             PlaybackStripPlayButton(
                 playing = playing,
-                contentDescription = stringResource(if (playing) R.string.tts_bar_pause else R.string.tts_bar_play),
+                contentDescription = stringResource(descriptionRes),
                 onClick = if (playing) onPause else onResume,
             )
         }
@@ -349,4 +355,68 @@ private fun HistoryEdgeStatus(historyEdge: TtsHistoryEdgeState) {
         modifier =
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
+}
+
+/** Resolves the polite-announced status banner under the strip without altering normal playback layout. */
+private fun ttsTransportStatusSlot(
+    historyEdge: TtsHistoryEdgeState?,
+    pausedError: TtsError?,
+    onRetry: () -> Unit,
+): (@Composable () -> Unit)? =
+    when {
+        historyEdge is TtsHistoryEdgeState.Loading -> ({ HistoryEdgeStatus(historyEdge) })
+        pausedError != null -> ({ PausedErrorStatus(pausedError, onRetry) })
+        historyEdge != null -> ({ HistoryEdgeStatus(historyEdge) })
+        else -> null
+    }
+
+/** Recoverable error banner for a paused queue, clickable to retry and announced politely. */
+@Suppress("FunctionNaming")
+@Composable
+private fun PausedErrorStatus(
+    error: TtsError,
+    onRetry: () -> Unit,
+) {
+    val labelRes =
+        when (error) {
+            TtsError.AudioFocusDenied -> R.string.tts_bar_focus_error_retry
+            TtsError.Network -> R.string.tts_bar_network_error_retry
+            TtsError.Synthesis -> R.string.tts_bar_error_retry
+        }
+    Text(
+        text = stringResource(labelRes),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.error,
+        modifier =
+            Modifier
+                .minimumInteractiveComponentSize()
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.tts_bar_retry),
+                    onClick = onRetry,
+                ).semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+/** Tracks the active speech rate and notifies the controller when the observed OS System rate changes. */
+@Composable
+private fun rememberActiveTtsRate(
+    appState: WhiteNoiseAppState,
+    rateOverride: Float?,
+): Float {
+    if (rateOverride != null) return rateOverride
+    val systemRate by
+        remember(appState.ttsRatePreferences) { appState.ttsRatePreferences.observeSystemRate() }
+            .collectAsStateWithLifecycle(
+                initialValue = remember(appState.ttsRatePreferences) { appState.ttsRatePreferences.resolvedRate() },
+            )
+    var lastObservedRate by remember(appState) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(appState, systemRate) {
+        val previous = lastObservedRate
+        lastObservedRate = systemRate
+        if (previous != null && previous != systemRate) {
+            appState.ttsController.onSpeechRateChanged()
+        }
+    }
+    return systemRate
 }

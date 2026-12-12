@@ -24,6 +24,17 @@
           "DIC-001",
           "DIC-002"
         ]
+      },
+      {
+        "surface": "ConversationPendingBottomSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBottomBar.kt",
+        "anchor": "fun ConversationPendingBottomSlot(",
+        "test_ids": [
+          "CON-005",
+          "CON-007",
+          "CON-013",
+          "CON-017"
+        ]
       }
     ],
     "source_coverage": [
@@ -41,6 +52,14 @@
         "anchor": "ExplainAboveComposer {",
         "test_ids": [
           "CON-048"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBottomBar.kt",
+        "surface": "Composer private key warning banner and send-time confirmation gate",
+        "anchor": "ComposerSecretWarningHost(secretGuard, composerTextState)",
+        "test_ids": [
+          "SEC-023"
         ]
       }
     ]

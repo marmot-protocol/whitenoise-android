@@ -1836,6 +1836,7 @@
     <string name="tts_bar_preparing">Préparation de la lecture…</string>
     <string name="tts_bar_pause">Suspendre la lecture</string>
     <string name="tts_bar_play">Reprendre la lecture</string>
+    <string name="tts_bar_retry">Réessayer la lecture</string>
     <string name="tts_bar_skip_previous">Phrase précédente</string>
     <string name="tts_bar_skip_next">Phrase suivante</string>
     <string name="tts_bar_previous_message">Message précédent</string>
@@ -1869,6 +1870,9 @@
     <string name="tts_returning_to_passage">Retour au passage lu…</string>
     <string name="tts_resume_follow">Reprendre le suivi de la lecture à voix haute</string>
     <string name="tts_bar_error">Lecture à voix haute impossible</string>
+    <string name="tts_bar_error_retry">Lecture à voix haute impossible. Touchez pour réessayer.</string>
+    <string name="tts_bar_network_error_retry">Synthèse vocale réseau indisponible. Touchez pour réessayer.</string>
+    <string name="tts_bar_focus_error_retry">Une autre application utilise l\'audio. Touchez pour réessayer.</string>
     <string name="tts_bar_history_loading">Chargement d\'autres messages…</string>
     <string name="tts_bar_history_error">Impossible de charger d\'autres messages. Touchez à nouveau pour réessayer.</string>
     <string name="tts_auto_read_title">Lire les messages à voix haute</string>
@@ -2430,6 +2434,7 @@
         <item quantity="other">%1$d relais de discussion</item>
     </plurals>
     <string name="profile_actions">Actions du profil</string>
+    <string name="profile_groups_section">Groupes</string>
     <string name="group_actions">Actions du groupe</string>
     <string name="remove_from_group">Retirer du groupe</string>
     <string name="make_admin_question">Nommer %1$s admin ?</string>
@@ -2962,5 +2967,31 @@
     <string name="low_data_mode_downloads_paused">En pause tant que le mode faible consommation est activé</string>
     <string name="low_data_mode_quality_capped">Limité à Faible tant que le mode faible consommation est activé</string>
     <string name="explanation_privacy_data_low_data_mode">Réduit la consommation de données en mettant en pause les téléchargements automatiques, en limitant la qualité des photos, messages vocaux et vidéos envoyés à Faible, en désactivant le préchargement des avatars en arrière-plan et en reportant les vérifications automatiques de mise à jour. Vos réglages enregistrés reviennent dès la désactivation.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Paramètres de la discussion</string>
+    <string name="chat_reading_and_language">Lecture et langue</string>
+    <string name="chat_reading_default">Par défaut</string>
+    <string name="chat_reading_collapse_on">Longs messages réduits</string>
+    <string name="chat_reading_translate_on">Traduction auto : Activée</string>
+    <string name="chat_reading_translate_off">Traduction auto : Désactivée</string>
+    <string name="group_management_title">Gestion du groupe</string>
+    <string name="group_policy_section">Politique du groupe</string>
+    <string name="group_policy_admin_only_hint">Seuls les administrateurs peuvent modifier la politique du groupe.</string>
+    <string name="group_reset_device_only_subtitle">Efface l’historique et l’état de chiffrement sur cet appareil uniquement</string>
+    <string name="chat_abandon_device_only_subtitle">Supprime cette discussion sur cet appareil uniquement ; rien n’est envoyé</string>
+    <string name="profile_mute_in_group_subtitle">Masquer les notifications de cette personne dans ce groupe</string>
+    <string name="profile_muted_in_group_subtitle">Les notifications de cette personne sont masquées dans ce groupe</string>
+    <string name="profile_notes_saved">Notes enregistrées</string>
+    <string name="chat_transcript_section">Transcription</string>
+    <string name="group_members_pending_summary">%1$s, %2$d en attente</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d membre</item>
+        <item quantity="other">%1$d membres</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d groupe</item>
+        <item quantity="other">%1$d groupes</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Paramètres du contact</string>
 </resources>
 

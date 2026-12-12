@@ -77,11 +77,13 @@ internal class CustomEmojiSet(
         if (entries.isEmpty()) {
             EmojiShortcodes.builtinInlineContent
         } else {
-            buildMap(EmojiShortcodes.builtinInlineContent.size + this@CustomEmojiSet.entries.size) {
+            buildMap(EmojiShortcodes.builtinInlineContent.size + this@CustomEmojiSet.entries.size * 2) {
                 putAll(EmojiShortcodes.builtinInlineContent)
                 for (emoji in this@CustomEmojiSet.entries) {
                     if (emoji.shortcode !in this) {
-                        put(emoji.shortcode, emojiInlineTextContent(emoji.art))
+                        val entry = emojiInlineTextContent(emoji.art)
+                        put(emoji.shortcode, entry)
+                        put(identityEmojiInlineId(emoji.shortcode), entry)
                     }
                 }
             }

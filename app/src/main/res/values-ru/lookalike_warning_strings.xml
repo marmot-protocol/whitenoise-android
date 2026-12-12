@@ -1,0 +1,7 @@
+<resources>
+    <string name="lookalike_warning_high_title">Возможная подмена</string>
+    <string name="lookalike_warning_caution_title">Похожее имя</string>
+    <string name="lookalike_warning_homoglyph_body">Это имя использует похожие символы, как у %1$s, но принадлежит другому публичному ключу.</string>
+    <string name="lookalike_warning_name_body">Это имя похоже на %1$s, но принадлежит другому публичному ключу.</string>
+    <string name="lookalike_warning_nip05_body">Этот адрес похож на %1$s, но принадлежит другому публичному ключу.</string>
+</resources>

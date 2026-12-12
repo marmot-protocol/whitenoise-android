@@ -1788,6 +1788,7 @@
     <string name="tts_bar_preparing">正在准备语音…</string>
     <string name="tts_bar_pause">暂停朗读</string>
     <string name="tts_bar_play">继续朗读</string>
+    <string name="tts_bar_retry">重试朗读</string>
     <string name="tts_bar_skip_previous">上一句</string>
     <string name="tts_bar_skip_next">下一句</string>
     <string name="tts_bar_previous_message">上一条消息</string>
@@ -1814,6 +1815,9 @@
     <string name="tts_returning_to_passage">正在返回朗读段落…</string>
     <string name="tts_resume_follow">恢复跟随朗读</string>
     <string name="tts_bar_error">无法朗读</string>
+    <string name="tts_bar_error_retry">无法朗读。点按可重试。</string>
+    <string name="tts_bar_network_error_retry">网络语音不可用。点按可重试。</string>
+    <string name="tts_bar_focus_error_retry">其他应用正在使用音频。点按可重试。</string>
     <string name="tts_bar_history_loading">正在加载更多消息…</string>
     <string name="tts_bar_history_error">无法加载更多消息。再次点按可重试。</string>
     <string name="tts_auto_read_title">朗读消息</string>
@@ -2371,6 +2375,7 @@
         <item quantity="other">%1$d 个聊天中继</item>
     </plurals>
     <string name="profile_actions">资料操作</string>
+    <string name="profile_groups_section">群组</string>
     <string name="group_actions">群组操作</string>
     <string name="remove_from_group">移出群组</string>
     <string name="make_admin_question">将 %1$s 设为管理员？</string>
@@ -2899,5 +2904,29 @@
     <string name="low_data_mode_downloads_paused">省流量模式开启时已暂停</string>
     <string name="low_data_mode_quality_capped">省流量模式开启时限制为低画质</string>
     <string name="explanation_privacy_data_low_data_mode">通过暂停自动下载媒体、将发送的照片、语音和拍摄视频质量限制为低、关闭后台头像预加载并延后自动应用更新检查来减少流量消耗。关闭后会恢复你保存的下载与画质设置。</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">聊天设置</string>
+    <string name="chat_reading_and_language">阅读与语言</string>
+    <string name="chat_reading_default">默认</string>
+    <string name="chat_reading_collapse_on">已折叠长消息</string>
+    <string name="chat_reading_translate_on">自动翻译：开</string>
+    <string name="chat_reading_translate_off">自动翻译：关</string>
+    <string name="group_management_title">群组管理</string>
+    <string name="group_policy_section">群组策略</string>
+    <string name="group_policy_admin_only_hint">只有管理员可以更改群组策略。</string>
+    <string name="group_reset_device_only_subtitle">仅清除此设备上的历史记录和加密状态</string>
+    <string name="chat_abandon_device_only_subtitle">仅从此设备移除此聊天，不会发送任何内容</string>
+    <string name="profile_mute_in_group_subtitle">隐藏对方在此群组中的通知</string>
+    <string name="profile_muted_in_group_subtitle">已隐藏对方在此群组中的通知</string>
+    <string name="profile_notes_saved">备注已保存</string>
+    <string name="chat_transcript_section">会话记录</string>
+    <string name="group_members_pending_summary">%1$s，%2$d 项待处理</string>
+    <plurals name="group_member_count">
+        <item quantity="other">%1$d 位成员</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="other">%1$d 个群组</item>
+    </plurals>
+    <string name="profile_contact_settings_title">联系人设置</string>
 </resources>
 

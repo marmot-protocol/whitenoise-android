@@ -166,6 +166,7 @@ def readback(binary, manifest, apk, policy, expected_id=None):
 
 
 def validate_recorded_repro(state, manifest):
+    """Validate that submission intent state records a qualifying repro verify run matching manifest."""
     repro_run_id = state.get("repro_run_id")
     evidence = state.get("repro")
     require(isinstance(repro_run_id, str) and re.fullmatch(r"[1-9][0-9]*", repro_run_id),

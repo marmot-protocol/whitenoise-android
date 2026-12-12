@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,7 +39,7 @@ internal const val WIPE_WHEN_UNLINKED_TAG = "privacy.wipe_when_unlinked"
  * Diagnostics & Improvements link with a truthful one-word summary. Screen security stays one combined control
  * because the app owns one secure-window flag (D05).
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 internal fun DevicePrivacyScreen(
     appState: WhiteNoiseAppState,
@@ -46,12 +47,14 @@ internal fun DevicePrivacyScreen(
     onOpenDiagnostics: () -> Unit = {},
     onOpenBlockedUsers: () -> Unit = {},
     credentialAvailableOverride: Boolean? = null,
+    appLockChallenge: RawKeyExportAuthentication? = null,
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { appState.recordProductObservation(ProductObservation.PRIVACY) }
     refreshDevicePrivacyOnEntry(appState)
     val secure = credentialAvailableOverride ?: appState.appLock.credentialAvailable
     val authenticationEnabled = secure && appState.appLock.required
+    val effectiveAppLockChallenge = rememberDevicePrivacyAppLockChallenge(appState, appLockChallenge)
     var autoLockPicker by rememberSaveable { mutableStateOf(false) }
     var wipeWhenUnlinked by remember { mutableStateOf(appState.wipeWhenUnlinked) }
     var defaultDisappearingPicker by rememberSaveable(appState.activeAccountRef) { mutableStateOf(false) }
@@ -110,14 +113,8 @@ internal fun DevicePrivacyScreen(
                             modifier = Modifier.testTag(WIPE_WHEN_UNLINKED_TAG),
                             onCheckedChange = { on ->
                                 wipeWhenUnlinked = on
-                                if (on) {
-                                    appState.mutationsScope.launch {
-                                        // The setting turns on after MDK's account list is read; until then it is off.
-                                        val turnedOn = appState.turnOnWipeWhenUnlinked { wipeWhenUnlinked }
-                                        if (!turnedOn) wipeWhenUnlinked = false
-                                    }
-                                } else {
-                                    appState.wipeWhenUnlinked = false
+                                applyWipeWhenUnlinkedChange(appState, on, { wipeWhenUnlinked }) {
+                                    wipeWhenUnlinked = false
                                 }
                             },
                             subtitle = stringResource(R.string.wipe_when_unlinked_detail),
@@ -131,7 +128,15 @@ internal fun DevicePrivacyScreen(
                             title = stringResource(R.string.require_device_authentication),
                             checked = authenticationEnabled,
                             modifier = Modifier.testTag("privacy.device_authentication"),
-                            onCheckedChange = { appState.appLock.updateRequired(it) },
+                            onCheckedChange = { enabled ->
+                                requestAppLockRequiredChange(
+                                    enabled,
+                                    appState.appLock.required,
+                                    secure,
+                                    effectiveAppLockChallenge,
+                                    appState.appLock::updateRequired,
+                                )
+                            },
                             subtitle =
                                 stringResource(
                                     if (secure) R.string.app_lock_enabled_detail else R.string.app_lock_setup_detail,
@@ -166,59 +171,14 @@ internal fun DevicePrivacyScreen(
                     }
                 }
             }
-            if (appState.runtimeMirrors.blocks.offersBlockedUsersRow()) {
-                item(key = "search.DevicePrivacy.3") { SettingsSection(stringResource(R.string.blocked_users)) }
-                item(key = "search.DevicePrivacy.4") {
-                    SettingsGroup(modifier = Modifier.testTag("privacy.blocked_users.group")) {
-                        row("blocked_users") { rowContext ->
-                            SettingsLink(
-                                context = rowContext,
-                                title = stringResource(R.string.blocked_users),
-                                routeKey = SettingsDetail.BlockedUsers,
-                                onClick = onOpenBlockedUsers,
-                                explanation = stringResource(R.string.explanation_privacy_blocked_users),
-                                value =
-                                    appState.runtimeMirrors.blocks.users.size
-                                        .toString(),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_block) },
-                            )
-                        }
-                    }
-                }
-            }
-            item(key = "search.DevicePrivacy.5") { SettingsSection(stringResource(R.string.message_privacy)) }
-            item(key = "search.DevicePrivacy.6") {
-                SettingsGroup(modifier = Modifier.testTag("privacy.default_disappearing.group")) {
-                    row("default_disappearing_messages") { rowContext ->
-                        SettingsLink(
-                            context = rowContext,
-                            title = stringResource(R.string.default_disappearing_messages),
-                            onClick = { defaultDisappearingPicker = true },
-                            value = disappearingMessagesLabel(defaultDisappearingSeconds),
-                            subtitle = stringResource(R.string.default_disappearing_messages_detail),
-                            enabled = activeAccountRef != null,
-                            explanation = stringResource(R.string.explanation_privacy_default_disappearing),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_timer) },
-                        )
-                    }
-                }
-            }
-            item(key = "search.DevicePrivacy.7") { SettingsSection(stringResource(R.string.diagnostics)) }
-            item(key = "search.DevicePrivacy.8") {
-                SettingsGroup(modifier = Modifier.testTag("privacy.diagnostics.group")) {
-                    row("diagnostics") { rowContext ->
-                        SettingsLink(
-                            context = rowContext,
-                            title = stringResource(R.string.diagnostics_improvements),
-                            routeKey = SettingsDetail.DiagnosticsImprovements,
-                            onClick = onOpenDiagnostics,
-                            value = stringResource(summary),
-                            explanation = stringResource(R.string.explanation_privacy_diagnostics_link),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_monitoring) },
-                        )
-                    }
-                }
-            }
+            devicePrivacyBlockedUsersSection(appState, onOpenBlockedUsers)
+            devicePrivacyMessageAndDiagnosticsSections(
+                activeAccountRef = activeAccountRef,
+                defaultDisappearingSeconds = defaultDisappearingSeconds,
+                summary = summary,
+                onOpenDefaultDisappearing = { defaultDisappearingPicker = true },
+                onOpenDiagnostics = onOpenDiagnostics,
+            )
         }
     }
     if (autoLockPicker) {
@@ -228,9 +188,16 @@ internal fun DevicePrivacyScreen(
             selected = appState.appLock.lockDelay,
             label = delayLabels::getValue,
             onDismiss = { autoLockPicker = false },
-            onSelect = {
-                appState.appLock.updateDelay(it)
+            onSelect = { selected ->
                 autoLockPicker = false
+                requestAppLockDelayChange(
+                    selected = selected,
+                    currentDelay = appState.appLock.lockDelay,
+                    required = appState.appLock.required,
+                    credentialAvailable = secure,
+                    challenge = effectiveAppLockChallenge,
+                    apply = appState.appLock::updateDelay,
+                )
             },
         )
     }
@@ -245,6 +212,144 @@ internal fun DevicePrivacyScreen(
                 defaultDisappearingPicker = false
             },
         )
+    }
+}
+
+/** Updates wipe-when-unlinked; turning it on runs asynchronously until MDK confirms the account list. */
+private fun applyWipeWhenUnlinkedChange(
+    appState: WhiteNoiseAppState,
+    enabled: Boolean,
+    isStillEnabled: () -> Boolean,
+    onRevert: () -> Unit,
+) {
+    if (!enabled) {
+        appState.wipeWhenUnlinked = false
+        return
+    }
+    appState.mutationsScope.launch {
+        // The setting turns on after MDK's account list is read; until then it is off.
+        if (!appState.turnOnWipeWhenUnlinked(isStillEnabled)) onRevert()
+    }
+}
+
+/** Supplies the screen-lock challenge for App Lock weakening changes, or a test override. */
+@Composable
+private fun rememberDevicePrivacyAppLockChallenge(
+    appState: WhiteNoiseAppState,
+    override: RawKeyExportAuthentication?,
+): RawKeyExportAuthentication {
+    val defaultChallenge =
+        rememberDeviceCredentialChallenge(R.string.require_device_authentication) {
+            appState.present(R.string.toast_app_lock_screen_lock_required)
+        }
+    return override ?: defaultChallenge
+}
+
+/** Blocked users section of [DevicePrivacyScreen], shown when anyone is blocked or the list is unavailable. */
+private fun LazyListScope.devicePrivacyBlockedUsersSection(
+    appState: WhiteNoiseAppState,
+    onOpenBlockedUsers: () -> Unit,
+) {
+    if (!appState.runtimeMirrors.blocks.offersBlockedUsersRow()) return
+    item(key = "search.DevicePrivacy.3") { SettingsSection(stringResource(R.string.blocked_users)) }
+    item(key = "search.DevicePrivacy.4") {
+        SettingsGroup(modifier = Modifier.testTag("privacy.blocked_users.group")) {
+            row("blocked_users") { rowContext ->
+                SettingsLink(
+                    context = rowContext,
+                    title = stringResource(R.string.blocked_users),
+                    routeKey = SettingsDetail.BlockedUsers,
+                    onClick = onOpenBlockedUsers,
+                    explanation = stringResource(R.string.explanation_privacy_blocked_users),
+                    value =
+                        appState.runtimeMirrors.blocks.users.size
+                            .toString(),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_block) },
+                )
+            }
+        }
+    }
+}
+
+/** Default disappearing timer and diagnostics sections of [DevicePrivacyScreen]. */
+private fun LazyListScope.devicePrivacyMessageAndDiagnosticsSections(
+    activeAccountRef: String?,
+    defaultDisappearingSeconds: Long,
+    summary: Int,
+    onOpenDefaultDisappearing: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+) {
+    item(key = "search.DevicePrivacy.5") { SettingsSection(stringResource(R.string.message_privacy)) }
+    item(key = "search.DevicePrivacy.6") {
+        SettingsGroup(modifier = Modifier.testTag("privacy.default_disappearing.group")) {
+            row("default_disappearing_messages") { rowContext ->
+                SettingsLink(
+                    context = rowContext,
+                    title = stringResource(R.string.default_disappearing_messages),
+                    onClick = onOpenDefaultDisappearing,
+                    value = disappearingMessagesLabel(defaultDisappearingSeconds),
+                    subtitle = stringResource(R.string.default_disappearing_messages_detail),
+                    enabled = activeAccountRef != null,
+                    explanation = stringResource(R.string.explanation_privacy_default_disappearing),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_timer) },
+                )
+            }
+        }
+    }
+    item(key = "search.DevicePrivacy.7") { SettingsSection(stringResource(R.string.diagnostics)) }
+    item(key = "search.DevicePrivacy.8") {
+        SettingsGroup(modifier = Modifier.testTag("privacy.diagnostics.group")) {
+            row("diagnostics") { rowContext ->
+                SettingsLink(
+                    context = rowContext,
+                    title = stringResource(R.string.diagnostics_improvements),
+                    routeKey = SettingsDetail.DiagnosticsImprovements,
+                    onClick = onOpenDiagnostics,
+                    value = stringResource(summary),
+                    explanation = stringResource(R.string.explanation_privacy_diagnostics_link),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_monitoring) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Gates disabling App Lock behind a verified device-credential challenge whenever App Lock is active (#5130).
+ * Enabling App Lock applies immediately without an extra prompt.
+ */
+internal fun requestAppLockRequiredChange(
+    required: Boolean,
+    currentRequired: Boolean,
+    credentialAvailable: Boolean,
+    challenge: RawKeyExportAuthentication,
+    apply: (Boolean) -> Unit,
+) {
+    if (!required && currentRequired && credentialAvailable) {
+        challenge.request { apply(false) }
+    } else {
+        apply(required)
+    }
+}
+
+/**
+ * Gates weakening the Auto-Lock timeout (increasing [AppLockDelay.delayMillis]) behind a verified device-credential
+ * challenge whenever App Lock is active (#5130). Tightening to a shorter or equal timeout applies immediately.
+ */
+@Suppress("LongParameterList")
+internal fun requestAppLockDelayChange(
+    selected: AppLockDelay,
+    currentDelay: AppLockDelay,
+    required: Boolean,
+    credentialAvailable: Boolean,
+    challenge: RawKeyExportAuthentication,
+    apply: (AppLockDelay) -> Unit,
+) {
+    val weakens = required && credentialAvailable && selected.delayMillis > currentDelay.delayMillis
+    if (weakens) {
+        challenge.request { apply(selected) }
+    } else {
+        apply(selected)
     }
 }
 

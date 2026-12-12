@@ -512,7 +512,7 @@ class ChatsControllerDmMemberHydrationTest {
     private fun testAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
-            draftStore = DraftStore(HydrationTestDraftPersistence()),
+            draftStore = DraftStore(InMemoryDraftPersistence()),
             accountIdHexResolver = { null },
             accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ME)),
             activeAccountRef = ACCOUNT_REF,
@@ -570,19 +570,6 @@ class ChatsControllerDmMemberHydrationTest {
             elapsedMs += 20
         }
         throw AssertionError("Condition not met within ${timeoutMs}ms")
-    }
-
-    private class HydrationTestDraftPersistence : DraftPersistence {
-        private val values = mutableMapOf<String, String>()
-
-        override fun read(): Map<String, String> = values.toMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) {
-            if (value == null) values.remove(key) else values[key] = value
-        }
     }
 
     private companion object {

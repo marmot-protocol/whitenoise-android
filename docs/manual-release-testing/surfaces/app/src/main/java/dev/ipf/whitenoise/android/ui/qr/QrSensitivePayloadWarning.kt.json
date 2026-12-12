@@ -1,0 +1,105 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "QrSensitivePayloadWarningCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+        "anchor": "fun QrSensitivePayloadWarningCard(",
+        "test_ids": [
+          "SEC-022"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:qr_blocked_private_key_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+        "anchor": "R.string.qr_blocked_private_key_title",
+        "test_ids": [
+          "SEC-022"
+        ]
+      },
+      {
+        "surface": "string:qr_blocked_private_key_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+        "anchor": "R.string.qr_blocked_private_key_body",
+        "test_ids": [
+          "SEC-022"
+        ]
+      },
+      {
+        "surface": "string:qr_blocked_account_access_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+        "anchor": "R.string.qr_blocked_account_access_title",
+        "test_ids": [
+          "SEC-022"
+        ]
+      },
+      {
+        "surface": "string:qr_blocked_remote_signer_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+        "anchor": "R.string.qr_blocked_remote_signer_body",
+        "test_ids": [
+          "SEC-022"
+        ]
+      },
+      {
+        "surface": "string:qr_blocked_privileged_uri_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+        "anchor": "R.string.qr_blocked_privileged_uri_body",
+        "test_ids": [
+          "SEC-022"
+        ]
+      },
+      {
+        "surface": "string:qr_scan_again",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+        "anchor": "R.string.qr_scan_again",
+        "test_ids": [
+          "SEC-022"
+        ]
+      },
+      {
+        "surface": "string:toast_blocked_private_key_qr",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+        "anchor": "R.string.toast_blocked_private_key_qr",
+        "test_ids": [
+          "SEC-022"
+        ]
+      },
+      {
+        "surface": "string:toast_blocked_account_access_qr",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+        "anchor": "R.string.toast_blocked_account_access_qr",
+        "test_ids": [
+          "SEC-022"
+        ]
+      },
+      {
+        "surface": "string:close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "SEC-022"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Scroll boundaries: QrSensitivePayloadWarning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+        "anchor": ".fadingVerticalScroll(",
+        "test_ids": [
+          "SCR-001",
+          "SCR-002",
+          "SCR-003",
+          "SCR-004",
+          "SEC-022"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
