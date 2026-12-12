@@ -84,8 +84,7 @@ class ShareShortcutSkipDeviceTest {
 
     private fun publish(vararg groups: String) = publisher.publish(ACCOUNT, groups.map(::chat)) { it.group.name }
 
-    private fun ids(vararg groups: String): Set<String> =
-        groups.map { directShareConversationShortcutId(ACCOUNT, it)!! }.toSet()
+    private fun ids(vararg groups: String) = groups.map { directShareConversationShortcutId(ACCOUNT, it)!! }.toSet()
 
     private fun platformIds(): Set<String> = ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }.toSet()
 

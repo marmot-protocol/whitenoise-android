@@ -223,8 +223,8 @@ private fun rebuildCardBackedShortcut(
     avatarBitmap: Bitmap? = null,
 ): ShortcutInfoCompat {
     val label = existing.longLabel?.toString()
-    val extras = existing.extras?.let { PersistableBundle(it) }
-    if (extras != null && !extras.getBoolean(NotificationPreviewPreferences.EXTRA_HIDDEN)) {
+    val extras = existing.extras?.let { PersistableBundle(it) } ?: PersistableBundle()
+    if (!extras.getBoolean(NotificationPreviewPreferences.EXTRA_HIDDEN)) {
         stampShortcutPreview(previewToken, extras)
     }
     return rebuildShortcut(
