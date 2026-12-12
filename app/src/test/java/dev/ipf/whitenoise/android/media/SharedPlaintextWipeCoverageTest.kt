@@ -242,10 +242,11 @@ class SharedPlaintextWipeCoverageTest {
     @Test
     fun shareProfileCardDeletesStagedFileWhenOwnershipLost() =
         runBlocking {
-            val sharedDir = File(application.cacheDir, MediaCacheDirs.SHARED).apply {
-                deleteRecursively()
-                mkdirs()
-            }
+            val sharedDir =
+                File(application.cacheDir, MediaCacheDirs.SHARED).apply {
+                    deleteRecursively()
+                    mkdirs()
+                }
             val appState =
                 WhiteNoiseAppState(
                     context = application,

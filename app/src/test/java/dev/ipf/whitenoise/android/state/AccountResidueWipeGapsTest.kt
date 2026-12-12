@@ -172,24 +172,27 @@ class AccountResidueWipeGapsTest {
             "missed_device_links",
             "device_link_request_history",
             PreferencesSignInAlertStore.PREFERENCES_NAME,
-        ).forEach { name -> context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit() }
+        ).forEach { name ->
+            prefs(name)
+                .edit()
+                .clear()
+                .commit()
+        }
     }
 
     private fun legacyDraftKey(account: String) = "${accountId(account)} $GROUP"
 
-    private fun legacyDraftPrefs() =
-        context.getSharedPreferences(LegacyDraftMigrationSource.SECURE_FILE, Context.MODE_PRIVATE)
+    private fun prefs(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
-    private fun linkedNoticePrefs() =
-        context.getSharedPreferences(LinkedDeviceNotices.PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private fun legacyDraftPrefs() = prefs(LegacyDraftMigrationSource.SECURE_FILE)
 
-    private fun missedLinksPrefs() = context.getSharedPreferences("missed_device_links", Context.MODE_PRIVATE)
+    private fun linkedNoticePrefs() = prefs(LinkedDeviceNotices.PREFERENCES_NAME)
 
-    private fun requestHistoryPrefs() =
-        context.getSharedPreferences("device_link_request_history", Context.MODE_PRIVATE)
+    private fun missedLinksPrefs() = prefs("missed_device_links")
 
-    private fun signInAlertPrefs() =
-        context.getSharedPreferences(PreferencesSignInAlertStore.PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private fun requestHistoryPrefs() = prefs("device_link_request_history")
+
+    private fun signInAlertPrefs() = prefs(PreferencesSignInAlertStore.PREFERENCES_NAME)
 
     private fun appState() =
         WhiteNoiseAppState(

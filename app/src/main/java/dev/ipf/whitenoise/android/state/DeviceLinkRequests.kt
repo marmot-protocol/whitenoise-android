@@ -214,7 +214,7 @@ internal class DeviceLinkRequestWatcher(
     fun forgetAccount(accountRef: String) {
         attempts?.forget(accountRef)
         unanswered = unanswered - accountRef
-        records?.unanswered?.write(unanswered, commit = true)
+        records?.unanswered?.removeAccounts { it == accountRef }
         accepted = accepted + (accountRef to (accepted[accountRef] ?: 0L) + 1L)
         watchedAccounts = watchedAccounts?.minus(accountRef)
         successfulReads = successfulReads - accountRef

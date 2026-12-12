@@ -42,8 +42,10 @@ internal class AccountResidueMatch private constructor(
     fun trimmedLabel(stored: String): Boolean = (stored in trimmedLabels) == departed
 
     /** A key holding the lowercase account label, as linked-device notices write it. */
-    fun lowercaseLabel(stored: String): Boolean =
-        (stored.lowercase(java.util.Locale.ROOT) in lowercaseLabels) == departed
+    fun lowercaseLabel(stored: String): Boolean {
+        val lowered = stored.lowercase(java.util.Locale.ROOT)
+        return (lowered in lowercaseLabels) == departed
+    }
 
     /** A key holding the account's trimmed lowercase public key hex. */
     fun accountId(stored: String): Boolean {
