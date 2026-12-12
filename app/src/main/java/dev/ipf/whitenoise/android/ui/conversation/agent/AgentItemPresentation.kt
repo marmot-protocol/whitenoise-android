@@ -142,7 +142,9 @@ internal fun agentQuestionAnswers(
     questions.takeIf { it.isNotEmpty() }?.map { question ->
         val options = selected[question.id].orEmpty().filter { id -> question.options.any { it.id == id } }
         val text = typed[question.id]?.trim()?.takeIf { question.allowText && it.isNotEmpty() }
-        if (options.isEmpty() && text == null) return null
+        val validCardinality = question.multiple || options.size <= 1
+        val hasAnswer = options.isNotEmpty() || text != null
+        if (!validCardinality || !hasAnswer) return null
         AgentQuestionAnswer(questionId = question.id, optionIds = options, text = text)
     }
 

@@ -116,7 +116,7 @@ internal fun ConversationTopBarSlot(
                     actions = {
                         ConversationHeaderShortcuts(
                             shortcuts = headerInputs.shortcuts,
-                            capacity = it - input.agentActivity.headerSlots,
+                            capacity = it,
                             muteControl = headerInputs.muteControl,
                             onSearch = headerInputs.openSearch,
                             readAloudOn = headerInputs.readAloudOn,
@@ -139,8 +139,8 @@ internal fun ConversationTopBarSlot(
                                         headerInputs.openDetails()
                                     }
                                 },
+                            agentShortcut = input.agentActivity.headerShortcut { chrome.keyboardController?.hide() },
                         )
-                        input.agentActivity.ActivityButton { chrome.keyboardController?.hide() }
                     },
                 )
             }

@@ -181,8 +181,6 @@ internal data class PhotoEditHistory(
 
     fun reset(): PhotoEditHistory = commit(original)
 
-    fun applyRecipe(recipe: PhotoEditRecipe): PhotoEditHistory = commit(recipe)
-
     /** [exceededPointBudget] reports the stroke limit for points the caller already reduced before passing them in. */
     fun addStroke(
         stroke: PhotoEditStroke,

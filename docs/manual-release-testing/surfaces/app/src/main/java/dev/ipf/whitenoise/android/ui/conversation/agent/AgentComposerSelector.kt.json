@@ -114,6 +114,46 @@
         "test_ids": [
           "CON-072"
         ]
+      },
+      {
+        "surface": "MultiAgentDisc",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt",
+        "anchor": "fun MultiAgentDisc(",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "AgentCountBadge",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt",
+        "anchor": "fun AgentCountBadge(",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_selector_description_several",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt",
+        "anchor": "R.string.agent_selector_description_several",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_selector_description_several_waiting_for_you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt",
+        "anchor": "R.string.agent_selector_description_several_waiting_for_you",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_selector_description_several_waiting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt",
+        "anchor": "R.string.agent_selector_description_several_waiting",
+        "test_ids": [
+          "CON-072"
+        ]
       }
     ]
   },

@@ -9,6 +9,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -149,6 +151,59 @@ class AccountActivationRuntimeFenceTest {
             withDelayedSettingsRead { state ->
                 replaceRuntimeOwner(state)
                 state.refreshLocalNotificationSettings()
+            }
+        }
+
+    /** Switching accounts clears previous notification settings atomically until the new account refreshes. */
+    @Test
+    fun accountSwitchClearsPreviousNotificationSettingsUntilNewAccountRefreshes() =
+        runBlocking {
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = RuntimeEnvironment.getApplication(),
+                    accounts =
+                        listOf(
+                            AccountSummaryFfi("self", "11".repeat(32), true, false, false, true, false),
+                            AccountSummaryFfi("other", "22".repeat(32), true, false, false, true, false),
+                        ),
+                    emitStartupNotification = false,
+                    onNotificationSettings = { account ->
+                        if (account == "self") {
+                            NotificationSettingsFfi("self", "11".repeat(32), true, true)
+                        } else {
+                            NotificationSettingsFfi("other", "22".repeat(32), false, false)
+                        }
+                    },
+                )
+            try {
+                fixture.bootstrap()
+                assertEquals("self", fixture.appState.localNotificationSettings?.accountRef)
+                assertTrue(fixture.appState.localNotificationSettings?.localNotificationsEnabled == true)
+                val switch =
+                    async {
+                        fixture.appState.setActiveAccount(
+                            "other",
+                            awaitPostActivationWork = {
+                                entered.complete(Unit)
+                                release.await()
+                            },
+                        )
+                    }
+                withTimeout(3_000) { entered.await() }
+                assertEquals("other", fixture.appState.activeAccountRef)
+                assertNull(
+                    "previous account notification settings must not survive publication of a switched account",
+                    fixture.appState.localNotificationSettings,
+                )
+                release.complete(Unit)
+                assertTrue(switch.await())
+                assertEquals("other", fixture.appState.localNotificationSettings?.accountRef)
+                assertFalse(fixture.appState.localNotificationSettings?.localNotificationsEnabled == true)
+            } finally {
+                release.complete(Unit)
+                fixture.close()
             }
         }
 

@@ -23,11 +23,11 @@ internal fun clearProcessImageCaches() {
 }
 
 /** Plain sign-out: clears owned sensitive clipboard copies, stops queued actions and retires session media. */
-internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef: String) {
+internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef: String): Boolean {
     ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     cancelNotificationActionsFor(accountRef)
-    wipeSignedOutMedia(accountRef)
+    return wipeSignedOutMedia(accountRef)
 }
 
 /**
@@ -40,10 +40,10 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     wipedRef: String,
     wipedShareAccount: String?,
     knownGroupIds: Set<String>,
-) {
+): WipeFailureItem? {
     ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
-    purgeWipedAccountSources(wipedRef, wipedShareAccount)
+    val editorCleanup = purgeWipedAccountSources(wipedRef, wipedShareAccount)
     withContext(NonCancellable + Dispatchers.IO) {
         attemptResidueCleanup("notification routing") {
             val groupIds = knownGroupIds + conversationVibrationPreferences.groupIdsForAccount(wipedRef)
@@ -66,6 +66,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
                 .get()
         }
     }
+    return editorCleanup.failure
 }
 
 /** Replays per-account cleanup for a successful, still-current native inventory, keeping signed-out accounts. */

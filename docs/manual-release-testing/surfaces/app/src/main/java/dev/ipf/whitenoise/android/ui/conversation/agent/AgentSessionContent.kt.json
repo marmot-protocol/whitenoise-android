@@ -20,6 +20,14 @@
         ]
       },
       {
+        "surface": "Activity-history session controls enforce declared prompt and approval rights",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSessionContent.kt",
+        "anchor": "val canPrompt = actions.canSend && rights.allowsPrompt(viewer)",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
         "surface": "AgentSessionHelp",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSessionContent.kt",
         "anchor": "fun AgentSessionHelp(",

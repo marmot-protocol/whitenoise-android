@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AgentItemFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
@@ -23,6 +24,8 @@ import dev.ipf.marmotkit.HistoryImportSourceFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -79,6 +82,39 @@ internal object StateRecords {
             blocks = blocks,
             truncated = truncated,
             blankLinesBefore = blankLinesBefore,
+        )
+
+    fun groupMember(
+        memberIdHex: String,
+        account: String? = null,
+        local: Boolean = false,
+    ): AppGroupMemberRecordFfi = AppGroupMemberRecordFfi(memberIdHex = memberIdHex, account = account, local = local)
+
+    fun attachmentReference(
+        fileName: String,
+        mediaType: String,
+        ciphertextSha256: String = "a".repeat(64),
+        plaintextSha256: String = "b".repeat(64),
+        nonceHex: String = "c".repeat(24),
+        locators: List<MediaLocatorFfi> = emptyList(),
+        version: EncryptedMediaVersionFfi = EncryptedMediaVersionFfi.V1,
+        sourceEpoch: ULong = 1uL,
+        sourceEpochIdentity: String? = null,
+        dim: String? = null,
+        thumbhash: String? = null,
+    ): MediaAttachmentReferenceFfi =
+        MediaAttachmentReferenceFfi(
+            locators = locators,
+            ciphertextSha256 = ciphertextSha256,
+            plaintextSha256 = plaintextSha256,
+            nonceHex = nonceHex,
+            fileName = fileName,
+            mediaType = mediaType,
+            version = version,
+            sourceEpoch = sourceEpoch,
+            sourceEpochIdentity = sourceEpochIdentity,
+            dim = dim,
+            thumbhash = thumbhash,
         )
 
     fun encryptedMedia(

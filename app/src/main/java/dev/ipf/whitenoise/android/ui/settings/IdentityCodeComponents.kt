@@ -84,5 +84,4 @@ internal object IdentityCodeDefaults {
     val QrMinSize = 248.dp
     val QrMaxSize = 376.dp
     const val QR_WIDTH_FRACTION = 0.81f
-    const val QR_PIXELS = 512
 }

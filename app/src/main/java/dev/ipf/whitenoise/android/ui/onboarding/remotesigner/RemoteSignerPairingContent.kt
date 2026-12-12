@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.SensitiveQrKind
 import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButtonDefaults
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
@@ -170,7 +171,7 @@ internal fun RemoteSignerLinkField(pairing: RemoteSignerPairing) {
         }
     }
     if (scanning) {
-        QrScannerDialog(
+        RemoteSignerQrScanner(
             onDismiss = { scanning = false },
             onScan = { raw ->
                 scanning = false
@@ -178,6 +179,19 @@ internal fun RemoteSignerLinkField(pairing: RemoteSignerPairing) {
             },
         )
     }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun RemoteSignerQrScanner(
+    onDismiss: () -> Unit,
+    onScan: (String) -> Unit,
+) {
+    QrScannerDialog(
+        onDismiss = onDismiss,
+        onScan = onScan,
+        allowedSensitivePayloads = setOf(SensitiveQrKind.RemoteSignerGrant),
+    )
 }
 
 /** The generated connection code: a QR for the signer to scan, with copy as the text alternative. */

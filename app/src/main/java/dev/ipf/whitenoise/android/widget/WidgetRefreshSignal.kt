@@ -3,7 +3,9 @@ package dev.ipf.whitenoise.android.widget
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountUnreadCounts
+import dev.ipf.whitenoise.android.state.chatMemberNameCached
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -30,9 +32,36 @@ internal fun widgetRefreshSignals(state: WhiteNoiseAppState): Flow<WidgetRefresh
                     state.activeAccountRef,
                 ),
             // The revision advances on every recompute, including those the paused list does not publish.
-            content = listOf(state.accountUnreadCounts, state.chatListItems, state.forwardTargetsRevision),
+            content =
+                listOf(
+                    state.accountUnreadCounts,
+                    state.chatListItems,
+                    state.forwardTargetsRevision,
+                    state.accounts.map { it.label to state.profiles.chatMemberNameCached(it.accountIdHex) },
+                ),
         )
     }
+
+/**
+ * Resolves bounded local display titles for the accounts an All-accounts widget displays, warming any
+ * uncached inactive accounts from local storage before falling back to numbered profile labels (#5136).
+ */
+internal suspend fun loadWidgetAccountDisplayTitles(
+    state: WhiteNoiseAppState,
+    accounts: Set<String>,
+    profileFallback: String,
+): Map<String, String> {
+    val displayed = state.accounts.filter { it.label in accounts }
+    if (displayed.isEmpty()) return emptyMap()
+    runCatchingCancellable {
+        state.warmProfilePresentationsBlocking(displayed.map { it.accountIdHex })
+    }
+    return displayed
+        .mapIndexed { index, summary ->
+            val cached = state.profiles.cachedChatMemberName(summary.accountIdHex)
+            summary.label to widgetProfileTitle(cached.orEmpty(), profileFallback, index)
+        }.toMap()
+}
 
 /**
  * Privacy changes blank the widgets through [redact] at once; ordinary row bursts replace the last displayed rows

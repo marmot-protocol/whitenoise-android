@@ -71,7 +71,45 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/release_bundle.py github-draft
 
+  resolve-play-candidate:
+    if: github.ref == 'refs/heads/master' && inputs.destination == 'play-internal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      source: ${{ steps.pin.outputs.source }}
+      version: ${{ steps.pin.outputs.version }}
+      build_run_id: ${{ steps.pin.outputs.build_run_id }}
+      manifest_sha256: ${{ steps.pin.outputs.manifest_sha256 }}
+      repro_run_id: ${{ steps.pin.outputs.repro_run_id }}
+    steps:
+      # Expression equality ignores case, so `refs/heads/Master` passes the
+      # job condition. Stop before checking out code or resolving a candidate.
+      - name: Require the exact master ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/master ]]
+      - name: Checkout trusted workflow tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Resolve and pin the exact candidate BEFORE environment approval so the
+      # reviewer approves an immutable source commit, build_run_id, and manifest_sha256.
+      - name: Pin candidate identity and verify reproducibility before approval
+        id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+        run: >-
+          python3 scripts/release_bundle.py resolve
+          --run-id "$BUILD_RUN_ID" --version "$EXPECTED_VERSION"
+          --manifest-sha256 "$MANIFEST_SHA256" --require-repro
+
   play-internal:
+    needs: resolve-play-candidate
     if: github.ref == 'refs/heads/master' && inputs.destination == 'play-internal'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -92,17 +130,20 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Fetch and verify the reviewed candidate
+      - name: Fetch and verify the approved candidate
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_RUN_ID: ${{ inputs.build_run_id }}
-          EXPECTED_VERSION: ${{ inputs.expected_version }}
-          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+          BUILD_RUN_ID: ${{ needs.resolve-play-candidate.outputs.build_run_id }}
+          EXPECTED_VERSION: ${{ needs.resolve-play-candidate.outputs.version }}
+          MANIFEST_SHA256: ${{ needs.resolve-play-candidate.outputs.manifest_sha256 }}
+          EXPECTED_SOURCE: ${{ needs.resolve-play-candidate.outputs.source }}
+          EXPECTED_REPRO_RUN_ID: ${{ needs.resolve-play-candidate.outputs.repro_run_id }}
         run: >-
           python3 scripts/release_bundle.py fetch
           --run-id "$BUILD_RUN_ID" --version "$EXPECTED_VERSION"
-          --manifest-sha256 "$MANIFEST_SHA256"
+          --manifest-sha256 "$MANIFEST_SHA256" --expected-source "$EXPECTED_SOURCE"
+          --expected-repro-run-id "$EXPECTED_REPRO_RUN_ID" --require-repro
       - name: Upload reviewed AAB to Play internal testing
         uses: ./.github/actions/upload-play-internal
         with:

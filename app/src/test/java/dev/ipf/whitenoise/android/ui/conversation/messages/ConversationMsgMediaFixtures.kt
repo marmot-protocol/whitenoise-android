@@ -12,14 +12,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.StickerRefFfi
@@ -34,6 +30,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
@@ -41,6 +38,11 @@ import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
 import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
 import dev.ipf.whitenoise.android.ui.conversation.media.decodeMessageAttachmentImage
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdEmph
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdStrong
+import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotNull
@@ -77,15 +79,7 @@ internal object ConversationMsgMediaFixtures {
     fun runningLocalAccount(
         label: String,
         accountIdHex: String,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex = accountIdHex,
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = StateRecords.accountSummary(label = label, accountIdHex = accountIdHex)
 
     /** An app state without drafts; [accountIdHex] adds [activeAccountRef] as a running local-signing account. */
     fun conversationAppState(
@@ -100,15 +94,10 @@ internal object ConversationMsgMediaFixtures {
         activeAccountRef = activeAccountRef,
     )
 
-    fun emptyMarkdownDocument() = markdownDocumentOf()
+    fun emptyMarkdownDocument() = StateRecords.markdown()
 
     /** A complete markdown document holding [blocks] with no leading blank lines. */
-    fun markdownDocumentOf(vararg blocks: MarkdownBlockFfi) =
-        MarkdownDocumentFfi(
-            blocks = blocks.toList(),
-            truncated = false,
-            blankLinesBefore = ByteArray(0),
-        )
+    fun markdownDocumentOf(vararg blocks: MarkdownBlockFfi) = mdDoc(*blocks)
 
     /** A chat record whose optional fields default to a plain received message with no media or retention. */
     fun appMessageRecord(
@@ -127,7 +116,7 @@ internal object ConversationMsgMediaFixtures {
         recordedAt: ULong = 1uL,
         receivedAt: ULong = 1uL,
         invalidated: Boolean = false,
-    ) = AppMessageRecordFfi(
+    ) = StateRecords.messageRecord(
         messageIdHex = messageIdHex,
         direction = direction,
         groupIdHex = groupIdHex,
@@ -158,13 +147,13 @@ internal object ConversationMsgMediaFixtures {
         sourceEpochIdentity: String? = null,
         dim: String? = null,
         thumbhash: String? = null,
-    ) = MediaAttachmentReferenceFfi(
-        locators = locators,
+    ) = StateRecords.attachmentReference(
+        fileName = fileName,
+        mediaType = mediaType,
         ciphertextSha256 = ciphertextSha256,
         plaintextSha256 = plaintextSha256,
         nonceHex = nonceHex,
-        fileName = fileName,
-        mediaType = mediaType,
+        locators = locators,
         version = version,
         sourceEpoch = sourceEpoch,
         sourceEpochIdentity = sourceEpochIdentity,
@@ -240,21 +229,7 @@ internal object ConversationMsgMediaFixtures {
     )
 
     /** The parsed form of `Edited *[word]*`. */
-    fun editedMarkdownDocument(word: String) =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
-            blocks =
-                listOf(
-                    MarkdownBlockFfi.Paragraph(
-                        inlines =
-                            listOf(
-                                MarkdownInlineFfi.Text("Edited "),
-                                MarkdownInlineFfi.Emph(listOf(MarkdownInlineFfi.Text(word))),
-                            ),
-                    ),
-                ),
-        )
+    fun editedMarkdownDocument(word: String) = mdParagraphDoc(mdText("Edited "), mdEmph(word))
 
     /** A received record whose original body is `Original **value**`. */
     fun editedMarkdownRecord(
@@ -266,21 +241,7 @@ internal object ConversationMsgMediaFixtures {
         groupIdHex = groupIdHex,
         sender = sender,
         plaintext = "Original **value**",
-        contentTokens =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blankLinesBefore = byteArrayOf(),
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            inlines =
-                                listOf(
-                                    MarkdownInlineFfi.Text("Original "),
-                                    MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("value"))),
-                                ),
-                        ),
-                    ),
-            ),
+        contentTokens = mdParagraphDoc(mdText("Original "), mdStrong("value")),
     )
 
     /** Renders the body and footer of an edited bubble with the production TTS leaf highlight resolver. */

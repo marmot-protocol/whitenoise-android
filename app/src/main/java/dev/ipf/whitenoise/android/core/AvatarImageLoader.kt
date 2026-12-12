@@ -211,16 +211,15 @@ object AvatarImageLoader {
     )
 
     /**
-     * Queue an avatar fetch without delaying the caller. Chat/profile projection uses this ahead of notification
-     * delivery so the first shortcut/person icon takes the synchronous cache path. Work is URL-deduplicated,
-     * bounded, and generation-guarded; under Battery Saver or restricted metered data, uncached avatars skip
-     * pre-warm and fall back to late notification refresh. The decode serves only [domain].
+     * Queue an avatar fetch in [domain] without delaying the caller. Work is URL-deduplicated, bounded,
+     * generation-guarded, and rechecks [allowPreWarm] before queuing and right before network admission.
      */
     fun preWarm(
         url: String?,
         domain: MediaTrustDomain = declaredOrUnique(),
+        allowPreWarm: (() -> Boolean)? = null,
     ) {
-        val key = url?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val key = url?.trim()?.takeIf { it.isNotEmpty() && allowPreWarm?.invoke() != false } ?: return
         val scheduledGeneration =
             synchronized(lock) {
                 val nowMillis = System.currentTimeMillis()
@@ -236,12 +235,10 @@ object AvatarImageLoader {
             }
         scope.launch {
             try {
-                if (!AvatarPreWarmPolicy.allowed()) return@launch
-                // Admit speculative work before it is registered in `inFlight`.
-                // A demand for a URL behind this queue can therefore start its
-                // own fetch through the reserved lane instead of joining a
-                // deferred that has not acquired network capacity yet.
+                if (!AvatarPreWarmPolicy.allowed() || allowPreWarm?.invoke() == false) return@launch
+                // Admit speculative work before registering `inFlight` so demand keeps the reserved lane.
                 fetchGate.withPreWarmAdmission {
+                    if (allowPreWarm?.invoke() == false) return@withPreWarmAdmission
                     load(
                         request = avatarRequest(key, domain),
                         expectedGeneration = scheduledGeneration,
@@ -268,7 +265,7 @@ object AvatarImageLoader {
         waitForDetachedFetch: Boolean = false,
         expectedCacheLifetime: Long? = null,
         abandonable: Boolean = false,
-        fetchImage: suspend (ProfileImageRequest) -> AvatarImageFetchResult = ::fetch,
+        fetchStep: AvatarFetchStep<AvatarImageFetchResult> = AvatarFetchStep.Single { fetch(request) },
     ): ImageBitmap? {
         val url = request.cacheKey
         val pending =
@@ -306,12 +303,9 @@ object AvatarImageLoader {
                         // remains held until the socket returns.
                         val fetchResult =
                             runCatching {
-                                fetchGate.withPermit(fetchLane, request.domain) {
-                                    if (skipsFetch(launchedGeneration, launchedRequest, fetchLane, inFlightRequest)) {
-                                        AvatarImageFetchResult.Unavailable
-                                    } else {
-                                        fetchImage(request)
-                                    }
+                                val unavailable = AvatarImageFetchResult.Unavailable
+                                fetchGate.execute(fetchLane, request.domain, fetchStep, unavailable) {
+                                    skipsFetch(launchedGeneration, launchedRequest, fetchLane, inFlightRequest)
                                 }
                             }.getOrElse { AvatarImageFetchResult.Failed }
                         val image = (fetchResult as? AvatarImageFetchResult.Success)?.image
@@ -691,14 +685,15 @@ object AvatarImageLoader {
             expectedCacheLifetime = lifetime,
             fetchLane = AvatarFetchLane.STORED,
             abandonable = abandonable,
-            fetchImage = { request ->
-                AvatarCacheDiagnostics.fetch(AvatarCacheKind.PROFILE)
-                val bytes = readBytes()
-                bytes
-                    ?.let { decode(it, request.variant, request.maxDimension, request.domain)?.asImageBitmap() }
-                    ?.let { AvatarImageFetchResult.Success(it, profileAvatarAnimationSource(bytes)) }
-                    ?: AvatarImageFetchResult.Unavailable
-            },
+            fetchStep =
+                AvatarFetchStep.StoredReadAndDecode(
+                    { AvatarCacheDiagnostics.fetch(AvatarCacheKind.PROFILE).let { readBytes() } },
+                ) { bytes ->
+                    decode(bytes, ProfileImageVariant.AVATAR, MAX_AVATAR_DIMENSION, domain)
+                        ?.asImageBitmap()
+                        ?.let { AvatarImageFetchResult.Success(it, profileAvatarAnimationSource(bytes)) }
+                        ?: AvatarImageFetchResult.Unavailable
+                },
         )
 
     /**

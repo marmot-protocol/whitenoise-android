@@ -106,17 +106,7 @@ class NotificationRouteCardCancellationTest {
     private fun appState(dispatcher: CoroutineDispatcher) =
         WhiteNoiseAppState(
             context = context,
-            draftStore =
-                DraftStore(
-                    object : DraftPersistence {
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = emptyList(),
             activeAccountRef = TARGET,

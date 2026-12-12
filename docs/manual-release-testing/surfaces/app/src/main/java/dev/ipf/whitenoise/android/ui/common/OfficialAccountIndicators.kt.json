@@ -1,0 +1,67 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/OfficialAccountIndicators.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "OfficialVerifiedBadge",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/OfficialAccountIndicators.kt",
+        "anchor": "fun OfficialVerifiedBadge(",
+        "test_ids": [
+          "PRO-014"
+        ]
+      },
+      {
+        "surface": "BrandImpersonationBanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/OfficialAccountIndicators.kt",
+        "anchor": "fun BrandImpersonationBanner(",
+        "test_ids": [
+          "PRO-014"
+        ]
+      },
+      {
+        "surface": "OfficialAccountTrustStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/OfficialAccountIndicators.kt",
+        "anchor": "fun OfficialAccountTrustStatus(",
+        "test_ids": [
+          "PRO-014"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:official_account_badge_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/OfficialAccountIndicators.kt",
+        "anchor": "R.string.official_account_badge_label",
+        "test_ids": [
+          "PRO-014"
+        ]
+      },
+      {
+        "surface": "string:official_account_badge_content_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/OfficialAccountIndicators.kt",
+        "anchor": "R.string.official_account_badge_content_description",
+        "test_ids": [
+          "PRO-014"
+        ]
+      },
+      {
+        "surface": "string:brand_impersonation_warning_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/OfficialAccountIndicators.kt",
+        "anchor": "R.string.brand_impersonation_warning_title",
+        "test_ids": [
+          "PRO-014"
+        ]
+      },
+      {
+        "surface": "string:brand_impersonation_warning_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/OfficialAccountIndicators.kt",
+        "anchor": "R.string.brand_impersonation_warning_body",
+        "test_ids": [
+          "PRO-014"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

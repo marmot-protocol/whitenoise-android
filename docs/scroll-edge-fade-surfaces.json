@@ -33,7 +33,8 @@
     "conversation/ConversationTopBar.kt": "Timer explanation popup, compact windows and large text overflow.",
     "navigation": "Persistent shell chrome: dictation capsule and registered fixed action footers, including wrapped actions, constrained height and real IME insets.",
     "conversation/AttachmentCollectionProgress.kt": "Collection send progress: the expanded per-item state list under the composer accessory.",
-    "conversation/stickers": "Sticker sheet installed-pack grid with loading, failed and empty tiles; pack browser with loading, none, no-match, unreachable, search and link lookup states."
+    "conversation/stickers": "Sticker sheet installed-pack grid with loading, failed and empty tiles; pack browser with loading, none, no-match, unreachable, search and link lookup states.",
+    "conversation/InviteContextCard.kt": "Welcome request context card above the pending invite consent bar: inviter header, trust-signal rows, privacy disclosure, and large-font or compact-height overflow."
   },
   "exclusions": [
     {
@@ -579,7 +580,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
       "calls": {
-        "fadingVerticalScroll": 2
+        "fadingVerticalScroll": 3
       },
       "family": "conversation/agent",
       "policy": "ordinary",
@@ -648,6 +649,21 @@
       "family": "conversation/composer",
       "policy": "reading_preview_or_caret_exception",
       "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSecretWarning.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/composer",
+      "policy": "ordinary",
+      "test_ids": [
+        "SEC-023",
         "SCR-001",
         "SCR-002",
         "SCR-003",
@@ -1382,6 +1398,21 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrSensitivePayloadWarning.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "qr",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SEC-022"
       ]
     },
     {
@@ -2524,7 +2555,77 @@
         "SCR-003",
         "SCR-004"
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "group",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+      "calls": {
+        "SettingsList": 2
+      },
+      "family": "group",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "group",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+      "calls": {
+        "SettingsList": 2
+      },
+      "family": "profile",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/InviteContextCard.kt",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
     }
   ],
-  "keyboard_policy": "All shared scroll masks are removed while the software keyboard is visible in the viewport’s own window. Scroll state and fixed actions remain owned by the caller; hiding the keyboard restores continuation cues. Profile-edit, report-message and Add Relay masks remain separately deferred."
+  "keyboard_policy": "All shared scroll masks are removed while the software keyboard is visible in the viewport\u2019s own window. Scroll state and fixed actions remain owned by the caller; hiding the keyboard restores continuation cues. Profile-edit, report-message and Add Relay masks remain separately deferred."
 }

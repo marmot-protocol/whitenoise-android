@@ -1,0 +1,140 @@
+package dev.ipf.whitenoise.android.ui.common
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Outgoing AnimatedContent pages in SpeechChoiceDialog must reject taps, drop scroll actions, and keep visuals. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+class SpeechChoicePageTransitionTest {
+    @get:Rule val rule = createComposeRule()
+
+    @Test
+    fun outgoingChoiceListAndEditorPagesIgnoreClicksAndClearSemantics() {
+        val showingEditor = mutableStateOf(false)
+        var presetClicks = 0
+        var dismissals = 0
+        mountDialog(showingEditor, onPreset = { presetClicks++ }, onDismiss = { dismissals++ })
+        rule.onNodeWithTag("speech.choice.0").assertIsDisplayed()
+        rule.onNode(hasScrollAction()).assertExists()
+        val dialogBounds = rule.onNode(isDialog()).fetchSemanticsNode().boundsInRoot
+        val selectedRowBounds = rule.onNodeWithTag("speech.choice.0").fetchSemanticsNode().boundsInRoot
+        val unselectedRowBounds = rule.onNodeWithTag("speech.choice.1").fetchSemanticsNode().boundsInRoot
+        val presetLocal = selectedRowBounds.center - dialogBounds.topLeft
+        val sampleX = (selectedRowBounds.right - dialogBounds.left - 16f).toInt()
+        val selectedY = (selectedRowBounds.center.y - dialogBounds.top).toInt()
+        val unselectedY = (unselectedRowBounds.center.y - dialogBounds.top).toInt()
+        val restingPixels = rule.onNode(isDialog()).captureToImage().toPixelMap()
+        val selectedFill = restingPixels[sampleX, selectedY]
+        val unselectedFill = restingPixels[sampleX, unselectedY]
+        assertNotEquals("selected choice row must render a distinct selection fill", unselectedFill, selectedFill)
+
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithTag("speech.choice.1").performClick()
+            val firstTransitionPixels = rule.onNode(isDialog()).captureToImage().toPixelMap()
+            assertEquals(
+                "departing selected row must keep its selection fill at the first transition frame",
+                selectedFill,
+                firstTransitionPixels[sampleX, selectedY],
+            )
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag("speech.choice.0").assertDoesNotExist()
+            rule.onNodeWithTag("speech.choice.list").assertDoesNotExist()
+            rule.onNode(hasScrollAction()).assertDoesNotExist()
+            rule.onNode(isDialog()).performTouchInput { click(presetLocal) }
+            rule.mainClock.advanceTimeBy(320)
+            rule.waitForIdle()
+            assertEquals("departing preset row must not fire during transition", 0, presetClicks)
+            assertEquals("departing preset tap must not dismiss dialog", 0, dismissals)
+            rule.onNodeWithTag("speech.editor.body").assertIsDisplayed()
+
+            rule.onNodeWithTag("speech.editor.back").performClick()
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag("speech.editor.body").assertDoesNotExist()
+            rule.mainClock.advanceTimeBy(320)
+            rule.waitForIdle()
+            rule.onNodeWithTag("speech.choice.0").assertIsDisplayed()
+            rule.onNode(hasScrollAction()).assertExists()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    private fun mountDialog(
+        showingEditor: MutableState<Boolean>,
+        onPreset: () -> Unit,
+        onDismiss: () -> Unit,
+    ) {
+        rule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    val editor =
+                        if (showingEditor.value) {
+                            SpeechChoiceEditor(
+                                title = "Custom speed",
+                                onBack = { showingEditor.value = false },
+                                content = {
+                                    Box(Modifier.fillMaxWidth().height(48.dp).testTag("speech.editor.body")) {
+                                        Text("Editor body")
+                                    }
+                                },
+                                confirm = { TextButton(onClick = {}) { Text("Apply") } },
+                            )
+                        } else {
+                            null
+                        }
+                    val extraChoices =
+                        (2..13).map { idx ->
+                            SpeechChoice(title = "Preset $idx", selected = false, onClick = onPreset)
+                        }
+                    SpeechChoiceDialog(
+                        title = "Speech rate",
+                        choices =
+                            listOf(
+                                SpeechChoice(title = "Normal", selected = true, onClick = onPreset),
+                                SpeechChoice(
+                                    title = "Custom",
+                                    selected = false,
+                                    keepOpen = true,
+                                    onClick = { showingEditor.value = true },
+                                ),
+                            ) + extraChoices,
+                        onDismiss = onDismiss,
+                        editor = editor,
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+}

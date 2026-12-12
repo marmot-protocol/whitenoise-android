@@ -6,30 +6,45 @@ import android.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ContactPictureStore
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.common.allowedGroupAvatarFallback
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -119,6 +134,186 @@ class PendingInviteAvatarFetchGuardTest {
                 controller.onCleared()
             }
         }
+
+    /**
+     * Unresolved confirmation, blocked DM peers, unavailable block state, and blocked latest senders never
+     * initiate speculative pre-warming.
+     */
+    @Test
+    fun preWarmNotificationAvatarsSkipsUnresolvedBlockedAndUnavailableStates() =
+        runBlocking {
+            val state = warmedAppStateWithInviterProfile()
+            val controller = ChatsController(state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
+            try {
+                controller.preWarmNotificationAvatars(
+                    chatItem(
+                        pendingConfirmation = false,
+                        inviteConfirmationUnresolved = true,
+                        groupAvatarUrl = GROUP_AVATAR_URL,
+                        otherMemberAccount = INVITER_HEX,
+                        latestSender = INVITER_HEX,
+                    ),
+                )
+                state.runtimeMirrors.blocks.install(
+                    BlockListSnapshotFfi(1uL, listOf(BlockedUserFfi(INVITER_HEX, false, 1L))),
+                )
+                controller.preWarmNotificationAvatars(
+                    chatItem(false, "", GROUP_AVATAR_URL, INVITER_HEX, memberCount = 2, latestSender = INVITER_HEX),
+                )
+                controller.preWarmNotificationAvatars(
+                    chatItem(false, "Team", null, memberCount = 3, latestSender = INVITER_HEX),
+                )
+                state.runtimeMirrors.blocks.markUnavailable()
+                controller.preWarmNotificationAvatars(
+                    chatItem(false, "", GROUP_AVATAR_URL, UNBLOCKED_HEX, memberCount = 2, latestSender = UNBLOCKED_HEX),
+                )
+                delay(150L)
+                assertEquals(emptyList<String>(), fetchedUrls.toList())
+            } finally {
+                controller.onCleared()
+            }
+        }
+
+    /** Accepted group chats with an available block mirror still pre-warm unblocked latest senders. */
+    @Test
+    fun preWarmNotificationAvatarsWarmsUnblockedLatestSender() =
+        runBlocking {
+            val state = warmedAppStateWithInviterProfile()
+            val controller = ChatsController(state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
+            try {
+                state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()))
+                controller.preWarmNotificationAvatars(
+                    chatItem(false, "Team", null, memberCount = 3, latestSender = INVITER_HEX),
+                )
+                assertTrue(
+                    "expected unblocked sender avatar pre-warm; got $fetchedUrls",
+                    awaitUrl(INVITER_PICTURE_URL),
+                )
+            } finally {
+                controller.onCleared()
+            }
+        }
+
+    /** Deferred pre-warming rechecks live block state before fetching when a profile URL lands later. */
+    @Test
+    fun deferredPreWarmSkipsWhenSenderBecomesBlockedBeforeProfileLands() =
+        runBlocking {
+            val releaseProfile = CompletableDeferred<Unit>()
+            val state = appStateWithUnwarmedInviterProfile(gate = releaseProfile)
+            val controller = ChatsController(state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
+            try {
+                state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()))
+                controller.preWarmNotificationAvatars(
+                    chatItem(
+                        pendingConfirmation = false,
+                        groupName = "",
+                        groupAvatarUrl = null,
+                        otherMemberAccount = INVITER_HEX,
+                        memberCount = 2,
+                        latestSender = INVITER_HEX,
+                    ),
+                )
+                assertNull(state.avatarUrl(INVITER_HEX))
+                state.runtimeMirrors.blocks.install(
+                    BlockListSnapshotFfi(2uL, listOf(BlockedUserFfi(INVITER_HEX, false, 1L))),
+                )
+                releaseProfile.complete(Unit)
+                state.warmProfilePresentationsBlocking(listOf(INVITER_HEX))
+                assertEquals(INVITER_PICTURE_URL, state.avatarUrl(INVITER_HEX))
+                delay(150L)
+                assertEquals(emptyList<String>(), fetchedUrls.toList())
+            } finally {
+                releaseProfile.complete(Unit)
+                controller.onCleared()
+            }
+        }
+
+    /**
+     * An optimistic in-flight or awaiting-authority Join projects `pendingConfirmation = false` into the chat list
+     * before native confirmation settles; both [preWarmNotificationAvatars] and [ChatListItemAvatar] withhold remote
+     * fetches until positive confirmation lands, and resume fetching once confirmed.
+     */
+    @Test
+    fun optimisticAndAwaitingAuthorityJoinWithholdChatListFetchesUntilConfirmed() {
+        val state = runBlocking { warmedAppStateWithInviterProfile() }
+        val chatsController = ChatsController(state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
+        state.attachChatsController(chatsController)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<AppGroupRecordFfi>()
+        val conversationController = gatedInviteConversationController(state, started, release)
+        val acceptScope = CoroutineScope(Dispatchers.Main.immediate + Job())
+        try {
+            val acceptJob = acceptScope.launch { conversationController.acceptInvite(notify = false) }
+            assertTrue(started.isCompleted)
+            val optimisticItem = optimisticJoinChatItem()
+            chatsController.preWarmNotificationAvatars(optimisticItem)
+            composeRule.setContent {
+                ChatListItemAvatar(optimisticItem, state, ACCOUNT_REF, title = "Invited Group", size = 48.dp)
+            }
+            settleComposeEffects()
+            assertEquals(emptyList<String>(), fetchedUrls.toList())
+
+            // Transition to awaiting-authority via GroupInviteNotPending: fetches must stay withheld.
+            release.completeExceptionally(MarmotKitException.GroupInviteNotPending())
+            settleComposeEffects()
+            assertTrue(acceptJob.isCompleted)
+            chatsController.preWarmNotificationAvatars(optimisticItem)
+            settleComposeEffects()
+            assertEquals(emptyList<String>(), fetchedUrls.toList())
+
+            // Positive confirmation settles the Join: row rendering and prewarming both resume.
+            composeRule.runOnIdle {
+                state.attachedChatList.applyLocalGroupUpdate(
+                    optimisticItem.group,
+                    ACCOUNT_REF,
+                    unconfirmedInviteJoin = false,
+                )
+            }
+            awaitComposeUrl(GROUP_AVATAR_URL)
+
+            AvatarImageLoader.clear()
+            fetchedUrls.clear()
+            chatsController.preWarmNotificationAvatars(optimisticItem)
+            assertTrue(
+                "expected pre-warm to fetch group avatar URL after confirmation; got $fetchedUrls",
+                runBlocking { awaitUrl(GROUP_AVATAR_URL) },
+            )
+        } finally {
+            release.cancel()
+            acceptScope.cancel()
+            conversationController.onCleared()
+            state.attachChatsController(null)
+            chatsController.onCleared()
+        }
+    }
+
+    private fun gatedInviteConversationController(
+        state: WhiteNoiseAppState,
+        started: CompletableDeferred<Unit>,
+        release: CompletableDeferred<AppGroupRecordFfi>,
+    ): ConversationController =
+        ConversationController(
+            appState = state,
+            initialGroup =
+                ShotsFixtures
+                    .group(GROUP_ID, name = "Invited Group", admins = emptyList(), nostrGroupIdHex = "22".repeat(32))
+                    .copy(avatarUrl = GROUP_AVATAR_URL, pendingConfirmation = true, viaWelcomeMessageIdHex = "w-1"),
+            accountRefOverride = ACCOUNT_REF,
+            startOnConstruction = false,
+            groupRosterReader = { _, _ -> throw java.io.IOException("awaiting authority") },
+            inviteAcceptor = { _, _ ->
+                started.complete(Unit)
+                release.await()
+            },
+        )
+
+    private fun optimisticJoinChatItem(): ChatListItem =
+        chatItem(
+            pendingConfirmation = false,
+            groupAvatarUrl = GROUP_AVATAR_URL,
+            otherMemberAccount = INVITER_HEX,
+            latestSender = INVITER_HEX,
+        )
 
     /** Pending invite rows in [ChatListItemAvatar] never fetch inviter picture URLs or legacy group URLs. */
     @Test
@@ -348,32 +543,34 @@ class PendingInviteAvatarFetchGuardTest {
      * Populates the inviter's profile presentation in [WhiteNoiseAppState] so `appState.avatarUrl(INVITER_HEX)`
      * resolves synchronously, then clears any pre-warm traffic caused by seeding.
      */
+    private fun appStateWithUnwarmedInviterProfile(gate: CompletableDeferred<Unit>? = null): WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context = ApplicationProvider.getApplicationContext<Context>(),
+            draftStore = DraftStore(ShotsFixtures.NoDrafts),
+            accountIdHexResolver = { ACCOUNT_ID },
+            accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
+            activeAccountRef = ACCOUNT_REF,
+            profileReader = { accountIdHex ->
+                gate?.await()
+                if (accountIdHex.equals(INVITER_HEX, ignoreCase = true)) {
+                    UserProfileMetadataFfi(
+                        name = "alice",
+                        displayName = "Alice",
+                        about = null,
+                        picture = INVITER_PICTURE_URL,
+                        nip05 = null,
+                        lud16 = null,
+                    )
+                } else {
+                    null
+                }
+            },
+            profileDisplayNameReader = { "Alice" },
+            profileRefreshRequest = {},
+        )
+
     private suspend fun warmedAppStateWithInviterProfile(): WhiteNoiseAppState {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val state =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore(ShotsFixtures.NoDrafts),
-                accountIdHexResolver = { ACCOUNT_ID },
-                accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
-                activeAccountRef = ACCOUNT_REF,
-                profileReader = { accountIdHex ->
-                    if (accountIdHex.equals(INVITER_HEX, ignoreCase = true)) {
-                        UserProfileMetadataFfi(
-                            name = "alice",
-                            displayName = "Alice",
-                            about = null,
-                            picture = INVITER_PICTURE_URL,
-                            nip05 = null,
-                            lud16 = null,
-                        )
-                    } else {
-                        null
-                    }
-                },
-                profileDisplayNameReader = { "Alice" },
-                profileRefreshRequest = {},
-            )
+        val state = appStateWithUnwarmedInviterProfile()
         state.warmProfilePresentationsBlocking(listOf(INVITER_HEX))
         AvatarImageLoader.clear()
         fetchedUrls.clear()
@@ -387,6 +584,8 @@ class PendingInviteAvatarFetchGuardTest {
         otherMemberAccount: String? = null,
         memberCount: Int = 3,
         selectedAvatarAsset: AvatarAssetFfi? = null,
+        inviteConfirmationUnresolved: Boolean = false,
+        latestSender: String? = null,
     ): ChatListItem =
         ChatListItem(
             group =
@@ -400,10 +599,30 @@ class PendingInviteAvatarFetchGuardTest {
                         avatarUrl = groupAvatarUrl,
                         pendingConfirmation = pendingConfirmation,
                     ),
-            latest = null,
+            latest =
+                latestSender?.let { sender ->
+                    AppMessageRecordFfi(
+                        invalidated = false,
+                        messageIdHex = "msg-latest",
+                        direction = "received",
+                        groupIdHex = GROUP_ID,
+                        sender = sender,
+                        plaintext = "hi",
+                        contentTokens = EMPTY_MARKDOWN_DOCUMENT,
+                        kind = 9uL,
+                        tags = emptyList(),
+                        sourceEpoch = 1uL,
+                        retentionSeconds = null,
+                        retentionExpiresAt = null,
+                        recordedAt = 1uL,
+                        receivedAt = 1uL,
+                        sticker = null,
+                    )
+                },
             otherMemberAccount = otherMemberAccount,
             memberCount = memberCount,
             memberSnapshot = null,
+            inviteConfirmationUnresolved = inviteConfirmationUnresolved,
             selectedAvatarAsset = selectedAvatarAsset,
         )
 
@@ -421,6 +640,7 @@ class PendingInviteAvatarFetchGuardTest {
         const val ACCOUNT_REF = "account-a"
         val ACCOUNT_ID = "aa".repeat(32)
         val INVITER_HEX = "bb".repeat(32)
+        val UNBLOCKED_HEX = "cc".repeat(32)
         val GROUP_ID = "44".repeat(32)
         const val GROUP_AVATAR_URL = "https://profiles.example/pending-group.png"
         const val INVITER_PICTURE_URL = "https://profiles.example/inviter-alice.png"

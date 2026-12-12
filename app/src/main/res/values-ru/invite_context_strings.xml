@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="invite_context_no_verified_identifier">Нет подтверждённого идентификатора</string>
+    <string name="invite_context_view_profile">Открыть профиль пригласившего</string>
+    <string name="invite_context_following_inviter">Вы подписаны на %1$s</string>
+    <string name="invite_context_following_person">Вы подписаны на этого пользователя</string>
+    <string name="invite_context_not_in_follows">Нет в ваших подписках</string>
+    <plurals name="invite_context_shared_groups">
+        <item quantity="one">%1$d общая группа</item>
+        <item quantity="few">%1$d общие группы</item>
+        <item quantity="many">%1$d общих групп</item>
+        <item quantity="other">%1$d общих групп</item>
+    </plurals>
+    <string name="invite_context_no_shared_groups">Нет общих групп</string>
+    <plurals name="invite_context_known_members">
+        <item quantity="one">%1$d из %2$d других участников есть в вашей сети</item>
+        <item quantity="few">%1$d из %2$d других участников есть в вашей сети</item>
+        <item quantity="many">%1$d из %2$d других участников есть в вашей сети</item>
+        <item quantity="other">%1$d из %2$d других участников есть в вашей сети</item>
+    </plurals>
+    <string name="invite_context_no_known_members">Других участников нет в вашей сети</string>
+    <string name="invite_context_privacy_disclosure">Предпросмотр медиа и ссылок отключён, пока вы не примете приглашение.</string>
+</resources>

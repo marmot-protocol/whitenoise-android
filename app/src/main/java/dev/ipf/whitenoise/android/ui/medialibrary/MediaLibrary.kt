@@ -356,37 +356,34 @@ internal fun MediaLibraryRoute(
     onBack: () -> Unit,
     onJumpToMessage: (String) -> Unit,
 ) {
-    key(controller, appState.activeAccountRef, appState.runtimeGeneration, category) {
-        if (category == SharedContentCategory.Links) {
-            MediaLibraryContent(tiles, controller, appState, category, onBack, onJumpToMessage)
-        } else {
-            val pager = rememberGroupAttachmentPager(controller, appState)
-            val state = pager?.state ?: GroupAttachmentState()
-            val nativeTiles =
-                key(state.entries, controller.boundAccountIdHex) {
-                    val projected by produceState(emptySharedMediaTiles().copy(isLoading = true)) {
-                        value =
-                            withContext(Dispatchers.Default) {
-                                attachmentLibraryTiles(state.entries, controller.boundAccountIdHex)
-                            }
-                    }
-                    projected
+    key(controller, appState.activeAccountRef, appState.runtimeGeneration) {
+        val pager = rememberGroupAttachmentPager(controller, appState)
+        val state = pager?.state ?: GroupAttachmentState()
+        val nativeTiles by
+            key(state.entries, controller.boundAccountIdHex) {
+                produceState(emptySharedMediaTiles().copy(isLoading = true)) {
+                    value =
+                        withContext(Dispatchers.Default) {
+                            attachmentLibraryTiles(state.entries, controller.boundAccountIdHex)
+                        }
                 }
-            val scope = rememberCoroutineScope()
-            MediaLibraryContent(
-                nativeTiles.copy(isLoading = nativeTiles.isLoading || (state.loading && !state.initialized)),
-                controller,
-                appState,
-                category,
-                onBack,
-                onJumpToMessage,
-                paging = state,
-                onLoadMore = { scope.launch { pager?.loadMore() } },
-                showVisualFilters = nativeTiles.offersVisualFilters(history),
-                resolvePhotos = pager?.selectedPhotoResolver { controller.boundAccountIdHex },
-                resolveFile = pager?.libraryFileResolver { controller.boundAccountIdHex },
-            )
-        }
+            }
+        val scope = rememberCoroutineScope()
+        val isLinks = category == SharedContentCategory.Links
+        val loading = nativeTiles.isLoading || (state.loading && !state.initialized)
+        MediaLibraryContent(
+            if (isLinks) tiles else nativeTiles.copy(isLoading = loading),
+            controller,
+            appState,
+            category,
+            onBack,
+            onJumpToMessage,
+            paging = if (isLinks) null else state,
+            onLoadMore = if (isLinks) ({}) else ({ scope.launch { pager?.loadMore() } }),
+            showVisualFilters = !isLinks && nativeTiles.offersVisualFilters(history),
+            resolvePhotos = if (isLinks) null else pager?.selectedPhotoResolver { controller.boundAccountIdHex },
+            resolveFile = if (isLinks) null else pager?.libraryFileResolver { controller.boundAccountIdHex },
+        )
     }
 }
 

@@ -13,7 +13,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import dev.ipf.whitenoise.android.share.ShareRequest
-import dev.ipf.whitenoise.android.share.resolveShareDirectGroupId
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -342,31 +341,22 @@ internal class MainShellStateHolder(
             }
         }
 
-    /** Resolves a visible Direct Share only from the active account's loaded local rows. */
+    /** Resolves a visible Direct Share only from the active account's eligible forward targets. */
     fun visibleShareDirectGroupId(
         activeAccountRef: String?,
         runtimeGeneration: Int,
-    ): String? {
-        val request = visibleShareRequest
-        return if (request == null || request.shortcutId.isNullOrBlank() || activeAccountRef == null) {
-            null
-        } else {
-            val controller = chatsController(activeAccountRef, runtimeGeneration)
-            if (controller.boundAccountRef != activeAccountRef || !controller.hasLoadedLocalSnapshot) {
-                null
-            } else {
-                val localGroupIds =
-                    (controller.items + controller.archivedItems)
-                        .mapTo(mutableSetOf()) { it.group.groupIdHex }
-                resolveShareDirectGroupId(request, activeAccountRef, localGroupIds)
-            }
-        }
-    }
+    ): String? = resolveVisibleShareDirectGroupId(activeAccountRef, runtimeGeneration)
 
     fun localProjectionAvailable(
         activeAccountRef: String?,
         runtimeGeneration: Int,
     ): Boolean = processState.localProjectionAvailable(activeAccountRef, runtimeGeneration)
+
+    /** Returns the already-bound chats controller when its local snapshot is loaded; never rebinds. */
+    internal fun retainedChatsController(
+        accountRef: String?,
+        runtimeGeneration: Int,
+    ): ChatsController? = processState.retainedChatsController(accountRef, runtimeGeneration)
 
     /** Recovery never grants access to the protected shell or consumes its saved route. */
     fun startupRecoveryController(

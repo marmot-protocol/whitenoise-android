@@ -687,8 +687,9 @@ class LocalizationResourceTest {
                         "download_videos",
                         // "Name" is the German word for "name".
                         "name",
-                        // "Agent" is the German word for the composer's agent shortcut.
+                        // "Agent" is the German word for the composer's agent shortcut and agent badge.
                         "agent_composer_shortcut",
+                        "agent_account_badge_label",
                     ),
                 "values-es" to
                     setOf(
@@ -729,8 +730,10 @@ class LocalizationResourceTest {
                         "conversation_search_messages",
                         // Source is also the standard French provenance label.
                         "developer_package_source",
-                        // "Agent" is the French word for the composer's agent shortcut.
+                        // "Agent" / "Agents" are the French words for the agent shortcuts and agent badge.
                         "agent_composer_shortcut",
+                        "agent_account_badge_label",
+                        "header_shortcut_agent",
                         // "Version" is spelled identically in French.
                         "about_version",
                         "disappearing_unit_minutes",

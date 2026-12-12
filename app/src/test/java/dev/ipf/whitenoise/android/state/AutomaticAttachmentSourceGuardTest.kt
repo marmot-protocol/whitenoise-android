@@ -6,6 +6,8 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.qualifiedRequest
@@ -35,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -105,6 +108,46 @@ class AutomaticAttachmentSourceGuardTest {
             fixture.onIsUserBlocked = { _, _ -> error("block list unavailable") }
             expectTransientSourceFailure(AutomaticAttachmentHold.BlockStateUnavailable)
             assertEquals(0, fixture.automaticDemands.get())
+        }
+
+    /**
+     * A mirror that previously loaded an empty snapshot and later turned unavailable must not authorize
+     * receipt scheduling or durable download admission when the authoritative MDK lookup is also unavailable.
+     */
+    @Test
+    fun unavailableMirrorWithRetainedEmptySnapshotHoldsReceiptAndDurableWork() =
+        runTest(dispatcher) {
+            val mirror = fixture.state.runtimeMirrors.blocks
+            mirror.bind(ACCOUNT) {
+                object : BlockListSubscriptionInterface {
+                    override fun snapshot() = BlockListSnapshotFfi(revision = 1uL, users = emptyList())
+
+                    override suspend fun next(): BlockListSnapshotFfi? = null
+                }
+            }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5L)
+            while (mirror.revision != 1uL) {
+                assertTrue("timed out waiting for block-list revision 1", System.nanoTime() < deadline)
+                advanceUntilIdle()
+                Thread.sleep(5L)
+            }
+            mirror.markUnavailable()
+            fixture.onIsUserBlocked = { _, _ -> error("block list unavailable") }
+
+            val request = qualifiedRequest(0)
+            fixture.state.scheduleReceivedMessageAttachments(
+                accountRef = request.accountRef,
+                groupIdHex = request.groupIdHex,
+                messageIdHex = request.messageIdHex,
+                receivedAtMillis = 1_000L,
+                senderAccountIdHex = SENDER_ID,
+            )
+            assertEquals(0, fixture.historyPageReads.get())
+            assertEquals(0, fixture.automaticDemands.get())
+
+            expectTransientSourceFailure(AutomaticAttachmentHold.BlockStateUnavailable)
+            assertEquals(0, fixture.automaticDemands.get())
+            mirror.stop()
         }
 
     /**
@@ -464,6 +507,7 @@ class AutomaticAttachmentSourceGuardTest {
 
     private companion object {
         val ACCOUNT_ID = "aa".repeat(32)
+        val SENDER_ID = "bb".repeat(32)
         val PAYLOAD = byteArrayOf(1, 2, 3, 4)
     }
 }

@@ -89,4 +89,11 @@
     </plurals>
     <string name="agent_needs_you_review">查看</string>
     <string name="agent_needs_you_review_description">查看 %1$s 的請求</string>
+    <string name="agent_selector_description_several">%1$d 個代理在此聊天中。代理選項</string>
+    <string name="agent_selector_description_several_waiting_for_you">%1$d 個代理在此聊天中，%2$s 等待你。代理選項</string>
+    <string name="agent_selector_description_several_waiting">%1$d 個代理在此聊天中，%2$s 等待回覆。代理選項</string>
+    <string name="agent_overview_no_session_status">沒有進行中的工作階段</string>
+    <string name="agent_overview_no_session_message">此代理尚未提供工作階段控制項。你可以開啟下方的「活動」查看聊天活動。</string>
+    <string name="agent_account_badge_label">代理</string>
+    <string name="agent_account_badge_description">AI 代理</string>
 </resources>

@@ -4,24 +4,28 @@ import android.content.Context
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.platform.InspectableValue
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.state.SystemFolderKind
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -30,16 +34,16 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The folder-arrival entrance for #3490: one downward start, then only upward motion to rest. */
+/** Directional horizontal folder transitions, reversals, RTL mirroring, and privacy-boundary clearing. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w200dp-h200dp-mdpi")
+@Config(sdk = [36], qualifiers = "w200dp-h200dp-mdpi")
 class ChatFolderArrivalTest {
     @get:Rule val rule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var oldScale: String? = null
 
-    /** Robolectric reports animations as off by default; the arrival only runs with system motion on. */
+    /** Robolectric reports animations as off by default; transitions only run with system motion on. */
     @Before fun enableMotion() {
         oldScale = Settings.Global.getString(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE)
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
@@ -50,101 +54,165 @@ class ChatFolderArrivalTest {
         Settings.Global.putString(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, oldScale)
     }
 
-    /** A folder change starts the destination 8dp low, and the entrance then only moves up to rest. */
-    @Test fun theEntranceStartsDisplacedAndOnlyMovesUp() {
+    /** Switching forward slides the destination in from the right edge while pushing the departing folder left. */
+    @Test fun forwardSwitchGlidesDestinationInFromRightEdge() {
         var folder by mutableStateOf<String?>(FOLDER_A)
-        mount { folder }
-        assertEquals("the settled list rests at the top", 0, contentTop(SOURCE))
+        mount(LayoutDirection.Ltr) { folder }
+        assertEquals("settled source fills frame", SOURCE, samplePixel(10, 100))
+        assertEquals("settled source fills right edge", SOURCE, samplePixel(190, 100))
+
         rule.mainClock.autoAdvance = false
-        rule.runOnIdle { folder = FOLDER_B }
-        // The source keeps drawing until the change is applied; the destination is the blue content.
-        val frames =
-            List(FRAMES) {
+        try {
+            rule.runOnIdle { folder = FOLDER_B }
+            repeat(MID_GLIDE_FRAMES) {
                 rule.mainClock.advanceTimeByFrame()
-                contentTop(DESTINATION)
-            }.dropWhile { it == null }
-        assertEquals("the destination's first frame starts the entrance: $frames", ARRIVAL_PX, frames.first())
-        val tops = frames.map { requireNotNull(it) }
-        assertTrue("the entrance never jumps down again: $tops", tops.zipWithNext().all { (a, b) -> b <= a })
-        assertTrue("it never exceeds the entrance distance: $tops", tops.all { it <= ARRIVAL_PX })
-        assertEquals("and settles at rest: $tops", 0, tops.last())
-    }
-
-    /** The layer composed for the destination, before its arrival effect has run, already sits 8dp low. */
-    @Test fun theDestinationsFirstCompositionAlreadyDrawsDisplaced() {
-        var folder by mutableStateOf<String?>(FOLDER_A)
-        val firstDestinationTranslation = mutableListOf<Float>()
-        rule.setContent {
-            val current = folder
-            val arrival = rememberChatFolderArrival(OWNER, current)
-            if (current == FOLDER_B && firstDestinationTranslation.isEmpty()) {
-                firstDestinationTranslation += arrival.layerTranslationY()
+                rule.waitForIdle()
             }
-            Box(Modifier.then(arrival).size(10.dp))
+            val midLeft = samplePixel(10, 100)
+            val midRight = samplePixel(190, 100)
+            assertEquals("departing folder still occupies left edge mid-glide", SOURCE, midLeft)
+            assertEquals("incoming folder enters from right edge mid-glide", DESTINATION, midRight)
+            repeat(SETTLE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
+            assertEquals("settled destination fills left edge", DESTINATION, samplePixel(10, 100))
+            assertEquals("settled destination fills right edge", DESTINATION, samplePixel(190, 100))
+        } finally {
+            rule.mainClock.autoAdvance = true
         }
-        rule.runOnIdle { folder = FOLDER_B }
-        rule.waitForIdle()
-        assertEquals(listOf(ARRIVAL_PX.toFloat()), firstDestinationTranslation)
     }
 
-    /** Reselecting the current folder or the root starts nothing, so a settled list never moves. */
-    @Test fun anUnchangedFolderNeverMoves() {
-        var folder by mutableStateOf<String?>(null)
-        mount { folder }
+    /** Switching backward slides the destination in from the left edge; RTL mirrors forward direction. */
+    @Test fun backwardAndRtlSwitchesMirrorHorizontalDirection() {
+        assertEquals(1, chatFolderSwitchDirection(0, 2, LayoutDirection.Ltr))
+        assertEquals(-1, chatFolderSwitchDirection(2, 0, LayoutDirection.Ltr))
+        assertEquals(-1, chatFolderSwitchDirection(0, 2, LayoutDirection.Rtl))
+        assertEquals(1, chatFolderSwitchDirection(2, 0, LayoutDirection.Rtl))
+
+        var folder by mutableStateOf<String?>(FOLDER_B)
+        mount(LayoutDirection.Ltr) { folder }
+        assertEquals("settled start fills frame", DESTINATION, samplePixel(190, 100))
         rule.mainClock.autoAdvance = false
-        rule.runOnIdle { folder = null }
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
-        assertEquals(0, contentTop(SOURCE))
+        try {
+            rule.runOnIdle { folder = FOLDER_A }
+            repeat(MID_GLIDE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
+            assertEquals("backward switch enters from left edge", SOURCE, samplePixel(10, 100))
+            assertEquals("backward switch pushes departing folder right", DESTINATION, samplePixel(190, 100))
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
     }
 
-    /** Pending entrances begin at the distance and running ones continue from their rendered offset. */
-    @Test fun translationContinuesARunningEntrance() {
-        assertEquals(8f, chatFolderArrivalTranslation(arrivalPending = true, offset = 0f, distance = 8f))
-        assertEquals(3f, chatFolderArrivalTranslation(arrivalPending = true, offset = 3f, distance = 8f))
-        assertEquals(3f, chatFolderArrivalTranslation(arrivalPending = false, offset = 3f, distance = 8f))
-        assertEquals(0f, chatFolderArrivalTranslation(arrivalPending = false, offset = 0f, distance = 8f))
+    /** Reversing mid-flight continues smoothly from 1 - progress without snapping back to 0. */
+    @Test fun midFlightReversalContinuesFromComplementProgress() {
+        val state = ChatFolderTransitionState(FOLDER_A, 0)
+        state.hasRecordedActive = true
+        state.syncFolder(FOLDER_B, 1, animationsEnabled = true, allowed = true)
+        assertEquals(0f, state.currentProgress(), TOLERANCE)
+        assertEquals(1, state.logicalDirection)
+        assertEquals(0, state.departingSlot)
+        assertEquals(1, state.activeSlot)
+
+        // Simulate mid-flight progress = 0.4, then immediate reversal back to FOLDER_A.
+        state.pendingSwitch = false
+        state.pendingStartProgress = null
+        kotlinx.coroutines.runBlocking { state.progress.snapTo(0.4f) }
+        state.syncFolder(FOLDER_A, 0, animationsEnabled = true, allowed = true)
+        assertEquals(-1, state.logicalDirection)
+        assertEquals(1, state.departingSlot)
+        assertEquals(0, state.activeSlot)
+        assertEquals(0.6f, state.currentProgress(), TOLERANCE)
     }
 
-    /**
-     * Draws a block through the production arrival modifier inside a white frame, red for folder B and
-     * [SOURCE] for every other folder, so a frame shows which folder it is drawing.
-     */
-    private fun mount(folder: () -> String?) {
+    /** Disabling motion or revoking [allowed] clears the departing layer immediately without painting old data. */
+    @Test fun lockOrDisabledMotionClearsDepartingSnapshotImmediately() {
+        val state = ChatFolderTransitionState(FOLDER_A, 0)
+        state.hasRecordedActive = true
+        state.syncFolder(FOLDER_B, 1, animationsEnabled = true, allowed = true)
+        assertEquals(0, state.departingSlot)
+
+        state.syncFolder(FOLDER_B, 1, animationsEnabled = true, allowed = false)
+        assertNull("app lock or wipe must immediately drop departing layer", state.departingSlot)
+        assertNull(state.departingFolderKey)
+        assertEquals(false, state.pendingSwitch)
+    }
+
+    /** Explicit unfiltered home chip normalizes with null so switching null <-> home does not slide. */
+    @Test fun unfilteredHomeAndNullResolveToOneKeyAndIndex() {
+        val homeChips =
+            listOf(
+                ChatFolderChipModel("home", SystemFolderKind.CHATS, "", 0, unfilteredHome = true),
+                ChatFolderChipModel("work", null, "Work", 2),
+            )
+        assertEquals("home", chatFolderTransitionKey(homeChips, null))
+        assertEquals("home", chatFolderTransitionKey(homeChips, "home"))
+        assertEquals(0, chatFolderSelectedIndex(homeChips, null))
+        assertEquals(0, chatFolderSelectedIndex(homeChips, "home"))
+        assertEquals(1, chatFolderSelectedIndex(homeChips, "work"))
+    }
+
+    /** Edge-to-edge slide offsets preserve the page gutter and pill glide interpolates bounds linearly. */
+    @Test fun slideOffsetsAndPillGlideInterpolateCleanly() {
+        val midForward =
+            chatFolderSlideOffsets(0.25f, 400f, physicalDirection = 1, hasDepartingSnapshot = true, gutterPx = 16f)
+        assertEquals(-104f, midForward.outgoingX, TOLERANCE)
+        assertEquals(312f, midForward.incomingX, TOLERANCE)
+
+        val fallback =
+            chatFolderSlideOffsets(
+                progress = 0f,
+                widthPx = 400f,
+                physicalDirection = -1,
+                hasDepartingSnapshot = false,
+                fallbackSlidePx = 36f,
+            )
+        assertEquals(0f, fallback.outgoingX, TOLERANCE)
+        assertEquals(-36f, fallback.incomingX, TOLERANCE)
+
+        val midRect = chatFolderPillGlideRect(Rect(0f, 8f, 80f, 40f), Rect(100f, 8f, 220f, 40f), 0.5f)
+        assertEquals(Rect(50f, 8f, 150f, 40f), midRect)
+    }
+
+    private fun mount(
+        layoutDirection: LayoutDirection,
+        folder: () -> String?,
+    ) {
+        val chips =
+            listOf(
+                ChatFolderChipModel(FOLDER_A, SystemFolderKind.CHATS, "", 0, unfilteredHome = true),
+                ChatFolderChipModel(FOLDER_B, null, "Work", 0),
+            )
         rule.setContent {
-            val current = folder()
-            val color = if (current == FOLDER_B) DESTINATION else SOURCE
-            Box(Modifier.size(200.dp).background(Color.White).testTag(FRAME_TAG)) {
-                Box(Modifier.then(rememberChatFolderArrival(OWNER, current)).size(100.dp).background(color))
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                val current = folder()
+                val color = if (current == FOLDER_B) DESTINATION else SOURCE
+                val transition = rememberChatFolderTransition(OWNER, current, chips, allowed = true)
+                Box(Modifier.size(200.dp).then(transition).testTag(FRAME_TAG)) {
+                    Box(Modifier.fillMaxSize().background(color))
+                }
             }
         }
         rule.waitForIdle()
     }
 
-    /** The vertical translation this arrival modifier's layer block applies right now. */
-    @Suppress("UNCHECKED_CAST")
-    private fun Modifier.layerTranslationY(): Float {
-        val block =
-            (this as InspectableValue).inspectableElements.first { it.name == "block" }.value
-                as GraphicsLayerScope.() -> Unit
-        return GraphicsLayerScope().apply(block).translationY
-    }
-
-    /** The first pixel row drawn in [color], or null when this frame does not draw it. */
-    private fun contentTop(color: Color): Int? {
-        val pixels = rule.onNodeWithTag(FRAME_TAG).captureToImage().toPixelMap()
-        return (0 until pixels.height).firstOrNull { y -> pixels[COLUMN_X, y] == color }
-    }
+    private fun samplePixel(
+        x: Int,
+        y: Int,
+    ): Color = rule.onNodeWithTag(FRAME_TAG).captureToImage().toPixelMap()[x, y]
 
     private companion object {
-        const val FRAME_TAG = "arrival-frame"
+        const val FRAME_TAG = "folder-transition-frame"
         val SOURCE = Color.Blue
         val DESTINATION = Color.Red
         const val OWNER = "account"
         const val FOLDER_A = "folder-a"
         const val FOLDER_B = "folder-b"
-        const val ARRIVAL_PX = 8
-        const val FRAMES = 14
-        const val COLUMN_X = 50
+        const val MID_GLIDE_FRAMES = 7
+        const val SETTLE_FRAMES = 24
+        const val TOLERANCE = 0.001f
     }
 }

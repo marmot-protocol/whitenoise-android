@@ -91,15 +91,19 @@ internal fun materializeReceiveContentImageUri(
         val suffix = receiveContentImageCacheSuffix(resolvedMime)
         val dir = java.io.File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE).apply { mkdirs() }
         val file = java.io.File.createTempFile("paste_", suffix, dir)
-        val copied =
-            resolver.openInputStream(uri)?.use { input ->
-                MediaPipeline.copyStreamToFileWithinCap(input, file, maxBytes)
-            } == true
-        if (!copied || file.length() <= 0L) {
-            runCatching { file.delete() }
-            null
-        } else {
-            fileProviderUri(context, file)
+        var handedOff = false
+        try {
+            val copied =
+                resolver.openInputStream(uri)?.use { input ->
+                    MediaPipeline.copyStreamToFileWithinCap(input, file, maxBytes)
+                } == true
+            if (!copied || file.length() <= 0L) {
+                null
+            } else {
+                fileProviderUri(context, file).also { handedOff = true }
+            }
+        } finally {
+            if (!handedOff) runCatching { file.delete() }
         }
     }.getOrNull()
 

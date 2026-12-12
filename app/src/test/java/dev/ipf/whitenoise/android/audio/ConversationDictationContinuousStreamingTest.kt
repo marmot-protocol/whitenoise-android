@@ -266,6 +266,69 @@ class ConversationDictationContinuousStreamingTest {
         capture.discard()
     }
 
+    /** A 100 ms final read is too short to decode by itself, even though it can contain speech. */
+    @Test
+    fun finishDuringLiveRotationIncludesShortTailInOriginalRequest() {
+        for (pause in listOf(true, false)) {
+            val second = CALLER_AUDIO_MINIMUM_TAIL_BYTES
+            val prefix = ByteArray((if (pause) 45 else 59) * second)
+            val tail = ByteArray(second / 10) { 1 }
+            val buffer = continuousBuffer()
+            assertTrue(buffer.append(prefix, prefix.size, hasSpeech = false))
+            val feed = checkNotNull(buffer.claimLiveFeed())
+            if (pause) assertTrue(buffer.sealCurrentIfAtLeast(prefix.size))
+            assertTrue(buffer.append(tail, tail.size, hasSpeech = true))
+            val slice = buffer.readLiveSlice(feed.chunkId, feed.feedToken, 0, 1L) { true }
+            assertTrue(slice is ConversationDictationLiveFeedSlice.Available)
+            assertArrayEquals(prefix, (slice as ConversationDictationLiveFeedSlice.Available).pcm)
+
+            buffer.finish()
+            val end = buffer.readLiveSlice(feed.chunkId, feed.feedToken, slice.nextOffset, 1L) { true }
+            assertTrue(end is ConversationDictationLiveFeedSlice.Sealed)
+            val sealed = end as ConversationDictationLiveFeedSlice.Sealed
+            assertArrayEquals(tail, sealed.remainingPcm)
+            assertTrue(sealed.request.chunk.hasSpeech)
+            assertArrayEquals(prefix + tail, sealed.request.chunk.pcm)
+            assertNotNull(buffer.requests.acknowledge(sealed.request, "complete phrase"))
+            assertFalse(buffer.hasPending)
+            assertEquals(0, buffer.bufferedBytes)
+        }
+    }
+
+    /** Crossing the hard boundary mid-read must leave a decodable, contiguous successor. */
+    @Test
+    fun rotationPreservesEverySampleAcrossTheLastReadAndRetry() {
+        val second = CALLER_AUDIO_MINIMUM_TAIL_BYTES
+        val pcm = ByteArray(60 * second + second / 10) { it.toByte() }
+        val buffer = continuousBuffer()
+        assertTrue(buffer.append(pcm, pcm.size, hasSpeech = true))
+        val first = checkNotNull(buffer.requests.pollRequest())
+        assertEquals(59 * second, first.chunk.pcm.size)
+        assertArrayEquals(pcm.copyOf(59 * second), first.chunk.pcm)
+        buffer.finish()
+        assertTrue(buffer.retryWithFollowingAudio(first.chunk.chunkId))
+        val extended = checkNotNull(buffer.requests.pollRequest())
+        val boundary = pcm.size - second
+        assertArrayEquals(pcm.copyOf(boundary), extended.chunk.pcm)
+        assertNotNull(buffer.requests.acknowledge(extended, "first"))
+        val secondRequest = checkNotNull(buffer.requests.pollRequest())
+        assertEquals(extended.chunk.lastSampleExclusive, secondRequest.chunk.firstSample)
+        assertTrue(buffer.retry(secondRequest.chunk.chunkId))
+        val retry = checkNotNull(buffer.requests.pollRequest())
+        assertArrayEquals(pcm.copyOfRange(boundary, pcm.size), retry.chunk.pcm)
+        assertNotNull(buffer.requests.acknowledge(retry, "second"))
+        assertEquals(0, buffer.bufferedBytes)
+    }
+
+    private fun continuousBuffer() =
+        ConversationDictationAudioChunkBuffer(
+            sessionId = 5L,
+            chunkBytes = 60 * CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+            requestBytes = 60 * CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+            minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
+            retainAnchor = false,
+        )
+
     /** A stale cancelled feeder sharing the same chunkId cannot steal its replacement's sealed request. */
     @Test
     fun cancelledLiveFeederCannotStealReplacementSealedRequest() {

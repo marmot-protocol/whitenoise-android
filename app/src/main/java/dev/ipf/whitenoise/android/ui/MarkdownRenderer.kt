@@ -34,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -227,19 +226,11 @@ internal fun MarkdownMessageBody(
             blankLinesBefore = document.blankLinesBefore,
         )
     }
-    val currentOnWebLinkActivated by rememberUpdatedState(onWebLinkActivated)
-    pendingLinkUrl?.let { url ->
-        WebLinkConfirmation(
-            url = url,
-            onDismiss = { pendingLinkUrl = null },
-            onConfirm = {
-                if (pendingLinkUrl == url) {
-                    pendingLinkUrl = null
-                    openMarkdownLink(context, url, currentOnWebLinkActivated)
-                }
-            },
-        )
-    }
+    MarkdownPendingLinkConfirmation(
+        url = pendingLinkUrl,
+        onDismiss = { pendingLinkUrl = null },
+        onOpen = { openMarkdownLink(context, it, onWebLinkActivated) },
+    )
 }
 
 /** Vertical gap between adjacent top-level Markdown blocks. */
@@ -1595,7 +1586,7 @@ internal fun resolveMentionsInPlaintext(
     text: String,
     resolver: ((String) -> String?)?,
 ): String =
-    PLAINTEXT_PROFILE_MENTION.replace(ProfileSanitizer.stripUnsafe(text)) { match ->
+    PLAINTEXT_PROFILE_MENTION.replace(ProfileSanitizer.stripUnsafeDisplayText(text)) { match ->
         val bech32 = match.groupValues[2]
         val relayHintSuffix = match.value.removePrefix(match.groupValues[1] + bech32)
         val trailingPunctuation =

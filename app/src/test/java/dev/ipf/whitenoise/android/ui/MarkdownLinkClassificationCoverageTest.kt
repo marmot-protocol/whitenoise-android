@@ -92,6 +92,8 @@ class MarkdownLinkClassificationCoverageTest {
                 "ui/MarkdownTimestamps.kt" to "collects timestamps from link labels",
                 "ui/MarkdownPreviewInlines.kt" to "plain-text chat-list and reply previews",
                 "ui/MarkdownSpeakableText.kt" to "text-to-speech wording",
+                "ui/conversation/messages/MessageDetailsContentText.kt" to
+                    "checks sibling-window elision on child labels",
                 "ui/conversation/nostr/NostrEventReaderBlocks.kt" to "splits inlines for layout, keeping each label",
                 "core/NostrEventReferenceRepeats.kt" to "hides prose a card already represents",
             )

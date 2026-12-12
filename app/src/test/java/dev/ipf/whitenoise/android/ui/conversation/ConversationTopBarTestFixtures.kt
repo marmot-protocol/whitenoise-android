@@ -14,8 +14,8 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
 /** Builds an app state with [accountRef] active and signed in locally, backed by an empty draft store. */
@@ -26,7 +26,7 @@ internal fun topBarTestAppState(
 ): WhiteNoiseAppState =
     WhiteNoiseAppState(
         context = context,
-        draftStore = DraftStore(EmptyDraftPersistence()),
+        draftStore = DraftStore(NoOpDraftPersistence),
         accountIdHexResolver = { accountId },
         accounts =
             listOf(
@@ -92,15 +92,6 @@ internal fun topBarTestGroup(
         welcomerAccountIdHex = null,
         viaWelcomeMessageIdHex = null,
     )
-
-private class EmptyDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
 
 /** The production top bar with inert search, selection and navigation, opening details through [onOpenDetails]. */
 @Composable

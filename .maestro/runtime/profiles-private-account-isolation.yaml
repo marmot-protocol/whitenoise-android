@@ -3,6 +3,8 @@ name: profiles-private-account-isolation
 ---
 - runFlow: ../fixtures/save-external-private-details.yaml
 - back
+- back
+- back
 - assertVisible:
     id: chat_info.list
 - back
@@ -37,6 +39,8 @@ name: profiles-private-account-isolation
     direction: DOWN
 - tapOn:
     id: person_profile.private_cancel
+- back
+- back
 - back
 - assertVisible:
     id: chat_info.list

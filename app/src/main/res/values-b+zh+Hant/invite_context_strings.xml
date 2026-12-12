@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="invite_context_no_verified_identifier">無已驗證識別碼</string>
+    <string name="invite_context_view_profile">查看邀請人個人檔案</string>
+    <string name="invite_context_following_inviter">你追蹤了 %1$s</string>
+    <string name="invite_context_following_person">你追蹤了這個人</string>
+    <string name="invite_context_not_in_follows">不在你的追蹤名單中</string>
+    <plurals name="invite_context_shared_groups">
+        <item quantity="other">%1$d 個共同群組</item>
+    </plurals>
+    <string name="invite_context_no_shared_groups">沒有共同群組</string>
+    <plurals name="invite_context_known_members">
+        <item quantity="other">其餘 %2$d 位成員中有 %1$d 位在你的社交網路中</item>
+    </plurals>
+    <string name="invite_context_no_known_members">其餘成員皆不在你的社交網路中</string>
+    <string name="invite_context_privacy_disclosure">在你接受之前，媒體與連結預覽會保持關閉。</string>
+</resources>

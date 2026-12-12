@@ -27,7 +27,7 @@ internal class ConversationDictationAudioRequestLedger(
             parts.zipWithNext().all { (left, right) -> left.lastSampleExclusive == right.firstSample }
 
         /** Returns true when this contiguous request ends immediately before [sample]. */
-    fun continuesAt(sample: Long): Boolean = contiguous && parts.last().lastSampleExclusive == sample
+        fun continuesAt(sample: Long): Boolean = contiguous && parts.last().lastSampleExclusive == sample
     }
 
     private var anchor: Anchor? = null

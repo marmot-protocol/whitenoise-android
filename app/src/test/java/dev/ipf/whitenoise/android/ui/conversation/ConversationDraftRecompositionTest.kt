@@ -14,19 +14,17 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
-import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationKey
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
-import dev.ipf.whitenoise.android.media.editor.EditorStringStore
-import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
+import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -115,7 +113,7 @@ class ConversationDraftRecompositionTest {
     /** Late storage restore, inbound share and dictation hydration still populate the mounted composer. */
     @Test
     fun draftHydratedAfterMountPopulatesComposerAndKeepsTypingScoped() {
-        val gateway = ControllableDraftGateway()
+        val gateway = InMemoryMessageDraftGateway(matchGroupId = true)
         val conversation = mountScreen(gateway)
         val accountRef = requireNotNull(conversation.boundAccountRef)
         val groupIdHex = conversation.group.groupIdHex
@@ -174,7 +172,7 @@ class ConversationDraftRecompositionTest {
     }
 
     /** Builds a started ConversationController over two scripted messages. */
-    private fun createConversationController(gateway: ControllableDraftGateway?): ConversationController {
+    private fun createConversationController(gateway: InMemoryMessageDraftGateway?): ConversationController {
         val group = conversationTimelineTestGroup()
         val records =
             listOf(
@@ -204,7 +202,7 @@ class ConversationDraftRecompositionTest {
     }
 
     /** Mounts the production ConversationScreen backed by scripted timeline subscriptions. */
-    private fun mountScreen(gateway: ControllableDraftGateway? = null): ConversationController {
+    private fun mountScreen(gateway: InMemoryMessageDraftGateway? = null): ConversationController {
         val conversation = createConversationController(gateway)
         val group = conversation.group
         val latest = conversation.timeline.last().record
@@ -245,15 +243,16 @@ class ConversationDraftRecompositionTest {
         return conversation
     }
 
-    /** Builds a test app state wired to a controllable [MessageDraftGateway] for late loadDraft tests. */
+    /** Builds a test app state wired to a controllable gateway for late loadDraft tests. */
     private fun appStateWithDraftGateway(
         scripted: ScriptedConversationLiveSubscriptions,
-        gateway: ControllableDraftGateway,
+        gateway: InMemoryMessageDraftGateway,
     ): WhiteNoiseAppState {
-        val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyEditorStrings), Dispatchers.Unconfined)
+        val repository =
+            MessageDraftRepository(gateway, EditorSessionStore(NoOpEditorStringStore), Dispatchers.Unconfined)
         return WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
-            draftStore = DraftStore(InMemoryDraftPersistence),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ConversationTimelineTestIds.ACCOUNT_ID },
             accounts =
                 listOf(
@@ -333,61 +332,4 @@ class ConversationDraftRecompositionTest {
         const val QUIET_FRAMES = 4
         const val MAX_SETTLE_FRAMES = 80
     }
-}
-
-/** In-memory editor persistence avoiding Android keystore dependencies in Robolectric. */
-private object EmptyEditorStrings : EditorStringStore {
-    /** Returns no persisted editor entries. */
-    override fun readAll(): Map<String, String> = emptyMap()
-
-    /** Accepts replacement writes in memory without disk I/O. */
-    override fun replaceAll(values: Map<String, String>) = true
-
-    /** No-op clear for the empty test store. */
-    override fun clear() = Unit
-}
-
-/** No-op draft persistence keeping test drafts strictly in memory. */
-private object InMemoryDraftPersistence : DraftPersistence {
-    /** Returns no persisted drafts at startup. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Ignores persistence writes in the in-memory test store. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
-
-/** Controllable native draft gateway returning [current] when loadDraft reads from storage. */
-private class ControllableDraftGateway : MessageDraftGateway {
-    var current: MessageDraftFfi? = null
-
-    /** Returns the currently scripted draft for [groupIdHex], if any. */
-    override fun read(
-        accountRef: String,
-        groupIdHex: String,
-    ): MessageDraftFfi? = current?.takeIf { it.groupIdHex == groupIdHex }
-
-    /** Stores and returns the saved draft snapshot. */
-    override fun save(
-        accountRef: String,
-        groupIdHex: String,
-        content: String,
-        replyToMessageIdHex: String?,
-        mediaAttachments: List<MessageDraftAttachmentFfi>,
-    ): MessageDraftFfi =
-        MessageDraftFfi(groupIdHex, content, replyToMessageIdHex, mediaAttachments, 1L, 1L)
-            .also { current = it }
-
-    /** Clears the scripted draft for [groupIdHex]. */
-    override fun delete(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        if (current?.groupIdHex == groupIdHex) current = null
-    }
-
-    /** Returns no summary entries for this single-conversation test. */
-    override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
 }

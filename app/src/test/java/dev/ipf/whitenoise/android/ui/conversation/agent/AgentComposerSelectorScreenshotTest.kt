@@ -84,31 +84,81 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_options_light.png")
     }
 
+    /** Multi-agent button: neutral Agents mark + count badge when untargeted, lab mark + @ when targeted. */
+    @Test fun buttonMultiLight() {
+        setThemed(dark = false) {
+            Row(Modifier.padding(8.dp).testTag(TAG)) {
+                AgentSelectorButton(codex, expanded = false, onClick = {}, agentCount = 2)
+                AgentSelectorButton(codex, expanded = false, onClick = {}, agentCount = 4)
+                AgentSelectorButton(codex, expanded = false, onClick = {}, agentCount = 12)
+                AgentSelectorButton(claude.copy(targeted = true), expanded = false, onClick = {}, agentCount = 3)
+            }
+        }
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_button_multi_light.png")
+    }
+
+    /** Single-agent popup: shows only actionable quick controls (Model, Reasoning effort) + Agent details. */
+    @Test fun singleMenuLight() {
+        setThemed(dark = false) {
+            Box(Modifier.padding(16.dp).testTag(TAG)) {
+                AgentSelectorMenuContent(
+                    entries = listOf(codexWithExtraSettings),
+                    onSetting = { _, _ -> },
+                    onDetails = {},
+                    onTarget = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Model").assertExists()
+        composeRule.onNodeWithText("Reasoning effort").assertExists()
+        composeRule.onNodeWithText("Sandbox").assertDoesNotExist()
+        composeRule.onNodeWithText("Folder").assertDoesNotExist()
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_single_menu_light.png")
+    }
+
+    /** Multi-agent drill-in page: Back header, Mention toggle, quick settings, and Agent details. */
+    @Test fun agentDrillInLight() {
+        setThemed(dark = false) {
+            Box(Modifier.padding(16.dp).testTag(TAG)) {
+                AgentSelectorAgentPageContent(
+                    entry = claude.copy(targeted = true),
+                    onBack = {},
+                    onSetting = {},
+                    onDetails = {},
+                    onTarget = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_agent_page_light.png")
+    }
+
     /**
-     * The button names the agent and its status for TalkBack; a setting row opens its options in place, and an option
-     * sends through the selector and closes the menu, as Agent details does.
+     * Multi-agent chats open on a compact one-row-per-agent list; tapping an agent drills into its quick settings,
+     * choosing an option sends through the selector and closes the menu, and disabled settings stay out of the popup.
      */
     @Test fun menuChangesASettingAndOpensDetails() {
         val sets = mutableListOf<Triple<String, String, String>>()
-        var details = 0
+        val detailAgents = mutableListOf<String?>()
         setThemed(dark = false) {
             Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
                 AgentComposerSelector(
                     entries = listOf(codex, claude),
                     onSet = { entry, setting, value -> sets += Triple(entry.name, setting.id, value) },
-                    onDetails = { details++ },
+                    onDetails = {},
+                    onAgentDetails = { detailAgents += it },
                 )
             }
         }
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
-            .assertContentDescriptionEquals("Codex, working. Agent options")
+            .assertContentDescriptionEquals("2 agents in this chat. Agent options")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
             .performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
-        // Claude's sandbox needs a right the viewer lacks, so its row cannot open.
-        composeRule.onNodeWithText("Sandbox").assertIsNotEnabled()
-        // Both agents have a model row; Codex's comes first.
+        // Multi-agent root stays compact: individual settings do not bloat the root list.
+        composeRule.onNodeWithText("Sandbox").assertDoesNotExist()
+        // Drill into Codex to change its model.
+        composeRule.onNodeWithText("Codex").performClick()
         composeRule.onAllNodesWithText("Model")[0].performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertExists()
         composeRule.onNodeWithText("gpt-5.1-codex").performClick()
@@ -118,15 +168,37 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
 
         // Choosing the current value closes the menu without a request.
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.onNodeWithText("Codex").performClick()
         composeRule.onAllNodesWithText("Model")[0].performClick()
         composeRule.onNodeWithText("gpt-5.1").performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
         assertEquals(1, sets.size)
+
+        // Agent details from Claude's drill-in passes Claude's pubkey so overview pre-selects Claude.
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.onNodeWithText("Claude Code").performClick()
+        composeRule.onNodeWithText("Sandbox").assertDoesNotExist()
         composeRule.onNodeWithText("Agent details").performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
-        assertEquals(1, details)
+        assertEquals(listOf(claude.pubkeyHex), detailAgents)
         assertEquals(1, sets.size)
+    }
+
+    /** Same-name, same-model agents keep their installation labels visible in both the list and drill-in header. */
+    @Test fun multiAgentListAndBackHeaderShowInstallationLabels() {
+        val laptop = codex.copy(pubkeyHex = "b1".repeat(32), status = AgentStatus.Idle, label = "laptop")
+        val server = codex.copy(pubkeyHex = "b2".repeat(32), status = AgentStatus.Idle, label = "server")
+        setThemed(dark = false) {
+            Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
+                AgentComposerSelector(listOf(laptop, server), onSet = { _, _, _ -> }, onDetails = {})
+            }
+        }
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.onNodeWithText("laptop · Ready · gpt-5.1").assertExists()
+        composeRule.onNodeWithText("server · Ready · gpt-5.1").assertExists()
+        composeRule.onNodeWithText("laptop · Ready · gpt-5.1").performClick()
+        composeRule.onNodeWithText("laptop · Ready").assertExists()
+        composeRule.onNodeWithText("server · Ready · gpt-5.1").assertDoesNotExist()
     }
 
     /** A placeholder names the agent without a status for TalkBack, and its menu says the session is loading. */
@@ -190,14 +262,40 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         entries = listOf(claude.copy(status = AgentStatus.WaitingForYou), codex)
         composeRule.waitForIdle()
         assertEquals(listOf("Codex", "Claude Code"), menuOrder())
+        // Untargeted multi-agent button keeps its neutral mark while announcing any waiting agent to TalkBack.
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
-            .assertContentDescriptionEquals("Claude Code, waiting for you. Agent options")
+            .assertContentDescriptionEquals("2 agents in this chat, Claude Code waiting for you. Agent options")
         // Closing and reopening the menu takes the new order.
         composeRule.onNodeWithText("Agent details").performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         assertEquals(listOf("Claude Code", "Codex"), menuOrder())
+    }
+
+    /** Untargeted multi-agent TalkBack labels keep waiting-agent status and prioritize WaitingForYou over Waiting. */
+    @Test fun multiAgentUntargetedTalkBackAnnouncesWaitingAgent() {
+        var entries by mutableStateOf(listOf(codex, local))
+        setThemed(dark = false) {
+            Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
+                AgentComposerSelector(entries, onSet = { _, _, _ -> }, onDetails = {})
+            }
+        }
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("2 agents in this chat, Workshop waiting for an answer. Agent options")
+
+        entries = listOf(codex, local, gemini)
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("3 agents in this chat, Gemini CLI waiting for you. Agent options")
+
+        entries = listOf(codex, claude)
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("2 agents in this chat. Agent options")
     }
 
     /**
@@ -305,6 +403,16 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
                         setting("model", "Model", "gpt-5.1", listOf("gpt-5.1", "gpt-5.1-codex", "o3")),
                         setting("effort", "Reasoning effort", "medium", listOf("low", "medium", "high")),
                     ),
+            )
+        val codexWithExtraSettings =
+            codex.copy(
+                settings =
+                    codex.settings +
+                        listOf(
+                            setting("mode", "Mode", "default", listOf("default", "plan")),
+                            setting("sandbox", "Sandbox", "workspace-write", listOf("read-only"), enabled = false),
+                            setting("cwd", "Folder", "/srv/codex"),
+                        ),
             )
         val claude =
             AgentSelectorEntry(

@@ -253,12 +253,6 @@ internal fun accountSwitchPreloadPlan(
     )
 }
 
-internal fun shouldLoadAccountSwitchLocalSnapshot(
-    switchingAccounts: Boolean,
-    activationStillWanted: Boolean,
-    preloadPolicy: AccountSwitchPreloadPolicy,
-): Boolean = accountSwitchPreloadPlan(switchingAccounts, activationStillWanted, preloadPolicy).loadLocalRows
-
 /**
  * One-shot handoff of MDK's authoritative local projection across the
  * active-account composition boundary. This is deliberately not a retained

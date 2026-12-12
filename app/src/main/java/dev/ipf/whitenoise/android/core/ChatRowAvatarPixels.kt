@@ -32,6 +32,7 @@ internal object ChatRowAvatarPixels {
     internal class Entry(
         val image: ImageBitmap,
         val edgePx: Int,
+        val animated: Boolean? = null,
     ) {
         val bytes: Long =
             image
@@ -53,6 +54,9 @@ internal object ChatRowAvatarPixels {
         edgePx: Int,
     ): Boolean = synchronized(lock) { entries.peek(key) }?.let { it.edgePx >= edgePx } == true
 
+    /** Known animation classification retained with the row copy after the full cache evicts it. */
+    fun cachedAnimationClassification(key: String): Boolean? = synchronized(lock) { entries.peek(key)?.animated }
+
     /** Marks [keys] as recently used, least important first, so capacity eviction drops the farthest rows. */
     fun touch(keysLeastImportantFirst: List<String>) {
         synchronized(lock) { keysLeastImportantFirst.forEach(entries::get) }
@@ -68,21 +72,21 @@ internal object ChatRowAvatarPixels {
     fun epoch(): Long = synchronized(lock) { epoch }
 
     /**
-     * Publishes [image] for [key] unless the tier was cleared since [capturedEpoch]. [rowCopy] is false when [image]
-     * is the full decode itself, already no larger than a row, so it may still stand in for full pixels elsewhere.
+     * Publishes [entry] for [key] unless the tier was cleared since [capturedEpoch]. [rowCopy] is false when
+     * [entry]'s image is the full decode itself, already no larger than a row, so it may still stand in for full
+     * pixels elsewhere.
      */
     fun put(
         key: String,
-        image: ImageBitmap,
-        edgePx: Int,
+        entry: Entry,
         capturedEpoch: Long,
         rowCopy: Boolean = true,
     ): Boolean {
         val woken =
             synchronized(lock) {
                 if (capturedEpoch != epoch) return false
-                entries.put(key, Entry(image, edgePx))
-                if (rowCopy) residentImages.add(image)
+                entries.put(key, entry)
+                if (rowCopy) residentImages.add(entry.image)
                 waiters.remove(key)
             }
         woken?.forEach { it.complete(Unit) }

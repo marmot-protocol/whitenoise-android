@@ -197,9 +197,7 @@ private fun ConversationTranscriptBody(
         controller.inviteBlocksHistory &&
             !controller.terminalConversationUnavailable &&
             renderedTimeline.isEmpty() ->
-            InvitePreviewPlaceholder(
-                inviterName = controller.inviteAccount?.let { appState.chatMemberTitle(it) },
-            )
+            ConversationInvitePreview(appState, controller)
         transcriptPresentationNeedsRetry ->
             ConversationLoadErrorContent(
                 error = controller.rosterBlockReason.transcriptRosterError(),

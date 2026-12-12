@@ -49,6 +49,14 @@
         "test_ids": [
           "DIC-002"
         ]
+      },
+      {
+        "surface": "Dictation send refuses payloads containing a private key before transport",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "OutgoingSecretDetector.detect(request.payload) != null",
+        "test_ids": [
+          "SEC-023"
+        ]
       }
     ]
   },

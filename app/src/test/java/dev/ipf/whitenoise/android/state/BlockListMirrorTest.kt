@@ -21,6 +21,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BlockListMirrorTest {
@@ -150,6 +153,85 @@ class BlockListMirrorTest {
                     throw MarmotKitException.BlockListUnavailable()
                 }
             assertNull(unavailable)
+        }
+
+    /**
+     * Once a loaded mirror is marked unavailable, its retained snapshot no longer authorizes negative
+     * answers: `blockedOrNull` returns null and `resolveBlockedState` consults MDK (failing closed to null
+     * when the authoritative read is also unavailable).
+     */
+    @Test
+    fun unavailableMirrorWithLoadedRevisionFallsBackToAuthoritativeRead() =
+        runBlocking {
+            val mirror = BlockListMirror()
+            mirror.bind("acct") { FakeBlockList(initial = snapshot(1uL), endAfterSnapshot = true) }
+            awaitUntil { mirror.revision == 1uL }
+            assertEquals(false, mirror.blockedOrNull("acct", "aa"))
+
+            mirror.markUnavailable()
+            assertNull(mirror.blockedOrNull("acct", "aa"))
+
+            var reads = 0
+            assertEquals(
+                true,
+                resolveBlockedState(mirror, "acct", "aa") {
+                    reads += 1
+                    true
+                },
+            )
+            assertEquals(1, reads)
+            assertNull(
+                resolveBlockedState(mirror, "acct", "aa") {
+                    reads += 1
+                    throw MarmotKitException.BlockListUnavailable()
+                },
+            )
+            assertEquals(2, reads)
+            mirror.stop().drain()
+        }
+
+    /**
+     * Recovering after [BlockListMirror.markUnavailable] publishes availability, revision, and blocked ids
+     * atomically so off-main readers never observe `available = true` paired with stale empty `blockedIds`.
+     */
+    @Test
+    fun recoveryAfterUnavailableNeverExposesAvailableWithStaleBlockedIds() =
+        runBlocking {
+            val done = AtomicBoolean(false)
+            val activeMirror = AtomicReference<BlockListMirror?>(null)
+            val observedFailOpen = AtomicReference<String?>(null)
+            val reader =
+                thread(name = "blocklist-atomic-reader") {
+                    while (!done.get() && observedFailOpen.get() == null) {
+                        val mirror = activeMirror.get() ?: continue
+                        if (mirror.blockedOrNull("acct", "aa") == false) {
+                            observedFailOpen.compareAndSet(null, "blockedOrNull observed false during recovery")
+                        }
+                        if (mirror.automaticHoldFor("acct", "aa") == null) {
+                            observedFailOpen.compareAndSet(null, "automaticHoldFor observed null during recovery")
+                        }
+                    }
+                }
+            val mirrors = mutableListOf<BlockListMirror>()
+            try {
+                repeat(50) {
+                    val mirror = BlockListMirror()
+                    mirrors += mirror
+                    mirror.bind("acct") { FakeBlockList(initial = snapshot(1uL), endAfterSnapshot = true) }
+                    awaitUntil { mirror.revision == 1uL }
+                    mirror.markUnavailable()
+                    activeMirror.set(mirror)
+                    mirror.install(snapshot(2uL, "aa"))
+                    assertEquals(true, mirror.blockedOrNull("acct", "aa"))
+                    assertEquals(AutomaticAttachmentHold.BlockedSender, mirror.automaticHoldFor("acct", "aa"))
+                    activeMirror.set(null)
+                }
+            } finally {
+                done.set(true)
+                reader.join(5_000L)
+                mirrors.forEach { it.stop().drain() }
+            }
+            assertNull(observedFailOpen.get())
         }
 }
 

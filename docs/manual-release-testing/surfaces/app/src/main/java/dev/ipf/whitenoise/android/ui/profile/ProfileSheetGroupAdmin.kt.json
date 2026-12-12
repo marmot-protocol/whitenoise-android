@@ -36,17 +36,20 @@
           "ACC-007",
           "GRP-034"
         ]
+      },
+      {
+        "surface": "ProfileSheetModerationDialogs",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
+        "anchor": "fun ProfileSheetModerationDialogs(",
+        "test_ids": [
+          "ACC-007",
+          "GRP-006",
+          "GRP-007",
+          "GRP-034"
+        ]
       }
     ],
     "settings_controls": [
-      {
-        "surface": "string:group_actions",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
-        "anchor": "R.string.group_actions",
-        "test_ids": [
-          "ACC-007"
-        ]
-      },
       {
         "surface": "string:make_admin",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
@@ -101,6 +104,38 @@
         "anchor": "R.string.group_action_revoke_explanation",
         "test_ids": [
           "GRP-034"
+        ]
+      },
+      {
+        "surface": "R.string.profile_mute_in_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
+        "anchor": "R.string.profile_mute_in_group",
+        "test_ids": [
+          "NTF-012"
+        ]
+      },
+      {
+        "surface": "R.string.profile_unmute_in_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
+        "anchor": "R.string.profile_unmute_in_group",
+        "test_ids": [
+          "NTF-012"
+        ]
+      },
+      {
+        "surface": "R.string.profile_mute_in_group_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
+        "anchor": "R.string.profile_mute_in_group_subtitle",
+        "test_ids": [
+          "NTF-012"
+        ]
+      },
+      {
+        "surface": "R.string.profile_muted_in_group_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
+        "anchor": "R.string.profile_muted_in_group_subtitle",
+        "test_ids": [
+          "NTF-012"
         ]
       }
     ],

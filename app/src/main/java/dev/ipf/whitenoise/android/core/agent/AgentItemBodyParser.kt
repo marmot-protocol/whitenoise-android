@@ -110,18 +110,23 @@ internal object AgentItemBodyParser {
                     .optJSONArray("choices")
                     .objectSequence()
                     .mapNotNull { choice ->
-                        val id =
-                            AgentItemSanitizer.identifierOrNull(choice.stringOrNull("id"))
-                                ?: return@mapNotNull null
-                        val label =
-                            AgentItemSanitizer.singleLineOrNull(
-                                choice.stringOrNull("label"),
-                                MAX_AGENT_LABEL_LENGTH,
-                            ) ?: AgentItemSanitizer.singleLine(id, MAX_AGENT_LABEL_LENGTH)
+                        val rawId = choice.stringOrNull("id")
+                        val id = AgentItemSanitizer.identifierOrNull(rawId) ?: return@mapNotNull null
+                        val parsedLabel =
+                            choice
+                                .stringOrNull("label")
+                                ?.let { AgentItemSanitizer.singleLineResult(it, MAX_AGENT_LABEL_LENGTH) }
+                                ?.takeIf { it.text.isNotEmpty() }
+                        val label = parsedLabel ?: AgentItemSanitizer.singleLineResult(id, MAX_AGENT_LABEL_LENGTH)
+                        val fallbackTruncated =
+                            parsedLabel == null &&
+                                rawId != null &&
+                                AgentItemSanitizer.singleLineResult(rawId, MAX_AGENT_LABEL_LENGTH).truncated
                         AgentApprovalChoice(
                             id = id,
-                            label = label,
+                            label = label.text,
                             allows = choice.optString("effect") == "allow",
+                            labelTruncated = label.truncated || fallbackTruncated,
                         )
                     }.take(MAX_AGENT_APPROVAL_CHOICES)
                     .toList(),

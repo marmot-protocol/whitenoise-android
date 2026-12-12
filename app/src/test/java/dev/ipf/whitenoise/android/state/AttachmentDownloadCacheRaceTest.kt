@@ -36,7 +36,7 @@ class AttachmentDownloadCacheRaceTest {
         appState =
             WhiteNoiseAppState(
                 context = ApplicationProvider.getApplicationContext<Context>(),
-                draftStore = DraftStore(EmptyDraftPersistence),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts = emptyList(),
                 activeAccountRef = "sample-account",
@@ -215,16 +215,6 @@ class AttachmentDownloadCacheRaceTest {
             messageIdHex = message,
             attachmentIndex = 0,
         )
-
-    /** Keeps the fixture independent of persisted drafts and native initialization. */
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         /** Every download slot, so the next request queues. */

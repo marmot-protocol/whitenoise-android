@@ -999,42 +999,7 @@ class WhiteNoiseAppState private constructor(
             profileDisplayNameReader = profileDisplayNameReader,
             npubPresentationReader = npubPresentationReader,
             profileRefreshRequest = profileRefreshRequest,
-            host =
-                object : AppProfilePresentationHost {
-                    override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
-                    override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
-                    override val profileScope: CoroutineScope get() = this@WhiteNoiseAppState.profileScope
-                    override val profileCacheLifetime: StalenessGuard
-                        get() = this@WhiteNoiseAppState.profileCacheLifetime
-
-                    override fun marmot(): MarmotInterface = this@WhiteNoiseAppState.marmot()
-
-                    @Suppress("MaxLineLength")
-                    override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
-
-                    override suspend fun <T> marmotIo(
-                        traceSection: String,
-                        block: suspend MarmotInterface.() -> T,
-                    ): T = this@WhiteNoiseAppState.marmotIo(traceSection, block)
-
-                    override fun beginHostPerformance(operation: HostPerformanceOperationFfi): HostPerformanceAttempt =
-                        this@WhiteNoiseAppState.beginHostPerformance(operation)
-
-                    override fun onProfilePresentationChanged(
-                        accountIdHex: String,
-                        presentation: ProfilePresentation,
-                    ) {
-                        scheduleInviteNotificationIdentityRefresh(accountIdHex, presentation)
-                        refreshProfileNotificationChannelLabels(accountIdHex, presentation.displayName)
-                        val viewers =
-                            accounts.filter { !it.signedOut && contactPictureStore.hasChoice(it.label, accountIdHex) }
-                        viewers.forEach { account ->
-                            mutationsScope.launch {
-                                contactDetails.refreshPrivateContactPresentation(account.label, accountIdHex)
-                            }
-                        }
-                    }
-                },
+            host = newAppProfilePresentationHost(),
         )
 
     internal val profileRevision: Int get() = profiles.profileRevision
@@ -3288,6 +3253,7 @@ class WhiteNoiseAppState private constructor(
             if (switchingAccounts) {
                 clearInMemoryMediaCaches()
                 clearCrossAccountCaches()
+                notificationDelivery.localNotificationSettings = null
             }
             stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, prepared.snapshot)
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
@@ -3776,7 +3742,7 @@ class WhiteNoiseAppState private constructor(
                 signInAlerts.forget(account)
             }
         }
-        clearSignedOutAccountMemory(account)
+        val voiceCleared = clearSignedOutAccountMemory(account)
         clearInMemoryMediaCaches()
         AvatarImageLoader.clear()
         clearCrossAccountCaches()
@@ -3793,12 +3759,12 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().remove(ACTIVE_ACCOUNT_KEY).apply()
         settings.reloadMediaAutoDownloadMatrix()
         phase = AppPhase.Onboarding
-        clearSignedOutAccountResidue(account)
+        val residueCleared = clearSignedOutAccountResidue(account)
         notificationDelivery.settleFcmAfterSignOut(next, refreshed)
         notificationDelivery.localNotificationSettings = null
         if (!draftsSaved) present(R.string.toast_draft_save_failed)
         return OwnedSignOutCompletion(
-            signOutCompletion(native),
+            signOutCompletion(native, voiceCleared && residueCleared),
             next,
             selectionGeneration,
             attempt.cancellation,
@@ -3806,7 +3772,7 @@ class WhiteNoiseAppState private constructor(
     }
 
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
-    private suspend fun clearSignedOutAccountMemory(account: String) {
+    private suspend fun clearSignedOutAccountMemory(account: String): Boolean {
         accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
         runtimeMirrors.groupSync.forgetAccount(account)
         receivedVoiceTranscripts.forgetAccount(account)
@@ -3818,8 +3784,7 @@ class WhiteNoiseAppState private constructor(
         draftWriter.removeAccount(account)
         stickers.forget(account)
         ImageSearchCache.shared.clear()
-        releaseCaptureOwners(account)
-        stopRemovedAccountAudio(account)
+        return releaseCaptureOwners(account).also { stopRemovedAccountAudio(account) }
     }
 
     /** Leaves groups, deletes relay KeyPackages and reports native and Android cleanup outcomes. */
@@ -3950,7 +3915,7 @@ class WhiteNoiseAppState private constructor(
             if (!clearHiddenMessagesForAccount(wipedRef)) {
                 appStateDebug { "hidden-message cleanup failed after wipe account=${wipedRef.take(8)}" }
             }
-            clearWipedAccountResidue(wipedRef, wipedShareAccount, knownGroupIds)
+            val editorFailure = clearWipedAccountResidue(wipedRef, wipedShareAccount, knownGroupIds)
             val refreshedAccountsResult =
                 runCatchingCancellable {
                     marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccounts() }
@@ -3978,7 +3943,7 @@ class WhiteNoiseAppState private constructor(
                 }
             }
             refreshAccountUnreadCounts(refreshedAccounts)
-            val completion = AccountWipeCompletion(outcome, wipeReport(outcome, mediaFailure))
+            val completion = AccountWipeCompletion(outcome, wipeReport(outcome, mediaFailure, editorFailure))
             if (!retireSession) return completion
             val next = nextActiveAfterWipe(refreshedAccounts, wipedRef, inView)
             activeAccountRef = next
@@ -4639,11 +4604,6 @@ class WhiteNoiseAppState private constructor(
     internal fun isProfilePresentationUnresolved(accountIdHex: String): Boolean = profiles.isProfilePresentationUnresolved(accountIdHex)
 
     internal val profilePresentationEpochForCompose: Int get() = profiles.profilePresentationEpochForCompose
-
-    internal fun preWarmProfileAvatar(
-        accountIdHex: String,
-        domain: dev.ipf.whitenoise.android.media.MediaTrustDomain = AvatarImageLoader.publicProfiles(),
-    ) = profiles.preWarmProfileAvatar(accountIdHex, domain)
 
     fun requestProfile(accountIdHex: String) = profiles.requestProfile(accountIdHex)
 

@@ -73,7 +73,11 @@ internal class ConversationDictationAudioChunkBuffer(
 ) {
     private val queued = ArrayDeque<ConversationDictationAudioChunk>()
     internal val inFlight = mutableMapOf<Long, ConversationDictationAudioChunk>()
-    private var current = ByteArray(chunkBytes)
+    private val current = ByteArray(chunkBytes)
+    // With no replay anchor a live stream must protect short tails before closing the pipe.
+    private val rotationLookaheadBytes = if (retainAnchor) 0 else minimumTailBytes
+    private var rotationAt = chunkBytes - rotationLookaheadBytes
+    private var successorHasSpeech = false
     private var currentSize = 0
     private var currentHasSpeech = false
     private var nextChunkId = 0L
@@ -97,6 +101,7 @@ internal class ConversationDictationAudioChunkBuffer(
 
     init {
         require(chunkBytes > 0 && chunkBytes % 2 == 0)
+        require(rotationLookaheadBytes <= chunkBytes / 2)
         require(requestBytes >= chunkBytes && requestBytes % 2 == 0)
         require(maxBufferedBytes >= chunkBytes && maxBufferedBytes % 2 == 0)
         require(minimumTailBytes in 0..chunkBytes && minimumTailBytes % 2 == 0)
@@ -114,12 +119,13 @@ internal class ConversationDictationAudioChunkBuffer(
         if (finished || bufferedBytes + length > maxBufferedBytes) return false
         var sourceOffset = 0
         while (sourceOffset < length) {
-            val copied = minOf(length - sourceOffset, current.size - currentSize)
+            val copied = minOf(length - sourceOffset, rotationAt + rotationLookaheadBytes - currentSize)
             source.copyInto(current, currentSize, sourceOffset, sourceOffset + copied)
+            if (currentSize < rotationAt && hasSpeech) currentHasSpeech = true
             currentSize += copied
             sourceOffset += copied
-            currentHasSpeech = currentHasSpeech || hasSpeech
-            if (currentSize == current.size) sealCurrent()
+            if (currentSize > rotationAt && hasSpeech) successorHasSpeech = true
+            if (currentSize == rotationAt + rotationLookaheadBytes) sealCurrent(rotationAt)
         }
         bufferedBytes += length
         notifyBuffer()
@@ -140,8 +146,14 @@ internal class ConversationDictationAudioChunkBuffer(
     @Synchronized
     fun sealCurrentIfAtLeast(minimumBytes: Int): Boolean {
         require(minimumBytes > 0 && minimumBytes % 2 == 0)
-        if (finished || currentSize < minimumBytes) return false
-        sealCurrent()
+        if (finished || currentSize < minimumBytes || currentSize >= rotationAt) return false
+        // A live request cannot be extended after EOF. Keep the next second on this side
+        // of the pipe until we know it can stand alone, or finish flushes it with the prefix.
+        if (rotationLookaheadBytes == 0) {
+            sealCurrent()
+        } else {
+            rotationAt = currentSize
+        }
         return true
     }
 
@@ -195,10 +207,11 @@ internal class ConversationDictationAudioChunkBuffer(
         if (discarded || !liveFeedActive || activeLiveFeedToken != feedToken || pendingLiveChunkId != chunkId) {
             return ConversationDictationLiveFeedSlice.Cancelled
         }
-        if (currentSize > fromOffset) {
+        val available = minOf(currentSize, rotationAt)
+        if (available > fromOffset) {
             return ConversationDictationLiveFeedSlice.Available(
-                pcm = current.copyOfRange(fromOffset, currentSize),
-                nextOffset = currentSize,
+                pcm = current.copyOfRange(fromOffset, available),
+                nextOffset = available,
             )
         }
         waitBuffer(timeoutMillis)
@@ -340,15 +353,15 @@ internal class ConversationDictationAudioChunkBuffer(
         val original = inFlight.remove(chunkId) ?: return false
         clearSealedLiveOwnership(chunkId)
         requests.cancelContext(chunkId)
-        if (currentSize > 0 && !finished) sealCurrent()
+        // Keep recording into a live successor. Forcing it closed here can strand the
+        // next microphone read in a separate request just as the user presses Send.
+        if (currentSize > 0 && !finished && rotationLookaheadBytes == 0) sealCurrent()
         var merged = original
         while (merged.pcm.size < chunkBytes && queued.isNotEmpty()) {
-            val following = queued.removeFirst()
-            if (following.firstSample != merged.lastSampleExclusive) {
-                queued.addFirst(following)
-                break
-            }
-            val consumedBytes = minOf(chunkBytes - merged.pcm.size, following.pcm.size)
+            val following = queued.first
+            val consumedBytes = retryPrefixBytes(chunkBytes - merged.pcm.size, following.pcm.size)
+            if (following.firstSample != merged.lastSampleExclusive || consumedBytes == 0) break
+            queued.removeFirst()
             val combined = ByteArray(merged.pcm.size + consumedBytes)
             merged.pcm.copyInto(combined)
             following.pcm.copyInto(combined, destinationOffset = merged.pcm.size, endIndex = consumedBytes)
@@ -371,6 +384,10 @@ internal class ConversationDictationAudioChunkBuffer(
         notifyBuffer()
         return true
     }
+
+    /** A partial retry must leave enough audio for the next standalone live request. */
+    private fun retryPrefixBytes(capacity: Int, available: Int): Int =
+        if (available <= capacity) available else minOf(capacity, (available - rotationLookaheadBytes).coerceAtLeast(0))
 
     /** Clears volatile audio after cancellation or an unrecoverable provider failure. */
     @Synchronized
@@ -428,8 +445,8 @@ internal class ConversationDictationAudioChunkBuffer(
 
     /** Copies the partial buffer into an immutable chunk and advances its non-overlapping sample range. */
     @Synchronized
-    private fun sealCurrent() {
-        val pcm = current.copyOf(currentSize)
+    private fun sealCurrent(prefixBytes: Int = currentSize) {
+        val pcm = current.copyOf(prefixBytes)
         val firstSample = nextSample
         val sampleCount = pcm.size / 2L
         val chunkId = pendingLiveChunkId ?: ++nextChunkId
@@ -440,7 +457,7 @@ internal class ConversationDictationAudioChunkBuffer(
                 chunkId = chunkId,
                 firstSample = firstSample,
                 lastSampleExclusive = firstSample + sampleCount,
-                hasSpeech = currentHasSpeech,
+                hasSpeech = currentHasSpeech || (prefixBytes == currentSize && successorHasSpeech),
                 pcm = pcm,
             )
         if (liveFeedActive) {
@@ -454,9 +471,13 @@ internal class ConversationDictationAudioChunkBuffer(
             queued.addLast(chunk)
         }
         nextSample += sampleCount
-        current = ByteArray(chunkBytes)
-        currentSize = 0
-        currentHasSpeech = false
+        val remaining = currentSize - prefixBytes
+        if (remaining > 0) current.copyInto(current, startIndex = prefixBytes, endIndex = currentSize)
+        current.fill(0, remaining, currentSize)
+        currentSize = remaining
+        currentHasSpeech = remaining > 0 && successorHasSpeech
+        successorHasSpeech = false
+        rotationAt = chunkBytes - rotationLookaheadBytes
         notifyBuffer()
     }
 

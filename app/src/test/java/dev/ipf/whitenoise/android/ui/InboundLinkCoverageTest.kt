@@ -89,6 +89,55 @@ class InboundLinkCoverageTest {
             }
         }
 
+    /** Reserved privileged authorities show an anti-phishing notice instead of generic unsupported-link handling. */
+    @Test fun reservedPrivilegedAuthoritiesShowAntiPhishingNoticeAndAreConsumed() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val fixture = readyAccountFixture(context)
+            fixture.bootstrap()
+            val app = fixture.appState
+            app.markDefaultNotificationsEnableAttempted()
+            val shell = MainShellStateHolder(app, SavedStateHandle())
+            val pending = mutableStateOf<String?>("marmot://link-device/token-123")
+            val handled = mutableListOf<String>()
+            val visible = mutableStateOf(true)
+            try {
+                composeRule.setUiOtherContent {
+                    if (visible.value) {
+                        WhiteNoiseApp(
+                            app,
+                            shell,
+                            0,
+                            0,
+                            inboundProfilePayload = pending.value,
+                            onProfilePayloadHandled = { link ->
+                                handled += link
+                                if (pending.value == link) pending.value = null
+                            },
+                        )
+                    }
+                }
+                composeRule.runOnIdle { assertEquals(listOf("marmot://link-device/token-123"), handled) }
+                composeRule.onNodeWithText(context.getString(R.string.toast_blocked_privileged_link)).assertExists()
+                composeRule.onNodeWithText(context.getString(R.string.toast_unsupported_link)).assertDoesNotExist()
+                composeRule.runOnIdle { pending.value = "whitenoise://account-restore/backup-xyz" }
+                composeRule.runOnIdle {
+                    assertEquals(
+                        listOf("marmot://link-device/token-123", "whitenoise://account-restore/backup-xyz"),
+                        handled,
+                    )
+                }
+                composeRule.onNodeWithText(context.getString(R.string.toast_blocked_privileged_link)).assertExists()
+            } finally {
+                composeRule.runOnIdle {
+                    visible.value = false
+                    shell.release()
+                }
+                composeRule.waitForIdle()
+                fixture.close()
+            }
+        }
+
     /**
      * The same chat link delivered again while its first lookup is still reading opens the chat: the second delivery
      * restarts the lookup under its own ID instead of discarding the first as stale and losing both (#4186).

@@ -49,6 +49,15 @@ internal enum class BlockOutcome {
     Failed,
 }
 
+/** Atomic view of mirror binding, availability, revision, and normalized blocked keys for off-main reads. */
+private data class BlockListStateSnapshot(
+    val accountRef: String? = null,
+    val users: List<BlockedUserFfi> = emptyList(),
+    val revision: ULong? = null,
+    val available: Boolean = true,
+    val blockedIds: Set<String> = emptySet(),
+)
+
 /**
  * Mirrors one account's live block list. Blocking keeps history and existing DMs, hides blocked authors
  * through MDK's presentation APIs and refuses user-authored sends in those DMs; this mirror only answers
@@ -58,56 +67,64 @@ internal class BlockListMirror {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
 
+    @Volatile
+    private var atomicSnapshot = BlockListStateSnapshot()
+    private var composeSnapshot by mutableStateOf(BlockListStateSnapshot())
+
     /** Account whose list is mirrored, or null when no account is bound. */
-    var accountRef: String? by mutableStateOf(null)
-        private set
+    val accountRef: String? get() = composeSnapshot.accountRef
 
     /** Blocked users of the bound account, in MDK's order; empty until the first replacement arrives. */
-    var users: List<BlockedUserFfi> by mutableStateOf(emptyList())
-        private set
+    val users: List<BlockedUserFfi> get() = composeSnapshot.users
 
     /** Revision of the newest installed replacement. */
-    var revision: ULong? by mutableStateOf(null)
-        private set
+    val revision: ULong? get() = composeSnapshot.revision
 
     /** False after MDK reported the list unavailable; the UI renders that state instead of "nobody blocked". */
-    var available: Boolean by mutableStateOf(true)
-        private set
-
-    /** Lower-cased account ids for membership checks. */
-    private var blockedIds: Set<String> = emptySet()
+    val available: Boolean get() = composeSnapshot.available
 
     /** Whether [userAccountIdHex] is blocked by the bound account. */
-    fun isBlocked(userAccountIdHex: String): Boolean = userAccountIdHex.lowercase(Locale.ROOT) in blockedIds
+    fun isBlocked(userAccountIdHex: String): Boolean {
+        val normalized = userAccountIdHex.lowercase(Locale.ROOT)
+        return normalized in atomicSnapshot.blockedIds
+    }
 
-    /** [accountRef]'s answer for [userAccountIdHex] once this mirror holds that account's list, else null. */
+    /** [accountRef]'s answer for [userAccountIdHex] once this mirror holds an available list for it, else null. */
     fun blockedOrNull(
         accountRef: String?,
         userAccountIdHex: String?,
     ): Boolean? {
-        val bound = accountRef != null && accountRef == this.accountRef && revision != null
-        return if (bound && userAccountIdHex != null) isBlocked(userAccountIdHex) else null
+        val snapshot = atomicSnapshot
+        val bound =
+            snapshot.available &&
+                accountRef != null &&
+                accountRef == snapshot.accountRef &&
+                snapshot.revision != null
+        return if (bound && userAccountIdHex != null) {
+            userAccountIdHex.lowercase(Locale.ROOT) in snapshot.blockedIds
+        } else {
+            null
+        }
     }
 
     /**
      * Classifies [userAccountIdHex]'s live block-list state for [accountRef] into an [AutomaticAttachmentHold],
      * returning [AutomaticAttachmentHold.BlockStateUnavailable] when the mirror is unavailable or unresolved,
      * [AutomaticAttachmentHold.BlockedSender] when [userAccountIdHex] is blocked, or null when permitted.
-     * Reads Compose state (`accountRef`, `revision`, `available`) so UI surfaces recompose when state settles.
+     * Subscribes Compose readers via [composeSnapshot] while evaluating against the single atomic snapshot.
      */
     fun automaticHoldFor(
         accountRef: String?,
         userAccountIdHex: String?,
     ): AutomaticAttachmentHold? {
-        val currentRevision = revision
-        val isAvailable = available
-        val boundAccount = this.accountRef
+        val snapshot = composeSnapshot.let { atomicSnapshot }
         val candidate = userAccountIdHex?.trim()?.takeIf { it.isNotEmpty() }
-        val mismatch = boundAccount != null && (accountRef == null || boundAccount != accountRef)
-        val pendingSnapshot = boundAccount != null && currentRevision == null
+        val mismatch = snapshot.accountRef != null && (accountRef == null || snapshot.accountRef != accountRef)
+        val pendingSnapshot = snapshot.accountRef != null && snapshot.revision == null
         return when {
-            !isAvailable || mismatch || pendingSnapshot -> AutomaticAttachmentHold.BlockStateUnavailable
-            candidate != null && isBlocked(candidate) -> AutomaticAttachmentHold.BlockedSender
+            !snapshot.available || mismatch || pendingSnapshot -> AutomaticAttachmentHold.BlockStateUnavailable
+            candidate != null && candidate.lowercase(Locale.ROOT) in snapshot.blockedIds ->
+                AutomaticAttachmentHold.BlockedSender
             else -> null
         }
     }
@@ -130,8 +147,13 @@ internal class BlockListMirror {
         open: (accountRef: String) -> BlockListSubscriptionInterface,
     ) {
         if (accountRef == this.accountRef && job?.isActive == true) return
-        stop()
-        this.accountRef = accountRef ?: return
+        if (accountRef == null) {
+            stop()
+            return
+        }
+        job?.cancel()
+        job = null
+        publish(accountRef = accountRef, users = emptyList(), revision = null, available = true)
         job = scope.launch { receive(accountRef, open) }
     }
 
@@ -143,32 +165,46 @@ internal class BlockListMirror {
         val stopped = job
         stopped?.cancel()
         job = null
-        accountRef = null
-        install(emptyList(), revision = null, available = true)
+        publish(accountRef = null, users = emptyList(), revision = null, available = true)
         return stopped
     }
 
     /** Applies one replacement; MDK's revision is monotonic per account. */
     internal fun install(snapshot: BlockListSnapshotFfi) {
-        val current = revision
+        val current = atomicSnapshot.revision
         if (current != null && snapshot.revision <= current) return
-        install(snapshot.users, snapshot.revision, available = true)
+        publish(
+            accountRef = atomicSnapshot.accountRef,
+            users = snapshot.users,
+            revision = snapshot.revision,
+            available = true,
+        )
     }
 
     /** Marks the list unavailable while keeping the last known users for display. */
     internal fun markUnavailable() {
-        available = false
+        val unavailable = atomicSnapshot.copy(available = false)
+        atomicSnapshot = unavailable
+        composeSnapshot = unavailable
     }
 
-    private fun install(
+    /** Atomically publishes the off-main snapshot before updating Compose-observable state. */
+    private fun publish(
+        accountRef: String?,
         users: List<BlockedUserFfi>,
         revision: ULong?,
         available: Boolean,
     ) {
-        this.users = users
-        this.revision = revision
-        this.available = available
-        blockedIds = users.mapTo(hashSetOf()) { it.publicKey.lowercase(Locale.ROOT) }
+        val next =
+            BlockListStateSnapshot(
+                accountRef = accountRef,
+                users = users,
+                revision = revision,
+                available = available,
+                blockedIds = users.mapTo(hashSetOf()) { it.publicKey.lowercase(Locale.ROOT) },
+            )
+        atomicSnapshot = next
+        composeSnapshot = next
     }
 
     /** Mirrors the account's block list until it ends, and shows a failing list as unavailable, not a crash. */
@@ -258,7 +294,7 @@ internal suspend fun WhiteNoiseAppState.isUserBlocked(
         marmotIo { isUserBlocked(accountRef, userAccountIdHex) }
     }
 
-/** The mirror's answer when it is bound and has a revision, otherwise [read]'s, or null when it fails. */
+/** The mirror's answer when it is bound, available, and has a revision, else [read]'s, or null on failure. */
 internal suspend fun resolveBlockedState(
     mirror: BlockListMirror,
     accountRef: String,

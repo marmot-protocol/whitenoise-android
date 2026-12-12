@@ -45,6 +45,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+private const val UNARMED_REGRAB_PROGRESS_CAP = 0.75f
+
 /** Test tag for the reply glyph revealed behind a swiped bubble. */
 internal fun messageReplySwipeGlyphTestTag(messageIdHex: String): String = "message-reply-swipe-glyph:$messageIdHex"
 
@@ -61,7 +63,12 @@ internal class MessageReplySwipeState(
     private val maximumPx: Float,
 ) {
     private var rawDistance = 0f
+    private var dragging = false
+    private var lastDirection = 0
+    private var visualSeedRaw = 0f
+    private var gestureOrigin = 0f
     private var armed by mutableStateOf(false)
+    private var armedProgressCeiling by mutableFloatStateOf(1f)
     private var settleJob: Job? = null
     private var pulseJob: Job? = null
 
@@ -95,23 +102,40 @@ internal class MessageReplySwipeState(
         bubbleCoordinates?.takeIf { it.isAttached }?.let { bubbleBoundsInRoot = it.boundsInRoot() }
     }
 
-    /** Glyph reveal progress, saturating at 1 once the reply is armed. */
-    val progress: Float get() = replySwipeProgress(displayedDistance, thresholdPx)
+    /** Glyph reveal progress, saturating at 1 only once the drag is armed (or while settling). */
+    val progress: Float get() = minOf(replySwipeProgress(displayedDistance, thresholdPx), armedProgressCeiling)
 
     /**
      * Records a new raw drag [distance]. Crossing the threshold upward arms the
      * reply once, with a haptic tick and the arming pulse; falling back below it
      * disarms silently and eases the pulse back to rest.
      */
-    fun dragTo(distance: Float) {
+    fun dragTo(
+        distance: Float,
+        direction: Int = 1,
+    ) {
         val cancelledSettle = settleJob != null
         settleJob?.cancel()
         settleJob = null
         val next = distance.coerceAtLeast(0f)
         if (atRest && next > 0f) sampleBoundsAtRest()
+        if (!dragging) {
+            dragging = true
+            val canSeed = displayedDistance > 0f && (lastDirection == 0 || lastDirection == direction)
+            if (canSeed) {
+                visualSeedRaw = inverseResistedReplySwipeDistance(displayedDistance, thresholdPx, maximumPx)
+                gestureOrigin = next
+            } else {
+                visualSeedRaw = 0f
+                gestureOrigin = 0f
+            }
+            lastDirection = direction
+        }
         rawDistance = next
-        displayedDistance = resistedReplySwipeDistance(next, thresholdPx, maximumPx)
+        val visualRaw = (visualSeedRaw + (next - gestureOrigin)).coerceAtLeast(0f)
+        displayedDistance = resistedReplySwipeDistance(visualRaw, thresholdPx, maximumPx)
         val nowArmed = rawDistance >= thresholdPx
+        armedProgressCeiling = unarmedProgressCeiling(nowArmed)
         if (nowArmed == armed) {
             if (cancelledSettle && !nowArmed && pulse.value != 1f) {
                 pulseJob?.cancel()
@@ -141,7 +165,20 @@ internal class MessageReplySwipeState(
         settle()
     }
 
+    /** Caps seeded re-grab glyph progress strictly below ready until a fresh drag crosses [thresholdPx]. */
+    private fun unarmedProgressCeiling(nowArmed: Boolean): Float =
+        if (nowArmed || visualSeedRaw <= 0f || thresholdPx <= 0f) {
+            1f
+        } else {
+            val rawFraction = (rawDistance / thresholdPx).coerceIn(0f, 1f)
+            UNARMED_REGRAB_PROGRESS_CAP + (1f - UNARMED_REGRAB_PROGRESS_CAP) * rawFraction
+        }
+
     private fun settle() {
+        dragging = false
+        visualSeedRaw = 0f
+        gestureOrigin = 0f
+        armedProgressCeiling = 1f
         pulseJob?.cancel()
         pulseJob = null
         settleJob?.cancel()
@@ -184,6 +221,7 @@ internal class MessageReplySwipeState(
         }
         displayedDistance = 0f
         rawDistance = 0f
+        lastDirection = 0
     }
 }
 

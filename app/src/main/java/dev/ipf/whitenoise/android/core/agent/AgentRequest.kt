@@ -60,7 +60,13 @@ data class AgentRequestEvent(
     val kind: ULong,
     val content: String,
     val tags: List<List<String>>,
-)
+) {
+    /** Redacts event content and tags so encoded secret answers never leak through diagnostic formatting. */
+    override fun toString(): String {
+        val count = tags.size
+        return "AgentRequestEvent(kind=$kind, content=<redacted>, tags=<redacted count=$count>)"
+    }
+}
 
 /** Writes requests in the shape MDK validates and agents read: `p`, `e` and a `details` JSON object. */
 object AgentRequestEncoder {

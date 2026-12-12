@@ -28,6 +28,13 @@ internal fun ChatsController.foldGroup(
     val unchanged = fromSubscription && groupRecordsById[record.groupIdHex] == folded
     if (!unchanged) groupRecordsById = groupRecordsById + (record.groupIdHex to folded)
     if (fromSubscription) {
+        if (!folded.pendingConfirmation) {
+            appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
+                accountRef,
+                folded.groupIdHex,
+                unconfirmed = false,
+            )
+        }
         // Local projections can combine a roster's LEFT with an older leave-request flag.
         syncVoiceTranscriptionMembership(folded)
         chatRowsByGroup[chatRowKey(record.groupIdHex)]?.let { settleInvitationFromMdk(it) }
@@ -43,7 +50,16 @@ internal fun ChatsController.installGroupRecordSnapshot(groups: Map<String, AppG
             appState.releaseEvictedCapture(accountRef, groupRecordsById[groupId], record)
             withRetainedName(record)
         }
-    groupRecordsById.values.forEach { syncVoiceTranscriptionMembership(it) }
+    groupRecordsById.values.forEach { record ->
+        if (!record.pendingConfirmation) {
+            appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
+                accountRef,
+                record.groupIdHex,
+                unconfirmed = false,
+            )
+        }
+        syncVoiceTranscriptionMembership(record)
+    }
 }
 
 /** Updates the account-wide transcript scope even when this group is outside the visible chat list. */
@@ -295,14 +311,22 @@ internal fun ChatsController.retainedGroupIds(): Set<String> = chatRowsByGroup.k
 /**
  * Warms the pictures a row's next notification may show, in this controller's own account's workers: a
  * replaced controller recomputing after an account switch never decodes its rows in the new account's worker.
- * Pending invites are skipped so unaccepted groups never trigger speculative remote avatar fetches.
+ * Pending/unresolved invites, blocked DM peers, unavailable block state, and blocked latest senders are skipped
+ * both immediately and on deferred profile-URL arrival.
  */
 internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
-    if (item.group.pendingConfirmation) return
+    val blocks = appState.runtimeMirrors.blocks
+    val eligibility = appState.chatListAvatarFetchEligibility(item, accountRef)
+    if (eligibility.pendingInvite) return
     val profiles =
         dev.ipf.whitenoise.android.media.MediaTrustDomain
             .publicProfiles(accountRef)
-    if (item.selectedAvatarAsset == null) {
+    val groupIdHex = item.group.groupIdHex
+    val allowConversationPreWarm: () -> Boolean = {
+        val current = currentChatListItemForPreWarm(groupIdHex) ?: item
+        appState.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
+    }
+    if (eligibility.allowConversationRemoteFetch && item.selectedAvatarAsset == null) {
         val conversationAvatar =
             ProfileSanitizer.protocolImageUrl(item.group.avatarUrl)
                 ?: ProfileSanitizer.protocolImageUrl(item.projection?.avatarUrl)
@@ -314,11 +338,18 @@ internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
             } else {
                 profiles
             }
-        AvatarImageLoader.preWarm(conversationAvatar, domain)
+        AvatarImageLoader.preWarm(conversationAvatar, domain, allowConversationPreWarm)
         item.avatarAccount
-            ?.let { appState.preWarmProfileAvatar(it, profiles) }
+            ?.takeUnless { blocks.isBlockedOrUnresolved(accountRef, it) }
+            ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }
     }
-    item.latest?.sender?.let { appState.preWarmProfileAvatar(it, profiles) }
+    if (!eligibility.peerBlocked) {
+        item.latest
+            ?.sender
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && !blocks.isBlockedOrUnresolved(accountRef, it) }
+            ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }
+    }
 }
 
 internal fun ChatsController.firstFrameAvatarSeed(item: ChatListItem): ChatListAvatarSeed? {

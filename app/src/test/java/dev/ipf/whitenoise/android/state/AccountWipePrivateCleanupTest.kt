@@ -10,6 +10,14 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.media.editor.EditorAttachmentSession
+import dev.ipf.whitenoise.android.media.editor.EditorEncryptedPayloadStore
+import dev.ipf.whitenoise.android.media.editor.EditorSessionPhase
+import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
+import dev.ipf.whitenoise.android.media.editor.EditorSourceStageResult
+import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
+import dev.ipf.whitenoise.android.media.editor.EditorStringStore
+import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -371,6 +379,245 @@ class AccountWipePrivateCleanupTest {
             assertTrue(kept.isFile)
             assertTrue(state.accountWipeCleanupJournal().finish(WIPED))
         }
+
+    /** A failed editor-session persistence keeps WipeReport incomplete, retries, and preserves surviving leases. */
+    @Test
+    fun failedEditorSessionRemovalPreventsACleanReceiptAndRetriesWhilePreservingSurvivingAccountSources() =
+        runBlocking {
+            verifyFailedEditorWipeCleanupRetries(failSessionRemoval = true, failSourceReconcile = false)
+        }
+
+    /** A failed source-lease reconciliation keeps WipeReport incomplete, retries, and preserves surviving leases. */
+    @Test
+    fun failedEditorSourceReconciliationPreventsACleanReceiptAndRetriesWhilePreservingSurvivingAccountSources() =
+        runBlocking {
+            verifyFailedEditorWipeCleanupRetries(failSessionRemoval = false, failSourceReconcile = true)
+        }
+
+    /**
+     * Starting a destructive wipe over an owed sign-out voice cleanup persists `voicePending` in the journal so a
+     * crash or null-return failure before confirmation still blocks sign-in and purges voice drafts after restart
+     * without discarding shares that the unconfirmed wipe did not remove.
+     */
+    @Test
+    fun prepareWipeOverPendingSignOutVoiceCleanupPersistsVoiceObligationAcrossRestart() =
+        runBlocking {
+            val files = shareFiles()
+            val shareAccount = account(WIPED).accountIdHex
+            val removedVoice = saveVoiceDraft(WIPED)
+            val retainedShare = stagedFile(files, shareAccount)
+            val chatDirectory = checkNotNull(removedVoice.parentFile)
+            val state = appState()
+            try {
+                state.recordSignedOutVoiceCleanup(WIPED)
+                assertTrue(state.prepareAccountWipeCleanup(WIPED, shareAccount, retireSession = false))
+                val persisted = checkNotNull(state.readAccountWipeCleanup { pendingFor(WIPED) })
+                assertFalse(persisted.removed)
+                assertFalse(persisted.voiceOnly)
+                assertTrue("wipe record must durably carry voicePending on disk", persisted.voicePending)
+
+                // Simulate a restart (fresh AppState, no in-memory unrecorded voice set) before sign-in.
+                val restarted = appState()
+                assertTrue(chatDirectory.setWritable(false))
+                val blocked =
+                    try {
+                        restarted.clearWipedDrafts(WIPED)
+                    } finally {
+                        assertTrue(chatDirectory.setWritable(true))
+                    }
+                assertFalse("sign-in must stay closed while owed signed-out voice drafts remain", blocked)
+                assertTrue(removedVoice.isFile)
+                assertTrue(restarted.clearWipedDrafts(WIPED))
+                assertFalse("owed voice drafts must be purged before opening the session", removedVoice.exists())
+                assertNotNull("unconfirmed wipe must preserve shares on sign-in", files.resolve(retainedShare))
+                val settled = checkNotNull(restarted.readAccountWipeCleanup { pendingFor(WIPED) })
+                assertFalse(settled.voicePending)
+                assertFalse(settled.removed)
+
+                // A rejected wipe restores the durable voice-only obligation cleanly from disk.
+                assertTrue(restarted.accountWipeCleanupJournal().finish(WIPED))
+                restarted.recordSignedOutVoiceCleanup(WIPED)
+                assertTrue(restarted.prepareAccountWipeCleanup(WIPED, shareAccount, retireSession = false))
+                restarted.discardRejectedAccountWipeCleanup(WIPED, retireSession = false)
+                val restored = checkNotNull(restarted.readAccountWipeCleanup { pendingFor(WIPED) })
+                assertTrue(restored.removed)
+                assertTrue(restored.voiceOnly)
+                assertTrue(restarted.accountWipeCleanupJournal().finish(WIPED))
+            } finally {
+                files.leases.releaseAccount(shareAccount)
+            }
+        }
+
+    /**
+     * An unreadable cleanup record constructs a worst-case fallback with `editorPending = true`, so signing in
+     * still retries photo-editor session and exclusive-source cleanup after restart while keeping surviving leases.
+     */
+    @Test
+    fun unreadableJournalRecordFallbackSetsEditorPendingAndRetriesEditorCleanup() =
+        runBlocking {
+            val sessionPersistence = FaultyEditorStringStore()
+            val sourceRecords = FaultyEditorStringStore()
+            val payloads = InMemoryEditorPayloadStore()
+            val sessions = EditorSessionStore(sessionPersistence)
+            val sources = EditorSourceStore(payloads, sourceRecords)
+
+            val exclusiveLease = (sources.stageBytes(byteArrayOf(1, 2, 3)) as EditorSourceStageResult.Success).lease
+            val sharedBytes = byteArrayOf(4, 5, 6)
+            val sharedLease = (sources.stageBytes(sharedBytes) as EditorSourceStageResult.Success).lease
+            assertNotNull(sources.retain(sharedLease.id))
+
+            assertTrue(sessions.savePending(editorSession(WIPED, "att-exclusive", exclusiveLease.id)))
+            assertTrue(sessions.savePending(editorSession(WIPED, "att-shared", sharedLease.id)))
+            assertTrue(sessions.savePending(editorSession(SURVIVING, "att-surviving", sharedLease.id)))
+
+            val state = appState()
+            installEditorStores(state, sessions, sources)
+            val journal = state.accountWipeCleanupJournal()
+            assertTrue(journal.record(AccountWipeCleanup(WIPED, account(WIPED).accountIdHex, removed = true)))
+            journalDirectory()
+                .listFiles()
+                .orEmpty()
+                .single { it.name.endsWith(".json") }
+                .writeText("{")
+
+            sessionPersistence.failReplace = true
+            assertFalse("session must stay closed while editor cleanup fails", state.clearWipedDrafts(WIPED))
+            val rewritten = checkNotNull(state.readAccountWipeCleanup { pendingFor(WIPED) })
+            assertTrue(rewritten.removed)
+            assertTrue("unreadable fallback must set editorPending = true", rewritten.editorPending)
+            assertNotNull(sources.bytes(exclusiveLease.id))
+
+            sessionPersistence.failReplace = false
+            assertTrue(state.clearWipedDrafts(WIPED))
+            assertNull("exclusive wiped editor source must be purged on retry", sources.bytes(exclusiveLease.id))
+            assertTrue(
+                "surviving account's shared source must stay intact",
+                sources.bytes(sharedLease.id)?.contentEquals(sharedBytes) == true,
+            )
+            assertEquals(1, sources.lease(sharedLease.id)?.references)
+            assertFalse(journal.hasRecord(WIPED))
+        }
+
+    private suspend fun verifyFailedEditorWipeCleanupRetries(
+        failSessionRemoval: Boolean,
+        failSourceReconcile: Boolean,
+    ) {
+        val sessionPersistence = FaultyEditorStringStore()
+        val sourceRecords = FaultyEditorStringStore()
+        val payloads = InMemoryEditorPayloadStore()
+        val sessions = EditorSessionStore(sessionPersistence)
+        val sources = EditorSourceStore(payloads, sourceRecords)
+
+        val exclusiveBytes = byteArrayOf(1, 2, 3)
+        val sharedBytes = byteArrayOf(4, 5, 6)
+        val exclusiveLease = (sources.stageBytes(exclusiveBytes) as EditorSourceStageResult.Success).lease
+        val sharedLease = (sources.stageBytes(sharedBytes) as EditorSourceStageResult.Success).lease
+        assertNotNull(sources.retain(sharedLease.id))
+
+        assertTrue(sessions.savePending(editorSession(WIPED, "att-exclusive", exclusiveLease.id)))
+        assertTrue(sessions.savePending(editorSession(WIPED, "att-shared", sharedLease.id)))
+        assertTrue(sessions.savePending(editorSession(SURVIVING, "att-surviving", sharedLease.id)))
+
+        val state = appState()
+        installEditorStores(state, sessions, sources)
+        sessionPersistence.failReplace = failSessionRemoval
+        sourceRecords.failReplace = failSourceReconcile
+
+        val completion = checkNotNull(state.signOutAndWipeActiveAccount())
+        assertTrue(completion.native.localCleanup.completed)
+        assertFalse("failed editor cleanup must not produce a clean wipe report", completion.report.clean)
+        val localStage = completion.report.stages.single { it.stage == WipeStage.WipingLocalData }
+        assertTrue(localStage.hasIssues)
+        assertEquals(true, state.readAccountWipeCleanup { pendingFor(WIPED) }?.editorPending)
+        assertNotNull("unreconciled exclusive source still exists before retry", sources.bytes(exclusiveLease.id))
+
+        sessionPersistence.failReplace = false
+        sourceRecords.failReplace = false
+        state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), state.accountListLifetime.advance())
+        withTimeout(RETRY_TIMEOUT_MS) {
+            while (state.readAccountWipeCleanup { pendingFor(WIPED) } != null) delay(RETRY_POLL_MS)
+        }
+        assertNull("wiped account's exclusive editor source must be removed on retry", sources.bytes(exclusiveLease.id))
+        assertTrue(
+            "source still referenced by surviving account must remain intact",
+            sources.bytes(sharedLease.id)?.contentEquals(sharedBytes) == true,
+        )
+        assertEquals(1, sources.lease(sharedLease.id)?.references)
+    }
+
+    private fun editorSession(
+        account: String,
+        attachmentId: String,
+        leaseId: String,
+    ) = EditorAttachmentSession(
+        accountRef = account,
+        groupIdHex = GROUP,
+        attachmentId = attachmentId,
+        attachmentDigest = "digest-$attachmentId",
+        sourceLeaseId = leaseId,
+        qualityPreference = "standard",
+        recipe = PhotoEditRecipe.Original,
+        phase = EditorSessionPhase.Pending,
+        updatedAtMs = 1L,
+    )
+
+    private fun installEditorStores(
+        state: WhiteNoiseAppState,
+        sessions: EditorSessionStore,
+        sources: EditorSourceStore,
+    ) {
+        WhiteNoiseAppState::class.java
+            .getDeclaredField("editorSessionStore")
+            .apply { isAccessible = true }
+            .set(state, sessions)
+        WhiteNoiseAppState::class.java
+            .getDeclaredField("editorSourceStore")
+            .apply { isAccessible = true }
+            .set(state, sources)
+    }
+
+    private class FaultyEditorStringStore : EditorStringStore {
+        private var values = linkedMapOf<String, String>()
+        var failReplace = false
+
+        override fun readAll(): Map<String, String> = LinkedHashMap(values)
+
+        override fun replaceAll(values: Map<String, String>): Boolean {
+            if (failReplace) return false
+            this.values = LinkedHashMap(values)
+            return true
+        }
+
+        override fun clear() {
+            values.clear()
+        }
+    }
+
+    private class InMemoryEditorPayloadStore : EditorEncryptedPayloadStore {
+        private val entries = linkedMapOf<String, ByteArray>()
+
+        override fun prepare() = Unit
+
+        override fun contains(key: String): Boolean = key in entries
+
+        override fun get(key: String): ByteArray? = entries[key]?.copyOf()
+
+        override fun put(
+            key: String,
+            bytes: ByteArray,
+        ): Boolean {
+            entries[key] = bytes.copyOf()
+            return true
+        }
+
+        override fun remove(key: String) {
+            entries.remove(key)
+        }
+
+        override fun clear() {
+            entries.clear()
+        }
+    }
 
     private fun shareFiles(): PrivateShareFiles = PrivateShareFiles(context)
 

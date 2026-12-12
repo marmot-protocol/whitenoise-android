@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.BlockedDmComposerNoti
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerSecretWarningHost
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.DisbandedGroupComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.ExplainAboveComposer
@@ -47,6 +48,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.FrozenGroupComposerNo
 import dev.ipf.whitenoise.android.ui.conversation.composer.RemovedMemberComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerDraftOwnerKey
+import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerSecretGuard
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberReplyReceivedEmoji
 import dev.ipf.whitenoise.android.ui.group.BlockedLeaveComposerNotice
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
@@ -189,25 +191,7 @@ internal fun ConversationBottomBar(
             hasError -> Unit
             else ->
                 when (composerGate) {
-                    ComposerGate.PENDING ->
-                        if (controller.inviteAcceptanceResolutionPending) {
-                            InviteAcceptanceResolutionStatus(
-                                state = controller.inviteAcceptanceResolutionState,
-                                onRetry = {
-                                    appState.launchMutation { controller.retryInviteAcceptanceAuthority() }
-                                },
-                            )
-                        } else if (controller.showsBlockedLeave) {
-                            BlockedLeaveComposerNotice(controller, appState)
-                        } else {
-                            Spacer(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    .imePadding()
-                                    .height(64.dp),
-                            )
-                        }
+                    ComposerGate.PENDING -> ConversationPendingBottomSlot(controller, appState)
                     ComposerGate.NOTICE ->
                         RemovedMemberComposerNotice(
                             deviceRemoved = controller.group.isDeviceRemovedCopy(),
@@ -221,28 +205,33 @@ internal fun ConversationBottomBar(
                     ComposerGate.DISBANDED ->
                         DisbandedGroupComposerNotice(disbanded = controller.group.disbanded)
                     ComposerGate.INVITE ->
-                        InviteDeclineGate(appState, controller, onDeclined = onBack) { onDecline ->
-                            InvitationActions(
-                                inviterName = controller.inviteAccount?.let { appState.chatMemberTitle(it) },
-                                receivingAccount = inviteReceivingAccount(appState, controller),
-                                mutationInFlight = controller.mutationInFlight,
-                                onAccept = {
-                                    appState.launchMutation {
-                                        controller.acceptInvite(
-                                            renderedGroupIdHex = renderedInviteGroupIdHex,
-                                            renderedWelcomeMessageIdHex = renderedInviteWelcomeMessageIdHex,
-                                        )
-                                    }
-                                },
-                                onDecline = onDecline,
-                            )
-                        }
+                        ConversationInviteActions(
+                            appState = appState,
+                            controller = controller,
+                            onAccept = {
+                                appState.launchMutation {
+                                    controller.acceptInvite(
+                                        renderedGroupIdHex = renderedInviteGroupIdHex,
+                                        renderedWelcomeMessageIdHex = renderedInviteWelcomeMessageIdHex,
+                                    )
+                                }
+                            },
+                            onBack = onBack,
+                        )
                     ComposerGate.COMPOSER -> {
                         val editingRecord =
                             controller.editingMessageId?.let { id ->
                                 controller.timeline.firstOrNull { it.record.messageIdHex == id }?.record
                             }
                         val workingAgents = rememberWorkingAgentTurns(controller, appState)
+                        val draftKey = composerDraftOwnerKey(controller.boundAccountRef, controller.group.groupIdHex)
+                        val secretGuard =
+                            rememberComposerSecretGuard(
+                                ownerKey = draftKey,
+                                textState = composerTextState,
+                                isEditing = { controller.editingMessageId != null },
+                                onDraftChange = onDraftChange,
+                            )
                         Column(modifier = Modifier.fillMaxWidth()) {
                             AgentRunningBar(
                                 waiting = rememberAgentWaitingItems(controller, appState),
@@ -251,6 +240,7 @@ internal fun ConversationBottomBar(
                                 agentActivity = agentActivity,
                                 onReview = onReviewAgentItem,
                             )
+                            ComposerSecretWarningHost(secretGuard, composerTextState)
                             ExplainAboveComposer {
                                 ComposerBar(
                                     conversationEmoji =
@@ -273,27 +263,21 @@ internal fun ConversationBottomBar(
                                             ?.let { controller.replyTargetPreview(it, messageTextCopy) },
                                     messageTextCopy = messageTextCopy,
                                     onCancelReply = { controller.replyingTo = null },
-                                    onSend = { text, onAccepted ->
-                                        appState.sendTypedText(controller, text, onAccepted)
-                                    },
-                                    onSendWithPresentation = { text, onAccepted ->
-                                        appState.launchMutation {
-                                            var acceptedId: String? = null
-                                            appState.sendConversationText(
-                                                controller = controller,
-                                                text = text,
-                                                onPresentationAccepted = { acceptedId = it },
-                                                onAccepted = { onAccepted(acceptedId) },
+                                    onSend =
+                                        secretGuard.wrapSend { text, onAccepted ->
+                                            appState.sendTypedText(controller, text, onAccepted)
+                                        },
+                                    onSendWithPresentation =
+                                        secretGuard.wrapSend { text, onAccepted ->
+                                            appState.sendTypedTextWithPresentation(
+                                                controller,
+                                                text,
+                                                onAccepted,
                                             )
-                                        }
-                                    },
+                                        },
                                     initialDraft = initialDraft,
                                     onDraftChange = onDraftChange,
-                                    draftKey =
-                                        composerDraftOwnerKey(
-                                            controller.boundAccountRef,
-                                            controller.group.groupIdHex,
-                                        ),
+                                    draftKey = draftKey,
                                     draftAccountRef = controller.boundAccountRef,
                                     draftGroupIdHex = controller.group.groupIdHex,
                                     textState = composerTextState,
@@ -303,7 +287,7 @@ internal fun ConversationBottomBar(
                                     agentStop = rememberComposerStopAction(workingAgents, controller, appState),
                                     agentSelector = rememberAgentComposerSelector(appState, controller, agentActivity),
                                     attachmentsPreparing = attachmentsPreparing,
-                                    onSendAttachments = onSendAttachments,
+                                    onSendAttachments = secretGuard.wrapSendAttachments(onSendAttachments),
                                     editingMessageId = controller.editingMessageId,
                                     editingInitialText = editingRecord?.let { controller.displayedText(it) },
                                     onCancelEdit = controller::cancelMessageEdit,
@@ -363,6 +347,33 @@ internal fun ConversationBottomBar(
     }
 }
 
+/** Renders the pending-group bottom slot (invite resolution, blocked leave, or reserved clearance). */
+@Composable
+@Suppress("FunctionNaming")
+private fun ConversationPendingBottomSlot(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+) {
+    if (controller.inviteAcceptanceResolutionPending) {
+        InviteAcceptanceResolutionStatus(
+            state = controller.inviteAcceptanceResolutionState,
+            onRetry = {
+                appState.launchMutation { controller.retryInviteAcceptanceAuthority() }
+            },
+        )
+    } else if (controller.showsBlockedLeave) {
+        BlockedLeaveComposerNotice(controller, appState)
+    } else {
+        Spacer(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .height(64.dp),
+        )
+    }
+}
+
 /** Sends typed composer text; group agent addressing is applied authoritatively inside [sendConversationText]. */
 private fun WhiteNoiseAppState.sendTypedText(
     controller: ConversationController,
@@ -370,4 +381,21 @@ private fun WhiteNoiseAppState.sendTypedText(
     onAccepted: () -> Unit,
 ) {
     launchMutation { sendConversationText(controller, text, onAccepted = onAccepted) }
+}
+
+/** Sends typed composer text and reports the accepted presentation ID for send-flight motion. */
+private fun WhiteNoiseAppState.sendTypedTextWithPresentation(
+    controller: ConversationController,
+    text: String,
+    onAccepted: (String?) -> Unit,
+) {
+    launchMutation {
+        var acceptedId: String? = null
+        sendConversationText(
+            controller = controller,
+            text = text,
+            onPresentationAccepted = { acceptedId = it },
+            onAccepted = { onAccepted(acceptedId) },
+        )
+    }
 }

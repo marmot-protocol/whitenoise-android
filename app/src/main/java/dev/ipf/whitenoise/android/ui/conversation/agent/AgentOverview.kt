@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,52 +75,116 @@ internal fun AgentOverviewLayout(
     }
 }
 
-/** Every agent's section in the chat's account, each with its own request sender. */
+/** Every agent's section in the chat's account; several agents share a top chip switcher instead of stacking. */
 @Composable
+@Suppress("LongParameterList")
 internal fun AgentOverviews(
     overviews: List<AgentOverview>,
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     readOnly: Boolean,
     onOpenActivity: () -> Unit,
+    selectedAgentHex: String? = null,
+    onSelectAgent: (String) -> Unit = {},
+    displayedAgentHex: String? = null,
+    onDisplayedAgent: (String?) -> Unit = {},
 ) {
     val account = controller.conversationAccountRef
     val canRename = !controller.isDm && controller.canEditGroupSettings
+    val selection = resolveAgentOverviewSelection(overviews, selectedAgentHex, displayedAgentHex)
+    val unavailableHex = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
+    if (selection is AgentOverviewSelection.Overview) {
+        val displayedHex = selection.agentPubkeyHex
+        if (!displayedHex.equals(selectedAgentHex, ignoreCase = true)) SideEffect { onSelectAgent(displayedHex) }
+        if (!displayedHex.equals(displayedAgentHex, ignoreCase = true)) SideEffect { onDisplayedAgent(displayedHex) }
+    } else if (displayedAgentHex != null) {
+        SideEffect { onDisplayedAgent(null) }
+    }
     AgentOverviewLayout(onOpenActivity) {
-        overviews.forEach { overview ->
-            key(overview.agentPubkeyHex) {
-                val hex = overview.agentPubkeyHex
-                val agentName = appState.displayNameForAccount(account, hex)
-                val requests = rememberAgentRequestSender(overview.session, controller, appState)
-                AgentOverviewSection(
-                    overview = overview,
-                    people =
-                        AgentOverviewPeople(
-                            viewerPubkeyHex = controller.conversationAccountIdHex,
-                            agentName = agentName,
-                            agentPictureUrl = appState.contactAvatarSource(hex, accountRef = account),
-                            nameOf = { appState.displayNameForAccount(account, it) },
-                        ),
-                    actions =
-                        AgentItemActions(
-                            agentName = agentName,
-                            enabled = !readOnly && overview.sessionCanSend,
-                            status = requests.status,
-                            onSend = requests::send,
-                        ),
-                    rename =
-                        sessionTitleGroupName(overview.body.title, controller.group.name)
-                            ?.takeIf { canRename }
-                            ?.let { name ->
-                                AgentGroupRename(name, enabled = !readOnly && !controller.mutationInFlight) {
-                                    appState.launchMutation {
-                                        controller.updateGroupProfile(name, controller.group.description)
-                                    }
-                                }
-                            },
+        val nameOf: (String) -> String = { appState.displayNameForAccount(account, it) }
+        val pictureOf: (String) -> String? = { appState.contactAvatarSource(it, accountRef = account) }
+        if (overviews.size > 1 || (unavailableHex != null && overviews.isNotEmpty())) {
+            val hex = selection?.agentPubkeyHex
+            AgentOverviewSwitcher(overviews, hex, nameOf, pictureOf, onSelectAgent, unavailableHex)
+        }
+        when (selection) {
+            is AgentOverviewSelection.Overview -> {
+                val overview = selection.overview
+                key(overview.agentPubkeyHex) {
+                    val hex = overview.agentPubkeyHex
+                    val agentName = nameOf(hex)
+                    val requests = rememberAgentRequestSender(overview.session, controller, appState)
+                    val viewer = controller.conversationAccountIdHex
+                    val people = AgentOverviewPeople(viewer, agentName, pictureOf(hex), nameOf)
+                    val canSend = !readOnly && overview.sessionCanSend
+                    val actions = AgentItemActions(agentName, canSend, requests.status, requests::send)
+                    val rename = groupRenameFor(overview, controller, appState, canRename, readOnly)
+                    AgentOverviewSection(overview, people, actions, rename)
+                }
+            }
+            is AgentOverviewSelection.Unavailable -> {
+                val hex = selection.agentPubkeyHex
+                AgentOverviewUnavailableSection(hex, nameOf(hex), pictureOf(hex))
+            }
+            null -> Unit
+        }
+    }
+}
+
+private fun groupRenameFor(
+    overview: AgentOverview,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    canRename: Boolean,
+    readOnly: Boolean,
+): AgentGroupRename? =
+    sessionTitleGroupName(overview.body.title, controller.group.name)
+        ?.takeIf { canRename }
+        ?.let { name ->
+            AgentGroupRename(name, enabled = !readOnly && !controller.mutationInFlight) {
+                appState.launchMutation {
+                    controller.updateGroupProfile(name, controller.group.description)
+                }
+            }
+        }
+
+/** Shown when Agent details was opened explicitly for an agent that has no active session item yet. */
+@Composable
+internal fun AgentOverviewUnavailableSection(
+    agentPubkeyHex: String,
+    agentName: String,
+    agentPictureUrl: String?,
+) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset),
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
+        ) {
+            Avatar(
+                title = agentName,
+                seed = agentPubkeyHex,
+                size = AgentOverviewAvatarSize,
+                pictureUrl = agentPictureUrl,
+                pictureDomain = AvatarImageLoader.publicProfiles(),
+            )
+            Column(Modifier.weight(1f)) {
+                EmojiLabel(text = agentName, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.agent_overview_no_session_status),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = muted,
                 )
             }
         }
+        Text(
+            stringResource(R.string.agent_overview_no_session_message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = muted,
+        )
     }
 }
 

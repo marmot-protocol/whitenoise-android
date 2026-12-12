@@ -475,7 +475,7 @@ internal class ConversationDictationCallerAudio internal constructor(
                             sessionId = sessionId,
                             chunkBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
                             requestBytes = CONTINUOUS_SEGMENT_CHUNK_BYTES,
-                            minimumTailBytes = 0,
+                            minimumTailBytes = CALLER_AUDIO_MINIMUM_TAIL_BYTES,
                             retainAnchor = false,
                         )
                     } else {

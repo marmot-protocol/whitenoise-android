@@ -1,0 +1,26 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ReadingScrollPosition.kt",
+  "legacy_sha256": "a1834f6e721823292e99a483165d9a903f6627f0aeaaa586debf8e08f63f1f6d",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Measured expanded reader range",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ReadingScrollPosition.kt",
+        "anchor": "fun readerScrollPosition(",
+        "test_ids": [
+          "MSG-026"
+        ]
+      },
+      {
+        "surface": "Passive reading indicator geometry and visibility motion",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ReadingScrollPosition.kt",
+        "anchor": "fun DrawScope.drawReadingScrollIndicator(",
+        "test_ids": [
+          "CON-025",
+          "MSG-026"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -125,6 +125,44 @@ class AgentSelectorModelTest {
         assertTrue(agentSelectorSettings(overview(rights = listed), null, false, true).none { it.enabled })
     }
 
+    /** Quick composer controls include only changeable settings, prioritizing model then effort and capping at two. */
+    @Test
+    fun quickSettingsKeepOnlyActionableControlsPrioritizedAndCapped() {
+        val entry =
+            AgentSelectorEntry(
+                pubkeyHex = AGENT,
+                name = "Codex",
+                pictureUrl = null,
+                status = AgentStatus.Idle,
+                lab = AgentLab.OpenAi,
+                settings =
+                    listOf(
+                        AgentSelectorSetting(
+                            AgentSessionSetting("cwd", "Folder", "/work"),
+                            enabled = true,
+                        ),
+                        AgentSelectorSetting(
+                            AgentSessionSetting("sandbox", "Sandbox", "read-only", listOf("read-only")),
+                            enabled = false,
+                        ),
+                        AgentSelectorSetting(
+                            AgentSessionSetting("mode", "Mode", "default", listOf("default", "plan")),
+                            enabled = true,
+                        ),
+                        AgentSelectorSetting(
+                            AgentSessionSetting("effort", "Reasoning effort", "medium", listOf("low", "medium")),
+                            enabled = true,
+                        ),
+                        AgentSelectorSetting(
+                            AgentSessionSetting("model", "Model", "gpt-5.1", listOf("gpt-5.1", "o3")),
+                            enabled = true,
+                        ),
+                    ),
+            )
+        assertEquals(listOf("model", "effort"), entry.quickSettings.map { it.setting.id })
+        assertEquals("gpt-5.1", entry.modelValue)
+    }
+
     private val AgentSelectorAgent.key: String get() = overview.agentPubkeyHex
 
     private fun agent(

@@ -44,23 +44,24 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.ContentReportFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.MessageStatusLabels
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.labelFor
 import dev.ipf.whitenoise.android.state.reportReasonLabel
 import dev.ipf.whitenoise.android.state.shouldShowOriginalTimestamp
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.EmojiShortcodes
+import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
+import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
@@ -79,6 +80,7 @@ internal data class MessageDetailsRecipient(
     val title: String,
     val seed: String,
     val avatarUrl: String?,
+    val allowRemoteAvatarFetch: Boolean = true,
 )
 
 /** Outgoing messages list the other members as recipients; incoming ones show the sender instead. */
@@ -92,10 +94,16 @@ internal fun messageDetailsRecipients(
     return controller.presentedMembers
         .filterNot { it.memberIdHex.equals(self, ignoreCase = true) }
         .map { member ->
+            val allowRemote = !controller.automaticMediaBlockedFor(member.memberIdHex)
             MessageDetailsRecipient(
                 title = appState.displayName(member.memberIdHex),
                 seed = member.memberIdHex,
-                avatarUrl = appState.contactAvatarSource(member.memberIdHex),
+                avatarUrl =
+                    allowedAvatarSource(
+                        appState.contactAvatarSource(member.memberIdHex, controller.boundAccountRef),
+                        allowRemoteFetch = allowRemote,
+                    ),
+                allowRemoteAvatarFetch = allowRemote,
             )
         }
 }
@@ -119,7 +127,9 @@ internal fun MessageDetailsScreen(
     attachmentLabels: List<String>,
     onDismissRequest: () -> Unit,
     onCopy: (String) -> Unit,
+    mentionDisplayName: ((String) -> String?)?,
     origin: Rect? = null,
+    allowSenderRemoteAvatarFetch: Boolean = true,
     // MarmotKit 0.10.1 content reports against this message; null hides the section, an empty list shows
     // it still loading. Dismissal is offered only to admins, which the engine enforces as well.
     reports: List<ContentReportFfi>? = null,
@@ -128,11 +138,11 @@ internal fun MessageDetailsScreen(
     onDismissReport: (ContentReportFfi) -> Unit = {},
 ) {
     val contentText =
-        if (MessageProjector.isPollKind(record.kind)) {
-            stringResource(R.string.poll_preview)
-        } else {
-            record.plaintext
-        }
+        rememberMessageDetailsContentText(
+            record = record,
+            pollPreviewText = stringResource(R.string.poll_preview),
+            mentionDisplayName = mentionDisplayName,
+        )
     MeasuredPlaybackDialog(
         origin = origin,
         onDismissRequest = onDismissRequest,
@@ -160,7 +170,15 @@ internal fun MessageDetailsScreen(
                     if (reports != null) {
                         MessageReportsSection(reports, reporterName, canDismissReports, onDismissReport)
                     }
-                    MessageDeliverySection(mine, status, senderDisplayName, record.sender, senderAvatarUrl, recipients)
+                    MessageDeliverySection(
+                        mine = mine,
+                        status = status,
+                        senderDisplayName = senderDisplayName,
+                        senderSeed = record.sender,
+                        senderAvatarUrl = senderAvatarUrl,
+                        allowSenderRemoteAvatarFetch = allowSenderRemoteAvatarFetch,
+                        recipients = recipients,
+                    )
                 }
             }
         }
@@ -189,10 +207,10 @@ private fun MessageCardGroup(
 /** The message on its own card: text and attachment names. */
 @Composable
 private fun MessageDetailsContentCard(
-    text: String,
+    text: AnnotatedString,
     attachmentLabels: List<String>,
 ) {
-    if (text.isBlank() && attachmentLabels.isEmpty()) return
+    if (text.text.isBlank() && attachmentLabels.isEmpty()) return
     Surface(
         border = amoledOutlineBorder(),
         shape = MaterialTheme.shapes.large,
@@ -202,10 +220,9 @@ private fun MessageDetailsContentCard(
             Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.CompactScreenMargin),
             verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         ) {
-            if (text.isNotBlank()) {
-                Text(
-                    remember(text) { EmojiShortcodes.annotate(AnnotatedString(text)) },
-                    inlineContent = EmojiShortcodes.content(),
+            if (text.text.isNotBlank()) {
+                MarkdownTimestampText(
+                    text = text,
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
@@ -448,6 +465,7 @@ private fun MessageDeliverySection(
     senderDisplayName: String,
     senderSeed: String,
     senderAvatarUrl: String?,
+    allowSenderRemoteAvatarFetch: Boolean,
     recipients: List<MessageDetailsRecipient>,
 ) {
     if (mine && recipients.isEmpty()) return
@@ -471,6 +489,7 @@ private fun MessageDeliverySection(
                             pictureUrl = senderAvatarUrl,
                             pictureDomain = AvatarImageLoader.publicProfiles(),
                             followedAccount = senderSeed,
+                            allowRemoteFetch = allowSenderRemoteAvatarFetch,
                         )
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -488,6 +507,7 @@ private fun MessageDeliverySection(
                                 pictureUrl = recipient.avatarUrl,
                                 pictureDomain = AvatarImageLoader.publicProfiles(),
                                 followedAccount = recipient.seed,
+                                allowRemoteFetch = recipient.allowRemoteAvatarFetch,
                             )
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

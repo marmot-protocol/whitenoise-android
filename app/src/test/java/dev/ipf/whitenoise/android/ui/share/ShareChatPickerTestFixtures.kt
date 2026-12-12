@@ -93,17 +93,21 @@ internal fun emptyAppState(
     activeAccountRef: String = ACCOUNT_REF,
     chatListSubscriptions: ChatListLiveSubscriptions? = null,
     accountIdHex: suspend (String) -> String? = { null },
-): WhiteNoiseAppState =
-    WhiteNoiseAppState(
+    stageShareTextToDraftStore: Boolean = false,
+): WhiteNoiseAppState {
+    val draftStore = DraftStore(UiOtherFixtures.NoDrafts)
+    return WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext<Context>(),
-        draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+        draftStore = draftStore,
         accountIdHexResolver = accountIdHex,
         accounts = accounts,
         activeAccountRef = activeAccountRef,
         profileReader = { profiles[it] },
         profileDisplayNameReader = profileDisplayName,
         profileRefreshRequest = profileRefresh,
+        inboundShareTextStager = if (stageShareTextToDraftStore) draftStore::mergeText else null,
     ).also { it.liveSubscriptionOverrides.chatList = chatListSubscriptions }
+}
 
 internal fun profile(
     displayName: String,
