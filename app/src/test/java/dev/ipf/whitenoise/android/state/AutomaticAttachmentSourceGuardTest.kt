@@ -333,15 +333,16 @@ class AutomaticAttachmentSourceGuardTest {
                 }
                 assertEquals(0, fixture.automaticDemands.get())
 
+                val peerSender = "22".repeat(32)
                 controller.group = pendingGroup.copy(pendingConfirmation = false)
                 assertFalse(controller.automaticMediaBlockedByPendingInvite)
-                assertTrue(controller.automaticAttachmentDownloadsPaused())
+                assertTrue(controller.automaticAttachmentDownloadsPaused(senderPubkeyHex = peerSender))
 
                 fixture.state.runtimeMirrors.blocks.install(
                     BlockListSnapshotFfi(0uL, emptyList()),
                     accountRef = ACCOUNT,
                 )
-                assertFalse(controller.automaticAttachmentDownloadsPaused())
+                assertFalse(controller.automaticAttachmentDownloadsPaused(senderPubkeyHex = peerSender))
             } finally {
                 controller.onCleared()
             }

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotEventFfi
@@ -199,7 +200,9 @@ open class PollMessageTestFixtures(
             activeAccountRef = "personal",
             initialMarmotRuntime = AppMarmotRuntime("test", native),
             marmotIoDispatcher = dispatcher,
-        )
+        ).also { state ->
+            state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = "personal")
+        }
 
     protected val pollController =
         ConversationController(
