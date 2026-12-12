@@ -374,9 +374,8 @@ internal fun MediaViewerMotion(
     }
     val bodyModifier =
         remember(motionDraw, enabled, readThumbnail) {
-            motionDraw.body(Modifier) {
-                mediaViewerContentAlpha(enabled, progress.value) { readThumbnail() != null }
-            }
+            val hasSource = { readThumbnail() != null || motionDraw.hasRetainedCloseFrame }
+            motionDraw.body(Modifier) { mediaViewerContentAlpha(enabled, progress.value, hasSource) }
         }
     Box(
         motionDraw.travel(

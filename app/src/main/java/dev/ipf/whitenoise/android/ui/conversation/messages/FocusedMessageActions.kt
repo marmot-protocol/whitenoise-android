@@ -176,6 +176,7 @@ internal fun FocusedMessageActions(
     previewReady: Boolean,
     preview: (@Composable () -> Unit)?,
     onReact: (String) -> Unit,
+    onReactDismiss: (() -> Unit)? = null,
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     onMoreReactions: () -> Unit,
     onDismiss: () -> Unit,
@@ -205,8 +206,7 @@ internal fun FocusedMessageActions(
         val currentOnDismiss by rememberUpdatedState(popupMotion.dismiss)
         val currentInitiatingHold by rememberUpdatedState(initiatingHoldActive)
         val editHandoff = rememberFocusedEditHandoff(lift, popupMotion, onDismiss)
-        val terminalActions =
-            actions.map { it.withTerminalCallbacks(popupMotion::close, { lift.target }, editHandoff) }
+        val terminalActions = actions.map { it.withTerminalCallbacks(popupMotion::close, { lift.target }, editHandoff) }
         val frameInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         BoxWithConstraints(
             modifier =
@@ -301,6 +301,7 @@ internal fun FocusedMessageActions(
                         sizing = budget.reactionSizing,
                         selectedReactions = selectedReactions,
                         onReact = onReact,
+                        onReactDismiss = onReactDismiss,
                         onReactionOrigin = onReactionOrigin,
                         onMoreReactions = onMoreReactions,
                     )
@@ -373,6 +374,7 @@ private fun FocusedMenuReactions(
     sizing: FocusedReactionSizing,
     selectedReactions: Set<String>,
     onReact: (String) -> Unit,
+    onReactDismiss: (() -> Unit)?,
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)?,
     onMoreReactions: () -> Unit,
 ) {
@@ -391,8 +393,8 @@ private fun FocusedMenuReactions(
             selectedReactions = selectedReactions,
             onReact = { emoji ->
                 if (motion.acceptsInput) {
-                    // Keep the immediate handoff to the reaction flight.
-                    motion.close {}
+                    // Dispatch reaction flight immediately while smoothly returning the focused overlay.
+                    motion.close(onReactDismiss ?: {})
                     onReact(emoji)
                 }
             },

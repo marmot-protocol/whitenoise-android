@@ -95,6 +95,7 @@ internal fun MessageActionMenu(
     quickReactionEmojis: List<String>,
     onDismissRequest: () -> Unit,
     onReact: (String) -> Unit,
+    onReactDismiss: (() -> Unit)? = null,
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     onOpenEmojiPicker: () -> Unit,
     onReply: () -> Unit,
@@ -214,13 +215,11 @@ internal fun MessageActionMenu(
         }
     // Keep the resting position anchored to the press through IME reflow.
     val pressedBounds = remember { anchorBoundsInWindow }
-    val pressedY = remember { anchorWindowYPx }
-    val pressedX = remember { anchorWindowXPx }
     FocusedMessageActions(
         initiatingHoldActive = initiatingHoldActive,
         sourceBounds = pressedBounds,
-        touchY = pressedY,
-        touchX = pressedX,
+        touchY = remember { anchorWindowYPx },
+        touchX = remember { anchorWindowXPx },
         mine = mine,
         actions = actions,
         quickReactions = quickReactionEmojis,
@@ -232,6 +231,7 @@ internal fun MessageActionMenu(
         liftContainerStyle = liftContainerStyle,
         preview = preview,
         onReact = onReact,
+        onReactDismiss = onReactDismiss,
         onReactionOrigin = onReactionOrigin,
         onMoreReactions = onOpenEmojiPicker,
         onDismiss = onDismissRequest,

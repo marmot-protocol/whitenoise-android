@@ -68,7 +68,7 @@ class ComposerEditMotionTest {
         )
 
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(120)
+        composeRule.mainClock.advanceTimeBy(140)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
         val mid = observed.lastOrNull()
@@ -80,7 +80,7 @@ class ComposerEditMotionTest {
             editMotion.composerSurfaceAlpha > 0f,
         )
 
-        composeRule.mainClock.advanceTimeBy(120)
+        composeRule.mainClock.advanceTimeBy(140)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
         composeRule.mainClock.advanceTimeBy(200)
@@ -124,9 +124,9 @@ class ComposerEditMotionTest {
         assertFalse("Cancelling edit mode must immediately clear active flight", editMotion.hidesEditorText)
     }
 
-    /** Proves the shared backdrop blur and scrim stay at full strength while waiting for the IME at progress 0. */
+    /** Proves the edit flight launches immediately without freezing for IME and fades blur/scrim smoothly. */
     @Test
-    fun keyboardWaitHoldsBackdropBlurAndScrimAtProgressZero() {
+    fun editFlightStartsImmediatelyWithoutImeFreezeAndReleasesBackdrop() {
         val sendMotion = ComposerSendMotion()
         val editingId = mutableStateOf<String?>(null)
         val observed = mutableListOf<ComposerEditFlightGeometry>()
@@ -137,7 +137,7 @@ class ComposerEditMotionTest {
             }
         configureComposerDestination(sendMotion)
         val backdrop = checkNotNull(sharedBackdrop) { "ComposerMotionHost must provide a shared backdrop" }
-        val source = sampleEditSource("cc".repeat(32), "Hold blur and scrim while IME wakes", layout)
+        val source = sampleEditSource("cc".repeat(32), "Start moving immediately without IME freeze", layout)
 
         composeRule.runOnIdle {
             editingId.value = source.messageIdHex
@@ -146,30 +146,32 @@ class ComposerEditMotionTest {
             Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(320)
+        composeRule.mainClock.advanceTimeBy(110)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
 
-        val waitingFrame = checkNotNull(observed.lastOrNull()) { "Flight should draw while waiting for IME" }
-        assertEquals("Flight must hold at progress 0 while waiting for IME", 0f, waitingFrame.progress, 0.001f)
-        assertEquals(
-            "Shared backdrop blur must remain at full strength past menu close during IME wait",
-            1f,
-            backdrop.presence,
-            0.001f,
-        )
-        assertEquals(
-            "Handoff scrim must remain at full strength past menu close during IME wait",
-            EDIT_HANDOFF_SCRIM_ALPHA,
-            waitingFrame.scrimAlpha,
-            0.001f,
+        val earlyFrame = checkNotNull(observed.lastOrNull()) { "Flight should draw immediately on launch" }
+        assertTrue("Flight must advance immediately without freezing at progress 0", earlyFrame.progress > 0.15f)
+        assertTrue("Shared backdrop blur should fade continuously with flight progress", backdrop.presence < 0.9f)
+        assertTrue(
+            "Handoff scrim should fade continuously with flight progress",
+            earlyFrame.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA,
         )
 
-        composeRule.mainClock.advanceTimeBy(1_500)
+        composeRule.mainClock.advanceTimeBy(400)
         composeRule.waitForIdle()
-        assertFalse("Flight must clear after wait timeout and animation finish", editMotion.hidesEditorText)
+        assertFalse("Flight must clear once animation finishes", editMotion.hidesEditorText)
         assertEquals("Shared backdrop blur must release to zero once flight ends", 0f, backdrop.presence, 0.001f)
         assertNull("Shared backdrop owner must clear once flight ends", backdrop.owner)
+    }
+
+    /** Cold IME targets arriving mid-flight must ramp smoothly from zero with no single-frame jump. */
+    @Test
+    fun lateColdImeTargetBlendsWithoutSingleFrameJump() {
+        assertEquals(0f, blendLateEditImeLiftPx(800f, progress = 0.25f, arrivalProgress = 0.25f), 0.001f)
+        val halfway = blendLateEditImeLiftPx(800f, progress = 0.625f, arrivalProgress = 0.25f)
+        assertTrue("Mid-blend lift should smoothly ramp between 0 and 800 (was $halfway)", halfway in 250f..750f)
+        assertEquals(800f, blendLateEditImeLiftPx(800f, progress = 1f, arrivalProgress = 0.25f), 0.001f)
     }
 
     /** Held keyboard height behind the menu must never be subtracted twice from composer bounds. */
@@ -215,7 +217,7 @@ class ComposerEditMotionTest {
             Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(120)
+        composeRule.mainClock.advanceTimeBy(60)
         composeRule.waitForIdle()
         assertTrue(editMotion.hidesEditorText)
         assertEquals(0f, editMotion.composerSurfaceAlpha, 0.001f)
