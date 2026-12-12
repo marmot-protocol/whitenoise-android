@@ -335,17 +335,16 @@ internal class ConversationNotificationRetirement(
         }
     }
 
-    internal fun isGroupInviteNotificationActive(update: NotificationUpdateFfi): Boolean {
-        if (update.trigger != NotificationTriggerFfi.GROUP_INVITE) return false
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
-        val active =
-            publisher.activeNotification(
-                manager,
-                update.notificationKey,
-                LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID,
-            )
-        return active?.matchesInvite(update.accountRef, update.groupIdHex) == true
-    }
+    internal fun isGroupInviteNotificationActive(update: NotificationUpdateFfi): Boolean =
+        update.trigger == NotificationTriggerFfi.GROUP_INVITE &&
+            context.getSystemService(NotificationManager::class.java)?.let { manager ->
+                publisher
+                    .activeNotification(
+                        manager,
+                        update.notificationKey,
+                        LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID,
+                    )?.matchesInvite(update.accountRef, update.groupIdHex) == true
+            } == true
 
     internal fun isNotificationUpdateCurrentForEnrichment(update: NotificationUpdateFfi): Boolean {
         val expectedMessageIdHex = update.messageIdHex?.takeIf(String::isNotBlank)

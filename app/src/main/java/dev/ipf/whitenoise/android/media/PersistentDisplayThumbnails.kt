@@ -209,21 +209,34 @@ internal class PersistentDisplayThumbnails(
     ): MediaThumbnail? {
         if (token.source != source || !isCurrent(token) || source.ciphertextTag.isBlank()) return null
         for (edge in thumbnailDecodeBuckets.filter { it >= requestedEdge }) {
-            val key = slot(source.attachmentKey, edge)
-            val bytes = disk.get(key) ?: continue
-            val parsed = parseHeader(bytes)
-            if (parsed != null && (!parsed.source.matchesIgnoringMessageId(source) || parsed.edge != edge)) continue
-            val bitmap = parsed?.let { runCatching { decodePixels(bytes, it.offset, it.length) }.getOrNull() }
-            val entry = if (parsed != null && bitmap != null) MediaThumbnail(bitmap, parsed.edge) else null
-            if (entry == null) {
-                synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
-            } else {
-                if (isCurrent(token)) return entry
-                entry.bitmap.recycle()
-                return null
-            }
+            val entry = decodeBucketIfValid(source, edge) ?: continue
+            if (isCurrent(token)) return entry
+            entry.bitmap.recycle()
+            return null
         }
         return null
+    }
+
+    private fun decodeBucketIfValid(
+        source: DisplayThumbnailSource,
+        edge: Int,
+    ): MediaThumbnail? {
+        val key = slot(source.attachmentKey, edge)
+        val bytes = disk.get(key) ?: return null
+        val parsed = parseHeader(bytes)
+        val headerMismatch = parsed != null && (!parsed.source.matchesIgnoringMessageId(source) || parsed.edge != edge)
+        return when {
+            headerMismatch -> null
+            else -> {
+                val bitmap = parsed?.let { runCatching { decodePixels(bytes, it.offset, it.length) }.getOrNull() }
+                if (parsed != null && bitmap != null) {
+                    MediaThumbnail(bitmap, parsed.edge)
+                } else {
+                    synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
+                    null
+                }
+            }
+        }
     }
 
     /** Encodes off main before taking the publication lock, fencing publication against concurrent removal. */

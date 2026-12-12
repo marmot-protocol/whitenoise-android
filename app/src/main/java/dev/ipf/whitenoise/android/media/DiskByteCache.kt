@@ -131,15 +131,18 @@ internal class DiskByteCache(
         ensureHydrated()
         val (entry, generation) = synchronized(this) { (index[hashed] ?: return null) to cacheLifetime.capture() }
         val maxPlaintextBytes = if (smallOnly) minOf(maxInMemoryEntryBytes, maxBytes) else null
-        if (maxPlaintextBytes != null && entry.plaintextSize > maxPlaintextBytes) return null
-        return executeEncryptedRead(hashed, entry, generation) {
-            val bytes = readEncrypted(entry, hashed, maxPlaintextBytes) ?: return@executeEncryptedRead null
-            if (maxPlaintextBytes != null && bytes.size.toLong() > maxPlaintextBytes) {
-                return@executeEncryptedRead null
+        return if (maxPlaintextBytes != null && entry.plaintextSize > maxPlaintextBytes) {
+            null
+        } else {
+            executeEncryptedRead(hashed, entry, generation) {
+                val bytes = readEncrypted(entry, hashed, maxPlaintextBytes) ?: return@executeEncryptedRead null
+                if (maxPlaintextBytes != null && bytes.size.toLong() > maxPlaintextBytes) {
+                    return@executeEncryptedRead null
+                }
+                if (!isEntryCurrent(hashed, entry, generation)) return@executeEncryptedRead null
+                touchEntryIfStale(entry)
+                bytes
             }
-            if (!isEntryCurrent(hashed, entry, generation)) return@executeEncryptedRead null
-            touchEntryIfStale(entry)
-            bytes
         }
     }
 
@@ -671,19 +674,15 @@ internal class DiskByteCache(
     private fun readEnvelopeHeader(input: InputStream): EnvelopeHeader {
         val fixedHeader = input.readExactly(FIXED_ENVELOPE_HEADER_BYTES)
         val version = fixedHeader[ENVELOPE_MAGIC.size]
-        if (!fixedHeader.copyOfRange(0, ENVELOPE_MAGIC.size).contentEquals(ENVELOPE_MAGIC)) {
-            throw IOException("invalid cache envelope magic")
-        }
-        if (version != LEGACY_ENVELOPE_VERSION && version != CHUNKED_ENVELOPE_VERSION) {
-            throw IOException("unsupported cache envelope version")
-        }
+        val magicOk = fixedHeader.copyOfRange(0, ENVELOPE_MAGIC.size).contentEquals(ENVELOPE_MAGIC)
+        requireCacheEnvelope(magicOk, "invalid cache envelope magic")
+        val versionOk = version == LEGACY_ENVELOPE_VERSION || version == CHUNKED_ENVELOPE_VERSION
+        requireCacheEnvelope(versionOk, "unsupported cache envelope version")
         val tagLength = fixedHeader[ENVELOPE_MAGIC.size + 1].toInt() and 0xFF
         val plaintextLengthBytes =
             if (version == CHUNKED_ENVELOPE_VERSION) input.readExactly(Long.SIZE_BYTES) else byteArrayOf()
         val plaintextBytes = plaintextLengthBytes.takeIf { it.isNotEmpty() }?.let { ByteBuffer.wrap(it).long }
-        if (plaintextBytes != null && plaintextBytes !in 1L..entryByteLimit) {
-            throw IOException("decrypted cache payload exceeds entry limit")
-        }
+        requireCacheEnvelope(plaintextBytes == null || plaintextBytes in 1L..entryByteLimit, "payload exceeds limit")
         val tagBytes = if (tagLength == 0) byteArrayOf() else input.readExactly(tagLength)
         return EnvelopeHeader(
             ciphertextTag = tagBytes.toString(Charsets.UTF_8).takeIf { it.isNotBlank() },
@@ -880,11 +879,10 @@ internal class DiskByteCache(
         cancellationCheck: () -> Unit = {},
     ): ByteArray? {
         val ciphertextBytes = fileBytes - headerBytes - METADATA_AUTH_BYTES - AES_GCM_IV_BYTES
-        if (ciphertextBytes < AES_GCM_TAG_BYTES) throw IOException("truncated encrypted cache payload")
+        requireCacheEnvelope(ciphertextBytes >= AES_GCM_TAG_BYTES, "truncated encrypted cache payload")
         val plaintextBytes = ciphertextBytes - AES_GCM_TAG_BYTES
-        if (plaintextBytes > minOf(LEGACY_SINGLE_PAYLOAD_MAX_BYTES.toLong(), entryByteLimit)) {
-            throw IOException("legacy encrypted cache payload exceeds safe limit")
-        }
+        val maxLegacy = minOf(LEGACY_SINGLE_PAYLOAD_MAX_BYTES.toLong(), entryByteLimit)
+        requireCacheEnvelope(plaintextBytes <= maxLegacy, "legacy encrypted cache payload exceeds safe limit")
         if (maxPlaintextBytes != null && plaintextBytes > maxPlaintextBytes) return null
         ensurePlaintextAllocationFits(Math.addExact(ciphertextBytes, plaintextBytes))
         val payloadIv = input.readExactly(AES_GCM_IV_BYTES)
@@ -894,7 +892,7 @@ internal class DiskByteCache(
         cancellationCheck()
         val plaintext = newAesGcmDecryptCipher(keyProvider.getOrCreate(), payloadIv, payloadAad).doFinal(ciphertext)
         validatePlaintext(plaintext)
-        if (plaintext.size.toLong() != plaintextBytes) throw IOException("invalid decrypted cache payload length")
+        requireCacheEnvelope(plaintext.size.toLong() == plaintextBytes, "invalid decrypted cache payload length")
         return plaintext
     }
 

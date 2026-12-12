@@ -167,21 +167,21 @@ object ConversationNotificationChannels {
                 republish = true
             }
             if (republish) manager.createNotificationChannel(existing)
-            return conversationChannelId
+        } else {
+            val source =
+                manager.getNotificationChannel(
+                    conversationChannelId(parentChannelId, conversationShortcutId, sourceVibrationPattern),
+                ) ?: manager.getNotificationChannel(
+                    conversationChannelId(parentChannelId, conversationShortcutId),
+                ) ?: parent
+            val created =
+                NotificationChannel(conversationChannelId, displayName, source.importance).apply {
+                    setConversationId(parentChannelId, conversationShortcutId)
+                    description = displayDescription
+                    copyAlertingFrom(source, parent, vibrationPattern)
+                }
+            manager.createNotificationChannel(created)
         }
-        val source =
-            manager.getNotificationChannel(
-                conversationChannelId(parentChannelId, conversationShortcutId, sourceVibrationPattern),
-            ) ?: manager.getNotificationChannel(
-                conversationChannelId(parentChannelId, conversationShortcutId),
-            ) ?: parent
-        val created =
-            NotificationChannel(conversationChannelId, displayName, source.importance).apply {
-                setConversationId(parentChannelId, conversationShortcutId)
-                description = displayDescription
-                copyAlertingFrom(source, parent, vibrationPattern)
-            }
-        manager.createNotificationChannel(created)
         return conversationChannelId
     }
 

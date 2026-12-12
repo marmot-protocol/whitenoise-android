@@ -27,6 +27,15 @@ internal class VersionedEnvelopeSpec(
     val maxPayload: Int = 0,
 )
 
+/** Throws [IOException] with [message] when [condition] is false. */
+@Throws(IOException::class)
+internal fun requireCacheEnvelope(
+    condition: Boolean,
+    message: String,
+) {
+    if (!condition) throw IOException(message)
+}
+
 /** Initializes an AES-GCM encryption cipher bound to [aad], rejecting unexpected IV lengths. */
 @Throws(GeneralSecurityException::class)
 internal fun newAesGcmEncryptCipher(

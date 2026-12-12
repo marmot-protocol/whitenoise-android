@@ -105,10 +105,8 @@ private fun retainLocked(
     val departedIds = departedShortcuts.orEmpty().flatMapTo(HashSet()) { channelShortcutIdsFromShortcutId(it.id) }
     val orphansDeleted =
         deleteMatchingNotificationChannels(appContext) { channel ->
-            val convShortcut = conversationChannelShortcutId(channel)
-            val isOrphanConv =
-                convShortcut != null && (convShortcut in departedIds || (sweepUnowned && convShortcut !in retainedIds))
-            isOrphanProfileChannel(channel, retainedKeys) || isOrphanConv
+            isOrphanProfileChannel(channel, retainedKeys) ||
+                isOrphanConversationChannel(channel, departedIds, retainedIds, sweepUnowned)
         }
     val shortcutsRemoved =
         orphansDeleted &&
@@ -120,6 +118,16 @@ private fun retainLocked(
     } else {
         complete
     }
+}
+
+private fun isOrphanConversationChannel(
+    channel: NotificationChannel,
+    departedIds: Set<String>,
+    retainedIds: Set<String>,
+    sweepUnowned: Boolean,
+): Boolean {
+    val convShortcut = conversationChannelShortcutId(channel) ?: return false
+    return convShortcut in departedIds || (sweepUnowned && convShortcut !in retainedIds)
 }
 
 private fun isOrphanProfileChannel(
