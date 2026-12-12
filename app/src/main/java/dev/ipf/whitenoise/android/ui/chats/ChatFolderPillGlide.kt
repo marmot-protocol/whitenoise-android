@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,16 +23,67 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private val GLIDE_CHIP_HEIGHT = 32.dp
 private val GLIDE_AMOLED_STROKE = 1.dp
 private const val GLIDE_LIGHT_FILL_ALPHA = 0.16f
 private const val GLIDE_MIN_TRAVEL_PX = 2f
+internal val CHAT_FOLDER_SWIPE_EDGE_EXCLUSION = 28.dp
+internal val CHAT_FOLDER_SWIPE_BOUNDARY_MAX = 48.dp
+internal val CHAT_FOLDER_SWIPE_FLING_VELOCITY = 420.dp
+internal const val CHAT_FOLDER_SWIPE_AXIS_RATIO = 1.35f
+internal const val CHAT_FOLDER_SWIPE_COMMIT_FRACTION = 0.22f
+internal const val CHAT_FOLDER_SWIPE_DRAG_DAMPING = 0.28f
+internal const val CHAT_FOLDER_SWIPE_PILL_SCRUB_CAP = 0.72f
+internal const val CHAT_FOLDER_SWIPE_RETURN_MILLIS = 180
+internal const val CHAT_FOLDER_MAX_SEED_PROGRESS = 0.92f
+private const val CHAT_FOLDER_SWIPE_BOUNDARY_DAMPING = 0.22f
+private const val CHAT_FOLDER_ROOT_PILL_KEY = "scope:all"
+
+/** One navigable folder slot ordered to match [ChatFolderPills]. */
+internal data class ChatFolderSwipeSlot(
+    val folderId: String?,
+    val pillKey: String,
+    val transitionKey: String?,
+)
+
+/** Builds the ordered folder sequence matching [ChatFolderPills] for interactive horizontal swipes. */
+internal fun chatFolderSequence(chips: List<ChatFolderChipModel>): List<ChatFolderSwipeSlot> {
+    val showRoot = chips.none { it.unfilteredHome }
+    return buildList(chips.size + if (showRoot) 1 else 0) {
+        if (showRoot) add(ChatFolderSwipeSlot(null, CHAT_FOLDER_ROOT_PILL_KEY, null))
+        for (chip in chips) {
+            add(ChatFolderSwipeSlot(chip.folderId, chip.folderId, chip.folderId))
+        }
+    }
+}
+
+/** Resolves the neighbor folder reached by dragging horizontally by [dragDx] in [layoutDirection]. */
+internal fun chatFolderSwipeNeighbor(
+    sequence: List<ChatFolderSwipeSlot>,
+    currentIndex: Int,
+    dragDx: Float,
+    layoutDirection: LayoutDirection,
+): ChatFolderSwipeSlot? {
+    if (dragDx == 0f || currentIndex !in sequence.indices) return null
+    val physicalSign = if (dragDx < 0f) 1 else -1
+    val logicalDelta = if (layoutDirection == LayoutDirection.Rtl) -physicalSign else physicalSign
+    return sequence.getOrNull(currentIndex + logicalDelta)
+}
+
+/** Damps drag beyond the first or last folder so boundaries give gentle tactile resistance. */
+internal fun chatFolderRubberBandOffset(
+    rawDx: Float,
+    maxOffsetPx: Float,
+): Float = (rawDx * CHAT_FOLDER_SWIPE_BOUNDARY_DAMPING).coerceIn(-maxOffsetPx, maxOffsetPx)
 
 /** Interpolates the gliding selection capsule bounds between [from] and [to] at [progress]. */
 internal fun chatFolderPillGlideRect(
@@ -54,16 +104,22 @@ internal fun chatFolderPillGlideRect(
 @Stable
 internal class ChatFolderPillGlideState(
     initialKey: String,
+    internal var swipeState: ChatFolderSwipeState? = null,
 ) {
     private val itemBounds = HashMap<String, Rect>()
     internal var hostCoordinates: LayoutCoordinates? = null
     internal var selectedKey: String = initialKey
+    internal var previousSelectedKey: String? = null
     internal var fromRect: Rect? = null
     internal var targetKey: String? = null
     internal var pendingGlide: Boolean = false
+    internal var pendingDurationMillis: Int = CHAT_FOLDER_TRANSITION_MILLIS
     internal var isGliding by mutableStateOf(false)
-    internal var glideGeneration by mutableIntStateOf(0)
     internal val progress = Animatable(1f)
+
+    /** True while either an animated pill glide or a 1:1 finger swipe owns the AMOLED pill outline. */
+    internal val ownsAmoledBorder: Boolean
+        get() = isGliding || (swipeState?.isScrubbing == true)
 
     /** Records a visible folder pill's bounds in the [ChatFolderPills] strip's coordinate space. */
     internal fun recordPill(
@@ -91,12 +147,18 @@ internal class ChatFolderPillGlideState(
     ) {
         if (nextKey == selectedKey) return
         if (!animationsEnabled) {
+            previousSelectedKey = selectedKey
             selectedKey = nextKey
             clear()
             return
         }
-        val origin = currentRenderedRect() ?: itemBounds[selectedKey]
+        val swipeSeed = swipeState?.consumePillSeed()
+        val wasGliding = isGliding && progress.value < 1f
+        val liveProgress = currentProgress()
+        val isMidFlightReversal = wasGliding && nextKey == previousSelectedKey
+        val origin = swipeSeed?.first ?: currentRenderedRect() ?: itemBounds[selectedKey]
         val target = itemBounds[nextKey]
+        previousSelectedKey = selectedKey
         selectedKey = nextKey
         val canGlide =
             origin != null &&
@@ -109,15 +171,30 @@ internal class ChatFolderPillGlideState(
             fromRect = origin
             targetKey = nextKey
             pendingGlide = true
+            pendingDurationMillis =
+                when {
+                    swipeSeed != null ->
+                        (CHAT_FOLDER_TRANSITION_MILLIS * (1f - swipeSeed.second)).roundToInt().coerceAtLeast(1)
+                    isMidFlightReversal ->
+                        (CHAT_FOLDER_TRANSITION_MILLIS * liveProgress).roundToInt().coerceAtLeast(1)
+                    else -> CHAT_FOLDER_TRANSITION_MILLIS
+                }
             isGliding = true
-            glideGeneration += 1
         } else {
             clear()
         }
     }
 
-    /** Returns the active gliding capsule rect while [isGliding], or null at rest so settled pixels stay exact. */
+    /** Returns the active gliding or finger-scrubbed capsule rect, or null at rest so settled pixels stay exact. */
     internal fun currentRenderedRect(): Rect? {
+        val swipe = swipeState
+        if (swipe != null && swipe.isScrubbing) {
+            val from = swipe.scrubFromPillKey?.let(itemBounds::get)
+            val to = swipe.scrubTargetPillKey?.let(itemBounds::get)
+            if (from != null && to != null) {
+                return chatFolderPillGlideRect(from, to, swipe.scrubFraction)
+            }
+        }
         val start = fromRect
         val target = targetKey?.let(itemBounds::get)
         val p = (if (pendingGlide) 0f else progress.value).coerceIn(0f, 1f)
@@ -132,14 +209,19 @@ internal class ChatFolderPillGlideState(
         return if (active) chatFolderPillGlideRect(requireNotNull(start), requireNotNull(target), p) else null
     }
 
-    /** Returns live progress (`0f..1f`) for the active glide. */
-    internal fun currentProgress(): Float = (if (pendingGlide) 0f else progress.value).coerceIn(0f, 1f)
+    /** Returns live progress (`0f..1f`) for the active glide or finger scrub. */
+    internal fun currentProgress(): Float {
+        val swipe = swipeState
+        if (swipe != null && swipe.isScrubbing) return swipe.scrubFraction.coerceIn(0f, 1f)
+        return (if (pendingGlide) 0f else progress.value).coerceIn(0f, 1f)
+    }
 
     /** Clears transient glide geometry once settled or when animations are disabled. */
     internal fun clear() {
         fromRect = null
         targetKey = null
         pendingGlide = false
+        pendingDurationMillis = CHAT_FOLDER_TRANSITION_MILLIS
         isGliding = false
     }
 }
@@ -149,10 +231,13 @@ internal class ChatFolderPillGlideState(
 internal fun rememberChatFolderPillGlide(
     selectedKey: String,
     animationsEnabled: Boolean,
+    swipeState: ChatFolderSwipeState? = null,
 ): ChatFolderPillGlideState {
-    val state = remember { ChatFolderPillGlideState(selectedKey) }
+    val state = remember { ChatFolderPillGlideState(selectedKey, swipeState) }
+    state.swipeState = swipeState
+    swipeState?.livePillRectProvider = state::currentRenderedRect
     state.onSelectionChanged(selectedKey, animationsEnabled)
-    LaunchedEffect(state.glideGeneration, animationsEnabled) {
+    LaunchedEffect(selectedKey, animationsEnabled) {
         if (!animationsEnabled) {
             state.clear()
             state.progress.snapTo(1f)
@@ -160,9 +245,10 @@ internal fun rememberChatFolderPillGlide(
         }
         if (!state.pendingGlide) return@LaunchedEffect
         state.pendingGlide = false
+        val duration = state.pendingDurationMillis
         state.progress.snapTo(0f)
         try {
-            state.progress.animateTo(1f, tween(CHAT_FOLDER_TRANSITION_MILLIS, easing = ChatFolderTransitionEasing))
+            state.progress.animateTo(1f, tween(duration, easing = ChatFolderTransitionEasing))
         } finally {
             if (!state.pendingGlide) state.clear()
         }
@@ -229,3 +315,14 @@ internal fun Modifier.chatFolderPillGlide(
             )
         }
     }
+
+/** True while the folder-manager sheet can open for the same unlocked account and runtime. */
+internal fun canOpenChatFolderManager(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    runtimeGeneration: Int,
+): Boolean =
+    appState.activeAccountRef == accountRef &&
+        appState.runtimeGeneration == runtimeGeneration &&
+        !appState.signOutInProgress &&
+        !appState.wipeInProgress

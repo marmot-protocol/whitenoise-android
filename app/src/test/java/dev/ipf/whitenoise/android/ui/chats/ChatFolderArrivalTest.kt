@@ -177,6 +177,32 @@ class ChatFolderArrivalTest {
         assertEquals(Rect(50f, 8f, 150f, 40f), midRect)
     }
 
+    /** Horizontal swipe resolves LTR/RTL neighbors, damps boundary edges, and seeds commit progress seamlessly. */
+    @Test fun horizontalSwipeNeighborRubberBandAndCommitSeed() {
+        val chips =
+            listOf(
+                ChatFolderChipModel(FOLDER_A, SystemFolderKind.CHATS, "", 0, unfilteredHome = true),
+                ChatFolderChipModel(FOLDER_B, null, "Work", 0),
+            )
+        val seq = chatFolderSequence(chips)
+        assertEquals(FOLDER_B, chatFolderSwipeNeighbor(seq, 0, -40f, LayoutDirection.Ltr)?.folderId)
+        assertNull(chatFolderSwipeNeighbor(seq, 0, 40f, LayoutDirection.Ltr))
+        assertEquals(FOLDER_A, chatFolderSwipeNeighbor(seq, 1, 40f, LayoutDirection.Ltr)?.folderId)
+        assertEquals(FOLDER_B, chatFolderSwipeNeighbor(seq, 0, 40f, LayoutDirection.Rtl)?.folderId)
+        assertNull(chatFolderSwipeNeighbor(seq, 0, -40f, LayoutDirection.Rtl))
+        assertEquals(22f, chatFolderRubberBandOffset(100f, 48f), TOLERANCE)
+        assertEquals(-48f, chatFolderRubberBandOffset(-500f, 48f), TOLERANCE)
+
+        val swipe = ChatFolderSwipeState()
+        swipe.commitTo(FOLDER_B, 0.35f)
+        val transition = ChatFolderTransitionState(FOLDER_A, 0)
+        transition.hasRecordedActive = true
+        val seed = swipe.consumeTransitionSeed(FOLDER_B)
+        transition.syncFolder(FOLDER_B, 1, animationsEnabled = true, allowed = true, seededStartProgress = seed)
+        assertEquals(0.35f, transition.currentProgress(), TOLERANCE)
+        assertNull("seed must be consumed once", swipe.consumeTransitionSeed(FOLDER_B))
+    }
+
     private fun mount(
         layoutDirection: LayoutDirection,
         folder: () -> String?,

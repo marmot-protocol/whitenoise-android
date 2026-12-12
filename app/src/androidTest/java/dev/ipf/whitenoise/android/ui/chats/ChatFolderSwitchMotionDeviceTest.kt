@@ -95,11 +95,19 @@ class ChatFolderSwitchMotionDeviceTest {
         assertNotNull(device.wait(Until.findObject(By.text("Design sync")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
-        // Rapid mid-flight reversal: Chats -> Work -> Chats before the first glide settles.
-        tapFolder(device, chatListFilterChipTag("work"))
-        SystemClock.sleep(REVERSAL_DELAY_MS)
-        tapFolder(device, CHAT_LIST_FILTER_CHIP_ALL_TAG)
-        assertNotNull(device.wait(Until.findObject(By.text("Design sync")), TIMEOUT_MS))
+        // Interactive 1:1 horizontal finger swipes across the chat list body: Chats -> Groups -> Work -> Chats.
+        val w = device.displayWidth
+        val y = (device.displayHeight * 0.52f).toInt()
+        device.swipe((w * 0.80f).toInt(), y, (w * 0.22f).toInt(), y, 16)
+        assertNotNull(device.wait(Until.findObject(By.text("Core protocol")), TIMEOUT_MS))
+        SystemClock.sleep(HOLD_MS)
+
+        device.swipe((w * 0.80f).toInt(), y, (w * 0.22f).toInt(), y, 16)
+        assertNotNull(device.wait(Until.findObject(By.text("Release checklist")), TIMEOUT_MS))
+        SystemClock.sleep(HOLD_MS)
+
+        device.swipe((w * 0.22f).toInt(), y, (w * 0.80f).toInt(), y, 16)
+        assertNotNull(device.wait(Until.findObject(By.text("Core protocol")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
     }
 
@@ -131,7 +139,6 @@ class ChatFolderSwitchMotionDeviceTest {
     private companion object {
         const val TIMEOUT_MS = 5_000L
         const val HOLD_MS = 550L
-        const val REVERSAL_DELAY_MS = 125L
     }
 }
 
@@ -157,7 +164,17 @@ private fun ChatFolderSwitchShowcase() {
             )
         }
     var selectedFolderId by remember { mutableStateOf<String?>(null) }
-    val folderTransition = rememberChatFolderTransition("demo-account", selectedFolderId, chips, allowed = true)
+    val folderSwipe = rememberChatFolderSwipeState("demo-account")
+    val folderTransition =
+        rememberChatFolderTransition(
+            owner = "demo-account",
+            folderId = selectedFolderId,
+            chips = chips,
+            allowed = true,
+            swipeState = folderSwipe,
+            swipeEnabled = true,
+            onSelectFolder = { selectedFolderId = it },
+        )
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text(
@@ -173,6 +190,7 @@ private fun ChatFolderSwitchShowcase() {
             onEditFolder = {},
             onFolders = {},
             chatsUnreadCount = 6uL,
+            swipeState = folderSwipe,
         )
         Box(Modifier.fillMaxSize().then(folderTransition)) {
             key(selectedFolderId) {

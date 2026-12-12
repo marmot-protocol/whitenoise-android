@@ -624,8 +624,8 @@ internal fun ChatsScreen(
         )
     val chatListState = searchViewport?.listState(showArchived) ?: key(viewportOwner) { rememberChatAvatarListState() }
     val avatarVisibleKeys = rememberChatAvatarVisibleKeys(chatListState)
-    // Active/archived viewports keep separate scrolling; only decorative fades share the account lifetime.
     val edgeFadeMotion = rememberScrollEdgeFadeMotion(appState.activeAccountRef to appState.runtimeGeneration)
+    val swipe = rememberChatFolderSwipeState(appState.activeAccountRef to appState.runtimeGeneration)
     val gestureGeneration = rememberChatListUserGestureGeneration(chatListState)
     actionMenuOwner.AnchorViewportEffect(chatListState, actionSheetChatIdState)
     val programmaticViewportGenerationState = remember(chatListState) { mutableLongStateOf(0L) }
@@ -1418,12 +1418,9 @@ internal fun ChatsScreen(
                         selectedFolderId = selectedFolderId,
                         onSelect = selectFolder,
                         onEditFolder = { folderHandoff.editingFolderId = it },
+                        swipeState = swipe.also { it.avatarSelect = selectFolder },
                         onManageFolders = {
-                            val sameOwner =
-                                appState.activeAccountRef == folderManagerAccount &&
-                                    appState.runtimeGeneration == folderManagerRuntime
-                            val available = !appState.signOutInProgress && !appState.wipeInProgress
-                            if (sameOwner && available) {
+                            if (canOpenChatFolderManager(appState, folderManagerAccount, folderManagerRuntime)) {
                                 folderManagerOpen = true
                             }
                         },
@@ -1446,14 +1443,7 @@ internal fun ChatsScreen(
                     },
                 )
             }
-            // Pasted-identifier resolution result (#344). Sits above the list so
-            // a recognized npub / NIP-05 surfaces a tappable result while
-            // plain-text queries below keep filtering the list. When the active
-            // account already has a 1:1 chat with the resolved key, the result
-            // IS that chat row and tapping it opens the conversation directly
-            // (issue #344 step 2); otherwise it's an "open profile" affordance
-            // routing into the shared profile sheet, which handles the
-            // Start-chat path (step 3). Hidden for plain-text queries.
+            // Pasted-identifier resolution result (#344): opens matching direct chat or profile sheet.
             ChatListIdentifierResult(
                 resolution = identifierResolution,
                 appState = appState,
@@ -1477,9 +1467,10 @@ internal fun ChatsScreen(
                 onOpenChat = { chat -> chatNavigation.openGroupFromVisibleList(chat, null, false) },
                 onOpenProfile = ::presentProfileFromVisibleList,
             )
+            swipe.bind(!searchOpen && !selectionMode, actionSheetChatId, actionMenuOwner, onSelectFolder)
             ChatListBodyFrame(
                 modifier = Modifier.fillMaxSize(),
-                contentModifier = rememberChatFolderTransition(appState, selectedFolderId, folderChipModels),
+                contentModifier = rememberChatFolderTransition(appState, selectedFolderId, folderChipModels, swipe),
                 ttsTransport = {
                     if (showPlaybackTransport) {
                         PlaybackTransportBar(
