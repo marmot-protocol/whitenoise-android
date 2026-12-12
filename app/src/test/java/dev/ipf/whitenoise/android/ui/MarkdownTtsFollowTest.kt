@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -180,41 +181,12 @@ class MarkdownTtsFollowTest {
         var highlight by mutableStateOf<TtsLeafHighlight?>(
             TtsLeafHighlight(sentenceRanges = listOf(0 until code.length), word = 0 until 3),
         )
-        lateinit var scrollState: ScrollState
-        lateinit var scope: CoroutineScope
-        var measuredLayout by mutableStateOf<TextLayoutResult?>(null)
-        var measuredViewportPx by mutableIntStateOf(0)
-        var measuredFadePx by mutableFloatStateOf(0f)
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                scrollState = rememberScrollState()
-                scope = rememberCoroutineScope()
-                val density = LocalDensity.current
-                val viewportPx = remember(density) { with(density) { 180.dp.roundToPx() } }
-                val fadePx = remember(density) { with(density) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() } }
-                LaunchedEffect(viewportPx, fadePx) {
-                    measuredViewportPx = viewportPx
-                    measuredFadePx = fadePx
-                }
-                MarkdownCodeHorizontalFollowEffect(scrollState, measuredLayout, highlight, viewportPx, fadePx)
-                Text(
-                    text = code,
-                    maxLines = 1,
-                    softWrap = false,
-                    onTextLayout = { result ->
-                        if (measuredLayout?.size != result.size) measuredLayout = result
-                    },
-                    modifier = Modifier.width(180.dp).horizontalScroll(scrollState),
-                )
-            }
-        }
-        composeRule.waitUntil(5_000) { scrollState.maxValue > 100 && measuredLayout != null }
+        val host = mountHorizontalFollowHost(code) { highlight }
 
         val scrollStarted = CompletableDeferred<Unit>()
         val releaseScroll = CompletableDeferred<Unit>()
-        scope.launch {
-            scrollState.scroll(MutatePriority.Default) {
+        host.scope.launch {
+            host.scrollState.scroll(MutatePriority.Default) {
                 scrollBy(40f)
                 scrollStarted.complete(Unit)
                 releaseScroll.await()
@@ -227,21 +199,21 @@ class MarkdownTtsFollowTest {
             highlight = TtsLeafHighlight(sentenceRanges = listOf(0 until code.length), word = tokenStart until tokenEnd)
         }
         composeRule.waitForIdle()
-        assertEquals(40, scrollState.value)
+        assertEquals(40, host.scrollState.value)
 
         // Once the overlapping scroll completes, horizontal follow must still reveal finalTargetToken.
         composeRule.runOnIdle { releaseScroll.complete(Unit) }
-        composeRule.waitUntil(5_000) { scrollState.value > 100 }
+        composeRule.waitUntil(5_000) { host.scrollState.value > 100 }
         composeRule.waitForIdle()
         val (leftPx, rightPx) =
-            requireNotNull(codeHighlightHorizontalSpan(requireNotNull(measuredLayout), tokenStart until tokenEnd))
+            requireNotNull(codeHighlightHorizontalSpan(requireNotNull(host.layout), tokenStart until tokenEnd))
         assertNull(
             "finalTargetToken must sit inside the clear horizontal viewport after settle",
             codeHorizontalFollowTargetX(
-                scrollState.value,
-                scrollState.maxValue,
-                measuredViewportPx,
-                measuredFadePx,
+                host.scrollState.value,
+                host.scrollState.maxValue,
+                host.viewportPx,
+                host.fadePx,
                 leftPx,
                 rightPx,
             ),
@@ -258,37 +230,17 @@ class MarkdownTtsFollowTest {
         var highlight by mutableStateOf<TtsLeafHighlight?>(
             TtsLeafHighlight(sentenceRanges = listOf(0 until code.length), word = midStart until midEnd),
         )
-        lateinit var scrollState: ScrollState
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                scrollState = rememberScrollState()
-                var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-                val density = LocalDensity.current
-                val viewportPx = remember(density) { with(density) { 180.dp.roundToPx() } }
-                val fadePx = remember(density) { with(density) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() } }
-                MarkdownCodeHorizontalFollowEffect(scrollState, layout, highlight, viewportPx, fadePx)
-                Text(
-                    text = code,
-                    maxLines = 1,
-                    softWrap = false,
-                    onTextLayout = { result ->
-                        if (layout?.size != result.size) layout = result
-                    },
-                    modifier = Modifier.width(180.dp).horizontalScroll(scrollState),
-                )
-            }
-        }
-        composeRule.waitUntil(5_000) { scrollState.maxValue > 100 && scrollState.value > 0 }
+        val host = mountHorizontalFollowHost(code) { highlight }
+        composeRule.waitUntil(5_000) { host.scrollState.value > 0 }
         composeRule.waitForIdle()
-        val initialAutoOffset = scrollState.value
+        val initialAutoOffset = host.scrollState.value
 
         composeRule.onNodeWithText(code).performTouchInput {
             down(centerRight)
             moveBy(Offset(-140f, 0f))
         }
         composeRule.waitForIdle()
-        val draggedOffset = scrollState.value
+        val draggedOffset = host.scrollState.value
         assertTrue(
             "manual drag must advance past initial follow ($initialAutoOffset), got $draggedOffset",
             draggedOffset > initialAutoOffset + 30,
@@ -302,8 +254,80 @@ class MarkdownTtsFollowTest {
         composeRule.onNodeWithText(code).performTouchInput { up() }
         composeRule.waitForIdle()
         assertTrue(
-            "manual drag position must be preserved after release, got ${scrollState.value} vs $draggedOffset",
-            scrollState.value >= draggedOffset - 5,
+            "manual drag position must be preserved after release, got ${host.scrollState.value} vs $draggedOffset",
+            host.scrollState.value >= draggedOffset - 5,
+        )
+    }
+
+    private class HorizontalFollowHost(
+        val scrollState: ScrollState,
+        val scope: CoroutineScope,
+        private val layoutState: () -> TextLayoutResult?,
+        private val viewportState: () -> Int,
+        private val fadeState: () -> Float,
+    ) {
+        val layout: TextLayoutResult? get() = layoutState()
+        val viewportPx: Int get() = viewportState()
+        val fadePx: Float get() = fadeState()
+    }
+
+    private fun mountHorizontalFollowHost(
+        code: String,
+        highlightProvider: () -> TtsLeafHighlight?,
+    ): HorizontalFollowHost {
+        lateinit var scrollState: ScrollState
+        lateinit var scope: CoroutineScope
+        var measuredLayout by mutableStateOf<TextLayoutResult?>(null)
+        var measuredViewportPx by mutableIntStateOf(0)
+        var measuredFadePx by mutableFloatStateOf(0f)
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                scrollState = rememberScrollState()
+                scope = rememberCoroutineScope()
+                HorizontalFollowFixture(
+                    code = code,
+                    scrollState = scrollState,
+                    layout = measuredLayout,
+                    highlight = highlightProvider(),
+                    onMeasured = { result, viewport, fade ->
+                        measuredViewportPx = viewport
+                        measuredFadePx = fade
+                        if (result != null && measuredLayout?.size != result.size) measuredLayout = result
+                    },
+                )
+            }
+        }
+        composeRule.waitUntil(5_000) { scrollState.maxValue > 100 && measuredLayout != null }
+        return HorizontalFollowHost(
+            scrollState = scrollState,
+            scope = scope,
+            layoutState = { measuredLayout },
+            viewportState = { measuredViewportPx },
+            fadeState = { measuredFadePx },
+        )
+    }
+
+    @Suppress("FunctionNaming")
+    @Composable
+    private fun HorizontalFollowFixture(
+        code: String,
+        scrollState: ScrollState,
+        layout: TextLayoutResult?,
+        highlight: TtsLeafHighlight?,
+        onMeasured: (TextLayoutResult?, Int, Float) -> Unit,
+    ) {
+        val density = LocalDensity.current
+        val viewportPx = remember(density) { with(density) { 180.dp.roundToPx() } }
+        val fadePx = remember(density) { with(density) { MARKDOWN_CODE_OVERFLOW_FADE_WIDTH.toPx() } }
+        LaunchedEffect(viewportPx, fadePx) { onMeasured(null, viewportPx, fadePx) }
+        MarkdownCodeHorizontalFollowEffect(scrollState, layout, highlight, viewportPx, fadePx)
+        Text(
+            text = code,
+            maxLines = 1,
+            softWrap = false,
+            onTextLayout = { onMeasured(it, viewportPx, fadePx) },
+            modifier = Modifier.width(180.dp).horizontalScroll(scrollState),
         )
     }
 }

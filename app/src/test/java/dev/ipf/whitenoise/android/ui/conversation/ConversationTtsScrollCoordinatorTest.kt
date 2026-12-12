@@ -20,7 +20,10 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
+import dev.ipf.whitenoise.android.audio.tts.TtsSpokenTextSpan
 import dev.ipf.whitenoise.android.audio.tts.TtsState
+import dev.ipf.whitenoise.android.audio.tts.TtsTextRange
+import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
@@ -158,14 +161,25 @@ class ConversationTtsScrollCoordinatorTest {
         appState.publishTtsResolution(TtsResolutionResult(TextToSpeech.ERROR, emptyList(), null, null))
         appState.ttsController.attachEngine(engine)
         val controller = ConversationController(appState, group)
+        val body = "First sentence. Second sentence. Third sentence. Fourth sentence."
         val entry =
             TtsSpeakableEntry(
                 senderKey = "alice",
                 senderDisplayName = "Alice",
-                text = "First sentence. Second sentence. Third sentence. Fourth sentence.",
+                text = body,
                 messageIdHex = "message-1",
                 projectionId = "projection-message-1",
                 timelineAt = 42uL,
+                spokenTextSpans =
+                    listOf(
+                        TtsSpokenTextSpan(
+                            spoken = TtsTextRange(0, body.length),
+                            visible = TtsVisibleTextSpan("plain", 0, body.length),
+                        ),
+                    ),
+                visibleLeaves = mapOf("plain" to body),
+                sourceText = body,
+                conversationMemberCount = 2,
             )
         assertTrue(appState.speakAloudAutoRead(groupId, listOf(entry), Locale.US))
         lateinit var coordinator: ConversationScrollCoordinator
