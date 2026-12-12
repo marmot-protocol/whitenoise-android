@@ -6,7 +6,6 @@ import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -49,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -64,6 +63,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.markdownTimestampToken
+import dev.ipf.whitenoise.android.ui.theme.Radii
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -245,7 +245,7 @@ private fun TimestampPreviewCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(Radii.lg),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
@@ -345,15 +345,17 @@ private fun TimestampFieldTrigger(
             BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         }
     Surface(
+        onClick = onClick,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
                 .testTag(tag)
                 .semantics(mergeDescendants = true) {
+                    role = Role.Button
                     contentDescription = "$label: $value. $actionDescription"
-                }.clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+                },
+        shape = RoundedCornerShape(Radii.md),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = border,
     ) {
@@ -427,14 +429,18 @@ private fun TimestampStyleRow(
     onClick: () -> Unit,
 ) {
     Surface(
+        selected = selected,
+        onClick = onClick,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
                 .testTag(tag)
-                .semantics(mergeDescendants = true) { stateDescription = example }
-                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+                .semantics(mergeDescendants = true) {
+                    role = Role.RadioButton
+                    stateDescription = example
+                },
+        shape = RoundedCornerShape(Radii.md),
         color =
             if (selected) {
                 MaterialTheme.colorScheme.surfaceContainerHighest
