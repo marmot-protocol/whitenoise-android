@@ -87,10 +87,12 @@ internal fun publicJpegPreviewUrls(document: MarkdownDocumentFfi?): List<String>
     val urls = linkedSetOf<String>()
     var inspected = 0
 
+    /** Records up to two eligible public JPEG destinations while rejecting non-public URLs. */
     fun add(url: String) {
         if (urls.size < 2 && publicJpegDigest(url) != null) urls.add(url)
     }
 
+    /** Recursively visits visible inline prose up to [MAX_PREVIEW_DEPTH] and [MAX_PREVIEW_INLINES]. */
     fun walk(
         nodes: List<MarkdownInlineFfi>,
         depth: Int,
