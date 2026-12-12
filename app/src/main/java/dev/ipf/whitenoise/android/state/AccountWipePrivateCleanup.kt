@@ -406,12 +406,11 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
             }
         val eligible =
             pending
-                .mapNotNull { cleanup ->
+                .filter { cleanup ->
                     when {
-                        cleanup.voiceOnly -> cleanup.copy(removed = true).takeIf { cleanup.account !in signedIn }
-                        cleanup.account !in present -> cleanup.copy(removed = true)
-                        cleanup.voicePending && cleanup.account !in signedIn -> cleanup.copy(voiceOnly = true)
-                        else -> null
+                        cleanup.voiceOnly -> cleanup.account !in signedIn
+                        cleanup.account !in present -> true
+                        else -> cleanup.voicePending && cleanup.account !in signedIn
                     }
                 }.takeIf { it.isNotEmpty() } ?: return@launch
         val shareFiles = runCatching { PrivateShareFiles(appContext) }.getOrNull()
@@ -419,7 +418,14 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
         eligible.forEach { cleanup ->
             if (!current()) return@launch
             // A current list without the account confirms its removal; record that before deleting anything.
-            if (shareFiles == null || !finishAccountWipeCleanup(cleanup, shareFiles, current)) {
+            val settled =
+                when {
+                    shareFiles == null -> false
+                    cleanup.voiceOnly || cleanup.account !in present ->
+                        finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles, current)
+                    else -> finishAccountWipeCleanup(cleanup.copy(voiceOnly = true), shareFiles, current)
+                }
+            if (!settled) {
                 appStateDebug { "account draft cleanup retry failed" }
             }
         }
