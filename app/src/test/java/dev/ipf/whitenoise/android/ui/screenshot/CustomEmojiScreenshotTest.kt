@@ -24,9 +24,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.ui.CustomEmoji
 import dev.ipf.whitenoise.android.ui.CustomEmojiSet
@@ -43,6 +40,10 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.emojiPickerCategoryTe
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalReaderPreparationDispatcher
 import dev.ipf.whitenoise.android.ui.conversation.messages.ReaderSelectablePlainText
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
+import dev.ipf.whitenoise.android.ui.mdCode
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.settings.CustomEmojiContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
@@ -164,23 +165,11 @@ class CustomEmojiScreenshotTest : ShotsComposeV2Test() {
 
     private fun captureInline(mode: Variant) {
         val document =
-            MarkdownDocumentFfi(
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("Shipped :ship_it: :party: :party:"))),
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(
-                                MarkdownInlineFfi.Text("Mine :wn:, theirs :fromlinux:, built-in :marmot: "),
-                                MarkdownInlineFfi.Code(":party:"),
-                            ),
-                        ),
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(MarkdownInlineFfi.Text("Unknown :nothing_here: مرحبا :party:")),
-                        ),
-                    ),
-                truncated = false,
-                blankLinesBefore = byteArrayOf(0, 0, 0),
-            )
+            mdDoc(
+                mdParagraph("Shipped :ship_it: :party: :party:"),
+                mdParagraph(mdText("Mine :wn:, theirs :fromlinux:, built-in :marmot: "), mdCode(":party:")),
+                mdParagraph("Unknown :nothing_here: مرحبا :party:"),
+            ).copy(blankLinesBefore = byteArrayOf(0, 0, 0))
         setVariantContent(mode, userEmoji()) {
             CompositionLocalProvider(
                 LocalReceivedEmoji provides received(),
