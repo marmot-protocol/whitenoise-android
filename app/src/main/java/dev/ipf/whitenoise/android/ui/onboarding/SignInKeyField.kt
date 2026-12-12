@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityEntryInput
+import dev.ipf.whitenoise.android.core.SensitiveQrKind
 import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButtonDefaults
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSecureInputCenter
@@ -68,11 +69,7 @@ internal fun SignInKeyField(
     onBunkerClipboardPaste: (BunkerClipboardPaste?) -> Unit = {},
     signerAvailable: Boolean = false,
     scannerContent: @Composable (() -> Unit, (String) -> Unit) -> Unit = { dismiss, scan ->
-        QrScannerDialog(
-            onDismiss = dismiss,
-            onScan = scan,
-            permissionDetailRes = R.string.qr_private_key_permission_detail,
-        )
+        SignInQrScanner(onDismiss = dismiss, onScan = scan)
     },
 ) {
     var scannerSession by remember { mutableStateOf<Long?>(null) }
@@ -193,6 +190,20 @@ internal fun SignInKeyField(
             },
         )
     }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun SignInQrScanner(
+    onDismiss: () -> Unit,
+    onScan: (String) -> Unit,
+) {
+    QrScannerDialog(
+        onDismiss = onDismiss,
+        onScan = onScan,
+        permissionDetailRes = R.string.qr_private_key_permission_detail,
+        allowedSensitivePayloads = setOf(SensitiveQrKind.PrivateKey, SensitiveQrKind.RemoteSignerGrant),
+    )
 }
 
 /** Announce a rejected entry even when focus is on the submit button or returning from the scanner. */

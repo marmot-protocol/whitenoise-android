@@ -232,5 +232,8 @@ internal fun firstRunContact(
     when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.ViewProfile, accountIdHex)) {
         is QrScanOutcome.OpenProfileNpub -> outcome.npub
         is QrScanOutcome.OpenProfileNprofile -> outcome.nprofile
-        QrScanOutcome.Invalid, is QrScanOutcome.FillRecipientQuery -> null
+        QrScanOutcome.Invalid,
+        is QrScanOutcome.FillRecipientQuery,
+        is QrScanOutcome.BlockedSensitivePayload,
+        -> null
     }

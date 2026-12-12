@@ -145,9 +145,7 @@ class NotificationReplyWorker(
                 NotificationReplySendOutcome.AcceptedPending,
                 NotificationReplySendOutcome.AlreadyCommitted,
                 -> {
-                    withContext(Dispatchers.IO) {
-                        completionStore.markCompleted(completionKey)
-                    }
+                    withContext(Dispatchers.IO) { completionStore.markCompleted(completionKey) }
                     completedReplyResult(application, action, reply).also { retryStore.clear(retryKey) }
                 }
 
@@ -157,6 +155,7 @@ class NotificationReplyWorker(
                 NotificationReplySendOutcome.RetryableFailure,
                 NotificationReplySendOutcome.NonRetryableFailure,
                 NotificationReplySendOutcome.TooLong,
+                NotificationReplySendOutcome.ContainsSecret,
                 -> {
                     notificationReplyActionHandled(sent = false)
                     replySendFailureResult(
@@ -271,13 +270,14 @@ class NotificationReplyWorker(
                 when (outcome) {
                     NotificationReplySendOutcome.NonRetryableFailure -> "non-retryable send failure"
                     NotificationReplySendOutcome.TooLong -> "over-limit reply"
+                    NotificationReplySendOutcome.ContainsSecret -> "secret key reply"
                     else -> null
                 },
             notice =
-                if (outcome == NotificationReplySendOutcome.TooLong) {
-                    R.string.toast_message_too_long
-                } else {
-                    R.string.toast_send_failed
+                when (outcome) {
+                    NotificationReplySendOutcome.TooLong -> R.string.toast_message_too_long
+                    NotificationReplySendOutcome.ContainsSecret -> R.string.notification_reply_secret_blocked
+                    else -> R.string.toast_send_failed
                 },
         )
     }

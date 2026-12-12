@@ -1833,6 +1833,7 @@
     <string name="tts_bar_preparing">Sprachausgabe wird vorbereitet…</string>
     <string name="tts_bar_pause">Vorlesen pausieren</string>
     <string name="tts_bar_play">Vorlesen fortsetzen</string>
+    <string name="tts_bar_retry">Vorlesen wiederholen</string>
     <string name="tts_bar_skip_previous">Vorheriger Satz</string>
     <string name="tts_bar_skip_next">Nächster Satz</string>
     <string name="tts_bar_previous_message">Vorherige Nachricht</string>
@@ -1863,6 +1864,9 @@
     <string name="tts_returning_to_passage">Zur vorgelesenen Passage zurückkehren…</string>
     <string name="tts_resume_follow">Erneut dem Vorlesen folgen</string>
     <string name="tts_bar_error">Vorlesen fehlgeschlagen</string>
+    <string name="tts_bar_error_retry">Vorlesen fehlgeschlagen. Zum Wiederholen tippen.</string>
+    <string name="tts_bar_network_error_retry">Netzwerksprache nicht verfügbar. Zum Wiederholen tippen.</string>
+    <string name="tts_bar_focus_error_retry">Eine andere App verwendet Audio. Zum Wiederholen tippen.</string>
     <string name="tts_bar_history_loading">Weitere Nachrichten werden geladen…</string>
     <string name="tts_bar_history_error">Weitere Nachrichten konnten nicht geladen werden. Zum Wiederholen erneut tippen.</string>
     <string name="tts_auto_read_title">Nachrichten vorlesen</string>

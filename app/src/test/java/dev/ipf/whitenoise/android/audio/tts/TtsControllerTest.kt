@@ -176,10 +176,19 @@ class TtsControllerTest {
         )
 
         engine.stopped(index = 0)
+        val stopped = controller.state.value as TtsState.Paused
+        assertEquals(TtsError.Synthesis, stopped.error)
         assertEquals(
-            TtsPassage("m1", 0, "projection-m1", timelineAt = 42uL),
-            controller.state.value.passage,
+            TtsPassage(
+                messageIdHex = "m1",
+                sentenceIndex = 0,
+                projectionId = "projection-m1",
+                timelineAt = 42uL,
+                visibleWord = listOf(TtsVisibleTextSpan("b0/n0", 6, 11)),
+            ),
+            stopped.passage,
         )
+        assertFalse(controller.listensForNoisyRoute)
     }
 
     @Test
@@ -397,6 +406,82 @@ class TtsControllerTest {
 
         assertEquals(pausedBeforeSeek, controller.state.value)
         assertEquals(spokenBeforeSeek, engine.spoken.size)
+    }
+
+    /** Denied audio focus on resume surfaces a recoverable paused error, keeps mapped passage, and clears on retry. */
+    @Test
+    fun resumeFocusDenialSurfacesRecoverablePausedErrorAndRecoversWhenFocusReturns() {
+        val engine = FakeTtsSpeechEngine()
+        val focus = FakeTtsAudioFocus(acquireResults = ArrayDeque(listOf(true, false, true)))
+        val controller = controller(focus)
+        controller.attachEngine(engine)
+        val text = "First. Second."
+        controller.speak(
+            listOf(
+                TtsSpeakableEntry(
+                    senderKey = "alice",
+                    senderDisplayName = "Alice",
+                    text = text,
+                    messageIdHex = "m1",
+                    spokenTextSpans =
+                        listOf(
+                            TtsSpokenTextSpan(
+                                spoken = TtsTextRange(0, text.length),
+                                visible = TtsVisibleTextSpan("b0/n0", 0, text.length),
+                            ),
+                        ),
+                    projectionId = "projection-m1",
+                ),
+            ),
+            Locale.US,
+        )
+        // "Alice: First." -> body word "First" spans [7, 12).
+        engine.range(index = 0, start = 7, end = 12)
+        controller.pause()
+        val pausedPassage = controller.state.value.passage
+        assertTrue(pausedPassage?.visibleWord?.isNotEmpty() == true)
+        val sessionId = controller.state.value.sessionId
+
+        controller.resume()
+
+        val denied = controller.state.value as TtsState.Paused
+        assertEquals(TtsError.AudioFocusDenied, denied.error)
+        assertEquals(TtsStartFailure.AudioFocusDenied, controller.lastStartFailure)
+        assertEquals(sessionId, denied.sessionId)
+        assertEquals(pausedPassage, denied.passage)
+        assertEquals(listOf("m1"), controller.queuedMessageIds())
+        assertFalse(controller.listensForNoisyRoute)
+
+        controller.resume()
+
+        assertTrue(controller.state.value is TtsState.Speaking)
+        assertEquals(TtsStartFailure.None, controller.lastStartFailure)
+        assertEquals(sessionId, controller.state.value.sessionId)
+        assertEquals(3, focus.acquireCalls)
+        assertTrue(controller.listensForNoisyRoute)
+    }
+
+    /** Synthesis failures and unexpected engine stops both disarm the headphone-disconnect listener. */
+    @Test
+    fun synthesisFailureAndUnexpectedStopDisarmNoisyRouteListener() {
+        val engine = FakeTtsSpeechEngine()
+        val focus = FakeTtsAudioFocus()
+        val controller = controller(focus)
+        controller.attachEngine(engine)
+
+        assertTrue(controller.speak("First.", Locale.US))
+        assertTrue(controller.listensForNoisyRoute)
+        engine.fail(0, TextToSpeech.ERROR_SYNTHESIS)
+        assertTrue(controller.state.value is TtsState.Paused)
+        assertFalse(controller.listensForNoisyRoute)
+        assertEquals(1, focus.releaseCalls)
+
+        controller.resume()
+        assertTrue(controller.listensForNoisyRoute)
+        engine.stopped(1)
+        assertTrue(controller.state.value is TtsState.Paused)
+        assertFalse(controller.listensForNoisyRoute)
+        assertEquals(2, focus.releaseCalls)
     }
 
     @Test

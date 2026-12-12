@@ -251,7 +251,13 @@ class TtsPlaybackQueueTest {
 
         queue.start(listOf(mappedMessage("m2", "", "Error.")))
         queue.onRangeStart(harness.utteranceId(2), 0, 5, 0)
+        val frozenBeforeError = queue.state.value.passage
         queue.onError(harness.utteranceId(2), TextToSpeech.ERROR)
+        assertEquals(frozenBeforeError, queue.state.value.passage)
+        queue.onRangeStart(harness.utteranceId(2), 0, 2, 0)
+        assertEquals(frozenBeforeError, queue.state.value.passage)
+
+        queue.failBeforePlayback(TtsError.Synthesis, chunkCount = 1, messageCount = 1, messagePreview = "Fail.")
         assertEquals(null, queue.state.value.passage)
 
         queue.start(listOf(mappedMessage("m3", "", "Stop.")))

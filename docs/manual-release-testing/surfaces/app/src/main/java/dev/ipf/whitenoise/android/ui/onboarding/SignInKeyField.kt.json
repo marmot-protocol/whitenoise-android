@@ -18,6 +18,16 @@
         ]
       },
       {
+        "surface": "SignInQrScanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
+        "anchor": "fun SignInQrScanner(",
+        "test_ids": [
+          "ONB-005",
+          "ONB-006",
+          "SEC-022"
+        ]
+      },
+      {
         "surface": "SignInHint",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
         "anchor": "fun SignInHint(",

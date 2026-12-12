@@ -2,6 +2,16 @@
   "categories": {
     "notification_content_contracts": [
       {
+        "surface": "TTS playback pause notification action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsPlaybackForegroundService.kt",
+        "anchor": "R.string.tts_playback_action_pause",
+        "test_ids": [
+          "TTS-001",
+          "TTS-002",
+          "TTS-004"
+        ]
+      },
+      {
         "surface": "TTS playback play notification action",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsPlaybackForegroundService.kt",
         "anchor": "R.string.tts_playback_action_play",
@@ -53,6 +63,14 @@
         "anchor": "ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK",
         "test_ids": [
           "TTS-001"
+        ]
+      },
+      {
+        "surface": "TTS notification action intents bind opaque per-session tokens",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsPlaybackForegroundService.kt",
+        "anchor": "TtsPlaybackNotificationTokens.matches(host.controller, intent)",
+        "test_ids": [
+          "TTS-002"
         ]
       }
     ]

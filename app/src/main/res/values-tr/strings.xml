@@ -1822,6 +1822,7 @@
     <string name="tts_bar_preparing">Konuşma hazırlanıyor…</string>
     <string name="tts_bar_pause">Okumayı duraklat</string>
     <string name="tts_bar_play">Okumaya devam et</string>
+    <string name="tts_bar_retry">Okumayı yeniden dene</string>
     <string name="tts_bar_skip_previous">Önceki cümle</string>
     <string name="tts_bar_skip_next">Sonraki cümle</string>
     <string name="tts_bar_previous_message">Önceki mesaj</string>
@@ -1852,6 +1853,9 @@
     <string name="tts_returning_to_passage">Seslendirilen bölüme dönülüyor…</string>
     <string name="tts_resume_follow">Sesli okumayı takip etmeye devam et</string>
     <string name="tts_bar_error">Sesli okunamadı</string>
+    <string name="tts_bar_error_retry">Sesli okunamadı. Yeniden denemek için dokunun.</string>
+    <string name="tts_bar_network_error_retry">Ağ konuşması kullanılamıyor. Yeniden denemek için dokunun.</string>
+    <string name="tts_bar_focus_error_retry">Başka bir uygulama sesi kullanıyor. Yeniden denemek için dokunun.</string>
     <string name="tts_bar_history_loading">Diğer mesajlar yükleniyor…</string>
     <string name="tts_bar_history_error">Diğer mesajlar yüklenemedi. Yeniden denemek için tekrar dokunun.</string>
     <string name="tts_auto_read_title">Mesajları sesli oku</string>

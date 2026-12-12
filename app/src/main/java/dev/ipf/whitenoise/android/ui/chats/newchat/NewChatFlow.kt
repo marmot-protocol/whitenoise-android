@@ -725,7 +725,7 @@ private fun NewMessageAccountScreen(
                     when (outcome) {
                         is QrScanOutcome.OpenProfileNpub -> outcome.npub
                         is QrScanOutcome.OpenProfileNprofile -> outcome.accountIdHex
-                        QrScanOutcome.Invalid, is QrScanOutcome.FillRecipientQuery -> return@scanned
+                        else -> return@scanned
                     }
                 scannerSession = null
                 queryState.replaceRecipientText(recipient)

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -306,6 +308,130 @@ class ImageViewerViewportStateTest {
         rule.runOnIdle {
             assertEquals(1f, scale, 0f)
             assertEquals(Offset.Zero, offset)
+        }
+    }
+
+    /** Double-tap animates smoothly around the tapped point when animations are enabled. */
+    @Test
+    fun doubleTapAnimatesSmoothlyAroundFocalPointWhenAnimationsEnabled() {
+        var scale by mutableFloatStateOf(1f)
+        var offset by mutableStateOf(Offset.Zero)
+        rule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                Box(Modifier.size(300.dp)) {
+                    ImageViewerViewport(
+                        sourceKey = "double-tap-animated",
+                        imageWidth = 1000,
+                        imageHeight = 1000,
+                        scale = scale,
+                        offset = offset,
+                        onScaleChange = { scale = it },
+                        onOffsetChange = { offset = it },
+                        onChromeToggle = {},
+                    ) { imageModifier -> Box(imageModifier) }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithTag(MEDIA_VIEWER_PAGE_GESTURE_TAG).performTouchInput {
+                doubleClick(Offset(225f, 150f))
+            }
+            rule.mainClock.advanceTimeBy(64)
+            rule.runOnIdle {
+                assertTrue("mid-animation scale should be intermediate: $scale", scale in 1.05f..1.95f)
+                assertEquals("focal point stays anchored mid-zoom", 225f, 75f * scale + 150f + offset.x, 0.25f)
+                assertEquals(0f, offset.y, 0.01f)
+            }
+            rule.mainClock.advanceTimeBy(360)
+            rule.runOnIdle {
+                assertEquals(2f, scale, 0f)
+                assertEquals(225f, 75f * scale + 150f + offset.x, 0.1f)
+            }
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    /** Reduced motion snaps double-tap zoom immediately without intermediate frames. */
+    @Test
+    fun doubleTapSnapsImmediatelyWhenSystemAnimationsDisabled() {
+        var scale by mutableFloatStateOf(1f)
+        var offset by mutableStateOf(Offset.Zero)
+        rule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides false) {
+                Box(Modifier.size(300.dp)) {
+                    ImageViewerViewport(
+                        sourceKey = "double-tap-reduced-motion",
+                        imageWidth = 1000,
+                        imageHeight = 1000,
+                        scale = scale,
+                        offset = offset,
+                        onScaleChange = { scale = it },
+                        onOffsetChange = { offset = it },
+                        onChromeToggle = {},
+                    ) { imageModifier -> Box(imageModifier) }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithTag(MEDIA_VIEWER_PAGE_GESTURE_TAG).performTouchInput {
+                doubleClick(Offset(225f, 150f))
+            }
+            rule.runOnIdle {
+                assertEquals(2f, scale, 0f)
+                assertEquals(225f, 75f * scale + 150f + offset.x, 0.1f)
+            }
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    /** Starting a pinch mid-double-tap cancels the zoom animation and continues from the live scale. */
+    @Test
+    fun pinchInterruptsInFlightDoubleTapZoomFromLiveScale() {
+        var scale by mutableFloatStateOf(1f)
+        var offset by mutableStateOf(Offset.Zero)
+        rule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                Box(Modifier.size(300.dp)) {
+                    ImageViewerViewport(
+                        sourceKey = "double-tap-interrupt",
+                        imageWidth = 1000,
+                        imageHeight = 1000,
+                        scale = scale,
+                        offset = offset,
+                        onScaleChange = { scale = it },
+                        onOffsetChange = { offset = it },
+                        onChromeToggle = {},
+                    ) { imageModifier -> Box(imageModifier) }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        try {
+            val node = rule.onNodeWithTag(MEDIA_VIEWER_PAGE_GESTURE_TAG)
+            node.performTouchInput { doubleClick(Offset(150f, 150f)) }
+            rule.mainClock.advanceTimeBy(64)
+            val scaleAtInterrupt = rule.runOnIdle { scale }
+            assertTrue("expected intermediate scale before pinch: $scaleAtInterrupt", scaleAtInterrupt in 1.05f..1.95f)
+            node.performTouchInput { injectBatchedPinch(listOf(20f, 30f)) }
+            val expectedAfterPinch = scaleAtInterrupt * 3f
+            rule.mainClock.advanceTimeBy(400)
+            rule.runOnIdle {
+                assertEquals(
+                    "cancelled double-tap animation must not overwrite interrupted pinch scale",
+                    expectedAfterPinch,
+                    scale,
+                    0.05f,
+                )
+            }
+        } finally {
+            rule.mainClock.autoAdvance = true
         }
     }
 }

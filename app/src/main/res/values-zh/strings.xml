@@ -1790,6 +1790,7 @@
     <string name="tts_bar_preparing">正在准备语音…</string>
     <string name="tts_bar_pause">暂停朗读</string>
     <string name="tts_bar_play">继续朗读</string>
+    <string name="tts_bar_retry">重试朗读</string>
     <string name="tts_bar_skip_previous">上一句</string>
     <string name="tts_bar_skip_next">下一句</string>
     <string name="tts_bar_previous_message">上一条消息</string>
@@ -1816,6 +1817,9 @@
     <string name="tts_returning_to_passage">正在返回朗读段落…</string>
     <string name="tts_resume_follow">恢复跟随朗读</string>
     <string name="tts_bar_error">无法朗读</string>
+    <string name="tts_bar_error_retry">无法朗读。点按可重试。</string>
+    <string name="tts_bar_network_error_retry">网络语音不可用。点按可重试。</string>
+    <string name="tts_bar_focus_error_retry">其他应用正在使用音频。点按可重试。</string>
     <string name="tts_bar_history_loading">正在加载更多消息…</string>
     <string name="tts_bar_history_error">无法加载更多消息。再次点按可重试。</string>
     <string name="tts_auto_read_title">朗读消息</string>

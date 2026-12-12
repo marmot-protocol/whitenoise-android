@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.share
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -12,6 +13,11 @@ import kotlinx.coroutines.withContext
  * NonCancellable rollback completes before any replacement staging for the same destination starts.
  */
 private val shareDestinationCommitMutex = Mutex()
+
+/** Test-only hook invoked right after shelf retention and before commit or rollback. */
+@Volatile
+@VisibleForTesting
+internal var shareShelfAfterRetainHook: suspend () -> Unit = {}
 
 /** Captured Android draft ownership, rolled back when the UI cannot commit the exact destination. */
 internal suspend fun retainShareAtDestination(
@@ -56,6 +62,7 @@ internal suspend fun retainShareAtDestination(
                             }.maxOrNull() ?: 0
                     }
                 }
+            shareShelfAfterRetainHook()
             commit(dropped).also { committed = it }
         } finally {
             if (!committed && previous.isNotEmpty()) {
@@ -66,6 +73,7 @@ internal suspend fun retainShareAtDestination(
         }
     }
 
+/** Restores each destination's previous shelf snapshot and drops newly retained stream leases. */
 private fun rollbackShareShelf(
     files: PrivateShareFiles,
     account: String,

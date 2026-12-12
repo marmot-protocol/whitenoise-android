@@ -2129,6 +2129,7 @@
     <string name="read_code_literally">Read code literally</string>
     <string name="tts_bar_pause">Pause reading</string>
     <string name="tts_bar_play">Resume reading</string>
+    <string name="tts_bar_retry">Retry reading</string>
     <string name="tts_bar_skip_previous">Previous sentence</string>
     <string name="tts_bar_skip_next">Next sentence</string>
     <string name="tts_bar_previous_message">Previous message</string>
@@ -2159,6 +2160,9 @@
     <string name="tts_returning_to_passage">Returning to the spoken passage…</string>
     <string name="tts_resume_follow">Resume following read-aloud</string>
     <string name="tts_bar_error">Couldn\'t read aloud</string>
+    <string name="tts_bar_error_retry">Couldn\'t read aloud. Tap to retry.</string>
+    <string name="tts_bar_network_error_retry">Network speech unavailable. Tap to retry.</string>
+    <string name="tts_bar_focus_error_retry">Another app is using audio. Tap to retry.</string>
     <string name="tts_bar_history_loading">Loading more messages…</string>
     <string name="tts_bar_history_error">Couldn\'t load more messages. Tap again to retry.</string>
     <string name="tts_auto_read_title">Read messages aloud</string>

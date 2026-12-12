@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_blocked_private_key_title">Yksityisen avaimen QR-koodi estetty</string>
+    <string name="qr_blocked_private_key_body">Tämä QR-koodi sisältää yksityisen avaimen, ei yhteystietoa. Älä koskaan skannaa tai jaa sitä kenenkään toisen pyynnöstä.</string>
+    <string name="qr_blocked_account_access_title">Tilin käyttöoikeuden QR-koodi estetty</string>
+    <string name="qr_blocked_remote_signer_body">Tämä QR-koodi antaa etäallekirjoittajan käyttöoikeuden, ei ole yhteystietolinkki. Älä koskaan skannaa sitä, jos joku pyysi sinua tekemään niin.</string>
+    <string name="qr_blocked_privileged_uri_body">Tämä QR-koodi pyytää laitteen tai tilin käyttöoikeutta, ei ole yhteystietolinkki. Älä koskaan skannaa sitä, jos joku pyysi sinua tekemään niin.</string>
+    <string name="qr_scan_again">Skannaa uudelleen</string>
+    <string name="toast_blocked_private_key_qr">Yksityisen avaimen QR-koodi estetty. Älä koskaan skannaa tai jaa sitä kenenkään toisen pyynnöstä.</string>
+    <string name="toast_blocked_account_access_qr">Tilin käyttöoikeuden QR-koodi estetty. Älä koskaan skannaa sitä, jos joku pyysi sinua tekemään niin.</string>
+    <string name="toast_blocked_privileged_link">Tilin käyttöoikeuslinkki estetty. Älä koskaan avaa laitteen yhdistämis- tai allekirjoituslinkkiä kenenkään pyynnöstä.</string>
+</resources>
