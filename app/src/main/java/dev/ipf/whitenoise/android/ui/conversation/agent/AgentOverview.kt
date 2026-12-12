@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
@@ -103,9 +104,10 @@ internal fun AgentOverviews(
     AgentOverviewLayout(onOpenActivity) {
         val nameOf: (String) -> String = { appState.displayNameForAccount(account, it) }
         val pictureOf: (String) -> String? = { appState.contactAvatarSource(it, accountRef = account) }
+        val allowRemoteAvatarOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }
         if (overviews.size > 1 || (unavailableHex != null && overviews.isNotEmpty())) {
             val hex = selection?.agentPubkeyHex
-            AgentOverviewSwitcher(overviews, hex, nameOf, pictureOf, onSelectAgent, unavailableHex)
+            AgentOverviewSwitcher(overviews, hex, nameOf, pictureOf, onSelectAgent, unavailableHex, allowRemoteAvatarOf)
         }
         when (selection) {
             is AgentOverviewSelection.Overview -> {
@@ -115,7 +117,8 @@ internal fun AgentOverviews(
                     val agentName = nameOf(hex)
                     val requests = rememberAgentRequestSender(overview.session, controller, appState)
                     val viewer = controller.conversationAccountIdHex
-                    val people = AgentOverviewPeople(viewer, agentName, pictureOf(hex), nameOf)
+                    val people =
+                        AgentOverviewPeople(viewer, agentName, pictureOf(hex), nameOf, allowRemoteAvatarOf(hex))
                     val canSend = !readOnly && overview.sessionCanSend
                     val actions = AgentItemActions(agentName, canSend, requests.status, requests::send)
                     val rename = groupRenameFor(overview, controller, appState, canRename, readOnly)
@@ -124,7 +127,7 @@ internal fun AgentOverviews(
             }
             is AgentOverviewSelection.Unavailable -> {
                 val hex = selection.agentPubkeyHex
-                AgentOverviewUnavailableSection(hex, nameOf(hex), pictureOf(hex))
+                AgentOverviewUnavailableSection(hex, nameOf(hex), pictureOf(hex), allowRemoteAvatarOf(hex))
             }
             null -> Unit
         }
@@ -154,6 +157,7 @@ internal fun AgentOverviewUnavailableSection(
     agentPubkeyHex: String,
     agentName: String,
     agentPictureUrl: String?,
+    allowRemoteAvatarFetch: Boolean = true,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
@@ -170,6 +174,7 @@ internal fun AgentOverviewUnavailableSection(
                 size = AgentOverviewAvatarSize,
                 pictureUrl = agentPictureUrl,
                 pictureDomain = AvatarImageLoader.publicProfiles(),
+                allowRemoteFetch = allowRemoteAvatarFetch,
             )
             Column(Modifier.weight(1f)) {
                 EmojiLabel(text = agentName, style = MaterialTheme.typography.titleMedium)
@@ -321,6 +326,7 @@ private fun AgentOverviewHeader(
                 size = AgentOverviewAvatarSize,
                 pictureUrl = people.agentPictureUrl,
                 pictureDomain = AvatarImageLoader.publicProfiles(),
+                allowRemoteFetch = people.allowRemoteAvatarFetch,
             )
             Column(Modifier.weight(1f)) {
                 EmojiLabel(text = people.agentName, style = MaterialTheme.typography.titleMedium)

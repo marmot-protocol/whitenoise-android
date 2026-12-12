@@ -45,6 +45,7 @@ import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
@@ -98,6 +99,27 @@ private fun AgentComposerSelector(
 ) {
     // Agents in a direct chat hear every message, so only a group chat offers a target.
     val target = messageTarget?.takeIf { !controller.isDirectConversation }
+    val (entries, senders) = rememberAgentSelectorEntries(appState, controller, agents)
+    AgentComposerSelector(
+        entries = entries.map { it.copy(targeted = target?.targets(it.pubkeyHex) == true) },
+        onSet = { entry, setting, value ->
+            senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
+        },
+        onDetails = { onDetails(null) },
+        onAgentDetails = onDetails,
+        onTarget = target?.let { picked -> { picked.toggle(it.pubkeyHex, appState.npubForDisplay(it.pubkeyHex)) } },
+        enabled = enabled,
+        canActivate = canActivate,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun rememberAgentSelectorEntries(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    agents: List<AgentSelectorSlot>,
+): Pair<List<AgentSelectorEntry>, Map<String, AgentRequestSender>> {
     val account = controller.conversationAccountRef
     val viewer = controller.conversationAccountIdHex
     val readOnly = !controller.canSendMessages || controller.group.pendingConfirmation
@@ -109,9 +131,19 @@ private fun AgentComposerSelector(
             val name = appState.displayNameForAccount(account, hex)
             val nameOf = { key: String -> appState.displayNameForAccount(account, key) }
             val picture = appState.contactAvatarSource(hex, accountRef = account)
+            val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)
             val overview = slot.agent?.overview
             if (overview == null) {
-                AgentSelectorEntry(hex, name, picture, null, null, emptyList(), loading = slot.loading)
+                AgentSelectorEntry(
+                    hex,
+                    name,
+                    picture,
+                    null,
+                    null,
+                    emptyList(),
+                    slot.loading,
+                    allowRemoteAvatarFetch = allowRemoteAvatar,
+                )
             } else {
                 key(hex) {
                     val sender = rememberAgentRequestSender(overview.session, controller, appState, progress)
@@ -127,22 +159,12 @@ private fun AgentComposerSelector(
                         promptHolders = overview.body.rights.promptHolderNames(viewer, nameOf),
                         lab = agentLabFor(overview.session.harness, overview.body.settings),
                         settings = agentSelectorSettings(overview, viewer, readOnly, idle),
+                        allowRemoteAvatarFetch = allowRemoteAvatar,
                     )
                 }
             }
         }
-    AgentComposerSelector(
-        entries = entries.map { it.copy(targeted = target?.targets(it.pubkeyHex) == true) },
-        onSet = { entry, setting, value ->
-            senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
-        },
-        onDetails = { onDetails(null) },
-        onAgentDetails = onDetails,
-        onTarget = target?.let { picked -> { picked.toggle(it.pubkeyHex, appState.npubForDisplay(it.pubkeyHex)) } },
-        enabled = enabled,
-        canActivate = canActivate,
-        modifier = modifier,
-    )
+    return entries to senders
 }
 
 /**

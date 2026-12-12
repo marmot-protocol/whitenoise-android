@@ -233,6 +233,39 @@ class BlockListMirrorTest {
             }
             assertNull(observedFailOpen.get())
         }
+
+    /**
+     * A fresh unbound mirror, a mirror still awaiting its first snapshot, a mirror bound to a different account,
+     * and a stopped mirror all fail closed for [BlockListMirror.automaticHoldFor] and
+     * [BlockListMirror.isBlockedOrUnresolved] until an account-bound snapshot loads.
+     */
+    @Test
+    fun unboundMirrorFailsClosedForAutomaticHoldAndIsBlockedOrUnresolved() =
+        runBlocking {
+            val mirror = BlockListMirror()
+            assertEquals(AutomaticAttachmentHold.BlockStateUnavailable, mirror.automaticHoldFor("acct-a", "aa"))
+            assertEquals(AutomaticAttachmentHold.BlockStateUnavailable, mirror.automaticHoldFor(null, "aa"))
+            assertTrue(mirror.isBlockedOrUnresolved("acct-a", "aa"))
+            assertTrue(mirror.isBlockedOrUnresolved(null, "aa"))
+
+            val gate = Channel<BlockListSubscriptionInterface>(1)
+            mirror.bind("acct-a") { gate.receive() }
+            assertEquals(AutomaticAttachmentHold.BlockStateUnavailable, mirror.automaticHoldFor("acct-a", "aa"))
+            assertTrue(mirror.isBlockedOrUnresolved("acct-a", "aa"))
+
+            gate.trySend(FakeBlockList(initial = snapshot(1uL, "bb"), endAfterSnapshot = true))
+            awaitUntil { mirror.revision == 1uL }
+            assertNull(mirror.automaticHoldFor("acct-a", "aa"))
+            assertFalse(mirror.isBlockedOrUnresolved("acct-a", "aa"))
+            assertEquals(AutomaticAttachmentHold.BlockedSender, mirror.automaticHoldFor("acct-a", "BB"))
+            assertTrue(mirror.isBlockedOrUnresolved("acct-a", "BB"))
+            assertEquals(AutomaticAttachmentHold.BlockStateUnavailable, mirror.automaticHoldFor("acct-b", "aa"))
+            assertTrue(mirror.isBlockedOrUnresolved("acct-b", "aa"))
+
+            mirror.stop().drain()
+            assertEquals(AutomaticAttachmentHold.BlockStateUnavailable, mirror.automaticHoldFor("acct-a", "aa"))
+            assertTrue(mirror.isBlockedOrUnresolved("acct-a", "aa"))
+        }
 }
 
 private fun snapshot(

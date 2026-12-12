@@ -58,7 +58,7 @@ class AutomaticAttachmentSourceGuardTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        fixture = MediaDownloadIntegrationFixture(accounts = listOf(account()))
+        fixture = MediaDownloadIntegrationFixture(accounts = listOf(account()), seedEmptyBlockList = false)
         setWifiNetwork()
     }
 
@@ -335,6 +335,12 @@ class AutomaticAttachmentSourceGuardTest {
 
                 controller.group = pendingGroup.copy(pendingConfirmation = false)
                 assertFalse(controller.automaticMediaBlockedByPendingInvite)
+                assertTrue(controller.automaticAttachmentDownloadsPaused())
+
+                fixture.state.runtimeMirrors.blocks.install(
+                    BlockListSnapshotFfi(0uL, emptyList()),
+                    accountRef = ACCOUNT,
+                )
                 assertFalse(controller.automaticAttachmentDownloadsPaused())
             } finally {
                 controller.onCleared()

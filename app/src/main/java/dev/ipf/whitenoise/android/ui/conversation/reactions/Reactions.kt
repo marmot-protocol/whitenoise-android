@@ -112,6 +112,7 @@ internal data class ReactionDetailsReadState(
  * Opening upward, it clears [summaryClearance], the height of the reactions just above its host.
  */
 @Composable
+@Suppress("LongParameterList")
 internal fun ReactionDetailsSheet(
     participants: List<ReactionParticipant>,
     appState: WhiteNoiseAppState,
@@ -121,6 +122,9 @@ internal fun ReactionDetailsSheet(
         ReactionDetailsReadState(viewerAccountId = appState.activeAccount?.accountIdHex),
     initialEmoji: String? = null,
     summaryClearance: Dp = ReactionDetailsSummaryClearance,
+    allowRemoteAvatarFetch: (String) -> Boolean = { sender ->
+        !appState.runtimeMirrors.blocks.isBlockedOrUnresolved(appState.activeAccountRef, sender)
+    },
 ) {
     val placement = rememberReactionDetailsPlacement(ReactionDetailsWindowMargin, summaryClearance)
     val dismissLabel = stringResource(R.string.dismiss)
@@ -153,6 +157,7 @@ internal fun ReactionDetailsSheet(
                 onRemoveOwnReaction = onRemoveOwnReaction,
                 readState = readState,
                 initialEmoji = initialEmoji,
+                allowRemoteAvatarFetch = allowRemoteAvatarFetch,
             )
         }
     }
@@ -161,7 +166,7 @@ internal fun ReactionDetailsSheet(
 /** Renders complete reactor snapshots, preserving filters during refresh and offering Retry after failed reads. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun ReactionDetailsContent(
     participants: List<ReactionParticipant>,
     appState: WhiteNoiseAppState,
@@ -169,6 +174,9 @@ internal fun ReactionDetailsContent(
     readState: ReactionDetailsReadState =
         ReactionDetailsReadState(viewerAccountId = appState.activeAccount?.accountIdHex),
     initialEmoji: String? = null,
+    allowRemoteAvatarFetch: (String) -> Boolean = { sender ->
+        !appState.runtimeMirrors.blocks.isBlockedOrUnresolved(appState.activeAccountRef, sender)
+    },
 ) {
     var selectedEmoji by remember { mutableStateOf(initialEmoji) }
     LaunchedEffect(participants, selectedEmoji) {
@@ -208,7 +216,13 @@ internal fun ReactionDetailsContent(
                     onSelectedEmoji = { selectedEmoji = it },
                 )
             }
-            ReactionParticipantList(visibleParticipants, appState, readState.viewerAccountId, onRemoveOwnReaction)
+            ReactionParticipantList(
+                visibleParticipants,
+                appState,
+                readState.viewerAccountId,
+                onRemoveOwnReaction,
+                allowRemoteAvatarFetch,
+            )
         }
     }
 }
@@ -221,6 +235,7 @@ private fun ReactionParticipantList(
     appState: WhiteNoiseAppState,
     viewerAccountId: String?,
     onRemoveOwnReaction: ((String) -> Unit)?,
+    allowRemoteAvatarFetch: (String) -> Boolean,
 ) {
     WhiteNoiseLazyColumn(
         modifier = Modifier.fillMaxWidth().heightIn(max = ReactionDetailsListMaxHeight),
@@ -234,6 +249,7 @@ private fun ReactionParticipantList(
                 participant = participant,
                 appState = appState,
                 mine = isMine,
+                allowRemoteAvatarFetch = allowRemoteAvatarFetch(participant.sender),
                 onRemove =
                     if (isMine && onRemoveOwnReaction != null) {
                         { onRemoveOwnReaction(participant.emoji) }
@@ -304,12 +320,10 @@ private fun ReactionParticipantRow(
     participant: ReactionParticipant,
     appState: WhiteNoiseAppState,
     mine: Boolean,
+    allowRemoteAvatarFetch: Boolean,
     onRemove: (() -> Unit)?,
 ) {
-    val shortIdentity =
-        appState.shortNpub(participant.sender).ifBlank {
-            IdentityFormatter.short(participant.sender, prefix = 10, suffix = 8)
-        }
+    val shortIdentity = reactionParticipantShortIdentity(appState, participant.sender)
     val npub = appState.npubForDisplay(participant.sender)
     val displayName = appState.displayName(participant.sender).ifBlank { shortIdentity }
     val headline: @Composable () -> Unit = {
@@ -326,22 +340,7 @@ private fun ReactionParticipantRow(
     }
     val removeHint = stringResource(R.string.reaction_tap_to_remove)
     val subtitle = if (mine) removeHint.takeIf { onRemove != null } else shortIdentity.takeUnless { it == displayName }
-    val supporting: (@Composable () -> Unit)? =
-        subtitle?.let { text ->
-            {
-                if (!mine && abbreviatesPublicKey(text, npub)) {
-                    PublicKeyCopyText(
-                        text,
-                        npub,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        keyboardFocusable = true,
-                    )
-                } else {
-                    ReactionParticipantSupportingText(text)
-                }
-            }
-        }
+    val supporting = reactionParticipantSupporting(mine, subtitle, npub)
     val leading: @Composable () -> Unit = {
         PersonAvatar(
             title = displayName,
@@ -349,6 +348,7 @@ private fun ReactionParticipantRow(
             size = 40.dp,
             pictureUrl = appState.contactAvatarSource(participant.sender),
             followedAccount = participant.sender,
+            allowRemoteFetch = allowRemoteAvatarFetch,
         )
     }
     val trailing: @Composable () -> Unit = {
@@ -389,6 +389,32 @@ private fun ReactionParticipantRow(
 }
 
 /** Renders secondary reactor context without competing with the display name. */
+private fun reactionParticipantShortIdentity(
+    appState: WhiteNoiseAppState,
+    sender: String,
+): String = appState.shortNpub(sender).ifBlank { IdentityFormatter.short(sender, prefix = 10, suffix = 8) }
+
+private fun reactionParticipantSupporting(
+    mine: Boolean,
+    subtitle: String?,
+    npub: String,
+): (@Composable () -> Unit)? =
+    subtitle?.let { text ->
+        {
+            if (!mine && abbreviatesPublicKey(text, npub)) {
+                PublicKeyCopyText(
+                    text,
+                    npub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    keyboardFocusable = true,
+                )
+            } else {
+                ReactionParticipantSupportingText(text)
+            }
+        }
+    }
+
 @Composable
 @Suppress("FunctionNaming")
 private fun ReactionParticipantSupportingText(text: String) {

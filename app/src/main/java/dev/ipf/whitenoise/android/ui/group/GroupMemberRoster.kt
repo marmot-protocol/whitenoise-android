@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
@@ -217,15 +218,7 @@ internal fun GroupMemberRosterRow(
     val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
     val invitationLine = memberInvitationLine(inviteDeliveries, member.memberIdHex, mutationPending)
     val deviceBlock = accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow }
-    val secondary: (@Composable () -> Unit)? =
-        if (deviceBlock == null) {
-            invitationLine
-        } else {
-            {
-                invitationLine?.invoke()
-                AccountDeviceBlockerLine(deviceBlock)
-            }
-        }
+    val secondary = memberSecondaryContent(invitationLine, deviceBlock)
     val profileLaunch =
         rememberMeasuredControlClick { origin ->
             appState.presentProfile(profileNpub, origin = origin)
@@ -262,6 +255,20 @@ internal fun GroupMemberRosterRow(
                     null
                 },
             avatarDomain = AvatarImageLoader.publicProfiles(),
+            allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
         )
     }
 }
+
+private fun memberSecondaryContent(
+    invitationLine: (@Composable () -> Unit)?,
+    deviceBlock: AccountDevicesBlockFfi?,
+): (@Composable () -> Unit)? =
+    if (deviceBlock == null) {
+        invitationLine
+    } else {
+        {
+            invitationLine?.invoke()
+            AccountDeviceBlockerLine(deviceBlock)
+        }
+    }

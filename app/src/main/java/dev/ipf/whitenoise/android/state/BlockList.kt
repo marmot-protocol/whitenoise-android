@@ -119,8 +119,8 @@ internal class BlockListMirror {
     ): AutomaticAttachmentHold? {
         val snapshot = composeSnapshot.let { atomicSnapshot }
         val candidate = userAccountIdHex?.trim()?.takeIf { it.isNotEmpty() }
-        val mismatch = snapshot.accountRef != null && (accountRef == null || snapshot.accountRef != accountRef)
-        val pendingSnapshot = snapshot.accountRef != null && snapshot.revision == null
+        val mismatch = snapshot.accountRef == null || accountRef == null || snapshot.accountRef != accountRef
+        val pendingSnapshot = snapshot.revision == null
         return when {
             !snapshot.available || mismatch || pendingSnapshot -> AutomaticAttachmentHold.BlockStateUnavailable
             candidate != null && candidate.lowercase(Locale.ROOT) in snapshot.blockedIds ->
@@ -132,9 +132,9 @@ internal class BlockListMirror {
     /**
      * Whether [userAccountIdHex] should be treated as blocked for [accountRef] from this live mirror alone.
      *
-     * Fails closed (`true`) when the mirror is unavailable, or when it is bound to an account without a loaded
-     * revision (or bound to a different account), so cold-start and account-switch races never initiate
-     * unconsented remote fetches before the authoritative block list lands.
+     * Fails closed (`true`) when the mirror is unbound, unavailable, missing a loaded revision, or bound to a
+     * different account, so cold-start, released-shell, and account-switch races never initiate unconsented
+     * remote fetches before the authoritative block list lands.
      */
     fun isBlockedOrUnresolved(
         accountRef: String?,
@@ -170,11 +170,14 @@ internal class BlockListMirror {
     }
 
     /** Applies one replacement; MDK's revision is monotonic per account. */
-    internal fun install(snapshot: BlockListSnapshotFfi) {
+    internal fun install(
+        snapshot: BlockListSnapshotFfi,
+        accountRef: String? = atomicSnapshot.accountRef,
+    ) {
         val current = atomicSnapshot.revision
-        if (current != null && snapshot.revision <= current) return
+        if (accountRef == atomicSnapshot.accountRef && current != null && snapshot.revision <= current) return
         publish(
-            accountRef = atomicSnapshot.accountRef,
+            accountRef = accountRef,
             users = snapshot.users,
             revision = snapshot.revision,
             available = true,

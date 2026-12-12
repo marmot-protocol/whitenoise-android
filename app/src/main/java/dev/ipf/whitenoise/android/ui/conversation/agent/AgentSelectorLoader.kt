@@ -42,7 +42,9 @@ internal fun rememberAgentSelectorAgents(
     knownAgents: List<String>,
 ): List<AgentSelectorSlot> {
     val account = controller.conversationAccountRef
+    val blocks = appState.runtimeMirrors.blocks
     if (account == null || knownAgents.isEmpty()) return emptyList()
+    val allowedKnown = knownAgents.filterNot { blocks.isBlockedOrUnresolved(account, it) }
     val group = controller.group.groupIdHex
     val viewer = controller.conversationAccountIdHex
     val timeline = controller.timeline
@@ -50,25 +52,29 @@ internal fun rememberAgentSelectorAgents(
     val items by produceState<List<AgentItem>?>(null, timeline, deleted) {
         value = withContext(Dispatchers.Default) { windowAgentItems(timeline, deleted) }
     }
+    val allowedItems = items?.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val agents =
-        remember(knownAgents, items, viewer) {
-            (knownAgents + items.orEmpty().map { it.agentPubkeyHex })
-                .distinctBy { it.lowercase() }
-                .filterNot { it.equals(viewer, ignoreCase = true) }
-        }
+        (allowedKnown + allowedItems.orEmpty().map { it.agentPubkeyHex })
+            .distinctBy { it.lowercase() }
+            .filterNot { it.equals(viewer, ignoreCase = true) || blocks.isBlockedOrUnresolved(account, it) }
     val changes = remember(controller, account, group) { Channel<Unit>(Channel.CONFLATED) }
     LaunchedEffect(changes) { observeAgentSessionChanges(controller, account, group, changes) }
     val reads =
         rememberAgentSelectorReads(
             triggers = changes,
             agents = agents,
-            inputs = (agents to items).takeIf { items != null },
+            inputs = (agents to allowedItems).takeIf { allowedItems != null },
         ) { agent -> appState.readAgentSelectorSession(account, group, agent) }
     val read =
-        remember(reads, items, viewer) {
-            val loaded = reads.values
-            agentOverviews(loaded.mapNotNull { it.session }, items.orEmpty(), viewer, loaded.mapNotNull { it.turn })
-                .map { AgentSelectorAgent(it, reads[it.agentPubkeyHex.lowercase()]?.activity ?: 0u) }
+        remember(reads, allowedItems, viewer, agents) {
+            val allowedKeys = agents.mapTo(HashSet()) { it.lowercase() }
+            val loaded = reads.filterKeys { it in allowedKeys }.values
+            agentOverviews(
+                loaded.mapNotNull { it.session },
+                allowedItems.orEmpty(),
+                viewer,
+                loaded.mapNotNull { it.turn },
+            ).map { AgentSelectorAgent(it, reads[it.agentPubkeyHex.lowercase()]?.activity ?: 0u) }
         }
     return remember(agents, read, reads) { agentSelectorSlots(agents, read, reads.keys) }
 }

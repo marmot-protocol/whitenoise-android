@@ -107,9 +107,14 @@ private fun rememberTimelineActions(
 ): AgentItemActions {
     val requests = rememberAgentRequestSender(agentItem, controller, appState)
     val sessionCanSend = agentItem.state.isOpen && !agentItem.session.isNullOrBlank()
+    val senderBlocked =
+        appState.runtimeMirrors.blocks.isBlockedOrUnresolved(
+            controller.conversationAccountRef,
+            agentItem.agentPubkeyHex,
+        )
     return AgentItemActions(
         agentName = agentName,
-        enabled = !context.readOnly && (agentItem.body !is AgentItemBody.Session || sessionCanSend),
+        enabled = !context.readOnly && !senderBlocked && (agentItem.body !is AgentItemBody.Session || sessionCanSend),
         status = requests.status,
         onSend = requests::send,
         sessionControls = context.sessionControls,
