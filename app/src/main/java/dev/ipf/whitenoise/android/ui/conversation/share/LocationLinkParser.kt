@@ -17,6 +17,10 @@ private const val GOOGLE_PIN_LAT_PREFIX = "3d"
 private const val GOOGLE_PIN_LON_PREFIX = "4d"
 private const val KAGI_PINS_PREFIX = "maps/pins/"
 private const val AUTHORITY_FORBIDDEN_CHARS = "@:\\"
+private const val MAX_ASCII_CODE = 127
+private val GOOGLE_LOCATION_PATH_PREFIXES = listOf("maps/@", "maps/place/", "maps/search/")
+private val OSM_STATIC_PATHS = setOf("", "search", "search/")
+private val OSM_OBJECT_PREFIXES = listOf("node/", "way/", "relation/")
 private val PLAIN_DECIMAL_PATTERN = Regex("""-?[0-9]+(?:\.[0-9]+)?""")
 
 /**
@@ -36,14 +40,15 @@ internal fun parseLocationUrl(url: String): SharedLocation? {
     val rawAuthority = beforeQuery.substringBefore('/')
     val page = beforeQuery.substringAfter('/', missingDelimiterValue = "")
     val invalidAuthority =
-        rawAuthority.isEmpty() || rawAuthority.any { it in AUTHORITY_FORBIDDEN_CHARS || it.isWhitespace() }
+        rawAuthority.isEmpty() ||
+            rawAuthority.any { it.code > MAX_ASCII_CODE || it in AUTHORITY_FORBIDDEN_CHARS || it.isWhitespace() }
     return if (invalidAuthority) {
         null
     } else {
         when (val host = rawAuthority.lowercase(Locale.ROOT)) {
             "maps.google.com", "www.google.com", "google.com" -> parseGoogleLocation(host, page, query, fragment)
             "maps.apple.com" -> parseAppleLocation(page, query)
-            "www.openstreetmap.org", "openstreetmap.org" -> parseOpenStreetMapLocation(query, fragment)
+            "www.openstreetmap.org", "openstreetmap.org" -> parseOpenStreetMapLocation(page, query, fragment)
             "kagi.com" -> parseKagiLocation(page, query, fragment)
             else -> null
         }
@@ -68,25 +73,29 @@ private fun parseGoogleLocation(
             if (fragment.isEmpty()) queryParam(query, "q")?.let(::parseCoordinatePair) else null
         normalizedPage == "maps/search" || normalizedPage == "maps/search/" ->
             queryParam(query, "query")?.let(::parseCoordinatePair)
-        normalizedPage.startsWith("maps/") -> parseGooglePathLocation(page)
+        GOOGLE_LOCATION_PATH_PREFIXES.any { normalizedPage.startsWith(it) } -> parseGooglePathLocation(page)
         else -> null
     }
 }
 
 private fun parseGooglePathLocation(page: String): SharedLocation? {
-    val atIndex = page.indexOf(GOOGLE_AT_MARKER)
-    if (atIndex < 0) return null
-    val view = page.substring(atIndex + GOOGLE_AT_MARKER.length).substringBefore('/')
-    val viewParts = view.split(',')
-    val viewLat = viewParts.getOrNull(0)?.let { parsePlainDecimal(it, MAX_LATITUDE) }
-    val viewLon = viewParts.getOrNull(1)?.let { parsePlainDecimal(it, MAX_LONGITUDE) }
+    val dataIndex = page.indexOf(GOOGLE_DATA_MARKER, ignoreCase = true)
+    val beforeData = if (dataIndex >= 0) page.substring(0, dataIndex) else page
+    val atIndex = beforeData.lastIndexOf(GOOGLE_AT_MARKER)
     val viewportLocation =
-        if (viewLat != null && viewLon != null) {
-            SharedLocation(latitude = viewLat, longitude = viewLon, accuracyMeters = null)
+        if (atIndex >= 0) {
+            val view = beforeData.substring(atIndex + GOOGLE_AT_MARKER.length).substringBefore('/')
+            val viewParts = view.split(',')
+            val viewLat = viewParts.getOrNull(0)?.let { parsePlainDecimal(it, MAX_LATITUDE) }
+            val viewLon = viewParts.getOrNull(1)?.let { parsePlainDecimal(it, MAX_LONGITUDE) }
+            if (viewLat != null && viewLon != null) {
+                SharedLocation(latitude = viewLat, longitude = viewLon, accuracyMeters = null)
+            } else {
+                null
+            }
         } else {
             null
         }
-    val dataIndex = page.indexOf(GOOGLE_DATA_MARKER, startIndex = atIndex, ignoreCase = true)
     var lastPinPair: Pair<String, String>? = null
     if (dataIndex >= 0) {
         val dataTokens = page.substring(dataIndex + GOOGLE_DATA_MARKER.length).substringBefore('/').split('!')
@@ -96,9 +105,9 @@ private fun parseGooglePathLocation(page: String): SharedLocation? {
             if (current.startsWith(GOOGLE_PIN_LAT_PREFIX, ignoreCase = true) &&
                 next.startsWith(GOOGLE_PIN_LON_PREFIX, ignoreCase = true)
             ) {
-                lastPinPair =
-                    current.substring(GOOGLE_PIN_LAT_PREFIX.length) to
-                    next.substring(GOOGLE_PIN_LON_PREFIX.length)
+                val latVal = current.substring(GOOGLE_PIN_LAT_PREFIX.length)
+                val lonVal = next.substring(GOOGLE_PIN_LON_PREFIX.length)
+                lastPinPair = latVal to lonVal
             }
         }
     }
@@ -126,9 +135,14 @@ private fun parseAppleLocation(
     }
 
 private fun parseOpenStreetMapLocation(
+    page: String,
     query: String,
     fragment: String,
 ): SharedLocation? {
+    val normalizedPage = page.lowercase(Locale.ROOT)
+    val allowedPath =
+        normalizedPage in OSM_STATIC_PATHS || OSM_OBJECT_PREFIXES.any { normalizedPage.startsWith(it) }
+    if (!allowedPath) return null
     val mlat = queryParam(query, "mlat")
     val mlon = queryParam(query, "mlon")
     return if (mlat != null || mlon != null) {

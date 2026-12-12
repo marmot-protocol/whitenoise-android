@@ -44,6 +44,19 @@ class LocationLinkParserTest {
             13.377704,
             parseSharedLocationFromText("https://www.google.com/maps/place/Cafe+(Main)/@52.516275,13.377704,850m"),
         )
+        // Place names beginning with '@' and pin-only /data= URLs without /@ both parse cleanly.
+        assertPoint(
+            52.516275,
+            13.377704,
+            parseSharedLocationFromText("https://www.google.com/maps/place/@Home/@52.516275,13.377704,17z"),
+        )
+        assertPoint(
+            52.5162746,
+            13.3777041,
+            parseSharedLocationFromText(
+                "https://www.google.com/maps/place/Brandenburg+Gate/data=!4m6!3m5!1s0x0!8m2!3d52.5162746!4d13.3777041",
+            ),
+        )
         // Explicit !3d/!4d place pin wins over the /@ viewport center.
         val placeWithPin =
             "https://www.google.com/maps/place/Brandenburg+Gate/@52.51,13.37,17z/" +
@@ -76,9 +89,14 @@ class LocationLinkParserTest {
         assertNull(
             parseSharedLocationFromText("https://www.google.com/maps/place/Foo/@52.51,13.37,17z/data=!3d52.51!4d/end"),
         )
-        // Ordinary Google web search and redirect short links stay plain links.
+        // Ordinary Google web search, directions routes, and redirect short links stay plain links.
         assertNull(parseSharedLocationFromText("https://www.google.com/?q=52.52,13.405"))
         assertNull(parseSharedLocationFromText("https://google.com/?q=52.52,13.405"))
+        assertNull(
+            parseSharedLocationFromText(
+                "https://www.google.com/maps/dir/Berlin/Munich/@50.351,11.797,7z/data=!1m5!2m2!1d13.4!2d52.5",
+            ),
+        )
         assertNull(parseSharedLocationFromText("https://maps.app.goo.gl/abc123"))
         assertNull(parseSharedLocationFromText("https://maps.google.com/maps?q=Central+Park"))
     }
@@ -129,6 +147,13 @@ class LocationLinkParserTest {
             parseSharedLocationFromText("https://www.openstreetmap.org/?mlat=48.85#map=15/48.85/2.35"),
         )
         assertNull(parseSharedLocationFromText("https://www.openstreetmap.org/#map=-1/48.85/2.35"))
+        // Directions routes and non-location OSM pages with #map= stay plain links.
+        assertNull(
+            parseSharedLocationFromText(
+                "https://www.openstreetmap.org/directions?route=52.52%2C13.405%3B48.135%2C11.582#map=7/50.351/11.797",
+            ),
+        )
+        assertNull(parseSharedLocationFromText("https://www.openstreetmap.org/history#map=12/48.8566/2.3522"))
     }
 
     @Test
@@ -154,8 +179,9 @@ class LocationLinkParserTest {
             151.2093,
             parseSharedLocationFromText("https://kagi.com/maps?ll=-33.8688,151.2093&z=12"),
         )
-        // Search placeholder ?q=...&ll=0,0 without a real hash stays a plain link.
+        // Search placeholder ?q=...&ll=0,0 without a real hash stays a plain link; invalid pin fails closed.
         assertNull(parseSharedLocationFromText("https://kagi.com/maps?q=cafe&ll=0,0"))
+        assertNull(parseSharedLocationFromText("https://kagi.com/maps/pins/999,999#14/52.52/13.405"))
         assertNull(parseSharedLocationFromText("https://kagi.com/search?ll=52.52,13.405"))
     }
 
@@ -194,11 +220,21 @@ class LocationLinkParserTest {
                 "https://evil.com/?redirect=https://maps.apple.com/?ll=10,20",
                 "http://evil.com/?u=https://maps.apple.com/?ll=10,20",
                 "http://evil.com/(https://maps.apple.com/?ll=10,20)",
+                "//evil.com/(https://maps.apple.com/?ll=10,20)",
+                "www.evil.com/?redirect=(https://maps.apple.com/?ll=10,20)",
+                "http:/evil.com/(https://maps.apple.com/?ll=10,20)",
+                "javascript:open('https://maps.apple.com/?ll=10,20')",
+                "mailto:a@evil.com?body=<https://maps.apple.com/?ll=10,20>",
+                "https://\u212Aagi.com/maps#14/52.52/13.405",
             )
         for (url in hostile) {
             assertNull("Expected rejection for $url", parseSharedLocationFromText(url))
             assertFalse("Expected non-bare for $url", isBareLocationShare(url))
         }
+        // Invalid first link still yields to a later valid link in the same message.
+        val recovered = "https://maps.apple.com/?ll=999,999 or https://kagi.com/maps#14/52.52/13.405"
+        assertPoint(52.52, 13.405, parseSharedLocationFromText(recovered))
+        assertFalse(isBareLocationShare(recovered))
     }
 
     @Test

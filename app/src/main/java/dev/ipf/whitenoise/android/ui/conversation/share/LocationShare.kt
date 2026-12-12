@@ -65,11 +65,7 @@ internal fun parseSharedLocationFromText(text: String): SharedLocation? {
                 wordEnd += 1
             }
             val prefix = text.substring(wordStart, start)
-            val validBoundary =
-                prefix.isEmpty() ||
-                    prefix.equals(LOCATION_PREFIX, ignoreCase = true) ||
-                    prefix.last() in URL_OPENING_DELIMITERS
-            if (validBoundary && !prefix.contains("://")) {
+            if (isValidUrlPrefix(prefix)) {
                 val candidate = trimTrailingUrlPunctuation(text.substring(start, wordEnd))
                 found = parseLocationUrl(candidate)
             }
@@ -77,6 +73,16 @@ internal fun parseSharedLocationFromText(text: String): SharedLocation? {
         }
     }
     return found
+}
+
+private fun isValidUrlPrefix(prefix: String): Boolean {
+    val core = prefix.trimStart { it in URL_OPENING_DELIMITERS }
+    val hasMarkdownWrapper = core.startsWith('[') && core.endsWith("](")
+    val hasSafeLabel = !core.contains("//") && core.none { it in "?=:" }
+    val isMarkdownPrefix = hasMarkdownWrapper && hasSafeLabel
+    return core.isEmpty() ||
+        prefix.equals(LOCATION_PREFIX, ignoreCase = true) ||
+        isMarkdownPrefix
 }
 
 private fun trimTrailingUrlPunctuation(token: String): String {
