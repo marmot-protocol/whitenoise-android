@@ -51,7 +51,8 @@ internal object PinnedConversationNavigation {
         }.getOrNull()
 
     private fun hasExpectedLocation(data: Uri): Boolean {
-        return data.scheme == SCHEME && data.host == "conversation" && data.fragment.isNullOrEmpty()
+        if (data.scheme != SCHEME || data.host != "conversation") return false
+        return data.fragment.isNullOrEmpty()
     }
 
     private fun matchesAuthenticPath(
