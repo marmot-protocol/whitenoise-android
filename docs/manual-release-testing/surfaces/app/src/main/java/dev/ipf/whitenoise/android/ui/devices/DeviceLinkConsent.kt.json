@@ -108,27 +108,9 @@
         ]
       },
       {
-        "surface": "Device linking consent: R.string.link_consent_unlock",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
-        "anchor": "R.string.link_consent_unlock",
-        "test_ids": [
-          "SET-079"
-        ]
-      },
-      {
         "surface": "Device linking consent: R.string.link_consent_with_me",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
         "anchor": "R.string.link_consent_with_me",
-        "test_ids": [
-          "SET-079"
-        ]
-      }
-    ],
-    "source_coverage": [
-      {
-        "surface": "Device-link consent accepts strong biometric or device-credential authentication bound to a Keystore CryptoObject",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
-        "anchor": "internal fun verifyDeviceLinkConsentResult(",
         "test_ids": [
           "SET-079"
         ]

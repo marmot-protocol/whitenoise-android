@@ -227,4 +227,8 @@
     <string name="link_consent_lock_required">請先在這部手機上設定螢幕鎖定，再連結裝置。</string>
     <string name="link_consent_report_guidance">已拒絕連結。請在「裝置」中開啟該登入記錄以回報。</string>
     <string name="link_touch_blocked">另一個應用程式遮住了 White Noise。請關閉它的視窗後再試一次。</string>
+    <string name="link_device_auth_title">驗證身分以連結此裝置</string>
+    <string name="device_move_auth_title">驗證身分以移動此裝置</string>
+    <string name="device_detail_remove_auth_title">驗證身分以移除此裝置</string>
+    <string name="devices_repair_auth_title">驗證身分以修復此裝置的連結</string>
 </resources>

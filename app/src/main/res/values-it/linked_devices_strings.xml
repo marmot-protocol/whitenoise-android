@@ -229,4 +229,8 @@
     <string name="link_consent_lock_required">Imposta un blocco schermo su questo telefono per collegare un dispositivo.</string>
     <string name="link_consent_report_guidance">Collegamento rifiutato. Apri l’accesso in Dispositivi per segnalarlo.</string>
     <string name="link_touch_blocked">Un’altra app copre White Noise. Chiudi la sua finestra e riprova.</string>
+    <string name="link_device_auth_title">Conferma la tua identità per collegare questo dispositivo</string>
+    <string name="device_move_auth_title">Conferma la tua identità per spostare questo dispositivo</string>
+    <string name="device_detail_remove_auth_title">Conferma la tua identità per rimuovere questo dispositivo</string>
+    <string name="devices_repair_auth_title">Conferma la tua identità per riparare il collegamento di questo dispositivo</string>
 </resources>
