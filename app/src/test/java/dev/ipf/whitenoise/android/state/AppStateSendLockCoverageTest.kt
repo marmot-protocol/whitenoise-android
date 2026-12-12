@@ -118,7 +118,7 @@ class AppStateSendLockCoverageTest {
         assertFalse("item.avatarAccount" in forwardEligibility)
 
         val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
-        assertTrue("rememberAttachmentRouteStates(chat.id, composerGate)" in screen)
+        assertTrue("rememberAttachmentRouteStates(attachmentOrigin, composerGate)" in screen)
         listOf("pollCreateOpen", "stickerSheetOpen", "shareUserPickerOpen", "locationPickerOpen").forEach { flag ->
             assertTrue("if (composerGate == ComposerGate.COMPOSER && $flag)" in screen)
         }
