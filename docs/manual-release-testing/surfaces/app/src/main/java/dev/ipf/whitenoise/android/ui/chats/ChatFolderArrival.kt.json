@@ -18,6 +18,14 @@
         "test_ids": [
           "CHL-002"
         ]
+      },
+      {
+        "surface": "Interactive horizontal folder swipe state: rememberChatFolderSwipeState",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderArrival.kt",
+        "anchor": "internal fun rememberChatFolderSwipeState(",
+        "test_ids": [
+          "CHL-002"
+        ]
       }
     ]
   },

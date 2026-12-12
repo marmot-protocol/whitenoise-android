@@ -69,6 +69,7 @@ internal fun ChatFolderPills(
     onFolders: (() -> Unit)?,
     modifier: Modifier = Modifier,
     chatsUnreadCount: ULong? = null,
+    swipeState: ChatFolderSwipeState? = null,
 ) {
     val headerScrollState = LocalWhiteNoiseHeaderScroll.current?.state
     val scrolled by remember(headerScrollState) {
@@ -85,7 +86,7 @@ internal fun ChatFolderPills(
     val listState = rememberLazyListState()
     val folderIds = chips.map { it.folderId }
     val selectedKey = folderIds.getOrNull(selectedIndex - if (showRoot) 1 else 0) ?: ALL_CHATS_ITEM_KEY
-    val pillGlide = rememberChatFolderPillGlide(selectedKey, animationsEnabled)
+    val pillGlide = rememberChatFolderPillGlide(selectedKey, animationsEnabled, swipeState)
     val pillGlideModifier = rememberChatFolderPillGlideModifier(pillGlide)
     val placementSpec = rememberChatFolderPillPlacementSpec(animationsEnabled)
     LaunchedEffect(selectedIndex, selectedKey, showRoot, folderIds) {
@@ -110,7 +111,7 @@ internal fun ChatFolderPills(
                         .trackChatFolderPill(pillGlide, ALL_CHATS_ITEM_KEY)
                         .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = placementSpec),
                 ) {
-                    val hide = pillGlide.isGliding
+                    val hide = pillGlide.ownsAmoledBorder
                     AllChatsPill(selectedFolderId == null, chatsUnreadCount, onSelect, chips, onEditFolder, hide)
                 }
             }
@@ -134,7 +135,7 @@ internal fun ChatFolderPills(
                     onLongClick = { onEditFolder(chip.folderId) },
                     trailingCount = chip.trailingCount,
                     unreadMessageCount = if (chip.unfilteredScope) chatsUnreadCount else null,
-                    suppressAmoledBorder = pillGlide.isGliding,
+                    suppressAmoledBorder = pillGlide.ownsAmoledBorder,
                 )
             }
         }

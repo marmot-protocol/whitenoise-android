@@ -575,6 +575,7 @@ internal fun ChatListFilterChips(
     onEditFolder: (String) -> Unit = {},
     onManageFolders: (() -> Unit)? = null,
     chatsUnreadCount: ULong? = null,
+    swipeState: ChatFolderSwipeState? = null,
 ) {
     ChatFolderPills(
         chips,
@@ -583,5 +584,6 @@ internal fun ChatListFilterChips(
         onEditFolder,
         onManageFolders,
         chatsUnreadCount = chatsUnreadCount,
+        swipeState = swipeState,
     )
 }
