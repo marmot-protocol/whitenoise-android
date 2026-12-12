@@ -74,6 +74,7 @@ internal class ConversationDictationAudioChunkBuffer(
     private val queued = ArrayDeque<ConversationDictationAudioChunk>()
     internal val inFlight = mutableMapOf<Long, ConversationDictationAudioChunk>()
     private val current = ByteArray(chunkBytes)
+
     // With no replay anchor a live stream must protect short tails before closing the pipe.
     private val rotationLookaheadBytes = if (retainAnchor) 0 else minimumTailBytes
     private var rotationAt = chunkBytes - rotationLookaheadBytes
@@ -386,8 +387,10 @@ internal class ConversationDictationAudioChunkBuffer(
     }
 
     /** A partial retry must leave enough audio for the next standalone live request. */
-    private fun retryPrefixBytes(capacity: Int, available: Int): Int =
-        if (available <= capacity) available else minOf(capacity, (available - rotationLookaheadBytes).coerceAtLeast(0))
+    private fun retryPrefixBytes(
+        capacity: Int,
+        available: Int,
+    ): Int = if (available <= capacity) available else minOf(capacity, (available - rotationLookaheadBytes).coerceAtLeast(0))
 
     /** Clears volatile audio after cancellation or an unrecoverable provider failure. */
     @Synchronized
