@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.icons.Icons
@@ -47,11 +49,27 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 private const val BUBBLE_ENTER_MILLIS = 180
 private const val BUBBLE_EXIT_MILLIS = 140
+private const val COMPACT_INFORMATION_OVERLAY_MAX_CHARS = 24
 
-/** True when this notice renders inside [AnchoredConfirmationBubble] with zero measured height (#5094). */
-internal fun TransientNotice.rendersAsAnchoredOverlay(overlayInformation: Boolean): Boolean =
-    kind == TransientNoticeKind.Confirmation ||
-        (overlayInformation && kind == TransientNoticeKind.Information)
+/**
+ * True when this notice renders inside [AnchoredConfirmationBubble] with zero measured height (#5094).
+ * Only short, single-line Information notices without detail use the compact pill; longer recovery instructions
+ * stay in the full-width measured banner so they are never truncated by the pill's three-line cap.
+ */
+internal fun TransientNotice.rendersAsAnchoredOverlay(
+    overlayInformation: Boolean,
+    context: Context? = null,
+): Boolean =
+    when {
+        kind == TransientNoticeKind.Confirmation -> true
+        !overlayInformation || kind != TransientNoticeKind.Information || detail != null -> false
+        else -> {
+            val resolved = (context?.let(title::resolve) ?: (title as? AppText.Plain)?.value)?.trim()
+            resolved != null &&
+                '\n' !in resolved &&
+                resolved.codePointCount(0, resolved.length) <= COMPACT_INFORMATION_OVERLAY_MAX_CHARS
+        }
+    }
 
 /** Anchors a visual-only bubble below the slot without giving its height to the content below it. */
 @Composable

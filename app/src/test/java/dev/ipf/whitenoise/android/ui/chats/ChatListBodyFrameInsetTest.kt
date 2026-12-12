@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import android.content.Context
 import android.view.View
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -20,18 +21,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
@@ -42,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -141,6 +151,44 @@ class ChatListBodyFrameInsetTest {
         val during = captureLayoutBounds()
         assertBoundsEqual("at 2x font scale", before, during)
         assertTrue("overlay width stays bounded", (badge.right - badge.left) <= 324.dp)
+    }
+
+    /** German pinned-order recovery guidance stays in the full-width banner so the final line stays reachable at 2x. */
+    @Test
+    @Config(qualifiers = "de-w360dp-h780dp-mdpi")
+    fun germanOrderUnconfirmedRecoveryNoticeRemainsReadableAtLargeText() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val recoveryMessage = context.getString(R.string.chat_batch_order_unconfirmed)
+        val noticeState =
+            mutableStateOf<TransientNotice?>(
+                TransientNotice(
+                    id = 4L,
+                    title = AppText.Plain(recoveryMessage),
+                    kind = TransientNoticeKind.Information,
+                ),
+            )
+        render(noticeState = noticeState, fontScale = 2f)
+
+        val region = composeRule.onNodeWithTag(TOP_NOTICE_REGION_TAG).assertIsDisplayed()
+        val textNode = composeRule.onNodeWithText(recoveryMessage).assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        textNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val lastLine = layout.lineCount - 1
+        assertFalse("recovery notice must not ellipsize", layout.isLineEllipsized(lastLine))
+        assertFalse("recovery notice must not overflow", layout.hasVisualOverflow)
+
+        // Scroll the bounded top-notice region to its bottom so the final line is within the visible viewport.
+        repeat(3) {
+            region.performTouchInput { swipeUp() }
+            composeRule.waitForIdle()
+        }
+        val regionBounds = region.fetchSemanticsNode().boundsInRoot
+        val lastLineBottom = textNode.fetchSemanticsNode().positionInRoot.y + layout.getLineBottom(lastLine)
+        assertTrue(
+            "final line must reach visible bounds (lineBottom=$lastLineBottom, regionBottom=${regionBounds.bottom})",
+            lastLineBottom <= regionBounds.bottom + TOLERANCE,
+        )
     }
 
     private fun captureLayoutBounds(): LayoutBounds =
