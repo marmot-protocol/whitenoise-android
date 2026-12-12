@@ -568,7 +568,15 @@ class MessageOutboundShareTest {
     private suspend fun shareNotes(
         isCurrent: () -> Boolean = { true },
         read: suspend () -> AttachmentPlaintext,
-    ) = shareAttachmentExternally(context, "account", 0, reference("notes.md", MARKDOWN), "Share", isCurrent, read)
+    ) = shareAttachmentExternally(
+        context,
+        "account",
+        0,
+        reference("notes.md", MARKDOWN),
+        "Share",
+        isCurrent,
+        plaintext = read,
+    )
 
     private fun registerShareTarget(mediaType: String) {
         val application = ApplicationInfo().apply { packageName = SHARE_TARGET_PACKAGE }

@@ -49,16 +49,17 @@ internal fun sharedPlaintextIdentifierTag(
     createKeyIfMissing: Boolean = true,
 ): String? {
     val normalized = value.trim().lowercase(Locale.ROOT)
-    if (normalized.isEmpty()) return null
     val key =
-        if (createKeyIfMissing) {
-            sharedPlaintextKey(context.noBackupFilesDir)
-        } else {
-            existingSharedPlaintextKeyOrNull(context.noBackupFilesDir) ?: return null
+        when {
+            normalized.isEmpty() -> null
+            createKeyIfMissing -> sharedPlaintextKey(context.noBackupFilesDir)
+            else -> existingSharedPlaintextKeyOrNull(context.noBackupFilesDir)
         }
-    val mac = Mac.getInstance(SHARE_MAC).apply { init(SecretKeySpec(key, SHARE_MAC)) }
-    val digest = mac.doFinal("$domain\u0000$normalized".encodeToByteArray())
-    return digest.take(IDENTIFIER_TAG_BYTES).joinToString("") { "%02x".format(it.toInt() and UNSIGNED_BYTE_MASK) }
+    return key?.let { bytes ->
+        val mac = Mac.getInstance(SHARE_MAC).apply { init(SecretKeySpec(bytes, SHARE_MAC)) }
+        val digest = mac.doFinal("$domain\u0000$normalized".encodeToByteArray())
+        digest.take(IDENTIFIER_TAG_BYTES).joinToString("") { "%02x".format(it.toInt() and UNSIGNED_BYTE_MASK) }
+    }
 }
 
 /** Identifies older staged names for cleanup and new transcript staging outside the FileProvider roots. */

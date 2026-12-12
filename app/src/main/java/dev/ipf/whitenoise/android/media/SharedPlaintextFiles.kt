@@ -16,7 +16,7 @@ private const val MAX_SHARE_EXTENSION_LENGTH = 12
 private const val ACCOUNT_ONLY = "owner:"
 private val sessionGeneration = AtomicLong()
 private val accountGenerations = ConcurrentHashMap<String, AtomicLong>()
-private val sharedPlaintextMutex = Mutex()
+internal val sharedPlaintextMutex = Mutex()
 private val pendingLiveWipes = mutableSetOf<String>()
 internal const val WIPE_PREFERENCES = "shared_plaintext_wipe"
 private const val PENDING_WIPES = "pending_account_prefixes"
@@ -42,12 +42,6 @@ internal fun captureSharedPlaintextWrite(accountRef: String): SharedPlaintextWri
     val owner = legacySharedPlaintextPrefix(accountRef)
     return SharedPlaintextWrite(owner, sessionGeneration.get(), accountGenerations[owner]?.get() ?: 0L)
 }
-
-/** Runs [block] off the main thread under the shared-plaintext mutex so cleanup and writers stay serialized. */
-internal suspend fun <T> withSharedPlaintextLock(block: suspend () -> T): T =
-    withContext(Dispatchers.IO) {
-        sharedPlaintextMutex.withLock { block() }
-    }
 
 /** Serializes publication with cleanup and rejects a writer retired by either its account wipe or session teardown. */
 internal suspend fun <T> withSharedPlaintextWrite(

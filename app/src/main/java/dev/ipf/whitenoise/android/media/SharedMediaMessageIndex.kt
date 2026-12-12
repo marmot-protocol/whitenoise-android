@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.media
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val SHARED_MEDIA_MESSAGE_INDEX = "shared_media_message_index"
@@ -73,7 +76,7 @@ internal fun pruneMissingSharedMediaIndexEntries(context: Context) {
 
 /**
  * Fences in-flight publications and then revokes FileProvider grants and deletes every tracked `shared_media/` file
- * belonging to [messageIdsHex] or [ciphertextSha256]. Serializes with writers via [withSharedPlaintextLock].
+ * belonging to [messageIdsHex] or [ciphertextSha256]. Serializes with writers via [sharedPlaintextMutex].
  */
 internal suspend fun purgeMessageSharedPlaintext(
     context: Context,
@@ -83,8 +86,10 @@ internal suspend fun purgeMessageSharedPlaintext(
 ): Set<String> {
     if (messageIdsHex.isEmpty() && ciphertextSha256.isEmpty()) return emptySet()
     AttachmentCachePublication.fenceMessagePublications(messageIdsHex, ciphertextSha256)
-    return withSharedPlaintextLock {
-        purgeTrackedSharedMediaLocked(context, messageIdsHex, ciphertextSha256, onFailure)
+    return withContext(Dispatchers.IO) {
+        sharedPlaintextMutex.withLock {
+            purgeTrackedSharedMediaLocked(context, messageIdsHex, ciphertextSha256, onFailure)
+        }
     }
 }
 
