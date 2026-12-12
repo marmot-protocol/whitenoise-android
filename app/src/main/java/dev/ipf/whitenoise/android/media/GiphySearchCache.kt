@@ -33,8 +33,9 @@ private fun giphySearchCacheKey(
 }
 
 /** Builds a trending cache key for [offset], or returns null when [offset] is negative. */
-private fun giphyTrendingCacheKey(offset: Int): GiphyCacheKey? =
-    if (offset < 0) null else GiphyCacheKey(GiphyCacheMode.Trending, "", "", offset)
+private fun giphyTrendingCacheKey(offset: Int): GiphyCacheKey? {
+    return if (offset < 0) null else GiphyCacheKey(GiphyCacheMode.Trending, "", "", offset)
+}
 
 /** Drops expired entries from [entries] while the caller holds the cache lock. */
 private fun pruneExpiredGiphyEntries(
