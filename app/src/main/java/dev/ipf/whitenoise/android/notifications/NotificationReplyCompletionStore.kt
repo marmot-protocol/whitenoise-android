@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.notifications
 import android.content.Context
 import android.content.SharedPreferences
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
+import dev.ipf.whitenoise.android.state.readPrefSafe
 
 internal data class NotificationReplyRecoveryBoundary(
     val timelineAt: ULong,
@@ -15,17 +16,18 @@ internal enum class NotificationReplyAbandonedOutcome {
 }
 
 /** Reply receipts; each one written with an [owner], the reply's account digest, can be removed by account. */
+@Suppress("TooManyFunctions")
 internal class NotificationReplyCompletionStore(
     private val preferences: SharedPreferences,
     private val owner: String? = null,
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
 ) {
-    fun isCompleted(key: String): Boolean = completedAt(key) != null
+    fun isCompleted(key: String): Boolean = readTimestamp(completedStorageKey(key)) != null
 
-    fun hasStarted(key: String): Boolean = startedAt(key) != null
+    fun hasStarted(key: String): Boolean = readTimestamp(startedStorageKey(key)) != null
 
     fun abandonedOutcome(key: String): NotificationReplyAbandonedOutcome? =
-        readString(abandonedOutcomeStorageKey(key))
+        readString(ABANDONED_OUTCOME_KEY_PREFIX + key)
             ?.let { stored -> NotificationReplyAbandonedOutcome.entries.firstOrNull { it.name == stored } }
 
     fun startedRecoveryState(key: String): NotificationReplyRecoveryState? =
@@ -38,16 +40,16 @@ internal class NotificationReplyCompletionStore(
             if (!hasStarted(key)) return@synchronized NotificationReplyRecoveryLookup.NotStarted
             val state = recoveryState(key) ?: return@synchronized NotificationReplyRecoveryLookup.Indeterminate
             NotificationReplyRecoveryLookup.Ready(
-                NotificationReplyRecoverySnapshot(
-                    recoveryState = state,
-                    nextAttemptBoundary = nextRecoveryBoundary(key, state),
-                ),
+                NotificationReplyRecoverySnapshot(state, nextRecoveryBoundary(key, state)),
             )
         }
 
-    fun recoverySnapshot(key: String): NotificationReplyRecoverySnapshot? = (recoveryLookup(key) as? NotificationReplyRecoveryLookup.Ready)?.snapshot
+    fun recoverySnapshot(key: String): NotificationReplyRecoverySnapshot? =
+        when (val lookup = recoveryLookup(key)) {
+            is NotificationReplyRecoveryLookup.Ready -> lookup.snapshot
+            else -> null
+        }
 
-    /** Computes the send window without creating a durable receipt for work that has not reached native. */
     fun plannedBoundary(
         scope: String,
         proposed: NotificationReplyRecoveryBoundary,
@@ -58,15 +60,11 @@ internal class NotificationReplyCompletionStore(
         scope: String,
         recoveryBoundary: NotificationReplyRecoveryBoundary,
     ): NotificationReplyRecoveryBoundary? {
-        if (
+        val invalid =
             scope.isBlank() ||
-            recoveryBoundary.timelineAt > Long.MAX_VALUE.toULong() ||
-            !MESSAGE_ID.matches(recoveryBoundary.messageIdHex)
-        ) {
-            return null
-        }
-        // Persist and compare boundaries in lowercase so the fence orders consistently
-        // against the engine's canonical (lowercase) timeline ids.
+                recoveryBoundary.timelineAt > Long.MAX_VALUE.toULong() ||
+                !MESSAGE_ID.matches(recoveryBoundary.messageIdHex)
+        if (invalid) return null
         val canonicalBoundary = recoveryBoundary.copy(messageIdHex = recoveryBoundary.messageIdHex.lowercase())
         val now = nowMillis()
         return synchronized(STATE_LOCK) {
@@ -75,19 +73,17 @@ internal class NotificationReplyCompletionStore(
             val sequence = previousSequence + 1L
             val persistedBoundary = strictlyLaterBoundary(scope, canonicalBoundary) ?: return@synchronized null
             val persisted =
-                preferences
-                    .edit()
-                    .putLong(NEXT_RECOVERY_SEQUENCE_KEY, sequence)
-                    .putLong(startedStorageKey(key), now)
-                    .putLong(recoveryTimelineAtStorageKey(key), persistedBoundary.timelineAt.toLong())
-                    .putString(recoveryMessageIdStorageKey(key), persistedBoundary.messageIdHex)
-                    .putString(recoveryScopeStorageKey(key), scope)
-                    .putLong(recoverySequenceStorageKey(key), sequence)
-                    .remove(abandonedStorageKey(key))
-                    .remove(abandonedOutcomeStorageKey(key))
-                    .remove(committedMessageIdStorageKey(key))
-                    .owned(key)
-                    .commit()
+                commitEdit {
+                    putLong(NEXT_RECOVERY_SEQUENCE_KEY, sequence)
+                        .putLong(startedStorageKey(key), now)
+                        .putLong(recoveryTimelineAtStorageKey(key), persistedBoundary.timelineAt.toLong())
+                        .putString(recoveryMessageIdStorageKey(key), persistedBoundary.messageIdHex)
+                        .putString(RECOVERY_SCOPE_KEY_PREFIX + key, scope)
+                        .putLong(recoverySequenceStorageKey(key), sequence)
+                        .removePrefixed(key, ABANDONED_PREFIXES)
+                        .remove(COMMITTED_MESSAGE_ID_KEY_PREFIX + key)
+                        .putRecordOwner(key, owner)
+                }
             if (persisted) {
                 pruneUnneededRecoveryStates()
                 persistedBoundary
@@ -97,7 +93,6 @@ internal class NotificationReplyCompletionStore(
         }
     }
 
-    /** Clears this unstarted attempt while retaining recovery boundaries needed by earlier replies. */
     fun retireUnsentAttempt(
         key: String,
         boundary: NotificationReplyRecoveryBoundary,
@@ -107,9 +102,7 @@ internal class NotificationReplyCompletionStore(
             if (!hasStarted(key) || state.boundary != boundary || state.committedMessageIdHex != null) {
                 return@synchronized false
             }
-            val saved = preferences.edit().remove(startedStorageKey(key)).commit()
-            if (saved) pruneUnneededRecoveryStates()
-            saved
+            commitEdit { remove(startedStorageKey(key)) }.also { if (it) pruneUnneededRecoveryStates() }
         }
 
     fun markCommittedMessage(
@@ -117,30 +110,22 @@ internal class NotificationReplyCompletionStore(
         messageIdHex: String,
     ): Boolean {
         if (!MESSAGE_ID.matches(messageIdHex)) return false
-        val canonicalMessageId = messageIdHex.lowercase()
+        val canonical = messageIdHex.lowercase()
         return synchronized(STATE_LOCK) {
             if (!hasStarted(key)) return@synchronized false
-            preferences
-                .edit()
-                .putString(committedMessageIdStorageKey(key), canonicalMessageId)
-                .owned(key)
-                .commit()
+            commitEdit { putString(COMMITTED_MESSAGE_ID_KEY_PREFIX + key, canonical).putRecordOwner(key, owner) }
         }
     }
 
     fun markCompleted(key: String) {
         val now = nowMillis()
         synchronized(STATE_LOCK) {
-            preferences
-                .edit()
-                .putLong(completedStorageKey(key), now)
-                .remove(abandonedStorageKey(key))
-                .remove(abandonedOutcomeStorageKey(key))
-                .remove(startedStorageKey(key))
-                .owned(key)
-                .commit()
-            // Keep the recovery boundary until no older active request needs it
-            // as an upper fence.
+            commitEdit {
+                putLong(completedStorageKey(key), now)
+                    .removePrefixed(key, ABANDONED_PREFIXES)
+                    .remove(startedStorageKey(key))
+                    .putRecordOwner(key, owner)
+            }
             pruneUnneededRecoveryStates()
         }
     }
@@ -152,46 +137,34 @@ internal class NotificationReplyCompletionStore(
         val now = nowMillis()
         return synchronized(STATE_LOCK) {
             val retainRecoveryFence = recoveryStateIsRequiredFence(key)
-            var editor =
-                preferences
-                    .edit()
-                    .putLong(abandonedStorageKey(key), now)
-                    .putString(abandonedOutcomeStorageKey(key), outcome.name)
-                    .remove(startedStorageKey(key))
-                    .remove(committedMessageIdStorageKey(key))
-                    .owned(key)
-            if (!retainRecoveryFence) editor = removeRecoveryState(editor, key)
-            val persisted = editor.commit()
+            val persisted =
+                commitEdit {
+                    putLong(ABANDONED_KEY_PREFIX + key, now)
+                        .putString(ABANDONED_OUTCOME_KEY_PREFIX + key, outcome.name)
+                        .remove(startedStorageKey(key))
+                        .remove(COMMITTED_MESSAGE_ID_KEY_PREFIX + key)
+                        .putRecordOwner(key, owner)
+                    if (!retainRecoveryFence) removePrefixed(key, RECOVERY_PREFIXES)
+                }
             if (persisted) pruneUnneededRecoveryStates()
             persisted
         }
     }
 
-    /**
-     * Forgets every record of cancelled replies, including their recovery message ids, then drops recovery fences
-     * that no remaining active reply needs.
-     */
     fun forget(keys: Collection<String>) {
         if (keys.isEmpty()) return
         synchronized(STATE_LOCK) {
-            val editor = preferences.edit()
-            keys.forEach { key ->
-                removeRecoveryState(editor, key)
-                    .remove(completedStorageKey(key))
-                    .remove(abandonedStorageKey(key))
-                    .remove(abandonedOutcomeStorageKey(key))
-                    .removeRecordOwner(key)
-            }
-            check(editor.commit()) { "reply cleanup not saved" }
+            val saved =
+                commitEdit {
+                    keys.forEach { key ->
+                        removePrefixed(key, ALL_RECORD_PREFIXES).removeRecordOwner(key)
+                    }
+                }
+            check(saved) { "reply cleanup not saved" }
             pruneUnneededRecoveryStates()
         }
     }
 
-    /**
-     * Forgets the replies owned by accounts [match] accepts, whether or not WorkManager still holds their work. On
-     * Sign Out & Wipe, finished replies written before owners were recorded go too once past the stale horizon;
-     * an unfinished one keeps its receipt, which may belong to another account's live reply.
-     */
     fun removeAccounts(match: AccountResidueMatch) {
         synchronized(STATE_LOCK) {
             val stored = preferences.all
@@ -207,49 +180,54 @@ internal class NotificationReplyCompletionStore(
                 val key = TERMINAL_KEY_PREFIXES.map(storageKey::removePrefix).minBy { it.length }
                 key.takeIf { it != storageKey && at is Long && at < staleBefore && !stored.isOwned(it) }
             }
-        val editor = preferences.edit()
-        finished.filterNot(::hasStarted).forEach { key ->
-            editor
-                .remove(completedStorageKey(key))
-                .remove(abandonedStorageKey(key))
-                .remove(abandonedOutcomeStorageKey(key))
-        }
-        check(editor.commit()) { "reply cleanup not saved" }
+        val saved =
+            commitEdit {
+                finished.filterNot(::hasStarted).forEach { key ->
+                    remove(completedStorageKey(key)).removePrefixed(key, ABANDONED_PREFIXES)
+                }
+            }
+        check(saved) { "reply cleanup not saved" }
         pruneUnneededRecoveryStates()
     }
 
-    private fun SharedPreferences.Editor.owned(key: String) = putRecordOwner(key, owner)
+    private inline fun commitEdit(block: SharedPreferences.Editor.() -> Unit): Boolean {
+        val editor = preferences.edit()
+        editor.block()
+        return editor.commit()
+    }
+
+    private fun SharedPreferences.Editor.removePrefixed(
+        key: String,
+        prefixes: List<String>,
+    ): SharedPreferences.Editor = apply { prefixes.forEach { remove(it + key) } }
+
+    private fun keysWithPrefix(prefix: String): Sequence<String> =
+        preferences.all.keys
+            .asSequence()
+            .filter { it.startsWith(prefix) }
+            .map { it.removePrefix(prefix) }
 
     private fun strictlyLaterBoundary(
         scope: String,
         proposed: NotificationReplyRecoveryBoundary,
     ): NotificationReplyRecoveryBoundary? {
         val latest =
-            preferences.all.keys
-                .asSequence()
-                .filter { it.startsWith(RECOVERY_SEQUENCE_KEY_PREFIX) }
-                .map { it.removePrefix(RECOVERY_SEQUENCE_KEY_PREFIX) }
+            keysWithPrefix(RECOVERY_SEQUENCE_KEY_PREFIX)
                 .mapNotNull(::recoveryState)
                 .filter { it.scope == scope }
                 .map { it.boundary }
-                .maxWithOrNull(compareBy({ it.timelineAt }, { it.messageIdHex }))
+                .maxWithOrNull(BOUNDARY_COMPARATOR)
                 ?: return proposed
-        if (compareRecoveryBoundaries(proposed, latest) > 0) return proposed
+        if (BOUNDARY_COMPARATOR.compare(proposed, latest) > 0) return proposed
         if (latest.timelineAt >= Long.MAX_VALUE.toULong()) return null
-        return NotificationReplyRecoveryBoundary(
-            timelineAt = latest.timelineAt + 1uL,
-            messageIdHex = MAX_MESSAGE_ID,
-        )
+        return NotificationReplyRecoveryBoundary(latest.timelineAt + 1uL, MAX_MESSAGE_ID)
     }
 
     private fun nextRecoveryBoundary(
         key: String,
         recoveryState: NotificationReplyRecoveryState,
     ): NotificationReplyRecoveryBoundary? =
-        preferences.all.keys
-            .asSequence()
-            .filter { it.startsWith(RECOVERY_SEQUENCE_KEY_PREFIX) }
-            .map { it.removePrefix(RECOVERY_SEQUENCE_KEY_PREFIX) }
+        keysWithPrefix(RECOVERY_SEQUENCE_KEY_PREFIX)
             .filter { it != key }
             .mapNotNull(::recoveryState)
             .filter { it.scope == recoveryState.scope && it.sequence > recoveryState.sequence }
@@ -258,102 +236,51 @@ internal class NotificationReplyCompletionStore(
 
     private fun recoveryState(key: String): NotificationReplyRecoveryState? {
         val timelineAt =
-            readLong(recoveryTimelineAtStorageKey(key), MISSING_TIMESTAMP)
-                .takeUnless { it == MISSING_TIMESTAMP || it < 0L }
+            readLong(recoveryTimelineAtStorageKey(key), MISSING_LONG)
+                .takeUnless { it == MISSING_LONG || it < 0L }
                 ?.toULong()
                 ?: return null
-        val messageId =
-            readString(recoveryMessageIdStorageKey(key))
-                ?.takeIf(MESSAGE_ID::matches)
-                ?: return null
-        val scope = readString(recoveryScopeStorageKey(key))?.takeIf { it.isNotBlank() } ?: return null
+        val messageId = readString(recoveryMessageIdStorageKey(key))?.takeIf(MESSAGE_ID::matches) ?: return null
+        val scope = readString(RECOVERY_SCOPE_KEY_PREFIX + key)?.takeIf(String::isNotBlank) ?: return null
         val sequence =
-            readLong(recoverySequenceStorageKey(key), MISSING_SEQUENCE)
-                .takeUnless { it == MISSING_SEQUENCE || it <= 0L }
+            readLong(recoverySequenceStorageKey(key), MISSING_LONG)
+                .takeUnless { it == MISSING_LONG || it <= 0L }
                 ?: return null
         return NotificationReplyRecoveryState(
-            boundary = NotificationReplyRecoveryBoundary(timelineAt = timelineAt, messageIdHex = messageId),
+            boundary = NotificationReplyRecoveryBoundary(timelineAt, messageId),
             scope = scope,
             sequence = sequence,
-            committedMessageIdHex = readString(committedMessageIdStorageKey(key)),
+            committedMessageIdHex = readString(COMMITTED_MESSAGE_ID_KEY_PREFIX + key),
         )
     }
 
-    private fun completedAt(key: String): Long? =
-        readLong(completedStorageKey(key), MISSING_TIMESTAMP)
-            .takeUnless { it == MISSING_TIMESTAMP }
+    private fun readTimestamp(key: String): Long? = readLong(key, MISSING_LONG).takeUnless { it == MISSING_LONG }
 
-    private fun startedAt(key: String): Long? =
-        readLong(startedStorageKey(key), MISSING_TIMESTAMP)
-            .takeUnless { it == MISSING_TIMESTAMP }
-
-    // getLong/getString throw if a value was persisted under a different type — treat any
-    // such legacy mismatch as absent rather than let it crash the recovery path.
     private fun readLong(
         key: String,
         default: Long,
-    ): Long =
-        try {
-            preferences.getLong(key, default)
-        } catch (_: ClassCastException) {
-            default
-        }
+    ): Long = readPrefSafe(default) { preferences.getLong(key, default) }
 
-    private fun readString(key: String): String? =
-        try {
-            preferences.getString(key, null)
-        } catch (_: ClassCastException) {
-            null
-        }
+    private fun readString(key: String): String? = readPrefSafe(null) { preferences.getString(key, null) }
 
     private fun pruneUnneededRecoveryStates() {
-        val terminalKeys =
-            preferences.all.keys
-                .asSequence()
-                .filter { it.startsWith(RECOVERY_SEQUENCE_KEY_PREFIX) }
-                .map { it.removePrefix(RECOVERY_SEQUENCE_KEY_PREFIX) }
+        val prunable =
+            keysWithPrefix(RECOVERY_SEQUENCE_KEY_PREFIX)
                 .filterNot(::hasStarted)
+                .filterNot(::recoveryStateIsRequiredFence)
                 .toList()
-        val prunableKeys = terminalKeys.filterNot(::recoveryStateIsRequiredFence)
-        if (prunableKeys.isEmpty()) return
-        val editor = preferences.edit()
-        prunableKeys.forEach { key -> removeRecoveryState(editor, key) }
-        editor.commit()
+        if (prunable.isEmpty()) return
+        commitEdit { prunable.forEach { removePrefixed(it, RECOVERY_PREFIXES) } }
     }
 
     private fun recoveryStateIsRequiredFence(key: String): Boolean {
         val terminalState = recoveryState(key) ?: return false
-        return preferences.all.keys
-            .asSequence()
-            .filter { it.startsWith(STARTED_KEY_PREFIX) }
-            .map { it.removePrefix(STARTED_KEY_PREFIX) }
+        return keysWithPrefix(STARTED_KEY_PREFIX)
             .filter { it != key }
             .any { activeKey ->
                 val active = recoveryState(activeKey) ?: return@any true
                 active.scope == terminalState.scope && active.sequence < terminalState.sequence
             }
-    }
-
-    private fun removeRecoveryState(key: String): SharedPreferences.Editor = removeRecoveryState(preferences.edit(), key)
-
-    private fun removeRecoveryState(
-        editor: SharedPreferences.Editor,
-        key: String,
-    ): SharedPreferences.Editor =
-        editor
-            .remove(startedStorageKey(key))
-            .remove(recoveryTimelineAtStorageKey(key))
-            .remove(recoveryMessageIdStorageKey(key))
-            .remove(recoveryScopeStorageKey(key))
-            .remove(recoverySequenceStorageKey(key))
-            .remove(committedMessageIdStorageKey(key))
-
-    private fun compareRecoveryBoundaries(
-        left: NotificationReplyRecoveryBoundary,
-        right: NotificationReplyRecoveryBoundary,
-    ): Int {
-        val timelineComparison = left.timelineAt.compareTo(right.timelineAt)
-        return if (timelineComparison != 0) timelineComparison else left.messageIdHex.compareTo(right.messageIdHex)
     }
 
     companion object {
@@ -369,13 +296,24 @@ internal class NotificationReplyCompletionStore(
         private const val COMMITTED_MESSAGE_ID_KEY_PREFIX = "committed_message_id_"
         private const val NEXT_RECOVERY_SEQUENCE_KEY = "next_recovery_sequence"
         private val TERMINAL_KEY_PREFIXES = listOf(COMPLETED_KEY_PREFIX, ABANDONED_KEY_PREFIX)
-        private const val MISSING_TIMESTAMP = Long.MIN_VALUE
-        private const val MISSING_SEQUENCE = Long.MIN_VALUE
+        private val ABANDONED_PREFIXES = listOf(ABANDONED_KEY_PREFIX, ABANDONED_OUTCOME_KEY_PREFIX)
+        private val RECOVERY_PREFIXES =
+            listOf(
+                STARTED_KEY_PREFIX,
+                RECOVERY_TIMELINE_AT_KEY_PREFIX,
+                RECOVERY_MESSAGE_ID_KEY_PREFIX,
+                RECOVERY_SCOPE_KEY_PREFIX,
+                RECOVERY_SEQUENCE_KEY_PREFIX,
+                COMMITTED_MESSAGE_ID_KEY_PREFIX,
+            )
+        private val ALL_RECORD_PREFIXES = RECOVERY_PREFIXES + COMPLETED_KEY_PREFIX + ABANDONED_PREFIXES
+        private const val MISSING_LONG = Long.MIN_VALUE
         private val MESSAGE_ID = Regex("[0-9a-fA-F]{64}")
         private val MAX_MESSAGE_ID = "f".repeat(64)
+        private val BOUNDARY_COMPARATOR =
+            compareBy<NotificationReplyRecoveryBoundary>({ it.timelineAt }, { it.messageIdHex })
         private val STATE_LOCK = Any()
 
-        /** Opens the store; receipts it writes carry [ownerToken], the digest of the reply's account, when known. */
         fun create(
             context: Context,
             ownerToken: String? = null,
@@ -387,20 +325,12 @@ internal class NotificationReplyCompletionStore(
 
         internal fun completedStorageKey(key: String): String = COMPLETED_KEY_PREFIX + key
 
-        private fun abandonedStorageKey(key: String): String = ABANDONED_KEY_PREFIX + key
-
-        private fun abandonedOutcomeStorageKey(key: String): String = ABANDONED_OUTCOME_KEY_PREFIX + key
-
         internal fun startedStorageKey(key: String): String = STARTED_KEY_PREFIX + key
 
         internal fun recoveryTimelineAtStorageKey(key: String): String = RECOVERY_TIMELINE_AT_KEY_PREFIX + key
 
         internal fun recoveryMessageIdStorageKey(key: String): String = RECOVERY_MESSAGE_ID_KEY_PREFIX + key
 
-        private fun recoveryScopeStorageKey(key: String): String = RECOVERY_SCOPE_KEY_PREFIX + key
-
         internal fun recoverySequenceStorageKey(key: String): String = RECOVERY_SEQUENCE_KEY_PREFIX + key
-
-        private fun committedMessageIdStorageKey(key: String): String = COMMITTED_MESSAGE_ID_KEY_PREFIX + key
     }
 }
