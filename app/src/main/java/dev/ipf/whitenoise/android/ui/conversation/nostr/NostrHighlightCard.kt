@@ -43,6 +43,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.WebLinkConfirmation
+import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicHeight
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.openMarkdownLink
@@ -90,7 +91,7 @@ internal fun LoadedHighlightCardBody(
                 ).minimumInteractiveComponentSize()
                 .testTag(NOSTR_NOTE_PREVIEW_ACTION_TAG)
         Row(
-            modifier = interactiveModifier.height(IntrinsicSize.Min).padding(vertical = 2.dp),
+            modifier = interactiveModifier.boundedIntrinsicHeight(IntrinsicSize.Min).padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
         ) {
             Box(
@@ -192,7 +193,7 @@ private fun HighlightSectionHeading(label: String) {
 private fun HighlightQuoteChunk(chunk: String) {
     val barColor = MaterialTheme.colorScheme.outline
     Row(
-        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        modifier = Modifier.fillMaxWidth().boundedIntrinsicHeight(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
     ) {
         Box(
