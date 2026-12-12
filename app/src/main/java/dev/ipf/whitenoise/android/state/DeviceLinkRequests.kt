@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.NewDeviceLinkStateFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * A link request on one of this installation's profiles, named by MDK's opaque prompt id. [open] says whether it
@@ -180,6 +181,9 @@ internal class DeviceLinkRequestWatcher(
     /** How many command results each profile has had published, so a read begun before one can tell it is stale. */
     private var accepted = emptyMap<String, Long>()
 
+    /** Advances on account removal so reads begun before removal never re-publish or re-watch removed accounts. */
+    private val removalGeneration = AtomicLong(0L)
+
     // Serializes read-and-publish so an older read can never replace a newer one.
     private val reads = Mutex()
 
@@ -200,8 +204,9 @@ internal class DeviceLinkRequestWatcher(
     suspend fun refresh(accounts: List<String>) {
         reads.withLock {
             val before = accepted
+            val beforeRemoval = removalGeneration.get()
             val read = accounts.mapNotNull { account -> read(account)?.let { account to it } }.toMap()
-            if (!owns()) return
+            if (!owns() || removalGeneration.get() != beforeRemoval) return
             // A command result published meanwhile is newer than these reads, so it stays.
             val fresh = read.filterKeys { accepted[it] == before[it] }
             successfulReads = successfulReads.counted(fresh.keys)
@@ -212,6 +217,7 @@ internal class DeviceLinkRequestWatcher(
 
     /** Removes the wiped profile and retires reads started before the wipe. */
     fun forgetAccount(accountRef: String) {
+        removalGeneration.incrementAndGet()
         attempts?.forget(accountRef)
         unanswered = unanswered - accountRef
         records?.unanswered?.removeAccounts { it == accountRef }
@@ -223,6 +229,7 @@ internal class DeviceLinkRequestWatcher(
 
     /** Durably removes persisted and in-memory link-request records for every account [match] selects. */
     fun removeAccounts(match: AccountResidueMatch) {
+        removalGeneration.incrementAndGet()
         records?.attempts?.removeAccounts(match::label)
         records?.unanswered?.removeAccounts(match::label)
         val remainingUnanswered = unanswered.filterKeys { !match.label(it) }
@@ -241,8 +248,10 @@ internal class DeviceLinkRequestWatcher(
     suspend fun reread(accountRef: String) {
         reads.withLock {
             val before = accepted[accountRef]
+            val beforeRemoval = removalGeneration.get()
             val snapshot = read(accountRef)
-            if (snapshot != null && owns() && accepted[accountRef] == before) {
+            val current = snapshot != null && owns() && accepted[accountRef] == before
+            if (current && removalGeneration.get() == beforeRemoval) {
                 successfulReads = successfulReads.counted(setOf(accountRef))
                 publish(snapshots + (accountRef to snapshot))
             }

@@ -13,6 +13,7 @@ internal class LegacyDraftMigrationSource(
 ) {
     private val app = context.applicationContext
     private val lock = Any()
+    private var pendingRemovalPersistence = false
     private val store =
         KeystoreSecureStore(
             context = app,
@@ -32,7 +33,9 @@ internal class LegacyDraftMigrationSource(
         synchronized(lock) {
             runCatching {
                 val remaining = store.readAll() - key
-                if (remaining.isEmpty()) store.clearDurably() else store.replaceAllDurably(remaining)
+                val saved = if (remaining.isEmpty()) store.clearDurably() else store.replaceAllDurably(remaining)
+                if (saved) pendingRemovalPersistence = false
+                saved
             }.getOrDefault(false)
         }
 
@@ -45,15 +48,16 @@ internal class LegacyDraftMigrationSource(
                     if (match.emptyInventory) store.clearDurably()
                     return
                 }
-            if (existing.isEmpty()) return
+            if (existing.isEmpty() && !pendingRemovalPersistence) return
             val remaining =
                 if (match.emptyInventory) {
                     emptyMap()
                 } else {
                     existing.filterKeys { key -> !matchesAccount(key, match) }
                 }
-            if (remaining.size != existing.size) {
+            if (remaining.size != existing.size || pendingRemovalPersistence) {
                 val saved = if (remaining.isEmpty()) store.clearDurably() else store.replaceAllDurably(remaining)
+                pendingRemovalPersistence = !saved
                 check(saved) { "legacy draft cleanup not saved" }
             }
         }

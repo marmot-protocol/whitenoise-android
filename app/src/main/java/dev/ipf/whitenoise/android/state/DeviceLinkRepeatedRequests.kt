@@ -70,6 +70,7 @@ internal class DeviceLinkRequestHistory(
     context: Context,
 ) {
     private val lock = Any()
+    private val pendingRemovedAccounts = mutableSetOf<String>()
     private val preferences = context.getSharedPreferences("device_link_request_history", Context.MODE_PRIVATE)
 
     fun read(): Map<String, Map<String, Long>> =
@@ -92,6 +93,7 @@ internal class DeviceLinkRequestHistory(
         commit: Boolean = false,
     ) {
         synchronized(lock) {
+            pendingRemovedAccounts.removeAll(history.keys)
             val edit = preferences.edit().clear()
             history.forEach { (account, requests) ->
                 edit.putStringSet(account, requests.mapTo(mutableSetOf()) { (prompt, seen) -> "$seen:$prompt" })
@@ -104,10 +106,17 @@ internal class DeviceLinkRequestHistory(
     fun removeAccounts(removeAccount: (String) -> Boolean) {
         synchronized(lock) {
             val stale = preferences.all.keys.filter(removeAccount)
-            if (stale.isEmpty()) return
+            val toRemove = stale + pendingRemovedAccounts
+            if (toRemove.isEmpty()) return
             val edit = preferences.edit()
-            stale.forEach(edit::remove)
-            check(edit.commit()) { "device link request history cleanup not saved" }
+            toRemove.forEach(edit::remove)
+            val saved = edit.commit()
+            if (saved) {
+                pendingRemovedAccounts.clear()
+            } else {
+                pendingRemovedAccounts.addAll(stale)
+                error("device link request history cleanup not saved")
+            }
         }
     }
 }

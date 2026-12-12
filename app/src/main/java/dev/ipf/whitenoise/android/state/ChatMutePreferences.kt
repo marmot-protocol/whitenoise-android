@@ -38,6 +38,7 @@ class ChatMutePreferences(
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
 ) {
     private val mutationLock = Any()
+    private var pendingRemovalPersistence = false
     private val _state = MutableStateFlow(ChatNotificationState(readNotificationModes(preferences)))
     val state: StateFlow<ChatNotificationState> = _state.asStateFlow()
 
@@ -106,7 +107,7 @@ class ChatMutePreferences(
                 updated.size != currentModes.size ||
                     legacyMuted.size != currentMuted.size ||
                     legacyExpiries.size != currentExpiries.size
-            if (!changed) return
+            if (!changed && !pendingRemovalPersistence) return
             // Recreate each transaction even when a failed commit already changed preference
             // memory. Bound retries so persistent disk failure cannot stall native-wipe cleanup.
             val persisted =
@@ -117,8 +118,11 @@ class ChatMutePreferences(
                         .commit()
                 }
             if (!persisted) {
+                pendingRemovalPersistence = true
                 android.util.Log.w("ChatMutePreferences", "Could not persist erased account notification choices")
                 check(!throwOnFailure) { "chat mute cleanup not saved" }
+            } else {
+                pendingRemovalPersistence = false
             }
             _state.value = ChatNotificationState(updated)
         }
