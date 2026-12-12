@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.chats
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -11,16 +12,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -37,13 +34,12 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal const val CHAT_FOLDER_TRANSITION_MILLIS = APP_MOTION_OPEN_MILLIS
 internal val ChatFolderTransitionEasing: Easing = FastOutSlowInEasing
+internal val ChatFolderSwipeSettleEasing: Easing = LinearOutSlowInEasing
 private val CHAT_FOLDER_FALLBACK_SLIDE = 36.dp
 private val CHAT_FOLDER_PAGE_GUTTER = 16.dp
 
@@ -113,129 +109,6 @@ internal fun chatFolderSlideOffsets(
     val incomingX = span * sign * (1f - p)
     val outgoingX = if (hasDepartingSnapshot) -span * sign * p else 0f
     return ChatFolderSlideOffsets(outgoingX = outgoingX, incomingX = incomingX)
-}
-
-/**
- * Shared draw-phase state coupling an interactive horizontal chat-list drag to the folder pill strip
- * and seeding [ChatFolderTransitionState] on release for a zero-jump handoff.
- */
-@Stable
-internal class ChatFolderSwipeState {
-    internal var dragOffsetPx by mutableFloatStateOf(0f)
-    internal var scrubFromPillKey: String? = null
-    internal var scrubTargetPillKey: String? = null
-    internal var scrubFraction by mutableFloatStateOf(0f)
-    internal var isScrubbing by mutableStateOf(false)
-    internal var committedSeedFolderKey: String? = null
-    internal var committedSeedProgress: Float = 0f
-    internal var committedSeedPillRect: Rect? = null
-    internal var committedSeedPillProgress: Float = 0f
-    internal var livePillRectProvider: (() -> Rect?)? = null
-    internal var avatarSelect: ((String?) -> Unit)? = null
-    internal var hostSwipeEnabled: Boolean = false
-    internal var hostOnSelect: ((String?) -> Unit)? = null
-    private var returnJob: Job? = null
-
-    internal fun bind(
-        listIdle: Boolean,
-        actionSheetChatId: String?,
-        actionMenuOwner: ChatContextMenuOwner,
-        onSelectFolder: (String?) -> Unit,
-    ) {
-        hostSwipeEnabled = listIdle && actionSheetChatId == null && !actionMenuOwner.pointerHeld
-        hostOnSelect = onSelectFolder
-    }
-
-    internal fun cancelReturn() {
-        returnJob?.cancel()
-        returnJob = null
-    }
-
-    internal fun updateDrag(
-        offsetPx: Float,
-        fromPillKey: String?,
-        targetPillKey: String?,
-        fraction: Float,
-    ) {
-        cancelReturn()
-        dragOffsetPx = offsetPx
-        scrubFromPillKey = fromPillKey
-        scrubTargetPillKey = targetPillKey
-        scrubFraction = fraction.coerceIn(0f, 1f)
-        isScrubbing = fromPillKey != null && targetPillKey != null && scrubFraction > 0f
-    }
-
-    internal fun commitTo(
-        targetTransitionKey: String?,
-        fraction: Float,
-    ) {
-        cancelReturn()
-        val seed = fraction.coerceIn(0f, CHAT_FOLDER_MAX_SEED_PROGRESS)
-        committedSeedFolderKey = targetTransitionKey
-        committedSeedProgress = seed
-        committedSeedPillRect = livePillRectProvider?.invoke()
-        committedSeedPillProgress = seed
-        dragOffsetPx = 0f
-        scrubFromPillKey = null
-        scrubTargetPillKey = null
-        scrubFraction = 0f
-        isScrubbing = false
-    }
-
-    internal fun animateBack(scope: CoroutineScope) {
-        cancelReturn()
-        val startOffset = dragOffsetPx
-        val startFraction = scrubFraction
-        if (startOffset == 0f && startFraction == 0f) {
-            clearScrub()
-            return
-        }
-        returnJob =
-            scope.launch {
-                val anim = Animatable(1f)
-                try {
-                    anim.animateTo(0f, tween(CHAT_FOLDER_SWIPE_RETURN_MILLIS, easing = ChatFolderTransitionEasing)) {
-                        dragOffsetPx = startOffset * value
-                        scrubFraction = startFraction * value
-                    }
-                } finally {
-                    clearScrub()
-                }
-            }
-    }
-
-    internal fun consumeTransitionSeed(folderKey: String?): Float? {
-        if (committedSeedFolderKey != folderKey) return null
-        val seed = committedSeedProgress
-        committedSeedFolderKey = null
-        committedSeedProgress = 0f
-        return seed
-    }
-
-    internal fun consumePillSeed(): Pair<Rect, Float>? {
-        val rect = committedSeedPillRect ?: return null
-        val progress = committedSeedPillProgress
-        committedSeedPillRect = null
-        committedSeedPillProgress = 0f
-        return rect to progress
-    }
-
-    internal fun clearScrub() {
-        dragOffsetPx = 0f
-        scrubFromPillKey = null
-        scrubTargetPillKey = null
-        scrubFraction = 0f
-        isScrubbing = false
-    }
-
-    internal fun clearAll() {
-        cancelReturn()
-        clearScrub()
-        committedSeedFolderKey = null
-        committedSeedProgress = 0f
-        committedSeedPillRect = null
-        committedSeedPillProgress = 0f
-    }
 }
 
 /** Remembers one [ChatFolderSwipeState] scoped to the active unlocked account owner. */
@@ -404,45 +277,26 @@ internal fun rememberChatFolderTransition(
         state.pendingStartProgress = null
         state.progress.snapTo(start)
         val duration = (CHAT_FOLDER_TRANSITION_MILLIS * (1f - start).coerceIn(0f, 1f)).roundToInt().coerceAtLeast(1)
+        val easing = if (start > 0f) ChatFolderSwipeSettleEasing else ChatFolderTransitionEasing
         try {
-            state.progress.animateTo(1f, tween(duration, easing = ChatFolderTransitionEasing))
+            state.progress.animateTo(1f, tween(duration, easing = easing))
         } finally {
             if (!state.pendingSwitch) state.finishTransition()
         }
     }
 
-    val scope = rememberCoroutineScope()
-    val latestSequence by rememberUpdatedState(sequence)
-    val latestIndex by rememberUpdatedState(folderIndex)
-    val latestLayoutDirection by rememberUpdatedState(layoutDirection)
-    val effectiveSwipeEnabled = swipeEnabled || (swipeState?.hostSwipeEnabled == true)
-    val effectiveOnSelect = onSelectFolder ?: swipeState?.hostOnSelect
-    val latestOnSelect by rememberUpdatedState(effectiveOnSelect)
-    val swipeActive =
-        swipeState != null &&
-            effectiveSwipeEnabled &&
-            effectiveOnSelect != null &&
-            animationsEnabled &&
-            allowed &&
-            sequence.size >= 2
-    LaunchedEffect(swipeState, swipeActive) { if (!swipeActive) swipeState?.clearAll() }
     val swipeModifier =
-        if (swipeActive && swipeState != null) {
-            Modifier.chatFolderHorizontalSwipe(
-                swipeState = swipeState,
-                scope = scope,
-                sequence = { latestSequence },
-                currentIndex = { latestIndex },
-                layoutDirection = { latestLayoutDirection },
-                pageGutterPx = pageGutterPx,
-                edgeExclusionPx = with(density) { CHAT_FOLDER_SWIPE_EDGE_EXCLUSION.toPx() },
-                boundaryMaxPx = with(density) { CHAT_FOLDER_SWIPE_BOUNDARY_MAX.toPx() },
-                flingVelocityPx = with(density) { CHAT_FOLDER_SWIPE_FLING_VELOCITY.toPx() },
-                onCommit = { (swipeState.avatarSelect ?: latestOnSelect)?.invoke(it) },
-            )
-        } else {
-            Modifier
-        }
+        rememberChatFolderSwipeModifier(
+            swipeState = swipeState,
+            sequence = sequence,
+            folderIndex = folderIndex,
+            layoutDirection = layoutDirection,
+            pageGutterPx = pageGutterPx,
+            swipeEnabled = swipeEnabled,
+            animationsEnabled = animationsEnabled,
+            allowed = allowed,
+            onSelectFolder = onSelectFolder,
+        )
 
     return swipeModifier.chatFolderTransitionDraw(
         state = state,
@@ -456,11 +310,56 @@ internal fun rememberChatFolderTransition(
     )
 }
 
+@Composable
+@Suppress("LongParameterList")
+private fun rememberChatFolderSwipeModifier(
+    swipeState: ChatFolderSwipeState?,
+    sequence: List<ChatFolderSwipeSlot>,
+    folderIndex: Int,
+    layoutDirection: LayoutDirection,
+    pageGutterPx: Float,
+    swipeEnabled: Boolean,
+    animationsEnabled: Boolean,
+    allowed: Boolean,
+    onSelectFolder: ((String?) -> Unit)?,
+): Modifier {
+    if (swipeState == null) return Modifier
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val latestSequence by rememberUpdatedState(sequence)
+    val latestIndex by rememberUpdatedState(folderIndex)
+    val latestLayoutDirection by rememberUpdatedState(layoutDirection)
+    val effectiveOnSelect = onSelectFolder ?: swipeState.hostOnSelect
+    val latestOnSelect by rememberUpdatedState(effectiveOnSelect)
+    val swipeActive =
+        (swipeEnabled || swipeState.hostSwipeEnabled) &&
+            effectiveOnSelect != null &&
+            animationsEnabled &&
+            allowed &&
+            sequence.size >= 2
+    val latestSwipeActive by rememberUpdatedState(swipeActive)
+    LaunchedEffect(swipeState, swipeActive) { if (!swipeActive) swipeState.clearAll() }
+    return Modifier.chatFolderHorizontalSwipe(
+        swipeState = swipeState,
+        scope = scope,
+        enabled = { latestSwipeActive },
+        sequence = { latestSequence },
+        currentIndex = { latestIndex },
+        layoutDirection = { latestLayoutDirection },
+        pageGutterPx = pageGutterPx,
+        edgeExclusionPx = with(density) { CHAT_FOLDER_SWIPE_EDGE_EXCLUSION.toPx() },
+        boundaryMaxPx = with(density) { CHAT_FOLDER_SWIPE_BOUNDARY_MAX.toPx() },
+        flingVelocityPx = with(density) { CHAT_FOLDER_SWIPE_FLING_VELOCITY.toPx() },
+        onCommit = { (swipeState.avatarSelect ?: latestOnSelect)?.invoke(it) },
+    )
+}
+
 /** Captures horizontal-dominant drags outside screen edges to scrub adjacent folders 1:1 with the finger. */
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 private fun Modifier.chatFolderHorizontalSwipe(
     swipeState: ChatFolderSwipeState,
     scope: CoroutineScope,
+    enabled: () -> Boolean,
     sequence: () -> List<ChatFolderSwipeSlot>,
     currentIndex: () -> Int,
     layoutDirection: () -> LayoutDirection,
@@ -475,20 +374,23 @@ private fun Modifier.chatFolderHorizontalSwipe(
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val widthPx = size.width.toFloat()
-            if (widthPx <= 0f || down.position.x < edgeExclusionPx || down.position.x > widthPx - edgeExclusionPx) {
-                return@awaitEachGesture
-            }
+            val insideHorizontalSafeZone =
+                widthPx > 0f && down.position.x >= edgeExclusionPx && down.position.x <= widthPx - edgeExclusionPx
+            if (!enabled() || !insideHorizontalSafeZone) return@awaitEachGesture
             val pointerId = down.id
             var totalDx = 0f
             var totalDy = 0f
             var lockedHorizontal = false
             var committed = false
+            var tracking = true
             val velocityTracker = VelocityTracker()
             velocityTracker.addPosition(down.uptimeMillis, down.position)
-            while (true) {
+            while (tracking) {
                 val event = awaitPointerEvent(PointerEventPass.Main)
-                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                if (!change.pressed) {
+                val change = event.changes.firstOrNull { it.id == pointerId }
+                if (change == null) {
+                    tracking = false
+                } else if (!change.pressed) {
                     if (lockedHorizontal && !committed) {
                         val neighbor = chatFolderSwipeNeighbor(sequence(), currentIndex(), totalDx, layoutDirection())
                         val vx = velocityTracker.calculateVelocity().x
@@ -502,46 +404,48 @@ private fun Modifier.chatFolderHorizontalSwipe(
                             swipeState.animateBack(scope)
                         }
                     }
-                    break
-                }
-                if (committed) {
+                    tracking = false
+                } else if (committed) {
                     change.consume()
-                    continue
-                }
-                if (change.isConsumed) {
+                } else if (change.isConsumed || !enabled()) {
                     if (lockedHorizontal) swipeState.animateBack(scope)
-                    break
-                }
-                val delta = change.positionChange()
-                totalDx += delta.x
-                totalDy += delta.y
-                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                if (!lockedHorizontal) {
-                    if (abs(totalDy) > touchSlop && abs(totalDy) >= abs(totalDx)) break
-                    if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy) * CHAT_FOLDER_SWIPE_AXIS_RATIO) {
-                        lockedHorizontal = true
-                    }
-                }
-                if (lockedHorizontal) {
-                    change.consume()
-                    val slots = sequence()
-                    val idx = currentIndex()
-                    val currentSlot = slots.getOrNull(idx)
-                    val neighbor = chatFolderSwipeNeighbor(slots, idx, totalDx, layoutDirection())
-                    if (neighbor != null && currentSlot != null) {
-                        val commitPx = (widthPx * CHAT_FOLDER_SWIPE_COMMIT_FRACTION).coerceAtLeast(1f)
-                        val pull = (abs(totalDx) / commitPx).coerceIn(0f, 1f)
-                        val dampedDx = totalDx.coerceIn(-commitPx, commitPx) * CHAT_FOLDER_SWIPE_DRAG_DAMPING
-                        val pillFraction = pull * CHAT_FOLDER_SWIPE_PILL_SCRUB_CAP
-                        swipeState.updateDrag(dampedDx, currentSlot.pillKey, neighbor.pillKey, pillFraction)
-                        if (abs(totalDx) >= commitPx) {
-                            val seed = (abs(dampedDx) / (widthPx + pageGutterPx)).coerceIn(0f, 1f)
-                            swipeState.commitTo(neighbor.transitionKey, seed)
-                            onCommit(neighbor.folderId)
-                            committed = true
-                        }
+                    tracking = false
+                } else {
+                    val delta = change.positionChange()
+                    totalDx += delta.x
+                    totalDy += delta.y
+                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                    if (!lockedHorizontal && abs(totalDy) > touchSlop && abs(totalDy) >= abs(totalDx)) {
+                        tracking = false
                     } else {
-                        swipeState.updateDrag(chatFolderRubberBandOffset(totalDx, boundaryMaxPx), null, null, 0f)
+                        if (!lockedHorizontal &&
+                            abs(totalDx) > touchSlop &&
+                            abs(totalDx) > abs(totalDy) * CHAT_FOLDER_SWIPE_AXIS_RATIO
+                        ) {
+                            lockedHorizontal = true
+                        }
+                        if (lockedHorizontal) {
+                            change.consume()
+                            val slots = sequence()
+                            val idx = currentIndex()
+                            val currentSlot = slots.getOrNull(idx)
+                            val neighbor = chatFolderSwipeNeighbor(slots, idx, totalDx, layoutDirection())
+                            if (neighbor != null && currentSlot != null) {
+                                val commitPx = (widthPx * CHAT_FOLDER_SWIPE_COMMIT_FRACTION).coerceAtLeast(1f)
+                                val pull = (abs(totalDx) / commitPx).coerceIn(0f, 1f)
+                                val dampedDx = totalDx.coerceIn(-commitPx, commitPx) * CHAT_FOLDER_SWIPE_DRAG_DAMPING
+                                val pillFraction = pull * CHAT_FOLDER_SWIPE_PILL_SCRUB_CAP
+                                swipeState.updateDrag(dampedDx, currentSlot.pillKey, neighbor.pillKey, pillFraction)
+                                if (abs(totalDx) >= commitPx) {
+                                    val seed = (abs(dampedDx) / (widthPx + pageGutterPx)).coerceIn(0f, 1f)
+                                    swipeState.commitTo(neighbor.transitionKey, seed)
+                                    onCommit(neighbor.folderId)
+                                    committed = true
+                                }
+                            } else {
+                                swipeState.updateDrag(chatFolderRubberBandOffset(totalDx, boundaryMaxPx), null, null, 0f)
+                            }
+                        }
                     }
                 }
             }

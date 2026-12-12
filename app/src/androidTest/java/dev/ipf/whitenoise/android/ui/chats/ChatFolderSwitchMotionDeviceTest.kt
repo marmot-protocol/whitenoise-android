@@ -95,18 +95,21 @@ class ChatFolderSwitchMotionDeviceTest {
         assertNotNull(device.wait(Until.findObject(By.text("Design sync")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
-        // Interactive 1:1 horizontal finger swipes across the chat list body: Chats -> Groups -> Work -> Chats.
+        // Interactive 1:1 horizontal finger swipes across the chat list body: Chats -> Groups -> Work -> Groups.
         val w = device.displayWidth
         val y = (device.displayHeight * 0.52f).toInt()
-        device.swipe((w * 0.80f).toInt(), y, (w * 0.22f).toInt(), y, 16)
+        device.swipe((w * 0.80f).toInt(), y, (w * 0.22f).toInt(), y, 10)
+        SystemClock.sleep(450L)
         assertNotNull(device.wait(Until.findObject(By.text("Core protocol")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
-        device.swipe((w * 0.80f).toInt(), y, (w * 0.22f).toInt(), y, 16)
+        device.swipe((w * 0.80f).toInt(), y, (w * 0.22f).toInt(), y, 10)
+        SystemClock.sleep(450L)
         assertNotNull(device.wait(Until.findObject(By.text("Release checklist")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
-        device.swipe((w * 0.22f).toInt(), y, (w * 0.80f).toInt(), y, 16)
+        device.swipe((w * 0.22f).toInt(), y, (w * 0.80f).toInt(), y, 10)
+        SystemClock.sleep(450L)
         assertNotNull(device.wait(Until.findObject(By.text("Core protocol")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
     }
