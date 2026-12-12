@@ -179,6 +179,7 @@ class ContentReportScreenshotTest : ShotsComposeTest() {
                     attachmentLabels = emptyList(),
                     onDismissRequest = {},
                     onCopy = {},
+                    mentionDisplayName = null,
                     reports =
                         listOf(
                             report("open", ReportReasonFfi.SPAM, "Posted the same link four times.", false),
