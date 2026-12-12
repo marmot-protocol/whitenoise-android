@@ -240,15 +240,17 @@ class ShellRouteContractTest {
 
     /** Conversation route keys and attachment picker state stay bound to accountRef and runtimeGeneration (#5136). */
     @Test fun conversationRouteKeyAndAttachmentPickersScopeToExactAccount() {
-        val shell = dev.ipf.whitenoise.android.appModuleSource(
-            "src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt",
-        )
+        val shell =
+            dev.ipf.whitenoise.android.appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt",
+            )
         assertTrue(
             "contentKey = { content -> content?.let { it.accountRef to it.chat.id } ?: MAIN_SHELL_ROUTE_KEY }" in shell,
         )
-        val screen = dev.ipf.whitenoise.android.appModuleSource(
-            "src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        )
+        val screen =
+            dev.ipf.whitenoise.android.appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+            )
         assertTrue(
             "val attachmentRouteStates = remember(attachmentOrigin) { ConversationAttachmentRouteStates() }" in screen,
         )

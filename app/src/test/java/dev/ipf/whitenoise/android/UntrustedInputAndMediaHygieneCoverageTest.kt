@@ -1,16 +1,16 @@
 package dev.ipf.whitenoise.android
 
+import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.whitenoise.android.core.AgentOperationProjector
+import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemBodyParser
 import dev.ipf.whitenoise.android.core.agent.MAX_AGENT_APPROVAL_CHOICES
 import dev.ipf.whitenoise.android.core.agent.MAX_AGENT_QUESTIONS
+import dev.ipf.whitenoise.android.core.formatAgentOperationArguments
 import dev.ipf.whitenoise.android.media.ImageSearchCache
 import dev.ipf.whitenoise.android.media.ImageSearchResult
 import dev.ipf.whitenoise.android.media.OutgoingMediaNames
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.whitenoise.android.core.AgentOperationProjector
-import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
-import dev.ipf.whitenoise.android.core.formatAgentOperationArguments
 import dev.ipf.whitenoise.android.media.stripJpegMetadata
 import dev.ipf.whitenoise.android.ui.conversation.media.ANDROID_PACKAGE_MIME
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentOpenClassification
