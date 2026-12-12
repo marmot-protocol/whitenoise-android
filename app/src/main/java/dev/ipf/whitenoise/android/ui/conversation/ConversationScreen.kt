@@ -1243,8 +1243,7 @@ internal fun ConversationScreen(
             mutableStateOf<Rect?>(null)
         }
     var attachmentRouteOrigin by attachmentRouteOriginState
-    val attachmentRouteStates = remember(chat.id) { ConversationAttachmentRouteStates() }
-    DismissAttachmentPickersWhenComposerBlocked(composerGate, attachmentRouteStates)
+    val attachmentRouteStates = rememberAttachmentRouteStates(chat.id, composerGate)
     var locationPickerOpen by attachmentRouteStates.locationPickerOpen
     // "Share user" (npub) reuses the recipient picker and sends a `nostr:npub…` reference.
     var shareUserPickerOpen by attachmentRouteStates.shareUserPickerOpen

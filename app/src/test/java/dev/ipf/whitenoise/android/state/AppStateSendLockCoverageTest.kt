@@ -113,7 +113,7 @@ class AppStateSendLockCoverageTest {
         assertTrue("controller.isForwardTargetDmPeerBlocked(it)" in accountWide.functionBody("items"))
 
         val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
-        assertTrue("DismissAttachmentPickersWhenComposerBlocked(composerGate, attachmentRouteStates)" in screen)
+        assertTrue("rememberAttachmentRouteStates(chat.id, composerGate)" in screen)
         listOf("pollCreateOpen", "stickerSheetOpen", "shareUserPickerOpen", "locationPickerOpen").forEach { flag ->
             assertTrue("if (composerGate == ComposerGate.COMPOSER && $flag)" in screen)
         }

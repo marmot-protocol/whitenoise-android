@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "rememberAttachmentRouteStates",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBarInputs.kt",
+        "anchor": "fun rememberAttachmentRouteStates(",
+        "test_ids": [
+          "CON-022"
+        ]
+      },
+      {
         "surface": "DismissAttachmentPickersWhenComposerBlocked",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBarInputs.kt",
         "anchor": "fun DismissAttachmentPickersWhenComposerBlocked(",

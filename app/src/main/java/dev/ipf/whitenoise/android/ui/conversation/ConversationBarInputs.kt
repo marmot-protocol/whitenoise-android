@@ -12,6 +12,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
@@ -180,6 +181,17 @@ internal class ConversationAttachmentRouteStates {
         locationPickerOpen.value = false
         shareUserSelection.clear()
     }
+}
+
+/** Remembers per-chat attachment picker states and dismisses them whenever [composerGate] blocks sends (#5131). */
+@Composable
+internal fun rememberAttachmentRouteStates(
+    chatId: String,
+    composerGate: ComposerGate,
+): ConversationAttachmentRouteStates {
+    val states = remember(chatId) { ConversationAttachmentRouteStates() }
+    DismissAttachmentPickersWhenComposerBlocked(composerGate, states)
+    return states
 }
 
 /** Closes open outbound attachment pickers whenever the composer gate stops allowing sends (#5131). */

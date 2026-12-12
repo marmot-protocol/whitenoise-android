@@ -84,7 +84,7 @@ class BlockedDmOutboundGateTest {
                     assertNotNull(controller.textSendAccount("hello", "hello"))
                     assertTrue(controller.deleteCapabilityFor(ownMessage).canDeleteForEveryone)
                 } finally {
-                    controller.close()
+                    controller.onCleared()
                 }
             } finally {
                 fixture.close()
@@ -121,7 +121,7 @@ class BlockedDmOutboundGateTest {
                         ),
                     )
                 } finally {
-                    controller.close()
+                    controller.onCleared()
                 }
             } finally {
                 fixture.close()
@@ -139,22 +139,28 @@ class BlockedDmOutboundGateTest {
                 val blockedDm =
                     ChatListItem(
                         group = group(pending = false, name = ""),
+                        latest = null,
                         otherMemberAccount = SENDER_HEX,
                         memberCount = 2,
+                        memberSnapshot = membersSnapshot(SENDER_HEX),
                         ownerAccountIdHex = ACCOUNT_ID,
                     )
                 val unblockedDm =
                     ChatListItem(
                         group = group(pending = false, name = ""),
+                        latest = null,
                         otherMemberAccount = SECOND_MEMBER_HEX,
                         memberCount = 2,
+                        memberSnapshot = membersSnapshot(SECOND_MEMBER_HEX),
                         ownerAccountIdHex = ACCOUNT_ID,
                     )
                 val sharedGroup =
                     ChatListItem(
                         group = group(pending = false, name = "Team"),
+                        latest = null,
                         otherMemberAccount = SENDER_HEX,
                         memberCount = 3,
+                        memberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
                         ownerAccountIdHex = ACCOUNT_ID,
                     )
                 val blockedDmBlocked = chats.isForwardTargetDmPeerBlocked(blockedDm)
@@ -167,7 +173,7 @@ class BlockedDmOutboundGateTest {
                 assertFalse(sharedGroupBlocked)
                 assertTrue(isEligibleForwardTarget(sharedGroup, ACCOUNT_ID, sharedGroupBlocked))
             } finally {
-                chats.close()
+                chats.onCleared()
             }
         } finally {
             fixture.close()
