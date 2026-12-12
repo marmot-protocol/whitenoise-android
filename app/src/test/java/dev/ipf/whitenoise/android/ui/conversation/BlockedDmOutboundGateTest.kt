@@ -60,9 +60,11 @@ class BlockedDmOutboundGateTest {
                         initialGroup = group(pending = false, name = ""),
                         initialIsDm = true,
                         initialMemberSnapshot = membersSnapshot(SENDER_HEX),
+                        groupRosterReader = { _, _ -> membersSnapshot(SENDER_HEX).members },
                     )
                 val ownMessage = timelineMessage(sender = ACCOUNT_ID).record
                 try {
+                    controller.retryMembers()
                     assertFalse(controller.canSendMessages)
                     assertNull(controller.textSendAccount("hello", "hello"))
                     assertFalse(controller.deleteCapabilityFor(ownMessage).canDeleteForEveryone)

@@ -37,6 +37,11 @@ internal fun ChatsController.currentChatListItemForPreWarm(groupIdHex: String): 
 /** True when [item] is a DM whose authoritative roster peer is blocked or unresolved (#5131). */
 internal fun ChatsController.isForwardTargetDmPeerBlocked(item: ChatListItem): Boolean {
     if (!item.isDm()) return false
+    val blocks = appState.runtimeMirrors.blocks
     val peer = item.otherMemberAccount?.takeIf(String::isNotBlank)
-    return peer == null || appState.runtimeMirrors.blocks.isBlockedOrUnresolved(boundAccountRef, peer)
+    return if (peer != null) {
+        blocks.isBlockedOrUnresolved(boundAccountRef, peer)
+    } else {
+        blocks.isBlockedOrUnresolved(boundAccountRef, null) || blocks.users.isNotEmpty()
+    }
 }
