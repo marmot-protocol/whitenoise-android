@@ -64,10 +64,13 @@ internal fun capturedSpeakFromHereLiveTail(
     projectedEntries: List<TtsSpeakableEntry>,
     commitEntries: List<TtsSpeakableEntry>,
 ): String? {
-    if (hasMoreAfterAtCapture || commitEntries.isEmpty()) return null
-    val startIndex = snapshotTimeline.indexOfFirst { it.record.messageIdHex == selectedMessageIdHex }
-    if (startIndex < 0) return null
-    val reachedWindowEnd = snapshotTimeline.size - startIndex <= TTS_AUTO_READ_MAX_MESSAGES * 2
+    val startIndex =
+        if (hasMoreAfterAtCapture || commitEntries.isEmpty()) {
+            -1
+        } else {
+            snapshotTimeline.indexOfFirst { it.record.messageIdHex == selectedMessageIdHex }
+        }
+    val reachedWindowEnd = startIndex >= 0 && snapshotTimeline.size - startIndex <= TTS_AUTO_READ_MAX_MESSAGES * 2
     val uncapped = reachedWindowEnd && projectedEntries.count { it.text.isNotBlank() } <= commitEntries.size
     return if (uncapped) commitEntries.last().messageIdHex.takeIf(String::isNotEmpty) else null
 }

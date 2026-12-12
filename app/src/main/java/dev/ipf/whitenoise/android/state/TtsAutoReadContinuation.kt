@@ -260,34 +260,19 @@ internal class TtsAutoReadContinuation(
                 host.controller.stop()
                 healthy = false
             } else {
-                when (appendFollowing(page, run, subscription, pendingNextWindow)) {
-                    TtsLiveAppendResult.Deferred -> {
-                        val fresh = retryDeferredPage(subscription, run)
-                        healthy = fresh != null
-                        page = fresh ?: page
-                    }
-                    TtsLiveAppendResult.Detached -> {
-                        run.detached = true
-                        complete = true
-                    }
-                    TtsLiveAppendResult.Superseded ->
-                        if (pendingNextWindow.isCompleted) {
-                            complete = true
-                        } else {
-                            val fresh = retryDeferredPage(subscription, run, awaitReadiness = false)
-                            healthy = fresh != null
-                            page = fresh ?: page
-                        }
-                    TtsLiveAppendResult.Stopped -> healthy = false
-                    TtsLiveAppendResult.Accepted ->
-                        if (page.hasMoreAfter) {
-                            val advanced = advanceNativePage(subscription, run)
-                            healthy = advanced != null
-                            page = advanced ?: page
-                        } else {
-                            complete = true
-                        }
-                }
+                val result = appendFollowing(page, run, subscription, pendingNextWindow)
+                val step =
+                    resolveAppendPageStep(
+                        result = result,
+                        page = page,
+                        run = run,
+                        hasCompletedNextWindow = pendingNextWindow.isCompleted,
+                        loadFresh = { awaitReadiness -> retryDeferredPage(subscription, run, awaitReadiness) },
+                        loadNextPage = { advanceNativePage(subscription, run) },
+                    )
+                healthy = step.healthy
+                complete = step.complete
+                step.nextPage?.let { page = it }
             }
         }
         return complete
@@ -482,6 +467,47 @@ private fun reattachAutoReadTail(
     }
     return true
 }
+
+private data class AppendPageStep(
+    val healthy: Boolean,
+    val complete: Boolean,
+    val nextPage: TimelinePageFfi? = null,
+)
+
+@Suppress("LongParameterList")
+private suspend fun resolveAppendPageStep(
+    result: TtsLiveAppendResult,
+    page: TimelinePageFfi,
+    run: TtsAutoReadRun,
+    hasCompletedNextWindow: Boolean,
+    loadFresh: suspend (Boolean) -> TimelinePageFfi?,
+    loadNextPage: suspend () -> TimelinePageFfi?,
+): AppendPageStep =
+    when (result) {
+        TtsLiveAppendResult.Deferred -> {
+            val fresh = loadFresh(true)
+            AppendPageStep(healthy = fresh != null, complete = false, nextPage = fresh)
+        }
+        TtsLiveAppendResult.Detached -> {
+            run.detached = true
+            AppendPageStep(healthy = true, complete = true)
+        }
+        TtsLiveAppendResult.Superseded ->
+            if (hasCompletedNextWindow) {
+                AppendPageStep(healthy = true, complete = true)
+            } else {
+                val fresh = loadFresh(false)
+                AppendPageStep(healthy = fresh != null, complete = false, nextPage = fresh)
+            }
+        TtsLiveAppendResult.Stopped -> AppendPageStep(healthy = false, complete = false)
+        TtsLiveAppendResult.Accepted ->
+            if (page.hasMoreAfter) {
+                val advanced = loadNextPage()
+                AppendPageStep(healthy = advanced != null, complete = false, nextPage = advanced)
+            } else {
+                AppendPageStep(healthy = true, complete = true)
+            }
+    }
 
 /** Serializes ownership, deferral, retention, and prepared-speech append under the controller monitor. */
 @Suppress("LongParameterList")

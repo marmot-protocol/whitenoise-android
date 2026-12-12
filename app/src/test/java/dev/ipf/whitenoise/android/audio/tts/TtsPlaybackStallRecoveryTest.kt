@@ -169,14 +169,10 @@ class TtsPlaybackStallRecoveryTest {
         val speakEntered = CountDownLatch(1)
         val releaseWedgedSpeak = CountDownLatch(1)
         val wedgedTts =
-            WedgedSpeakTts(
-                context = context,
-                offlineVoice = offline,
-                onSpeakEntered = {
-                    speakEntered.countDown()
-                    releaseWedgedSpeak.await(10, TimeUnit.SECONDS)
-                },
-            )
+            WedgedSpeakTts(context, offline) {
+                speakEntered.countDown()
+                releaseWedgedSpeak.await(10, TimeUnit.SECONDS)
+            }
         val worker = Executors.newSingleThreadExecutor()
         val wedgedEngine =
             AndroidTtsSpeechEngine(
@@ -191,13 +187,47 @@ class TtsPlaybackStallRecoveryTest {
         val focus = FakeSessionFocus()
         val controller = controllerWithWatchdog(scheduler, focus, wedgedEngine)
         var recoveryInvocations = 0
-        controller.onRecoverQuarantinedEngine = {
-            recoveryInvocations += 1
+        controller.installFreshRecovery(freshEngine) { recoveryInvocations += 1 }
+        try {
+            assertTrue(controller.speak("First sentence. Second sentence.", Locale.US))
+            assertTrue("worker must enter wedged speak()", speakEntered.await(5, TimeUnit.SECONDS))
+            scheduler.advanceBy(TtsPlaybackStallWatchdog.DEFAULT_HANDOFF_TIMEOUT_MS)
+
             val paused = controller.state.value as TtsState.Paused
-            val queued = controller.queuedMessagesSnapshot()
-            val locale = requireNotNull(controller.effectiveSpeechLocale)
-            controller.attachEngine(freshEngine, engineKey = "fresh")
-            controller.speak(
+            assertEquals(TtsError.Synthesis, paused.error)
+            assertEquals(0, paused.sentenceIndexWithinMessage)
+            assertTrue(wedgedEngine.isQuarantined && health.stalled)
+            assertEquals(1, focus.releases)
+
+            val speaksBeforeRetry = wedgedTts.speakCalls.get()
+            controller.resume()
+            assertEquals(1, recoveryInvocations)
+            assertEquals(speaksBeforeRetry, wedgedTts.speakCalls.get())
+            assertTrue(controller.state.value is TtsState.Speaking)
+            assertEquals(0, controller.state.value.sentenceIndexWithinMessage)
+            assertTrue(
+                freshEngine.spoken
+                    .first()
+                    .text
+                    .contains("First sentence"),
+            )
+        } finally {
+            releaseWedgedSpeak.countDown()
+            worker.shutdownNow()
+        }
+    }
+
+    private fun TtsController.installFreshRecovery(
+        freshEngine: TtsSpeechEngine,
+        onRecovered: () -> Unit,
+    ) {
+        onRecoverQuarantinedEngine = {
+            onRecovered()
+            val paused = state.value as TtsState.Paused
+            val queued = queuedMessagesSnapshot()
+            val locale = requireNotNull(effectiveSpeechLocale)
+            attachEngine(freshEngine, engineKey = "fresh")
+            speak(
                 entries =
                     queued.drop(paused.messageIndex).map { msg ->
                         TtsSpeakableEntry(
@@ -210,41 +240,6 @@ class TtsPlaybackStallRecoveryTest {
                 locale = locale,
                 startSentenceIndex = paused.sentenceIndexWithinMessage,
             )
-        }
-        try {
-            assertTrue(controller.speak("First sentence. Second sentence.", Locale.US))
-            assertTrue("worker must enter wedged speak()", speakEntered.await(5, TimeUnit.SECONDS))
-
-            // Handoff deadline fires while worker holds handOffs.gate inside wedged speak(): must NOT deadlock!
-            scheduler.advanceBy(TtsPlaybackStallWatchdog.DEFAULT_HANDOFF_TIMEOUT_MS)
-
-            val paused = controller.state.value as TtsState.Paused
-            assertEquals(TtsError.Synthesis, paused.error)
-            assertEquals(0, paused.sentenceIndexWithinMessage)
-            assertTrue(wedgedEngine.isQuarantined)
-            assertTrue(health.stalled)
-            assertEquals(1, focus.releases)
-
-            // Retry must not submit to the quarantined engine; it triggers fresh-handle recovery at the frozen cursor.
-            val speaksBeforeRetry = wedgedTts.speakCalls.get()
-            controller.resume()
-            assertEquals(1, recoveryInvocations)
-            assertEquals(
-                "quarantined engine must receive no retry submissions",
-                speaksBeforeRetry,
-                wedgedTts.speakCalls.get(),
-            )
-            assertTrue(controller.state.value is TtsState.Speaking)
-            assertEquals(0, controller.state.value.sentenceIndexWithinMessage)
-            assertTrue(
-                freshEngine.spoken
-                    .first()
-                    .text
-                    .contains("First sentence"),
-            )
-        } finally {
-            releaseWedgedSpeak.countDown()
-            worker.shutdownNow()
         }
     }
 

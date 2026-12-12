@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
 import dev.ipf.whitenoise.android.state.awaitOpenedTimelineSubscriptionsClosed
 import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
@@ -120,20 +121,7 @@ class TtsDelayedCommitRevalidationTest {
             shadowOf(context.getSystemService(AudioManager::class.java))
                 .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
             val spokenTexts = mutableListOf<String>()
-            val frameworkTts =
-                object : TextToSpeech(context, null) {
-                    override fun setLanguage(loc: Locale?): Int = TextToSpeech.LANG_AVAILABLE
-
-                    override fun speak(
-                        text: CharSequence?,
-                        queueMode: Int,
-                        params: android.os.Bundle?,
-                        utteranceId: String?,
-                    ): Int {
-                        spokenTexts += text?.toString().orEmpty()
-                        return TextToSpeech.SUCCESS
-                    }
-                }
+            val frameworkTts = recordingConsentTts(context, spokenTexts)
             val handle = TtsEngineHandle(frameworkTts, "test.external.consent", EngineTrust.Unknown)
             appState.publishTtsResolution(
                 TtsResolutionResult(TextToSpeech.SUCCESS, emptyList(), "test.external.consent", handle),
@@ -405,93 +393,71 @@ class TtsDelayedCommitRevalidationTest {
 
     @Test
     fun postConsentArrivalScanPreservesInitialRetryCursor() =
-        withController(
-            timelineRecord("m0", 1uL, "Earlier."),
-        ) { controller, _ ->
+        withController(timelineRecord("m0", 1uL, "Earlier.")) { controller, _ ->
             val cursor =
                 ConversationLiveAutoReadCursor(controller.timeline, attachedToLiveTail = true, readerStops = 0L)
-            val m1 = timelineRecord("m1", 2uL, "First arrival.")
-            val m2 = timelineRecord("m2", 3uL, "Second arrival during consent.")
-            val row1 =
-                controller.timeline.first().copy(
-                    record =
-                        dev.ipf.whitenoise.android.core.TimelineProjector
-                            .toAppMessageRecord(m1),
-                )
-            val row2 =
-                controller.timeline.first().copy(
-                    record =
-                        dev.ipf.whitenoise.android.core.TimelineProjector
-                            .toAppMessageRecord(m2),
-                )
+            val baseRow = controller.timeline.first()
+            val timelineWithM1 = controller.timeline + baseRow.withTimelineRecord(timelineRecord("m1", 2uL, "First."))
+            val timelineWithM2 = timelineWithM1 + baseRow.withTimelineRecord(timelineRecord("m2", 3uL, "Second."))
 
-            val timelineWithM1 = controller.timeline + row1
-            val firstBatch =
-                cursor.arrivals(
-                    timeline = timelineWithM1,
-                    attachedToLiveTail = true,
-                    visible = true,
-                    enabled = true,
-                    playback = ConversationLivePlayback.Idle,
-                )
-            assertEquals(listOf("m1"), firstBatch.map { it.record.messageIdHex })
-
+            assertEquals(listOf("m1"), cursor.idleArrivals(timelineWithM1).map { it.record.messageIdHex })
             // Empty post-consent scan must NOT wipe retryFrom.
-            val noneMore =
-                cursor.extendPendingArrivals(
-                    timeline = timelineWithM1,
-                    attachedToLiveTail = true,
-                    visible = true,
-                    enabled = true,
-                    playback = ConversationLivePlayback.Idle,
-                )
-            assertTrue(noneMore.isEmpty())
-
+            assertTrue(cursor.idleExtend(timelineWithM1).isEmpty())
             // Non-empty post-consent scan advances cursor while preserving retryFrom from before m1.
-            val timelineWithM2 = timelineWithM1 + row2
-            val more =
-                cursor.extendPendingArrivals(
-                    timeline = timelineWithM2,
-                    attachedToLiveTail = true,
-                    visible = true,
-                    enabled = true,
-                    playback = ConversationLivePlayback.Idle,
-                )
-            assertEquals(listOf("m2"), more.map { it.record.messageIdHex })
+            assertEquals(listOf("m2"), cursor.idleExtend(timelineWithM2).map { it.record.messageIdHex })
 
             // Superseded/hidden start calls retry() and restores BOTH m1 and m2.
             cursor.retry()
-            val retried =
-                cursor.arrivals(
-                    timeline = timelineWithM2,
-                    attachedToLiveTail = true,
-                    visible = true,
-                    enabled = true,
-                    playback = ConversationLivePlayback.Idle,
-                )
-            assertEquals(listOf("m1", "m2"), retried.map { it.record.messageIdHex })
-            assertNull(
-                capturedSpeakFromHereLiveTail(
-                    snapshotTimeline = timelineWithM2,
-                    hasMoreAfterAtCapture = true,
-                    selectedMessageIdHex = "m1",
-                    projectedEntries = listOf(entry("m1", "First arrival.")),
-                    commitEntries = listOf(entry("m1", "First arrival.")),
-                ),
-            )
-            assertEquals(
-                "m2",
-                capturedSpeakFromHereLiveTail(
-                    snapshotTimeline = timelineWithM2,
-                    hasMoreAfterAtCapture = false,
-                    selectedMessageIdHex = "m1",
-                    projectedEntries =
-                        listOf(entry("m1", "First arrival."), entry("m2", "Second arrival during consent.")),
-                    commitEntries =
-                        listOf(entry("m1", "First arrival."), entry("m2", "Second arrival during consent.")),
-                ),
-            )
+            assertEquals(listOf("m1", "m2"), cursor.idleArrivals(timelineWithM2).map { it.record.messageIdHex })
+
+            val bothEntries = listOf(entry("m1", "First."), entry("m2", "Second."))
+            val firstOnly = bothEntries.take(1)
+            assertNull(capturedSpeakFromHereLiveTail(timelineWithM2, true, "m1", firstOnly, firstOnly))
+            assertEquals("m2", capturedSpeakFromHereLiveTail(timelineWithM2, false, "m1", bothEntries, bothEntries))
         }
+
+    private fun recordingConsentTts(
+        context: android.content.Context,
+        spokenTexts: MutableList<String>,
+    ): TextToSpeech =
+        object : TextToSpeech(context, null) {
+            override fun setLanguage(loc: Locale?): Int = TextToSpeech.LANG_AVAILABLE
+
+            override fun speak(
+                text: CharSequence?,
+                queueMode: Int,
+                params: android.os.Bundle?,
+                utteranceId: String?,
+            ): Int {
+                spokenTexts += text?.toString().orEmpty()
+                return TextToSpeech.SUCCESS
+            }
+        }
+
+    private fun TimelineMessage.withTimelineRecord(raw: TimelineMessageRecordFfi) =
+        copy(
+            record =
+                dev.ipf.whitenoise.android.core.TimelineProjector
+                    .toAppMessageRecord(raw),
+        )
+
+    private fun ConversationLiveAutoReadCursor.idleArrivals(timeline: List<TimelineMessage>) =
+        arrivals(
+            timeline = timeline,
+            attachedToLiveTail = true,
+            visible = true,
+            enabled = true,
+            playback = ConversationLivePlayback.Idle,
+        )
+
+    private fun ConversationLiveAutoReadCursor.idleExtend(timeline: List<TimelineMessage>) =
+        extendPendingArrivals(
+            timeline = timeline,
+            attachedToLiveTail = true,
+            visible = true,
+            enabled = true,
+            playback = ConversationLivePlayback.Idle,
+        )
 
     private fun withController(
         vararg records: TimelineMessageRecordFfi,

@@ -435,34 +435,7 @@ class AppReadAloudTest {
             val addedVoice = Voice("Added", Locale.US, 400, 100, false, emptySet())
             val firstTts = CountingVoiceTextToSpeech(initialVoice).apply { finishAtOnce = false }
             val secondTts = CountingVoiceTextToSpeech(addedVoice)
-            val instances = ArrayDeque(listOf<TextToSpeech>(firstTts, secondTts))
-            val resolver =
-                TtsEngineResolver(
-                    context,
-                    ttsFactory =
-                        TtsFactory { _, listener, _ ->
-                            instances.removeFirst().also { listener.onInit(TextToSpeech.SUCCESS) }
-                        },
-                    engineCatalog =
-                        object : TtsEngineCatalog {
-                            override fun installedEngines(tts: TextToSpeech) =
-                                listOf(
-                                    TextToSpeech.EngineInfo().apply {
-                                        name = ENGINE
-                                        label = "Engine"
-                                    },
-                                )
-
-                            override fun defaultEnginePackage(tts: TextToSpeech): String = ENGINE
-
-                            override fun connectedEnginePackage(
-                                tts: TextToSpeech,
-                                requestedPackage: String?,
-                            ): String = ENGINE
-                        },
-                    bindableEngines = { setOf(ENGINE) },
-                )
-            readAloud = AppReadAloud(context, host, ttsEngineResolver = resolver)
+            readAloud = AppReadAloud(context, host, ttsEngineResolver = scriptedEngineResolver(firstTts, secondTts))
             host.readAloud = readAloud
             var keptHandle: TtsEngineHandle? = null
             try {
@@ -472,7 +445,6 @@ class AppReadAloudTest {
                 keptHandle = readAloud.attachedTtsHandle
                 assertEquals(listOf("Initial"), readAloud.ttsVoiceResolution.options.map { it.label })
 
-                // Start a controlled utterance on the healthy handle before refreshing Settings voice choices.
                 val approval =
                     async(start = CoroutineStart.UNDISPATCHED) {
                         readAloud.confirmTtsPlaybackTrust(Locale.US) { true }
@@ -498,6 +470,35 @@ class AppReadAloudTest {
                 Locale.setDefault(previousLocale)
             }
         }
+
+    private fun scriptedEngineResolver(vararg ttsInstances: TextToSpeech): TtsEngineResolver {
+        val instances = ArrayDeque(ttsInstances.toList())
+        return TtsEngineResolver(
+            context,
+            ttsFactory =
+                TtsFactory { _, listener, _ ->
+                    instances.removeFirst().also { listener.onInit(TextToSpeech.SUCCESS) }
+                },
+            engineCatalog =
+                object : TtsEngineCatalog {
+                    override fun installedEngines(tts: TextToSpeech) =
+                        listOf(
+                            TextToSpeech.EngineInfo().apply {
+                                name = ENGINE
+                                label = "Engine"
+                            },
+                        )
+
+                    override fun defaultEnginePackage(tts: TextToSpeech): String = ENGINE
+
+                    override fun connectedEnginePackage(
+                        tts: TextToSpeech,
+                        requestedPackage: String?,
+                    ): String = ENGINE
+                },
+            bindableEngines = { setOf(ENGINE) },
+        )
+    }
 
     /** A discovery result whose only engine is [handle]. */
     private fun resolution(handle: TtsEngineHandle): TtsResolutionResult {

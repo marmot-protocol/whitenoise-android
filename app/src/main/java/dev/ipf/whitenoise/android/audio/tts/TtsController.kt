@@ -590,22 +590,23 @@ class TtsController internal constructor(
 
     @Synchronized
     fun resume() {
-        if (state.value !is TtsState.Paused) return
-        if (engine?.isQuarantined == true) {
-            if (onRecoverQuarantinedEngine?.invoke() != true) {
-                lastStartFailure = TtsStartFailure.EngineUnavailable
-                queue.reportPausedError(TtsError.Synthesis)
+        when {
+            state.value !is TtsState.Paused -> Unit
+            engine?.isQuarantined == true ->
+                if (onRecoverQuarantinedEngine?.invoke() != true) {
+                    lastStartFailure = TtsStartFailure.EngineUnavailable
+                    queue.reportPausedError(TtsError.Synthesis)
+                }
+            !acquireAudioFocus() -> {
+                lastStartFailure = TtsStartFailure.AudioFocusDenied
+                queue.reportPausedError(TtsError.AudioFocusDenied)
             }
-            return
+            else -> {
+                lastStartFailure = TtsStartFailure.None
+                queue.resume()
+                syncPlaybackSpeed()
+            }
         }
-        if (!acquireAudioFocus()) {
-            lastStartFailure = TtsStartFailure.AudioFocusDenied
-            queue.reportPausedError(TtsError.AudioFocusDenied)
-            return
-        }
-        lastStartFailure = TtsStartFailure.None
-        queue.resume()
-        syncPlaybackSpeed()
     }
 
     /** Cancels a start still applying its language, ending its placeholder session and giving back its focus. */

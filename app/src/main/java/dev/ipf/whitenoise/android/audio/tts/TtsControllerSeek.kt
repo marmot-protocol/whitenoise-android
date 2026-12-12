@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // Seek extensions for TtsController share one small helper file.
+
 package dev.ipf.whitenoise.android.audio.tts
 
 internal data class TtsRenderedSeekCommit(
@@ -12,8 +14,8 @@ internal data class TtsRenderedSeekCommit(
 internal suspend fun TtsController.installRenderedSeekTarget(
     request: TtsRenderedSeekRequest,
     sessionId: Long,
-    isCurrent: () -> Boolean,
     onInstalled: (tailBefore: String?, tailAfter: String?) -> Unit = { _, _ -> },
+    isCurrent: () -> Boolean,
 ): Boolean {
     val ticket = captureRenderedSeekTicket(request.entry.messageIdHex, sessionId) ?: return false
     val reusable =

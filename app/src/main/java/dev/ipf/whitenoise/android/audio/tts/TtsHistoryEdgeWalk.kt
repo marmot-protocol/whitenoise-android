@@ -96,11 +96,12 @@ internal class TtsHistoryEdgeWalk(
             }
         val nearestFirst = mutableListOf<TtsSpeakableEntry>()
         for (record in beyond.take(MAX_PROJECTION_ATTEMPTS_PER_REQUEST)) {
-            if (record.invalidated) continue
-            pager
-                .projectSpeakable(record)
-                ?.takeIf(pager::isEntryCurrent)
-                ?.let(nearestFirst::add)
+            if (!record.invalidated) {
+                pager
+                    .projectSpeakable(record)
+                    ?.takeIf(pager::isEntryCurrent)
+                    ?.let(nearestFirst::add)
+            }
             if (nearestFirst.size >= EDGE_FILL_TARGET_MESSAGES) break
         }
         if (nearestFirst.isEmpty()) return null
