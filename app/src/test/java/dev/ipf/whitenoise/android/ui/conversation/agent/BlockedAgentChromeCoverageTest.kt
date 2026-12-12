@@ -60,8 +60,7 @@ class BlockedAgentChromeCoverageTest {
             WhiteNoiseTheme {
                 waiting.value = rememberAgentWaitingItems(controller, state)
                 working.value = rememberWorkingAgentTurns(controller, state)
-                val subagents = rememberSubagentBar(controller, waiting.value)
-                AgentRunningBar(waiting.value, working.value, subagents, controller, state, onReview = {}, {})
+                AgentRunningBar(waiting.value, working.value, controller, agentActivity = null, onReview = {})
             }
         }
         assertChromeSuppressed(waiting, working)
@@ -93,7 +92,7 @@ class BlockedAgentChromeCoverageTest {
         val users = blocked?.let { listOf(BlockedUserFfi(it, false, 1L)) }.orEmpty()
         state.runtimeMirrors.blocks.install(
             BlockListSnapshotFfi(revision = revision, users = users),
-            accountRef = AgentTranscriptHarness.ACCOUNT_REF,
+            accountRef = checkNotNull(state.activeAccountRef),
         )
     }
 
@@ -106,7 +105,7 @@ class BlockedAgentChromeCoverageTest {
                 revision = 1uL,
                 users = listOf(BlockedUserFfi(AgentRecordingFixtures.AGENT_ID, false, 1L)),
             ),
-            accountRef = AgentTranscriptHarness.ACCOUNT_REF,
+            accountRef = checkNotNull(state.activeAccountRef),
         )
         val controller = harness.controller(state, group = true).also { tracked += it }
         val timeline = AgentRecordingFixtures.load("codex_approval_allowed", events = 6)
@@ -131,7 +130,7 @@ class BlockedAgentChromeCoverageTest {
         composeRule.runOnIdle {
             state.runtimeMirrors.blocks.install(
                 BlockListSnapshotFfi(revision = 2uL, users = emptyList()),
-                accountRef = AgentTranscriptHarness.ACCOUNT_REF,
+                accountRef = checkNotNull(state.activeAccountRef),
             )
         }
         composeRule.waitForIdle()

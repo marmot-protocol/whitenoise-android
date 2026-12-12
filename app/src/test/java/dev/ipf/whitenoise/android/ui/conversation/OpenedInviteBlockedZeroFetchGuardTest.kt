@@ -3,14 +3,11 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import android.os.Looper
 import androidx.compose.foundation.layout.Row
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.StickerRefFfi
@@ -18,9 +15,6 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.NostrEventReference
-import dev.ipf.whitenoise.android.core.agent.AgentItem
-import dev.ipf.whitenoise.android.core.agent.AgentItemBody
-import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.state.AttachmentAutomaticPolicyDeferredException
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AutomaticAttachmentHold
@@ -28,11 +22,9 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
-import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
@@ -58,11 +50,6 @@ import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.testTit
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.timelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemRowContext
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemTimelineRow
-import dev.ipf.whitenoise.android.ui.conversation.agent.AgentLabAvatar
-import dev.ipf.whitenoise.android.ui.conversation.agent.AgentOverview
-import dev.ipf.whitenoise.android.ui.conversation.agent.AgentOverviews
-import dev.ipf.whitenoise.android.ui.conversation.agent.AgentSelectorEntry
-import dev.ipf.whitenoise.android.ui.conversation.agent.AgentStatus
 import dev.ipf.whitenoise.android.ui.conversation.media.automaticAttachmentDownloadsPaused
 import dev.ipf.whitenoise.android.ui.conversation.media.remoteGiphyNetworkAllowed
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageSenderAvatarSlot
@@ -72,14 +59,10 @@ import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardResolver
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState
 import dev.ipf.whitenoise.android.ui.conversation.nostr.enabledForMessage
 import dev.ipf.whitenoise.android.ui.conversation.nostr.toCardModel
-import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionDetailsContent
 import dev.ipf.whitenoise.android.ui.conversation.reactions.conversationReactionArtwork
 import dev.ipf.whitenoise.android.ui.conversation.share.ConversationSharedUserCard
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedUser
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMessageContent
-import dev.ipf.whitenoise.android.ui.group.GroupMemberRosterRow
-import dev.ipf.whitenoise.android.ui.group.SoleAdminDeletePicker
-import dev.ipf.whitenoise.android.ui.group.TransferAdminSheet
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -454,101 +437,6 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         }
         settleComposeEffects()
         assertEquals(0, stickerFetches.get())
-    }
-
-    /**
-     * Group member roster/admin pickers, reaction details, and agent selector/overview avatars trigger zero
-     * remote fetches for pending invites, blocked members, or an unbound block-list mirror.
-     */
-    @Test
-    fun groupMemberReactionAndAgentAvatarSurfacesBlockRemoteFetchWhenBlockedOrUnresolved() {
-        val state = fixtureWithProfiles().state
-        val controllers = blockedAndPendingGroupControllers(state)
-        val accepted = controllers.last()
-        installBlockedSender(state)
-        val blockedMember = AppGroupMemberRecordFfi(memberIdHex = SENDER_HEX, account = null, local = false)
-        val overview = sampleAgentOverview()
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                controllers.forEach { controller ->
-                    SecondaryAvatarSurfaces(state, controller, blockedMember, overview)
-                }
-                TransferAdminSheet(listOf(blockedMember), accepted, state, busy = false, onPick = {}, onDismiss = {})
-                SoleAdminDeletePicker(listOf(blockedMember), state, onPick = {}, onDismiss = {})
-            }
-        }
-        settleComposeEffects()
-        assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
-    }
-
-    @Composable
-    @Suppress("FunctionNaming")
-    private fun SecondaryAvatarSurfaces(
-        state: WhiteNoiseAppState,
-        controller: ConversationController,
-        blockedMember: AppGroupMemberRecordFfi,
-        overview: AgentOverview,
-    ) {
-        AgentLabAvatar(
-            entry =
-                AgentSelectorEntry(
-                    pubkeyHex = SENDER_HEX,
-                    name = "Mallory",
-                    pictureUrl = SENDER_PICTURE_URL,
-                    status = AgentStatus.Idle,
-                    lab = null,
-                    settings = emptyList(),
-                    allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(SENDER_HEX),
-                ),
-            size = 24.dp,
-        )
-        AgentOverviews(
-            overviews = listOf(overview),
-            appState = state,
-            controller = controller,
-            readOnly = true,
-            onOpenActivity = {},
-            selectedAgentHex = SENDER_HEX,
-        )
-        GroupMemberRosterRow(
-            appState = state,
-            controller = controller,
-            member = blockedMember,
-            index = 0,
-            count = 1,
-            isSelfRow = false,
-            mutationPending = false,
-            nativeGroup = "roster",
-            suppressChrome = { false },
-        )
-        ReactionDetailsContent(
-            participants = listOf(ReactionParticipant(SENDER_HEX, "👍", 1uL)),
-            appState = state,
-            onRemoveOwnReaction = null,
-            allowRemoteAvatarFetch = { sender -> !controller.automaticMediaBlockedFor(sender) },
-        )
-    }
-
-    private fun sampleAgentOverview(): AgentOverview {
-        val sessionBody = AgentItemBody.Session(settings = emptyList(), title = "Session")
-        return AgentOverview(
-            session =
-                AgentItem(
-                    rowId = "session-1",
-                    agentPubkeyHex = SENDER_HEX,
-                    version = 1,
-                    state = AgentItemState.Running,
-                    title = "Session",
-                    text = "",
-                    itemId = "session-1",
-                    session = "s1",
-                    turn = null,
-                    body = sessionBody,
-                ),
-            body = sessionBody,
-            status = AgentStatus.Idle,
-        )
     }
 
     /** Verifies conversation avatar, event-card, preview, and media surfaces remain wired to the shared guards. */

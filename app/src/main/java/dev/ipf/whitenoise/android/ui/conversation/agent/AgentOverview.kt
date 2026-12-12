@@ -118,7 +118,7 @@ internal fun AgentOverviews(
                     val requests = rememberAgentRequestSender(overview.session, controller, appState)
                     val viewer = controller.conversationAccountIdHex
                     val people =
-                        AgentOverviewPeople(viewer, agentName, pictureOf(hex), nameOf, allowRemoteAvatarOf(hex))
+                        AgentOverviewPeople(viewer, agentName, pictureOf(hex), allowRemoteAvatarOf(hex), nameOf)
                     val canSend = !readOnly && overview.sessionCanSend
                     val actions = AgentItemActions(agentName, canSend, requests.status, requests::send)
                     val rename = groupRenameFor(overview, controller, appState, canRename, readOnly)

@@ -249,7 +249,7 @@ class BlockListMirrorTest {
             assertTrue(mirror.isBlockedOrUnresolved(null, "aa"))
 
             val gate = Channel<BlockListSubscriptionInterface>(1)
-            mirror.bind("acct-a") { gate.receive() }
+            mirror.bind("acct-a") { runBlocking { gate.receive() } }
             assertEquals(AutomaticAttachmentHold.BlockStateUnavailable, mirror.automaticHoldFor("acct-a", "aa"))
             assertTrue(mirror.isBlockedOrUnresolved("acct-a", "aa"))
 

@@ -112,7 +112,7 @@ internal data class ReactionDetailsReadState(
  * Opening upward, it clears [summaryClearance], the height of the reactions just above its host.
  */
 @Composable
-@Suppress("LongParameterList")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun ReactionDetailsSheet(
     participants: List<ReactionParticipant>,
     appState: WhiteNoiseAppState,
@@ -323,7 +323,8 @@ private fun ReactionParticipantRow(
     allowRemoteAvatarFetch: Boolean,
     onRemove: (() -> Unit)?,
 ) {
-    val shortIdentity = reactionParticipantShortIdentity(appState, participant.sender)
+    val shortIdentity =
+        appState.shortNpub(participant.sender).ifBlank { IdentityFormatter.short(participant.sender, 10, 8) }
     val npub = appState.npubForDisplay(participant.sender)
     val displayName = appState.displayName(participant.sender).ifBlank { shortIdentity }
     val headline: @Composable () -> Unit = {
@@ -389,11 +390,6 @@ private fun ReactionParticipantRow(
 }
 
 /** Renders secondary reactor context without competing with the display name. */
-private fun reactionParticipantShortIdentity(
-    appState: WhiteNoiseAppState,
-    sender: String,
-): String = appState.shortNpub(sender).ifBlank { IdentityFormatter.short(sender, prefix = 10, suffix = 8) }
-
 private fun reactionParticipantSupporting(
     mine: Boolean,
     subtitle: String?,
@@ -410,22 +406,16 @@ private fun reactionParticipantSupporting(
                     keyboardFocusable = true,
                 )
             } else {
-                ReactionParticipantSupportingText(text)
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
-
-@Composable
-@Suppress("FunctionNaming")
-private fun ReactionParticipantSupportingText(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
 
 private val REACTION_BUBBLE_EDGE_INSET = 12.dp
 
