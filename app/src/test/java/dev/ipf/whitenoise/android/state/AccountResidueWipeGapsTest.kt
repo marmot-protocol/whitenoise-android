@@ -111,8 +111,9 @@ class AccountResidueWipeGapsTest {
         state.chatMutePreferences.setNotifyForMode(account, GROUP, ChatNotifyMode.MENTIONS_ONLY)
         LinkedDeviceNotices.shared(context).dismissPostLinkNotice(account, "slot1")
         LinkedDeviceNotices.shared(context).dismissReadyBanner(account, GROUP)
-        missedLinksPrefs().edit().putStringSet(account, setOf("1000:false:prompt-$account")).commit()
-        requestHistoryPrefs().edit().putStringSet(account, setOf("2000:prompt-$account")).commit()
+        val seenAtMs = System.currentTimeMillis()
+        missedLinksPrefs().edit().putStringSet(account, setOf("$seenAtMs:false:prompt-$account")).commit()
+        requestHistoryPrefs().edit().putStringSet(account, setOf("$seenAtMs:prompt-$account")).commit()
         PreferencesSignInAlertStore(signInAlertPrefs()).write(
             accountId(account),
             SignInAlertRecord(mine = setOf("slot-$account"), announcedSignIns = setOf("slot-$account")),
