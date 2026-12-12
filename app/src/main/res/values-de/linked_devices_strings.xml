@@ -225,4 +225,8 @@
     <string name="link_consent_lock_required">Richte auf diesem Telefon eine Displaysperre ein, um ein Gerät zu verknüpfen.</string>
     <string name="link_consent_report_guidance">Kopplung abgelehnt. Öffne die Anmeldung unter „Geräte“, um sie zu melden.</string>
     <string name="link_touch_blocked">Eine andere App verdeckt White Noise. Schließe ihr Fenster und versuche es erneut.</string>
+    <string name="link_device_auth_title">Bestätige deine Identität, um dieses Gerät zu verknüpfen</string>
+    <string name="device_move_auth_title">Bestätige deine Identität, um dieses Gerät zu verschieben</string>
+    <string name="device_detail_remove_auth_title">Bestätige deine Identität, um dieses Gerät zu entfernen</string>
+    <string name="devices_repair_auth_title">Bestätige deine Identität, um die Verknüpfung dieses Geräts zu reparieren</string>
 </resources>

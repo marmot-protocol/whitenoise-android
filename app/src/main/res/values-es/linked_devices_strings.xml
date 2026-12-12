@@ -225,4 +225,8 @@
     <string name="link_consent_lock_required">Configura un bloqueo de pantalla en este teléfono para vincular un dispositivo.</string>
     <string name="link_consent_report_guidance">Se rechazó la vinculación. Abre el inicio de sesión en Dispositivos para denunciarlo.</string>
     <string name="link_touch_blocked">Otra aplicación está cubriendo White Noise. Cierra su ventana e inténtalo de nuevo.</string>
+    <string name="link_device_auth_title">Confirma tu identidad para vincular este dispositivo</string>
+    <string name="device_move_auth_title">Confirma tu identidad para mover este dispositivo</string>
+    <string name="device_detail_remove_auth_title">Confirma tu identidad para eliminar este dispositivo</string>
+    <string name="devices_repair_auth_title">Confirma tu identidad para reparar el vínculo de este dispositivo</string>
 </resources>

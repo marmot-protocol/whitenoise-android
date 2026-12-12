@@ -225,4 +225,8 @@
     <string name="link_consent_lock_required">Aseta tähän puhelimeen näytön lukitus, jotta voit linkittää laitteen.</string>
     <string name="link_consent_report_guidance">Linkitys hylätty. Voit ilmoittaa siitä avaamalla kirjautumisen kohdassa Laitteet.</string>
     <string name="link_touch_blocked">Toinen sovellus peittää White Noisen. Sulje sen ikkuna ja yritä uudelleen.</string>
+    <string name="link_device_auth_title">Vahvista henkilöllisyytesi linkittääksesi tämän laitteen</string>
+    <string name="device_move_auth_title">Vahvista henkilöllisyytesi siirtääksesi tämän laitteen</string>
+    <string name="device_detail_remove_auth_title">Vahvista henkilöllisyytesi poistaaksesi tämän laitteen</string>
+    <string name="devices_repair_auth_title">Vahvista henkilöllisyytesi korjataksesi tämän laitteen linkityksen</string>
 </resources>

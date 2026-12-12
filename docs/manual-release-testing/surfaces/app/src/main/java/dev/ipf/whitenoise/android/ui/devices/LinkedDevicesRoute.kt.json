@@ -49,6 +49,24 @@
           "SET-064",
           "SET-065"
         ]
+      },
+      {
+        "surface": "Linked devices auth: R.string.device_detail_remove_auth_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt",
+        "anchor": "R.string.device_detail_remove_auth_title",
+        "test_ids": [
+          "SET-064",
+          "SET-079"
+        ]
+      },
+      {
+        "surface": "Linked devices auth: R.string.devices_repair_auth_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt",
+        "anchor": "R.string.devices_repair_auth_title",
+        "test_ids": [
+          "SET-065",
+          "SET-079"
+        ]
       }
     ]
   },

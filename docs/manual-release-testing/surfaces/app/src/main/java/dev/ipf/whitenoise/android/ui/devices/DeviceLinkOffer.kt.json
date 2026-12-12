@@ -58,6 +58,16 @@
         ]
       },
       {
+        "surface": "Linked devices: R.string.toast_app_lock_screen_lock_required",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
+        "anchor": "R.string.toast_app_lock_screen_lock_required",
+        "test_ids": [
+          "ACC-025",
+          "SET-061",
+          "SET-079"
+        ]
+      },
+      {
         "surface": "DeviceLinkOfferDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
         "anchor": "fun DeviceLinkOfferDialog(",
@@ -90,7 +100,8 @@
         "anchor": "fun DeviceLinkOfferSteps(",
         "test_ids": [
           "ACC-025",
-          "SET-061"
+          "SET-061",
+          "SET-079"
         ]
       },
       {

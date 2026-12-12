@@ -225,4 +225,8 @@
     <string name="link_consent_lock_required">Cihaz bağlamak için bu telefonda ekran kilidi ayarlayın.</string>
     <string name="link_consent_report_guidance">Bağlantı reddedildi. Bildirmek için oturum açma kaydını Cihazlar bölümünde açın.</string>
     <string name="link_touch_blocked">Başka bir uygulama White Noise’u kapatıyor. Uygulamanın penceresini kapatıp tekrar deneyin.</string>
+    <string name="link_device_auth_title">Bu cihazı bağlamak için kimliğinizi doğrulayın</string>
+    <string name="device_move_auth_title">Bu cihazı taşımak için kimliğinizi doğrulayın</string>
+    <string name="device_detail_remove_auth_title">Bu cihazı kaldırmak için kimliğinizi doğrulayın</string>
+    <string name="devices_repair_auth_title">Bu cihazın bağlantısını onarmak için kimliğinizi doğrulayın</string>
 </resources>

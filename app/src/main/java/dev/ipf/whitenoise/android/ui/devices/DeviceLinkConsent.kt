@@ -2,14 +2,8 @@
 
 package dev.ipf.whitenoise.android.ui.devices
 
-import android.app.Activity
-import android.app.KeyguardManager
-import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
-import android.hardware.biometrics.BiometricPrompt
 import android.media.AudioManager
-import android.os.CancellationSignal
 import android.os.SystemClock
-import android.security.keystore.KeyProperties
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +38,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.DeviceLinkPromptFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
-import dev.ipf.whitenoise.android.KeystoreAuthCryptoGate
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -64,12 +57,10 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import dev.ipf.whitenoise.android.verifyExpectedAuthCipher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
-import javax.crypto.Cipher
 
 internal const val DEVICE_LINK_WITH_ME_TAG = "device_link.consent.with_me"
 internal const val DEVICE_LINK_DID_NOT_START_TAG = "device_link.consent.did_not_start"
@@ -376,121 +367,3 @@ private fun AudioManager?.isInCall(): Boolean =
         AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION -> true
         else -> false
     }
-
-internal enum class CredentialOutcome {
-    Verified,
-    Cancelled,
-    Unavailable,
-}
-
-private val DEVICE_LINK_CONSENT_CHALLENGE = "white-noise-device-link-consent".toByteArray(Charsets.UTF_8)
-
-private val deviceLinkConsentCryptoGate by lazy {
-    KeystoreAuthCryptoGate(
-        keyAlias = "white_noise_device_link_consent_v1",
-        authTypes = KeyProperties.AUTH_DEVICE_CREDENTIAL,
-        challenge = DEVICE_LINK_CONSENT_CHALLENGE,
-    )
-}
-
-/** Verifies device-credential authentication and that [actualCipher] is the exact authenticated [expectedCipher]. */
-internal fun verifyDeviceLinkConsentResult(
-    authenticationType: Int,
-    actualCipher: Cipher?,
-    expectedCipher: Cipher?,
-): Boolean =
-    authenticationType == BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL &&
-        verifyExpectedAuthCipher(actualCipher, expectedCipher, DEVICE_LINK_CONSENT_CHALLENGE)
-
-/** A CryptoObject-bound system challenge scoped to this presentation. */
-internal class DeviceLinkCredentialPrompt(
-    private val activity: Activity?,
-    private val isDeviceSecure: (Activity) -> Boolean = { host ->
-        host.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
-    },
-    private val createCipher: () -> Cipher = deviceLinkConsentCryptoGate::createCipher,
-    private val authenticate: (
-        Activity,
-        BiometricPrompt.CryptoObject,
-        CancellationSignal,
-        BiometricPrompt.AuthenticationCallback,
-    ) -> Unit = ::authenticateDeviceLinkConsentPrompt,
-) {
-    private var active: CancellationSignal? = null
-
-    fun request(onResult: (CredentialOutcome) -> Unit) {
-        if (active != null) return
-        val host = activity?.takeUnless { it.isFinishing || it.isDestroyed }
-        if (host == null || !isDeviceSecure(host)) {
-            onResult(CredentialOutcome.Unavailable)
-            return
-        }
-        val session = CancellationSignal()
-        active = session
-
-        fun finish(result: CredentialOutcome) {
-            if (active !== session) return
-            active = null
-            onResult(result)
-        }
-        runCatching {
-            val expectedCipher = createCipher()
-            authenticate(
-                host,
-                BiometricPrompt.CryptoObject(expectedCipher),
-                session,
-                object : BiometricPrompt.AuthenticationCallback() {
-                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                        val outcome =
-                            if (
-                                verifyDeviceLinkConsentResult(
-                                    result.authenticationType,
-                                    result.cryptoObject?.cipher,
-                                    expectedCipher,
-                                )
-                            ) {
-                                CredentialOutcome.Verified
-                            } else {
-                                CredentialOutcome.Cancelled
-                            }
-                        finish(outcome)
-                    }
-
-                    override fun onAuthenticationError(
-                        errorCode: Int,
-                        errString: CharSequence,
-                    ) {
-                        finish(
-                            if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL) {
-                                CredentialOutcome.Unavailable
-                            } else {
-                                CredentialOutcome.Cancelled
-                            },
-                        )
-                    }
-                },
-            )
-        }.onFailure { finish(CredentialOutcome.Unavailable) }
-    }
-
-    fun cancel() {
-        val session = active
-        active = null
-        session?.cancel()
-    }
-}
-
-/** Launches the framework [BiometricPrompt] bound to [cryptoObject] requiring device credential for link consent. */
-private fun authenticateDeviceLinkConsentPrompt(
-    host: Activity,
-    cryptoObject: BiometricPrompt.CryptoObject,
-    session: CancellationSignal,
-    callback: BiometricPrompt.AuthenticationCallback,
-) {
-    BiometricPrompt
-        .Builder(host)
-        .setTitle(host.getString(R.string.link_consent_unlock))
-        .setAllowedAuthenticators(DEVICE_CREDENTIAL)
-        .build()
-        .authenticate(cryptoObject, session, host.mainExecutor, callback)
-}

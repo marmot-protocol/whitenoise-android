@@ -227,4 +227,8 @@
     <string name="link_consent_lock_required">Чтобы связать устройство, настройте блокировку экрана на этом телефоне.</string>
     <string name="link_consent_report_guidance">Привязка отклонена. Откройте этот вход в разделе «Устройства», чтобы сообщить о нём.</string>
     <string name="link_touch_blocked">Другое приложение перекрывает White Noise. Закройте его окно и повторите попытку.</string>
+    <string name="link_device_auth_title">Подтвердите личность, чтобы связать это устройство</string>
+    <string name="device_move_auth_title">Подтвердите личность, чтобы переместить это устройство</string>
+    <string name="device_detail_remove_auth_title">Подтвердите личность, чтобы удалить это устройство</string>
+    <string name="devices_repair_auth_title">Подтвердите личность, чтобы восстановить связь этого устройства</string>
 </resources>

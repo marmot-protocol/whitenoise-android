@@ -6,7 +6,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -20,7 +24,6 @@ import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.DeviceLinkOfferStage
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.start
 import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 
@@ -76,14 +79,26 @@ private fun DeviceLinkOfferSteps(
     offers: DeviceLinkOffers,
 ) {
     val controller = rememberDeviceLinkController(appState) ?: return
-    val failureMessage = rememberLinkFailureMessage(controller)
+    val scope = rememberCoroutineScope()
+    var authUnavailableMessage by remember(controller) { mutableStateOf<Int?>(null) }
+    val auth =
+        rememberLinkedDevicesAuth(
+            appState = appState,
+            controller = controller,
+            key = controller.accountRef to appState.runtimeGeneration,
+            onUnavailable = { authUnavailableMessage = R.string.toast_app_lock_screen_lock_required },
+        )
+    val failureMessage = authUnavailableMessage ?: rememberLinkFailureMessage(controller)
+    LaunchedEffect(controller.running) {
+        if (controller.running != null) authUnavailableMessage = null
+    }
     DeviceLinkOfferSettled(appState, controller)
     LaunchedEffect(controller) {
         controller.refreshLink()
         val state = controller.link?.newDevice
         val startable = !controller.linkReadFailed && !state.inProgress() && state !is NewDeviceLinkStateFfi.Linked
         // Only the tap that opened the steps starts a request. Redrawn steps show MDK's state, ended or not.
-        if (offers.takeStartRequest() && startable) controller.start()
+        if (offers.takeStartRequest() && startable) authorizeDeviceLinkStart(scope, controller, auth)
     }
     Dialog(
         onDismissRequest = offers::closeLinking,
@@ -95,7 +110,15 @@ private fun DeviceLinkOfferSteps(
             ),
     ) {
         ProtectDialogInput {
-            LinkThisDeviceRoute(controller, onClose = offers::closeLinking, failureMessage = failureMessage)
+            LinkThisDeviceRoute(
+                controller = controller,
+                onClose = offers::closeLinking,
+                failureMessage = failureMessage,
+                onStartNewLink = {
+                    authUnavailableMessage = null
+                    authorizeDeviceLinkStart(scope, controller, auth)
+                },
+            )
         }
     }
 }

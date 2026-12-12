@@ -225,4 +225,8 @@
     <string name="link_consent_lock_required">Set a screen lock on this phone to link a device.</string>
     <string name="link_consent_report_guidance">Link declined. Open the sign-in in Devices to report it.</string>
     <string name="link_touch_blocked">Another app is covering White Noise. Close its window and try again.</string>
+    <string name="link_device_auth_title">Confirm it’s you to link this device</string>
+    <string name="device_move_auth_title">Confirm it’s you to move this device</string>
+    <string name="device_detail_remove_auth_title">Confirm it’s you to remove this device</string>
+    <string name="devices_repair_auth_title">Confirm it’s you to repair this device’s link</string>
 </resources>

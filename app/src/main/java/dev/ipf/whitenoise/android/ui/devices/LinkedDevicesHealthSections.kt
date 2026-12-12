@@ -121,5 +121,6 @@ internal fun RepairDeviceLinkDialog(
         onConfirm = onRepair,
         onDismiss = onDismiss,
         confirmTag = LINKED_DEVICES_REPAIR_CONFIRM_TAG,
+        protectInput = true,
     )
 }
