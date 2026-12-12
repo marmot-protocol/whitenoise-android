@@ -1,11 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.content.Context
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
@@ -31,10 +30,7 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.audio.tts.TtsSeekResult
-import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.MessageStatus
-import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.BODY
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.FIRST_SENTENCE
@@ -44,11 +40,9 @@ import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.PREFIX
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.RTL_SECOND_SENTENCE
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.RTL_THREE_SENTENCES
-import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.RenderedFrame
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.ReplayEngine
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.SECOND_SENTENCE
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.SECOND_SENTENCE_START
-import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.SENDER_NAME
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.SentenceStartPlacement
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.TEST_LOG_TAG
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.THREE_SENTENCES
@@ -56,20 +50,23 @@ import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.WORDS
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.WRAP_WIDTH_STEP_DP
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.appState
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.captureFrame
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.contains
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.descendants
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.group
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.markdownSentenceDocument
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.mountTtsTimelineRow
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.plainTextDocument
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.projectSpeakableEntry
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.speakableRecord
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.text
+import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.timelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.TtsHighlightPlacementFixtures.translate
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudHighlightRangeKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudSentenceHighlightRangeKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.highlightBoundingBoxes
 import dev.ipf.whitenoise.android.ui.conversation.messages.ttsHighlightTextRange
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -97,7 +94,7 @@ class TtsHighlightPlacementAndroidTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    private val context = ApplicationProvider.getApplicationContext<Context>()
     private val engine = ReplayEngine()
     private lateinit var appState: WhiteNoiseAppState
     private lateinit var controller: ConversationController
@@ -271,7 +268,7 @@ class TtsHighlightPlacementAndroidTest {
             val item = timelineMessage(record)
             WhiteNoiseTheme {
                 Box(Modifier.width(wrapWidth.value)) {
-                    key(item.record.messageIdHex) { row(item) }
+                    key(item.record.messageIdHex) { TtsHighlightTimelineRow(item, controller, appState) }
                 }
             }
         }
@@ -336,14 +333,14 @@ class TtsHighlightPlacementAndroidTest {
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                 WhiteNoiseTheme {
                     Box(Modifier.width(width)) {
-                        key(item.record.messageIdHex) { row(item) }
+                        key(item.record.messageIdHex) { TtsHighlightTimelineRow(item, controller, appState) }
                     }
                 }
             }
         }
         composeRule.waitForIdle()
 
-        val idle = captureFrame()
+        val idle = composeRule.captureFrame()
         speakSentence(record, document, locale, sentenceIndex = 1)
         val highlightedLeaves = leavesCarryingSentenceHighlight()
         assertTrue("no rendered leaf carried the selected sentence", highlightedLeaves.isNotEmpty())
@@ -366,7 +363,7 @@ class TtsHighlightPlacementAndroidTest {
                     layout.getBoundingBox(offset).translate(leafBounds.left, leafBounds.top)
                 }
             }
-        val active = captureFrame()
+        val active = composeRule.captureFrame()
         val changed = idle.changedPixels(active)
         assertTrue("the selected sentence painted no pixels", changed.isNotEmpty())
         assertTrue(
@@ -388,15 +385,7 @@ class TtsHighlightPlacementAndroidTest {
         locale: Locale,
         sentenceIndex: Int,
     ) {
-        val entry =
-            runBlocking {
-                projectTtsSpeakableEntry(
-                    message = record,
-                    editedText = null,
-                    senderDisplayName = SENDER_NAME,
-                    parseMarkdown = { document },
-                )!!
-            }
+        val entry = projectSpeakableEntry(record, document)
         check(appState.ttsController.speak(listOf(entry), locale))
         assertEquals(
             TtsSeekResult.Repositioned,
@@ -558,7 +547,7 @@ class TtsHighlightPlacementAndroidTest {
     }
 
     /** Captures the current frame as an array used by the existing word-marker checks. */
-    private fun renderedPixels(): IntArray = captureFrame().pixels
+    private fun renderedPixels(): IntArray = composeRule.captureFrame().pixels
 
     /** Returns the production text leaf before or after the highlight modifier is active. */
     private fun bodyLeaf(): SemanticsNode =
@@ -581,19 +570,6 @@ class TtsHighlightPlacementAndroidTest {
         return layouts.single()
     }
 
-    /** Captures a root-sized frame so exact changed-pixel coordinates remain comparable. */
-    private fun captureFrame(): RenderedFrame {
-        val pixelMap = composeRule.onRoot(useUnmergedTree = true).captureToImage().toPixelMap()
-        return RenderedFrame(
-            width = pixelMap.width,
-            height = pixelMap.height,
-            pixels =
-                IntArray(pixelMap.width * pixelMap.height) { index ->
-                    pixelMap[index % pixelMap.width, index / pixelMap.width].toArgb()
-                },
-        )
-    }
-
     private fun renderedSentenceBand(): String {
         val leaf = leafCarryingHighlight()
         assertNotNull("no rendered highlight", leaf)
@@ -605,24 +581,8 @@ class TtsHighlightPlacementAndroidTest {
 
     private fun startSpeaking(body: String) {
         val record = speakableRecord(body)
-        val entry =
-            runBlocking {
-                projectTtsSpeakableEntry(
-                    message = record,
-                    editedText = null,
-                    senderDisplayName = SENDER_NAME,
-                    parseMarkdown = { plainTextDocument(body) },
-                )!!
-            }
-        composeRule.setContent {
-            val item = timelineMessage(record)
-            WhiteNoiseTheme {
-                Box(Modifier.fillMaxWidth()) {
-                    key(item.record.messageIdHex) { row(item) }
-                }
-            }
-        }
-        composeRule.waitForIdle()
+        val entry = projectSpeakableEntry(record)
+        composeRule.mountTtsTimelineRow(record, controller, appState)
         check(appState.ttsController.speak(listOf(entry), Locale.US))
         composeRule.waitForIdle()
     }
@@ -644,43 +604,4 @@ class TtsHighlightPlacementAndroidTest {
             .fetchSemanticsNode()
             .descendants()
             .filter { it.config.getOrNull(TtsReadAloudSentenceHighlightRangeKey) != null }
-
-    @Composable
-    @Suppress("FunctionNaming", "LongMethod")
-    private fun row(item: TimelineMessage) {
-        TimelineRowMessageBubble(
-            messageIdHex = item.record.messageIdHex,
-            item = item,
-            controller = controller,
-            appState = appState,
-            highlighted = false,
-            selectionMode = false,
-            textSelectionMode = false,
-            onTextSelectionModeChange = {},
-            onTextSelectionBoundsChange = {},
-            batchSelectable = false,
-            selected = false,
-            onToggleSelection = {},
-            rangeDragActive = false,
-            onDragSelectionStart = {},
-            onDragSelection = { false },
-            onDragSelectionEnd = {},
-            onDragSelectionCancel = {},
-            quickReactionEmojis = emptyList(),
-            recentEmojis = emptyList(),
-            onEmojiUsed = {},
-            isActionMenuOpen = false,
-            onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
-            onReplyPreviewClick = {},
-            showSenderName = false,
-            showSenderAvatar = false,
-            collapseLongMessages = false,
-            readOnly = false,
-            parseMarkdown = { item.record.contentTokens },
-        )
-    }
-
-    private fun timelineMessage(record: AppMessageRecordFfi) =
-        TimelineMessage(id = "msg:${record.messageIdHex}", record = record, status = MessageStatus.Received)
 }
