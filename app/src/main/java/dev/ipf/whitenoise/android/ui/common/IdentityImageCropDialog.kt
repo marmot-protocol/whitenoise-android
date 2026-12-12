@@ -72,8 +72,6 @@ private object IdentityImageCropDefaults {
     const val QUARTER_TURN_DEGREES = 90f
     val EdgePadding = 20.dp
     val MaskCorner = 28.dp
-    val ActionSpacing = 12.dp
-    val MaskInset = 8.dp
 }
 
 /**

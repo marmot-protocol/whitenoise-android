@@ -18,14 +18,6 @@
         "test_ids": [
           "MED-028"
         ]
-      },
-      {
-        "surface": "VoiceTransportPreview",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PlaybackTransportBar.kt",
-        "anchor": "fun VoiceTransportPreview(",
-        "test_ids": [
-          "MED-028"
-        ]
       }
     ],
     "source_coverage": [

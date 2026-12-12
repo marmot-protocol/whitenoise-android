@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceKey
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /** Stable, engine-scoped Android TTS voice choices; never protocol data. */
 class TtsVoicePreferences(
@@ -18,12 +16,11 @@ class TtsVoicePreferences(
     }
 
     // Read on first use: app state is built on the main thread before the first frame, which never shows this.
-    private val _selectedVoices by lazy { MutableStateFlow(readAll()) }
-    val selectedVoices: StateFlow<Map<String, TtsVoiceKey>> by lazy { _selectedVoices.asStateFlow() }
+    private val selectedVoices by lazy { MutableStateFlow(readAll()) }
 
     /** Returns only a key that still belongs to the requested engine. */
     fun selectedVoice(enginePackage: String): TtsVoiceKey? {
-        val selected = _selectedVoices.value[enginePackage]
+        val selected = selectedVoices.value[enginePackage]
         return selected?.takeIf { it.enginePackage == enginePackage }
     }
 
@@ -33,10 +30,10 @@ class TtsVoicePreferences(
         voice: TtsVoiceKey?,
     ) {
         if (voice != null && voice.enginePackage != enginePackage) return
-        val updated = _selectedVoices.value.toMutableMap()
+        val updated = selectedVoices.value.toMutableMap()
         if (voice == null) updated.remove(enginePackage) else updated[enginePackage] = voice
-        if (updated == _selectedVoices.value) return
-        _selectedVoices.value = updated.toMap()
+        if (updated == selectedVoices.value) return
+        selectedVoices.value = updated.toMap()
         val editor = preferences.edit()
         if (voice == null) {
             editor.remove(preferenceKey(enginePackage))

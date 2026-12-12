@@ -29,9 +29,6 @@
     <string name="dictation_recovery_open">Apri app</string>
     <string name="dictation_recovery_expired_title">Dettatura recuperabile nell’app</string>
     <string name="dictation_recovery_expired_text">La protezione in background è terminata. Apri White Noise per recuperare la dettatura conservata.</string>
-    <string name="dictation_incomplete_title">Dettatura incompleta</string>
-    <string name="dictation_incomplete_text">La trascrizione si è interrotta prima di terminare. Controlla il testo riconosciuto nella bozza prima di inviarlo.</string>
-    <string name="dictation_send_recognized_text">Invia il testo riconosciuto</string>
     <string name="dictation_stopped_remaining">Registrazione interrotta. Parte dell’audio non è trascritta.</string>
     <string name="dictation_finishing_microphone">Chiusura del microfono…</string>
     <string name="dictation_audio_state_unavailable">Impossibile verificare l’audio conservato. Conservalo e riprova.</string>
