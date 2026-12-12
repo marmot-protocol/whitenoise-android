@@ -77,7 +77,14 @@ internal fun focusedMessagePreviewText(
         } else {
             focusedMultiBlockPreview(document, mentionDisplayName, maxLength)
         }
-    return preview.withFocusedProfileDirection(document)
+    return if (preview.isNotEmpty() && markdownDocumentProfileReferenceBech32s(document).isNotEmpty()) {
+        buildAnnotatedString {
+            append(preview)
+            addStyle(ParagraphStyle(textDirection = TextDirection.Content), 0, length)
+        }
+    } else {
+        preview
+    }
 }
 
 /** Renders one paragraph with inert link styling and authored line breaks intact. */
@@ -172,17 +179,6 @@ private fun focusedLiteralCodeBlockPreview(
         addStringAnnotation(EmojiShortcodes.LITERAL_TAG, "", 0, length)
     }
 }
-
-/** Applies profile direction once after both single- and multi-block excerpts are assembled. */
-private fun AnnotatedString.withFocusedProfileDirection(document: MarkdownDocumentFfi): AnnotatedString =
-    if (isNotEmpty() && markdownDocumentProfileReferenceBech32s(document).isNotEmpty()) {
-        buildAnnotatedString {
-            append(this@withFocusedProfileDirection)
-            addStyle(ParagraphStyle(textDirection = TextDirection.Content), 0, length)
-        }
-    } else {
-        this
-    }
 
 /** Matches the SemiBold sender title weight used in the live transcript bubble. */
 private fun focusedPreviewSender(senderName: String?): (@Composable () -> Unit)? =
