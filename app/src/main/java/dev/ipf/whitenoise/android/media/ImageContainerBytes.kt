@@ -47,11 +47,12 @@ internal fun stripImageContainerMetadata(bytes: ByteArray): ByteArray? =
  * validated `ICC_PROFILE\0` APP2, 12-byte Adobe APP14, `DQT`, `DHT`, `DRI`, `SOF*`, `SOS`, `RST*`,
  * and `EOI` while dropping all other markers (including APP0/JFXX thumbnails and `JPG0..JPG13`).
  */
-@Suppress("ReturnCount") // Each malformed marker must fail closed at its exact boundary.
+@Suppress("LongMethod", "ReturnCount") // Each malformed marker must fail closed at its exact boundary.
 internal fun stripJpegMetadata(bytes: ByteArray): ByteArray? {
     if (!isJpeg(bytes)) return null
-    val out = ByteArrayOutputStream(bytes.size)
-    out.write(bytes, 0, 2)
+    val slices = ArrayList<JpegKeptSlice>()
+    val iccChunks = ArrayList<JpegIccChunk>()
+    slices.add(JpegKeptSlice(start = 0, end = 2, isIcc = false))
     var pos = 2
     while (pos < bytes.size) {
         val markerStart = pos
@@ -62,8 +63,8 @@ internal fun stripJpegMetadata(bytes: ByteArray): ByteArray? {
         if (marker == 0x00) return null
         if (marker == 0x01) continue
         if (marker == 0xd9 || marker in 0xd0..0xd7) {
-            out.write(bytes, markerStart, pos - markerStart)
-            if (marker == 0xd9) return out.toByteArray()
+            slices.add(JpegKeptSlice(start = markerStart, end = pos, isIcc = false))
+            if (marker == 0xd9) return emitStrippedJpeg(bytes, slices, iccChunks)
             continue
         }
         if (pos + 2 > bytes.size) return null
@@ -71,49 +72,85 @@ internal fun stripJpegMetadata(bytes: ByteArray): ByteArray? {
         if (length < 2 || pos + length > bytes.size) return null
         val segmentEnd = pos + length
         if (marker == 0xda) {
-            out.write(bytes, markerStart, segmentEnd - markerStart)
-            var scanPos = segmentEnd
-            var nextMarkerStart = -1
-            while (scanPos < bytes.size) {
-                if (u8(bytes, scanPos) != 0xff) {
-                    scanPos++
-                    continue
-                }
-                val candidateStart = scanPos
-                while (scanPos < bytes.size && u8(bytes, scanPos) == 0xff) scanPos++
-                if (scanPos >= bytes.size) return null
-                val candidate = u8(bytes, scanPos)
-                if (candidate == 0x00) {
-                    scanPos++ // Stuffed 0xff byte inside entropy-coded data.
-                } else if (candidate in 0xd0..0xd7) {
-                    scanPos++ // Restart markers are part of the scan stream.
-                } else {
-                    nextMarkerStart = candidateStart
-                    break
-                }
-            }
+            slices.add(JpegKeptSlice(start = markerStart, end = segmentEnd, isIcc = false))
+            val nextMarkerStart = findNextJpegMarkerAfterScan(bytes, segmentEnd)
             if (nextMarkerStart < 0) return null
-            out.write(bytes, segmentEnd, nextMarkerStart - segmentEnd)
+            slices.add(JpegKeptSlice(start = segmentEnd, end = nextMarkerStart, isIcc = false))
             pos = nextMarkerStart
             continue
         }
         val payloadStart = pos + 2
         val payloadLength = length - 2
-        if (isAllowedJpegSegment(bytes, marker, payloadStart, payloadLength)) {
-            out.write(bytes, markerStart, segmentEnd - markerStart)
+        if (marker == 0xe2) {
+            val chunk = parseJpegIccChunkHeader({ u8(bytes, it) }, payloadStart, payloadLength)
+            if (chunk != null) {
+                iccChunks.add(chunk)
+                slices.add(JpegKeptSlice(start = markerStart, end = segmentEnd, isIcc = true))
+            }
+        } else if (isAllowedNonIccJpegSegment(bytes, marker, payloadStart, payloadLength)) {
+            slices.add(JpegKeptSlice(start = markerStart, end = segmentEnd, isIcc = false))
         }
         pos = segmentEnd
     }
     return null
 }
 
+private data class JpegKeptSlice(
+    val start: Int,
+    val end: Int,
+    val isIcc: Boolean,
+)
+
+@Suppress("ReturnCount")
+private fun findNextJpegMarkerAfterScan(
+    bytes: ByteArray,
+    scanStart: Int,
+): Int {
+    var scanPos = scanStart
+    while (scanPos < bytes.size) {
+        if (u8(bytes, scanPos) != 0xff) {
+            scanPos++
+            continue
+        }
+        val candidateStart = scanPos
+        while (scanPos < bytes.size && u8(bytes, scanPos) == 0xff) scanPos++
+        if (scanPos >= bytes.size) return -1
+        val candidate = u8(bytes, scanPos)
+        if (candidate == 0x00 || candidate in 0xd0..0xd7) {
+            scanPos++ // Stuffed 0xff byte or restart marker inside entropy-coded data.
+        } else {
+            return candidateStart
+        }
+    }
+    return -1
+}
+
+private fun emitStrippedJpeg(
+    bytes: ByteArray,
+    slices: List<JpegKeptSlice>,
+    iccChunks: List<JpegIccChunk>,
+): ByteArray {
+    val keepIcc =
+        iccChunks.isNotEmpty() &&
+            isValidAssembledJpegIccProfile(iccChunks) { start, length, dest, destOffset ->
+                System.arraycopy(bytes, start, dest, destOffset, length)
+            }
+    val out = ByteArrayOutputStream(bytes.size)
+    for (slice in slices) {
+        if (!slice.isIcc || keepIcc) {
+            out.write(bytes, slice.start, slice.end - slice.start)
+        }
+    }
+    return out.toByteArray()
+}
+
 /**
- * Strict JPEG segment allowlist (#5133): keeps only decoding tables (`DQT`/`DHT`/`DRI`), frame
- * headers (`SOF*`), thumbnail-free 14-byte `JFIF\0` APP0, validated `ICC_PROFILE\0` APP2, and
- * standard 12-byte Adobe APP14 color-transform headers. Drops APP0/JFXX thumbnails, `JPG0..JPG13`,
- * APP1/APP3..APP13/APP15/COM, non-ICC APP2, non-Adobe APP14, and all unknown markers.
+ * Strict JPEG segment allowlist (#5133) for non-APP2 segments: keeps only decoding tables
+ * (`DQT`/`DHT`/`DRI`), frame headers (`SOF*`), thumbnail-free 14-byte `JFIF\0` APP0, and standard
+ * 12-byte Adobe APP14 color-transform headers. APP2 segments are validated as a complete assembled
+ * ICC profile before retention.
  */
-private fun isAllowedJpegSegment(
+private fun isAllowedNonIccJpegSegment(
     bytes: ByteArray,
     marker: Int,
     payloadStart: Int,
@@ -123,7 +160,6 @@ private fun isAllowedJpegSegment(
         marker == 0xdb || marker == 0xc4 || marker == 0xdd -> true
         isJpegSofMarker(marker) -> true
         marker == 0xe0 -> isThumbnailFreeJfifApp0(bytes, payloadStart, payloadLength)
-        marker == 0xe2 -> isJpegIccProfile(bytes, payloadStart, payloadLength)
         marker == 0xee -> isAdobeApp14ColorTransform(bytes, payloadStart, payloadLength)
         else -> false
     }
@@ -143,13 +179,6 @@ private fun isThumbnailFreeJfifApp0(
         u8(bytes, payloadStart + JPEG_JFIF_X_THUMBNAIL_OFFSET) == 0 &&
         u8(bytes, payloadStart + JPEG_JFIF_Y_THUMBNAIL_OFFSET) == 0
 }
-
-/** True when an APP2 payload begins with the standard ICC profile signature (`ICC_PROFILE\0`). */
-private fun isJpegIccProfile(
-    bytes: ByteArray,
-    payloadStart: Int,
-    payloadLength: Int,
-): Boolean = payloadLength >= JPEG_ICC_PROFILE_PREFIX_BYTES && asciiEquals(bytes, payloadStart, "ICC_PROFILE\u0000")
 
 /** True when an APP14 payload matches the fixed 12-byte Adobe color-transform header. */
 private fun isAdobeApp14ColorTransform(
@@ -207,6 +236,7 @@ internal fun stripWebpMetadata(bytes: ByteArray): ByteArray? {
                 }
                 out.write(chunk, 0, chunk.size)
             }
+            "ANMF" -> if (!writeStrippedWebpAnmfChunk(bytes, dataStart, chunkSize, out)) return null
             in WEBP_ALLOWED_CHUNKS -> out.write(bytes, pos, paddedEnd - pos)
             else -> Unit
         }
@@ -216,6 +246,45 @@ internal fun stripWebpMetadata(bytes: ByteArray): ByteArray? {
     val result = out.toByteArray()
     writeU32le(result, 4, result.size - 8)
     return result
+}
+
+/**
+ * Copies an `ANMF` chunk's 16-byte frame header and only its `ALPH`, `VP8 `, and `VP8L` subchunks,
+ * discarding any nested unknown/metadata subchunks and recalculating the frame chunk size (#5133).
+ */
+@Suppress("ReturnCount")
+private fun writeStrippedWebpAnmfChunk(
+    bytes: ByteArray,
+    dataStart: Int,
+    chunkSize: Long,
+    out: ByteArrayOutputStream,
+): Boolean {
+    if (chunkSize < WEBP_ANMF_HEADER_BYTES) return false
+    val frameEnd = (dataStart.toLong() + chunkSize).toInt()
+    val filteredPayload = ByteArrayOutputStream(chunkSize.toInt())
+    filteredPayload.write(bytes, dataStart, WEBP_ANMF_HEADER_BYTES)
+    var subPos = dataStart + WEBP_ANMF_HEADER_BYTES
+    var hasBitstream = false
+    while (subPos + 8 <= frameEnd) {
+        val subType = ascii(bytes, subPos, 4)
+        val subSize = u32le(bytes, subPos + 4)
+        val subDataEndLong = subPos.toLong() + 8L + subSize
+        val subPaddedEndLong = subDataEndLong + (subSize and 1L)
+        if (subPaddedEndLong > frameEnd.toLong()) return false
+        val subPaddedEnd = subPaddedEndLong.toInt()
+        if (subType in WEBP_ANMF_ALLOWED_SUBCHUNKS) {
+            filteredPayload.write(bytes, subPos, subPaddedEnd - subPos)
+            if (subType == "VP8 " || subType == "VP8L") hasBitstream = true
+        }
+        subPos = subPaddedEnd
+    }
+    if (subPos != frameEnd || !hasBitstream) return false
+    val payloadBytes = filteredPayload.toByteArray()
+    out.write(WEBP_ANMF_FOURCC)
+    writeU32le(out, payloadBytes.size)
+    out.write(payloadBytes, 0, payloadBytes.size)
+    if (payloadBytes.size and 1 == 1) out.write(0)
+    return true
 }
 
 /** Walks a GIF block stream while retaining only image, control, and animation-loop data. */
@@ -429,12 +498,14 @@ private val PNG_ALLOWED_CHUNKS =
         "mDCV",
         "cLLI",
     )
-private val WEBP_ALLOWED_CHUNKS = setOf("VP8 ", "VP8L", "ALPH", "ANIM", "ANMF")
+private val WEBP_ALLOWED_CHUNKS = setOf("VP8 ", "VP8L", "ALPH", "ANIM")
+private val WEBP_ANMF_ALLOWED_SUBCHUNKS = setOf("ALPH", "VP8 ", "VP8L")
+private val WEBP_ANMF_FOURCC = "ANMF".encodeToByteArray()
+private const val WEBP_ANMF_HEADER_BYTES = 16
 private val JPEG_NON_SOF_C_MARKERS = setOf(0xc4, 0xc8, 0xcc)
 private const val JPEG_JFIF_APP0_PAYLOAD_BYTES = 14
 private const val JPEG_JFIF_X_THUMBNAIL_OFFSET = 12
 private const val JPEG_JFIF_Y_THUMBNAIL_OFFSET = 13
-private const val JPEG_ICC_PROFILE_PREFIX_BYTES = 12
 private const val JPEG_ADOBE_APP14_PAYLOAD_BYTES = 12
 private const val GIF_FIXED_HEADER_BYTES = 13
 private const val GIF_LOGICAL_SCREEN_PACKED_OFFSET = 10

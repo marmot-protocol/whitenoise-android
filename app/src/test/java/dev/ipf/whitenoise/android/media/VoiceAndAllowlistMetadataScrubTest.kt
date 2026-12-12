@@ -26,6 +26,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.awt.color.ColorSpace
+import java.awt.color.ICC_Profile
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.CRC32
@@ -68,15 +70,19 @@ class VoiceAndAllowlistMetadataScrubTest {
             "JFIF\u0000".encodeToByteArray() + byteArrayOf(1, 1, 0, 0, 1, 0, 1, 1, 1) +
                 "JFIF-THUMB-SECRET".encodeToByteArray()
         val jfxx = "JFXX\u0000".encodeToByteArray() + byteArrayOf(0x10) + "JFXX-THUMB-SECRET".encodeToByteArray()
-        val validIcc = "ICC_PROFILE\u0000\u0001\u0001ICC-DATA".encodeToByteArray()
+        val realIcc = ICC_Profile.getInstance(ColorSpace.CS_sRGB).data
+        val splitAt = realIcc.size / 2
+        val iccChunk1 = "ICC_PROFILE\u0000\u0001\u0002".encodeToByteArray() + realIcc.copyOfRange(0, splitAt)
+        val iccChunk2 = "ICC_PROFILE\u0000\u0002\u0002".encodeToByteArray() + realIcc.copyOfRange(splitAt, realIcc.size)
         val validAdobe = "Adobe".encodeToByteArray() + byteArrayOf(0, 100, 0, 0, 0, 0, 1)
         val injected =
             injectAfterSoi(
-                validJpeg,
+                stripApp2(validJpeg),
                 jpegSegment(0xe0, standardJfif),
                 jpegSegment(0xe0, jfifThumb),
                 jpegSegment(0xe0, jfxx),
-                jpegSegment(0xe2, validIcc),
+                jpegSegment(0xe2, iccChunk1),
+                jpegSegment(0xe2, iccChunk2),
                 jpegSegment(0xe2, "MPF\u0000MPF-SECRET".encodeToByteArray()),
                 jpegSegment(0xee, validAdobe),
                 jpegSegment(0xee, "NOT-ADOBE-SECRET".encodeToByteArray()),
@@ -87,7 +93,7 @@ class VoiceAndAllowlistMetadataScrubTest {
         val stripped = requireNotNull(stripJpegMetadata(injected))
         val text = String(stripped, Charsets.ISO_8859_1)
         assertTrue("standard thumbnail-free JFIF stays", "JFIF\u0000" in text)
-        assertTrue("validated ICC APP2 stays", "ICC-DATA" in text)
+        assertTrue("real assembled ICC APP2 stays", "acsp" in text)
         assertTrue("standard Adobe APP14 stays", "Adobe" in text)
         listOf(
             "JFIF-THUMB-SECRET",
@@ -101,6 +107,31 @@ class VoiceAndAllowlistMetadataScrubTest {
         val decoded = BitmapFactory.decodeByteArray(stripped, 0, stripped.size)
         assertNotNull("stripped JPEG must decode", decoded)
         decoded?.recycle()
+
+        // Invalid ICC_PROFILE APP2 payloads (arbitrary bytes, truncated/incomplete chunks, trailing bytes) are dropped.
+        val invalidIccCases =
+            listOf(
+                listOf("ICC_PROFILE\u0000\u0001\u0001ARBITRARY-ICC-SECRET".encodeToByteArray()),
+                listOf(iccChunk1), // missing chunk 2/2
+                listOf(
+                    "ICC_PROFILE\u0000\u0001\u0001".encodeToByteArray() +
+                        realIcc +
+                        "TRAILING-ICC-SECRET".encodeToByteArray(),
+                ),
+                listOf(
+                    "ICC_PROFILE\u0000\u0001\u0001".encodeToByteArray() +
+                        realIcc.copyOf().apply { this[36] = 'X'.code.toByte() },
+                ),
+            )
+        val cleanBase = stripApp2(validJpeg)
+        invalidIccCases.forEach { segments ->
+            val candidate = injectAfterSoi(cleanBase, *segments.map { jpegSegment(0xe2, it) }.toTypedArray())
+            val scrubbed = requireNotNull(stripJpegMetadata(candidate))
+            val scrubbedText = String(scrubbed, Charsets.ISO_8859_1)
+            assertFalse("invalid APP2 ICC segment must be dropped", "ICC_PROFILE\u0000" in scrubbedText)
+            assertFalse("ARBITRARY-ICC-SECRET" in scrubbedText)
+            assertFalse("TRAILING-ICC-SECRET" in scrubbedText)
+        }
     }
 
     @Test
@@ -167,18 +198,117 @@ class VoiceAndAllowlistMetadataScrubTest {
     }
 
     @Test
+    fun animatedWebpStripsNestedAnmfMetadataSubchunksRecalculatesLengthsAndStillAnimates() {
+        val frame1Vp8l =
+            byteArrayOf(
+                0x2f,
+                0,
+                0,
+                0,
+                0,
+                0x07,
+                0x10,
+                0xfd.toByte(),
+                0x8f.toByte(),
+                0xfe.toByte(),
+                0x07,
+                0x22,
+                0xa2.toByte(),
+                0xff.toByte(),
+                0x01,
+            )
+        val frame2Vp8l =
+            byteArrayOf(
+                0x2f,
+                0,
+                0,
+                0,
+                0,
+                0x07,
+                0x10,
+                0xd1.toByte(),
+                0xff.toByte(),
+                0xfe.toByte(),
+                0x07,
+                0x22,
+                0xa2.toByte(),
+                0xff.toByte(),
+                0x01,
+            )
+        val frameHeader = ByteArray(16)
+        val frame1WithMeta =
+            webpChunk(
+                "ANMF",
+                frameHeader +
+                    webpChunk("VP8L", frame1Vp8l) +
+                    webpChunk("PROP", "ANMF-PROP-SECRET-1".encodeToByteArray()),
+            )
+        val frame2WithMeta =
+            webpChunk(
+                "ANMF",
+                frameHeader +
+                    webpChunk("VP8L", frame2Vp8l) +
+                    webpChunk("C2PA", "ANMF-C2PA-SECRET-2".encodeToByteArray()),
+            )
+        val vp8xPayload = byteArrayOf(0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        val body =
+            "WEBP".encodeToByteArray() +
+                webpChunk("VP8X", vp8xPayload) +
+                webpChunk("ANIM", byteArrayOf(0, 0, 0, 0, 0, 0)) +
+                frame1WithMeta +
+                frame2WithMeta
+        val animatedWithNestedMeta = "RIFF".encodeToByteArray() + u32le(body.size) + body
+
+        // Confirm the unstripped animated WebP passes animation admission before scrubbing.
+        assertEquals(ImageAnimationStatus.ANIMATED, MediaPipeline.imageAnimationStatus(animatedWithNestedMeta))
+
+        val stripped = requireNotNull(stripWebpMetadata(animatedWithNestedMeta))
+        val text = String(stripped, Charsets.ISO_8859_1)
+        assertFalse("nested PROP subchunk must be stripped", "ANMF-PROP-SECRET-1" in text)
+        assertFalse("nested C2PA subchunk must be stripped", "ANMF-C2PA-SECRET-2" in text)
+        assertEquals((stripped.size - 8).toLong(), u32le(stripped, 4))
+        assertEquals(ImageAnimationStatus.ANIMATED, MediaPipeline.imageAnimationStatus(stripped))
+
+        // Verify ALPH + VP8 inside ANMF are preserved while unknown subchunks are discarded.
+        val vp8WithAlpha =
+            webpChunk(
+                "ANMF",
+                frameHeader +
+                    webpChunk("ALPH", byteArrayOf(0, 0xff.toByte())) +
+                    webpChunk("VP8 ", byteArrayOf(0x11, 0x22, 0x33, 0x44)) +
+                    webpChunk("JUMD", "ANMF-JUMD-SECRET".encodeToByteArray()),
+            )
+        val alphaBody =
+            "WEBP".encodeToByteArray() +
+                webpChunk("VP8X", byteArrayOf(0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0)) +
+                webpChunk("ANIM", byteArrayOf(0, 0, 0, 0, 0, 0)) +
+                vp8WithAlpha
+        val alphaWebp = "RIFF".encodeToByteArray() + u32le(alphaBody.size) + alphaBody
+        val strippedAlpha = requireNotNull(stripWebpMetadata(alphaWebp))
+        val alphaText = String(strippedAlpha, Charsets.ISO_8859_1)
+        assertTrue("ALPH subchunk kept", "ALPH" in alphaText)
+        assertTrue("VP8  subchunk kept", "VP8 " in alphaText)
+        assertFalse("nested JUMD subchunk dropped", "ANMF-JUMD-SECRET" in alphaText)
+        assertEquals((strippedAlpha.size - 8).toLong(), u32le(strippedAlpha, 4))
+    }
+
+    @Test
     fun pdfJpegScrubberBlanksThumbnailsNonIccApp2NonAdobeApp14AndJpgMarkersAndRefusesUnknown() {
         val jfifThumb =
             "JFIF\u0000".encodeToByteArray() + byteArrayOf(1, 1, 0, 0, 1, 0, 1, 2, 2) +
                 "PDF-JFIF-THUMB".encodeToByteArray()
         val jfxx = "JFXX\u0000".encodeToByteArray() + byteArrayOf(0x10) + "PDF-JFXX-THUMB".encodeToByteArray()
-        val validIcc = "ICC_PROFILE\u0000\u0001\u0001PDF-ICC-KEEP".encodeToByteArray()
+        val realIcc = ICC_Profile.getInstance(ColorSpace.CS_sRGB).data
+        val splitAt = realIcc.size / 2
+        val validIcc1 = "ICC_PROFILE\u0000\u0001\u0002".encodeToByteArray() + realIcc.copyOfRange(0, splitAt)
+        val validIcc2 = "ICC_PROFILE\u0000\u0002\u0002".encodeToByteArray() + realIcc.copyOfRange(splitAt, realIcc.size)
         val validAdobe = "Adobe".encodeToByteArray() + byteArrayOf(0, 100, 0, 0, 0, 0, 1)
         val jpeg =
             byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
                 jpegSegment(0xe0, jfifThumb) +
                 jpegSegment(0xe0, jfxx) +
-                jpegSegment(0xe2, validIcc) +
+                jpegSegment(0xe2, validIcc1) +
+                jpegSegment(0xe2, validIcc2) +
                 jpegSegment(0xe2, "MPF\u0000PDF-MPF-SECRET".encodeToByteArray()) +
                 jpegSegment(0xee, validAdobe) +
                 jpegSegment(0xee, "PDF-BAD-ADOBE".encodeToByteArray()) +
@@ -195,11 +325,29 @@ class VoiceAndAllowlistMetadataScrubTest {
         assertEquals(pdf.size, scrubbed.size)
         val text = String(scrubbed, Charsets.ISO_8859_1)
         assertTrue("JFIF header stays", "JFIF\u0000" in text)
-        assertTrue("valid ICC stays", "PDF-ICC-KEEP" in text)
+        assertTrue("real ICC profile stays", "acsp" in text)
         assertTrue("valid Adobe stays", "Adobe" in text)
         listOf("PDF-JFIF-THUMB", "PDF-JFXX-THUMB", "PDF-MPF-SECRET", "PDF-BAD-ADOBE", "PDF-JPG1-SECRET")
             .forEach { canary -> assertFalse("$canary must be blanked", canary in text) }
         assertEquals(PdfMetadataResult.Clean, PdfMetadataScrubber.inspect(scrubbed))
+
+        // Invalid ICC_PROFILE APP2 payloads inside a PDF JPEG must be blanked in place.
+        val fakeIccJpeg =
+            byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
+                jpegSegment(0xe2, "ICC_PROFILE\u0000\u0001\u0001PDF-FAKE-ICC-SECRET".encodeToByteArray()) +
+                jpegSegment(0xdb, byteArrayOf(0, 1, 2, 3)) +
+                jpegSegment(0xc0, byteArrayOf(8, 0, 1, 0, 1, 1, 1, 0x11, 0)) +
+                jpegSegment(0xda, byteArrayOf(1, 1, 0, 0, 0x3f, 0)) +
+                byteArrayOf(0x12, 0x34, 0xff.toByte(), 0xd9.toByte())
+        val fakeIccPdf = minimalJpegPdf(fakeIccJpeg)
+        val scrubbedFakeIcc = fakeIccPdf.copyOf()
+        val fakeResult = PdfMetadataScrubber.scrub(scrubbedFakeIcc) as PdfMetadataResult.Scrubbed
+        assertTrue(PdfMetadataField.PhotoData in fakeResult.fields)
+        assertEquals(fakeIccPdf.size, scrubbedFakeIcc.size)
+        val fakeText = String(scrubbedFakeIcc, Charsets.ISO_8859_1)
+        assertFalse("invalid APP2 ICC must be blanked in PDF", "PDF-FAKE-ICC-SECRET" in fakeText)
+        assertFalse("invalid APP2 ICC header must be blanked in PDF", "ICC_PROFILE\u0000" in fakeText)
+        assertEquals(PdfMetadataResult.Clean, PdfMetadataScrubber.inspect(scrubbedFakeIcc))
 
         val unknownMarkerJpeg =
             byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
@@ -239,6 +387,27 @@ class VoiceAndAllowlistMetadataScrubTest {
         } finally {
             bitmap.recycle()
         }
+    }
+
+    private fun stripApp2(jpeg: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream(jpeg.size)
+        out.write(jpeg, 0, 2)
+        var pos = 2
+        while (pos < jpeg.size && u8(jpeg, pos) == 0xff) {
+            val start = pos
+            while (pos < jpeg.size && u8(jpeg, pos) == 0xff) pos++
+            if (pos >= jpeg.size) break
+            val marker = u8(jpeg, pos++)
+            if (marker == 0xd9 || marker == 0xda) {
+                out.write(jpeg, start, jpeg.size - start)
+                break
+            }
+            val length = u16be(jpeg, pos)
+            val end = pos + length
+            if (marker != 0xe2) out.write(jpeg, start, end - start)
+            pos = end
+        }
+        return out.toByteArray()
     }
 
     private fun injectAfterSoi(

@@ -26,7 +26,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.awt.color.ColorSpace
+import java.awt.color.ICC_Profile
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -460,7 +463,18 @@ class OutgoingJpegPassthroughTest {
         jpeg: ByteArray,
         canary: String,
     ): ByteArray {
-        val payload = "ICC_PROFILE\u0000\u0001\u0001$canary".toByteArray(StandardCharsets.UTF_8)
+        val profile = ICC_Profile.getInstance(ICC_Profile.getInstance(ColorSpace.CS_sRGB).data)
+        val ascii = "$canary\u0000".toByteArray(StandardCharsets.US_ASCII)
+        val desc =
+            ByteBuffer
+                .allocate(12 + ascii.size + 78)
+                .put("desc".toByteArray(StandardCharsets.US_ASCII))
+                .putInt(0)
+                .putInt(ascii.size)
+                .put(ascii)
+                .array()
+        profile.setData(ICC_Profile.icSigProfileDescriptionTag, desc)
+        val payload = "ICC_PROFILE\u0000\u0001\u0001".toByteArray(StandardCharsets.US_ASCII) + profile.data
         return injectSegment(jpeg, marker = 0xe2, payload = payload)
     }
 

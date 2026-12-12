@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.media.pdf
 
+import dev.ipf.whitenoise.android.media.JpegIccChunk
+import dev.ipf.whitenoise.android.media.isValidAssembledJpegIccProfile
+import dev.ipf.whitenoise.android.media.parseJpegIccChunkHeader
+
 private const val MARKER = 0xFF
 private const val SOI = 0xD8
 private const val SOS = 0xDA
@@ -24,7 +28,6 @@ private const val SEGMENT_HEADER = 4
 private const val LENGTH_SHIFT = 8
 private const val JFIF_STANDARD_PAYLOAD_BYTES = 14
 private const val JFIF_THUMBNAIL_DIMENSIONS_OFFSET = 12
-private const val ICC_PREFIX_BYTES = 12
 private const val ADOBE_APP14_PAYLOAD_BYTES = 12
 private val KEPT_STRUCTURAL_MARKERS = setOf(DQT, DHT, DRI, SOS)
 private val NON_SOF_C_MARKERS = setOf(DHT, JPG_RESERVED, DAC)
@@ -60,12 +63,15 @@ internal object PdfJpegMetadata {
     ): Boolean {
         if (end - start < 2 || bytes[start] != MARKER || bytes[start + 1] != SOI) return false
         var position = start + 2
+        var imageIccCandidates: MutableList<PendingIccSegment>? = null
         while (position + 2 <= end) {
             if (bytes[position] != MARKER) return false
             val marker = bytes[position + 1]
             when {
                 marker == MARKER -> position++
                 marker == EOI -> {
+                    finalizeImageIccSegments(bytes, imageIccCandidates, plan)
+                    imageIccCandidates = null
                     position += 2
                     if (position == end) return true
                     // MPF and gain-map JPEGs can store another complete image here. Unrecognized tails
@@ -78,7 +84,12 @@ internal object PdfJpegMetadata {
                 else -> {
                     val length = (bytes[position + 2] shl LENGTH_SHIFT) or bytes[position + 3]
                     if (length < 2 || position + 2 + length > end) return false
-                    if (!planSegment(bytes, position, marker, length - 2, plan)) return false
+                    if (marker == APP2) {
+                        imageIccCandidates =
+                            planApp2(bytes, position + SEGMENT_HEADER, length - 2, imageIccCandidates, plan)
+                    } else if (!planSegment(bytes, position, marker, length - 2, plan)) {
+                        return false
+                    }
                     position += 2 + length
                     if (marker == SOS) position = nextMarker(bytes, position, end)
                 }
@@ -87,7 +98,48 @@ internal object PdfJpegMetadata {
         return false
     }
 
-    /** Applies the strict allowlist to one length-prefixed JPEG segment; returns false on unknown markers. */
+    private data class PendingIccSegment(
+        val payloadStart: Int,
+        val payloadLength: Int,
+        val chunk: JpegIccChunk,
+    )
+
+    private fun planApp2(
+        bytes: PdfBytes,
+        payloadStart: Int,
+        payloadLength: Int,
+        candidates: MutableList<PendingIccSegment>?,
+        plan: PdfMetadataPlan,
+    ): MutableList<PendingIccSegment>? {
+        val chunk = parseJpegIccChunkHeader(bytes::get, payloadStart, payloadLength)
+        if (chunk == null) {
+            plan.zero(bytes, payloadStart, payloadLength)
+            return candidates
+        }
+        val list = candidates ?: mutableListOf()
+        list.add(PendingIccSegment(payloadStart, payloadLength, chunk))
+        return list
+    }
+
+    /** Retains an image's APP2 ICC chunks only if they assemble into a valid ICC.1 profile; else zeroes all. */
+    private fun finalizeImageIccSegments(
+        bytes: PdfBytes,
+        candidates: List<PendingIccSegment>?,
+        plan: PdfMetadataPlan,
+    ) {
+        if (candidates.isNullOrEmpty()) return
+        val valid =
+            isValidAssembledJpegIccProfile(candidates.map(PendingIccSegment::chunk)) { s, length, dest, destOffset ->
+                for (i in 0 until length) {
+                    dest[destOffset + i] = bytes[s + i].toByte()
+                }
+            }
+        if (!valid) {
+            candidates.forEach { segment -> plan.zero(bytes, segment.payloadStart, segment.payloadLength) }
+        }
+    }
+
+    /** Applies the strict allowlist to one non-APP2 length-prefixed JPEG segment; returns false on unknown markers. */
     @Suppress("CyclomaticComplexMethod") // Dispatches each allowed and scrubbed JPEG marker class cleanly.
     private fun planSegment(
         bytes: PdfBytes,
@@ -101,10 +153,6 @@ internal object PdfJpegMetadata {
             marker in KEPT_STRUCTURAL_MARKERS || isSofMarker(marker) -> true
             marker == APP0 -> {
                 planApp0(bytes, payloadStart, payloadLength, plan)
-                true
-            }
-            marker == APP2 -> {
-                if (!isIccProfile(bytes, payloadStart, payloadLength)) plan.zero(bytes, payloadStart, payloadLength)
                 true
             }
             marker == APP14 -> {
@@ -143,12 +191,6 @@ internal object PdfJpegMetadata {
     }
 
     private fun isSofMarker(marker: Int): Boolean = marker in SOF_FIRST..SOF_LAST && marker !in NON_SOF_C_MARKERS
-
-    private fun isIccProfile(
-        bytes: PdfBytes,
-        payloadStart: Int,
-        payloadLength: Int,
-    ): Boolean = payloadLength >= ICC_PREFIX_BYTES && asciiEquals(bytes, payloadStart, "ICC_PROFILE\u0000")
 
     private fun isAdobeApp14(
         bytes: PdfBytes,

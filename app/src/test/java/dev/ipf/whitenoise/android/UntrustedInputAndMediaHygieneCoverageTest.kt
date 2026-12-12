@@ -23,6 +23,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.awt.color.ColorSpace
+import java.awt.color.ICC_Profile
 
 /**
  * Invariant gate for Issue #5055 untrusted-input, secret-surface, Play-build APK, cache-hygiene,
@@ -178,7 +180,8 @@ class UntrustedInputAndMediaHygieneCoverageTest {
 
         val scan = byteArrayOf(0x11, 0x22, 0xff.toByte(), 0xd9.toByte())
         val standardJfif = "JFIF\u0000".encodeToByteArray() + byteArrayOf(1, 1, 0, 0, 1, 0, 1, 0, 0)
-        val validIcc = "ICC_PROFILE\u0000app2-icc".encodeToByteArray()
+        val realIcc = ICC_Profile.getInstance(ColorSpace.CS_sRGB).data
+        val validIcc = "ICC_PROFILE\u0000\u0001\u0001".encodeToByteArray() + realIcc
         val validAdobe = "Adobe".encodeToByteArray() + byteArrayOf(0, 100, 0, 0, 0, 0, 1)
         val jpeg =
             byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
@@ -193,11 +196,19 @@ class UntrustedInputAndMediaHygieneCoverageTest {
         val stripped = requireNotNull(stripJpegMetadata(jpeg))
         val ascii = String(stripped, Charsets.ISO_8859_1)
         assertTrue("JFIF" in ascii)
-        assertTrue("app2-icc" in ascii)
+        assertTrue("acsp" in ascii)
         assertTrue("Adobe" in ascii)
         assertFalse("app2-mpf" in ascii)
         assertFalse("APP11-C2PA" in ascii)
         assertFalse("APP15-VENDOR" in ascii)
+
+        val invalidIccJpeg =
+            byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
+                jpegSegment(0xe2, "ICC_PROFILE\u0000\u0001\u0001not-an-icc".encodeToByteArray()) +
+                jpegSegment(0xda, byteArrayOf(0, 1, 2, 3)) +
+                scan
+        val strippedInvalidIcc = requireNotNull(stripJpegMetadata(invalidIccJpeg))
+        assertFalse("not-an-icc" in String(strippedInvalidIcc, Charsets.ISO_8859_1))
     }
 
     private fun jpegSegment(

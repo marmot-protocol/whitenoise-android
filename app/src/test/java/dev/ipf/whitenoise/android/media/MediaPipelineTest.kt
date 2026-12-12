@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.awt.color.ColorSpace
+import java.awt.color.ICC_Profile
 import java.io.ByteArrayOutputStream
 import java.util.zip.CRC32
 
@@ -157,7 +159,8 @@ class MediaPipelineTest {
     @Test
     fun originalJpegStripDropsUntrustedAppSegmentsWhileKeepingJfifIccAndAdobeColorTransform() {
         val scan = byteArrayOf(0x11, 0x22, 0xff.toByte(), 0xd9.toByte())
-        val validIccPayload = "ICC_PROFILE\u0000app2-icc".encodeToByteArray()
+        val validIccPayload =
+            "ICC_PROFILE\u0000\u0001\u0001".encodeToByteArray() + ICC_Profile.getInstance(ColorSpace.CS_sRGB).data
         val validAdobePayload = "Adobe".encodeToByteArray() + byteArrayOf(0, 100, 0, 0, 0, 0, 2)
         val bogusAdobePayload = "Adobe-secret-metadata".encodeToByteArray()
         val standardJfif = "JFIF\u0000".encodeToByteArray() + byteArrayOf(1, 1, 0, 0, 1, 0, 1, 0, 0)
