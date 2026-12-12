@@ -69,7 +69,7 @@ class AccountResidueWipeGapsTest {
                 while (signInAlertPrefs().all.keys.any { it.startsWith("${accountId(LEAVING)}.") }) delay(10)
                 while (LEAVING in missedLinksPrefs().all) delay(10)
                 while (LEAVING in requestHistoryPrefs().all) delay(10)
-                while (linkedNoticePrefs().all.keys.any { ":slot1" in it && LEAVING in it }) delay(10)
+                while (linkedNoticePrefs().all.keys.any { it.endsWith(":$LEAVING:slot1") }) delay(10)
                 while (state.chatMutePreferences.mode(LEAVING, GROUP) != ChatNotifyMode.ALL) delay(10)
                 while (state.defaultDisappearingMessagesPreferences.durationFor(LEAVING) != 0L) delay(10)
             }
