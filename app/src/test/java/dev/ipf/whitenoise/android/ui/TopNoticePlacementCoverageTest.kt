@@ -195,7 +195,13 @@ class TopNoticePlacementCoverageTest {
         val bubbleSource = mainSource("ui/common/ConfirmationBubble.kt")
         val overlay = bubbleSource.functionBody("AnchoredConfirmationBubble")
         assertTrue("a shown overlay must report zero layout height", "layout(width, 0)" in overlay)
-        val overlayPredicate = bubbleSource.functionBody("rendersAsAnchoredOverlay")
+        assertTrue(
+            "ConfirmationBubble must define TransientNotice.rendersAsAnchoredOverlay",
+            "fun TransientNotice.rendersAsAnchoredOverlay(" in bubbleSource,
+        )
+        val overlayPredicate = bubbleSource
+            .substringAfter("fun TransientNotice.rendersAsAnchoredOverlay(")
+            .substringBefore("\n}")
         assertTrue(
             "Information notices opt into the overlay only when overlayInformation is enabled",
             "overlayInformation && kind == TransientNoticeKind.Information" in overlayPredicate,
