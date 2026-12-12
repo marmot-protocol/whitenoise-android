@@ -220,7 +220,6 @@
     <string name="link_consent_did_not_start">這不是我發起的</string>
     <string name="link_consent_someone_asked">有人要求我這麼做</string>
     <string name="link_consent_unlock">解鎖這部手機以核對表情符號</string>
-    <string name="link_consent_lock_required">請先在這部手機上設定螢幕鎖定，再連結裝置。</string>
     <string name="link_device_auth_title">驗證身分以連結此裝置</string>
     <string name="device_move_auth_title">驗證身分以移動此裝置</string>
     <string name="device_detail_remove_auth_title">驗證身分以移除此裝置</string>

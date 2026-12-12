@@ -131,8 +131,8 @@ internal fun DeviceLinkConsentDialog(
 
 /**
  * Presents the anti-scam consent step before revealing the emoji comparison, requiring fresh biometric-or-PIN
- * verification (failing closed with a lock-required notice when no screen lock is configured) and re-locking on
- * `ON_STOP`.
+ * verification when a screen lock is configured (failing closed on prompt/Keystore errors and re-locking on `ON_STOP`),
+ * while allowing phones without a screen lock to proceed.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -182,12 +182,14 @@ internal fun DeviceLinkConsentGate(
                 if (currentCall.canContinue && canReveal()) {
                     device.request { outcome ->
                         if (canReveal()) {
-                            verified = outcome == CredentialOutcome.Verified
+                            verified = outcome.allowsAction
                             error =
                                 when (outcome) {
-                                    CredentialOutcome.NoCredentialConfigured -> R.string.link_consent_lock_required
                                     CredentialOutcome.Unavailable -> R.string.link_device_action_failed
-                                    CredentialOutcome.Verified, CredentialOutcome.Cancelled -> null
+                                    CredentialOutcome.Verified,
+                                    CredentialOutcome.NoCredentialConfigured,
+                                    CredentialOutcome.Cancelled,
+                                    -> null
                                 }
                         }
                     }
