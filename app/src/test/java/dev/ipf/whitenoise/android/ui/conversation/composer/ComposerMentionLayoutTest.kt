@@ -15,12 +15,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -34,6 +35,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
+import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
 import dev.ipf.whitenoise.android.ui.conversation.ConversationCoreRecords
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -66,7 +69,7 @@ class ComposerMentionLayoutTest {
             )
         }
 
-    /** Five offered rows cannot consume the editor, and the last row remains scrollable and selectable. */
+    /** Offered rows cannot consume the editor, and members beyond the fifth remain scrollable and selectable. */
     @Test
     fun largeRosterKeepsEditorAndSendWhileLastSuggestionScrolls() {
         render()
@@ -74,7 +77,7 @@ class ComposerMentionLayoutTest {
         openMentions()
         assertUsableEditor(originalHeight)
         capture("large_light")
-        selectAndSend(5)
+        selectAndSend(8)
     }
 
     /** A small roster still inserts and sends the same canonical token with the normal compact editor. */
@@ -96,7 +99,7 @@ class ComposerMentionLayoutTest {
         openMentions()
         assertUsableEditor(originalHeight)
         capture("large_amoled_rtl")
-        selectAndSend(5)
+        selectAndSend(8)
     }
 
     /** The landscape keyboard remainder keeps a usable input row and scroll-to-select behavior. */
@@ -107,18 +110,76 @@ class ComposerMentionLayoutTest {
         openMentions()
         assertUsableEditor(originalHeight)
         capture("landscape_dark")
-        selectAndSend(5)
+        selectAndSend(8)
     }
 
-    /** Reply chrome retains its measured space when mentions open, and cancellation remains reachable. */
+    /** Reply chrome keeps editor usable while mentions show >2 full rows and scroll past 5 (#5201). */
     @Test
     fun replyAndMentionsKeepTheEditorAndCancelVisible() {
-        render(replying = true, height = 560)
+        render(replying = true, height = 440)
+        val closedComposerHeight = composerNodeHeight(composeRule.onNodeWithTag(TAG))
         val originalHeight = pillHeight()
         openMentions()
         assertUsableEditor(originalHeight)
         composeRule.onNodeWithText("Parent message").assertIsDisplayed()
-        selectAndSend(5)
+        assertAtLeastThreeFullRowsVisible()
+        capture("reply_light")
+        selectAndSend(8, keepReplyVisible = true, expectedClosedHeight = closedComposerHeight)
+    }
+
+    /** Narrowing a scrolled query returns to the first match and closing restores the normal layout (#5201). */
+    @Test
+    fun narrowingQueryReturnsToFirstMatchAndClosingRestoresLayout() {
+        render(replying = true, height = 440)
+        val closedHeight = composerNodeHeight(composeRule.onNodeWithTag(TAG))
+        openMentions()
+        composeRule.onNodeWithTag(MENTION_PICKER_LIST_TAG).performScrollToNode(hasText("Member 8"))
+        composeRule.onNodeWithText("Member 8").assertIsDisplayed()
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("Hi @1")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Member 1").assertIsDisplayed()
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("Hi ")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(MENTION_PICKER_LIST_TAG).assertDoesNotExist()
+        assertEquals(closedHeight, composerNodeHeight(composeRule.onNodeWithTag(TAG)), 2f)
+    }
+
+    /** Short wide viewport with reply open constrains mention scrolling while keeping reply, field and Send usable. */
+    @Test
+    fun compactLandscapeReplyKeepsEditorUsableAndScrollsBeyondFifth() {
+        render(width = 720, height = 220, replying = true, dark = true)
+        val originalHeight = pillHeight()
+        openMentions()
+        assertUsableEditor(originalHeight)
+        composeRule.onNodeWithText("Parent message").assertIsDisplayed()
+        selectAndSend(8, keepReplyVisible = true)
+    }
+
+    /** Slash-command suggestions share the expanded composer slot alongside a reply preview (#5201). */
+    @Test
+    fun slashCommandSuggestionsShareSlotWithReplyPreview() {
+        val commands =
+            listOf(
+                AgentCommandSet(
+                    agentPubkeyHex = "aa".repeat(32),
+                    agentName = "Helper",
+                    commands =
+                        listOf(
+                            AgentSessionCommand("summarize", "topic", "Summarize recent messages"),
+                            AgentSessionCommand("search", "query", "Search the chat"),
+                        ),
+                ),
+            )
+        render(replying = true, height = 440, agentCommands = commands)
+        val originalHeight = pillHeight()
+        composeRule.onNode(hasSetTextAction()).performClick().performTextReplacement("/")
+        composeRule.waitForIdle()
+        assertUsableEditor(originalHeight)
+        composeRule.onNodeWithText("Parent message").assertIsDisplayed()
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag("composer.agent_command.summarize").performClick()
+        composeRule.waitForIdle()
+        assertTrue(observed.text.startsWith("/summarize "))
     }
 
     /** Edit-mode suggestions preserve the same canonical payload and reachable Save action. */
@@ -172,7 +233,8 @@ class ComposerMentionLayoutTest {
         composeRule.onNode(hasSetTextAction()).performClick().performTextReplacement(draft)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Member 1").assertIsDisplayed()
-        composeRule.onNodeWithText("Member 5").performScrollTo().performClick()
+        composeRule.onNodeWithTag(MENTION_PICKER_LIST_TAG).performScrollToNode(hasText("Member 5"))
+        composeRule.onNodeWithText("Member 5").performClick()
         composeRule.onNode(hasSetTextAction()).assertIsFocused()
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsDisplayed().performClick()
         assertEquals(draft.dropLast(1) + "@${candidates[4].npub} ", sent)
@@ -210,12 +272,33 @@ class ComposerMentionLayoutTest {
         assertTrue("Send must keep a usable visible target", send.fetchSemanticsNode().boundsInRoot.height >= 32f)
     }
 
-    /** Scrolls the last offered member into view, then verifies canonical insertion, focus and Send. */
-    private fun selectAndSend(member: Int) {
-        composeRule.onNodeWithText("Member $member").performScrollTo().performClick()
+    /** Asserts that at least three complete member rows fit inside the mention list viewport. */
+    private fun assertAtLeastThreeFullRowsVisible() {
+        val listBounds = composeRule.onNodeWithTag(MENTION_PICKER_LIST_TAG).fetchSemanticsNode().boundsInRoot
+        for (index in 1..3) {
+            val rowBounds = composeRule.onNodeWithText("Member $index").fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Member $index should fit completely inside mention viewport ($rowBounds vs $listBounds)",
+                rowBounds.top >= listBounds.top - 1f && rowBounds.bottom <= listBounds.bottom + 1f,
+            )
+        }
+    }
+
+    /** Scrolls the requested member into view, then verifies canonical insertion, focus, reply and Send. */
+    private fun selectAndSend(
+        member: Int,
+        keepReplyVisible: Boolean = false,
+        expectedClosedHeight: Float? = null,
+    ) {
+        composeRule.onNodeWithTag(MENTION_PICKER_LIST_TAG).performScrollToNode(hasText("Member $member"))
+        composeRule.onNodeWithText("Member $member").performClick()
         composeRule.waitForIdle()
         composeRule.onNode(hasSetTextAction()).assertIsFocused()
-        composeRule.onNodeWithText("Member 1").assertDoesNotExist()
+        composeRule.onNodeWithTag(MENTION_PICKER_LIST_TAG).assertDoesNotExist()
+        if (keepReplyVisible) composeRule.onNodeWithText("Parent message").assertIsDisplayed()
+        if (expectedClosedHeight != null) {
+            assertEquals(expectedClosedHeight, composerNodeHeight(composeRule.onNodeWithTag(TAG)), 2f)
+        }
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
         assertEquals("Hi @${candidates[member - 1].npub} ", sent)
     }
@@ -232,6 +315,7 @@ class ComposerMentionLayoutTest {
     }
 
     /** Hosts the real composer in an IME-sized remainder without inventing keyboard behavior in Robolectric. */
+    @Suppress("LongParameterList")
     private fun render(
         memberCount: Int = 23,
         width: Int = 360,
@@ -242,6 +326,7 @@ class ComposerMentionLayoutTest {
         fontScale: Float = 1f,
         replying: Boolean = false,
         editing: Boolean = false,
+        agentCommands: List<AgentCommandSet> = emptyList(),
     ) {
         observed = TextFieldValue("Hi ", TextRange(3))
         composeRule.setContent {
@@ -264,6 +349,7 @@ class ComposerMentionLayoutTest {
                                 editingInitialText = "Hi ".takeIf { editing },
                                 mentionCandidates = candidates.take(memberCount),
                                 mentionPickerEnabled = true,
+                                agentCommands = agentCommands,
                                 modifier = Modifier.testTag(TAG),
                             )
                         }
